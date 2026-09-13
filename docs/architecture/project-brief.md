@@ -22,4 +22,4 @@ Scores, payment activation, AI requests and sensitive admin actions stay in trus
 
 ## Current stage
 
-Stage 1 only: application foundation, route groups, layouts, shared states, environment validation and placeholder Supabase clients. Do not implement the database schema or authentication until this stage is approved.
+Stage 2: PostgreSQL enums, tables, RLS, grants, reference seed data and database documentation. Do not implement authentication until this stage is approved.

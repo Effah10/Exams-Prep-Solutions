@@ -2,7 +2,7 @@
 
 WASSCE exam preparation platform for TabTech Systems.
 
-This repository currently contains the Stage 1 application foundation only.
+This repository currently contains the Stage 1 application foundation and the Stage 2 database schema.
 
 ## Stack
 
@@ -20,6 +20,8 @@ This repository currently contains the Stage 1 application foundation only.
 4. Run `npm run dev`.
 
 `SUPABASE_SERVICE_ROLE_KEY` is server-only. Do not expose it through a `NEXT_PUBLIC_` variable.
+
+Database schema, RLS and entitlement rules are documented in `docs/database`.
 
 ## Scripts
 
