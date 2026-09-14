@@ -8,14 +8,25 @@ export const publicRoutes = {
 export const authRoutes = {
   login: "/login",
   register: "/register",
+  checkEmail: "/register/check-email",
+  forgotPassword: "/forgot-password",
+  resetPassword: "/reset-password",
+  callback: "/auth/callback",
+  continue: "/auth/continue",
 } as const;
 
 export const studentRoutes = {
   dashboard: "/student/dashboard",
+  settings: "/student/settings",
 } as const;
 
 export const adminRoutes = {
+  login: "/admin/login",
   dashboard: "/admin/dashboard",
+  subjects: "/admin/subjects",
+  topics: "/admin/topics",
+  questions: "/admin/questions",
+  questionNew: "/admin/questions/new",
 } as const;
 
 export const implementedRoutes = [
@@ -25,8 +36,19 @@ export const implementedRoutes = [
   publicRoutes.contact,
   authRoutes.login,
   authRoutes.register,
+  authRoutes.checkEmail,
+  authRoutes.forgotPassword,
+  authRoutes.resetPassword,
+  authRoutes.callback,
+  authRoutes.continue,
   studentRoutes.dashboard,
+  studentRoutes.settings,
+  adminRoutes.login,
   adminRoutes.dashboard,
+  adminRoutes.subjects,
+  adminRoutes.topics,
+  adminRoutes.questions,
+  adminRoutes.questionNew,
 ] as const;
 
 export type ImplementedRoute = (typeof implementedRoutes)[number];

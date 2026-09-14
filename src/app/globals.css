@@ -1,16 +1,20 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f6faf9;
-  --foreground: #14303a;
+  --background: #f4f8f7;
+  --foreground: #12313a;
   --surface: #ffffff;
-  --muted: #5b7178;
-  --border: #d5e2e6;
-  --sea-blue: #0f6f8a;
-  --sea-blue-dark: #0b5569;
-  --light-green: #c5ebd4;
-  --light-green-ink: #1f6b45;
+  --muted: #4f6770;
+  --border: #d4e1e5;
+  --sea-blue: #0d6f89;
+  --sea-blue-dark: #0a5569;
+  --sea-blue-soft: #e6f3f6;
+  --light-green: #c8ead4;
+  --light-green-ink: #1c6843;
   --danger: #b42318;
+  --danger-soft: #fdecea;
+  --success: #1c6843;
+  --success-soft: #e8f6ee;
 }
 
 @theme inline {
@@ -21,9 +25,13 @@
   --color-border: var(--border);
   --color-sea-blue: var(--sea-blue);
   --color-sea-blue-dark: var(--sea-blue-dark);
+  --color-sea-blue-soft: var(--sea-blue-soft);
   --color-light-green: var(--light-green);
   --color-light-green-ink: var(--light-green-ink);
   --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }

@@ -1,28 +1,63 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+import { getAnonymousLoginPath } from "@/lib/auth/safe-redirect";
 import { getPublicEnv } from "@/lib/env";
+
+function nextWithPath(request: NextRequest, pathname: string) {
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-pathname", pathname);
+
+  return NextResponse.next({
+    request: {
+      headers: requestHeaders,
+    },
+  });
+}
+
+function copyCookies(from: NextResponse, to: NextResponse) {
+  from.cookies.getAll().forEach((cookie) => {
+    to.cookies.set(cookie);
+  });
+
+  return to;
+}
 
 export async function updateSession(request: NextRequest) {
   const env = getPublicEnv();
-  const response = NextResponse.next({
-    request,
-  });
+  const { pathname } = request.nextUrl;
+  let response = nextWithPath(request, pathname);
 
-  // Session lookup will be added when authentication is implemented.
-  createServerClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
+  const supabase = createServerClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
     cookies: {
       getAll() {
         return request.cookies.getAll();
       },
       setAll(cookiesToSet) {
-        cookiesToSet.forEach(({ name, value, options }) => {
+        cookiesToSet.forEach(({ name, value }) => {
           request.cookies.set(name, value);
+        });
+        response = nextWithPath(request, pathname);
+        cookiesToSet.forEach(({ name, value, options }) => {
           response.cookies.set(name, value, options);
         });
       },
     },
   });
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const loginPath = getAnonymousLoginPath(pathname);
+
+  if (!user && loginPath) {
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = loginPath;
+    loginUrl.search = "";
+    loginUrl.searchParams.set("next", pathname);
+    return copyCookies(response, NextResponse.redirect(loginUrl));
+  }
 
   return response;
 }

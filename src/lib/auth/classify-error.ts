@@ -1,0 +1,98 @@
+export const AUTH_FAILURE_KINDS = [
+  "expired",
+  "pkce",
+  "rate_limit",
+  "config",
+  "credentials",
+  "unconfirmed",
+  "invalid",
+  "unknown",
+] as const;
+
+export type AuthFailureKind = (typeof AUTH_FAILURE_KINDS)[number];
+
+export function classifyAuthFailure(error?: {
+  message?: string;
+  code?: string;
+} | null): AuthFailureKind {
+  const code = error?.code?.toLowerCase() ?? "";
+  const message = error?.message?.toLowerCase() ?? "";
+  const blob = `${code} ${message}`;
+
+  if (!blob.trim()) {
+    return "unknown";
+  }
+
+  if (blob.includes("email_not_confirmed") || blob.includes("email not confirmed")) {
+    return "unconfirmed";
+  }
+
+  if (blob.includes("invalid_credentials") || blob.includes("invalid login")) {
+    return "credentials";
+  }
+
+  if (
+    blob.includes("pkce") ||
+    blob.includes("code verifier") ||
+    blob.includes("code_verifier") ||
+    blob.includes("both auth code and code verifier")
+  ) {
+    return "pkce";
+  }
+
+  if (
+    blob.includes("rate limit") ||
+    blob.includes("over_email_send_rate_limit") ||
+    blob.includes("too many") ||
+    code.includes("over_request")
+  ) {
+    return "rate_limit";
+  }
+
+  if (
+    blob.includes("redirect_uri") ||
+    blob.includes("redirect url") ||
+    blob.includes("not allowed") ||
+    blob.includes("invalid redirect") ||
+    blob.includes("unsupported redirect")
+  ) {
+    return "config";
+  }
+
+  if (blob.includes("otp_expired") || blob.includes("token has expired") || blob.includes("otp_disabled")) {
+    return "expired";
+  }
+
+  if (blob.includes("expired") && !blob.includes("password")) {
+    return "expired";
+  }
+
+  if (blob.includes("access_denied") && blob.includes("otp")) {
+    return "expired";
+  }
+
+  if (blob.includes("user already registered") || blob.includes("already been registered")) {
+    return "invalid";
+  }
+
+  return "unknown";
+}
+
+export function authFailureUserMessage(kind: AuthFailureKind) {
+  switch (kind) {
+    case "unconfirmed":
+      return "Please confirm your email before logging in. Check your inbox for the confirmation link.";
+    case "credentials":
+      return "Email or password is incorrect.";
+    case "pkce":
+      return "This email link must be opened on the same device and browser. Request a new link if it still does not work.";
+    case "rate_limit":
+      return "Too many attempts. Please wait a moment and try again.";
+    case "config":
+      return "Sign-in could not be completed. Contact support if this continues.";
+    case "expired":
+      return "This email link has already been used or has expired. If your account is confirmed, log in below.";
+    default:
+      return "We could not complete that request. Check your details and try again.";
+  }
+}

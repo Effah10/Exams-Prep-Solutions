@@ -53,3 +53,5 @@ Admin content writes are allowed by RLS for later admin screens. Sensitive admin
 | `is_active_student()` | Authenticated | Active student check |
 | `has_active_entitlement(uuid)` | No | Server entitlement check |
 | `handle_new_user()` | No | Creates a student profile |
+| `protect_profile_privileges()` | No | Blocks client changes to role and is_active |
+| `admin_save_question(jsonb)` | Authenticated admin | Atomic question save |

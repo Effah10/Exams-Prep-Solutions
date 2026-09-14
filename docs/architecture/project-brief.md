@@ -22,4 +22,4 @@ Scores, payment activation, AI requests and sensitive admin actions stay in trus
 
 ## Current stage
 
-Stage 2: PostgreSQL enums, tables, RLS, grants, reference seed data and database documentation. Do not implement authentication until this stage is approved.
+Stage 4: admin content management for subjects, topics and questions. Authentication remains in place. Custom SMTP and first-admin promotion are still outstanding configuration items. Do not start Stage 5 until this stage is approved.

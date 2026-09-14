@@ -2,7 +2,7 @@
 
 Stage 2 foundation for the Exam Preparation Solutions Platform.
 
-This document is the source of truth for tables, relationships, entitlement and trusted-server operations. Row-level security is summarised here and detailed in [rls-access-matrix.md](./rls-access-matrix.md).
+This document is the source of truth for tables, relationships, entitlement and trusted-server operations. Row-level security is summarised here and detailed in [rls-access-matrix.md](./rls-access-matrix.md). Migration filenames are listed in [migrations.md](./migrations.md).
 
 ## Design decisions
 
@@ -53,7 +53,7 @@ Public access is unauthenticated. It is not a database role.
 - `id` references `auth.users.id`
 - `role`, `full_name`, `phone`, `country_code`, `candidate_type`, `school_name`, `is_active`
 - Created by `handle_new_user()` as `student` only
-- Users may update their own profile fields except `role` and `is_active`
+- Users may update their own profile fields except `role` and `is_active`. A trigger (`protect_profile_privileges`) blocks those column changes when `auth.uid()` is present. SQL editor promotion still works.
 
 **`admin_audit_logs`**
 - Append-only admin actions
@@ -71,6 +71,7 @@ Public access is unauthenticated. It is not a database role.
 - Objective or theory
 - `year`, `source`, `difficulty`, `explanation`, `model_answer`, `status`, `version`
 - Topic must belong to the same subject
+- Admins save a question and its options or marking points through `admin_save_question(jsonb)` so partial writes cannot land
 
 **`question_options`**
 - Labels `A`–`Z`
@@ -210,16 +211,46 @@ Cancelled subscriptions keep access until `expires_at` while `status` remains `t
 Do not assign admin from registration metadata, a public form or a client update.
 
 1. The person signs up normally. `handle_new_user()` creates a `student` profile.
-2. A project owner promotes that user in the Supabase SQL editor or another trusted server session:
+2. A project owner promotes that existing profile in the Supabase SQL editor:
 
 ```sql
-update public.profiles
-set role = 'admin',
-    is_active = true
-where id = '<auth-user-uuid>';
+do $$
+declare
+  target_id uuid;
+begin
+  select id
+  into strict target_id
+  from auth.users
+  where email = 'your-admin@email.com';
+
+  update public.profiles
+  set role = 'admin',
+      is_active = true
+  where id = target_id;
+
+  if not found then
+    raise exception 'No public.profiles row exists for %. Register and confirm that account first.', target_id;
+  end if;
+
+  insert into public.admin_audit_logs (
+    admin_id,
+    action,
+    entity_type,
+    entity_id,
+    metadata
+  )
+  values (
+    target_id,
+    'promote_admin',
+    'profiles',
+    target_id,
+    '{"source":"sql_editor","reason":"first_admin"}'::jsonb
+  );
+end
+$$;
 ```
 
-3. Confirm the row and record the action in `admin_audit_logs` from server code once authentication exists.
+3. Log out and log in again. The same SQL is also in `docs/architecture/authentication.md`.
 4. Keep the number of admins small. Role changes stay on the service-role path or SQL editor.
 
 ## Trusted server operations

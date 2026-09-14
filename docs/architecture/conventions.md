@@ -22,3 +22,16 @@
 
 - Stored roles are `student` and `admin` only.
 - Public access means unauthenticated access, not a database role.
+- Registration metadata must never include or assign `role`.
+- `/student` and `/admin` layouts must call server-side `requireStudent()` or `requireAdmin()`, except the unlisted public `/admin/login` page.
+- Session refresh lives in `src/proxy.ts`. Role checks must still run in server layouts.
+
+## Authentication
+
+- See `docs/architecture/authentication.md` for Supabase settings and first-admin setup (`npm run admin:setup`).
+
+## Migrations
+
+- Name new files `timestamp_NNN_description.sql`.
+- Keep already applied filenames unchanged.
+- The numbered index is `docs/database/migrations.md`.

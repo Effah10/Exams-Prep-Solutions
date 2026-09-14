@@ -1,12 +1,20 @@
 import type { ReactNode } from "react";
 
+import { AuthHashCatcher } from "@/components/auth/auth-hash-catcher";
 import { PublicFooter } from "@/components/layouts/public-footer";
 import { PublicHeader } from "@/components/layouts/public-header";
+import { getPostAuthPath } from "@/lib/auth/safe-redirect";
+import { getOptionalAuth } from "@/lib/auth/require-user";
 
-export default function PublicLayout({ children }: { children: ReactNode }) {
+export default async function PublicLayout({ children }: { children: ReactNode }) {
+  const auth = await getOptionalAuth();
+  const dashboardHref =
+    auth?.profile.isActive ? getPostAuthPath(auth.profile.role) : undefined;
+
   return (
     <div className="flex min-h-full flex-col">
-      <PublicHeader />
+      <AuthHashCatcher />
+      <PublicHeader dashboardHref={dashboardHref} />
       <main id="main-content" tabIndex={-1} className="flex-1">
         {children}
       </main>

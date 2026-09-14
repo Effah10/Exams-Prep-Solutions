@@ -1,8 +1,10 @@
 "use client";
 
-import { BookOpen, ClipboardList, Home, Menu, Sparkles, X } from "lucide-react";
+import { BookOpen, ClipboardList, Home, Menu, Settings, X } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 
+import { LogoutButton } from "@/components/auth/logout-button";
 import { BrandMark } from "@/components/layouts/brand-mark";
 import { AppLink } from "@/components/ui/app-link";
 import { studentRoutes } from "@/lib/constants/routes";
@@ -17,18 +19,23 @@ const desktopItems = [
   { href: "/student/ai-tutor", label: "AI tutor" },
   { href: "/student/subscription", label: "Subscription" },
   { href: "/student/support", label: "Support" },
-  { href: "/student/settings", label: "Settings" },
+  { href: studentRoutes.settings, label: "Settings" },
 ];
 
 const mobileItems = [
   { href: studentRoutes.dashboard, label: "Home", icon: Home },
   { href: "/student/subjects", label: "Subjects", icon: BookOpen },
   { href: "/student/exams", label: "Exams", icon: ClipboardList },
-  { href: "/student/progress", label: "Progress", icon: Sparkles },
+  { href: studentRoutes.settings, label: "Settings", icon: Settings },
 ];
 
-export function StudentNav() {
+type StudentNavProps = {
+  fullName: string;
+};
+
+export function StudentNav({ fullName }: StudentNavProps) {
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
 
   return (
     <>
@@ -45,17 +52,21 @@ export function StudentNav() {
                 {item.label}
               </AppLink>
             ))}
+            <LogoutButton />
           </nav>
-          <button
-            type="button"
-            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sea-blue lg:hidden"
-            aria-expanded={open}
-            aria-controls="student-more-menu"
-            onClick={() => setOpen((value) => !value)}
-          >
-            {open ? <X aria-hidden="true" size={22} /> : <Menu aria-hidden="true" size={22} />}
-            <span className="sr-only">{open ? "Close menu" : "Open menu"}</span>
-          </button>
+          <div className="flex items-center gap-2 lg:hidden">
+            <p className="max-w-28 truncate text-sm text-muted">{fullName}</p>
+            <button
+              type="button"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-sea-blue-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sea-blue"
+              aria-expanded={open}
+              aria-controls="student-more-menu"
+              onClick={() => setOpen((value) => !value)}
+            >
+              {open ? <X aria-hidden="true" size={22} /> : <Menu aria-hidden="true" size={22} />}
+              <span className="sr-only">{open ? "Close menu" : "Open menu"}</span>
+            </button>
+          </div>
         </div>
         {open ? (
           <nav
@@ -68,11 +79,14 @@ export function StudentNav() {
                 <AppLink
                   key={item.href}
                   href={item.href}
-                  className="min-h-11 rounded-lg px-2 py-2 text-sm font-medium text-foreground hover:bg-slate-50"
+                  className="min-h-11 rounded-lg px-2 py-2 text-sm font-medium text-foreground hover:bg-sea-blue-soft"
                 >
                   {item.label}
                 </AppLink>
               ))}
+            </div>
+            <div className="mt-3">
+              <LogoutButton />
             </div>
           </nav>
         ) : null}
@@ -84,7 +98,7 @@ export function StudentNav() {
         <ul className="grid grid-cols-4">
           {mobileItems.map((item) => {
             const Icon = item.icon;
-            const isCurrent = item.href === studentRoutes.dashboard;
+            const isCurrent = pathname === item.href;
 
             return (
               <li key={item.href}>
