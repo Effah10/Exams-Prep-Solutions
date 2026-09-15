@@ -1,0 +1,142 @@
+.badge {
+  position: relative;
+  display: flex;
+  width: 10.5rem;
+  height: 10.5rem;
+  align-items: center;
+  justify-content: center;
+}
+
+.badgeSm {
+  width: 5.5rem;
+  height: 5.5rem;
+}
+
+@media (min-width: 640px) {
+  .badge {
+    width: 13rem;
+    height: 13rem;
+  }
+
+  .badgeSm {
+    width: 5.5rem;
+    height: 5.5rem;
+  }
+}
+
+.pop {
+  animation: brand-spinner-pop 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  border: 2px solid rgb(1 53 123 / 0.14);
+}
+
+.arc {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  border: 3px solid transparent;
+  border-top-color: #01357b;
+  border-right-color: #219653;
+  animation: brand-spinner-spin 950ms linear infinite;
+}
+
+.spark {
+  position: absolute;
+  inset: 0;
+  animation: brand-spinner-spin 950ms linear infinite;
+}
+
+.spark::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #e0b322;
+  box-shadow: 0 0 7px rgb(224 179 34 / 0.75);
+  transform: translateX(-50%);
+}
+
+.emblemWrap {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  height: 5.5rem;
+  width: 5.5rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: white;
+  box-shadow: 0 6px 18px rgb(1 53 123 / 0.12);
+}
+
+.emblemWrapSm {
+  height: 2.35rem;
+  width: 2.35rem;
+  box-shadow: 0 4px 12px rgb(1 53 123 / 0.1);
+}
+
+.fadeIn {
+  animation: brand-spinner-fade 380ms ease 40ms both;
+}
+
+.emblem {
+  height: auto;
+  width: 3.75rem;
+}
+
+.emblemSm {
+  width: 1.55rem;
+}
+
+@keyframes brand-spinner-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes brand-spinner-fade {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes brand-spinner-spin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pop,
+  .arc,
+  .spark,
+  .fadeIn {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}

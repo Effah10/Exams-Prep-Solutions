@@ -9,7 +9,16 @@ const variants = {
   secondary:
     "border border-sea-blue bg-white text-sea-blue hover:bg-sea-blue-soft focus-visible:outline-sea-blue",
   ghost: "text-sea-blue hover:bg-sea-blue-soft focus-visible:outline-sea-blue",
-  soft: "bg-light-green text-light-green-ink hover:bg-light-green/80 focus-visible:outline-light-green-ink",
+  soft: "bg-light-green text-light-green-ink hover:bg-[#d8f3e2] focus-visible:outline-light-green-ink",
+  inverse: "text-white hover:bg-white/10 focus-visible:outline-white",
+  onDark:
+    "border border-white/70 bg-transparent text-white hover:bg-white/10 focus-visible:outline-white",
+  brand:
+    "bg-[#01357B] text-white hover:bg-[#012a63] focus-visible:outline-[#01357B]",
+  brandOutline:
+    "border border-[#01357B] bg-transparent text-[#01357B] hover:bg-[#01357B]/8 focus-visible:outline-[#01357B]",
+  brandLight:
+    "bg-white text-[#01357B] hover:bg-[#f6f1e8] focus-visible:outline-white",
   danger:
     "border border-danger bg-white text-danger hover:bg-danger-soft focus-visible:outline-danger",
 } as const;
@@ -17,6 +26,7 @@ const variants = {
 type ButtonProps = {
   href?: string;
   variant?: keyof typeof variants;
+  shape?: "default" | "pill";
   children: ReactNode;
   className?: string;
   type?: ButtonHTMLAttributes<HTMLButtonElement>["type"];
@@ -30,6 +40,7 @@ type ButtonProps = {
 export function Button({
   href,
   variant = "primary",
+  shape = "default",
   className,
   children,
   type = "button",
@@ -41,7 +52,8 @@ export function Button({
 }: ButtonProps) {
   const isDisabled = disabled || pending;
   const classes = cn(
-    "inline-flex min-h-11 items-center justify-center rounded-lg px-4 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60",
+    "inline-flex min-h-11 items-center justify-center px-4 text-sm font-medium transition-[color,background-color,border-color,transform,box-shadow] duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60",
+    shape === "pill" ? "rounded-full" : "rounded-lg",
     variants[variant],
     className,
   );

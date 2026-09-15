@@ -1,0 +1,347 @@
+.shell {
+  --public-blue: #01357b;
+  --public-blue-deep: #01275c;
+  --public-green: #219653;
+  --public-green-bright: #7cde8a;
+  --public-gold: #e0b322;
+  --public-footer: #011c44;
+  --public-cream: #f6f1e8;
+  --public-ink: #12233f;
+  display: flex;
+  min-height: 100vh;
+  min-width: 0;
+  flex-direction: column;
+  overflow-x: clip;
+  background: var(--public-cream);
+  color: var(--public-ink);
+}
+
+/* The header is a full-bleed navy bar. A white brand surface runs from the left
+   edge and hands over to the navy with a single smooth arc, which is the
+   silhouette in the reference: the white reaches furthest right along the top
+   edge and sweeps back in towards the bottom. */
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: linear-gradient(135deg, var(--public-blue) 0%, var(--public-blue-deep) 100%);
+  color: white;
+  box-shadow: 0 10px 26px rgb(1 39 92 / 0.18);
+}
+
+.headerBar {
+  position: relative;
+}
+
+/* Left gutter (half the viewport minus half the content width) plus the width
+   the brand lockup needs, so the surface always meets the viewport edge and is
+   never an isolated pill. */
+.brandPlate {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: max(15rem, calc(50% - 39rem + 18rem));
+  background: white;
+  border-end-end-radius: 5rem 4.25rem;
+  box-shadow: 2px 0 14px rgb(1 39 92 / 0.14);
+}
+
+.headerInner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  min-height: 4.25rem;
+  max-width: 78rem;
+  margin-inline: auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 1.25rem;
+}
+
+.logoLink {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  border-radius: 0.5rem;
+}
+
+.logoLink:focus-visible {
+  outline: 2px solid var(--public-blue);
+  outline-offset: 3px;
+}
+
+.logoCompact {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.logoFull {
+  display: none;
+}
+
+/* Each link is its own outlined pill. */
+.nav {
+  display: none;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.navLink {
+  border: 1px solid rgb(255 255 255 / 0.28);
+  border-radius: 999px;
+  padding: 0.5rem 0.95rem;
+  background: transparent;
+  color: white;
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    background-color 220ms ease,
+    border-color 220ms ease,
+    color 220ms ease;
+}
+
+.navLink:hover {
+  background: rgb(255 255 255 / 0.16);
+  border-color: rgb(255 255 255 / 0.55);
+}
+
+/* Focus is gold so it stays distinguishable from the white active fill. */
+.navLink:focus-visible {
+  outline: 2px solid var(--public-gold);
+  outline-offset: 2px;
+}
+
+.navLinkActive,
+.navLinkActive:hover {
+  background: white;
+  border-color: white;
+  color: var(--public-blue);
+}
+
+.headerActions {
+  display: none;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.menuButton {
+  display: inline-flex;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.65rem;
+  color: white;
+  transition: background-color 200ms ease;
+}
+
+.menuButton:hover {
+  background: rgb(255 255 255 / 0.12);
+}
+
+.menuButton:focus-visible {
+  outline: 2px solid var(--public-gold);
+  outline-offset: 2px;
+}
+
+.mobilePanel {
+  position: relative;
+  z-index: 1;
+  border-top: 1px solid rgb(255 255 255 / 0.16);
+  background: white;
+  padding: 1rem;
+  box-shadow: 0 16px 30px rgb(1 39 92 / 0.18);
+}
+
+.mobileNav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.mobileLink {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  border-radius: 0.65rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #3d5270;
+  transition:
+    background-color 200ms ease,
+    color 200ms ease;
+}
+
+.mobileLink:hover {
+  background: rgb(1 53 123 / 0.06);
+  color: var(--public-blue);
+}
+
+.mobileLink:focus-visible {
+  outline: 2px solid var(--public-blue);
+  outline-offset: 2px;
+}
+
+.mobileLinkActive {
+  background: rgb(1 53 123 / 0.1);
+  color: var(--public-blue);
+}
+
+.mobileActions {
+  margin-top: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.footer {
+  margin-top: auto;
+  background: var(--public-footer);
+  color: rgb(255 255 255 / 0.78);
+}
+
+.footerInner {
+  max-width: 78rem;
+  margin-inline: auto;
+  padding: 3.5rem 1.25rem 1.75rem;
+}
+
+.footerGrid {
+  display: grid;
+  gap: 2.5rem;
+  grid-template-columns: 1fr;
+}
+
+.footerBrand {
+  max-width: 22rem;
+}
+
+/* The lockup is full-colour artwork, so it keeps a light surface to stay legible
+   on the dark panel. */
+.footerLogoPlate {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 0.75rem;
+  background: white;
+  padding: 0.5rem 0.75rem;
+}
+
+.footerAbout {
+  margin-top: 1.1rem;
+  font-size: 0.875rem;
+  line-height: 1.65;
+  color: rgb(255 255 255 / 0.72);
+}
+
+.footerTagline {
+  margin-top: 0.9rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--public-green-bright);
+}
+
+.footerHeading {
+  margin-bottom: 1rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: white;
+}
+
+.footerLinks {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.footerLink {
+  display: inline-block;
+  font-size: 0.875rem;
+  color: rgb(255 255 255 / 0.72);
+  transition: color 200ms ease;
+}
+
+.footerLink:hover {
+  color: white;
+}
+
+.footerLink:focus-visible {
+  outline: 2px solid var(--public-gold);
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+
+.footerAddress {
+  font-size: 0.875rem;
+  font-style: normal;
+  line-height: 1.65;
+  color: rgb(255 255 255 / 0.72);
+}
+
+.footerAddress + .footerLink {
+  margin-top: 0.75rem;
+}
+
+.footerBottom {
+  margin-top: 3rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.5rem;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 999px;
+  padding: 0.95rem 1.65rem;
+  font-size: 0.8rem;
+  color: rgb(255 255 255 / 0.62);
+}
+
+@media (min-width: 640px) {
+  .footerGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2.25rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .footerInner {
+    padding-inline: 2rem;
+  }
+
+  .footerGrid {
+    grid-template-columns: 1.4fr 1fr 1fr 1fr;
+    gap: 2rem;
+  }
+}
+
+/* 1200px, not 1024px: six nav pills plus two actions and the lockup need this
+   much room to sit comfortably. Below it the mobile menu takes over rather than
+   shrinking type or letting controls collide. */
+@media (min-width: 1200px) {
+  .headerInner {
+    min-height: 4.75rem;
+    padding-inline: 2rem;
+  }
+
+  .brandPlate {
+    border-end-end-radius: 5.75rem 4.75rem;
+  }
+
+  .nav,
+  .headerActions {
+    display: flex;
+  }
+
+  .logoFull {
+    display: flex;
+  }
+
+  .logoCompact,
+  .menuButton,
+  .mobilePanel {
+    display: none;
+  }
+}

@@ -1,0 +1,283 @@
+.root {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* Section offscreen or tab hidden: hold every layer where it is. */
+.paused span {
+  animation-play-state: paused;
+}
+
+/* ============ Layer base styles ============ */
+
+.ringLarge,
+.ringMedium {
+  position: absolute;
+  border-radius: 999px;
+  border: 1px dashed rgb(1 53 123 / 0.2);
+  animation: decor-spin 46s linear infinite;
+  will-change: transform;
+}
+
+.ringMedium {
+  animation-duration: 38s;
+  animation-direction: reverse;
+}
+
+/* A plain circle shows no rotation, so the small outlined ring breathes instead. */
+.ringSmall {
+  position: absolute;
+  border-radius: 999px;
+  border: 1px solid rgb(1 53 123 / 0.18);
+  animation: decor-breathe 12s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.dotGold,
+.dotGreen {
+  position: absolute;
+  border-radius: 999px;
+  animation: decor-drift 11s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.dotGold {
+  width: 0.65rem;
+  height: 0.65rem;
+  background: rgb(224 179 34 / 0.75);
+}
+
+.dotGreen {
+  width: 0.6rem;
+  height: 0.6rem;
+  background: rgb(33 150 83 / 0.55);
+  animation-duration: 13s;
+}
+
+.washBlue,
+.washGreen {
+  position: absolute;
+  border-radius: 999px;
+  filter: blur(70px);
+  animation: decor-wash 18s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.washBlue {
+  background: radial-gradient(circle, rgb(1 53 123 / 0.14) 0%, transparent 70%);
+}
+
+.washGreen {
+  background: radial-gradient(circle, rgb(33 150 83 / 0.14) 0%, transparent 70%);
+  animation-duration: 22s;
+}
+
+/* ============ Hero arrangement ============ */
+
+.hero .ringLarge {
+  top: -7rem;
+  left: -13rem;
+  width: 31rem;
+  height: 31rem;
+}
+
+.hero .ringMedium {
+  top: 7%;
+  left: 27%;
+  width: 9rem;
+  height: 9rem;
+}
+
+.hero .ringSmall {
+  top: 5%;
+  right: 25%;
+  width: 5.5rem;
+  height: 5.5rem;
+}
+
+.hero .dotGold {
+  top: 23%;
+  left: 7%;
+}
+
+.hero .dotGreen {
+  bottom: 27%;
+  left: 3.5%;
+}
+
+.hero .washBlue {
+  top: -11rem;
+  right: -9rem;
+  width: 30rem;
+  height: 30rem;
+}
+
+.hero .washGreen {
+  bottom: -11rem;
+  left: -7rem;
+  width: 26rem;
+  height: 26rem;
+}
+
+/* ============ Benefits arrangement ============ */
+
+.benefits .ringLarge {
+  right: -11rem;
+  bottom: -12rem;
+  width: 27rem;
+  height: 27rem;
+}
+
+.benefits .ringSmall {
+  top: 14%;
+  left: 3.5%;
+  width: 6.5rem;
+  height: 6.5rem;
+}
+
+.benefits .dotGreen {
+  top: 27%;
+  right: 8%;
+}
+
+.benefits .washGreen {
+  top: -9rem;
+  left: -9rem;
+  width: 23rem;
+  height: 23rem;
+}
+
+/* ============ Subjects arrangement ============ */
+
+.subjects .ringLarge {
+  top: -9rem;
+  right: -13rem;
+  width: 29rem;
+  height: 29rem;
+}
+
+.subjects .ringMedium {
+  bottom: 11%;
+  left: 5%;
+  width: 8rem;
+  height: 8rem;
+}
+
+.subjects .dotGold {
+  top: 19%;
+  left: 3%;
+}
+
+.subjects .washBlue {
+  right: 9%;
+  bottom: -13rem;
+  width: 25rem;
+  height: 25rem;
+}
+
+/* ============ Closing panel arrangement (on navy) ============ */
+
+.close .ringLarge {
+  top: -9rem;
+  left: -9rem;
+  width: 27rem;
+  height: 27rem;
+  border-color: rgb(255 255 255 / 0.16);
+}
+
+.close .ringSmall {
+  right: 11%;
+  bottom: 17%;
+  width: 7rem;
+  height: 7rem;
+  border-color: rgb(255 255 255 / 0.18);
+}
+
+.close .dotGold {
+  top: 25%;
+  right: 21%;
+  background: rgb(224 179 34 / 0.6);
+}
+
+.close .washGreen {
+  right: -5rem;
+  bottom: -9rem;
+  width: 23rem;
+  height: 23rem;
+  background: radial-gradient(circle, rgb(124 222 138 / 0.18) 0%, transparent 70%);
+}
+
+/* ============ Keyframes ============ */
+
+@keyframes decor-spin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes decor-breathe {
+  from {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+
+  to {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+}
+
+@keyframes decor-drift {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+
+  to {
+    transform: translate3d(6px, -16px, 0);
+  }
+}
+
+@keyframes decor-wash {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+
+  to {
+    transform: translate3d(-1.75rem, 1.25rem, 0) scale(1.08);
+  }
+}
+
+/* ============ Responsive & reduced motion ============ */
+
+/* Fewer, cheaper layers on small screens, and nothing small enough to land on
+   text once the columns collapse. */
+@media (max-width: 767px) {
+  .ringMedium,
+  .ringSmall,
+  .dotGold,
+  .dotGreen {
+    display: none;
+  }
+
+  .ringLarge {
+    opacity: 0.65;
+  }
+
+  .hero .ringLarge {
+    top: -11rem;
+    left: -16rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root span {
+    animation: none;
+  }
+}

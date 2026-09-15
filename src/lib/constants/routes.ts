@@ -1,5 +1,7 @@
 export const publicRoutes = {
   home: "/",
+  howItWorks: "/how-it-works",
+  subjects: "/subjects",
   pricing: "/pricing",
   faq: "/faq",
   contact: "/contact",
@@ -31,6 +33,8 @@ export const adminRoutes = {
 
 export const implementedRoutes = [
   publicRoutes.home,
+  publicRoutes.howItWorks,
+  publicRoutes.subjects,
   publicRoutes.pricing,
   publicRoutes.faq,
   publicRoutes.contact,
