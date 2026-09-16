@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { AuthIntro } from "@/components/layouts/auth-shell";
 import { RegisterForm } from "@/components/forms/register-form";
 import { redirectIfAuthenticated } from "@/lib/auth/require-user";
 import { appConfig } from "@/lib/config";
@@ -15,11 +16,11 @@ export default async function RegisterPage() {
 
   return (
     <>
-      <p className="text-sm font-medium text-sea-blue">{appConfig.trialDays}-day trial</p>
-      <h1 className="mt-1 text-xl font-semibold text-foreground">Create your account</h1>
-      <p className="mt-2 text-sm leading-6 text-muted">
-        Register as a student. Admin access is never granted from this form.
-      </p>
+      <AuthIntro
+        eyebrow={`${appConfig.trialDays}-day trial`}
+        title="Create your account"
+        lede="Register as a student. Admin access is never granted from this form."
+      />
       <div className="mt-6">
         <RegisterForm />
       </div>

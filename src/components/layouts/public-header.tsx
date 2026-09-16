@@ -53,7 +53,17 @@ export function PublicHeader({ dashboardHref }: PublicHeaderProps) {
   return (
     <header className={chrome.header}>
       <div className={chrome.headerBar}>
-        <span className={chrome.brandPlate} aria-hidden="true" />
+        <span className={chrome.brandSurface} aria-hidden="true">
+          <svg
+            className={chrome.brandCurve}
+            viewBox="0 0 104 88"
+            preserveAspectRatio="none"
+            focusable="false"
+            aria-hidden="true"
+          >
+            <path d="M0 0C20 0 40 18 52 44c12 26 32 44 52 44H0Z" fill="currentColor" />
+          </svg>
+        </span>
         <div className={chrome.headerInner}>
           <Link
             href={publicRoutes.home}

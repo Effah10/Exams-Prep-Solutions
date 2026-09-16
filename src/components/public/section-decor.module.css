@@ -210,6 +210,45 @@
   background: radial-gradient(circle, rgb(124 222 138 / 0.18) 0%, transparent 70%);
 }
 
+/* ============ Content page arrangement ============ */
+
+.page .ringLarge {
+  top: -11rem;
+  right: -12rem;
+  width: 28rem;
+  height: 28rem;
+}
+
+.page .ringSmall {
+  bottom: 14%;
+  left: 3%;
+  width: 6rem;
+  height: 6rem;
+}
+
+.page .washBlue {
+  top: -9rem;
+  left: -8rem;
+  width: 24rem;
+  height: 24rem;
+}
+
+/* ============ Authentication arrangement ============ */
+
+.auth .ringLarge {
+  top: -13rem;
+  left: -13rem;
+  width: 30rem;
+  height: 30rem;
+}
+
+.auth .washBlue {
+  right: -8rem;
+  bottom: -10rem;
+  width: 26rem;
+  height: 26rem;
+}
+
 /* ============ Keyframes ============ */
 
 @keyframes decor-spin {

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { AuthIntro } from "@/components/layouts/auth-shell";
 import { ResetPasswordForm } from "@/components/forms/reset-password-form";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -15,10 +16,11 @@ export default async function ResetPasswordPage() {
 
   return (
     <>
-      <h1 className="text-xl font-semibold text-foreground">Set a new password</h1>
-      <p className="mt-2 text-sm leading-6 text-muted">
-        Choose a new password for your Exam Preparation Solutions account.
-      </p>
+      <AuthIntro
+        eyebrow="Account recovery"
+        title="Set a new password"
+        lede="Choose a new password for your Exam Preparation Solutions account."
+      />
       <div className="mt-6">
         {auth ? (
           <ResetPasswordForm />

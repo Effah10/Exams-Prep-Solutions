@@ -6,7 +6,7 @@ import styles from "@/components/public/section-decor.module.css";
 import { cn } from "@/utils/cn";
 
 /** Which arrangement of rings, dots and washes to lay out. */
-export type SectionDecorVariant = "hero" | "benefits" | "subjects" | "close";
+export type SectionDecorVariant = "hero" | "benefits" | "subjects" | "close" | "page" | "auth";
 
 /**
  * Layer types each variant can use. Positions and sizes are resolved in CSS by
@@ -17,6 +17,9 @@ const layersByVariant: Record<SectionDecorVariant, string[]> = {
   benefits: ["washGreen", "ringLarge", "ringSmall", "dotGreen"],
   subjects: ["washBlue", "ringLarge", "ringMedium", "dotGold"],
   close: ["washGreen", "ringLarge", "ringSmall", "dotGold"],
+  /* Restrained sets for content and form pages, where reading comes first. */
+  page: ["washBlue", "ringLarge", "ringSmall"],
+  auth: ["washBlue", "ringLarge"],
 };
 
 type SectionDecorProps = {

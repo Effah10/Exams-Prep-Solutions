@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { AuthIntro } from "@/components/layouts/auth-shell";
 import { ForgotPasswordForm } from "@/components/forms/forgot-password-form";
 import { Alert } from "@/components/ui/alert";
 import { authErrorMessage, hasDirtyAuthParams, normalizeAuthError, recoveryErrorPath } from "@/lib/auth/links";
@@ -30,11 +31,11 @@ export default async function ForgotPasswordPage({
 
   return (
     <>
-      <h1 className="text-xl font-semibold text-foreground">Forgot your password?</h1>
-      <p className="mt-2 text-sm leading-6 text-muted">
-        Enter the email on your account. If it exists, we will send a fresh reset
-        link. Open that email once, then continue on the next screen.
-      </p>
+      <AuthIntro
+        eyebrow="Account recovery"
+        title="Forgot your password?"
+        lede="Enter the email on your account. If it exists, we will send a fresh reset link. Open that email once, then continue on the next screen."
+      />
       <div className="mt-6 space-y-4">
         {error ? (
           <Alert variant="info">

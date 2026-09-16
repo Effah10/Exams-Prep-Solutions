@@ -1,12 +1,5 @@
+/* Brand tokens are defined once by the `brand-scope` class in globals.css. */
 .shell {
-  --public-blue: #01357b;
-  --public-blue-deep: #01275c;
-  --public-green: #219653;
-  --public-green-bright: #7cde8a;
-  --public-gold: #e0b322;
-  --public-footer: #011c44;
-  --public-cream: #f6f1e8;
-  --public-ink: #12233f;
   display: flex;
   min-height: 100vh;
   min-width: 0;
@@ -16,10 +9,8 @@
   color: var(--public-ink);
 }
 
-/* The header is a full-bleed navy bar. A white brand surface runs from the left
-   edge and hands over to the navy with a single smooth arc, which is the
-   silhouette in the reference: the white reaches furthest right along the top
-   edge and sweeps back in towards the bottom. */
+/* The header is a full-bleed navy bar with a white brand surface running from
+   the left edge. */
 .header {
   position: sticky;
   top: 0;
@@ -36,14 +27,30 @@
 /* Left gutter (half the viewport minus half the content width) plus the width
    the brand lockup needs, so the surface always meets the viewport edge and is
    never an isolated pill. */
-.brandPlate {
+.brandSurface {
   position: absolute;
   inset-block: 0;
   left: 0;
-  width: max(15rem, calc(50% - 39rem + 18rem));
+  width: max(14rem, calc(50% - 39rem + 16rem));
   background: white;
-  border-end-end-radius: 5rem 4.25rem;
-  box-shadow: 2px 0 14px rgb(1 39 92 / 0.14);
+  pointer-events: none;
+}
+
+/* The hand-off to the navy is an S: the boundary leaves the top edge
+   horizontally, steepens through the middle, then flattens into the bottom edge
+   further right. Two cubics rather than a corner radius, which can only bend
+   one way. */
+.brandCurve {
+  position: absolute;
+  inset-block: 0;
+  left: 100%;
+  /* 1px overlap: the surface width is fractional, so an exact join antialiases
+     into a visible seam. */
+  margin-left: -1px;
+  display: block;
+  width: 4.5rem;
+  height: 100%;
+  color: white;
 }
 
 .headerInner {
@@ -322,12 +329,12 @@
    shrinking type or letting controls collide. */
 @media (min-width: 1200px) {
   .headerInner {
-    min-height: 4.75rem;
+    min-height: 5.5rem;
     padding-inline: 2rem;
   }
 
-  .brandPlate {
-    border-end-end-radius: 5.75rem 4.75rem;
+  .brandCurve {
+    width: 6.5rem;
   }
 
   .nav,

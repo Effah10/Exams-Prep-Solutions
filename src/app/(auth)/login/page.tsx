@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { AuthIntro } from "@/components/layouts/auth-shell";
 import { LoginForm } from "@/components/forms/login-form";
 import {
   authErrorMessage,
@@ -52,11 +53,11 @@ export default async function LoginPage({
 
   return (
     <>
-      <p className="text-sm font-medium text-sea-blue">Welcome back</p>
-      <h1 className="mt-1 text-xl font-semibold text-foreground">Log in</h1>
-      <p className="mt-2 text-sm leading-6 text-muted">
-        Use the email and password for your student or admin account.
-      </p>
+      <AuthIntro
+        eyebrow="Welcome back"
+        title="Log in"
+        lede="Use the email and password for your student or admin account."
+      />
       <div className="mt-6">
         <LoginForm
           nextPath={nextPath}

@@ -42,6 +42,36 @@ body {
   font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
 }
 
+/*
+ * Brand scope for the public site and the authentication screens.
+ *
+ * The theme above maps Tailwind's colour utilities to these variables inline,
+ * so redefining them on a wrapper retints every shared primitive (buttons,
+ * inputs, labels, alerts, cards, links) by inheritance. Student and admin
+ * dashboards sit outside this class and keep the original palette.
+ */
+.brand-scope {
+  --public-blue: #01357b;
+  --public-blue-deep: #01275c;
+  --public-green: #219653;
+  --public-green-bright: #7cde8a;
+  --public-gold: #e0b322;
+  --public-footer: #011c44;
+  --public-cream: #f6f1e8;
+  --public-ink: #12233f;
+
+  --foreground: #0f2b55;
+  --muted: #52688a;
+  --border: #dde5f1;
+  --sea-blue: var(--public-blue);
+  --sea-blue-dark: var(--public-blue-deep);
+  --sea-blue-soft: #eef3fb;
+  --light-green: #d7f0e1;
+  --light-green-ink: #19693f;
+  --success: #19693f;
+  --success-soft: #e9f6ef;
+}
+
 #main-content:focus {
   outline: none;
 }

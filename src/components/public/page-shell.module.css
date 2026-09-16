@@ -1,0 +1,115 @@
+/* Shared frame for public information pages: a decorated cream intro band with
+   the page heading, then a calm content column on white. Both use the same
+   inner width so headings and body content share a left edge. */
+.intro {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  background: var(--public-cream);
+}
+
+.introInner,
+.bodyInner {
+  max-width: 64rem;
+  margin-inline: auto;
+  padding-inline: 1.25rem;
+}
+
+.introInner {
+  position: relative;
+  z-index: 1;
+  padding-block: 3rem 2.5rem;
+}
+
+.title {
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+  color: var(--public-blue);
+}
+
+.lede {
+  margin-top: 0.9rem;
+  max-width: 40rem;
+  font-size: 0.975rem;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.body {
+  background: white;
+  border-top: 1px solid rgb(1 53 123 / 0.07);
+}
+
+.bodyInner {
+  padding-block: 2.5rem 4rem;
+}
+
+@media (min-width: 640px) {
+  .introInner,
+  .bodyInner {
+    padding-inline: 2rem;
+  }
+
+  .introInner {
+    padding-block: 4rem 3.25rem;
+  }
+
+  .title {
+    font-size: 2.5rem;
+  }
+
+  .bodyInner {
+    padding-block: 3rem 5rem;
+  }
+}
+
+/* ============ Shared content pieces ============ */
+
+.sectionTitle {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--public-blue);
+}
+
+.prose {
+  margin-top: 0.6rem;
+  font-size: 0.925rem;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.listItem {
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: white;
+  padding: 0.9rem 1.1rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--public-blue);
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 0.375rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--public-blue);
+  transition: color 200ms ease;
+}
+
+.backLink:hover {
+  color: var(--public-green);
+}
+
+.backLink:focus-visible {
+  outline: 2px solid var(--public-blue);
+  outline-offset: 2px;
+}

@@ -1,5 +1,9 @@
 import type { Metadata } from "next";
 
+import { PageShell } from "@/components/public/page-shell";
+import { Card } from "@/components/ui/card";
+import styles from "@/components/public/page-shell.module.css";
+
 const faqs = [
   {
     question: "What is this platform for?",
@@ -34,16 +38,15 @@ export const metadata: Metadata = {
 
 export default function FaqPage() {
   return (
-    <div className="mx-auto max-w-3xl px-4 py-10">
-      <h1 className="text-2xl font-semibold text-foreground">Frequently asked questions</h1>
-      <dl className="mt-6 space-y-5">
+    <PageShell title="Frequently asked questions">
+      <dl className="space-y-4">
         {faqs.map((item) => (
-          <div key={item.question} className="rounded-xl border border-border bg-white p-5">
-            <dt className="text-base font-semibold text-foreground">{item.question}</dt>
-            <dd className="mt-2 text-sm leading-6 text-muted">{item.answer}</dd>
-          </div>
+          <Card key={item.question} as="div">
+            <dt className={styles.sectionTitle}>{item.question}</dt>
+            <dd className={styles.prose}>{item.answer}</dd>
+          </Card>
         ))}
       </dl>
-    </div>
+    </PageShell>
   );
 }
