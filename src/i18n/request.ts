@@ -1,4 +1,4 @@
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { getRequestConfig } from "next-intl/server";
 
 import { DEFAULT_LOCALE, LOCALE_COOKIE, TIME_ZONE, parseLocale } from "@/i18n/config";
@@ -18,8 +18,7 @@ async function loadMessages(locale: string) {
 export default getRequestConfig(async () => {
   const store = await cookies();
   const locale = parseLocale(store.get(LOCALE_COOKIE)?.value);
-  const pathname = (await headers()).get("x-pathname") ?? "/";
-  const messages = pickMessages(await loadMessages(locale), pathname);
+  const messages = pickMessages(await loadMessages(locale));
 
   return {
     locale,

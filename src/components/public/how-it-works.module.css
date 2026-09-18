@@ -18,15 +18,15 @@
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-size: var(--public-type-eyebrow, 0.78rem);
+  font-weight: 600;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
 .heading {
   margin: 0;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.12;
 }
@@ -34,7 +34,7 @@
 .lede {
   margin: 1.15rem 0 0;
   max-width: 36rem;
-  font-size: 1.05rem;
+  font-size: var(--public-type-body, 1.0625rem);
   line-height: 1.7;
 }
 
@@ -57,7 +57,7 @@
   padding-inline: 1.8rem;
   padding-block: 0.95rem;
   font-size: 0.95rem;
-  box-shadow: 0 14px 28px rgb(1 12 40 / 0.18);
+  box-shadow: 0 8px 18px rgb(1 12 40 / 0.12);
   transition:
     transform 200ms ease,
     box-shadow 200ms ease;
@@ -65,7 +65,7 @@
 
 .ctaPrimary:hover {
   transform: translateY(-2px);
-  box-shadow: 0 18px 34px rgb(1 12 40 / 0.24);
+  box-shadow: 0 12px 22px rgb(1 12 40 / 0.16);
 }
 
 .ctaSecondary {
@@ -351,21 +351,10 @@
 .heroHeading {
   margin-top: 1.15rem;
   max-width: 18ch;
-  font-size: 2.15rem;
+  font-size: var(--public-type-hero, 2.15rem);
+  font-weight: 800;
   color: white;
-}
-
-@media (min-width: 640px) {
-  .heroHeading {
-    font-size: 2.85rem;
-  }
-}
-
-@media (min-width: 1024px) {
-  .heroHeading {
-    font-size: 3.35rem;
-    line-height: 1.06;
-  }
+  line-height: 1.08;
 }
 
 .heroLede {
@@ -526,14 +515,9 @@
 
 .journeyHeading {
   max-width: 20ch;
-  font-size: 1.85rem;
+  font-size: var(--public-type-section, 1.85rem);
+  font-weight: 700;
   color: #01357b;
-}
-
-@media (min-width: 640px) {
-  .journeyHeading {
-    font-size: 2.25rem;
-  }
 }
 
 .journeyTrack {
@@ -706,14 +690,9 @@
 
 .sectionHeading {
   max-width: 22rem;
-  font-size: 1.85rem;
+  font-size: var(--public-type-section, 1.85rem);
+  font-weight: 700;
   color: #01357b;
-}
-
-@media (min-width: 640px) {
-  .sectionHeading {
-    font-size: 2.25rem;
-  }
 }
 
 .sectionLede {
@@ -859,14 +838,9 @@
 .aiHeading {
   margin-top: 0.7rem;
   max-width: 18ch;
-  font-size: 1.9rem;
+  font-size: var(--public-type-section, 1.9rem);
+  font-weight: 700;
   color: white;
-}
-
-@media (min-width: 640px) {
-  .aiHeading {
-    font-size: 2.35rem;
-  }
 }
 
 .aiLede {
@@ -999,31 +973,6 @@
   margin-bottom: 0.35rem;
   background: white;
   color: #01357b;
-}
-
-/* ============ Close ============ */
-
-.close {
-  position: relative;
-  isolation: isolate;
-  overflow: clip;
-  background: white;
-}
-
-.closeHeading {
-  max-width: 18ch;
-  font-size: 1.85rem;
-  color: #01357b;
-}
-
-@media (min-width: 640px) {
-  .closeHeading {
-    font-size: 2.35rem;
-  }
-}
-
-.closeLede {
-  color: #5b6f89;
 }
 
 /* ============ Motion sequences ============ */

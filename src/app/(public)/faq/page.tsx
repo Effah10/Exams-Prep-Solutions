@@ -1,35 +1,37 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 
-import { PageShell } from "@/components/public/page-shell";
-import { Card } from "@/components/ui/card";
-import styles from "@/components/public/page-shell.module.css";
+import { FaqPage } from "@/components/public/faq-page";
+import { parseFaqCategory } from "@/lib/content/faq-content";
+import { listPublishedFaqs } from "@/lib/content/queries";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("meta");
-  return { title: t("faq") };
+  const tPage = await getTranslations("public.faq");
+  return { title: t("faq"), description: tPage("metaDescription") };
 }
 
-export default async function FaqPage() {
-  const t = await getTranslations("public.faq");
-  const faqs = [
-    { question: t("q1"), answer: t("a1") },
-    { question: t("q2"), answer: t("a2") },
-    { question: t("q3"), answer: t("a3") },
-    { question: t("q4"), answer: t("a4") },
-    { question: t("q5"), answer: t("a5") },
-  ];
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; category?: string }>;
+}) {
+  const params = await searchParams;
+  const publishedFaqs = await loadPublishedFaqs();
 
   return (
-    <PageShell title={t("title")}>
-      <dl className="space-y-4">
-        {faqs.map((item) => (
-          <Card key={item.question} as="div">
-            <dt className={styles.sectionTitle}>{item.question}</dt>
-            <dd className={styles.prose}>{item.answer}</dd>
-          </Card>
-        ))}
-      </dl>
-    </PageShell>
+    <FaqPage
+      initialQuery={params.q ?? ""}
+      initialCategory={parseFaqCategory(params.category)}
+      publishedFaqs={publishedFaqs}
+    />
   );
+}
+
+async function loadPublishedFaqs() {
+  try {
+    return await listPublishedFaqs();
+  } catch {
+    return [];
+  }
 }

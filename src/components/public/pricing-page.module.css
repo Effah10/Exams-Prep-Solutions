@@ -18,15 +18,15 @@
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-size: var(--public-type-eyebrow, 0.78rem);
+  font-weight: 600;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
 .heading {
   margin: 0;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.12;
 }
@@ -34,8 +34,8 @@
 .lede {
   margin: 0.85rem 0 0;
   max-width: 36rem;
-  font-size: 1rem;
-  line-height: 1.65;
+  font-size: var(--public-type-body, 1.0625rem);
+  line-height: var(--public-type-body-leading, 1.62);
 }
 
 .delay0 {
@@ -89,14 +89,10 @@
 .heroHeading {
   margin-top: 0.85rem;
   max-width: 16ch;
-  font-size: 1.85rem;
+  font-size: var(--public-type-hero, 2rem);
+  font-weight: 700;
   color: white;
-}
-
-@media (min-width: 640px) {
-  .heroHeading {
-    font-size: 2.35rem;
-  }
+  line-height: 1.12;
 }
 
 .heroLede {
@@ -586,7 +582,8 @@
 .includesHeading {
   margin: 0;
   max-width: 20ch;
-  font-size: 1.55rem;
+  font-size: var(--public-type-section, 1.55rem);
+  font-weight: 700;
   color: #12233f;
 }
 
@@ -658,9 +655,14 @@
   background: var(--public-cream);
 }
 
+.faq .inner {
+  padding-bottom: 1.15rem;
+}
+
 .faqHeading {
   margin: 0;
-  font-size: 1.55rem;
+  font-size: var(--public-type-section, 1.55rem);
+  font-weight: 700;
   color: #12233f;
 }
 
@@ -702,46 +704,6 @@
   font-weight: 700;
   text-decoration: underline;
   text-underline-offset: 0.15em;
-}
-
-/* ============ Close ============ */
-
-.close {
-  position: relative;
-  isolation: isolate;
-  overflow: clip;
-  background: linear-gradient(135deg, #01357b 0%, #01275c 100%);
-  color: white;
-}
-
-.closeInner {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1.1rem;
-}
-
-@media (min-width: 700px) {
-  .closeInner {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
-}
-
-.closeHeading {
-  margin: 0;
-  max-width: 18ch;
-  font-size: 1.45rem;
-  font-weight: 800;
-}
-
-.closeLede {
-  margin: 0.4rem 0 0;
-  max-width: 36rem;
-  font-size: 0.95rem;
-  line-height: 1.55;
-  color: rgb(255 255 255 / 0.78);
 }
 
 /* ============ Motion ============ */

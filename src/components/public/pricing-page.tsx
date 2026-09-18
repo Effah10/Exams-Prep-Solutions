@@ -6,6 +6,7 @@ import {
   Bot,
   Check,
   ChevronDown,
+  CircleHelp,
   ClipboardCheck,
   LineChart,
   ListChecks,
@@ -18,6 +19,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useId, useState, type ReactNode, type RefObject } from "react";
 
 import { useSectionMotion } from "@/components/public/how-it-works-motion";
+import { PublicClose } from "@/components/public/public-close";
 import { RevealOnView } from "@/components/public/reveal-on-view";
 import { SectionDecor } from "@/components/public/section-decor";
 import { Button } from "@/components/ui/button";
@@ -68,7 +70,7 @@ export function PricingPage({ signedInHref }: PricingViewProps) {
       <PricingPlans signedInHref={signedInHref} />
       <PricingIncludes />
       <PricingFaq />
-      <PricingClose signedInHref={signedInHref} />
+      <PricingClose />
     </>
   );
 }
@@ -537,29 +539,17 @@ function FaqItem({ question, answer }: { question: string; answer: ReactNode }) 
   );
 }
 
-function PricingClose({ signedInHref }: PricingViewProps) {
+function PricingClose() {
   const t = useTranslations("public.pricing.close");
-  const { ref, entered, live, reduced } = useSectionMotion();
 
   return (
-    <section
-      ref={ref as RefObject<HTMLElement>}
-      className={cn(styles.close, motionClass(entered, live, reduced))}
-      aria-labelledby="pricing-close-heading"
-    >
-      <SectionDecor variant="close" />
-      <div className={cn(styles.inner, styles.closeInner)}>
-        <div>
-          <h2 id="pricing-close-heading" className={styles.closeHeading}>
-            {t("title")}
-          </h2>
-          <p className={styles.closeLede}>{t("lede", { trialDays: TRIAL_DAYS })}</p>
-        </div>
-        <Button href={trialActionHref(signedInHref)} variant="brandLight" shape="pill">
-          {signedInHref ? t("signedInCta") : t("cta")}
-          <ArrowRight aria-hidden="true" size={16} className={styles.cardCtaIcon} />
-        </Button>
-      </div>
-    </section>
+    <PublicClose
+      headingId="pricing-close-heading"
+      heading={t("title")}
+      description={t("lede")}
+      icon={CircleHelp}
+      primary={{ href: publicRoutes.faq, label: t("faqs") }}
+      secondary={{ href: publicRoutes.contact, label: t("contact") }}
+    />
   );
 }

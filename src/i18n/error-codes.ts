@@ -29,6 +29,7 @@ const ERROR_CODES = [
   "resetSent",
   "passwordUpdated",
   "profileUpdated",
+  "contactUnavailable",
 ] as const;
 
 export type ErrorMessageCode = (typeof ERROR_CODES)[number];

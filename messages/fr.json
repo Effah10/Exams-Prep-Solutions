@@ -158,9 +158,11 @@
       "socialDesc": "Thèmes clés du programme WASSCE."
     },
     "close": {
-      "title": "Commencez à vous entraîner aujourd’hui",
-      "lede": "Créez un compte gratuit et commencez les questions WASSCE corrigées en quelques minutes.",
-      "cta": "Essai gratuit"
+      "title": "Prêt pour votre prochaine séance d’étude ?",
+      "lede": "Choisissez vos matières WASSCE et donnez un point de départ clair à votre révision.",
+      "cta": "Essai gratuit",
+      "signedInCta": "Aller au tableau de bord",
+      "exploreSubjects": "Explorer les matières"
     },
     "features": {
       "title": "Ce que les élèves utilisent",
@@ -267,24 +269,169 @@
         "more": "D’autres questions sont répondues sur la page FAQ."
       },
       "close": {
-        "title": "Commencez par l’essai, puis choisissez votre rythme.",
-        "lede": "Créez un compte pour commencer un essai de {trialDays} jours. Le paiement payant suivra à une étape ultérieure.",
-        "cta": "Créer un compte",
-        "signedInCta": "Aller au tableau de bord"
+        "title": "Besoin d’aide pour choisir une formule ?",
+        "lede": "Trouvez des réponses sur l’accès et les paiements, ou contactez-nous avec votre question.",
+        "faqs": "Lire la FAQ",
+        "contact": "Nous contacter"
       }
     },
     "faq": {
-      "title": "Questions fréquentes",
-      "q1": "À quoi sert cette plateforme ?",
-      "a1": "C’est un service de préparation au WASSCE, avec des questions d’entraînement, des examens blancs CBT chronométrés, le suivi des progrès et un accompagnement par IA.",
-      "q2": "Y a-t-il un essai gratuit ?",
-      "a2": "Oui. Les nouveaux élèves bénéficient d’un essai de sept jours avant qu’une formule payante soit nécessaire.",
-      "q3": "Fonctionne-t-elle sur un téléphone Android abordable ?",
-      "a3": "L’interface est conçue d’abord pour le mobile, reste légère et évite les téléchargements volumineux. Cette règle vaut aussi pour les étapes suivantes.",
-      "q4": "Comment les notes sont-elles calculées ?",
-      "a4": "Les scores des questions objectives sont calculés sur le serveur après l’envoi. Le navigateur n’est jamais considéré comme source de la note finale.",
-      "q5": "Quand pourrai-je payer par Mobile Money ?",
-      "a5": "Paystack sera ajouté une fois les formules d’accès et les droits en place, pour que MTN Mobile Money et les cartes puissent activer un abonnement."
+      "metaDescription": "Trouvez des réponses sur les comptes Exam Prep Solutions, les matières WASSCE, l’entraînement, les formules et le soutien par IA.",
+      "answersTitle": "Réponses d’aide",
+      "publishedNote": "Cette réponse a été publiée depuis la bibliothèque d’aide et s’affiche dans la langue dans laquelle elle a été rédigée.",
+      "hero": {
+        "eyebrow": "Aide et réponses",
+        "title": "Un peu de clarté. Un départ plus confiant.",
+        "lede": "Trouvez des réponses sur votre compte, les matières, l’entraînement, les formules et le soutien par IA.",
+        "illustrationLabel": "Illustration d’aide : une bulle de question, un livre d’étude et une coche verte."
+      },
+      "search": {
+        "label": "Que souhaitez-vous savoir ?",
+        "placeholder": "Recherchez des questions sur les matières, les paiements ou votre compte",
+        "submit": "Rechercher",
+        "results": "{count, plural, one {# réponse} other {# réponses}}",
+        "announce": "{count, plural, one {# réponse correspondante} other {# réponses correspondantes}}",
+        "scrollHint": "Faites défiler pour voir d’autres réponses",
+        "scrollRegion": "Liste des réponses"
+      },
+      "categories": {
+        "label": "Catégories de questions",
+        "all": "Toutes les questions",
+        "getting-started": "Pour commencer",
+        "subjects": "Matières et entraînement",
+        "plans": "Formules et paiements",
+        "ai": "Soutien par IA",
+        "account": "Compte et aide technique"
+      },
+      "empty": {
+        "title": "Aucune réponse correspondante pour le moment",
+        "body": "Essayez un autre mot-clé, réinitialisez les filtres ou contactez-nous.",
+        "clear": "Réinitialiser les filtres",
+        "contact": "Nous contacter"
+      },
+      "support": {
+        "title": "Vous avez encore une question ?",
+        "lede": "Dites-nous de quoi vous avez besoin, et nous vous aiderons à trouver la prochaine étape.",
+        "contact": "Nous contacter",
+        "plans": "Voir les formules"
+      },
+      "items": {
+        "whatIs": {
+          "q": "Qu’est-ce qu’Exam Prep Solutions ?",
+          "a": "Exam Prep Solutions est une plateforme indépendante de préparation au WASSCE. Elle rassemble révision par matière, questions d’entraînement et soutien pédagogique pour préparer avec un plan plus clair. Elle s’appuie sur des matières publiées, des explications et des outils d’étude — pas sur l’inscription ou les résultats du WAEC.",
+          "search": "WASSCE, plateforme, révision, entraînement, à propos, indépendant"
+        },
+        "whoFor": {
+          "q": "Pour qui est la plateforme ?",
+          "a": "Elle s’adresse aux candidats scolaires, aux candidats privés et aux apprenants qui préparent un rattrapage. À l’inscription, vous choisissez candidat scolaire ou privé pour que le compte soit configuré. Nous ne publions pas de limites d’âge ni de règles d’éligibilité par pays au-delà de ce que vous renseignez.",
+          "search": "scolaire, privé, rattrapage, candidat, qui, éligibilité"
+        },
+        "getStarted": {
+          "q": "Comment commencer ?",
+          "a": "Créez un compte, confirmez votre e-mail, puis explorez les matières et l’essai. Choisissez les épreuves dont vous avez besoin et suivez le parcours : entraîner, relire les explications, puis passer un examen blanc chronométré. Voir <how>Comment ça marche</how> pour le parcours complet, ou <register>créer un compte</register> pour commencer.",
+          "search": "inscription, commencer, essai, compte, démarrer"
+        },
+        "officialWaec": {
+          "q": "S’agit-il d’un site officiel du WAEC ?",
+          "a": "Non. Exam Prep Solutions est une plateforme de préparation indépendante. Ce n’est ni le service d’inscription, d’emploi du temps ou de résultats du WAEC, ni un site officiel du WAEC. Utilisez les canaux du WAEC pour ces démarches. Se préparer ici ne signifie pas que le WAEC a cautionné la plateforme.",
+          "search": "WAEC, officiel, résultats, inscription, caution"
+        },
+        "whichSubjects": {
+          "q": "Quelles matières puis-je explorer ?",
+          "a": "Le catalogue liste les matières WASSCE du tronc commun et les options, pour trouver ce qu’il faut réviser. Les épreuves du tronc commun, comme English Language, Mathematics, Integrated Science et Social Studies, côtoient les options. Une matière listée indique la couverture du catalogue — pas qu’une banque de questions complète est déjà publiée. Parcourez <subjects>Matières</subjects> pour le catalogue actuel.",
+          "search": "tronc commun, option, catalogue, programme, anglais, mathématiques"
+        },
+        "practiceVsMock": {
+          "q": "Quelle est la différence entre l’entraînement et un examen blanc ?",
+          "a": "L’entraînement se fait à votre rythme, sans minuteur : questions, explications et compréhension d’un thème. Un examen blanc est une épreuve chronométrée que vous envoyez, pour répéter les conditions d’examen. Les scores des questions objectives sont calculés sur le serveur après l’envoi. Un blanc n’est pas le même exercice que l’entraînement quotidien.",
+          "search": "entraînement, blanc, CBT, chronométré, score, objectif"
+        },
+        "theoryHelp": {
+          "q": "En quoi les questions de théorie et les corrigés types m’aident-ils ?",
+          "a": "Les items de théorie permettent de comparer votre réponse écrite à un corrigé type et aux points de barème. Cette comparaison montre ce qu’un examinateur attend. La plateforme ne note pas automatiquement la théorie par IA. Utilisez la solution publiée comme référence, et un enseignant si vous restez dans le doute.",
+          "search": "théorie, corrigé, barème, dissertation, comparer"
+        },
+        "languageTranslate": {
+          "q": "Changer la langue de l’interface traduit-il les questions d’examen ?",
+          "a": "Non. L’anglais, le français et l’italien changent les menus, les boutons et les textes d’aide. Les questions, options, solutions et points de barème restent dans la langue de publication. Cela préserve le contenu d’examen approuvé. Choisissez la langue d’interface qui vous aide à naviguer ; elle ne réécrit pas l’épreuve.",
+          "search": "français, italien, traduire, langue, interface, French, italiano"
+        },
+        "downloads": {
+          "q": "Puis-je télécharger les questions ou les solutions ?",
+          "a": "Non. Les supports d’apprentissage s’utilisent dans la plateforme. Nous ne proposons pas de packs de questions téléchargeables, de PDF de corrigés ni de fichiers d’examen hors ligne. Étudiez les items publiés une fois connecté, et conservez vos propres notes à part si besoin.",
+          "search": "télécharger, PDF, hors ligne, pack, imprimer, export"
+        },
+        "gradeGuarantee": {
+          "q": "L’utilisation de la plateforme garantit-elle une note particulière ?",
+          "a": "Non. Un entraînement régulier aide à se préparer, mais une note dépend encore des cours, de la révision, de la compréhension et de la performance le jour J. La plateforme ne peut pas promettre un résultat. Utilisez-la comme une partie d’un plan plus large, pas à la place du travail scolaire ou des épreuves officielles.",
+          "search": "note, garantie, réussite, résultat, promesse"
+        },
+        "tryBeforePaid": {
+          "q": "Puis-je essayer la plateforme avant de choisir une formule payante ?",
+          "a": "Oui. Les nouveaux élèves commencent par un essai de {trialDays} jours après la création d’un compte, avant qu’une formule payante soit nécessaire. Le paiement n’est pas encore disponible sur le site, donc cette page ne prend pas de carte. Commencez par vous inscrire ; l’essai est la façon prévue de découvrir le service.",
+          "search": "essai, gratuit, essayer, carte, paiement, explorer"
+        },
+        "howMuch": {
+          "q": "Combien cela coûte-t-il ?",
+          "a": "L’accès payant est tarifé en cedis ghanéens : {weekly} pour une semaine, {monthly} pour un mois et {yearly} pour un an. Ces montants et durées viennent de la même liste de formules que la page des tarifs. Créez un compte pour commencer l’essai ; le paiement suivra plus tard. Voir <pricing>Tarifs</pricing> pour les chiffres actuels.",
+          "search": "frais, coût, prix, tarifs, GHS, cedi, semaine, mois, an, paiement"
+        },
+        "paymentMethods": {
+          "q": "Quels moyens de paiement puis-je utiliser ?",
+          "a": "Le paiement n’est pas encore disponible sur le site. Paystack est prévu pour que Mobile Money et les cartes puissent activer un abonnement plus tard. Nous n’affirmons pas que toutes les cartes, tous les pays ou tous les réseaux Mobile Money sont acceptés. En attendant, créer un compte est l’étape prévue.",
+          "search": "Paystack, Mobile Money, MoMo, carte, visa, MTN, paiement"
+        },
+        "renewal": {
+          "q": "Ma formule se renouvelle-t-elle automatiquement ?",
+          "a": "L’accès dure le temps de l’essai ou de la période payante — une semaine, un mois ou un an. Quand cette période se termine, les outils d’étude payants ne sont plus disponibles tant qu’une formule en cours n’est pas en place. Le renouvellement automatique n’est pas un comportement publié. Voir <pricing>Tarifs</pricing> pour les conditions actuelles.",
+          "search": "renouveler, renouvellement, abonnement, automatique, facturation, expire"
+        },
+        "paidNoAccess": {
+          "q": "Que faire si j’ai payé mais que je n’accède pas à ma formule ?",
+          "a": "Vérifiez la confirmation de paiement, puis confirmez que vous êtes connecté au même compte que celui du paiement. <contact>Contactez-nous</contact> avec la référence de transaction et une courte description de ce que vous attendiez. N’envoyez jamais un mot de passe, un code PIN, un OTP ou les données complètes de carte, et ne payez pas une seconde fois avant l’examen du premier paiement.",
+          "search": "payé, accès, transaction, référence, reçu, échec"
+        },
+        "aiTutor": {
+          "q": "Comment le tuteur IA peut-il m’aider ?",
+          "a": "Le tuteur IA est un guide d’étude, pas un enseignant humain. Il peut vous aider à déplier un thème, poser une question de suivi et recevoir une explication guidée. L’usage est limité selon votre formule. Traitez-le comme un complément aux questions et barèmes approuvés, pas comme un remplacement.",
+          "search": "IA, tuteur, explication, guidage, chat"
+        },
+        "aiExaminer": {
+          "q": "Que fait l’examinateur blanc IA ?",
+          "a": "L’examinateur blanc IA donne un retour sur une tentative d’examen blanc, pour voir les points faibles et orienter la révision. Ce n’est pas la notation officielle du WAEC, ni l’examen blanc chronométré lui-même. Le blanc est l’épreuve ; l’examinateur est un retour supplémentaire, limité, après la tentative.",
+          "search": "IA, examinateur, retour, notation, WAEC"
+        },
+        "aiMistakes": {
+          "q": "Les explications de l’IA peuvent-elles se tromper ?",
+          "a": "Oui. Les conseils de l’IA peuvent contenir des erreurs. Si une explication paraît incertaine, comparez-la à la solution approuvée, aux points de barème ou à un enseignant. Ne traitez pas l’IA comme toujours juste, surtout en théorie. Les supports publiés restent la référence.",
+          "search": "IA, erreur, faux, exact, vérifier"
+        },
+        "aiLimits": {
+          "q": "Y a-t-il des limites d’utilisation de l’IA ?",
+          "a": "Oui. Les demandes d’IA quotidiennes sont limitées par formule : {trialAi} pendant l’essai, {weeklyAi} en hebdomadaire, {monthlyAi} en mensuel et {yearlyAi} en annuel. Il n’existe pas de formule IA illimitée. Ces chiffres sont les plafonds quotidiens publiés.",
+          "search": "IA, limite, quota, quotidien, illimité"
+        },
+        "forgotPassword": {
+          "q": "J’ai oublié mon mot de passe. Comment le réinitialiser ?",
+          "a": "Ouvrez la page de <reset>réinitialisation du mot de passe</reset>, saisissez l’e-mail du compte et envoyez un lien. Si un compte existe, un nouveau lien est envoyé. Vérifiez les courriers indésirables si vous ne le voyez pas, puis ouvrez le lien une fois et choisissez un nouveau mot de passe. Nous ne promettons pas de délai de livraison.",
+          "search": "mot de passe, réinitialiser, connexion, e-mail, spam"
+        },
+        "useOnPhone": {
+          "q": "Puis-je utiliser la plateforme sur mon téléphone ?",
+          "a": "Oui. Le site est conçu pour les navigateurs sur téléphone, tablette et ordinateur, avec une mise en page d’abord mobile. Il n’existe pas d’application native ni de mode examen hors ligne. Utilisez un navigateur à jour et une connexion stable, surtout pour le travail chronométré.",
+          "search": "téléphone, mobile, Android, application, hors ligne, navigateur"
+        },
+        "pageNotLoad": {
+          "q": "Que faire si une page ou une question ne se charge pas ?",
+          "a": "Vérifiez votre connexion, puis réessayez. Si une question reste bloquée, quittez-la et rouvrez-la depuis la liste des matières. Pendant un examen en cours, évitez un rafraîchissement complet si vos réponses pourraient être perdues — le site ne promet pas de sauvegarde automatique. Si le problème continue, <contact>contactez-nous</contact> en indiquant la page concernée.",
+          "search": "chargement, erreur, actualiser, bloqué, sauvegarde, examen"
+        },
+        "reportQuestion": {
+          "q": "Comment signaler une question ou une réponse incorrecte ?",
+          "a": "Il n’y a pas encore de signalement dans l’application. Utilisez <contact>Contact</contact> et indiquez la matière, toute référence de question visible, et une courte explication de ce qui semble faux. N’envoyez pas de mot de passe. Ces détails permettent d’examiner l’item publié.",
+          "search": "signaler, incorrect, erreur, contact"
+        }
+      }
     },
     "howItWorks": {
       "hero": {
@@ -364,8 +511,8 @@
         "chatTutor": "Commencez par les points de barème. Votre première idée est sur la bonne voie. Ajoutez la deuxième idée avec vos mots, puis vérifiez-la à l’aide du corrigé."
       },
       "close": {
-        "title": "Faites compter votre prochaine séance.",
-        "lede": "Explorez les matières déjà disponibles, ou voyez comment les formules s’intègrent lorsque vous êtes prêt à continuer.",
+        "title": "Mettez votre préparation en pratique.",
+        "lede": "Trouvez vos matières, puis choisissez la formule qui convient à votre révision.",
         "exploreSubjects": "Explorer les matières",
         "viewPlans": "Voir les formules"
       }
@@ -648,9 +795,10 @@
         }
       },
       "close": {
-        "title": "Une matière est le point de départ. La pratique régulière vous emmène plus loin.",
-        "lede": "Découvrez comment l’entraînement ciblé, les explications claires et les examens blancs s’intègrent à votre préparation.",
-        "cta": "Voir le fonctionnement"
+        "title": "Vous avez trouvé vos matières ? Planifiez la suite.",
+        "lede": "Voyez comment l’entraînement, les explications et les examens blancs s’intègrent à votre préparation.",
+        "cta": "Voir le fonctionnement",
+        "viewPlans": "Voir les formules"
       },
       "overview": {
         "close": "Fermer l’aperçu de la matière",
@@ -661,13 +809,60 @@
       }
     },
     "contact": {
-      "title": "Contact",
-      "lede": "Utilisez cette page pour les demandes relatives à la plateforme. Les tickets d’assistance pour les élèves connectés seront ajoutés plus tard.",
-      "name": "Nom",
-      "email": "E-mail",
+      "metaDescription": "Contactez Exam Prep Solutions au sujet de votre compte, des matières WASSCE, de l’entraînement, des formules ou d’un problème technique.",
+      "formTitle": "Envoyer un message",
+      "name": "Nom complet",
+      "fullName": "Nom complet",
+      "fullNamePlaceholder": "Votre nom",
+      "email": "Adresse e-mail",
+      "emailPlaceholder": "vous@exemple.com",
+      "topic": "Sujet",
+      "topicPlaceholder": "Choisissez un sujet",
       "message": "Message",
+      "messagePlaceholder": "Indiquez ce pour quoi vous avez besoin d’aide",
+      "transactionReference": "Référence de transaction",
+      "transactionPlaceholder": "Référence de paiement ou de reçu",
+      "pageOrQuestionRef": "Lien de page ou référence de question",
+      "pagePlaceholder": "Page, matière ou référence de question",
+      "optional": "(facultatif)",
+      "safety": "N’incluez pas de mots de passe, codes PIN, codes de vérification ni données complètes de carte.",
+      "placeholderNote": "N’incluez pas de mots de passe, codes PIN, codes de vérification ni données complètes de carte.",
       "send": "Envoyer le message",
-      "placeholderNote": "Le formulaire de contact est une maquette. Les messages ne sont pas encore envoyés."
+      "sending": "Envoi…",
+      "honeypot": "Laissez ce champ vide",
+      "hero": {
+        "eyebrow": "Nous contacter",
+        "title": "Aidons-vous à passer à l’étape suivante.",
+        "lede": "Une question sur votre compte, les matières ou les formules ? Dites-nous ce dont vous avez besoin.",
+        "illustrationLabel": "Illustration d’un message : une enveloppe et une bulle de conversation."
+      },
+      "guidance": {
+        "startTitle": "Pour commencer",
+        "startBody": "Des questions pour choisir des matières ou vous repérer ?",
+        "accountTitle": "Compte et aide technique",
+        "accountBody": "Dites-nous ce qui s’est passé et sur quelle page vous étiez.",
+        "plansTitle": "Formules et paiements",
+        "plansBody": "Indiquez une référence de transaction si votre question concerne un paiement."
+      },
+      "faq": {
+        "title": "Vous cherchez une réponse rapide ?",
+        "body": "De nombreuses questions sur les comptes, les matières, les formules et le soutien par IA sont déjà sur la page FAQ.",
+        "link": "Voir la FAQ"
+      },
+      "topics": {
+        "general": "Demande générale",
+        "account": "Compte ou connexion",
+        "subjects": "Matières et supports d’étude",
+        "plans": "Formules ou paiements",
+        "technical": "Problème technique",
+        "correction": "Retour ou correction de question"
+      },
+      "success": {
+        "title": "Votre message a bien été reçu.",
+        "body": "Merci. L’équipe peut s’appuyer sur ces informations pour examiner votre demande.",
+        "reference": "Votre référence est <strong>{reference}</strong>.",
+        "another": "Envoyer un autre message"
+      }
     }
   },
   "auth": {
@@ -978,6 +1173,9 @@
     "passwordMismatch": "Les mots de passe ne correspondent pas",
     "contactName": "Saisissez votre nom",
     "contactMessage": "Saisissez un court message",
+    "contactMessageMax": "Limitez votre message à 2 000 caractères",
+    "contactTopic": "Sélectionnez un sujet",
+    "contactRefTooLong": "Cette référence est trop longue",
     "subjectName": "Saisissez un nom de matière",
     "selectSubject": "Sélectionnez une matière",
     "selectTopic": "Sélectionnez un thème",
@@ -1021,6 +1219,7 @@
     "link_used": "Ce lien e-mail a déjà été utilisé ou a expiré. Si votre compte est confirmé, connectez-vous ci-dessous.",
     "resetSent": "Si un compte existe pour cet e-mail, un lien de réinitialisation a été envoyé.",
     "passwordUpdated": "Votre mot de passe a été mis à jour. Utilisez-le lors de votre prochaine connexion.",
-    "profileUpdated": "Votre profil a été mis à jour."
+    "profileUpdated": "Votre profil a été mis à jour.",
+    "contactUnavailable": "Votre message n’a pas pu être enregistré pour le moment. Réessayez dans un instant."
   }
 }

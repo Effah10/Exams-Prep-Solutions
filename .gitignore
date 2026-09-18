@@ -76,6 +76,7 @@ web_modules/
 .env
 .env.*
 !.env.example
+!.env.vercel.example
 
 # parcel-bundler cache (https://parceljs.org/)
 .cache
@@ -168,6 +169,7 @@ yarn-error.log*
 # env files (can opt-in for committing if needed)
 .env*
 !.env.example
+!.env.vercel.example
 
 # vercel
 .vercel

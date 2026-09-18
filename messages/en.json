@@ -158,9 +158,11 @@
       "socialDesc": "Key themes across the WASSCE syllabus."
     },
     "close": {
-      "title": "Start practising today",
-      "lede": "Create a free account and begin working through solved WASSCE questions in minutes.",
-      "cta": "Start free trial"
+      "title": "Ready for your next study session?",
+      "lede": "Choose your WASSCE subjects and give your revision a clear starting point.",
+      "cta": "Start free trial",
+      "signedInCta": "Go to dashboard",
+      "exploreSubjects": "Explore subjects"
     },
     "features": {
       "title": "What students use",
@@ -267,24 +269,169 @@
         "more": "More questions are answered on the FAQ page."
       },
       "close": {
-        "title": "Start with the trial, then choose your pace.",
-        "lede": "Create an account to begin a {trialDays}-day trial. Paid checkout will follow in a later stage.",
-        "cta": "Create an account",
-        "signedInCta": "Go to dashboard"
+        "title": "Need help choosing a plan?",
+        "lede": "Find answers about access and payments, or contact us with your question.",
+        "faqs": "Read FAQs",
+        "contact": "Contact us"
       }
     },
     "faq": {
-      "title": "Frequently asked questions",
-      "q1": "What is this platform for?",
-      "a1": "It is a WASSCE exam preparation service with practice questions, timed CBT mocks, progress tracking and AI learning support.",
-      "q2": "Is there a free trial?",
-      "a2": "Yes. New students will receive a seven-day trial before a paid plan is required.",
-      "q3": "Will it work on a low-cost Android phone?",
-      "a3": "The interface is mobile-first, uses a light layout and avoids large downloads. That remains a design rule through later stages.",
-      "q4": "How are scores calculated?",
-      "a4": "Objective scores are calculated on the server after submission. The browser is never trusted to submit a final score.",
-      "q5": "When can I pay with Mobile Money?",
-      "a5": "Paystack will be added after access plans and entitlements are in place, so MTN Mobile Money and card payments can activate a subscription."
+      "metaDescription": "Find answers about Exam Prep Solutions accounts, WASSCE subjects, practice, plans and AI support.",
+      "answersTitle": "Help answers",
+      "publishedNote": "This answer was published from the help library and is shown in the language it was written.",
+      "hero": {
+        "eyebrow": "Help & answers",
+        "title": "A little clarity. A more confident start.",
+        "lede": "Find answers about your account, subjects, practice, plans and AI support.",
+        "illustrationLabel": "Illustration of help: a question bubble, a study book and a green check."
+      },
+      "search": {
+        "label": "What would you like to know?",
+        "placeholder": "Search questions about subjects, payments or your account",
+        "submit": "Search",
+        "results": "{count, plural, one {# answer} other {# answers}}",
+        "announce": "{count, plural, one {# matching answer} other {# matching answers}}",
+        "scrollHint": "Scroll to browse more answers",
+        "scrollRegion": "Answer list"
+      },
+      "categories": {
+        "label": "Question categories",
+        "all": "All questions",
+        "getting-started": "Getting started",
+        "subjects": "Subjects & practice",
+        "plans": "Plans & payments",
+        "ai": "AI support",
+        "account": "Account & technical help"
+      },
+      "empty": {
+        "title": "No matching answers yet",
+        "body": "Try a different keyword, clear your filters or contact us.",
+        "clear": "Clear filters",
+        "contact": "Contact us"
+      },
+      "support": {
+        "title": "Still have a question?",
+        "lede": "Tell us what you need help with, and we’ll help you find the next step.",
+        "contact": "Contact us",
+        "plans": "View plans"
+      },
+      "items": {
+        "whatIs": {
+          "q": "What is Exam Prep Solutions?",
+          "a": "Exam Prep Solutions is an independent WASSCE preparation platform. It brings subject-focused revision, practice questions and learning support together so you can prepare with a clearer plan. It is built around published subjects, explanations and study tools — not WAEC registration or results.",
+          "search": "WASSCE, platform, revision, practice, about, independent"
+        },
+        "whoFor": {
+          "q": "Who is the platform for?",
+          "a": "It is for school candidates, private candidates and learners preparing to resit papers. At registration you choose school or private candidate so the account can be set up accordingly. We do not publish extra age limits or country eligibility rules beyond what you complete at sign-up.",
+          "search": "school, private, resit, candidate, who, eligibility"
+        },
+        "getStarted": {
+          "q": "How do I get started?",
+          "a": "Create an account, confirm your email, then begin exploring subjects and the trial. Choose the papers you need and follow the study path: practise, review explanations and, when you are ready, sit a timed mock. See <how>How it works</how> for the full journey, or <register>create an account</register> to start.",
+          "search": "register, sign up, start, trial, begin, account"
+        },
+        "officialWaec": {
+          "q": "Is this an official WAEC website?",
+          "a": "No. Exam Prep Solutions is an independent preparation platform. It is not WAEC’s registration, timetable or results service, and it is not an official WAEC website. Use WAEC’s own channels for those official processes. Preparation here does not mean WAEC has endorsed the platform.",
+          "search": "WAEC, official, results, registration, endorsement"
+        },
+        "whichSubjects": {
+          "q": "Which subjects can I explore?",
+          "a": "The catalogue lists core and elective WASSCE subjects so you can find what to revise. Core papers such as English Language, Mathematics, Integrated Science and Social Studies sit alongside electives. A listed subject shows catalogue coverage — it does not mean a complete question bank is already published. Browse <subjects>Subjects</subjects> for the current catalogue.",
+          "search": "core, elective, catalogue, syllabus, English, Mathematics"
+        },
+        "practiceVsMock": {
+          "q": "What is the difference between practice and a mock exam?",
+          "a": "Practice is untimed work at your own pace: questions, explanations and a chance to understand a topic. A mock exam is a timed sitting that you submit, so you can rehearse exam conditions. Objective scores are calculated on the server after submission. A mock is not the same as everyday practice.",
+          "search": "practice, mock, CBT, timed, score, objective"
+        },
+        "theoryHelp": {
+          "q": "How do theory questions and model answers help me?",
+          "a": "Theory items let you compare your written response with a model answer and the marking points beside it. That comparison shows what an examiner is looking for. The platform does not automatically mark theory with AI. Use the published solution as the check, and a teacher if you are still unsure.",
+          "search": "theory, model answer, marking points, essay, compare"
+        },
+        "languageTranslate": {
+          "q": "Does changing the interface language translate exam questions?",
+          "a": "No. English, French and Italian change menus, buttons and help text. Questions, answer options, solutions and marking points stay in the language they were published in. That keeps approved exam content intact. Choose the interface language that helps you navigate; it will not rewrite the paper.",
+          "search": "French, Italian, translate, language, interface, français, italiano"
+        },
+        "downloads": {
+          "q": "Can I download questions or solutions?",
+          "a": "No. Learning materials are for use inside the platform. We do not offer downloadable question packs, PDFs of solutions or offline exam files. Study from the published items while you are signed in, and keep your own notes separately if you need them away from the screen.",
+          "search": "download, PDF, offline, pack, print, export"
+        },
+        "gradeGuarantee": {
+          "q": "Will using the platform guarantee a particular grade?",
+          "a": "No. Consistent practice helps you prepare, but a grade still depends on your lessons, revision, understanding and performance on the day. The platform cannot promise a result. Use it as one part of a wider plan, not as a substitute for school work or official papers.",
+          "search": "grade, guarantee, pass, result, promise"
+        },
+        "tryBeforePaid": {
+          "q": "Can I try the platform before choosing a paid plan?",
+          "a": "Yes. New students begin with a {trialDays}-day trial after creating an account, before a paid plan is required. Payment checkout is not available on the site yet, so this page does not take a card. Start by registering; the trial is the supported way to look around first.",
+          "search": "trial, free, try, card, checkout, explore"
+        },
+        "howMuch": {
+          "q": "How much does it cost?",
+          "a": "Paid access is priced in Ghana cedis: {weekly} for a week, {monthly} for a month and {yearly} for a year. Those amounts and durations come from the same plan list as the pricing page. Create an account to start the trial; paid checkout will follow in a later stage. See <pricing>Pricing</pricing> for the current figures.",
+          "search": "fees, cost, price, pricing, GHS, cedi, weekly, monthly, yearly, payment"
+        },
+        "paymentMethods": {
+          "q": "Which payment methods can I use?",
+          "a": "Payment is not available on the site yet. Paystack is planned so Mobile Money and card payments can activate a subscription later. We do not claim that every card, country or mobile money network is accepted. Until checkout is live, creating an account is the supported next step.",
+          "search": "Paystack, Mobile Money, MoMo, card, visa, MTN, payment, checkout"
+        },
+        "renewal": {
+          "q": "Will my plan renew automatically?",
+          "a": "Access lasts for the trial or paid period you are on — a week, a month or a year. When that period ends, paid study tools are no longer available until a current plan is in place. Automatic renewal is not a published behaviour. See <pricing>Pricing</pricing> for the current terms.",
+          "search": "renew, renewal, subscription, automatic, billing, expire"
+        },
+        "paidNoAccess": {
+          "q": "What should I do if I paid but cannot access my plan?",
+          "a": "Check the payment confirmation, then confirm you are signed in to the same account used for the payment. <contact>Contact us</contact> with the transaction reference and a short description of what you expected to unlock. Never send a password, PIN, OTP or full card details, and do not pay again until the first payment has been reviewed.",
+          "search": "paid, access, transaction, reference, receipt, failed, unlock"
+        },
+        "aiTutor": {
+          "q": "How can the AI Tutor help me?",
+          "a": "The AI Tutor is a study guide, not a human teacher. It can help you unpack a topic, ask a follow-up and receive a guided explanation. Use is metered by your plan. Treat it as extra help beside approved questions and marking schemes, not as a replacement for them.",
+          "search": "AI, tutor, explanation, guidance, chat"
+        },
+        "aiExaminer": {
+          "q": "What does the AI Mock Examiner do?",
+          "a": "The AI Mock Examiner gives feedback on a mock exam attempt so you can see weaker areas and focus revision. It is not official WAEC marking, and it is not the timed mock exam itself. The mock is the sitting; the examiner is extra, metered feedback after an attempt.",
+          "search": "AI, examiner, mock feedback, marking, WAEC"
+        },
+        "aiMistakes": {
+          "q": "Can AI explanations make mistakes?",
+          "a": "Yes. AI guidance may contain mistakes. If an explanation feels uncertain, compare it with the approved solution, marking points or a teacher. Do not treat AI as always correct, especially on theory. The published learning materials remain the reference.",
+          "search": "AI, wrong, mistake, accurate, check, hallucination"
+        },
+        "aiLimits": {
+          "q": "Are there limits on AI use?",
+          "a": "Yes. Daily AI requests are limited by plan: {trialAi} on the trial, {weeklyAi} on weekly, {monthlyAi} on monthly and {yearlyAi} on yearly. There is no unlimited AI tier. Those figures are the published daily allowances.",
+          "search": "AI, limit, quota, daily, unlimited, allowance"
+        },
+        "forgotPassword": {
+          "q": "I forgot my password. How do I reset it?",
+          "a": "Open the <reset>password reset</reset> page, enter the email on your account and send a reset link. If an account exists, a fresh link is emailed. Check spam or promotions if you do not see it, then open the link once and set a new password. We do not promise a delivery time.",
+          "search": "password, reset, login, email, spam, recovery"
+        },
+        "useOnPhone": {
+          "q": "Can I use the platform on my phone?",
+          "a": "Yes. The site is built for browsers on phones, tablets and computers, with a mobile-first layout. There is no native app and no offline exam mode. Use an up-to-date browser and a stable connection, especially for timed work.",
+          "search": "phone, mobile, Android, app, offline, browser, responsive"
+        },
+        "pageNotLoad": {
+          "q": "What should I do if a page or question does not load?",
+          "a": "Check your connection, then try again. If a question is stuck, leave and reopen it from the subject list. During an active exam, avoid a full refresh if your answers could be lost — the site does not promise autosave. If the problem continues, <contact>contact us</contact> with the page you were on.",
+          "search": "load, error, refresh, stuck, blank, autosave, exam"
+        },
+        "reportQuestion": {
+          "q": "How do I report an incorrect question or answer?",
+          "a": "There is no in-app flag on questions yet. Use <contact>Contact</contact> and include the subject, any question reference you can see, and a short explanation of what looks wrong. Do not send account passwords. That detail is what we need to review the published item.",
+          "search": "report, incorrect, wrong question, error, mistake, contact"
+        }
+      }
     },
     "howItWorks": {
       "hero": {
@@ -364,8 +511,8 @@
         "chatTutor": "Start with the marking points. Your first idea is on track. Add the second idea in your own words, then check it against the model answer."
       },
       "close": {
-        "title": "Make your next study session count.",
-        "lede": "Explore the subjects available now, or see how plans fit when you are ready to continue.",
+        "title": "Put your preparation into practice.",
+        "lede": "Find your subjects, then choose the plan that suits your revision.",
         "exploreSubjects": "Explore subjects",
         "viewPlans": "View plans"
       }
@@ -648,9 +795,10 @@
         }
       },
       "close": {
-        "title": "A subject is your starting point. Consistent practice takes you further.",
-        "lede": "Explore how focused practice, clear explanations and mock exams fit into your preparation.",
-        "cta": "See how it works"
+        "title": "Found your subjects? Plan your next step.",
+        "lede": "See how practice, explanations and mock exams fit into your preparation.",
+        "cta": "See how it works",
+        "viewPlans": "View plans"
       },
       "overview": {
         "close": "Close subject overview",
@@ -661,13 +809,60 @@
       }
     },
     "contact": {
-      "title": "Contact",
-      "lede": "Use this page for platform enquiries. Support tickets for signed-in students will be added later.",
-      "name": "Name",
-      "email": "Email",
+      "metaDescription": "Contact Exam Prep Solutions about your account, WASSCE subjects, practice, plans or technical help.",
+      "formTitle": "Send a message",
+      "name": "Full name",
+      "fullName": "Full name",
+      "fullNamePlaceholder": "Your name",
+      "email": "Email address",
+      "emailPlaceholder": "you@example.com",
+      "topic": "Topic",
+      "topicPlaceholder": "Choose a topic",
       "message": "Message",
+      "messagePlaceholder": "Tell us what you need help with",
+      "transactionReference": "Transaction reference",
+      "transactionPlaceholder": "Payment or receipt reference",
+      "pageOrQuestionRef": "Page link or question reference",
+      "pagePlaceholder": "Page, subject or question reference",
+      "optional": "(optional)",
+      "safety": "Please do not include passwords, PINs, verification codes or full card details.",
+      "placeholderNote": "Please do not include passwords, PINs, verification codes or full card details.",
       "send": "Send message",
-      "placeholderNote": "The contact form is a layout placeholder. Messages are not submitted yet."
+      "sending": "Sending…",
+      "honeypot": "Leave this field empty",
+      "hero": {
+        "eyebrow": "Contact us",
+        "title": "Let’s help you take the next step.",
+        "lede": "Have a question about your account, subjects or plans? Tell us what you need help with.",
+        "illustrationLabel": "Illustration of a message: an envelope and a conversation bubble."
+      },
+      "guidance": {
+        "startTitle": "Getting started",
+        "startBody": "Questions about choosing subjects or finding your way around?",
+        "accountTitle": "Account and technical help",
+        "accountBody": "Tell us what happened and which page you were using.",
+        "plansTitle": "Plans and payments",
+        "plansBody": "Include a transaction reference if your question concerns a payment."
+      },
+      "faq": {
+        "title": "Looking for a quick answer?",
+        "body": "Many common questions about accounts, subjects, plans and AI support are already answered on the FAQ page.",
+        "link": "Browse FAQs"
+      },
+      "topics": {
+        "general": "General enquiry",
+        "account": "Account or login",
+        "subjects": "Subjects and learning materials",
+        "plans": "Plans or payments",
+        "technical": "Technical problem",
+        "correction": "Feedback or question correction"
+      },
+      "success": {
+        "title": "Your message has been received.",
+        "body": "Thank you. The team can use your details to look into what you sent.",
+        "reference": "Your reference is <strong>{reference}</strong>.",
+        "another": "Send another message"
+      }
     }
   },
   "auth": {
@@ -978,6 +1173,9 @@
     "passwordMismatch": "Passwords do not match",
     "contactName": "Enter your name",
     "contactMessage": "Enter a short message",
+    "contactMessageMax": "Keep your message to 2,000 characters or fewer",
+    "contactTopic": "Select a topic",
+    "contactRefTooLong": "This reference is too long",
     "subjectName": "Enter a subject name",
     "selectSubject": "Select a subject",
     "selectTopic": "Select a topic",
@@ -1021,6 +1219,7 @@
     "link_used": "This email link has already been used or has expired. If your account is confirmed, log in below.",
     "resetSent": "If an account exists for that email, a reset link has been sent.",
     "passwordUpdated": "Your password has been updated. Use this password the next time you log in.",
-    "profileUpdated": "Your profile has been updated."
+    "profileUpdated": "Your profile has been updated.",
+    "contactUnavailable": "Your message could not be saved just now. Please try again in a moment."
   }
 }

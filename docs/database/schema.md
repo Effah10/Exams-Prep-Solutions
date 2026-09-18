@@ -150,6 +150,8 @@ Students have no direct `SELECT` on `questions`, `question_options` or `theory_m
 
 **`ai_usage_logs`** — usage history, inserted by server  
 **`support_tickets`** / **`support_ticket_replies`** — students create their own tickets and non-admin replies  
+**`contact_enquiries`** — public Contact us form. Inserted only by trusted server code with the service role. Visitors have no direct table access. Administrators may read rows through RLS (`is_admin()`). Optional `user_id` is set when the sender is signed in.  
+**`contact_enquiry_rate_limits`** — durable hashed keys for the public contact form. Service role only.  
 **`faqs`** / **`announcements`** — public read of published rows  
 **`platform_settings`** — non-secret configuration only
 
@@ -164,6 +166,7 @@ erDiagram
   profiles ||--o{ subscriptions : holds
   profiles ||--o{ payments : makes
   profiles ||--o{ support_tickets : opens
+  profiles ||--o{ contact_enquiries : "may send"
   profiles ||--o{ ai_usage_logs : uses
   subjects ||--o{ topics : contains
   subjects ||--o{ questions : contains

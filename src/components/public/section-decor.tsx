@@ -12,13 +12,16 @@ export type SectionDecorVariant =
   | "study"
   | "subjects"
   | "close"
+  | "closeBand"
   | "page"
   | "auth"
   | "howHero"
   | "howJourney"
   | "howAi"
   | "subjectsHero"
-  | "pricingHero";
+  | "pricingHero"
+  | "faqHero"
+  | "contactHero";
 
 /**
  * Layer types each variant can use. Positions and sizes are resolved in CSS by
@@ -30,7 +33,8 @@ const layersByVariant: Record<SectionDecorVariant, string[]> = {
   /* Kept to the right of the photograph, which is opaque and would hide it. */
   study: ["washBlue", "ringLarge", "dotGreen"],
   subjects: ["washBlue", "ringLarge", "ringMedium", "dotGold"],
-  close: ["washGreen", "ringLarge", "ringSmall", "dotGold"],
+  close: ["washGreen", "ringLarge", "ringMedium", "ringSmall"],
+  closeBand: ["washBlue", "washGreen", "ringLarge", "ringMedium", "ringSmall"],
   /* Restrained sets for content and form pages, where reading comes first. */
   page: ["washBlue", "ringLarge", "ringSmall"],
   auth: ["washBlue", "ringLarge"],
@@ -39,25 +43,29 @@ const layersByVariant: Record<SectionDecorVariant, string[]> = {
   howAi: ["washGreen", "ringLarge", "ringSmall", "dotGold", "dotGreen"],
   subjectsHero: ["washGreen", "ringLarge", "ringSmall", "dotGold", "dotGreen"],
   pricingHero: ["washGreen", "ringLarge", "ringMedium", "ringSmall", "dotGold", "dotGreen"],
+  faqHero: ["washGreen", "ringLarge", "ringSmall", "dotGold", "dotGreen"],
+  contactHero: ["washGreen", "ringLarge", "ringSmall", "dotGold", "dotGreen"],
 };
 
 type SectionDecorProps = {
   variant?: SectionDecorVariant;
   className?: string;
+  /** Start animating on first paint so in-view sections are not frozen. */
+  eager?: boolean;
 };
 
 /**
- * Decorative section background: large thin dashed rings clipped at the section
- * edges, smaller outlined rings, sparse green/gold dots and very soft colour
- * washes. Sits behind content, never interactive, never announced.
+ * Decorative section background: dashed rings clipped at the section edges and
+ * soft colour washes. Sits behind content and is not clickable. Pointer
+ * parallax is applied by a parent through `--px` / `--py`.
  *
  * Continuous animation is paused whenever the section is scrolled out of view or
  * the tab is hidden, so idle sections cost nothing. Reduced-motion users get the
  * same arrangement, held still.
  */
-export function SectionDecor({ variant = "hero", className }: SectionDecorProps) {
+export function SectionDecor({ variant = "hero", className, eager = false }: SectionDecorProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const [running, setRunning] = useState(false);
+  const [running, setRunning] = useState(eager);
 
   useEffect(() => {
     const node = ref.current;
@@ -66,7 +74,7 @@ export function SectionDecor({ variant = "hero", className }: SectionDecorProps)
       return;
     }
 
-    let onScreen = false;
+    let onScreen = eager;
     const sync = () => setRunning(onScreen && !document.hidden);
 
     const observer = new IntersectionObserver(
@@ -84,7 +92,7 @@ export function SectionDecor({ variant = "hero", className }: SectionDecorProps)
       observer.disconnect();
       document.removeEventListener("visibilitychange", sync);
     };
-  }, []);
+  }, [eager]);
 
   return (
     <div

@@ -4,6 +4,7 @@ import {
   ArrowRight,
   BookOpenCheck,
   ClipboardCheck,
+  Compass,
   LineChart,
   ListChecks,
   Sparkles,
@@ -15,10 +16,9 @@ import type { RefObject } from "react";
 
 import { HowAiVisual, HowHeroVisual, MockPreview, PracticePreview } from "@/components/public/how-it-works-visuals";
 import { useSectionMotion } from "@/components/public/how-it-works-motion";
-import { RevealOnView } from "@/components/public/reveal-on-view";
+import { PublicClose } from "@/components/public/public-close";
 import { SectionDecor } from "@/components/public/section-decor";
 import { Button } from "@/components/ui/button";
-import home from "@/components/public/home-page.module.css";
 import styles from "@/components/public/how-it-works.module.css";
 import { authRoutes, publicRoutes } from "@/lib/constants/routes";
 import { cn } from "@/utils/cn";
@@ -293,23 +293,13 @@ function HowClose() {
   const t = useTranslations("public.howItWorks.close");
 
   return (
-    <section className={styles.close} aria-labelledby="how-close-heading">
-      <SectionDecor variant="page" />
-      <RevealOnView className={styles.inner}>
-        <h2 id="how-close-heading" className={cn(styles.heading, styles.closeHeading, home.revealItem)}>
-          {t("title")}
-        </h2>
-        <p className={cn(styles.lede, styles.closeLede, home.revealItem)}>{t("lede")}</p>
-        <div className={cn(styles.ctaRow, home.revealItem)}>
-          <Button href={publicRoutes.subjects} variant="brand" shape="pill" className={styles.ctaPrimary}>
-            {t("exploreSubjects")}
-            <ArrowRight aria-hidden="true" size={17} className={styles.ctaIcon} />
-          </Button>
-          <Button href={publicRoutes.pricing} variant="brandOutline" shape="pill" className={styles.ctaSecondary}>
-            {t("viewPlans")}
-          </Button>
-        </div>
-      </RevealOnView>
-    </section>
+    <PublicClose
+      headingId="how-close-heading"
+      heading={t("title")}
+      description={t("lede")}
+      icon={Compass}
+      primary={{ href: publicRoutes.subjects, label: t("exploreSubjects") }}
+      secondary={{ href: publicRoutes.pricing, label: t("viewPlans") }}
+    />
   );
 }

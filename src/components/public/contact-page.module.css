@@ -1,0 +1,544 @@
+/* ============ Shared ============ */
+
+.inner {
+  position: relative;
+  z-index: 1;
+  margin-inline: auto;
+  max-width: 1280px;
+  padding: 1.35rem 1.25rem 1.1rem;
+}
+
+@media (min-width: 640px) {
+  .inner {
+    padding-block: 1.6rem 1.2rem;
+  }
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: var(--public-type-eyebrow, 0.78rem);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.heading {
+  margin: 0;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.12;
+}
+
+.lede {
+  margin: 0.7rem 0 0;
+  max-width: 34rem;
+  font-size: var(--public-type-body, 1.0625rem);
+  line-height: var(--public-type-body-leading, 1.62);
+}
+
+.delay0 {
+  animation-delay: 0ms;
+}
+
+.delay1 {
+  animation-delay: 90ms;
+}
+
+.delay2 {
+  animation-delay: 180ms;
+}
+
+.delay3 {
+  animation-delay: 240ms;
+}
+
+/* ============ Hero ============ */
+
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  background: linear-gradient(135deg, #01357b 0%, #01275c 100%);
+  color: white;
+  padding-bottom: 2.4rem;
+}
+
+.heroInner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.1rem 2.4rem;
+  align-items: center;
+  background: inherit;
+}
+
+.heroInner > div:first-child {
+  flex: 1 1 18rem;
+  max-width: 36rem;
+}
+
+.heroEyebrow {
+  padding: 0.34rem 0.8rem 0.34rem 0.65rem;
+  border-radius: 999px;
+  background: rgb(124 222 138 / 0.16);
+  color: #b7f0c2;
+}
+
+.heroHeading {
+  margin-top: 0.7rem;
+  max-width: 16ch;
+  font-size: var(--public-type-hero, 1.7rem);
+  font-weight: 700;
+  color: white;
+  line-height: 1.14;
+}
+
+.heroLede {
+  color: rgb(255 255 255 / 0.78);
+}
+
+.heroCopy,
+.heroArt,
+.formCard,
+.guideStack {
+  opacity: 0;
+}
+
+.heroWave {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  z-index: 2;
+  display: block;
+  width: 100%;
+  height: 1.85rem;
+  color: var(--public-cream);
+  pointer-events: none;
+}
+
+.visual {
+  position: relative;
+  flex: 0 0 auto;
+  width: min(100%, 13.5rem);
+}
+
+.visualGlow {
+  position: absolute;
+  inset: 12% 8% 18%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(124 222 138 / 0.22) 0%, transparent 70%);
+  filter: blur(8px);
+  animation: contact-glow 5.5s ease-in-out infinite alternate;
+  animation-play-state: paused;
+}
+
+.heroFloat {
+  position: relative;
+  z-index: 1;
+}
+
+.stack {
+  position: relative;
+  height: 10.4rem;
+}
+
+.cardEnvelope,
+.cardBubble {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border-radius: 1.1rem;
+  background: white;
+  color: #01357b;
+  box-shadow: 0 12px 24px rgb(1 27 70 / 0.22);
+  animation-play-state: paused;
+}
+
+.cardEnvelope {
+  left: 0.15rem;
+  bottom: 0.35rem;
+  width: 6.6rem;
+  height: 4.7rem;
+  transform: rotate(-7deg);
+  box-shadow:
+    0 12px 24px rgb(1 27 70 / 0.22),
+    0 0 0 1px rgb(224 179 34 / 0.28);
+  animation: contact-float-a 4.6s ease-in-out infinite alternate;
+}
+
+.cardBubble {
+  right: 0;
+  top: 0.1rem;
+  width: 6rem;
+  height: 4.45rem;
+  background: #f6f1e8;
+  transform: rotate(8deg);
+  animation: contact-float-b 5.2s ease-in-out infinite alternate;
+}
+
+.cardGlyph {
+  width: 1.85rem;
+  height: 1.85rem;
+}
+
+/* ============ Body ============ */
+
+.body {
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
+  background: var(--public-cream);
+}
+
+.bodyInner {
+  display: grid;
+  gap: 1.25rem;
+  padding-top: 1.35rem;
+  padding-bottom: 2.6rem;
+}
+
+@media (min-width: 960px) {
+  .bodyInner {
+    grid-template-columns: minmax(16rem, 0.92fr) minmax(0, 1.18fr);
+    grid-template-areas: "guide form";
+    align-items: start;
+    gap: 1.75rem;
+  }
+
+  .guideStack {
+    grid-area: guide;
+  }
+
+  .formCol {
+    grid-area: form;
+  }
+}
+
+.formCol {
+  min-width: 0;
+}
+
+.guideStack {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.guideCard,
+.faqPanel {
+  padding: 0.95rem 1rem;
+  border: 1px solid #e4ebf5;
+  border-radius: 1.05rem;
+  background: white;
+  box-shadow: 0 8px 20px rgb(1 39 92 / 0.04);
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.guideCard:hover,
+.guideCard:focus-within {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px rgb(1 39 92 / 0.08);
+}
+
+.guideIcon {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  margin-bottom: 0.55rem;
+  border-radius: 0.55rem;
+  background: rgb(33 150 83 / 0.12);
+  color: #19693f;
+}
+
+.guideTitle {
+  margin: 0;
+  color: #01357b;
+  font-size: 0.98rem;
+  font-weight: 750;
+}
+
+.guideBody {
+  margin: 0.35rem 0 0;
+  color: #52688a;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.faqPanel {
+  background: #f7fbf8;
+  border-color: rgb(33 150 83 / 0.18);
+}
+
+.faqLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.55rem;
+  color: #01357b;
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.faqLink:hover .faqArrow,
+.faqLink:focus-visible .faqArrow {
+  transform: translateX(3px);
+}
+
+.faqLink:focus-visible {
+  outline: 2px solid #e0b322;
+  outline-offset: 3px;
+}
+
+.faqArrow {
+  transition: transform 180ms ease;
+}
+
+.formCard {
+  padding: 1.15rem 1.1rem 1.25rem;
+  overflow: visible;
+  border: 1px solid #e4ebf5;
+  border-radius: 1.25rem;
+  background: white;
+  box-shadow: 0 18px 40px rgb(1 39 92 / 0.1);
+}
+
+@media (min-width: 640px) {
+  .formCard {
+    padding: 1.4rem 1.35rem 1.5rem;
+  }
+}
+
+.formTitle {
+  margin: 0 0 1rem;
+  color: #01357b;
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.fields {
+  display: grid;
+  gap: 0;
+  position: relative;
+}
+
+.fields > * {
+  margin-bottom: 0.95rem;
+}
+
+.fields > :last-child,
+.fields > .fold:not(.foldOpen) {
+  margin-bottom: 0;
+}
+
+.honeypot {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  display: none !important;
+}
+
+.notice {
+  margin: 0;
+  color: #52688a;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.submitRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.submit {
+  min-height: 3rem;
+  padding-inline: 1.25rem;
+}
+
+.submit:hover .submitIcon,
+.submit:focus-visible .submitIcon {
+  transform: translateX(3px);
+}
+
+.submitIcon {
+  margin-left: 0.4rem;
+  transition: transform 180ms ease;
+}
+
+.fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 240ms ease;
+}
+
+.foldOpen {
+  grid-template-rows: 1fr;
+}
+
+.foldInner {
+  overflow: hidden;
+}
+
+.live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ============ Success ============ */
+
+.success {
+  display: grid;
+  justify-items: start;
+  gap: 0.7rem;
+}
+
+.successMark {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 999px;
+  background: #219653;
+  color: white;
+}
+
+.successMark svg {
+  width: 1.35rem;
+  height: 1.35rem;
+  stroke-dasharray: 28;
+  stroke-dashoffset: 28;
+  animation: contact-check 420ms ease forwards;
+}
+
+.successTitle {
+  margin: 0;
+  color: #01357b;
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+
+.successBody,
+.successRef {
+  margin: 0;
+  color: #52688a;
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+
+.successRef strong {
+  color: #01357b;
+}
+
+/* ============ Motion ============ */
+
+.motionEntered .heroCopy,
+.motionEntered .heroArt,
+.motionEntered .formCard,
+.motionEntered .guideStack {
+  animation: contact-enter 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.motionLive .visualGlow,
+.motionLive .cardEnvelope,
+.motionLive .cardBubble {
+  animation-play-state: running;
+}
+
+.motionStatic .heroCopy,
+.motionStatic .heroArt,
+.motionStatic .formCard,
+.motionStatic .guideStack {
+  opacity: 1;
+  animation: none;
+  transform: none;
+}
+
+@keyframes contact-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes contact-float-a {
+  from {
+    transform: rotate(-7deg) translateY(0);
+  }
+
+  to {
+    transform: rotate(-7deg) translateY(-8px);
+  }
+}
+
+@keyframes contact-float-b {
+  from {
+    transform: rotate(8deg) translateY(0);
+  }
+
+  to {
+    transform: rotate(8deg) translateY(6px);
+  }
+}
+
+@keyframes contact-glow {
+  from {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes contact-check {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .heroCopy,
+  .heroArt,
+  .formCard,
+  .guideStack,
+  .visualGlow,
+  .cardEnvelope,
+  .cardBubble,
+  .guideCard,
+  .faqArrow,
+  .submitIcon,
+  .fold,
+  .successMark svg {
+    animation: none !important;
+    transition: none;
+    opacity: 1;
+    transform: none;
+    stroke-dashoffset: 0;
+  }
+
+  .guideCard:hover,
+  .guideCard:focus-within {
+    transform: none;
+  }
+}

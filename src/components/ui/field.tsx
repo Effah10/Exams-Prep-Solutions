@@ -7,16 +7,27 @@ type FieldProps = {
   label: string;
   hint?: string;
   error?: string;
+  required?: boolean;
+  optionalLabel?: string;
   children: ReactNode;
 };
 
-export function Field({ id, label, hint, error, children }: FieldProps) {
+export function Field({ id, label, hint, error, required, optionalLabel, children }: FieldProps) {
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
 
   return (
     <div>
-      <Label htmlFor={id}>{label}</Label>
+      <Label htmlFor={id}>
+        {label}
+        {required ? (
+          <span aria-hidden="true" className="text-danger">
+            {" "}
+            *
+          </span>
+        ) : null}
+        {optionalLabel ? <span className="font-normal text-muted"> {optionalLabel}</span> : null}
+      </Label>
       {children}
       {hint && !error ? (
         <p id={hintId} className="mt-1.5 text-sm text-muted">

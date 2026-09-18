@@ -18,12 +18,12 @@
   position: absolute;
   border-radius: 999px;
   border: 1px dashed rgb(1 53 123 / 0.2);
-  animation: decor-spin 46s linear infinite;
+  animation: decor-spin 64s linear infinite;
   will-change: transform;
 }
 
 .ringMedium {
-  animation-duration: 38s;
+  animation-duration: 52s;
   animation-direction: reverse;
 }
 
@@ -201,26 +201,62 @@
 
 /* ============ Closing panel arrangement (on navy) ============ */
 
+.close .ringLarge,
+.close .ringMedium,
+.close .ringSmall,
+.closeBand .ringLarge,
+.closeBand .ringMedium,
+.closeBand .ringSmall {
+  border-style: dashed;
+  border-width: 1.5px;
+  animation-name: decor-orbit;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  transition: translate 280ms ease-out;
+}
+
+.close .ringLarge,
+.closeBand .ringLarge {
+  animation-duration: 12s;
+  translate: calc(var(--px, 0) * 14px) calc(var(--py, 0) * 10px);
+}
+
+.close .ringMedium,
+.closeBand .ringMedium {
+  animation-duration: 8s;
+  animation-direction: reverse;
+  translate: calc(var(--px, 0) * -22px) calc(var(--py, 0) * 16px);
+}
+
+.close .ringSmall,
+.closeBand .ringSmall {
+  animation-duration: 15s;
+  animation-direction: reverse;
+  translate: calc(var(--px, 0) * 28px) calc(var(--py, 0) * -18px);
+}
+
 .close .ringLarge {
-  top: -9rem;
-  left: -9rem;
-  width: 27rem;
-  height: 27rem;
-  border-color: rgb(255 255 255 / 0.16);
+  top: -3.2rem;
+  left: -2.6rem;
+  width: 14.5rem;
+  height: 14.5rem;
+  border-color: rgb(255 255 255 / 0.28);
+}
+
+.close .ringMedium {
+  top: -1.4rem;
+  right: -1rem;
+  width: 7.25rem;
+  height: 7.25rem;
+  border-color: rgb(255 255 255 / 0.24);
 }
 
 .close .ringSmall {
-  right: 11%;
-  bottom: 17%;
-  width: 7rem;
-  height: 7rem;
-  border-color: rgb(255 255 255 / 0.18);
-}
-
-.close .dotGold {
-  top: 25%;
-  right: 21%;
-  background: rgb(224 179 34 / 0.6);
+  right: 7%;
+  bottom: -1.1rem;
+  width: 4.85rem;
+  height: 4.85rem;
+  border-color: rgb(255 255 255 / 0.26);
 }
 
 .close .washGreen {
@@ -228,7 +264,45 @@
   bottom: -9rem;
   width: 23rem;
   height: 23rem;
-  background: radial-gradient(circle, rgb(124 222 138 / 0.18) 0%, transparent 70%);
+  background: radial-gradient(circle, rgb(124 222 138 / 0.2) 0%, transparent 70%);
+}
+
+.closeBand .ringLarge {
+  top: -3.5rem;
+  left: -2.5rem;
+  width: 15.5rem;
+  height: 15.5rem;
+  border-color: rgb(1 53 123 / 0.22);
+}
+
+.closeBand .ringMedium {
+  top: 2%;
+  right: 3%;
+  width: 7rem;
+  height: 7rem;
+  border-color: rgb(1 53 123 / 0.2);
+}
+
+.closeBand .ringSmall {
+  left: 16%;
+  bottom: 6%;
+  width: 4.4rem;
+  height: 4.4rem;
+  border-color: rgb(1 53 123 / 0.2);
+}
+
+.closeBand .washBlue {
+  top: -8rem;
+  right: -7rem;
+  width: 22rem;
+  height: 22rem;
+}
+
+.closeBand .washGreen {
+  left: -6rem;
+  bottom: -8rem;
+  width: 20rem;
+  height: 20rem;
 }
 
 /* ============ Content page arrangement ============ */
@@ -446,6 +520,78 @@
   background: radial-gradient(circle, rgb(124 222 138 / 0.2) 0%, transparent 70%);
 }
 
+.faqHero .ringLarge {
+  top: -10rem;
+  right: -9rem;
+  width: 20rem;
+  height: 20rem;
+  border-color: rgb(255 255 255 / 0.15);
+}
+
+.faqHero .ringSmall {
+  bottom: 22%;
+  left: 12%;
+  width: 4.5rem;
+  height: 4.5rem;
+  border-color: rgb(255 255 255 / 0.18);
+}
+
+.faqHero .dotGold {
+  top: 18%;
+  right: 16%;
+  background: rgb(224 179 34 / 0.62);
+}
+
+.faqHero .dotGreen {
+  bottom: 28%;
+  right: 8%;
+  background: rgb(124 222 138 / 0.42);
+}
+
+.faqHero .washGreen {
+  right: -5rem;
+  bottom: -7rem;
+  width: 16rem;
+  height: 16rem;
+  background: radial-gradient(circle, rgb(124 222 138 / 0.18) 0%, transparent 70%);
+}
+
+.contactHero .ringLarge {
+  top: -11rem;
+  right: -8rem;
+  width: 19rem;
+  height: 19rem;
+  border-color: rgb(255 255 255 / 0.15);
+}
+
+.contactHero .ringSmall {
+  bottom: 24%;
+  left: 10%;
+  width: 4.4rem;
+  height: 4.4rem;
+  border-color: rgb(255 255 255 / 0.18);
+}
+
+.contactHero .dotGold {
+  top: 16%;
+  right: 18%;
+  background: rgb(224 179 34 / 0.62);
+}
+
+.contactHero .dotGreen {
+  bottom: 30%;
+  right: 9%;
+  background: rgb(124 222 138 / 0.42);
+}
+
+.contactHero .washGreen {
+  right: -5.5rem;
+  bottom: -8rem;
+  width: 16rem;
+  height: 16rem;
+  background: radial-gradient(circle, rgb(124 222 138 / 0.18) 0%, transparent 70%);
+}
+
 /* ============ Authentication arrangement ============ */
 
 .auth .ringLarge {
@@ -474,14 +620,24 @@
   }
 }
 
-@keyframes decor-breathe {
+@keyframes decor-orbit {
   from {
-    transform: scale(1);
-    opacity: 0.75;
+    rotate: 0deg;
   }
 
   to {
-    transform: scale(1.12);
+    rotate: 360deg;
+  }
+}
+
+@keyframes decor-breathe {
+  from {
+    transform: scale(1);
+    opacity: 0.78;
+  }
+
+  to {
+    transform: scale(1.05);
     opacity: 1;
   }
 }
@@ -492,7 +648,7 @@
   }
 
   to {
-    transform: translate3d(6px, -16px, 0);
+    transform: translate3d(4px, -8px, 0);
   }
 }
 
@@ -502,7 +658,7 @@
   }
 
   to {
-    transform: translate3d(-1.75rem, 1.25rem, 0) scale(1.08);
+    transform: translate3d(-1rem, 0.75rem, 0) scale(1.04);
   }
 }
 
@@ -522,6 +678,13 @@
     opacity: 0.65;
   }
 
+  .close .ringMedium,
+  .close .ringSmall,
+  .closeBand .ringMedium,
+  .closeBand .ringSmall {
+    display: block;
+  }
+
   .hero .ringLarge {
     top: -11rem;
     left: -16rem;
@@ -531,5 +694,7 @@
 @media (prefers-reduced-motion: reduce) {
   .root span {
     animation: none;
+    translate: 0;
+    transition: none;
   }
 }

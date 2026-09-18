@@ -1,32 +1,32 @@
 "use client";
 
+import { BookOpenCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { Button } from "@/components/ui/button";
-import { RevealOnView } from "@/components/public/reveal-on-view";
-import { SectionDecor } from "@/components/public/section-decor";
-import styles from "@/components/public/home-page.module.css";
-import { authRoutes } from "@/lib/constants/routes";
+import { PublicClose } from "@/components/public/public-close";
+import { authRoutes, publicRoutes } from "@/lib/constants/routes";
 
-export function HomeClose() {
+type HomeCloseProps = {
+  signedInHref?: string;
+};
+
+export function HomeClose({ signedInHref }: HomeCloseProps) {
   const t = useTranslations("home.close");
 
   return (
-    <section aria-labelledby="home-close-heading" className={styles.close}>
-      <SectionDecor variant="close" />
-      <RevealOnView
-        className={`${styles.closeInner} mx-auto flex max-w-[1280px] flex-col items-start gap-6 px-5 py-16 sm:flex-row sm:items-center sm:justify-between sm:py-20`}
-      >
-        <div>
-          <h2 id="home-close-heading" className={styles.closeHeading}>
-            {t("title")}
-          </h2>
-          <p className={styles.closeSub}>{t("lede")}</p>
-        </div>
-        <Button href={authRoutes.register} variant="brandLight" shape="pill" className="shrink-0 px-7 py-3.5 text-[0.95rem] hover:-translate-y-0.5">
-          {t("cta")}
-        </Button>
-      </RevealOnView>
-    </section>
+    <PublicClose
+      headingId="home-close-heading"
+      heading={t("title")}
+      description={t("lede")}
+      icon={BookOpenCheck}
+      primary={{
+        href: signedInHref ?? authRoutes.register,
+        label: signedInHref ? t("signedInCta") : t("cta"),
+      }}
+      secondary={{
+        href: publicRoutes.subjects,
+        label: t("exploreSubjects"),
+      }}
+    />
   );
 }

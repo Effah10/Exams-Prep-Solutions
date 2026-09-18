@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import type { PublishedFaqRecord } from "@/lib/content/faq-content";
 import type { DifficultyLevel, QuestionStatus, QuestionType } from "@/types";
 
 export type SubjectRecord = {
@@ -300,6 +301,37 @@ export async function getQuestion(id: string): Promise<QuestionDetail | null> {
       displayOrder: point.display_order,
     })),
   };
+}
+
+/**
+ * Published CMS FAQs for the public help page. The table has no locale column,
+ * so rows are shown in the language they were authored. Returns an empty list
+ * when the table is unused or the query fails, so the editorial FAQ still
+ * renders.
+ */
+export async function listPublishedFaqs(): Promise<PublishedFaqRecord[]> {
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase
+      .from("faqs")
+      .select("id, question, answer, category, display_order")
+      .eq("is_published", true)
+      .order("display_order");
+
+    if (error || !data) {
+      return [];
+    }
+
+    return data.map((row) => ({
+      id: row.id,
+      question: row.question,
+      answer: row.answer,
+      category: row.category,
+      displayOrder: row.display_order,
+    }));
+  } catch {
+    return [];
+  }
 }
 
 export { PAGE_SIZE };

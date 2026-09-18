@@ -28,6 +28,8 @@ Admin checks use `public.is_admin()`, a `SECURITY DEFINER` function that reads `
 | AI usage | Read own | Read all | None | Insert after each request |
 | Tickets | Create and read own | Read and update all | None | Optional admin tooling |
 | Ticket replies | Create non-admin reply on own ticket; read own thread | Create admin replies; read all | None | Optional |
+| Contact enquiries | None | Read | None | Insert after validated public form |
+| Contact enquiry rate limits | None | None | None | Consume via RPC |
 | FAQs | Read published | Full manage | Read published | Full |
 | Announcements | Read live student/all | Full manage | Read live student/all | Full |
 | Public settings | Read `is_public` | Read and update | Read `is_public` | Full |
@@ -55,3 +57,4 @@ Admin content writes are allowed by RLS for later admin screens. Sensitive admin
 | `handle_new_user()` | No | Creates a student profile |
 | `protect_profile_privileges()` | No | Blocks client changes to role and is_active |
 | `admin_save_question(jsonb)` | Authenticated admin | Atomic question save |
+| `consume_contact_enquiry_rate_limit(text, integer, integer)` | No | Durable public contact rate limit |

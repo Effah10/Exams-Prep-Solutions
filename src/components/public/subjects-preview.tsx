@@ -24,7 +24,7 @@ export function SubjectsPreview() {
   return (
     <section aria-labelledby="home-subjects-heading" className={styles.subjects}>
       <SectionDecor variant="subjects" />
-      <RevealOnView className="relative z-[1] mx-auto max-w-[1280px] px-5 py-16 sm:py-20">
+      <RevealOnView className="relative z-[1] mx-auto max-w-[1280px] px-5 pt-16 pb-8 sm:pt-20 sm:pb-10">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-xl">
             <span className={styles.sectionEyebrow}>{t("eyebrow")}</span>

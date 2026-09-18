@@ -4,9 +4,9 @@
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.07em;
+  font-size: var(--public-type-eyebrow, 0.78rem);
+  font-weight: 600;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: #219653;
 }
@@ -14,8 +14,8 @@
 .sectionHeading {
   margin-top: 0.6rem;
   max-width: 34rem;
-  font-size: 1.75rem;
-  font-weight: 800;
+  font-size: var(--public-type-section, 1.75rem);
+  font-weight: 700;
   letter-spacing: -0.01em;
   color: #01357b;
   line-height: 1.2;
@@ -23,15 +23,15 @@
 
 @media (min-width: 640px) {
   .sectionHeading {
-    font-size: 2.15rem;
+    font-size: 2.2rem;
   }
 }
 
 .sectionLede {
   margin-top: 0.7rem;
   max-width: 30rem;
-  font-size: 0.95rem;
-  line-height: 1.6;
+  font-size: var(--public-type-body, 1.0625rem);
+  line-height: var(--public-type-body-leading, 1.62);
   color: #5b6f89;
 }
 
@@ -144,8 +144,10 @@
   border-radius: 999px;
   background: rgb(33 150 83 / 0.12);
   color: #15703c;
-  font-size: 0.8rem;
-  font-weight: 700;
+  font-size: var(--public-type-eyebrow, 0.78rem);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .heading {
@@ -170,7 +172,7 @@
 
 @media (min-width: 1024px) {
   .heading {
-    font-size: 3.75rem;
+    font-size: 3.5rem;
     line-height: 1.06;
   }
 }
@@ -208,14 +210,14 @@
   padding-inline: 1.9rem;
   padding-block: 0.95rem;
   font-size: 0.95rem;
-  box-shadow: 0 14px 28px rgb(1 53 123 / 0.22);
+  box-shadow: 0 8px 18px rgb(1 53 123 / 0.12);
   transition:
     transform 200ms ease,
     box-shadow 200ms ease;
 }
 
 .ctaPrimary:hover {
-  box-shadow: 0 18px 34px rgb(1 53 123 / 0.28);
+  box-shadow: 0 12px 22px rgb(1 53 123 / 0.16);
 }
 
 .ctaIcon {
@@ -807,42 +809,6 @@
 
 .subjectTile:hover .subjectArrowIcon {
   transform: translateX(3px);
-}
-
-/* ============ Close ============ */
-
-.close {
-  position: relative;
-  isolation: isolate;
-  overflow: clip;
-  background: linear-gradient(135deg, #01357b 0%, #01275c 100%);
-  color: white;
-}
-
-.closeInner {
-  position: relative;
-  z-index: 1;
-}
-
-.closeHeading {
-  font-size: 1.85rem;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  line-height: 1.2;
-}
-
-@media (min-width: 640px) {
-  .closeHeading {
-    font-size: 2.4rem;
-  }
-}
-
-.closeSub {
-  margin-top: 0.65rem;
-  max-width: 28rem;
-  font-size: 0.95rem;
-  line-height: 1.6;
-  color: rgb(255 255 255 / 0.75);
 }
 
 /* ============ Reduced motion ============ */

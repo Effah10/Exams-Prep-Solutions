@@ -1,0 +1,374 @@
+.section {
+  --px: 0;
+  --py: 0;
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
+  background: var(--public-cream);
+}
+
+.inner {
+  position: relative;
+  z-index: 1;
+  max-width: 1280px;
+  margin-inline: auto;
+  padding: 0.35rem 1.25rem 2.35rem;
+}
+
+@media (min-width: 768px) {
+  .inner {
+    padding: 0.5rem 1.25rem 3.35rem;
+  }
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  margin: 0 0 1.35rem;
+}
+
+@media (min-width: 768px) {
+  .divider {
+    margin-bottom: 1.75rem;
+  }
+}
+
+.dividerLine {
+  flex: 1 1 auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgb(1 53 123 / 0.16), transparent);
+}
+
+.bandRings,
+.panelRings {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  translate: calc(var(--px, 0) * 16px) calc(var(--py, 0) * 12px);
+  transition: translate 220ms ease-out;
+}
+
+.bandRings {
+  color: rgb(1 53 123 / 0.28);
+}
+
+.panelRings {
+  color: rgb(255 255 255 / 0.34);
+  border-radius: inherit;
+}
+
+.ringA,
+.ringB,
+.ringC {
+  position: absolute;
+  overflow: visible;
+}
+
+.ringA circle,
+.ringB circle,
+.ringC circle {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-dasharray: 7 11;
+  animation: close-dash 3.4s linear infinite;
+}
+
+.ringA {
+  top: -3.2rem;
+  left: -2.4rem;
+  width: 15.5rem;
+  height: 15.5rem;
+  animation: close-float-a 4.4s ease-in-out infinite alternate;
+}
+
+.ringB {
+  top: -1.6rem;
+  right: -1.4rem;
+  width: 8.25rem;
+  height: 8.25rem;
+  animation: close-float-b 3.6s ease-in-out infinite alternate;
+}
+
+.ringB circle {
+  animation-duration: 2.6s;
+  animation-direction: reverse;
+}
+
+.ringC {
+  right: 9%;
+  bottom: -1.4rem;
+  width: 5.5rem;
+  height: 5.5rem;
+  animation: close-float-c 5.2s ease-in-out infinite alternate;
+}
+
+.ringC circle {
+  animation-duration: 2.2s;
+}
+
+.bandRings .ringA {
+  top: -2.4rem;
+  left: -1.6rem;
+}
+
+.bandRings .ringB {
+  top: 6%;
+  right: 4%;
+}
+
+.bandRings .ringC {
+  left: 18%;
+  right: auto;
+  bottom: 8%;
+}
+
+.panel {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  display: grid;
+  gap: 1.15rem;
+  padding: 1.5rem;
+  border-radius: 1.5rem;
+  background: linear-gradient(145deg, var(--public-blue) 0%, var(--public-blue-deep) 100%);
+  color: white;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  box-shadow: 0 8px 22px rgb(1 28 68 / 0.12);
+}
+
+@media (min-width: 768px) {
+  .panel {
+    padding: 1.85rem 2rem;
+  }
+}
+
+@media (min-width: 960px) {
+  .panel {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.35rem 2.15rem;
+    padding: 2.25rem 2.4rem;
+  }
+}
+
+.copy,
+.actions {
+  position: relative;
+  z-index: 1;
+}
+
+.copy {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.iconWrap {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 999px;
+  background: rgb(224 179 34 / 0.18);
+  color: var(--public-gold);
+}
+
+.text {
+  min-width: 0;
+}
+
+.eyebrow {
+  margin: 0 0 0.35rem;
+  font-size: var(--public-type-eyebrow, 0.78rem);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgb(255 255 255 / 0.72);
+}
+
+.heading {
+  margin: 0;
+  max-width: 28rem;
+  font-size: var(--public-type-close, 1.5rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.22;
+  color: white;
+}
+
+.description {
+  margin: 0.45rem 0 0;
+  max-width: 38rem;
+  font-size: var(--public-type-body, 1.0625rem);
+  font-weight: 400;
+  line-height: var(--public-type-body-leading, 1.62);
+  color: rgb(255 255 255 / 0.78);
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.65rem;
+}
+
+@media (min-width: 960px) {
+  .actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    max-width: 26rem;
+  }
+}
+
+.primary,
+.secondary {
+  min-height: 2.75rem;
+  width: 100%;
+  justify-content: center;
+  white-space: normal;
+  text-align: center;
+  transition:
+    transform 180ms ease,
+    background-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+@media (min-width: 960px) {
+  .primary,
+  .secondary {
+    width: auto;
+    min-width: 10.5rem;
+  }
+}
+
+.primary:hover,
+.secondary:hover {
+  transform: translateY(-2px);
+}
+
+.panel :is(.primary, .secondary):focus-visible {
+  outline: 2px solid var(--public-gold, #e0b322) !important;
+  outline-offset: 3px !important;
+}
+
+.arrow {
+  margin-left: 0.4rem;
+  flex-shrink: 0;
+  transition: transform 180ms ease;
+}
+
+.primary:hover .arrow,
+.primary:focus-visible .arrow {
+  transform: translateX(3px);
+}
+
+.section[data-motion="pending"] .copy,
+.section[data-motion="pending"] .actions {
+  opacity: 0;
+}
+
+.section[data-motion="entered"] .copy,
+.section[data-motion="entered"] .actions {
+  animation: close-rise 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.section[data-motion="entered"] .actions {
+  animation-delay: 90ms;
+}
+
+.section[data-motion="static"] .copy,
+.section[data-motion="static"] .actions,
+.section[data-motion="static"] .primary,
+.section[data-motion="static"] .secondary,
+.section[data-motion="static"] .arrow {
+  opacity: 1;
+  animation: none;
+  transform: none;
+  transition: none;
+}
+
+@keyframes close-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes close-dash {
+  to {
+    stroke-dashoffset: -36;
+  }
+}
+
+@keyframes close-float-a {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+
+  to {
+    transform: translate3d(36px, -28px, 0);
+  }
+}
+
+@keyframes close-float-b {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+
+  to {
+    transform: translate3d(-32px, 24px, 0);
+  }
+}
+
+@keyframes close-float-c {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+
+  to {
+    transform: translate3d(22px, -30px, 0);
+  }
+}
+
+@media (scripting: none) {
+  .copy,
+  .actions {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .copy,
+  .actions,
+  .primary,
+  .secondary,
+  .arrow,
+  .bandRings,
+  .panelRings,
+  .ringA,
+  .ringB,
+  .ringC,
+  .ringA circle,
+  .ringB circle,
+  .ringC circle {
+    opacity: 1;
+    animation: none !important;
+    transform: none !important;
+    translate: 0 !important;
+    transition: none;
+  }
+}

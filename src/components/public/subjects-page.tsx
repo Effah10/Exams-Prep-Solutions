@@ -35,7 +35,7 @@ import {
 
 import { SubjectsIllustration } from "@/components/public/subjects-illustration";
 import { useSectionMotion } from "@/components/public/how-it-works-motion";
-import { RevealOnView } from "@/components/public/reveal-on-view";
+import { PublicClose } from "@/components/public/public-close";
 import { SectionDecor } from "@/components/public/section-decor";
 import { Button } from "@/components/ui/button";
 import {
@@ -676,20 +676,13 @@ function SubjectsClose() {
   const t = useTranslations("public.subjects.close");
 
   return (
-    <section className={styles.close} aria-labelledby="subjects-close-heading">
-      <SectionDecor variant="close" />
-      <RevealOnView className={cn(styles.inner, styles.closeInner)}>
-        <div>
-          <h2 id="subjects-close-heading" className={styles.closeHeading}>
-            {t("title")}
-          </h2>
-          <p className={styles.closeLede}>{t("lede")}</p>
-        </div>
-        <Button href={publicRoutes.howItWorks} variant="brandLight" shape="pill" className={styles.closeCta}>
-          {t("cta")}
-          <ArrowRight aria-hidden="true" size={17} className={styles.closeCtaIcon} />
-        </Button>
-      </RevealOnView>
-    </section>
+    <PublicClose
+      headingId="subjects-close-heading"
+      heading={t("title")}
+      description={t("lede")}
+      icon={BookOpenText}
+      primary={{ href: publicRoutes.howItWorks, label: t("cta") }}
+      secondary={{ href: publicRoutes.pricing, label: t("viewPlans") }}
+    />
   );
 }
