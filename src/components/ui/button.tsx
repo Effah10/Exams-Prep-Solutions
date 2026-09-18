@@ -34,6 +34,7 @@ type ButtonProps = {
   value?: string;
   disabled?: boolean;
   pending?: boolean;
+  pendingLabel?: string;
   onClick?: () => void;
 };
 
@@ -48,6 +49,7 @@ export function Button({
   value,
   disabled,
   pending,
+  pendingLabel,
   onClick,
 }: ButtonProps) {
   const isDisabled = disabled || pending;
@@ -76,7 +78,7 @@ export function Button({
       onClick={onClick}
       className={classes}
     >
-      {pending ? "Please wait..." : children}
+      {pending ? pendingLabel ?? children : children}
     </button>
   );
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { getFormatter, getTranslations } from "next-intl/server";
 
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { StatusBadge } from "@/components/admin/status-badge";
@@ -10,31 +11,34 @@ import { setSubjectActiveAction } from "@/lib/content/actions";
 import { listSubjects } from "@/lib/content/queries";
 import { adminRoutes } from "@/lib/constants/routes";
 
-export const metadata: Metadata = {
-  title: "Subjects",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("meta");
+  return { title: t("adminSubjects") };
+}
 
 export default async function AdminSubjectsPage() {
   const subjects = await listSubjects();
+  const t = await getTranslations("admin.subjects");
+  const format = await getFormatter();
 
   return (
     <div className="space-y-6">
       <AdminPageHeader
-        title="Subjects"
-        description="Create and order the subjects students will study."
-        actions={<Button href={`${adminRoutes.subjects}/new`}>Add subject</Button>}
+        title={t("title")}
+        description={t("description")}
+        actions={<Button href={`${adminRoutes.subjects}/new`}>{t("add")}</Button>}
       />
       {subjects.length === 0 ? (
-        <EmptyState title="No subjects yet" description="Add the first subject to start building topics and questions.">
-          <Button href={`${adminRoutes.subjects}/new`}>Add subject</Button>
+        <EmptyState title={t("emptyTitle")} description={t("emptyBody")}>
+          <Button href={`${adminRoutes.subjects}/new`}>{t("add")}</Button>
         </EmptyState>
       ) : (
         <Card className="overflow-hidden p-0">
           <div className="hidden grid-cols-[1fr_5rem_6rem_9rem] gap-3 border-b border-border px-4 py-3 text-xs font-medium uppercase tracking-wide text-muted md:grid">
-            <span>Subject</span>
-            <span>Order</span>
-            <span>Status</span>
-            <span className="text-right">Actions</span>
+            <span>{t("columnSubject")}</span>
+            <span>{t("columnOrder")}</span>
+            <span>{t("columnStatus")}</span>
+            <span className="text-right">{t("columnActions")}</span>
           </div>
           <ul>
             {subjects.map((subject) => (
@@ -44,19 +48,19 @@ export default async function AdminSubjectsPage() {
                     <Link href={`${adminRoutes.subjects}/${subject.id}`} className="font-medium text-foreground hover:text-sea-blue">
                       {subject.name}
                     </Link>
-                    <p className="mt-1 text-sm text-muted">{subject.description || "No description"}</p>
+                    <p className="mt-1 text-sm text-muted">{subject.description || t("noDescription")}</p>
                   </div>
-                  <p className="text-sm">{subject.displayOrder}</p>
+                  <p className="text-sm">{format.number(subject.displayOrder)}</p>
                   <StatusBadge value={subject.isActive ? "active" : "inactive"} />
                   <div className="flex flex-wrap gap-2 md:justify-end">
                     <Button href={`${adminRoutes.subjects}/${subject.id}`} variant="secondary">
-                      Edit
+                      {t("edit")}
                     </Button>
                     <form action={setSubjectActiveAction}>
                       <input type="hidden" name="id" value={subject.id} />
                       <input type="hidden" name="isActive" value={subject.isActive ? "false" : "true"} />
                       <Button type="submit" variant="ghost">
-                        {subject.isActive ? "Deactivate" : "Activate"}
+                        {subject.isActive ? t("deactivate") : t("activate")}
                       </Button>
                     </form>
                   </div>

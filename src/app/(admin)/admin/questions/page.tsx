@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { getFormatter, getTranslations } from "next-intl/server";
 
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { StatusBadge } from "@/components/admin/status-badge";
@@ -12,9 +13,10 @@ import { listQuestions, listSubjects, listTopics } from "@/lib/content/queries";
 import { adminRoutes } from "@/lib/constants/routes";
 import type { DifficultyLevel, QuestionStatus, QuestionType } from "@/types";
 
-export const metadata: Metadata = {
-  title: "Questions",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("meta");
+  return { title: t("adminQuestions") };
+}
 
 export default async function AdminQuestionsPage({
   searchParams,
@@ -45,26 +47,30 @@ export default async function AdminQuestionsPage({
       page: params.page ? Number(params.page) : 1,
     }),
   ]);
+  const t = await getTranslations("admin.questions");
+  const format = await getFormatter();
+
+  const typeLabel = (type: string) => (type === "theory" ? t("theory") : t("objective"));
 
   return (
     <div className="space-y-6">
       <AdminPageHeader
-        title="Questions"
-        description="Search, filter, then open a question to edit, publish or archive."
+        title={t("title")}
+        description={t("description")}
         actions={
           <>
             <Button href={`${adminRoutes.questionNew}?type=objective`} variant="secondary">
-              Objective
+              {t("objective")}
             </Button>
-            <Button href={`${adminRoutes.questionNew}?type=theory`}>Theory</Button>
+            <Button href={`${adminRoutes.questionNew}?type=theory`}>{t("theory")}</Button>
           </>
         }
       />
       <Card>
         <form method="get" className="grid gap-3 md:grid-cols-3 lg:grid-cols-4">
-          <Input name="q" placeholder="Search question text" defaultValue={params.q ?? ""} />
+          <Input name="q" placeholder={t("searchPlaceholder")} defaultValue={params.q ?? ""} />
           <Select name="subject" defaultValue={params.subject ?? ""}>
-            <option value="">All subjects</option>
+            <option value="">{t("allSubjects")}</option>
             {subjects.map((subject) => (
               <option key={subject.id} value={subject.id}>
                 {subject.name}
@@ -72,7 +78,7 @@ export default async function AdminQuestionsPage({
             ))}
           </Select>
           <Select name="topic" defaultValue={params.topic ?? ""}>
-            <option value="">All topics</option>
+            <option value="">{t("allTopics")}</option>
             {topics.map((topic) => (
               <option key={topic.id} value={topic.id}>
                 {topic.name}
@@ -80,31 +86,31 @@ export default async function AdminQuestionsPage({
             ))}
           </Select>
           <Select name="type" defaultValue={params.type ?? ""}>
-            <option value="">All types</option>
-            <option value="objective">Objective</option>
-            <option value="theory">Theory</option>
+            <option value="">{t("allTypes")}</option>
+            <option value="objective">{t("objective")}</option>
+            <option value="theory">{t("theory")}</option>
           </Select>
-          <Input name="year" type="number" placeholder="Year" defaultValue={params.year ?? ""} />
+          <Input name="year" type="number" placeholder={t("year")} defaultValue={params.year ?? ""} />
           <Select name="difficulty" defaultValue={params.difficulty ?? ""}>
-            <option value="">All difficulty</option>
-            <option value="easy">Easy</option>
-            <option value="medium">Medium</option>
-            <option value="hard">Hard</option>
+            <option value="">{t("allDifficulty")}</option>
+            <option value="easy">{t("easy")}</option>
+            <option value="medium">{t("medium")}</option>
+            <option value="hard">{t("hard")}</option>
           </Select>
           <Select name="status" defaultValue={params.status ?? ""}>
-            <option value="">All status</option>
-            <option value="draft">Draft</option>
-            <option value="published">Published</option>
-            <option value="archived">Archived</option>
+            <option value="">{t("allStatus")}</option>
+            <option value="draft">{t("draft")}</option>
+            <option value="published">{t("published")}</option>
+            <option value="archived">{t("archived")}</option>
           </Select>
           <Button type="submit" variant="secondary">
-            Apply filters
+            {t("apply")}
           </Button>
         </form>
       </Card>
       {result.items.length === 0 ? (
-        <EmptyState title="No questions match" description="Try clearing filters or add a new question.">
-          <Button href={adminRoutes.questionNew}>Add question</Button>
+        <EmptyState title={t("emptyTitle")} description={t("emptyBody")}>
+          <Button href={adminRoutes.questionNew}>{t("add")}</Button>
         </EmptyState>
       ) : (
         <Card className="overflow-hidden p-0">
@@ -119,14 +125,14 @@ export default async function AdminQuestionsPage({
                         : question.questionText}
                     </Link>
                     <p className="mt-1 text-sm text-muted">
-                      {question.subjectName} · {question.topicName} · {question.questionType}
-                      {question.year ? ` · ${question.year}` : ""}
+                      {question.subjectName} · {question.topicName} · {typeLabel(question.questionType)}
+                      {question.year ? ` · ${format.number(question.year, { useGrouping: false })}` : ""}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
                     <StatusBadge value={question.status} />
                     <Button href={`${adminRoutes.questions}/${question.id}`} variant="secondary">
-                      Open
+                      {t("open")}
                     </Button>
                   </div>
                 </div>
@@ -136,17 +142,17 @@ export default async function AdminQuestionsPage({
           {result.pageCount > 1 ? (
             <div className="flex items-center justify-between px-4 py-3 text-sm">
               <p className="text-muted">
-                Page {result.page} of {result.pageCount}
+                {t("page", { page: format.number(result.page), pageCount: format.number(result.pageCount) })}
               </p>
               <div className="flex gap-2">
                 {result.page > 1 ? (
                   <Button href={`${adminRoutes.questions}?${toQuery(params, result.page - 1)}`} variant="secondary">
-                    Previous
+                    {t("previous")}
                   </Button>
                 ) : null}
                 {result.page < result.pageCount ? (
                   <Button href={`${adminRoutes.questions}?${toQuery(params, result.page + 1)}`} variant="secondary">
-                    Next
+                    {t("next")}
                   </Button>
                 ) : null}
               </div>

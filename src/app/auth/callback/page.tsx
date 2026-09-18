@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 
 import { AuthHashCatcher } from "@/components/auth/auth-hash-catcher";
 import { AuthIntro, AuthShell } from "@/components/layouts/auth-shell";
@@ -13,9 +14,10 @@ import {
 import { hasRecoveryIntent } from "@/lib/auth/recovery-intent";
 import { authRoutes } from "@/lib/constants/routes";
 
-export const metadata: Metadata = {
-  title: "Continue sign-in",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("meta");
+  return { title: t("callback") };
+}
 
 export default async function AuthCallbackPage({
   searchParams,
@@ -41,6 +43,7 @@ export default async function AuthCallbackPage({
     params.type === "recovery" ||
     params.next === authRoutes.resetPassword ||
     recoveryIntent;
+  const t = await getTranslations("auth.callback");
 
   if (normalized) {
     redirect(
@@ -57,21 +60,18 @@ export default async function AuthCallbackPage({
       <AuthHashCatcher />
       <div className="space-y-4">
         <AuthIntro
-          eyebrow="Secure link"
-          title={isRecovery ? "Reset your password" : "Confirm your email"}
+          eyebrow={t("eyebrow")}
+          title={isRecovery ? t("resetTitle") : t("confirmTitle")}
         />
         {hasLink ? (
           <>
-            <p className="text-sm leading-6 text-muted">
-              Open this page once, then continue. Email apps sometimes open links
-              automatically, which can expire them.
-            </p>
+            <p className="text-sm leading-6 text-muted">{t("openOnce")}</p>
             <ConfirmEmailLinkForm
               code={params.code}
               tokenHash={params.token_hash}
               type={params.type}
               next={params.next}
-              label={isRecovery ? "Continue to password reset" : "Continue to your account"}
+              label={isRecovery ? t("continueReset") : t("continueAccount")}
             />
           </>
         ) : (

@@ -3,22 +3,15 @@
 import { Menu, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { useEffect, useId, useState } from "react";
 
 import { BrandLogo } from "@/components/layouts/brand-logo";
+import { LanguageSwitcher } from "@/components/layouts/language-switcher";
 import { Button } from "@/components/ui/button";
 import chrome from "@/components/layouts/public-site.module.css";
 import { authRoutes, publicRoutes } from "@/lib/constants/routes";
 import { cn } from "@/utils/cn";
-
-const navItems = [
-  { href: publicRoutes.home, label: "Home" },
-  { href: publicRoutes.howItWorks, label: "How it works" },
-  { href: publicRoutes.subjects, label: "Subjects" },
-  { href: publicRoutes.pricing, label: "Pricing" },
-  { href: publicRoutes.faq, label: "FAQs" },
-  { href: publicRoutes.contact, label: "Contact" },
-] as const;
 
 type PublicHeaderProps = {
   dashboardHref?: string;
@@ -28,6 +21,17 @@ export function PublicHeader({ dashboardHref }: PublicHeaderProps) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const menuId = useId();
+  const t = useTranslations("nav");
+  const tA11y = useTranslations("a11y");
+
+  const navItems = [
+    { href: publicRoutes.home, label: t("home") },
+    { href: publicRoutes.howItWorks, label: t("howItWorks") },
+    { href: publicRoutes.subjects, label: t("subjects") },
+    { href: publicRoutes.pricing, label: t("pricing") },
+    { href: publicRoutes.faq, label: t("faq") },
+    { href: publicRoutes.contact, label: t("contact") },
+  ];
 
   useEffect(() => {
     if (!open) {
@@ -69,7 +73,7 @@ export function PublicHeader({ dashboardHref }: PublicHeaderProps) {
             href={publicRoutes.home}
             onClick={() => setOpen(false)}
             className={chrome.logoLink}
-            aria-label="Exam Prep Solutions"
+            aria-label={tA11y("homeLogo")}
           >
             <span className={chrome.logoCompact}>
               <BrandLogo href={null} variant="emblem" width={30} eager />
@@ -82,7 +86,7 @@ export function PublicHeader({ dashboardHref }: PublicHeaderProps) {
             </span>
           </Link>
 
-          <nav aria-label="Primary" className={chrome.nav}>
+          <nav aria-label={tA11y("primaryNav")} className={chrome.nav}>
             {navItems.map((item) => (
               <HeaderNavLink
                 key={item.href}
@@ -94,39 +98,42 @@ export function PublicHeader({ dashboardHref }: PublicHeaderProps) {
             ))}
           </nav>
 
-          <div className={chrome.headerActions}>
-            {dashboardHref ? (
-              <Button href={dashboardHref} variant="brandLight" shape="pill">
-                Go to dashboard
-              </Button>
-            ) : (
-              <>
-                <Button href={authRoutes.login} variant="onDark" shape="pill">
-                  Log in
+          <div className={chrome.headerEnd}>
+            <LanguageSwitcher variant="onDark" />
+            <div className={chrome.headerActions}>
+              {dashboardHref ? (
+                <Button href={dashboardHref} variant="brandLight" shape="pill">
+                  {t("dashboard")}
                 </Button>
-                <Button href={authRoutes.register} variant="brandLight" shape="pill">
-                  Start free trial
-                </Button>
-              </>
-            )}
-          </div>
+              ) : (
+                <>
+                  <Button href={authRoutes.login} variant="onDark" shape="pill">
+                    {t("login")}
+                  </Button>
+                  <Button href={authRoutes.register} variant="brandLight" shape="pill">
+                    {t("startTrial")}
+                  </Button>
+                </>
+              )}
+            </div>
 
-          <button
-            type="button"
-            className={chrome.menuButton}
-            aria-expanded={open}
-            aria-controls={menuId}
-            onClick={() => setOpen((value) => !value)}
-          >
-            {open ? <X aria-hidden="true" size={22} /> : <Menu aria-hidden="true" size={22} />}
-            <span className="sr-only">{open ? "Close menu" : "Open menu"}</span>
-          </button>
+            <button
+              type="button"
+              className={chrome.menuButton}
+              aria-expanded={open}
+              aria-controls={menuId}
+              onClick={() => setOpen((value) => !value)}
+            >
+              {open ? <X aria-hidden="true" size={22} /> : <Menu aria-hidden="true" size={22} />}
+              <span className="sr-only">{open ? tA11y("closeMenu") : tA11y("openMenu")}</span>
+            </button>
+          </div>
         </div>
       </div>
 
       {open ? (
         <div id={menuId} className={chrome.mobilePanel}>
-          <nav aria-label="Mobile primary" className={chrome.mobileNav}>
+          <nav aria-label={tA11y("mobileNav")} className={chrome.mobileNav}>
             {navItems.map((item) => (
               <HeaderNavLink
                 key={item.href}
@@ -140,15 +147,15 @@ export function PublicHeader({ dashboardHref }: PublicHeaderProps) {
             <div className={chrome.mobileActions}>
               {dashboardHref ? (
                 <Button href={dashboardHref} variant="brand" shape="pill" className="w-full">
-                  Go to dashboard
+                  {t("dashboard")}
                 </Button>
               ) : (
                 <>
                   <Button href={authRoutes.login} variant="brandOutline" shape="pill" className="w-full">
-                    Log in
+                    {t("login")}
                   </Button>
                   <Button href={authRoutes.register} variant="brand" shape="pill" className="w-full">
-                    Start free trial
+                    {t("startTrial")}
                   </Button>
                 </>
               )}
@@ -160,8 +167,6 @@ export function PublicHeader({ dashboardHref }: PublicHeaderProps) {
   );
 }
 
-type NavItem = (typeof navItems)[number];
-
 function HeaderNavLink({
   item,
   pathname,
@@ -169,7 +174,7 @@ function HeaderNavLink({
   activeClassName,
   onNavigate,
 }: {
-  item: NavItem;
+  item: { href: string; label: string };
   pathname: string;
   className: string;
   activeClassName: string;

@@ -2,11 +2,13 @@
 
 import { useActionState, useState } from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Field, firstFieldError } from "@/components/ui/field";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useCodedMessages } from "@/i18n/use-coded-messages";
 import { loginAction } from "@/lib/auth/actions";
 import { authRoutes } from "@/lib/constants/routes";
 import { loginSchema, type AuthFormState } from "@/lib/validators/auth";
@@ -23,7 +25,8 @@ export function LoginForm({ nextPath, notice, noticeVariant = "info" }: LoginFor
   const [state, formAction, pending] = useActionState(loginAction, initialState);
   const [clientErrors, setClientErrors] = useState<AuthFormState["fieldErrors"]>();
   const [clientError, setClientError] = useState<string>();
-
+  const t = useTranslations("auth.login");
+  const messages = useCodedMessages();
   const fieldErrors = clientErrors ?? state.fieldErrors;
 
   return (
@@ -42,7 +45,7 @@ export function LoginForm({ nextPath, notice, noticeVariant = "info" }: LoginFor
         if (!parsed.success) {
           event.preventDefault();
           setClientErrors(parsed.error.flatten().fieldErrors);
-          setClientError("Enter a valid email and password.");
+          setClientError("loginInvalid");
         } else {
           setClientErrors(undefined);
           setClientError(undefined);
@@ -51,34 +54,36 @@ export function LoginForm({ nextPath, notice, noticeVariant = "info" }: LoginFor
     >
       {nextPath ? <input type="hidden" name="next" value={nextPath} /> : null}
       {notice ? <Alert variant={noticeVariant}>{notice}</Alert> : null}
-      {clientError || state.error ? <Alert variant="error">{clientError ?? state.error}</Alert> : null}
-      <Field id="email" label="Email" error={firstFieldError(fieldErrors, "email")}>
+      {clientError || state.error ? (
+        <Alert variant="error">{messages.error(clientError ?? state.error)}</Alert>
+      ) : null}
+      <Field id="email" label={t("email")} error={messages.field(fieldErrors, "email")}>
         <Input
           id="email"
           name="email"
           type="email"
           autoComplete="email"
           required
-          invalid={Boolean(firstFieldError(fieldErrors, "email"))}
+          invalid={Boolean(messages.field(fieldErrors, "email"))}
         />
       </Field>
-      <Field id="password" label="Password" error={firstFieldError(fieldErrors, "password")}>
+      <Field id="password" label={t("password")} error={messages.field(fieldErrors, "password")}>
         <Input
           id="password"
           name="password"
           type="password"
           autoComplete="current-password"
           required
-          invalid={Boolean(firstFieldError(fieldErrors, "password"))}
+          invalid={Boolean(messages.field(fieldErrors, "password"))}
         />
       </Field>
       <div className="flex justify-end">
         <Link href={authRoutes.forgotPassword} className="text-sm font-medium text-sea-blue hover:underline">
-          Forgot password?
+          {t("forgot")}
         </Link>
       </div>
-      <Button type="submit" pending={pending} className="w-full">
-        Log in
+      <Button type="submit" pending={pending} pendingLabel={messages.pleaseWait} className="w-full">
+        {t("submit")}
       </Button>
     </form>
   );

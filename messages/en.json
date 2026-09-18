@@ -1,0 +1,1026 @@
+{
+  "common": {
+    "pleaseWait": "Please wait…",
+    "logout": "Log out",
+    "loading": "Loading",
+    "tryAgain": "Try again",
+    "continue": "Continue",
+    "optional": "Optional.",
+    "notSet": "Not set",
+    "errorTitle": "Something went wrong",
+    "errorDescription": "The page could not be loaded. Try again in a moment.",
+    "notFoundTitle": "Page not found",
+    "notFoundDescription": "This route is not part of the current foundation.",
+    "accessDeniedTitle": "Access denied",
+    "accessDeniedDescription": "You do not have permission to view this page.",
+    "backHome": "Back to home",
+    "comingSoon": "Coming soon",
+    "brandName": "Exam Prep Solutions",
+    "tagline": "Learn today, lead tomorrow",
+    "roles": {
+      "student": "Student",
+      "admin": "Admin"
+    }
+  },
+  "language": {
+    "label": "Interface language",
+    "switcher": "Language",
+    "current": "Current language: {name}",
+    "choose": "Choose language",
+    "en": "English",
+    "fr": "Français",
+    "it": "Italiano",
+    "draftNote": "French and Italian interface text is a draft for language review before public launch."
+  },
+  "a11y": {
+    "skip": "Skip to main content",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu",
+    "primaryNav": "Primary",
+    "mobileNav": "Mobile primary",
+    "studentNav": "Student",
+    "studentMore": "More student pages",
+    "studentShortcuts": "Student shortcuts",
+    "adminNav": "Admin",
+    "homeLogo": "Exam Prep Solutions",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password"
+  },
+  "meta": {
+    "description": "Mobile-first WASSCE exam preparation with CBT mocks, progress tracking and AI learning support.",
+    "home": "Home",
+    "pricing": "Pricing",
+    "faq": "FAQ",
+    "howItWorks": "How it works",
+    "subjects": "Subjects",
+    "contact": "Contact",
+    "login": "Log in",
+    "register": "Create account",
+    "checkEmail": "Confirm your email",
+    "forgotPassword": "Reset password",
+    "resetPassword": "Set a new password",
+    "adminLogin": "Admin login",
+    "callback": "Continue sign-in",
+    "studentDashboard": "Student dashboard",
+    "settings": "Settings",
+    "adminOverview": "Admin overview",
+    "adminSubjects": "Subjects",
+    "adminTopics": "Topics",
+    "adminQuestions": "Questions",
+    "addSubject": "Add subject",
+    "editSubject": "Edit subject",
+    "addTopic": "Add topic",
+    "editTopic": "Edit topic",
+    "addQuestion": "Add question",
+    "editQuestion": "Edit question"
+  },
+  "nav": {
+    "home": "Home",
+    "howItWorks": "How it works",
+    "subjects": "Subjects",
+    "pricing": "Pricing",
+    "faq": "FAQs",
+    "contact": "Contact",
+    "login": "Log in",
+    "startTrial": "Start free trial",
+    "dashboard": "Go to dashboard"
+  },
+  "footer": {
+    "about": "WASSCE preparation with practice questions, mock exams, clear explanations and learning support.",
+    "tagline": "Learn today, lead tomorrow.",
+    "explore": "Explore",
+    "studentAccess": "Student access",
+    "createAccount": "Create an account",
+    "contact": "Contact",
+    "contactUs": "Contact us",
+    "copyright": "© {year} Exam Prep Solutions. All rights reserved.",
+    "developedBy": "Developed by {organisation}"
+  },
+  "home": {
+    "hero": {
+      "eyebrow": "Learn today, lead tomorrow",
+      "title": "Prepare for WASSCE.",
+      "accent": "Practise with confidence.",
+      "lede": "Practise solved questions, take timed mock exams and understand your answers as you prepare for WASSCE, at your own pace.",
+      "startTrial": "Start free trial",
+      "howItWorks": "See how it works",
+      "chipSubjects": "Core and elective subjects",
+      "chipMocks": "Timed mock exams",
+      "chipExplanations": "Clear explanations",
+      "footnote": "For school, private and remedial candidates."
+    },
+    "preview": {
+      "tag": "Sample practice preview",
+      "subject": "English Language",
+      "questionMeta": "Question {current} of {total}",
+      "question": "Choose the option nearest in meaning to the underlined word: The diligent student completed her assignment early.",
+      "optionA": "Hardworking",
+      "optionB": "Careless",
+      "optionC": "Curious",
+      "optionD": "Reluctant",
+      "previous": "Previous",
+      "next": "Next",
+      "recommended": "Recommended next",
+      "recommendedValue": "Comprehension practice"
+    },
+    "benefits": {
+      "eyebrow": "Why Exam Prep Solutions",
+      "title": "Everything you need to walk into WASSCE prepared",
+      "practiseTitle": "Practise questions",
+      "practiseBody": "Work through solved objective and theory questions across every core topic.",
+      "reviewTitle": "Review explanations",
+      "reviewBody": "See a clear, worked explanation for every answer so mistakes become lessons.",
+      "progressTitle": "Understand progress",
+      "progressBody": "Track which topics you have covered and where to focus your next session."
+    },
+    "study": {
+      "eyebrow": "Built around your learning",
+      "title": "Make every study session count.",
+      "lede": "Build your understanding through focused practice, clear explanations and regular revision. Prepare for your next exam with a clearer idea of what to study next.",
+      "cta": "See how it works",
+      "slide1": "Three students sitting together at a library table, smiling as one of them points at a laptop screen, with open notebooks and textbooks in front of them.",
+      "slide2": "A student sitting at a wooden library table, writing in a notebook beside a laptop, with textbooks, a water bottle and a backpack nearby.",
+      "slide3": "A student standing outdoors, smiling while looking at a smartphone and holding a blue study folder."
+    },
+    "subjects": {
+      "eyebrow": "WASSCE subjects",
+      "title": "Explore WASSCE subjects",
+      "lede": "Explore the WASSCE subjects available to study now.",
+      "browse": "Browse subjects",
+      "practiseNow": "Practise now",
+      "english": "English Language",
+      "englishDesc": "Comprehension, grammar and essay practice.",
+      "maths": "Mathematics",
+      "mathsDesc": "Core topics from algebra to geometry.",
+      "science": "Integrated Science",
+      "scienceDesc": "Objective and theory questions, explained.",
+      "social": "Social Studies",
+      "socialDesc": "Key themes across the WASSCE syllabus."
+    },
+    "close": {
+      "title": "Start practising today",
+      "lede": "Create a free account and begin working through solved WASSCE questions in minutes.",
+      "cta": "Start free trial"
+    },
+    "features": {
+      "title": "What students use",
+      "cbtTitle": "CBT mock exams",
+      "cbtBody": "Timed mocks with server-side scoring and a review screen after submission.",
+      "topicTitle": "Practice by topic",
+      "topicBody": "Work through objective and theory questions from the subjects you need.",
+      "progressTitle": "Progress tracking",
+      "progressBody": "See subject and topic performance so weak areas are easy to return to.",
+      "aiTitle": "AI learning support",
+      "aiBody": "Explanations and mock feedback are a metered, server-side feature."
+    }
+  },
+  "public": {
+    "pricing": {
+      "title": "Pricing",
+      "metaDescription": "Start with a 7-day trial, then choose a weekly, monthly or yearly Exam Prep Solutions plan in Ghana cedis.",
+      "plansHeading": "Weekly, monthly and yearly plans",
+      "choosePlan": "Create an account",
+      "continueAccount": "Go to dashboard",
+      "checkoutNote": "Payment checkout is not available yet. Creating an account is the supported next step, and starts the trial.",
+      "currencyNote": "Prices are shown in Ghana cedis (GHS). Changing the interface language does not change amounts or payment eligibility.",
+      "hero": {
+        "eyebrow": "Plans for your preparation",
+        "title": "Choose your pace. Invest in your preparation.",
+        "lede": "Start with a {trialDays}-day trial, then choose a plan that fits your study schedule.",
+        "illustrationLabel": "Illustration of a seven-day study calendar with a progress ring.",
+        "calendarLabel": "Study week",
+        "calendarNote": "{trialDays} days to explore"
+      },
+      "trial": {
+        "title": "Start with {trialDays} days to explore.",
+        "body": "Create an account to begin. New students start with a {trialDays}-day trial before a paid plan is required. Checkout is not available yet, and a card is not taken on this page.",
+        "cta": "Create an account",
+        "signedInCta": "Go to dashboard"
+      },
+      "plans": {
+        "accessDays": "{count}-day access",
+        "accessMonth": "One month of access",
+        "accessYear": "One year of access",
+        "yearlySave": "Save {amount} compared with 12 monthly plans.",
+        "weekly": {
+          "name": "Weekly",
+          "suit": "A short burst of focused revision."
+        },
+        "monthly": {
+          "name": "Monthly",
+          "suit": "Build a steady study routine."
+        },
+        "yearly": {
+          "name": "Yearly",
+          "suit": "Keep your preparation going throughout the year."
+        },
+        "features": {
+          "practice": "Subject and topic practice",
+          "questions": "Objective and theory questions",
+          "explanations": "Answer explanations and model answers",
+          "mocks": "Timed mock exams",
+          "progress": "Progress review",
+          "aiDaily": "Daily AI request allowance: {count}",
+          "retakes": "Mock retake allowance: {count}"
+        }
+      },
+      "compare": {
+        "toggle": "Compare plans",
+        "caption": "Comparison of weekly, monthly and yearly plans",
+        "feature": "Detail",
+        "plan": "Plan",
+        "duration": "Access duration",
+        "total": "Total price",
+        "tools": "Study tools",
+        "sameTools": "The same tools for the paid duration",
+        "ai": "Daily AI requests",
+        "retakes": "Mock retake allowance"
+      },
+      "includes": {
+        "title": "What the plans include",
+        "lede": "Weekly, monthly and yearly plans offer the same study tools. They differ by duration, total price, daily AI request allowance and mock retake allowance.",
+        "practiceTitle": "Subject and topic practice",
+        "practiceBody": "Work through published subjects and topics at your own pace.",
+        "questionsTitle": "Objective and theory questions",
+        "questionsBody": "Practise both question types from the content that has been published for study.",
+        "explanationsTitle": "Explanations and model answers",
+        "explanationsBody": "Review why an answer is correct, including theory model answers and marking points.",
+        "mocksTitle": "Timed mock exams",
+        "mocksBody": "Sit timed CBT mocks when published exams are available.",
+        "progressTitle": "Progress review",
+        "progressBody": "See subject and topic performance after attempts so weaker areas are easier to return to.",
+        "aiTitle": "AI Tutor and AI Mock Examiner",
+        "aiBody": "Metered, server-side support. Daily request limits are set on each plan. AI guidance may contain mistakes.",
+        "sameAcross": "There is no Basic, Pro or Premium feature split. Paid plans are the same product for different lengths of time, with the published AI and retake allowances.",
+        "caveat": "A plan does not mean every catalogue subject already has a complete question bank. Content appears as it is published."
+      },
+      "faq": {
+        "title": "Pricing questions",
+        "trialQ": "How does the trial work?",
+        "trialA": "New students begin with a {trialDays}-day trial after creating an account, before a paid plan is required. This page does not take payment, and it does not claim that every study tool is already live.",
+        "includedQ": "What is included in a plan?",
+        "includedA": "Each paid plan covers the same study tools for its duration: practice, objective and theory questions, explanations, timed mocks, progress review, and metered AI support. Daily AI requests and mock retake allowances differ by plan. Question banks grow as content is published.",
+        "payQ": "How do I pay?",
+        "payA": "Payment is not available on the site yet. Paystack will be added later so Mobile Money and card payments can activate a subscription. You can create an account now to start the trial.",
+        "endsQ": "What happens when my access ends?",
+        "endsA": "Access depends on a current trial or paid period. When that period ends, paid study tools are no longer available until a current plan is in place.",
+        "more": "More questions are answered on the FAQ page."
+      },
+      "close": {
+        "title": "Start with the trial, then choose your pace.",
+        "lede": "Create an account to begin a {trialDays}-day trial. Paid checkout will follow in a later stage.",
+        "cta": "Create an account",
+        "signedInCta": "Go to dashboard"
+      }
+    },
+    "faq": {
+      "title": "Frequently asked questions",
+      "q1": "What is this platform for?",
+      "a1": "It is a WASSCE exam preparation service with practice questions, timed CBT mocks, progress tracking and AI learning support.",
+      "q2": "Is there a free trial?",
+      "a2": "Yes. New students will receive a seven-day trial before a paid plan is required.",
+      "q3": "Will it work on a low-cost Android phone?",
+      "a3": "The interface is mobile-first, uses a light layout and avoids large downloads. That remains a design rule through later stages.",
+      "q4": "How are scores calculated?",
+      "a4": "Objective scores are calculated on the server after submission. The browser is never trusted to submit a final score.",
+      "q5": "When can I pay with Mobile Money?",
+      "a5": "Paystack will be added after access plans and entitlements are in place, so MTN Mobile Money and card payments can activate a subscription."
+    },
+    "howItWorks": {
+      "hero": {
+        "eyebrow": "How it works",
+        "title": "A clearer path from revision to exam readiness.",
+        "lede": "Find your subjects, practise with purpose and learn from each attempt. See how Exam Prep Solutions brings your preparation together, one step at a time.",
+        "exploreSubjects": "Explore subjects",
+        "createAccount": "Create an account",
+        "illustrationLabel": "Illustration of exam preparation, with a study book, a checklist and a progress marker."
+      },
+      "journey": {
+        "title": "Your next step, made simple.",
+        "step1Title": "Create your account",
+        "step1Body": "Register as a school, private or remedial candidate and begin with a trial.",
+        "step2Title": "Choose your subjects",
+        "step2Body": "Browse core and elective subjects, then focus on what you need.",
+        "step3Title": "Practise and understand",
+        "step3Body": "Work through objective and theory questions, then read the explanation behind each answer.",
+        "step4Title": "Test your readiness",
+        "step4Body": "Sit timed mock exams so you can practise under exam conditions before the real day.",
+        "step5Title": "Review and improve",
+        "step5Body": "See where you did well, notice weaker topics and return to them in your next session."
+      },
+      "practice": {
+        "title": "Go beyond choosing the right answer.",
+        "lede": "Explore subjects and topics, then understand why an answer is right — not only which option to pick.",
+        "item1": "Explore available subjects and topics.",
+        "item2": "Practise objective and theory questions.",
+        "item3": "Review explanations to understand the reasoning.",
+        "item4": "After you submit a theory answer, compare it with the model answer and marking points.",
+        "previewTag": "Illustrative preview",
+        "previewSubject": "English Language",
+        "previewType": "Objective",
+        "previewQuestion": "Choose the option nearest in meaning to the underlined word: The teacher asked the class to be concise.",
+        "previewOption": "Brief",
+        "previewExplanationLabel": "Why this is correct",
+        "previewExplanation": "Concise means expressing an idea in few words, so brief is the nearest meaning.",
+        "previewTheoryLabel": "Theory comparison",
+        "previewTheoryPrompt": "State two reasons why photosynthesis is important to living organisms.",
+        "previewStudentLabel": "Example student points",
+        "previewStudentAnswer": "It produces food. It gives out oxygen.",
+        "previewModelLabel": "Model answer and marking points",
+        "previewMark1": "Produces food used by plants and animals.",
+        "previewMark2": "Releases oxygen into the atmosphere."
+      },
+      "mocks": {
+        "title": "Build confidence before exam day.",
+        "lede": "Timed mock exams let you sit an attempt, submit it, review your objective results and see which topics to revise next.",
+        "item1": "Sit a timed mock when you feel ready to test a subject.",
+        "item2": "Submit the attempt so your objective answers can be scored.",
+        "item3": "Review the results and return to weaker topics in practice.",
+        "previewTag": "Illustrative preview",
+        "exampleLabel": "Example results — not a student record",
+        "timerLabel": "Time remaining",
+        "timerValue": "01:12:00",
+        "scoreLabel": "Objective score (example)",
+        "scoreValue": "16 / 20",
+        "topicsLabel": "Topics to revise next",
+        "topic1": "Algebra",
+        "topic2": "Comprehension"
+      },
+      "ai": {
+        "eyebrow": "AI learning support",
+        "title": "A little guidance when you need another explanation.",
+        "lede": "AI support is a metered feature, so you can ask for another explanation without replacing approved questions and marking schemes.",
+        "tutorTitle": "AI Tutor",
+        "tutorBody": "Ask study questions, unpack a difficult concept and receive a guided explanation.",
+        "examinerTitle": "AI Mock Examiner",
+        "examinerBody": "Get feedback on a mock exam attempt so you can understand weaker areas and focus your revision.",
+        "disclaimer": "AI guidance may contain mistakes. Check important points against approved learning materials and marking schemes.",
+        "limits": "Daily AI use is limited by your plan.",
+        "previewTag": "Illustrative preview",
+        "illustrationLabel": "Illustration of learning support: a student question and a guided explanation.",
+        "chatStudentLabel": "Student",
+        "chatStudent": "I am stuck on this theory point. What should I compare it with?",
+        "chatTutorLabel": "AI Tutor",
+        "chatTutor": "Start with the marking points. Your first idea is on track. Add the second idea in your own words, then check it against the model answer."
+      },
+      "close": {
+        "title": "Make your next study session count.",
+        "lede": "Explore the subjects available now, or see how plans fit when you are ready to continue.",
+        "exploreSubjects": "Explore subjects",
+        "viewPlans": "View plans"
+      }
+    },
+    "subjects": {
+      "metaDescription": "Explore core and elective WASSCE subjects, discover what to study and take your next step towards exam readiness.",
+      "hero": {
+        "eyebrow": "Explore your subjects",
+        "title": "Find your subject. Focus your revision.",
+        "lede": "Explore core and elective WASSCE subjects, discover what to study and take your next step towards exam readiness.",
+        "illustrationLabel": "Illustration of WASSCE study tools: an open book, a calculator, a globe, a scroll and a science flask."
+      },
+      "finder": {
+        "label": "Find a subject",
+        "placeholder": "Search by subject name",
+        "all": "All subjects",
+        "core": "Core subjects",
+        "elective": "Elective subjects",
+        "filters": "Subject category",
+        "results": "{count, plural, one {# subject} other {# subjects}}",
+        "clear": "Clear search",
+        "clearAria": "Clear the subject search",
+        "context": "Ghana WASSCE catalogue",
+        "scrollHint": "Scroll to explore more subjects",
+        "scrollRegion": "Subject catalogue",
+        "searchAll": "Search all subjects",
+        "suggestion": "Did you mean {name}?"
+      },
+      "catalogue": {
+        "core": "Core",
+        "elective": "Elective",
+        "emptySearchTitle": "No subjects match your search.",
+        "emptySearchBody": "Try another name, or reset to see the full Ghana WASSCE catalogue.",
+        "filterExcludedTitle": "No subjects in this category match your search.",
+        "filterExcludedBody": "Matching subjects are listed in another category. Search all subjects, or choose a different filter.",
+        "reset": "Reset search and filters",
+        "emptyCatalogueTitle": "No published subjects are available yet.",
+        "emptyCatalogueBody": "Subjects appear here once they are published for students.",
+        "ctaGuest": "Create an account",
+        "ctaSignedIn": "Go to dashboard",
+        "explore": "Explore subject"
+      },
+      "catalog": {
+        "fallbackFocus": "Focus your revision on the topics published for this subject.",
+        "englishLanguage": {
+          "name": "English Language",
+          "focus": "Build comprehension, grammar and writing for the English paper."
+        },
+        "mathematics": {
+          "name": "Mathematics (Core)",
+          "focus": "Strengthen algebra, geometry and the other core Mathematics topics."
+        },
+        "integratedScience": {
+          "name": "Integrated Science",
+          "focus": "Connect biology, chemistry and physics ideas used in the science paper."
+        },
+        "socialStudies": {
+          "name": "Social Studies",
+          "focus": "Revise citizenship, society and the key Social Studies themes."
+        },
+        "generalAgriculture": {
+          "name": "General Agriculture",
+          "focus": "Study crop and animal production, soils and farm management."
+        },
+        "animalHusbandry": {
+          "name": "Animal Husbandry",
+          "focus": "Study livestock production, health and farm animal management."
+        },
+        "cropHusbandryAndHorticulture": {
+          "name": "Crop Husbandry and Horticulture",
+          "focus": "Study crop production, horticulture and related farm practice."
+        },
+        "fisheries": {
+          "name": "Fisheries",
+          "focus": "Study fish production, aquatic resources and fishery management."
+        },
+        "forestry": {
+          "name": "Forestry",
+          "focus": "Study forest resources, conservation and woodland management."
+        },
+        "biology": {
+          "name": "Biology",
+          "focus": "Study living organisms, their processes and relationships."
+        },
+        "chemistry": {
+          "name": "Chemistry",
+          "focus": "Study matter, chemical reactions and laboratory practice."
+        },
+        "physics": {
+          "name": "Physics",
+          "focus": "Study energy, matter, motion and physical measurement."
+        },
+        "mathematicsElective": {
+          "name": "Mathematics (Elective)",
+          "focus": "Extend algebra, calculus, statistics and other advanced mathematics."
+        },
+        "geography": {
+          "name": "Geography",
+          "focus": "Study physical and human geography, maps and environmental issues."
+        },
+        "french": {
+          "name": "French",
+          "focus": "Build reading, writing, listening and speaking in French."
+        },
+        "music": {
+          "name": "Music",
+          "focus": "Study performance, theory and the musical knowledge required for the paper."
+        },
+        "ictElective": {
+          "name": "ICT (Elective)",
+          "focus": "Study computing, information systems and practical ICT skills."
+        },
+        "businessManagement": {
+          "name": "Business Management",
+          "focus": "Study how businesses are organised, led and operated."
+        },
+        "financialAccounting": {
+          "name": "Financial Accounting",
+          "focus": "Study recording, reporting and interpreting financial information."
+        },
+        "principlesOfCostAccounting": {
+          "name": "Principles of Cost Accounting",
+          "focus": "Study costing methods used to plan and control business costs."
+        },
+        "economics": {
+          "name": "Economics",
+          "focus": "Study how resources are produced, distributed and used."
+        },
+        "typewriting": {
+          "name": "Typewriting",
+          "focus": "Practise accurate keyboard production of business documents."
+        },
+        "clericalOfficeDuties": {
+          "name": "Clerical Office Duties",
+          "focus": "Study office procedures, records and clerical communication."
+        },
+        "literatureInEnglish": {
+          "name": "Literature in English",
+          "focus": "Study set texts, poetry, drama and literary response."
+        },
+        "technicalDrawing": {
+          "name": "Technical Drawing",
+          "focus": "Study drawing conventions used in design and construction."
+        },
+        "appliedElectricity": {
+          "name": "Applied Electricity",
+          "focus": "Study electrical principles, circuits and practical applications."
+        },
+        "autoMechanics": {
+          "name": "Auto Mechanics",
+          "focus": "Study vehicle systems, diagnosis and workshop practice."
+        },
+        "buildingConstruction": {
+          "name": "Building Construction",
+          "focus": "Study building materials, methods and site practice."
+        },
+        "electronics": {
+          "name": "Electronics",
+          "focus": "Study electronic components, circuits and applications."
+        },
+        "metalwork": {
+          "name": "Metalwork",
+          "focus": "Study metal forming, tools, processes and workshop practice."
+        },
+        "woodwork": {
+          "name": "Woodwork",
+          "focus": "Study timber, joinery and wood workshop practice."
+        },
+        "managementInLiving": {
+          "name": "Management in Living",
+          "focus": "Study family, consumer and household resource management."
+        },
+        "clothingAndTextiles": {
+          "name": "Clothing and Textiles",
+          "focus": "Study fabrics, garment construction and clothing care."
+        },
+        "foodsAndNutrition": {
+          "name": "Foods and Nutrition",
+          "focus": "Study food, nutrition, meal planning and food preparation."
+        },
+        "generalKnowledgeInArt": {
+          "name": "General Knowledge in Art",
+          "focus": "Study visual art ideas, materials and appreciation."
+        },
+        "textiles": {
+          "name": "Textiles",
+          "focus": "Study fibre, fabric production and textile design."
+        },
+        "graphicDesign": {
+          "name": "Graphic Design",
+          "focus": "Study visual communication, layout and design processes."
+        },
+        "pictureMaking": {
+          "name": "Picture Making",
+          "focus": "Study drawing, painting and other picture-making processes."
+        },
+        "basketry": {
+          "name": "Basketry",
+          "focus": "Study basket construction, materials and design."
+        },
+        "ceramics": {
+          "name": "Ceramics",
+          "focus": "Study clay, forming methods and ceramic finishing."
+        },
+        "jewellery": {
+          "name": "Jewellery",
+          "focus": "Study jewellery design, materials and making processes."
+        },
+        "leatherwork": {
+          "name": "Leatherwork",
+          "focus": "Study leather materials, tools and construction methods."
+        },
+        "sculpture": {
+          "name": "Sculpture",
+          "focus": "Study three-dimensional form, materials and making processes."
+        },
+        "christianReligiousStudies": {
+          "name": "Christian Religious Studies",
+          "focus": "Study Christian teachings, texts and related themes."
+        },
+        "arabic": {
+          "name": "Arabic",
+          "focus": "Build reading, writing and comprehension in Arabic."
+        },
+        "government": {
+          "name": "Government",
+          "focus": "Study political institutions, governance and civic organisation."
+        },
+        "history": {
+          "name": "History",
+          "focus": "Study historical events, sources and interpretation."
+        },
+        "islamicReligiousStudies": {
+          "name": "Islamic Religious Studies",
+          "focus": "Study Islamic teachings, texts and related themes."
+        },
+        "westAfricaTraditionalReligion": {
+          "name": "West Africa Traditional Religion",
+          "focus": "Study indigenous West African religious beliefs and practices."
+        },
+        "dagaare": {
+          "name": "Dagaare",
+          "focus": "Build language skills for the Dagaare paper."
+        },
+        "dagbani": {
+          "name": "Dagbani",
+          "focus": "Build language skills for the Dagbani paper."
+        },
+        "dangme": {
+          "name": "Dangme",
+          "focus": "Build language skills for the Dangme paper."
+        },
+        "ewe": {
+          "name": "Ewe",
+          "focus": "Build language skills for the Ewe paper."
+        },
+        "ga": {
+          "name": "Ga",
+          "focus": "Build language skills for the Ga paper."
+        },
+        "gonja": {
+          "name": "Gonja",
+          "focus": "Build language skills for the Gonja paper."
+        },
+        "kasem": {
+          "name": "Kasem",
+          "focus": "Build language skills for the Kasem paper."
+        },
+        "nzema": {
+          "name": "Nzema",
+          "focus": "Build language skills for the Nzema paper."
+        },
+        "twiAkuapem": {
+          "name": "Twi (Akuapem)",
+          "focus": "Build language skills for the Akuapem Twi paper."
+        },
+        "twiAsante": {
+          "name": "Twi (Asante)",
+          "focus": "Build language skills for the Asante Twi paper."
+        }
+      },
+      "close": {
+        "title": "A subject is your starting point. Consistent practice takes you further.",
+        "lede": "Explore how focused practice, clear explanations and mock exams fit into your preparation.",
+        "cta": "See how it works"
+      },
+      "overview": {
+        "close": "Close subject overview",
+        "guestLead": "Create an account to continue. Practice content appears in the student area when it has been published.",
+        "signedInLead": "Continue to your dashboard to use the subjects currently available for study.",
+        "guestCta": "Create an account",
+        "signedInCta": "Go to dashboard"
+      }
+    },
+    "contact": {
+      "title": "Contact",
+      "lede": "Use this page for platform enquiries. Support tickets for signed-in students will be added later.",
+      "name": "Name",
+      "email": "Email",
+      "message": "Message",
+      "send": "Send message",
+      "placeholderNote": "The contact form is a layout placeholder. Messages are not submitted yet."
+    }
+  },
+  "auth": {
+    "home": "Home",
+    "tagline": "Learn today, lead tomorrow",
+    "login": {
+      "eyebrow": "Welcome back",
+      "title": "Log in",
+      "lede": "Use the email and password for your student or admin account.",
+      "email": "Email",
+      "password": "Password",
+      "forgot": "Forgot password?",
+      "submit": "Log in",
+      "newStudent": "New student?",
+      "createAccount": "Create an account"
+    },
+    "register": {
+      "eyebrow": "{trialDays}-day trial",
+      "title": "Create your account",
+      "lede": "Register as a student. Admin access is never granted from this form.",
+      "fullName": "Full name",
+      "email": "Email",
+      "phone": "Phone number",
+      "phoneHint": "Use a mobile number we can reach you on, including MTN.",
+      "country": "Country",
+      "candidateType": "Candidate type",
+      "schoolCandidate": "School candidate",
+      "privateCandidate": "Private candidate",
+      "schoolName": "School name",
+      "password": "Password",
+      "passwordHint": "At least 8 characters.",
+      "confirmPassword": "Confirm password",
+      "submit": "Start {trialDays}-day trial",
+      "already": "Already registered?",
+      "login": "Log in"
+    },
+    "forgot": {
+      "eyebrow": "Account recovery",
+      "title": "Forgot your password?",
+      "lede": "Enter the email on your account. If it exists, we will send a fresh reset link. Open that email once, then continue on the next screen.",
+      "email": "Email",
+      "submit": "Send reset link",
+      "remembered": "Remembered it?",
+      "login": "Log in"
+    },
+    "reset": {
+      "eyebrow": "Account recovery",
+      "title": "Set a new password",
+      "lede": "Choose a new password for your Exam Preparation Solutions account.",
+      "password": "New password",
+      "passwordHint": "At least 8 characters.",
+      "confirmPassword": "Confirm new password",
+      "submit": "Update password",
+      "continue": "Continue",
+      "missingLink": "This page only works after you open a valid reset link from your email.",
+      "requestNew": "Request a new reset link"
+    },
+    "checkEmail": {
+      "eyebrow": "One more step",
+      "title": "Check your email",
+      "lede": "If your details were accepted, we sent a confirmation link. Open a fresh link once on this phone or computer, then tap Continue on the next screen.",
+      "info": "The link expires after a short time. If you do not see the email, check spam or request another login after confirmation is enabled.",
+      "back": "Back to log in",
+      "wrongEmail": "Entered the wrong email?",
+      "registerAgain": "Register again"
+    },
+    "admin": {
+      "eyebrow": "Administration",
+      "title": "Admin login",
+      "lede": "Sign in with your administrator email and password.",
+      "studentSession": "This page is for administrators only. You are signed in with a student account.",
+      "studentLogin": "Go to student login",
+      "email": "Email",
+      "password": "Password",
+      "submit": "Log in"
+    },
+    "callback": {
+      "eyebrow": "Secure link",
+      "resetTitle": "Reset your password",
+      "confirmTitle": "Confirm your email",
+      "openOnce": "Open this page once, then continue. Email apps sometimes open links automatically, which can expire them.",
+      "continueReset": "Continue to password reset",
+      "continueAccount": "Continue to your account",
+      "finishing": "Finishing the link from your email. This only takes a moment.",
+      "resetUsed": "This reset link has already been used or has expired. Request a new one to continue."
+    }
+  },
+  "student": {
+    "nav": {
+      "dashboard": "Dashboard",
+      "subjects": "Subjects",
+      "exams": "Mock exams",
+      "examsShort": "Exams",
+      "history": "History",
+      "progress": "Progress",
+      "aiTutor": "AI tutor",
+      "subscription": "Subscription",
+      "support": "Support",
+      "settings": "Settings",
+      "home": "Home"
+    },
+    "logout": "Log out",
+    "dashboard": {
+      "eyebrow": "Student account",
+      "hello": "Hello, {name}",
+      "lede": "You are signed in as {email}. Practice, mock exams and progress tracking will appear here after content is published. No sample scores are shown.",
+      "account": "Account",
+      "role": "Role",
+      "country": "Country",
+      "candidateType": "Candidate type",
+      "phone": "Phone",
+      "updateProfile": "Update profile",
+      "emptyTitle": "Learning tools are not connected yet",
+      "emptyBody": "Subjects, CBT mocks and AI support will be added in later stages. Your account and profile are ready.",
+      "introTitle": "No student data yet",
+      "introBody": "Practice sessions, mock attempts, results and recommendations will appear here after authentication, content and the exam engine are connected."
+    },
+    "settings": {
+      "title": "Settings",
+      "lede": "Update the details on your student profile. Your email is {email} and cannot be changed here.",
+      "fullName": "Full name",
+      "phone": "Phone number",
+      "country": "Country",
+      "candidateType": "Candidate type",
+      "schoolCandidate": "School candidate",
+      "privateCandidate": "Private candidate",
+      "schoolName": "School name",
+      "save": "Save profile"
+    },
+    "candidate": {
+      "school": "School candidate",
+      "private": "Private candidate"
+    }
+  },
+  "admin": {
+    "eyebrow": "Admin",
+    "workspace": "Admin workspace",
+    "hello": "Hello, {name}",
+    "lede": "Signed in as {email}. Build subjects, topics and questions here.",
+    "onlyTitle": "Admin only",
+    "onlyBody": "This area is for administrators. If you were just promoted, log out and log in again.",
+    "goStudent": "Go to student dashboard",
+    "logout": "Log out",
+    "nav": {
+      "overview": "Overview",
+      "subjects": "Subjects",
+      "topics": "Topics",
+      "questions": "Questions",
+      "exams": "Exams",
+      "students": "Students",
+      "subscriptions": "Subscriptions",
+      "payments": "Payments",
+      "reports": "Reports",
+      "aiUsage": "AI usage",
+      "support": "Support",
+      "announcements": "Announcements",
+      "faq": "FAQ",
+      "settings": "Settings"
+    },
+    "status": {
+      "draft": "Draft",
+      "published": "Published",
+      "archived": "Archived",
+      "active": "Active",
+      "inactive": "Inactive"
+    },
+    "dashboard": {
+      "subjects": "Subjects",
+      "topics": "Topics",
+      "questions": "Questions",
+      "manageSubjects": "Manage subjects",
+      "manageTopics": "Manage topics",
+      "manageQuestions": "Manage questions",
+      "emptyTitle": "No questions yet",
+      "emptyBody": "Start with a subject and topic, then add an objective or theory question.",
+      "addQuestion": "Add question",
+      "introTitle": "No operational data yet",
+      "introBody": "Student counts, content status, subscriptions and payments will appear here after the database and admin workflows are implemented."
+    },
+    "subjects": {
+      "title": "Subjects",
+      "description": "Create and order the subjects students will study.",
+      "add": "Add subject",
+      "emptyTitle": "No subjects yet",
+      "emptyBody": "Add the first subject to start building topics and questions.",
+      "columnSubject": "Subject",
+      "columnOrder": "Order",
+      "columnStatus": "Status",
+      "columnActions": "Actions",
+      "noDescription": "No description",
+      "edit": "Edit",
+      "activate": "Activate",
+      "deactivate": "Deactivate",
+      "newTitle": "Add subject",
+      "newDescription": "Give the subject a clear name and display order.",
+      "editTitle": "Edit {name}",
+      "editDescription": "Update the name, order or availability."
+    },
+    "topics": {
+      "title": "Topics",
+      "description": "Group questions under a subject. Filter by subject to work faster.",
+      "add": "Add topic",
+      "allSubjects": "All subjects",
+      "filter": "Filter",
+      "emptyTitle": "No topics yet",
+      "emptyBody": "Add a topic so questions can be organised.",
+      "edit": "Edit",
+      "activate": "Activate",
+      "deactivate": "Deactivate",
+      "newTitle": "Add topic",
+      "newDescription": "Topics belong to one subject.",
+      "editTitle": "Edit {name}"
+    },
+    "questions": {
+      "title": "Questions",
+      "description": "Search, filter, then open a question to edit, publish or archive.",
+      "objective": "Objective",
+      "theory": "Theory",
+      "searchPlaceholder": "Search question text",
+      "allSubjects": "All subjects",
+      "allTopics": "All topics",
+      "allTypes": "All types",
+      "year": "Year",
+      "allDifficulty": "All difficulty",
+      "easy": "Easy",
+      "medium": "Medium",
+      "hard": "Hard",
+      "allStatus": "All status",
+      "draft": "Draft",
+      "published": "Published",
+      "archived": "Archived",
+      "apply": "Apply filters",
+      "emptyTitle": "No questions match",
+      "emptyBody": "Try clearing filters or add a new question.",
+      "add": "Add question",
+      "open": "Open",
+      "page": "Page {page} of {pageCount}",
+      "previous": "Previous",
+      "next": "Next",
+      "newObjective": "New objective question",
+      "newTheory": "New theory question",
+      "newDescription": "Save a draft first, then publish when the wording and answers are ready.",
+      "editTitle": "Edit question",
+      "archive": "Archive",
+      "restoreDraft": "Restore to draft",
+      "originalLanguageNote": "Question text, answer options, solutions and marking points stay in the language they were written in. Only the surrounding editor is translated."
+    }
+  },
+  "content": {
+    "subjectName": "Subject name",
+    "shortDescription": "Short description",
+    "displayOrder": "Display order",
+    "displayOrderHint": "Lower numbers appear first.",
+    "coreSubject": "Core subject",
+    "active": "Active",
+    "saveSubject": "Save subject",
+    "createSubject": "Create subject",
+    "subject": "Subject",
+    "selectSubject": "Select subject",
+    "topicName": "Topic name",
+    "syllabusReference": "Syllabus reference",
+    "saveTopic": "Save topic",
+    "createTopic": "Create topic",
+    "topic": "Topic",
+    "selectTopic": "Select topic",
+    "year": "Year",
+    "source": "Source",
+    "difficulty": "Difficulty",
+    "easy": "Easy",
+    "medium": "Medium",
+    "hard": "Hard",
+    "question": "Question",
+    "options": "Options",
+    "addOption": "Add option",
+    "optionCorrect": "{letter} is correct",
+    "remove": "Remove",
+    "explanation": "Explanation",
+    "explanationHint": "Shown after marking in later stages.",
+    "modelAnswer": "Model answer",
+    "markingPoints": "Marking points",
+    "addPoint": "Add point",
+    "preview": "Preview",
+    "hidePreview": "Hide preview",
+    "saveDraft": "Save draft",
+    "publish": "Publish",
+    "previewLabel": "Preview",
+    "questionPlaceholder": "Question text will appear here.",
+    "emptyOption": "Empty option",
+    "correct": "Correct",
+    "noneYet": "None yet",
+    "emptyPoint": "Empty point",
+    "markPreview": "{text} — {count, plural, one {# mark} other {# marks}}"
+  },
+  "validation": {
+    "email": "Enter a valid email address",
+    "passwordRequired": "Enter your password",
+    "passwordMin": "Password must be at least 8 characters",
+    "passwordMax": "Password must be 72 characters or fewer",
+    "fullName": "Enter your full name",
+    "nameTooLong": "Name is too long",
+    "phoneRequired": "Enter your phone number",
+    "phoneInvalid": "Enter a valid phone number",
+    "country": "Select a country",
+    "candidateType": "Select whether you are a school or private candidate",
+    "schoolName": "Enter your school name",
+    "schoolTooLong": "School name is too long",
+    "confirmPassword": "Confirm your password",
+    "passwordMismatch": "Passwords do not match",
+    "contactName": "Enter your name",
+    "contactMessage": "Enter a short message",
+    "subjectName": "Enter a subject name",
+    "selectSubject": "Select a subject",
+    "selectTopic": "Select a topic",
+    "topicName": "Enter a topic name",
+    "optionText": "Enter option text",
+    "markingPoint": "Enter a marking point",
+    "marksPositive": "Marks must be greater than 0",
+    "questionText": "Enter the question",
+    "minOptions": "Add at least two options.",
+    "oneCorrect": "Mark exactly one option as correct.",
+    "modelAnswer": "Enter a model answer.",
+    "minPoints": "Add at least one marking point."
+  },
+  "errors": {
+    "unknown": "We could not complete that request. Check your details and try again.",
+    "formInvalid": "Please correct the highlighted fields.",
+    "loginInvalid": "Enter a valid email and password.",
+    "forgotEmail": "Enter the email address for your account.",
+    "sessionFailed": "We could not start your session. Try again.",
+    "profileMissing": "Your profile could not be loaded. Contact support if this continues.",
+    "inactive": "This account is inactive. Contact support if you need it restored.",
+    "registerProfileMissing": "Your account was created, but the profile could not be loaded. Try logging in.",
+    "adminOnly": "This login is for administrators only. Use the student login if you have a student account.",
+    "resetInvalid": "This reset link is invalid or has expired. Request a new one.",
+    "profileUpdateFailed": "Your profile could not be updated. Try again.",
+    "permission": "You do not have permission to do that.",
+    "subjectDuplicate": "A subject with this name already exists.",
+    "subjectSave": "The subject could not be saved.",
+    "topicDuplicate": "This topic already exists for the subject.",
+    "topicSave": "The topic could not be saved.",
+    "questionSave": "The question could not be saved.",
+    "unconfirmed": "Please confirm your email before logging in. Check your inbox for the confirmation link.",
+    "credentials": "Email or password is incorrect.",
+    "pkce": "This email link must be opened on the same device and browser. Request a new link if it still does not work.",
+    "rate_limit": "Too many attempts. Please wait a moment and try again.",
+    "config": "Sign-in could not be completed. Contact support if this continues.",
+    "expired": "This email link has already been used or has expired. If your account is confirmed, log in below.",
+    "invalid": "This reset link has already been used or has expired. Request a new one below.",
+    "auth": "This reset link has already been used or has expired. Request a new one below.",
+    "confirmed": "Your email is confirmed. Log in with your password to open your account.",
+    "link_used": "This email link has already been used or has expired. If your account is confirmed, log in below.",
+    "resetSent": "If an account exists for that email, a reset link has been sent.",
+    "passwordUpdated": "Your password has been updated. Use this password the next time you log in.",
+    "profileUpdated": "Your profile has been updated."
+  }
+}

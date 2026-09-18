@@ -1,17 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 
 import { AdminLoginForm } from "@/components/forms/admin-login-form";
 import { AuthIntro, AuthShell } from "@/components/layouts/auth-shell";
-import { authErrorMessage } from "@/lib/auth/links";
 import { getOptionalAuth } from "@/lib/auth/require-user";
 import { getPostAuthPath, getSafeRedirectPath } from "@/lib/auth/safe-redirect";
 import { authRoutes } from "@/lib/constants/routes";
 
-export const metadata: Metadata = {
-  title: "Admin login",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("meta");
+  return { title: t("adminLogin") };
+}
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +26,9 @@ export default async function AdminLoginPage({
 }) {
   const params = await searchParams;
   const nextPath = params.next ? getSafeRedirectPath(params.next, "") || undefined : undefined;
-  const notice = authErrorMessage(params.error === "inactive" ? "inactive" : undefined);
+  const t = await getTranslations("auth.admin");
+  const tErrors = await getTranslations("errors");
+  const notice = params.error === "inactive" ? tErrors("inactive") : undefined;
   const auth = await getOptionalAuth();
 
   if (auth?.profile.isActive && auth.profile.role === "admin") {
@@ -36,19 +39,15 @@ export default async function AdminLoginPage({
 
   return (
     <AuthShell width="sm">
-      <AuthIntro
-        eyebrow="Administration"
-        title="Admin login"
-        lede="Sign in with your administrator email and password."
-      />
+      <AuthIntro eyebrow={t("eyebrow")} title={t("title")} lede={t("lede")} />
       {studentSession ? (
         <div
           className="mt-4 rounded-lg border border-danger/30 bg-danger-soft px-3 py-2.5 text-sm leading-6 text-danger"
           role="alert"
         >
-          This page is for administrators only. You are signed in with a student account.{" "}
+          {t("studentSession")}{" "}
           <Link href={authRoutes.login} className="font-medium underline">
-            Go to student login
+            {t("studentLogin")}
           </Link>
         </div>
       ) : null}

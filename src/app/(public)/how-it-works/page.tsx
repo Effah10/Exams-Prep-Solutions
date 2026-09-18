@@ -1,23 +1,13 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 
-import { PageShell } from "@/components/public/page-shell";
-import styles from "@/components/public/page-shell.module.css";
-import { publicRoutes } from "@/lib/constants/routes";
+import { HowItWorksPage } from "@/components/public/how-it-works";
 
-export const metadata: Metadata = {
-  title: "How it works",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("meta");
+  return { title: t("howItWorks") };
+}
 
-export default function HowItWorksPage() {
-  return (
-    <PageShell
-      title="How it works"
-      lede="This page is a placeholder. The practice path will be designed here next."
-    >
-      <Link href={publicRoutes.home} className={styles.backLink}>
-        Back to home
-      </Link>
-    </PageShell>
-  );
+export default function Page() {
+  return <HowItWorksPage />;
 }

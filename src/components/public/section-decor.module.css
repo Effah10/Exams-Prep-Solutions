@@ -150,6 +150,27 @@
   height: 23rem;
 }
 
+/* ============ Study photograph arrangement ============ */
+
+.study .ringLarge {
+  right: -12rem;
+  bottom: -14rem;
+  width: 29rem;
+  height: 29rem;
+}
+
+.study .dotGreen {
+  top: 16%;
+  right: 5%;
+}
+
+.study .washBlue {
+  top: -10rem;
+  right: -8rem;
+  width: 26rem;
+  height: 26rem;
+}
+
 /* ============ Subjects arrangement ============ */
 
 .subjects .ringLarge {
@@ -231,6 +252,198 @@
   left: -8rem;
   width: 24rem;
   height: 24rem;
+}
+
+/* ============ How-it-works navy hero ============ */
+
+.howHero .ringLarge {
+  top: -10rem;
+  right: -12rem;
+  width: 30rem;
+  height: 30rem;
+  border-color: rgb(255 255 255 / 0.16);
+}
+
+.howHero .ringMedium {
+  top: 18%;
+  left: 8%;
+  width: 8rem;
+  height: 8rem;
+  border-color: rgb(255 255 255 / 0.14);
+}
+
+.howHero .ringSmall {
+  bottom: 16%;
+  left: 22%;
+  width: 6rem;
+  height: 6rem;
+  border-color: rgb(255 255 255 / 0.18);
+}
+
+.howHero .dotGold {
+  top: 22%;
+  right: 18%;
+  background: rgb(224 179 34 / 0.65);
+}
+
+.howHero .dotGreen {
+  bottom: 24%;
+  right: 8%;
+  background: rgb(124 222 138 / 0.45);
+}
+
+.howHero .washGreen {
+  right: -6rem;
+  bottom: -10rem;
+  width: 24rem;
+  height: 24rem;
+  background: radial-gradient(circle, rgb(124 222 138 / 0.2) 0%, transparent 70%);
+}
+
+/* ============ How-it-works journey ============ */
+
+.howJourney .ringLarge {
+  top: -12rem;
+  left: -14rem;
+  width: 28rem;
+  height: 28rem;
+}
+
+.howJourney .ringSmall {
+  right: 7%;
+  bottom: 12%;
+  width: 6.5rem;
+  height: 6.5rem;
+}
+
+.howJourney .dotGold {
+  top: 18%;
+  right: 12%;
+}
+
+.howJourney .washBlue {
+  right: -9rem;
+  bottom: -11rem;
+  width: 24rem;
+  height: 24rem;
+}
+
+/* ============ How-it-works AI section (navy) ============ */
+
+.howAi .ringLarge {
+  top: -11rem;
+  left: -10rem;
+  width: 29rem;
+  height: 29rem;
+  border-color: rgb(255 255 255 / 0.14);
+}
+
+.howAi .ringSmall {
+  right: 10%;
+  top: 14%;
+  width: 6.5rem;
+  height: 6.5rem;
+  border-color: rgb(255 255 255 / 0.16);
+}
+
+.howAi .dotGold {
+  bottom: 22%;
+  left: 12%;
+  background: rgb(224 179 34 / 0.6);
+}
+
+.howAi .dotGreen {
+  top: 28%;
+  right: 16%;
+  background: rgb(124 222 138 / 0.42);
+}
+
+.howAi .washGreen {
+  right: -7rem;
+  bottom: -12rem;
+  width: 26rem;
+  height: 26rem;
+  background: radial-gradient(circle, rgb(124 222 138 / 0.18) 0%, transparent 70%);
+}
+
+.subjectsHero .ringLarge {
+  top: -12rem;
+  right: -11rem;
+  width: 26rem;
+  height: 26rem;
+  border-color: rgb(255 255 255 / 0.15);
+}
+
+.subjectsHero .ringSmall {
+  bottom: 18%;
+  left: 8%;
+  width: 5.5rem;
+  height: 5.5rem;
+  border-color: rgb(255 255 255 / 0.16);
+}
+
+.subjectsHero .dotGold {
+  top: 20%;
+  right: 22%;
+  background: rgb(224 179 34 / 0.62);
+}
+
+.subjectsHero .dotGreen {
+  bottom: 22%;
+  right: 10%;
+  background: rgb(124 222 138 / 0.42);
+}
+
+.subjectsHero .washGreen {
+  right: -7rem;
+  bottom: -10rem;
+  width: 22rem;
+  height: 22rem;
+  background: radial-gradient(circle, rgb(124 222 138 / 0.2) 0%, transparent 70%);
+}
+
+.pricingHero .ringLarge {
+  top: -11rem;
+  right: -10rem;
+  width: 24rem;
+  height: 24rem;
+  border-color: rgb(255 255 255 / 0.16);
+}
+
+.pricingHero .ringMedium {
+  top: 22%;
+  left: 6%;
+  width: 7.5rem;
+  height: 7.5rem;
+  border-color: rgb(255 255 255 / 0.14);
+}
+
+.pricingHero .ringSmall {
+  bottom: 16%;
+  left: 18%;
+  width: 5.25rem;
+  height: 5.25rem;
+  border-color: rgb(255 255 255 / 0.18);
+}
+
+.pricingHero .dotGold {
+  top: 18%;
+  right: 20%;
+  background: rgb(224 179 34 / 0.62);
+}
+
+.pricingHero .dotGreen {
+  bottom: 20%;
+  right: 9%;
+  background: rgb(124 222 138 / 0.42);
+}
+
+.pricingHero .washGreen {
+  right: -6rem;
+  bottom: -9rem;
+  width: 21rem;
+  height: 21rem;
+  background: radial-gradient(circle, rgb(124 222 138 / 0.2) 0%, transparent 70%);
 }
 
 /* ============ Authentication arrangement ============ */

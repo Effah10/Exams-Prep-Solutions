@@ -1,17 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 
 import { AuthIntro } from "@/components/layouts/auth-shell";
 import { ForgotPasswordForm } from "@/components/forms/forgot-password-form";
 import { Alert } from "@/components/ui/alert";
-import { authErrorMessage, hasDirtyAuthParams, normalizeAuthError, recoveryErrorPath } from "@/lib/auth/links";
+import { hasDirtyAuthParams, normalizeAuthError, recoveryErrorPath } from "@/lib/auth/links";
+import { isErrorMessageCode } from "@/i18n/error-codes";
 import { redirectIfAuthenticated } from "@/lib/auth/require-user";
 import { authRoutes } from "@/lib/constants/routes";
 
-export const metadata: Metadata = {
-  title: "Reset password",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("meta");
+  return { title: t("forgotPassword") };
+}
 
 export default async function ForgotPasswordPage({
   searchParams,
@@ -20,6 +23,8 @@ export default async function ForgotPasswordPage({
 }) {
   const params = await searchParams;
   const error = normalizeAuthError(params.error, params.error_code, params.error_description);
+  const t = await getTranslations("auth.forgot");
+  const tErrors = await getTranslations("errors");
 
   if (hasDirtyAuthParams(params)) {
     redirect(recoveryErrorPath(error ?? "invalid"));
@@ -31,24 +36,17 @@ export default async function ForgotPasswordPage({
 
   return (
     <>
-      <AuthIntro
-        eyebrow="Account recovery"
-        title="Forgot your password?"
-        lede="Enter the email on your account. If it exists, we will send a fresh reset link. Open that email once, then continue on the next screen."
-      />
+      <AuthIntro eyebrow={t("eyebrow")} title={t("title")} lede={t("lede")} />
       <div className="mt-6 space-y-4">
         {error ? (
-          <Alert variant="info">
-            {authErrorMessage(error) ??
-              "This reset link has already been used or has expired. Request a new one below."}
-          </Alert>
+          <Alert variant="info">{isErrorMessageCode(error) ? tErrors(error) : tErrors("invalid")}</Alert>
         ) : null}
         <ForgotPasswordForm />
       </div>
       <p className="mt-5 text-sm text-muted">
-        Remembered it?{" "}
+        {t("remembered")}{" "}
         <Link href={authRoutes.login} className="font-medium text-sea-blue hover:underline">
-          Log in
+          {t("login")}
         </Link>
       </p>
     </>

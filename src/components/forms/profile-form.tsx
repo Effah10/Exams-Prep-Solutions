@@ -1,12 +1,15 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Field, firstFieldError } from "@/components/ui/field";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { displayCountryName } from "@/i18n/display";
+import { useCodedMessages } from "@/i18n/use-coded-messages";
 import { updateStudentProfileAction } from "@/lib/auth/actions";
 import type { AuthProfile } from "@/lib/auth/types";
 import { COUNTRIES } from "@/lib/constants/countries";
@@ -27,6 +30,9 @@ export function ProfileForm({ profile }: ProfileFormProps) {
     profile.candidateType ?? "school",
   );
   const fieldErrors = clientErrors ?? state.fieldErrors;
+  const t = useTranslations("student.settings");
+  const messages = useCodedMessages();
+  const locale = useLocale();
 
   return (
     <form
@@ -46,45 +52,47 @@ export function ProfileForm({ profile }: ProfileFormProps) {
         if (!parsed.success) {
           event.preventDefault();
           setClientErrors(parsed.error.flatten().fieldErrors);
-          setClientError("Please correct the highlighted fields.");
+          setClientError("formInvalid");
         } else {
           setClientErrors(undefined);
           setClientError(undefined);
         }
       }}
     >
-      {state.success ? <Alert variant="success">{state.success}</Alert> : null}
-      {clientError || state.error ? <Alert variant="error">{clientError ?? state.error}</Alert> : null}
-      <Field id="fullName" label="Full name" error={firstFieldError(fieldErrors, "fullName")}>
+      {state.success ? <Alert variant="success">{messages.error(state.success)}</Alert> : null}
+      {clientError || state.error ? (
+        <Alert variant="error">{messages.error(clientError ?? state.error)}</Alert>
+      ) : null}
+      <Field id="fullName" label={t("fullName")} error={messages.field(fieldErrors, "fullName")}>
         <Input
           id="fullName"
           name="fullName"
           type="text"
           defaultValue={profile.fullName}
           required
-          invalid={Boolean(firstFieldError(fieldErrors, "fullName"))}
+          invalid={Boolean(messages.field(fieldErrors, "fullName"))}
         />
       </Field>
-      <Field id="phone" label="Phone number" error={firstFieldError(fieldErrors, "phone")}>
+      <Field id="phone" label={t("phone")} error={messages.field(fieldErrors, "phone")}>
         <Input
           id="phone"
           name="phone"
           type="tel"
           defaultValue={profile.phone ?? ""}
           required
-          invalid={Boolean(firstFieldError(fieldErrors, "phone"))}
+          invalid={Boolean(messages.field(fieldErrors, "phone"))}
         />
       </Field>
-      <Field id="countryCode" label="Country" error={firstFieldError(fieldErrors, "countryCode")}>
+      <Field id="countryCode" label={t("country")} error={messages.field(fieldErrors, "countryCode")}>
         <Select id="countryCode" name="countryCode" defaultValue={profile.countryCode} required>
           {COUNTRIES.map((country) => (
             <option key={country.code} value={country.code}>
-              {country.name}
+              {displayCountryName(country.code, locale)}
             </option>
           ))}
         </Select>
       </Field>
-      <Field id="candidateType" label="Candidate type" error={firstFieldError(fieldErrors, "candidateType")}>
+      <Field id="candidateType" label={t("candidateType")} error={messages.field(fieldErrors, "candidateType")}>
         <Select
           id="candidateType"
           name="candidateType"
@@ -92,23 +100,23 @@ export function ProfileForm({ profile }: ProfileFormProps) {
           onChange={(event) => setCandidateType(event.target.value as CandidateType)}
           required
         >
-          <option value="school">School candidate</option>
-          <option value="private">Private candidate</option>
+          <option value="school">{t("schoolCandidate")}</option>
+          <option value="private">{t("privateCandidate")}</option>
         </Select>
       </Field>
       {candidateType === "school" ? (
-        <Field id="schoolName" label="School name" error={firstFieldError(fieldErrors, "schoolName")}>
+        <Field id="schoolName" label={t("schoolName")} error={messages.field(fieldErrors, "schoolName")}>
           <Input
             id="schoolName"
             name="schoolName"
             type="text"
             defaultValue={profile.schoolName ?? ""}
-            invalid={Boolean(firstFieldError(fieldErrors, "schoolName"))}
+            invalid={Boolean(messages.field(fieldErrors, "schoolName"))}
           />
         </Field>
       ) : null}
-      <Button type="submit" pending={pending}>
-        Save profile
+      <Button type="submit" pending={pending} pendingLabel={messages.pleaseWait}>
+        {t("save")}
       </Button>
     </form>
   );

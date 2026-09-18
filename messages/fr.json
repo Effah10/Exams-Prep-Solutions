@@ -1,0 +1,1026 @@
+{
+  "common": {
+    "pleaseWait": "Veuillez patienter…",
+    "logout": "Déconnexion",
+    "loading": "Chargement",
+    "tryAgain": "Réessayer",
+    "continue": "Continuer",
+    "optional": "Facultatif.",
+    "notSet": "Non renseigné",
+    "errorTitle": "Une erreur s’est produite",
+    "errorDescription": "La page n’a pas pu être chargée. Réessayez dans un instant.",
+    "notFoundTitle": "Page introuvable",
+    "notFoundDescription": "Cette adresse ne fait pas partie de la fondation actuelle.",
+    "accessDeniedTitle": "Accès refusé",
+    "accessDeniedDescription": "Vous n’avez pas l’autorisation de consulter cette page.",
+    "backHome": "Retour à l’accueil",
+    "comingSoon": "Prochainement",
+    "brandName": "Exam Prep Solutions",
+    "tagline": "Apprenez aujourd’hui, dirigez demain",
+    "roles": {
+      "student": "Élève",
+      "admin": "Admin"
+    }
+  },
+  "language": {
+    "label": "Langue de l’interface",
+    "switcher": "Langue",
+    "current": "Langue actuelle : {name}",
+    "choose": "Choisir la langue",
+    "en": "English",
+    "fr": "Français",
+    "it": "Italiano",
+    "draftNote": "Les textes français et italiens de l’interface sont des brouillons à relire avant le lancement public."
+  },
+  "a11y": {
+    "skip": "Aller au contenu principal",
+    "openMenu": "Ouvrir le menu",
+    "closeMenu": "Fermer le menu",
+    "primaryNav": "Principal",
+    "mobileNav": "Navigation mobile",
+    "studentNav": "Espace élève",
+    "studentMore": "Autres pages élève",
+    "studentShortcuts": "Raccourcis élève",
+    "adminNav": "Administration",
+    "homeLogo": "Exam Prep Solutions",
+    "showPassword": "Afficher le mot de passe",
+    "hidePassword": "Masquer le mot de passe"
+  },
+  "meta": {
+    "description": "Préparation au WASSCE, d’abord sur mobile, avec des examens blancs CBT, le suivi des progrès et un accompagnement par IA.",
+    "home": "Accueil",
+    "pricing": "Tarifs",
+    "faq": "FAQ",
+    "howItWorks": "Fonctionnement",
+    "subjects": "Matières",
+    "contact": "Contact",
+    "login": "Connexion",
+    "register": "Créer un compte",
+    "checkEmail": "Confirmez votre e-mail",
+    "forgotPassword": "Réinitialiser le mot de passe",
+    "resetPassword": "Définir un nouveau mot de passe",
+    "adminLogin": "Connexion admin",
+    "callback": "Poursuivre la connexion",
+    "studentDashboard": "Tableau de bord élève",
+    "settings": "Paramètres",
+    "adminOverview": "Aperçu admin",
+    "adminSubjects": "Matières",
+    "adminTopics": "Thèmes",
+    "adminQuestions": "Questions",
+    "addSubject": "Ajouter une matière",
+    "editSubject": "Modifier la matière",
+    "addTopic": "Ajouter un thème",
+    "editTopic": "Modifier le thème",
+    "addQuestion": "Ajouter une question",
+    "editQuestion": "Modifier la question"
+  },
+  "nav": {
+    "home": "Accueil",
+    "howItWorks": "Fonctionnement",
+    "subjects": "Matières",
+    "pricing": "Tarifs",
+    "faq": "FAQ",
+    "contact": "Contact",
+    "login": "Connexion",
+    "startTrial": "Essai gratuit",
+    "dashboard": "Tableau de bord"
+  },
+  "footer": {
+    "about": "Préparation au WASSCE avec des questions d’entraînement, des examens blancs, des explications claires et un accompagnement.",
+    "tagline": "Apprenez aujourd’hui, dirigez demain.",
+    "explore": "Explorer",
+    "studentAccess": "Accès élève",
+    "createAccount": "Créer un compte",
+    "contact": "Contact",
+    "contactUs": "Nous contacter",
+    "copyright": "© {year} Exam Prep Solutions. Tous droits réservés.",
+    "developedBy": "Développé par {organisation}"
+  },
+  "home": {
+    "hero": {
+      "eyebrow": "Apprenez aujourd’hui, dirigez demain",
+      "title": "Préparez le WASSCE.",
+      "accent": "Entraînez-vous en confiance.",
+      "lede": "Travaillez des questions corrigées, passez des examens blancs chronométrés et comprenez vos réponses, à votre rythme, pour le WASSCE.",
+      "startTrial": "Essai gratuit",
+      "howItWorks": "Voir le fonctionnement",
+      "chipSubjects": "Matières fondamentales et optionnelles",
+      "chipMocks": "Examens blancs chronométrés",
+      "chipExplanations": "Explications claires",
+      "footnote": "Pour les candidats scolaires, libres et de rattrapage."
+    },
+    "preview": {
+      "tag": "Aperçu d’entraînement",
+      "subject": "English Language",
+      "questionMeta": "Question {current} sur {total}",
+      "question": "Choose the option nearest in meaning to the underlined word: The diligent student completed her assignment early.",
+      "optionA": "Hardworking",
+      "optionB": "Careless",
+      "optionC": "Curious",
+      "optionD": "Reluctant",
+      "previous": "Précédent",
+      "next": "Suivant",
+      "recommended": "À faire ensuite",
+      "recommendedValue": "Entraînement à la compréhension"
+    },
+    "benefits": {
+      "eyebrow": "Pourquoi Exam Prep Solutions",
+      "title": "Tout ce qu’il faut pour arriver prêt au WASSCE",
+      "practiseTitle": "S’entraîner",
+      "practiseBody": "Travaillez des questions objectives et théoriques corrigées sur chaque thème fondamental.",
+      "reviewTitle": "Relire les explications",
+      "reviewBody": "Chaque réponse s’accompagne d’une explication claire, pour transformer les erreurs en leçons.",
+      "progressTitle": "Comprendre ses progrès",
+      "progressBody": "Voyez les thèmes déjà couverts et ceux sur lesquels concentrer la prochaine séance."
+    },
+    "study": {
+      "eyebrow": "Conçu autour de votre apprentissage",
+      "title": "Tirez le meilleur de chaque séance.",
+      "lede": "Consolidez vos connaissances par un entraînement ciblé, des explications claires et des révisions régulières. Préparez le prochain examen en sachant mieux quoi travailler.",
+      "cta": "Voir le fonctionnement",
+      "slide1": "Trois élèves autour d’une table de bibliothèque, souriant tandis que l’un d’eux désigne l’écran d’un ordinateur portable, avec des cahiers et des manuels ouverts devant eux.",
+      "slide2": "Un élève assis à une table en bois dans une bibliothèque, écrivant dans un cahier à côté d’un ordinateur portable, avec des manuels, une bouteille d’eau et un sac à dos.",
+      "slide3": "Un élève debout à l’extérieur, souriant en regardant un smartphone et tenant une chemise d’étude bleue."
+    },
+    "subjects": {
+      "eyebrow": "Matières WASSCE",
+      "title": "Explorer les matières WASSCE",
+      "lede": "Explorez les matières WASSCE déjà disponibles pour étudier.",
+      "browse": "Voir les matières",
+      "practiseNow": "S’entraîner",
+      "english": "English Language",
+      "englishDesc": "Compréhension, grammaire et rédaction.",
+      "maths": "Mathematics",
+      "mathsDesc": "Thèmes fondamentaux, de l’algèbre à la géométrie.",
+      "science": "Integrated Science",
+      "scienceDesc": "Questions objectives et théoriques, expliquées.",
+      "social": "Social Studies",
+      "socialDesc": "Thèmes clés du programme WASSCE."
+    },
+    "close": {
+      "title": "Commencez à vous entraîner aujourd’hui",
+      "lede": "Créez un compte gratuit et commencez les questions WASSCE corrigées en quelques minutes.",
+      "cta": "Essai gratuit"
+    },
+    "features": {
+      "title": "Ce que les élèves utilisent",
+      "cbtTitle": "Examens blancs CBT",
+      "cbtBody": "Épreuves chronométrées, notation côté serveur et écran de relecture après envoi.",
+      "topicTitle": "Entraînement par thème",
+      "topicBody": "Travaillez des questions objectives et théoriques dans les matières dont vous avez besoin.",
+      "progressTitle": "Suivi des progrès",
+      "progressBody": "Voyez les résultats par matière et par thème pour revenir facilement aux points faibles.",
+      "aiTitle": "Accompagnement par IA",
+      "aiBody": "Les explications et retours d’examen blanc sont une fonctionnalité mesurée, côté serveur."
+    }
+  },
+  "public": {
+    "pricing": {
+      "title": "Tarifs",
+      "metaDescription": "Commencez par un essai de 7 jours, puis choisissez une formule hebdomadaire, mensuelle ou annuelle Exam Prep Solutions en cedis ghanéens.",
+      "plansHeading": "Formules hebdomadaire, mensuelle et annuelle",
+      "choosePlan": "Créer un compte",
+      "continueAccount": "Aller au tableau de bord",
+      "checkoutNote": "Le paiement n’est pas encore disponible. Créer un compte est l’étape prise en charge, et lance l’essai.",
+      "currencyNote": "Les prix s’affichent en cedis ghanéens (GHS). Changer la langue de l’interface ne modifie ni les montants ni l’éligibilité au paiement.",
+      "hero": {
+        "eyebrow": "Des formules pour votre préparation",
+        "title": "Choisissez votre rythme. Investissez dans votre préparation.",
+        "lede": "Commencez par un essai de {trialDays} jours, puis choisissez une formule adaptée à votre emploi du temps.",
+        "illustrationLabel": "Illustration d’un calendrier d’étude de sept jours avec un anneau de progression.",
+        "calendarLabel": "Semaine d’étude",
+        "calendarNote": "{trialDays} jours pour explorer"
+      },
+      "trial": {
+        "title": "Commencez par {trialDays} jours pour explorer.",
+        "body": "Créez un compte pour commencer. Les nouveaux élèves commencent par un essai de {trialDays} jours avant qu’une formule payante soit requise. Le paiement n’est pas encore disponible, et cette page ne demande pas de carte.",
+        "cta": "Créer un compte",
+        "signedInCta": "Aller au tableau de bord"
+      },
+      "plans": {
+        "accessDays": "Accès de {count} jours",
+        "accessMonth": "Un mois d’accès",
+        "accessYear": "Un an d’accès",
+        "yearlySave": "Économisez {amount} par rapport à 12 formules mensuelles.",
+        "weekly": {
+          "name": "Hebdomadaire",
+          "suit": "Un temps court de révision ciblée."
+        },
+        "monthly": {
+          "name": "Mensuelle",
+          "suit": "Installez une routine d’étude régulière."
+        },
+        "yearly": {
+          "name": "Annuelle",
+          "suit": "Poursuivez votre préparation tout au long de l’année."
+        },
+        "features": {
+          "practice": "Entraînement par matière et par thème",
+          "questions": "Questions objectives et de dissertation",
+          "explanations": "Explications et solutions modèles",
+          "mocks": "Examens blancs chronométrés",
+          "progress": "Suivi des progrès",
+          "aiDaily": "Quota quotidien de requêtes d’IA : {count}",
+          "retakes": "Quota de reprises d’examen blanc : {count}"
+        }
+      },
+      "compare": {
+        "toggle": "Comparer les formules",
+        "caption": "Comparaison des formules hebdomadaire, mensuelle et annuelle",
+        "feature": "Détail",
+        "plan": "Formule",
+        "duration": "Durée d’accès",
+        "total": "Prix total",
+        "tools": "Outils d’étude",
+        "sameTools": "Les mêmes outils pour la durée payée",
+        "ai": "Requêtes d’IA par jour",
+        "retakes": "Quota de reprises"
+      },
+      "includes": {
+        "title": "Ce que comprennent les formules",
+        "lede": "Les formules hebdomadaire, mensuelle et annuelle offrent les mêmes outils d’étude. Elles diffèrent par la durée, le prix total, le quota quotidien d’IA et le quota de reprises.",
+        "practiceTitle": "Entraînement par matière et par thème",
+        "practiceBody": "Travaillez à votre rythme les matières et thèmes déjà publiés.",
+        "questionsTitle": "Questions objectives et de dissertation",
+        "questionsBody": "Entraînez-vous aux deux types de questions, à partir du contenu publié pour l’étude.",
+        "explanationsTitle": "Explications et solutions modèles",
+        "explanationsBody": "Comprenez pourquoi une réponse est correcte, y compris les solutions modèles et les points de barème.",
+        "mocksTitle": "Examens blancs chronométrés",
+        "mocksBody": "Passez des examens blancs CBT chronométrés lorsque des épreuves sont publiées.",
+        "progressTitle": "Suivi des progrès",
+        "progressBody": "Voyez les résultats par matière et par thème après les tentatives, pour revenir plus facilement aux points faibles.",
+        "aiTitle": "Tuteur IA et examinateur blanc IA",
+        "aiBody": "Un accompagnement mesuré, côté serveur. Chaque formule a un quota quotidien. Les indications de l’IA peuvent contenir des erreurs.",
+        "sameAcross": "Il n’y a pas de formule Basic, Pro ou Premium. Les formules payantes sont le même produit pour des durées différentes, avec les quotas d’IA et de reprises publiés.",
+        "caveat": "Une formule ne signifie pas que chaque matière du catalogue a déjà une banque de questions complète. Le contenu apparaît au fur et à mesure de sa publication."
+      },
+      "faq": {
+        "title": "Questions sur les tarifs",
+        "trialQ": "Comment fonctionne l’essai ?",
+        "trialA": "Les nouveaux élèves commencent par un essai de {trialDays} jours après la création du compte, avant qu’une formule payante soit requise. Cette page n’encaisse aucun paiement et ne prétend pas que tous les outils d’étude sont déjà en service.",
+        "includedQ": "Que comprend une formule ?",
+        "includedA": "Chaque formule payante couvre les mêmes outils d’étude pour sa durée : entraînement, questions objectives et de dissertation, explications, examens blancs chronométrés, suivi des progrès et IA mesurée. Les quotas quotidiens d’IA et de reprises diffèrent. Les banques de questions s’enrichissent avec le contenu publié.",
+        "payQ": "Comment payer ?",
+        "payA": "Le paiement n’est pas encore disponible sur le site. Paystack sera ajouté plus tard pour que Mobile Money et les cartes puissent activer un abonnement. Vous pouvez créer un compte dès maintenant pour commencer l’essai.",
+        "endsQ": "Que se passe-t-il à la fin de l’accès ?",
+        "endsA": "L’accès dépend d’une période d’essai ou payante en cours. À la fin de cette période, les outils d’étude payants ne sont plus disponibles tant qu’une formule en cours n’est pas en place.",
+        "more": "D’autres questions sont répondues sur la page FAQ."
+      },
+      "close": {
+        "title": "Commencez par l’essai, puis choisissez votre rythme.",
+        "lede": "Créez un compte pour commencer un essai de {trialDays} jours. Le paiement payant suivra à une étape ultérieure.",
+        "cta": "Créer un compte",
+        "signedInCta": "Aller au tableau de bord"
+      }
+    },
+    "faq": {
+      "title": "Questions fréquentes",
+      "q1": "À quoi sert cette plateforme ?",
+      "a1": "C’est un service de préparation au WASSCE, avec des questions d’entraînement, des examens blancs CBT chronométrés, le suivi des progrès et un accompagnement par IA.",
+      "q2": "Y a-t-il un essai gratuit ?",
+      "a2": "Oui. Les nouveaux élèves bénéficient d’un essai de sept jours avant qu’une formule payante soit nécessaire.",
+      "q3": "Fonctionne-t-elle sur un téléphone Android abordable ?",
+      "a3": "L’interface est conçue d’abord pour le mobile, reste légère et évite les téléchargements volumineux. Cette règle vaut aussi pour les étapes suivantes.",
+      "q4": "Comment les notes sont-elles calculées ?",
+      "a4": "Les scores des questions objectives sont calculés sur le serveur après l’envoi. Le navigateur n’est jamais considéré comme source de la note finale.",
+      "q5": "Quand pourrai-je payer par Mobile Money ?",
+      "a5": "Paystack sera ajouté une fois les formules d’accès et les droits en place, pour que MTN Mobile Money et les cartes puissent activer un abonnement."
+    },
+    "howItWorks": {
+      "hero": {
+        "eyebrow": "Fonctionnement",
+        "title": "Un chemin plus clair, de la révision à la préparation à l’examen.",
+        "lede": "Trouvez vos matières, entraînez-vous avec méthode et apprenez de chaque essai. Découvrez comment Exam Prep Solutions rassemble votre préparation, une étape à la fois.",
+        "exploreSubjects": "Explorer les matières",
+        "createAccount": "Créer un compte",
+        "illustrationLabel": "Illustration de la préparation à l’examen, avec un livre, une liste de contrôle et un indicateur de progrès."
+      },
+      "journey": {
+        "title": "Votre prochaine étape, en toute simplicité.",
+        "step1Title": "Créez votre compte",
+        "step1Body": "Inscrivez-vous comme candidat scolaire, libre ou de rattrapage et commencez par un essai.",
+        "step2Title": "Choisissez vos matières",
+        "step2Body": "Parcourez les matières fondamentales et optionnelles déjà disponibles, puis concentrez-vous sur ce dont vous avez besoin.",
+        "step3Title": "Entraînez-vous et comprenez",
+        "step3Body": "Travaillez des questions objectives et théoriques, puis lisez l’explication de chaque réponse.",
+        "step4Title": "Testez votre préparation",
+        "step4Body": "Passez des examens blancs chronométrés pour vous entraîner dans les conditions de l’épreuve.",
+        "step5Title": "Relisez et progressez",
+        "step5Body": "Voyez ce qui a bien fonctionné, repérez les thèmes plus faibles et y revenez à la séance suivante."
+      },
+      "practice": {
+        "title": "Allez plus loin que la bonne réponse.",
+        "lede": "Explorez les matières et les thèmes, puis comprenez pourquoi une réponse est juste — et pas seulement quelle option choisir.",
+        "item1": "Explorer les matières et thèmes disponibles.",
+        "item2": "S’entraîner sur des questions objectives et théoriques.",
+        "item3": "Relire les explications pour comprendre le raisonnement.",
+        "item4": "Après l’envoi d’une réponse théorique, la comparer au corrigé et aux points de barème.",
+        "previewTag": "Aperçu illustratif",
+        "previewSubject": "English Language",
+        "previewType": "Objective",
+        "previewQuestion": "Choose the option nearest in meaning to the underlined word: The teacher asked the class to be concise.",
+        "previewOption": "Brief",
+        "previewExplanationLabel": "Pourquoi c’est correct",
+        "previewExplanation": "Concise means expressing an idea in few words, so brief is the nearest meaning.",
+        "previewTheoryLabel": "Comparaison théorique",
+        "previewTheoryPrompt": "State two reasons why photosynthesis is important to living organisms.",
+        "previewStudentLabel": "Exemples de points d’élève",
+        "previewStudentAnswer": "It produces food. It gives out oxygen.",
+        "previewModelLabel": "Corrigé et points de barème",
+        "previewMark1": "Produces food used by plants and animals.",
+        "previewMark2": "Releases oxygen into the atmosphere."
+      },
+      "mocks": {
+        "title": "Gagnez en confiance avant le jour de l’examen.",
+        "lede": "Les examens blancs chronométrés vous permettent de passer une épreuve, de l’envoyer, de relire vos résultats objectifs et de voir quels thèmes réviser ensuite.",
+        "item1": "Passer un examen blanc chronométré lorsque vous êtes prêt à tester une matière.",
+        "item2": "Envoyer la copie pour que les réponses objectives soient notées.",
+        "item3": "Relire les résultats et revenir aux thèmes plus faibles à l’entraînement.",
+        "previewTag": "Aperçu illustratif",
+        "exampleLabel": "Résultats d’exemple — ce n’est pas le dossier d’un élève",
+        "timerLabel": "Temps restant",
+        "timerValue": "01:12:00",
+        "scoreLabel": "Score objectif (exemple)",
+        "scoreValue": "16 / 20",
+        "topicsLabel": "Thèmes à réviser ensuite",
+        "topic1": "Algèbre",
+        "topic2": "Compréhension"
+      },
+      "ai": {
+        "eyebrow": "Accompagnement par IA",
+        "title": "Un peu de guidage quand il faut une autre explication.",
+        "lede": "L’accompagnement par IA est une fonctionnalité limitée, pour demander une autre explication sans remplacer les questions et barèmes approuvés.",
+        "tutorTitle": "Tuteur IA",
+        "tutorBody": "Poser des questions d’étude, décomposer une notion difficile et recevoir une explication guidée.",
+        "examinerTitle": "Examinateur blanc IA",
+        "examinerBody": "Recevoir un retour sur un examen blanc pour comprendre les points faibles et orienter les révisions.",
+        "disclaimer": "Les conseils de l’IA peuvent contenir des erreurs. Vérifiez les points importants à l’aide des ressources d’apprentissage et des barèmes approuvés.",
+        "limits": "L’usage quotidien de l’IA est limité selon votre formule.",
+        "previewTag": "Aperçu illustratif",
+        "illustrationLabel": "Illustration de l’accompagnement : une question d’élève et une explication guidée.",
+        "chatStudentLabel": "Élève",
+        "chatStudent": "Je bloque sur ce point de théorie. Avec quoi dois-je le comparer ?",
+        "chatTutorLabel": "Tuteur IA",
+        "chatTutor": "Commencez par les points de barème. Votre première idée est sur la bonne voie. Ajoutez la deuxième idée avec vos mots, puis vérifiez-la à l’aide du corrigé."
+      },
+      "close": {
+        "title": "Faites compter votre prochaine séance.",
+        "lede": "Explorez les matières déjà disponibles, ou voyez comment les formules s’intègrent lorsque vous êtes prêt à continuer.",
+        "exploreSubjects": "Explorer les matières",
+        "viewPlans": "Voir les formules"
+      }
+    },
+    "subjects": {
+      "metaDescription": "Explorez les matières WASSCE fondamentales et optionnelles, découvrez quoi étudier et passez à l’étape suivante de votre préparation.",
+      "hero": {
+        "eyebrow": "Explorez vos matières",
+        "title": "Trouvez votre matière. Ciblez vos révisions.",
+        "lede": "Explorez les matières WASSCE fondamentales et optionnelles, découvrez quoi étudier et passez à l’étape suivante vers la préparation à l’examen.",
+        "illustrationLabel": "Illustration des outils d’étude WASSCE : un livre ouvert, une calculatrice, un globe, un parchemin et un flacon de sciences."
+      },
+      "finder": {
+        "label": "Trouver une matière",
+        "placeholder": "Rechercher par nom de matière",
+        "all": "Toutes les matières",
+        "core": "Matières fondamentales",
+        "elective": "Matières optionnelles",
+        "filters": "Catégorie de matière",
+        "results": "{count, plural, one {# matière} other {# matières}}",
+        "clear": "Effacer la recherche",
+        "clearAria": "Effacer la recherche de matière",
+        "context": "Catalogue WASSCE du Ghana",
+        "scrollHint": "Faites défiler pour explorer d’autres matières",
+        "scrollRegion": "Catalogue des matières",
+        "searchAll": "Rechercher dans toutes les matières",
+        "suggestion": "Vouliez-vous dire {name} ?"
+      },
+      "catalogue": {
+        "core": "Fondamentale",
+        "elective": "Optionnelle",
+        "emptySearchTitle": "Aucune matière ne correspond à votre recherche.",
+        "emptySearchBody": "Essayez un autre nom, ou réinitialisez pour voir tout le catalogue WASSCE du Ghana.",
+        "filterExcludedTitle": "Aucune matière de cette catégorie ne correspond à votre recherche.",
+        "filterExcludedBody": "Des matières correspondantes figurent dans une autre catégorie. Recherchez dans toutes les matières, ou changez de filtre.",
+        "reset": "Réinitialiser la recherche et les filtres",
+        "emptyCatalogueTitle": "Aucune matière publiée n’est encore disponible.",
+        "emptyCatalogueBody": "Les matières apparaissent ici une fois publiées pour les élèves.",
+        "ctaGuest": "Créer un compte",
+        "ctaSignedIn": "Aller au tableau de bord",
+        "explore": "Explorer la matière"
+      },
+      "catalog": {
+        "fallbackFocus": "Concentrez vos révisions sur les thèmes publiés pour cette matière.",
+        "englishLanguage": {
+          "name": "Anglais",
+          "focus": "Renforcez compréhension, grammaire et rédaction pour l’épreuve d’anglais."
+        },
+        "mathematics": {
+          "name": "Mathématiques (tronc commun)",
+          "focus": "Consolidez l’algèbre, la géométrie et les autres thèmes fondamentaux de mathématiques."
+        },
+        "integratedScience": {
+          "name": "Sciences intégrées",
+          "focus": "Reliez biologie, chimie et physique pour l’épreuve de sciences."
+        },
+        "socialStudies": {
+          "name": "Études sociales",
+          "focus": "Révisez la citoyenneté, la société et les thèmes clés des études sociales."
+        },
+        "generalAgriculture": {
+          "name": "Agriculture générale",
+          "focus": "Étudiez la production végétale et animale, les sols et la gestion de l’exploitation."
+        },
+        "animalHusbandry": {
+          "name": "Élevage",
+          "focus": "Étudiez la production, la santé et la gestion des animaux d’élevage."
+        },
+        "cropHusbandryAndHorticulture": {
+          "name": "Cultures et horticulture",
+          "focus": "Étudiez la production végétale, l’horticulture et les pratiques agricoles associées."
+        },
+        "fisheries": {
+          "name": "Pêche et aquaculture",
+          "focus": "Étudiez la production halieutique, les ressources aquatiques et leur gestion."
+        },
+        "forestry": {
+          "name": "Foresterie",
+          "focus": "Étudiez les ressources forestières, la conservation et la gestion des bois."
+        },
+        "biology": {
+          "name": "Biologie",
+          "focus": "Étudiez les êtres vivants, leurs processus et leurs relations."
+        },
+        "chemistry": {
+          "name": "Chimie",
+          "focus": "Étudiez la matière, les réactions chimiques et la pratique de laboratoire."
+        },
+        "physics": {
+          "name": "Physique",
+          "focus": "Étudiez l’énergie, la matière, le mouvement et la mesure physique."
+        },
+        "mathematicsElective": {
+          "name": "Mathématiques (option)",
+          "focus": "Approfondissez l’algèbre, l’analyse, la statistique et d’autres mathématiques avancées."
+        },
+        "geography": {
+          "name": "Géographie",
+          "focus": "Étudiez la géographie physique et humaine, les cartes et les questions d’environnement."
+        },
+        "french": {
+          "name": "Français",
+          "focus": "Développez lecture, écriture, écoute et expression en français."
+        },
+        "music": {
+          "name": "Musique",
+          "focus": "Étudiez l’interprétation, la théorie et les connaissances musicales exigées."
+        },
+        "ictElective": {
+          "name": "TIC (option)",
+          "focus": "Étudiez l’informatique, les systèmes d’information et les compétences TIC pratiques."
+        },
+        "businessManagement": {
+          "name": "Gestion des entreprises",
+          "focus": "Étudiez l’organisation, la direction et le fonctionnement des entreprises."
+        },
+        "financialAccounting": {
+          "name": "Comptabilité financière",
+          "focus": "Étudiez l’enregistrement, la présentation et l’interprétation de l’information financière."
+        },
+        "principlesOfCostAccounting": {
+          "name": "Comptabilité de gestion",
+          "focus": "Étudiez les méthodes de calcul des coûts pour planifier et contrôler les charges."
+        },
+        "economics": {
+          "name": "Économie",
+          "focus": "Étudiez comment les ressources sont produites, réparties et utilisées."
+        },
+        "typewriting": {
+          "name": "Dactylographie",
+          "focus": "Exercez la production précise de documents professionnels au clavier."
+        },
+        "clericalOfficeDuties": {
+          "name": "Tâches de bureau",
+          "focus": "Étudiez les procédures de bureau, les dossiers et la communication administrative."
+        },
+        "literatureInEnglish": {
+          "name": "Littérature anglaise",
+          "focus": "Étudiez les œuvres au programme, la poésie, le théâtre et la réponse littéraire."
+        },
+        "technicalDrawing": {
+          "name": "Dessin technique",
+          "focus": "Étudiez les conventions de dessin utilisées en conception et construction."
+        },
+        "appliedElectricity": {
+          "name": "Électricité appliquée",
+          "focus": "Étudiez les principes électriques, les circuits et leurs applications."
+        },
+        "autoMechanics": {
+          "name": "Mécanique automobile",
+          "focus": "Étudiez les systèmes des véhicules, le diagnostic et la pratique d’atelier."
+        },
+        "buildingConstruction": {
+          "name": "Construction du bâtiment",
+          "focus": "Étudiez les matériaux, les méthodes et la pratique de chantier."
+        },
+        "electronics": {
+          "name": "Électronique",
+          "focus": "Étudiez les composants électroniques, les circuits et leurs applications."
+        },
+        "metalwork": {
+          "name": "Travail des métaux",
+          "focus": "Étudiez le formage des métaux, les outils, les procédés et la pratique d’atelier."
+        },
+        "woodwork": {
+          "name": "Travail du bois",
+          "focus": "Étudiez le bois, la menuiserie et la pratique d’atelier."
+        },
+        "managementInLiving": {
+          "name": "Gestion de la vie quotidienne",
+          "focus": "Étudiez la gestion des ressources familiales, du foyer et de la consommation."
+        },
+        "clothingAndTextiles": {
+          "name": "Habillement et textiles",
+          "focus": "Étudiez les tissus, la confection et l’entretien des vêtements."
+        },
+        "foodsAndNutrition": {
+          "name": "Alimentation et nutrition",
+          "focus": "Étudiez l’alimentation, la nutrition, la planification des repas et la préparation."
+        },
+        "generalKnowledgeInArt": {
+          "name": "Culture artistique générale",
+          "focus": "Étudiez les idées, les matériaux et l’appréciation des arts visuels."
+        },
+        "textiles": {
+          "name": "Textiles",
+          "focus": "Étudiez les fibres, la production de tissus et le design textile."
+        },
+        "graphicDesign": {
+          "name": "Design graphique",
+          "focus": "Étudiez la communication visuelle, la mise en page et les processus de conception."
+        },
+        "pictureMaking": {
+          "name": "Création d’images",
+          "focus": "Étudiez le dessin, la peinture et d’autres procédés de création d’images."
+        },
+        "basketry": {
+          "name": "Vannerie",
+          "focus": "Étudiez la construction des paniers, les matériaux et le design."
+        },
+        "ceramics": {
+          "name": "Céramique",
+          "focus": "Étudiez l’argile, les méthodes de formage et les finitions céramiques."
+        },
+        "jewellery": {
+          "name": "Bijouterie",
+          "focus": "Étudiez le design, les matériaux et la fabrication de bijoux."
+        },
+        "leatherwork": {
+          "name": "Travail du cuir",
+          "focus": "Étudiez les cuirs, les outils et les méthodes de construction."
+        },
+        "sculpture": {
+          "name": "Sculpture",
+          "focus": "Étudiez la forme en trois dimensions, les matériaux et les procédés de fabrication."
+        },
+        "christianReligiousStudies": {
+          "name": "Études religieuses chrétiennes",
+          "focus": "Étudiez les enseignements, les textes et les thèmes chrétiens."
+        },
+        "arabic": {
+          "name": "Arabe",
+          "focus": "Développez lecture, écriture et compréhension en arabe."
+        },
+        "government": {
+          "name": "Gouvernement",
+          "focus": "Étudiez les institutions politiques, la gouvernance et l’organisation civique."
+        },
+        "history": {
+          "name": "Histoire",
+          "focus": "Étudiez les événements historiques, les sources et l’interprétation."
+        },
+        "islamicReligiousStudies": {
+          "name": "Études religieuses islamiques",
+          "focus": "Étudiez les enseignements, les textes et les thèmes islamiques."
+        },
+        "westAfricaTraditionalReligion": {
+          "name": "Religion traditionnelle ouest-africaine",
+          "focus": "Étudiez les croyances et pratiques religieuses autochtones d’Afrique de l’Ouest."
+        },
+        "dagaare": {
+          "name": "Dagaare",
+          "focus": "Développez les compétences linguistiques pour l’épreuve de dagaare."
+        },
+        "dagbani": {
+          "name": "Dagbani",
+          "focus": "Développez les compétences linguistiques pour l’épreuve de dagbani."
+        },
+        "dangme": {
+          "name": "Dangme",
+          "focus": "Développez les compétences linguistiques pour l’épreuve de dangme."
+        },
+        "ewe": {
+          "name": "Ewe",
+          "focus": "Développez les compétences linguistiques pour l’épreuve d’ewe."
+        },
+        "ga": {
+          "name": "Ga",
+          "focus": "Développez les compétences linguistiques pour l’épreuve de ga."
+        },
+        "gonja": {
+          "name": "Gonja",
+          "focus": "Développez les compétences linguistiques pour l’épreuve de gonja."
+        },
+        "kasem": {
+          "name": "Kasem",
+          "focus": "Développez les compétences linguistiques pour l’épreuve de kasem."
+        },
+        "nzema": {
+          "name": "Nzema",
+          "focus": "Développez les compétences linguistiques pour l’épreuve de nzema."
+        },
+        "twiAkuapem": {
+          "name": "Twi (Akuapem)",
+          "focus": "Développez les compétences linguistiques pour l’épreuve de twi akuapem."
+        },
+        "twiAsante": {
+          "name": "Twi (Asante)",
+          "focus": "Développez les compétences linguistiques pour l’épreuve de twi asante."
+        }
+      },
+      "close": {
+        "title": "Une matière est le point de départ. La pratique régulière vous emmène plus loin.",
+        "lede": "Découvrez comment l’entraînement ciblé, les explications claires et les examens blancs s’intègrent à votre préparation.",
+        "cta": "Voir le fonctionnement"
+      },
+      "overview": {
+        "close": "Fermer l’aperçu de la matière",
+        "guestLead": "Créez un compte pour continuer. Les contenus d’entraînement apparaissent dans l’espace élève une fois publiés.",
+        "signedInLead": "Passez à votre tableau de bord pour utiliser les matières déjà disponibles pour étudier.",
+        "guestCta": "Créer un compte",
+        "signedInCta": "Aller au tableau de bord"
+      }
+    },
+    "contact": {
+      "title": "Contact",
+      "lede": "Utilisez cette page pour les demandes relatives à la plateforme. Les tickets d’assistance pour les élèves connectés seront ajoutés plus tard.",
+      "name": "Nom",
+      "email": "E-mail",
+      "message": "Message",
+      "send": "Envoyer le message",
+      "placeholderNote": "Le formulaire de contact est une maquette. Les messages ne sont pas encore envoyés."
+    }
+  },
+  "auth": {
+    "home": "Accueil",
+    "tagline": "Apprenez aujourd’hui, dirigez demain",
+    "login": {
+      "eyebrow": "Bon retour",
+      "title": "Connexion",
+      "lede": "Utilisez l’e-mail et le mot de passe de votre compte élève ou administrateur.",
+      "email": "E-mail",
+      "password": "Mot de passe",
+      "forgot": "Mot de passe oublié ?",
+      "submit": "Se connecter",
+      "newStudent": "Nouvel élève ?",
+      "createAccount": "Créer un compte"
+    },
+    "register": {
+      "eyebrow": "Essai de {trialDays} jours",
+      "title": "Créez votre compte",
+      "lede": "Inscrivez-vous en tant qu’élève. L’accès administrateur n’est jamais accordé depuis ce formulaire.",
+      "fullName": "Nom complet",
+      "email": "E-mail",
+      "phone": "Numéro de téléphone",
+      "phoneHint": "Indiquez un mobile joignable, y compris MTN.",
+      "country": "Pays",
+      "candidateType": "Type de candidat",
+      "schoolCandidate": "Candidat scolaire",
+      "privateCandidate": "Candidat libre",
+      "schoolName": "Nom de l’établissement",
+      "password": "Mot de passe",
+      "passwordHint": "Au moins 8 caractères.",
+      "confirmPassword": "Confirmer le mot de passe",
+      "submit": "Commencer l’essai de {trialDays} jours",
+      "already": "Déjà inscrit ?",
+      "login": "Se connecter"
+    },
+    "forgot": {
+      "eyebrow": "Récupération du compte",
+      "title": "Mot de passe oublié ?",
+      "lede": "Saisissez l’e-mail de votre compte. S’il existe, nous enverrons un nouveau lien de réinitialisation. Ouvrez cet e-mail une seule fois, puis continuez à l’écran suivant.",
+      "email": "E-mail",
+      "submit": "Envoyer le lien",
+      "remembered": "Vous vous en souvenez ?",
+      "login": "Se connecter"
+    },
+    "reset": {
+      "eyebrow": "Récupération du compte",
+      "title": "Définir un nouveau mot de passe",
+      "lede": "Choisissez un nouveau mot de passe pour votre compte Exam Preparation Solutions.",
+      "password": "Nouveau mot de passe",
+      "passwordHint": "Au moins 8 caractères.",
+      "confirmPassword": "Confirmer le nouveau mot de passe",
+      "submit": "Mettre à jour le mot de passe",
+      "continue": "Continuer",
+      "missingLink": "Cette page ne fonctionne qu’après l’ouverture d’un lien de réinitialisation valide depuis votre e-mail.",
+      "requestNew": "Demander un nouveau lien"
+    },
+    "checkEmail": {
+      "eyebrow": "Encore une étape",
+      "title": "Vérifiez votre e-mail",
+      "lede": "Si vos informations ont été acceptées, nous avons envoyé un lien de confirmation. Ouvrez un lien récent une seule fois sur ce téléphone ou cet ordinateur, puis appuyez sur Continuer à l’écran suivant.",
+      "info": "Le lien expire rapidement. Si vous ne voyez pas l’e-mail, vérifiez les indésirables ou redemandez une connexion une fois la confirmation activée.",
+      "back": "Retour à la connexion",
+      "wrongEmail": "Mauvaise adresse e-mail ?",
+      "registerAgain": "S’inscrire à nouveau"
+    },
+    "admin": {
+      "eyebrow": "Administration",
+      "title": "Connexion admin",
+      "lede": "Connectez-vous avec l’e-mail et le mot de passe administrateur.",
+      "studentSession": "Cette page est réservée aux administrateurs. Vous êtes connecté avec un compte élève.",
+      "studentLogin": "Aller à la connexion élève",
+      "email": "E-mail",
+      "password": "Mot de passe",
+      "submit": "Se connecter"
+    },
+    "callback": {
+      "eyebrow": "Lien sécurisé",
+      "resetTitle": "Réinitialiser votre mot de passe",
+      "confirmTitle": "Confirmez votre e-mail",
+      "openOnce": "Ouvrez cette page une seule fois, puis continuez. Les applications de messagerie ouvrent parfois les liens automatiquement, ce qui peut les faire expirer.",
+      "continueReset": "Continuer vers la réinitialisation",
+      "continueAccount": "Continuer vers votre compte",
+      "finishing": "Finalisation du lien reçu par e-mail. Cela ne prend qu’un instant.",
+      "resetUsed": "Ce lien de réinitialisation a déjà été utilisé ou a expiré. Demandez-en un nouveau pour continuer."
+    }
+  },
+  "student": {
+    "nav": {
+      "dashboard": "Tableau de bord",
+      "subjects": "Matières",
+      "exams": "Examens blancs",
+      "examsShort": "Examens",
+      "history": "Historique",
+      "progress": "Progrès",
+      "aiTutor": "Tuteur IA",
+      "subscription": "Abonnement",
+      "support": "Assistance",
+      "settings": "Paramètres",
+      "home": "Accueil"
+    },
+    "logout": "Déconnexion",
+    "dashboard": {
+      "eyebrow": "Compte élève",
+      "hello": "Bonjour, {name}",
+      "lede": "Vous êtes connecté en tant que {email}. L’entraînement, les examens blancs et le suivi des progrès apparaîtront ici une fois le contenu publié. Aucun score d’exemple n’est affiché.",
+      "account": "Compte",
+      "role": "Rôle",
+      "country": "Pays",
+      "candidateType": "Type de candidat",
+      "phone": "Téléphone",
+      "updateProfile": "Mettre à jour le profil",
+      "emptyTitle": "Les outils d’apprentissage ne sont pas encore connectés",
+      "emptyBody": "Les matières, examens blancs CBT et l’accompagnement IA seront ajoutés plus tard. Votre compte et votre profil sont prêts.",
+      "introTitle": "Aucune donnée élève pour le moment",
+      "introBody": "Les séances d’entraînement, tentatives d’examen blanc, résultats et recommandations apparaîtront ici après la connexion, le contenu et le moteur d’examen."
+    },
+    "settings": {
+      "title": "Paramètres",
+      "lede": "Mettez à jour les informations de votre profil élève. Votre e-mail est {email} et ne peut pas être modifié ici.",
+      "fullName": "Nom complet",
+      "phone": "Numéro de téléphone",
+      "country": "Pays",
+      "candidateType": "Type de candidat",
+      "schoolCandidate": "Candidat scolaire",
+      "privateCandidate": "Candidat libre",
+      "schoolName": "Nom de l’établissement",
+      "save": "Enregistrer le profil"
+    },
+    "candidate": {
+      "school": "Candidat scolaire",
+      "private": "Candidat libre"
+    }
+  },
+  "admin": {
+    "eyebrow": "Admin",
+    "workspace": "Espace administrateur",
+    "hello": "Bonjour, {name}",
+    "lede": "Connecté en tant que {email}. Créez ici les matières, thèmes et questions.",
+    "onlyTitle": "Réservé aux administrateurs",
+    "onlyBody": "Cet espace est destiné aux administrateurs. Si vous venez d’être promu, déconnectez-vous puis reconnectez-vous.",
+    "goStudent": "Aller au tableau de bord élève",
+    "logout": "Déconnexion",
+    "nav": {
+      "overview": "Aperçu",
+      "subjects": "Matières",
+      "topics": "Thèmes",
+      "questions": "Questions",
+      "exams": "Examens",
+      "students": "Élèves",
+      "subscriptions": "Abonnements",
+      "payments": "Paiements",
+      "reports": "Rapports",
+      "aiUsage": "Usage IA",
+      "support": "Assistance",
+      "announcements": "Annonces",
+      "faq": "FAQ",
+      "settings": "Paramètres"
+    },
+    "status": {
+      "draft": "Brouillon",
+      "published": "Publié",
+      "archived": "Archivé",
+      "active": "Actif",
+      "inactive": "Inactif"
+    },
+    "dashboard": {
+      "subjects": "Matières",
+      "topics": "Thèmes",
+      "questions": "Questions",
+      "manageSubjects": "Gérer les matières",
+      "manageTopics": "Gérer les thèmes",
+      "manageQuestions": "Gérer les questions",
+      "emptyTitle": "Aucune question pour le moment",
+      "emptyBody": "Commencez par une matière et un thème, puis ajoutez une question objective ou théorique.",
+      "addQuestion": "Ajouter une question",
+      "introTitle": "Aucune donnée opérationnelle pour le moment",
+      "introBody": "Les effectifs, l’état du contenu, les abonnements et les paiements apparaîtront ici après la base de données et les flux d’administration."
+    },
+    "subjects": {
+      "title": "Matières",
+      "description": "Créez et ordonnez les matières que les élèves étudieront.",
+      "add": "Ajouter une matière",
+      "emptyTitle": "Aucune matière pour le moment",
+      "emptyBody": "Ajoutez la première matière pour commencer les thèmes et les questions.",
+      "columnSubject": "Matière",
+      "columnOrder": "Ordre",
+      "columnStatus": "Statut",
+      "columnActions": "Actions",
+      "noDescription": "Aucune description",
+      "edit": "Modifier",
+      "activate": "Activer",
+      "deactivate": "Désactiver",
+      "newTitle": "Ajouter une matière",
+      "newDescription": "Donnez à la matière un nom clair et un ordre d’affichage.",
+      "editTitle": "Modifier {name}",
+      "editDescription": "Mettez à jour le nom, l’ordre ou la disponibilité."
+    },
+    "topics": {
+      "title": "Thèmes",
+      "description": "Regroupez les questions sous une matière. Filtrez par matière pour aller plus vite.",
+      "add": "Ajouter un thème",
+      "allSubjects": "Toutes les matières",
+      "filter": "Filtrer",
+      "emptyTitle": "Aucun thème pour le moment",
+      "emptyBody": "Ajoutez un thème pour organiser les questions.",
+      "edit": "Modifier",
+      "activate": "Activer",
+      "deactivate": "Désactiver",
+      "newTitle": "Ajouter un thème",
+      "newDescription": "Un thème appartient à une seule matière.",
+      "editTitle": "Modifier {name}"
+    },
+    "questions": {
+      "title": "Questions",
+      "description": "Recherchez, filtrez, puis ouvrez une question pour la modifier, la publier ou l’archiver.",
+      "objective": "Objective",
+      "theory": "Théorie",
+      "searchPlaceholder": "Rechercher dans le texte",
+      "allSubjects": "Toutes les matières",
+      "allTopics": "Tous les thèmes",
+      "allTypes": "Tous les types",
+      "year": "Année",
+      "allDifficulty": "Toutes difficultés",
+      "easy": "Facile",
+      "medium": "Moyen",
+      "hard": "Difficile",
+      "allStatus": "Tous les statuts",
+      "draft": "Brouillon",
+      "published": "Publié",
+      "archived": "Archivé",
+      "apply": "Appliquer",
+      "emptyTitle": "Aucune question correspondante",
+      "emptyBody": "Effacez les filtres ou ajoutez une nouvelle question.",
+      "add": "Ajouter une question",
+      "open": "Ouvrir",
+      "page": "Page {page} sur {pageCount}",
+      "previous": "Précédent",
+      "next": "Suivant",
+      "newObjective": "Nouvelle question objective",
+      "newTheory": "Nouvelle question théorique",
+      "newDescription": "Enregistrez d’abord un brouillon, puis publiez lorsque le libellé et les réponses sont prêts.",
+      "editTitle": "Modifier la question",
+      "archive": "Archiver",
+      "restoreDraft": "Rétablir en brouillon",
+      "originalLanguageNote": "Le texte des questions, les options, les corrigés et les points de barème restent dans la langue d’origine. Seul l’éditeur autour est traduit."
+    }
+  },
+  "content": {
+    "subjectName": "Nom de la matière",
+    "shortDescription": "Courte description",
+    "displayOrder": "Ordre d’affichage",
+    "displayOrderHint": "Les plus petits numéros apparaissent en premier.",
+    "coreSubject": "Matière fondamentale",
+    "active": "Actif",
+    "saveSubject": "Enregistrer la matière",
+    "createSubject": "Créer la matière",
+    "subject": "Matière",
+    "selectSubject": "Choisir une matière",
+    "topicName": "Nom du thème",
+    "syllabusReference": "Référence du programme",
+    "saveTopic": "Enregistrer le thème",
+    "createTopic": "Créer le thème",
+    "topic": "Thème",
+    "selectTopic": "Choisir un thème",
+    "year": "Année",
+    "source": "Source",
+    "difficulty": "Difficulté",
+    "easy": "Facile",
+    "medium": "Moyen",
+    "hard": "Difficile",
+    "question": "Question",
+    "options": "Options",
+    "addOption": "Ajouter une option",
+    "optionCorrect": "{letter} est la bonne réponse",
+    "remove": "Retirer",
+    "explanation": "Explication",
+    "explanationHint": "Affichée après la correction aux étapes suivantes.",
+    "modelAnswer": "Corrigé type",
+    "markingPoints": "Points de barème",
+    "addPoint": "Ajouter un point",
+    "preview": "Aperçu",
+    "hidePreview": "Masquer l’aperçu",
+    "saveDraft": "Enregistrer le brouillon",
+    "publish": "Publier",
+    "previewLabel": "Aperçu",
+    "questionPlaceholder": "Le texte de la question apparaîtra ici.",
+    "emptyOption": "Option vide",
+    "correct": "Correct",
+    "noneYet": "Pas encore",
+    "emptyPoint": "Point vide",
+    "markPreview": "{text} — {count, plural, one {# point} other {# points}}"
+  },
+  "validation": {
+    "email": "Saisissez une adresse e-mail valide",
+    "passwordRequired": "Saisissez votre mot de passe",
+    "passwordMin": "Le mot de passe doit contenir au moins 8 caractères",
+    "passwordMax": "Le mot de passe ne peut pas dépasser 72 caractères",
+    "fullName": "Saisissez votre nom complet",
+    "nameTooLong": "Le nom est trop long",
+    "phoneRequired": "Saisissez votre numéro de téléphone",
+    "phoneInvalid": "Saisissez un numéro de téléphone valide",
+    "country": "Sélectionnez un pays",
+    "candidateType": "Indiquez si vous êtes candidat scolaire ou libre",
+    "schoolName": "Saisissez le nom de votre établissement",
+    "schoolTooLong": "Le nom de l’établissement est trop long",
+    "confirmPassword": "Confirmez votre mot de passe",
+    "passwordMismatch": "Les mots de passe ne correspondent pas",
+    "contactName": "Saisissez votre nom",
+    "contactMessage": "Saisissez un court message",
+    "subjectName": "Saisissez un nom de matière",
+    "selectSubject": "Sélectionnez une matière",
+    "selectTopic": "Sélectionnez un thème",
+    "topicName": "Saisissez un nom de thème",
+    "optionText": "Saisissez le texte de l’option",
+    "markingPoint": "Saisissez un point de barème",
+    "marksPositive": "Les points doivent être supérieurs à 0",
+    "questionText": "Saisissez la question",
+    "minOptions": "Ajoutez au moins deux options.",
+    "oneCorrect": "Marquez exactement une option comme correcte.",
+    "modelAnswer": "Saisissez un corrigé type.",
+    "minPoints": "Ajoutez au moins un point de barème."
+  },
+  "errors": {
+    "unknown": "Nous n’avons pas pu terminer cette demande. Vérifiez vos informations et réessayez.",
+    "formInvalid": "Corrigez les champs indiqués.",
+    "loginInvalid": "Saisissez un e-mail et un mot de passe valides.",
+    "forgotEmail": "Saisissez l’adresse e-mail de votre compte.",
+    "sessionFailed": "Nous n’avons pas pu ouvrir votre session. Réessayez.",
+    "profileMissing": "Votre profil n’a pas pu être chargé. Contactez l’assistance si cela continue.",
+    "inactive": "Ce compte est inactif. Contactez l’assistance si vous souhaitez le rétablir.",
+    "registerProfileMissing": "Votre compte a été créé, mais le profil n’a pas pu être chargé. Essayez de vous connecter.",
+    "adminOnly": "Cette connexion est réservée aux administrateurs. Utilisez la connexion élève si vous avez un compte élève.",
+    "resetInvalid": "Ce lien de réinitialisation est invalide ou a expiré. Demandez-en un nouveau.",
+    "profileUpdateFailed": "Votre profil n’a pas pu être mis à jour. Réessayez.",
+    "permission": "Vous n’avez pas l’autorisation de faire cela.",
+    "subjectDuplicate": "Une matière portant ce nom existe déjà.",
+    "subjectSave": "La matière n’a pas pu être enregistrée.",
+    "topicDuplicate": "Ce thème existe déjà pour cette matière.",
+    "topicSave": "Le thème n’a pas pu être enregistré.",
+    "questionSave": "La question n’a pas pu être enregistrée.",
+    "unconfirmed": "Veuillez confirmer votre e-mail avant de vous connecter. Consultez votre boîte de réception pour le lien de confirmation.",
+    "credentials": "L’e-mail ou le mot de passe est incorrect.",
+    "pkce": "Ce lien e-mail doit être ouvert sur le même appareil et le même navigateur. Demandez un nouveau lien s’il ne fonctionne toujours pas.",
+    "rate_limit": "Trop de tentatives. Attendez un moment puis réessayez.",
+    "config": "La connexion n’a pas pu aboutir. Contactez l’assistance si cela continue.",
+    "expired": "Ce lien e-mail a déjà été utilisé ou a expiré. Si votre compte est confirmé, connectez-vous ci-dessous.",
+    "invalid": "Ce lien de réinitialisation a déjà été utilisé ou a expiré. Demandez-en un nouveau ci-dessous.",
+    "auth": "Ce lien de réinitialisation a déjà été utilisé ou a expiré. Demandez-en un nouveau ci-dessous.",
+    "confirmed": "Votre e-mail est confirmé. Connectez-vous avec votre mot de passe pour ouvrir votre compte.",
+    "link_used": "Ce lien e-mail a déjà été utilisé ou a expiré. Si votre compte est confirmé, connectez-vous ci-dessous.",
+    "resetSent": "Si un compte existe pour cet e-mail, un lien de réinitialisation a été envoyé.",
+    "passwordUpdated": "Votre mot de passe a été mis à jour. Utilisez-le lors de votre prochaine connexion.",
+    "profileUpdated": "Votre profil a été mis à jour."
+  }
+}

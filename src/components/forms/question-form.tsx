@@ -1,14 +1,16 @@
 "use client";
 
 import { useActionState, useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Field, firstFieldError } from "@/components/ui/field";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useCodedMessages } from "@/i18n/use-coded-messages";
 import { saveQuestionAction } from "@/lib/content/actions";
 import type { QuestionDetail, SubjectRecord, TopicRecord } from "@/lib/content/queries";
 import type { QuestionType } from "@/types";
@@ -55,6 +57,10 @@ export function QuestionForm({
   const [correctIndex, setCorrectIndex] = useState(
     Math.max(0, options.findIndex((option) => option.isCorrect)),
   );
+  const t = useTranslations("content");
+  const tAdmin = useTranslations("admin.questions");
+  const tCommon = useTranslations("common");
+  const messages = useCodedMessages();
 
   const filteredTopics = useMemo(
     () => topics.filter((topic) => topic.subjectId === subjectId),
@@ -69,10 +75,11 @@ export function QuestionForm({
       <input type="hidden" name="pointCount" value={points.length} />
       <input type="hidden" name="correctIndex" value={correctIndex} />
 
-      {state.error ? <Alert variant="error">{state.error}</Alert> : null}
+      {state.error ? <Alert variant="error">{messages.error(state.error)}</Alert> : null}
+      <p className="text-sm leading-6 text-muted">{tAdmin("originalLanguageNote")}</p>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <Field id="subjectId" label="Subject" error={firstFieldError(state.fieldErrors, "subjectId")}>
+        <Field id="subjectId" label={t("subject")} error={messages.field(state.fieldErrors, "subjectId")}>
           <Select
             id="subjectId"
             name="subjectId"
@@ -80,7 +87,7 @@ export function QuestionForm({
             value={subjectId}
             onChange={(event) => setSubjectId(event.target.value)}
           >
-            <option value="">Select subject</option>
+            <option value="">{t("selectSubject")}</option>
             {subjects.map((subject) => (
               <option key={subject.id} value={subject.id}>
                 {subject.name}
@@ -88,7 +95,7 @@ export function QuestionForm({
             ))}
           </Select>
         </Field>
-        <Field id="topicId" label="Topic" error={firstFieldError(state.fieldErrors, "topicId")}>
+        <Field id="topicId" label={t("topic")} error={messages.field(state.fieldErrors, "topicId")}>
           <Select
             id="topicId"
             key={subjectId}
@@ -96,7 +103,7 @@ export function QuestionForm({
             required
             defaultValue={question?.subjectId === subjectId ? (question?.topicId ?? "") : ""}
           >
-            <option value="">Select topic</option>
+            <option value="">{t("selectTopic")}</option>
             {filteredTopics.map((topic) => (
               <option key={topic.id} value={topic.id}>
                 {topic.name}
@@ -104,22 +111,22 @@ export function QuestionForm({
             ))}
           </Select>
         </Field>
-        <Field id="year" label="Year" hint="Optional.">
+        <Field id="year" label={t("year")} hint={tCommon("optional")}>
           <Input id="year" name="year" type="number" min={1990} max={2100} defaultValue={question?.year ?? ""} />
         </Field>
-        <Field id="source" label="Source" hint="Optional.">
+        <Field id="source" label={t("source")} hint={tCommon("optional")}>
           <Input id="source" name="source" defaultValue={question?.source ?? ""} />
         </Field>
-        <Field id="difficulty" label="Difficulty">
+        <Field id="difficulty" label={t("difficulty")}>
           <Select id="difficulty" name="difficulty" defaultValue={question?.difficulty ?? "medium"}>
-            <option value="easy">Easy</option>
-            <option value="medium">Medium</option>
-            <option value="hard">Hard</option>
+            <option value="easy">{t("easy")}</option>
+            <option value="medium">{t("medium")}</option>
+            <option value="hard">{t("hard")}</option>
           </Select>
         </Field>
       </div>
 
-      <Field id="questionText" label="Question" error={firstFieldError(state.fieldErrors, "questionText")}>
+      <Field id="questionText" label={t("question")} error={messages.field(state.fieldErrors, "questionText")}>
         <Textarea
           id="questionText"
           name="questionText"
@@ -132,17 +139,17 @@ export function QuestionForm({
       {questionType === "objective" ? (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold">Options</h2>
+            <h2 className="text-sm font-semibold">{t("options")}</h2>
             <Button
               type="button"
               variant="secondary"
               onClick={() => setOptions((current) => [...current, { text: "", isCorrect: false }])}
             >
-              Add option
+              {t("addOption")}
             </Button>
           </div>
-          {firstFieldError(state.fieldErrors, "options") ? (
-            <p className="text-sm text-danger">{firstFieldError(state.fieldErrors, "options")}</p>
+          {messages.field(state.fieldErrors, "options") ? (
+            <p className="text-sm text-danger">{messages.field(state.fieldErrors, "options")}</p>
           ) : null}
           <ul className="space-y-3">
             {options.map((option, index) => (
@@ -156,7 +163,7 @@ export function QuestionForm({
                       onChange={() => setCorrectIndex(index)}
                       className="size-4 accent-sea-blue"
                     />
-                    {optionLabel(index)} is correct
+                    {t("optionCorrect", { letter: optionLabel(index) })}
                   </label>
                   {options.length > 2 ? (
                     <button
@@ -167,7 +174,7 @@ export function QuestionForm({
                         setCorrectIndex((current) => (current === index ? 0 : current > index ? current - 1 : current));
                       }}
                     >
-                      Remove
+                      {t("remove")}
                     </button>
                   ) : null}
                 </div>
@@ -186,7 +193,7 @@ export function QuestionForm({
               </li>
             ))}
           </ul>
-          <Field id="explanation" label="Explanation" hint="Shown after marking in later stages.">
+          <Field id="explanation" label={t("explanation")} hint={t("explanationHint")}>
             <Textarea
               id="explanation"
               name="explanation"
@@ -198,7 +205,7 @@ export function QuestionForm({
         </div>
       ) : (
         <div className="space-y-3">
-          <Field id="modelAnswer" label="Model answer" error={firstFieldError(state.fieldErrors, "modelAnswer")}>
+          <Field id="modelAnswer" label={t("modelAnswer")} error={messages.field(state.fieldErrors, "modelAnswer")}>
             <Textarea
               id="modelAnswer"
               name="modelAnswer"
@@ -207,17 +214,17 @@ export function QuestionForm({
             />
           </Field>
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold">Marking points</h2>
+            <h2 className="text-sm font-semibold">{t("markingPoints")}</h2>
             <Button
               type="button"
               variant="secondary"
               onClick={() => setPoints((current) => [...current, { text: "", marks: "1" }])}
             >
-              Add point
+              {t("addPoint")}
             </Button>
           </div>
-          {firstFieldError(state.fieldErrors, "markingPoints") ? (
-            <p className="text-sm text-danger">{firstFieldError(state.fieldErrors, "markingPoints")}</p>
+          {messages.field(state.fieldErrors, "markingPoints") ? (
+            <p className="text-sm text-danger">{messages.field(state.fieldErrors, "markingPoints")}</p>
           ) : null}
           <ul className="space-y-3">
             {points.map((point, index) => (
@@ -255,7 +262,7 @@ export function QuestionForm({
                     className="text-sm text-danger"
                     onClick={() => setPoints((current) => current.filter((_, itemIndex) => itemIndex !== index))}
                   >
-                    Remove
+                    {t("remove")}
                   </button>
                 ) : null}
               </li>
@@ -266,39 +273,42 @@ export function QuestionForm({
 
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="ghost" onClick={() => setPreview((value) => !value)}>
-          {preview ? "Hide preview" : "Preview"}
+          {preview ? t("hidePreview") : t("preview")}
         </Button>
-        <Button type="submit" name="status" value="draft" pending={pending} variant="secondary">
-          Save draft
+        <Button type="submit" name="status" value="draft" pending={pending} pendingLabel={messages.pleaseWait} variant="secondary">
+          {t("saveDraft")}
         </Button>
-        <Button type="submit" name="status" value="published" pending={pending}>
-          Publish
+        <Button type="submit" name="status" value="published" pending={pending} pendingLabel={messages.pleaseWait}>
+          {t("publish")}
         </Button>
       </div>
 
       {preview ? (
         <Card>
-          <p className="text-xs font-medium uppercase tracking-wide text-sea-blue">Preview</p>
-          <p className="mt-3 whitespace-pre-wrap text-sm leading-6">{questionText || "Question text will appear here."}</p>
+          <p className="text-xs font-medium uppercase tracking-wide text-sea-blue">{t("previewLabel")}</p>
+          <p className="mt-3 whitespace-pre-wrap text-sm leading-6">{questionText || t("questionPlaceholder")}</p>
           {questionType === "objective" ? (
             <ul className="mt-4 space-y-2">
               {options.map((option, index) => (
                 <li key={index} className="rounded-lg border border-border px-3 py-2 text-sm">
-                  <span className="font-medium">{optionLabel(index)}.</span> {option.text || "Empty option"}
-                  {correctIndex === index ? <span className="ml-2 text-success">Correct</span> : null}
+                  <span className="font-medium">{optionLabel(index)}.</span> {option.text || t("emptyOption")}
+                  {correctIndex === index ? <span className="ml-2 text-success">{t("correct")}</span> : null}
                 </li>
               ))}
             </ul>
           ) : (
             <div className="mt-4 space-y-3 text-sm">
               <div>
-                <p className="font-medium">Model answer</p>
-                <p className="mt-1 whitespace-pre-wrap text-muted">{modelAnswer || "None yet"}</p>
+                <p className="font-medium">{t("modelAnswer")}</p>
+                <p className="mt-1 whitespace-pre-wrap text-muted">{modelAnswer || t("noneYet")}</p>
               </div>
               <ul className="space-y-1">
                 {points.map((point, index) => (
                   <li key={index}>
-                    {point.text || "Empty point"} — {point.marks || 0} mark(s)
+                    {t("markPreview", {
+                      text: point.text || t("emptyPoint"),
+                      count: Number(point.marks) || 0,
+                    })}
                   </li>
                 ))}
               </ul>

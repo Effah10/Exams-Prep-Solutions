@@ -84,6 +84,14 @@
   animation-delay: 280ms;
 }
 
+.visible .revealItem:nth-child(5) {
+  animation-delay: 360ms;
+}
+
+.visible .revealItem:nth-child(6) {
+  animation-delay: 440ms;
+}
+
 @keyframes home-enter {
   from {
     opacity: 0;
@@ -570,6 +578,144 @@
   color: #5b6f89;
 }
 
+/* ============ Study photograph ============ */
+
+.study {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  background: white;
+}
+
+.studyGrid {
+  display: grid;
+  gap: 2.25rem;
+  align-items: center;
+}
+
+.studyFigure {
+  position: relative;
+  margin: 0;
+}
+
+.studySlideshow {
+  position: relative;
+}
+
+.studyPhoto {
+  position: relative;
+}
+
+/* Offset navy block, peeking out at the lower left of the photograph. */
+.studyShape {
+  position: absolute;
+  bottom: -1.1rem;
+  left: -1.1rem;
+  width: 58%;
+  height: 55%;
+  border-radius: 1.5rem;
+  background: rgb(1 53 123 / 0.1);
+}
+
+.studyImageWrap {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  border-radius: 1.5rem;
+  border: 1px solid rgb(1 53 123 / 0.06);
+  box-shadow: 0 22px 44px rgb(1 53 123 / 0.14);
+}
+
+/* Fixed 3:2 stage. Slides are stacked inside so the section height never changes. */
+.studySlides {
+  position: relative;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+}
+
+.studySlide {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.studySlideCurrent {
+  opacity: 1;
+  z-index: 1;
+}
+
+/* The visible photo eases back slightly as the next one opens over it. */
+.studySlideLeaving {
+  animation: study-recede 900ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+/* Incoming photo opens from a small circle at the focal area. */
+.studySlideIncoming {
+  z-index: 2;
+  opacity: 1;
+  animation: study-iris 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.studyImage {
+  object-fit: cover;
+  transform-origin: center center;
+}
+
+.studySlideOn .studyImage {
+  animation: study-zoom 3.9s linear forwards;
+}
+
+.studySlideshowPaused .studySlideOn .studyImage,
+.studySlideshowPaused .studySlideIncoming,
+.studySlideshowPaused .studySlideLeaving {
+  animation-play-state: paused;
+}
+
+@keyframes study-zoom {
+  from {
+    transform: scale(1);
+  }
+
+  to {
+    transform: scale(1.035);
+  }
+}
+
+@keyframes study-iris {
+  from {
+    clip-path: circle(0% at 48% 42%);
+    opacity: 0.88;
+  }
+
+  to {
+    clip-path: circle(150% at 48% 42%);
+    opacity: 1;
+  }
+}
+
+@keyframes study-recede {
+  to {
+    filter: brightness(0.78) saturate(0.7);
+  }
+}
+
+.studyCta {
+  margin-top: 1.75rem;
+}
+
+@media (min-width: 1024px) {
+  .studyGrid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 3.5rem;
+  }
+
+  .studyShape {
+    bottom: -1.5rem;
+    left: -1.5rem;
+  }
+}
+
 /* ============ Subjects ============ */
 
 .subjects {
@@ -723,5 +869,20 @@
     opacity: 1;
     transform: none;
     transition: none;
+  }
+
+  .studySlide,
+  .studySlideIncoming,
+  .studySlideLeaving {
+    animation: none;
+    transition: none;
+    clip-path: none;
+    filter: none;
+  }
+
+  .studySlideOn .studyImage,
+  .studySlideshowPaused .studySlideOn .studyImage {
+    animation: none;
+    transform: none;
   }
 }

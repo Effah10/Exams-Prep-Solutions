@@ -2,32 +2,15 @@
 
 import { BookOpen, ClipboardList, Home, Menu, Settings, X } from "lucide-react";
 import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { LogoutButton } from "@/components/auth/logout-button";
 import { BrandMark } from "@/components/layouts/brand-mark";
+import { LanguageSwitcher } from "@/components/layouts/language-switcher";
 import { AppLink } from "@/components/ui/app-link";
 import { studentRoutes } from "@/lib/constants/routes";
 import { cn } from "@/utils/cn";
-
-const desktopItems = [
-  { href: studentRoutes.dashboard, label: "Dashboard" },
-  { href: "/student/subjects", label: "Subjects" },
-  { href: "/student/exams", label: "Mock exams" },
-  { href: "/student/history", label: "History" },
-  { href: "/student/progress", label: "Progress" },
-  { href: "/student/ai-tutor", label: "AI tutor" },
-  { href: "/student/subscription", label: "Subscription" },
-  { href: "/student/support", label: "Support" },
-  { href: studentRoutes.settings, label: "Settings" },
-];
-
-const mobileItems = [
-  { href: studentRoutes.dashboard, label: "Home", icon: Home },
-  { href: "/student/subjects", label: "Subjects", icon: BookOpen },
-  { href: "/student/exams", label: "Exams", icon: ClipboardList },
-  { href: studentRoutes.settings, label: "Settings", icon: Settings },
-];
 
 type StudentNavProps = {
   fullName: string;
@@ -36,13 +19,34 @@ type StudentNavProps = {
 export function StudentNav({ fullName }: StudentNavProps) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+  const t = useTranslations("student.nav");
+  const tA11y = useTranslations("a11y");
+
+  const desktopItems = [
+    { href: studentRoutes.dashboard, label: t("dashboard") },
+    { href: "/student/subjects", label: t("subjects") },
+    { href: "/student/exams", label: t("exams") },
+    { href: "/student/history", label: t("history") },
+    { href: "/student/progress", label: t("progress") },
+    { href: "/student/ai-tutor", label: t("aiTutor") },
+    { href: "/student/subscription", label: t("subscription") },
+    { href: "/student/support", label: t("support") },
+    { href: studentRoutes.settings, label: t("settings") },
+  ];
+
+  const mobileItems = [
+    { href: studentRoutes.dashboard, label: t("home"), icon: Home },
+    { href: "/student/subjects", label: t("subjects"), icon: BookOpen },
+    { href: "/student/exams", label: t("examsShort"), icon: ClipboardList },
+    { href: studentRoutes.settings, label: t("settings"), icon: Settings },
+  ];
 
   return (
     <>
       <header className="border-b border-border bg-white">
         <div className="mx-auto flex min-h-14 max-w-6xl items-center justify-between gap-3 px-4">
           <BrandMark href={studentRoutes.dashboard} compact />
-          <nav aria-label="Student" className="hidden items-center gap-4 lg:flex">
+          <nav aria-label={tA11y("studentNav")} className="hidden items-center gap-4 lg:flex">
             {desktopItems.map((item) => (
               <AppLink
                 key={item.href}
@@ -52,9 +56,11 @@ export function StudentNav({ fullName }: StudentNavProps) {
                 {item.label}
               </AppLink>
             ))}
+            <LanguageSwitcher variant="onLight" />
             <LogoutButton />
           </nav>
           <div className="flex items-center gap-2 lg:hidden">
+            <LanguageSwitcher variant="onLight" />
             <p className="max-w-28 truncate text-sm text-muted">{fullName}</p>
             <button
               type="button"
@@ -64,14 +70,14 @@ export function StudentNav({ fullName }: StudentNavProps) {
               onClick={() => setOpen((value) => !value)}
             >
               {open ? <X aria-hidden="true" size={22} /> : <Menu aria-hidden="true" size={22} />}
-              <span className="sr-only">{open ? "Close menu" : "Open menu"}</span>
+              <span className="sr-only">{open ? tA11y("closeMenu") : tA11y("openMenu")}</span>
             </button>
           </div>
         </div>
         {open ? (
           <nav
             id="student-more-menu"
-            aria-label="More student pages"
+            aria-label={tA11y("studentMore")}
             className="border-t border-border px-4 py-3 lg:hidden"
           >
             <div className="grid grid-cols-2 gap-2">
@@ -92,7 +98,7 @@ export function StudentNav({ fullName }: StudentNavProps) {
         ) : null}
       </header>
       <nav
-        aria-label="Student shortcuts"
+        aria-label={tA11y("studentShortcuts")}
         className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         <ul className="grid grid-cols-4">

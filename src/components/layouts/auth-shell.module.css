@@ -4,7 +4,7 @@
 .shell {
   position: relative;
   isolation: isolate;
-  overflow: clip;
+  overflow-x: clip;
   display: flex;
   min-height: 100vh;
   flex-direction: column;
@@ -12,7 +12,11 @@
   color: var(--public-ink);
 }
 
-.header,
+.header {
+  position: relative;
+  z-index: 20;
+}
+
 .main,
 .footer {
   position: relative;
@@ -28,6 +32,12 @@
   justify-content: space-between;
   gap: 1rem;
   padding: 1.25rem;
+}
+
+.headerTools {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
 }
 
 .homeLink {

@@ -4,7 +4,7 @@ import { DIFFICULTY_LEVELS, QUESTION_STATUSES, QUESTION_TYPES } from "@/types";
 
 export const subjectSchema = z.object({
   id: z.string().uuid().optional(),
-  name: z.string().trim().min(2, "Enter a subject name").max(80),
+  name: z.string().trim().min(2, "subjectName").max(80),
   description: z.string().trim().max(400).optional(),
   displayOrder: z.coerce.number().int().min(0).max(1000),
   isCore: z.boolean().default(true),
@@ -13,8 +13,8 @@ export const subjectSchema = z.object({
 
 export const topicSchema = z.object({
   id: z.string().uuid().optional(),
-  subjectId: z.string().uuid("Select a subject"),
-  name: z.string().trim().min(2, "Enter a topic name").max(120),
+  subjectId: z.string().uuid("selectSubject"),
+  name: z.string().trim().min(2, "topicName").max(120),
   description: z.string().trim().max(400).optional(),
   syllabusReference: z.string().trim().max(80).optional(),
   displayOrder: z.coerce.number().int().min(0).max(1000),
@@ -22,24 +22,24 @@ export const topicSchema = z.object({
 });
 
 const optionSchema = z.object({
-  optionText: z.string().trim().min(1, "Enter option text").max(500),
+  optionText: z.string().trim().min(1, "optionText").max(500),
   isCorrect: z.boolean(),
   displayOrder: z.coerce.number().int().min(1).max(8),
 });
 
 const markingPointSchema = z.object({
-  pointText: z.string().trim().min(1, "Enter a marking point").max(500),
-  marks: z.coerce.number().gt(0, "Marks must be greater than 0").max(50),
+  pointText: z.string().trim().min(1, "markingPoint").max(500),
+  marks: z.coerce.number().gt(0, "marksPositive").max(50),
   displayOrder: z.coerce.number().int().min(1).max(20),
 });
 
 export const questionSchema = z
   .object({
     id: z.string().uuid().optional(),
-    subjectId: z.string().uuid("Select a subject"),
-    topicId: z.string().uuid("Select a topic"),
+    subjectId: z.string().uuid("selectSubject"),
+    topicId: z.string().uuid("selectTopic"),
     questionType: z.enum(QUESTION_TYPES),
-    questionText: z.string().trim().min(8, "Enter the question").max(8000),
+    questionText: z.string().trim().min(8, "questionText").max(8000),
     year: z.number().int().min(1990).max(2100).optional(),
     source: z.string().trim().max(120).optional(),
     difficulty: z.enum(DIFFICULTY_LEVELS).default("medium"),
@@ -53,24 +53,24 @@ export const questionSchema = z
     if (value.questionType === "objective") {
       const options = value.options ?? [];
       if (options.length < 2) {
-        ctx.addIssue({ code: "custom", path: ["options"], message: "Add at least two options." });
+        ctx.addIssue({ code: "custom", path: ["options"], message: "minOptions" });
       }
       if (options.filter((option) => option.isCorrect).length !== 1) {
         ctx.addIssue({
           code: "custom",
           path: ["options"],
-          message: "Mark exactly one option as correct.",
+          message: "oneCorrect",
         });
       }
     } else {
       if (!value.modelAnswer) {
-        ctx.addIssue({ code: "custom", path: ["modelAnswer"], message: "Enter a model answer." });
+        ctx.addIssue({ code: "custom", path: ["modelAnswer"], message: "modelAnswer" });
       }
       if (!value.markingPoints?.length) {
         ctx.addIssue({
           code: "custom",
           path: ["markingPoints"],
-          message: "Add at least one marking point.",
+          message: "minPoints",
         });
       }
     }

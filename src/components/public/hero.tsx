@@ -1,4 +1,7 @@
+"use client";
+
 import { ArrowRight, BookOpenText, Check, ChevronLeft, ChevronRight, Sparkles, TrendingUp } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
 import { SectionDecor } from "@/components/public/section-decor";
@@ -6,9 +9,10 @@ import styles from "@/components/public/home-page.module.css";
 import { authRoutes, publicRoutes } from "@/lib/constants/routes";
 import { cn } from "@/utils/cn";
 
-const chips = ["Core and elective subjects", "Timed mock exams", "Clear explanations"];
-
 export function Hero() {
+  const t = useTranslations("home.hero");
+  const chips = [t("chipSubjects"), t("chipMocks"), t("chipExplanations")];
+
   return (
     <section className={styles.hero} aria-labelledby="home-hero-heading">
       <SectionDecor variant="hero" />
@@ -17,26 +21,23 @@ export function Hero() {
         <div className={styles.heroCopy}>
           <span className={cn(styles.eyebrow, styles.reveal, styles.delay0)}>
             <Sparkles aria-hidden="true" size={14} />
-            Learn today, lead tomorrow
+            {t("eyebrow")}
           </span>
           <h1
             id="home-hero-heading"
             className={cn(styles.heading, styles.reveal, styles.delay1)}
           >
-            Prepare for WASSCE.
-            <span className={styles.headingAccent}>Practise with confidence.</span>
+            {t("title")}
+            <span className={styles.headingAccent}>{t("accent")}</span>
           </h1>
-          <p className={cn(styles.lede, styles.reveal, styles.delay2)}>
-            Practise solved questions, take timed mock exams and understand your answers as you
-            prepare for WASSCE, at your own pace.
-          </p>
+          <p className={cn(styles.lede, styles.reveal, styles.delay2)}>{t("lede")}</p>
           <div className={cn(styles.ctaRow, styles.reveal, styles.delay3)}>
             <Button href={authRoutes.register} variant="brand" shape="pill" className={styles.ctaPrimary}>
-              Start free trial
+              {t("startTrial")}
               <ArrowRight aria-hidden="true" size={17} className={styles.ctaIcon} />
             </Button>
             <Button href={publicRoutes.howItWorks} variant="brandOutline" shape="pill" className={styles.ctaSecondary}>
-              See how it works
+              {t("howItWorks")}
             </Button>
           </div>
           <ul className={cn(styles.chipRow, styles.reveal, styles.delay4)}>
@@ -47,9 +48,7 @@ export function Hero() {
               </li>
             ))}
           </ul>
-          <p className={cn(styles.footnote, styles.reveal, styles.delay4)}>
-            For school, private and remedial candidates.
-          </p>
+          <p className={cn(styles.footnote, styles.reveal, styles.delay4)}>{t("footnote")}</p>
         </div>
         <div className={styles.visual}>
           <PracticePreview />
@@ -60,11 +59,12 @@ export function Hero() {
 }
 
 function PracticePreview() {
-  const options = ["Hardworking", "Careless", "Curious", "Reluctant"];
+  const t = useTranslations("home.preview");
+  const options = [t("optionA"), t("optionB"), t("optionC"), t("optionD")];
 
   return (
     <figure className={styles.stage}>
-      <span className={styles.previewTag}>Sample practice preview</span>
+      <span className={styles.previewTag}>{t("tag")}</span>
       <div className={styles.window} aria-hidden="true">
         <div className={styles.windowTopBar}>
           <span className={styles.dot} />
@@ -75,18 +75,14 @@ function PracticePreview() {
           <div className={styles.windowHeaderRow}>
             <span className={styles.subjectPill}>
               <BookOpenText aria-hidden="true" size={13} />
-              English Language
+              {t("subject")}
             </span>
-            <span className={styles.questionMeta}>Question 6 of 20</span>
+            <span className={styles.questionMeta}>{t("questionMeta", { current: 6, total: 20 })}</span>
           </div>
           <div className={styles.progressTrack}>
             <div className={styles.progressFill} style={{ width: "30%" }} />
           </div>
-          <p className={styles.questionText}>
-            Choose the option nearest in meaning to the underlined word: The{" "}
-            <span className={styles.underlinedWord}>diligent</span> student completed her assignment
-            early.
-          </p>
+          <p className={styles.questionText}>{t("question")}</p>
           <div className={styles.optionsList}>
             {options.map((option, index) => (
               <div key={option} className={cn(styles.optionRow, index === 0 && styles.optionRowActive)}>
@@ -98,10 +94,10 @@ function PracticePreview() {
           <div className={styles.windowFooterRow}>
             <span className={styles.navBtn}>
               <ChevronLeft aria-hidden="true" size={15} />
-              Previous
+              {t("previous")}
             </span>
             <span className={cn(styles.navBtn, styles.navBtnPrimary)}>
-              Next
+              {t("next")}
               <ChevronRight aria-hidden="true" size={15} />
             </span>
           </div>
@@ -112,8 +108,8 @@ function PracticePreview() {
           <TrendingUp aria-hidden="true" size={16} />
         </span>
         <div>
-          <p className={styles.sidePanelLabel}>Recommended next</p>
-          <p className={styles.sidePanelValue}>Comprehension practice</p>
+          <p className={styles.sidePanelLabel}>{t("recommended")}</p>
+          <p className={styles.sidePanelValue}>{t("recommendedValue")}</p>
         </div>
       </div>
     </figure>

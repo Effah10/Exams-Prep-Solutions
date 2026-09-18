@@ -101,6 +101,27 @@ export async function listSubjects(includeInactive = true) {
   return (data ?? []).map(mapSubject);
 }
 
+/**
+ * Active subjects for public discovery. Always filters `is_active` in the
+ * query so an admin session cannot leak drafts onto this page. Does not load
+ * questions or other protected learning content.
+ */
+export async function listPublicSubjects() {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("subjects")
+    .select("id, name, slug, description, is_core, is_active, display_order")
+    .eq("is_active", true)
+    .order("display_order")
+    .order("name");
+
+  if (error) {
+    throw new Error("Subjects could not be loaded.");
+  }
+
+  return (data ?? []).map(mapSubject);
+}
+
 export async function getSubject(id: string) {
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase

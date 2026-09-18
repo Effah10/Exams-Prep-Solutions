@@ -1,37 +1,29 @@
+"use client";
+
 import { BookOpenCheck, LineChart, MessageSquareText } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { RevealOnView } from "@/components/public/reveal-on-view";
 import { SectionDecor } from "@/components/public/section-decor";
 import styles from "@/components/public/home-page.module.css";
 import { cn } from "@/utils/cn";
 
-const benefits = [
-  {
-    title: "Practise questions",
-    description: "Work through solved objective and theory questions across every core topic.",
-    icon: BookOpenCheck,
-  },
-  {
-    title: "Review explanations",
-    description: "See a clear, worked explanation for every answer so mistakes become lessons.",
-    icon: MessageSquareText,
-  },
-  {
-    title: "Understand progress",
-    description: "Track which topics you have covered and where to focus your next session.",
-    icon: LineChart,
-  },
-];
-
 export function HomeBenefits() {
+  const t = useTranslations("home.benefits");
+  const benefits = [
+    { title: t("practiseTitle"), description: t("practiseBody"), icon: BookOpenCheck },
+    { title: t("reviewTitle"), description: t("reviewBody"), icon: MessageSquareText },
+    { title: t("progressTitle"), description: t("progressBody"), icon: LineChart },
+  ];
+
   return (
     <section aria-labelledby="home-benefits-heading" className={styles.benefits}>
       <SectionDecor variant="benefits" />
       <RevealOnView className="relative z-[1] mx-auto max-w-[1280px] px-5 py-16 sm:py-20">
         <div className="max-w-2xl">
-          <span className={styles.sectionEyebrow}>Why Exam Prep Solutions</span>
+          <span className={styles.sectionEyebrow}>{t("eyebrow")}</span>
           <h2 id="home-benefits-heading" className={styles.sectionHeading}>
-            Everything you need to walk into WASSCE prepared
+            {t("title")}
           </h2>
         </div>
         <ul className="mt-10 grid gap-5 sm:grid-cols-3">

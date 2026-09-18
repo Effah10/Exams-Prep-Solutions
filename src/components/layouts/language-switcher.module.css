@@ -1,0 +1,132 @@
+.root {
+  position: relative;
+  z-index: 40;
+  flex-shrink: 0;
+}
+
+.trigger {
+  display: inline-flex;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 999px;
+  padding: 0 0.75rem 0 0.65rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
+}
+
+.trigger:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.short {
+  font-variant-numeric: tabular-nums;
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  z-index: 50;
+  min-width: 11.5rem;
+  padding: 0.3rem;
+  border-radius: 0.85rem;
+  box-shadow: 0 16px 32px rgb(1 39 92 / 0.18);
+}
+
+.menuStart {
+  left: 0;
+}
+
+.menuEnd {
+  right: 0;
+}
+
+.option {
+  display: flex;
+  width: 100%;
+  min-height: 2.4rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-radius: 0.6rem;
+  padding: 0.35rem 0.7rem;
+  text-align: left;
+}
+
+.optionCopy {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+
+.optionName {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.optionCode {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #5b7a9c;
+}
+
+.onDark .trigger {
+  border: 1px solid rgb(255 255 255 / 0.55);
+  background: transparent;
+  color: white;
+}
+
+.onDark .trigger:hover {
+  background: rgb(255 255 255 / 0.12);
+}
+
+.onDark .trigger:focus-visible {
+  outline: 2px solid #d4a017;
+  outline-offset: 2px;
+}
+
+.onDark .menu,
+.onLight .menu {
+  border: 1px solid rgb(1 53 123 / 0.12);
+  background: white;
+  color: #012a63;
+}
+
+.onLight .trigger {
+  border: 1px solid rgb(1 53 123 / 0.22);
+  background: white;
+  color: #01357b;
+}
+
+.onLight .trigger:hover {
+  background: #eef5f8;
+}
+
+.onLight .trigger:focus-visible,
+.onLight .option:focus-visible,
+.onDark .option:focus-visible {
+  outline: 2px solid #01357b;
+  outline-offset: 2px;
+}
+
+.option:hover {
+  background: #eef8f1;
+}
+
+.optionSelected {
+  background: #e8f6ee;
+  color: #0b7a3b;
+}
+
+.optionSelected .optionCode {
+  color: #1f8a4c;
+}

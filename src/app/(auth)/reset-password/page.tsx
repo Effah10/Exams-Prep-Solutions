@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 
 import { AuthIntro } from "@/components/layouts/auth-shell";
 import { ResetPasswordForm } from "@/components/forms/reset-password-form";
@@ -7,30 +8,26 @@ import { Button } from "@/components/ui/button";
 import { getOptionalAuth } from "@/lib/auth/require-user";
 import { authRoutes } from "@/lib/constants/routes";
 
-export const metadata: Metadata = {
-  title: "Set a new password",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("meta");
+  return { title: t("resetPassword") };
+}
 
 export default async function ResetPasswordPage() {
   const auth = await getOptionalAuth();
+  const t = await getTranslations("auth.reset");
 
   return (
     <>
-      <AuthIntro
-        eyebrow="Account recovery"
-        title="Set a new password"
-        lede="Choose a new password for your Exam Preparation Solutions account."
-      />
+      <AuthIntro eyebrow={t("eyebrow")} title={t("title")} lede={t("lede")} />
       <div className="mt-6">
         {auth ? (
           <ResetPasswordForm />
         ) : (
           <div className="space-y-4">
-            <Alert variant="error">
-              This page only works after you open a valid reset link from your email.
-            </Alert>
+            <Alert variant="error">{t("missingLink")}</Alert>
             <Button href={authRoutes.forgotPassword} className="w-full">
-              Request a new reset link
+              {t("requestNew")}
             </Button>
           </div>
         )}

@@ -1,15 +1,17 @@
 "use client";
 
 import { useFormStatus } from "react-dom";
+import { useTranslations } from "next-intl";
 
 import { completeEmailLinkAction } from "@/lib/auth/complete-email-link";
 import { Button } from "@/components/ui/button";
 
 function ContinueButton({ label }: { label: string }) {
   const { pending } = useFormStatus();
+  const t = useTranslations("common");
 
   return (
-    <Button type="submit" pending={pending} className="w-full">
+    <Button type="submit" pending={pending} pendingLabel={t("pleaseWait")} className="w-full">
       {label}
     </Button>
   );

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { getFormatter, getTranslations } from "next-intl/server";
 
 import { EmptyState } from "@/components/feedback/empty-state";
 import { Button } from "@/components/ui/button";
@@ -8,9 +9,10 @@ import { isAdminAuth, requireAdmin } from "@/lib/auth/require-admin";
 import { adminRoutes } from "@/lib/constants/routes";
 import { listQuestions, listSubjects, listTopics } from "@/lib/content/queries";
 
-export const metadata: Metadata = {
-  title: "Admin overview",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("meta");
+  return { title: t("adminOverview") };
+}
 
 export default async function AdminDashboardPage() {
   const auth = await requireAdmin();
@@ -26,45 +28,45 @@ export default async function AdminDashboardPage() {
   ]);
 
   const { profile, user } = auth;
+  const t = await getTranslations("admin");
+  const tDash = await getTranslations("admin.dashboard");
+  const format = await getFormatter();
 
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-sm font-medium text-sea-blue">Admin workspace</p>
-        <h1 className="mt-1 text-2xl font-semibold text-foreground">Hello, {profile.fullName}</h1>
+        <p className="text-sm font-medium text-sea-blue">{t("workspace")}</p>
+        <h1 className="mt-1 text-2xl font-semibold text-foreground">{t("hello", { name: profile.fullName })}</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">
-          Signed in as {user.email}. Build subjects, topics and questions here.
+          {t("lede", { email: user.email ?? "" })}
         </p>
       </div>
       <div className="grid gap-4 md:grid-cols-3">
         <Card>
-          <p className="text-sm text-muted">Subjects</p>
-          <p className="mt-2 text-3xl font-semibold">{subjects.length}</p>
+          <p className="text-sm text-muted">{tDash("subjects")}</p>
+          <p className="mt-2 text-3xl font-semibold">{format.number(subjects.length)}</p>
           <Link href={adminRoutes.subjects} className="mt-3 inline-block text-sm font-medium text-sea-blue hover:underline">
-            Manage subjects
+            {tDash("manageSubjects")}
           </Link>
         </Card>
         <Card>
-          <p className="text-sm text-muted">Topics</p>
-          <p className="mt-2 text-3xl font-semibold">{topics.length}</p>
+          <p className="text-sm text-muted">{tDash("topics")}</p>
+          <p className="mt-2 text-3xl font-semibold">{format.number(topics.length)}</p>
           <Link href={adminRoutes.topics} className="mt-3 inline-block text-sm font-medium text-sea-blue hover:underline">
-            Manage topics
+            {tDash("manageTopics")}
           </Link>
         </Card>
         <Card>
-          <p className="text-sm text-muted">Questions</p>
-          <p className="mt-2 text-3xl font-semibold">{questions.total}</p>
+          <p className="text-sm text-muted">{tDash("questions")}</p>
+          <p className="mt-2 text-3xl font-semibold">{format.number(questions.total)}</p>
           <Link href={adminRoutes.questions} className="mt-3 inline-block text-sm font-medium text-sea-blue hover:underline">
-            Manage questions
+            {tDash("manageQuestions")}
           </Link>
         </Card>
       </div>
       {questions.total === 0 ? (
-        <EmptyState
-          title="No questions yet"
-          description="Start with a subject and topic, then add an objective or theory question."
-        >
-          <Button href={adminRoutes.questionNew}>Add question</Button>
+        <EmptyState title={tDash("emptyTitle")} description={tDash("emptyBody")}>
+          <Button href={adminRoutes.questionNew}>{tDash("addQuestion")}</Button>
         </EmptyState>
       ) : null}
     </div>

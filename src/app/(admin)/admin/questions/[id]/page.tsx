@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { StatusBadge } from "@/components/admin/status-badge";
@@ -9,9 +10,10 @@ import { Card } from "@/components/ui/card";
 import { setQuestionStatusAction } from "@/lib/content/actions";
 import { getQuestion, listSubjects, listTopics } from "@/lib/content/queries";
 
-export const metadata: Metadata = {
-  title: "Edit question",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("meta");
+  return { title: t("editQuestion") };
+}
 
 export default async function EditQuestionPage({
   params,
@@ -20,6 +22,7 @@ export default async function EditQuestionPage({
 }) {
   const { id } = await params;
   const [question, subjects, topics] = await Promise.all([getQuestion(id), listSubjects(), listTopics()]);
+  const t = await getTranslations("admin.questions");
 
   if (!question) {
     notFound();
@@ -28,7 +31,7 @@ export default async function EditQuestionPage({
   return (
     <div className="space-y-6">
       <AdminPageHeader
-        title="Edit question"
+        title={t("editTitle")}
         description={`${question.subjectName} · ${question.topicName}`}
         actions={<StatusBadge value={question.status} />}
       />
@@ -46,7 +49,7 @@ export default async function EditQuestionPage({
             <input type="hidden" name="id" value={question.id} />
             <input type="hidden" name="status" value="archived" />
             <Button type="submit" variant="danger">
-              Archive
+              {t("archive")}
             </Button>
           </form>
         ) : (
@@ -54,7 +57,7 @@ export default async function EditQuestionPage({
             <input type="hidden" name="id" value={question.id} />
             <input type="hidden" name="status" value="draft" />
             <Button type="submit" variant="secondary">
-              Restore to draft
+              {t("restoreDraft")}
             </Button>
           </form>
         )}

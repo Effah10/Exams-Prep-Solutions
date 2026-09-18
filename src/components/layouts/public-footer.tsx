@@ -1,3 +1,4 @@
+import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 
 import { BrandLogo } from "@/components/layouts/brand-logo";
@@ -5,22 +6,24 @@ import chrome from "@/components/layouts/public-site.module.css";
 import { appConfig } from "@/lib/config";
 import { authRoutes, publicRoutes } from "@/lib/constants/routes";
 
-const exploreLinks = [
-  { href: publicRoutes.home, label: "Home" },
-  { href: publicRoutes.howItWorks, label: "How it works" },
-  { href: publicRoutes.subjects, label: "Subjects" },
-  { href: publicRoutes.pricing, label: "Pricing" },
-];
-
-const studentLinks = [
-  { href: authRoutes.login, label: "Log in" },
-  { href: authRoutes.register, label: "Create an account" },
-  { href: publicRoutes.faq, label: "FAQs" },
-  { href: publicRoutes.contact, label: "Contact" },
-];
-
-export function PublicFooter() {
+export async function PublicFooter() {
+  const t = await getTranslations("footer");
+  const tNav = await getTranslations("nav");
   const year = new Date().getFullYear();
+
+  const exploreLinks = [
+    { href: publicRoutes.home, label: tNav("home") },
+    { href: publicRoutes.howItWorks, label: tNav("howItWorks") },
+    { href: publicRoutes.subjects, label: tNav("subjects") },
+    { href: publicRoutes.pricing, label: tNav("pricing") },
+  ];
+
+  const studentLinks = [
+    { href: authRoutes.login, label: tNav("login") },
+    { href: authRoutes.register, label: t("createAccount") },
+    { href: publicRoutes.faq, label: tNav("faq") },
+    { href: publicRoutes.contact, label: tNav("contact") },
+  ];
 
   return (
     <footer className={chrome.footer}>
@@ -30,16 +33,13 @@ export function PublicFooter() {
             <span className={chrome.footerLogoPlate}>
               <BrandLogo variant="horizontal" width={176} eager />
             </span>
-            <p className={chrome.footerAbout}>
-              WASSCE preparation with practice questions, mock exams, clear explanations and
-              learning support.
-            </p>
-            <p className={chrome.footerTagline}>Learn today, lead tomorrow.</p>
+            <p className={chrome.footerAbout}>{t("about")}</p>
+            <p className={chrome.footerTagline}>{t("tagline")}</p>
           </div>
 
           <nav aria-labelledby="footer-explore-heading">
             <p id="footer-explore-heading" className={chrome.footerHeading}>
-              Explore
+              {t("explore")}
             </p>
             <ul className={chrome.footerLinks}>
               {exploreLinks.map((item) => (
@@ -54,7 +54,7 @@ export function PublicFooter() {
 
           <nav aria-labelledby="footer-student-heading">
             <p id="footer-student-heading" className={chrome.footerHeading}>
-              Student access
+              {t("studentAccess")}
             </p>
             <ul className={chrome.footerLinks}>
               {studentLinks.map((item) => (
@@ -68,19 +68,17 @@ export function PublicFooter() {
           </nav>
 
           <div>
-            <p className={chrome.footerHeading}>Contact</p>
+            <p className={chrome.footerHeading}>{t("contact")}</p>
             <address className={chrome.footerAddress}>{appConfig.address}</address>
             <Link href={publicRoutes.contact} className={chrome.footerLink}>
-              Contact us
+              {t("contactUs")}
             </Link>
           </div>
         </div>
 
         <div className={chrome.footerBottom}>
-          <p>
-            &copy; {year} Exam Prep Solutions. All rights reserved.
-          </p>
-          <p>Developed by {appConfig.organisation}</p>
+          <p>{t("copyright", { year })}</p>
+          <p>{t("developedBy", { organisation: appConfig.organisation })}</p>
         </div>
       </div>
     </footer>

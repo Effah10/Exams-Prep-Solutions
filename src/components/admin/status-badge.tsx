@@ -1,3 +1,5 @@
+import { getTranslations } from "next-intl/server";
+
 import { cn } from "@/utils/cn";
 
 const styles = {
@@ -8,14 +10,16 @@ const styles = {
   inactive: "bg-danger-soft text-danger",
 } as const;
 
-export function StatusBadge({
+export async function StatusBadge({
   value,
 }: {
   value: keyof typeof styles;
 }) {
+  const t = await getTranslations("admin.status");
+
   return (
-    <span className={cn("inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium capitalize", styles[value])}>
-      {value}
+    <span className={cn("inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium", styles[value])}>
+      {t(value)}
     </span>
   );
 }

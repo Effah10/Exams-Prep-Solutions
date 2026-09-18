@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { getTranslations } from "next-intl/server";
 
 import { AccessDenied } from "@/components/feedback/access-denied";
 import { AdminSidebar } from "@/components/layouts/admin-sidebar";
@@ -11,12 +12,14 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const auth = await requireAdmin();
 
   if (!isAdminAuth(auth)) {
+    const t = await getTranslations("admin");
+
     return (
       <AccessDenied
-        title="Admin only"
-        description="This area is for administrators. If you were just promoted, log out and log in again."
+        title={t("onlyTitle")}
+        description={t("onlyBody")}
         homeHref={studentRoutes.dashboard}
-        homeLabel="Go to student dashboard"
+        homeLabel={t("goStudent")}
       />
     );
   }

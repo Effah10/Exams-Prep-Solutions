@@ -1,44 +1,27 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 
 import { PageShell } from "@/components/public/page-shell";
 import { Card } from "@/components/ui/card";
 import styles from "@/components/public/page-shell.module.css";
 
-const faqs = [
-  {
-    question: "What is this platform for?",
-    answer:
-      "It is a WASSCE exam preparation service with practice questions, timed CBT mocks, progress tracking and later AI learning support.",
-  },
-  {
-    question: "Is there a free trial?",
-    answer:
-      "Yes. New students will receive a seven-day trial before a paid plan is required.",
-  },
-  {
-    question: "Will it work on a low-cost Android phone?",
-    answer:
-      "The interface is mobile-first, uses a light layout and avoids large downloads. That remains a design rule through later stages.",
-  },
-  {
-    question: "How are scores calculated?",
-    answer:
-      "Objective scores will be calculated on the server after submission. The browser will never be trusted to submit a final score.",
-  },
-  {
-    question: "When can I pay with Mobile Money?",
-    answer:
-      "Paystack will be added after access plans and entitlements are in place, so MTN Mobile Money and card payments can activate a subscription.",
-  },
-];
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("meta");
+  return { title: t("faq") };
+}
 
-export const metadata: Metadata = {
-  title: "FAQ",
-};
+export default async function FaqPage() {
+  const t = await getTranslations("public.faq");
+  const faqs = [
+    { question: t("q1"), answer: t("a1") },
+    { question: t("q2"), answer: t("a2") },
+    { question: t("q3"), answer: t("a3") },
+    { question: t("q4"), answer: t("a4") },
+    { question: t("q5"), answer: t("a5") },
+  ];
 
-export default function FaqPage() {
   return (
-    <PageShell title="Frequently asked questions">
+    <PageShell title={t("title")}>
       <dl className="space-y-4">
         {faqs.map((item) => (
           <Card key={item.question} as="div">

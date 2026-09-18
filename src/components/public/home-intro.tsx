@@ -1,26 +1,58 @@
+"use client";
+
+import { useLayoutEffect, useSyncExternalStore } from "react";
+import { useTranslations } from "next-intl";
+
 import { BrandSpinner } from "@/components/public/brand-spinner";
 import styles from "@/components/public/home-intro.module.css";
 
+const INTRO_SEEN_KEY = "eps-home-intro-seen";
+
+function subscribe() {
+  return () => undefined;
+}
+
+function getSnapshot() {
+  try {
+    return sessionStorage.getItem(INTRO_SEEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function getServerSnapshot() {
+  return false;
+}
+
 /**
- * The branded opening screen for the public homepage.
- *
- * It is a fixed, fully opaque, full-viewport overlay above the header and
- * footer, so while it is on screen the page reads as a blank screen carrying
- * only the brand mark: the header, hero and footer are painting underneath, but
- * none of them is visible yet.
- *
- * Deliberately server-rendered with no client JavaScript. The overlay is part
- * of the very first painted frame (so there is no flash of the page before it
- * appears), and it dismisses itself with a CSS animation, which means it also
- * behaves correctly with JavaScript disabled. Reduced-motion users skip it
- * entirely.
+ * One-time branded opening overlay for the homepage.
+ * Skipped on later visits in this tab, including client navigations back to `/`.
  */
 export function HomeIntro() {
+  const t = useTranslations("common");
+  const alreadySeen = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+
+  useLayoutEffect(() => {
+    if (alreadySeen) {
+      return;
+    }
+
+    try {
+      sessionStorage.setItem(INTRO_SEEN_KEY, "1");
+    } catch {
+      // Overlay still plays if storage is unavailable.
+    }
+  }, [alreadySeen]);
+
+  if (alreadySeen) {
+    return null;
+  }
+
   return (
     <div className={styles.overlay} role="presentation" aria-hidden="true">
       <BrandSpinner size="lg" eager />
-      <p className={styles.title}>Exam Prep Solutions</p>
-      <p className={styles.subtitle}>Learn today, lead tomorrow</p>
+      <p className={styles.title}>{t("brandName")}</p>
+      <p className={styles.subtitle}>{t("tagline")}</p>
     </div>
   );
 }

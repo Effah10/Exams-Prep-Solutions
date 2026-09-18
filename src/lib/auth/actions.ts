@@ -42,7 +42,7 @@ export async function registerStudentAction(
 
   if (!parsed.success) {
     return {
-      error: "Please correct the highlighted fields.",
+      error: "formInvalid",
       fieldErrors: formFieldErrors(parsed.error),
     };
   }
@@ -78,7 +78,7 @@ export async function registerStudentAction(
 
     if (lookup.status !== "found") {
       logAuthEvent("register_profile_unresolved", { code: lookup.status === "error" ? lookup.code : "missing" });
-      return { error: "Your account was created, but the profile could not be loaded. Try logging in." };
+      return { error: "registerProfileMissing" };
     }
 
     redirect(getPostAuthPath(lookup.profile.role));
@@ -99,7 +99,7 @@ export async function loginAction(
 
   if (!parsed.success) {
     return {
-      error: "Enter a valid email and password.",
+      error: "loginInvalid",
       fieldErrors: formFieldErrors(parsed.error),
     };
   }
@@ -120,7 +120,7 @@ export async function loginAction(
   } = await supabase.auth.getUser();
 
   if (!user) {
-    return { error: "We could not start your session. Try again." };
+    return { error: "sessionFailed" };
   }
 
   const lookup = await resolveAppProfile(supabase, user);
@@ -130,12 +130,12 @@ export async function loginAction(
     logAuthEvent("login_profile_unresolved", {
       code: lookup.status === "error" ? lookup.code : "missing",
     });
-    return { error: "Your profile could not be loaded. Contact support if this continues." };
+    return { error: "profileMissing" };
   }
 
   if (!lookup.profile.isActive) {
     await supabase.auth.signOut();
-    return { error: "This account is inactive. Contact support if you need it restored." };
+    return { error: "inactive" };
   }
 
   redirect(getPostAuthPath(lookup.profile.role, parsed.data.next));
@@ -153,7 +153,7 @@ export async function loginAdminAction(
 
   if (!parsed.success) {
     return {
-      error: "Enter a valid email and password.",
+      error: "loginInvalid",
       fieldErrors: formFieldErrors(parsed.error),
     };
   }
@@ -174,7 +174,7 @@ export async function loginAdminAction(
   } = await supabase.auth.getUser();
 
   if (!user) {
-    return { error: "We could not start your session. Try again." };
+    return { error: "sessionFailed" };
   }
 
   const lookup = await resolveAppProfile(supabase, user);
@@ -184,19 +184,19 @@ export async function loginAdminAction(
     logAuthEvent("admin_login_profile_unresolved", {
       code: lookup.status === "error" ? lookup.code : "missing",
     });
-    return { error: "Your profile could not be loaded. Contact support if this continues." };
+    return { error: "profileMissing" };
   }
 
   if (!lookup.profile.isActive) {
     await supabase.auth.signOut();
-    return { error: "This account is inactive. Contact support if you need it restored." };
+    return { error: "inactive" };
   }
 
   if (lookup.profile.role !== "admin") {
     await supabase.auth.signOut();
     logAuthEvent("admin_login_student_denied", { code: "not_admin" });
     return {
-      error: "This login is for administrators only. Use the student login if you have a student account.",
+      error: "adminOnly",
       studentDenied: true,
     };
   }
@@ -220,7 +220,7 @@ export async function forgotPasswordAction(
 
   if (!parsed.success) {
     return {
-      error: "Enter the email address for your account.",
+      error: "forgotEmail",
       fieldErrors: formFieldErrors(parsed.error),
     };
   }
@@ -238,7 +238,7 @@ export async function forgotPasswordAction(
   }
 
   return {
-    success: "If an account exists for that email, a reset link has been sent.",
+    success: "resetSent",
   };
 }
 
@@ -253,7 +253,7 @@ export async function resetPasswordAction(
 
   if (!parsed.success) {
     return {
-      error: "Please correct the highlighted fields.",
+      error: "formInvalid",
       fieldErrors: formFieldErrors(parsed.error),
     };
   }
@@ -264,7 +264,7 @@ export async function resetPasswordAction(
   } = await supabase.auth.getUser();
 
   if (!user) {
-    return { error: "This reset link is invalid or has expired. Request a new one." };
+    return { error: "resetInvalid" };
   }
 
   const { error } = await supabase.auth.updateUser({
@@ -280,7 +280,7 @@ export async function resetPasswordAction(
   const lookup = await resolveAppProfile(supabase, user);
 
   return {
-    success: "Your password has been updated. Use this password the next time you log in.",
+    success: "passwordUpdated",
     homePath: lookup.status === "found" ? getPostAuthPath(lookup.profile.role) : authRoutes.login,
   };
 }
@@ -299,7 +299,7 @@ export async function updateStudentProfileAction(
 
   if (!parsed.success) {
     return {
-      error: "Please correct the highlighted fields.",
+      error: "formInvalid",
       fieldErrors: formFieldErrors(parsed.error),
     };
   }
@@ -325,8 +325,8 @@ export async function updateStudentProfileAction(
     .eq("id", user.id);
 
   if (error) {
-    return { error: "Your profile could not be updated. Try again." };
+    return { error: "profileUpdateFailed" };
   }
 
-  return { success: "Your profile has been updated." };
+  return { success: "profileUpdated" };
 }

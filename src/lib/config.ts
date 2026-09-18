@@ -1,3 +1,5 @@
+import { TRIAL_DAYS } from "@/lib/billing/plans";
+
 export const appConfig = {
   name: "Exam Preparation Solutions Platform",
   shortName: "EPS Platform",
@@ -5,7 +7,7 @@ export const appConfig = {
   description:
     "Mobile-first WASSCE exam preparation with CBT mocks, progress tracking and AI learning support.",
   address: "BL 930 Plover Street, AH-1124-3423",
-  trialDays: 7,
+  trialDays: TRIAL_DAYS,
   brandPlaceholder: {
     label: "EPS",
     note: "Temporary brand mark. Replace when the official logo is supplied.",

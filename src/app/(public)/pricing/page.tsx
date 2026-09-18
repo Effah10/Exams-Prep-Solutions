@@ -1,34 +1,19 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 
-import { PageShell } from "@/components/public/page-shell";
-import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import styles from "@/components/public/page-shell.module.css";
-import { appConfig } from "@/lib/config";
-import { authRoutes } from "@/lib/constants/routes";
+import { PricingPage } from "@/components/public/pricing-page";
+import { getOptionalAuth } from "@/lib/auth/require-user";
+import { getPostAuthPath } from "@/lib/auth/safe-redirect";
 
-export const metadata: Metadata = {
-  title: "Pricing",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("meta");
+  const tPage = await getTranslations("public.pricing");
+  return { title: t("pricing"), description: tPage("metaDescription") };
+}
 
-export default function PricingPage() {
-  return (
-    <PageShell
-      title="Pricing"
-      lede={`Students begin with a ${appConfig.trialDays}-day trial. Paid plans will control subject access, mock exams, retakes and daily AI limits.`}
-    >
-      <Card>
-        <h2 className={styles.sectionTitle}>Trial first, plans next</h2>
-        <p className={styles.prose}>
-          Plan names and prices will be stored in the database during the subscriptions stage. This
-          page does not invent commercial prices before those records exist.
-        </p>
-        <div className="mt-5">
-          <Button href={authRoutes.register} variant="brand" shape="pill">
-            Start free trial
-          </Button>
-        </div>
-      </Card>
-    </PageShell>
-  );
+export default async function Page() {
+  const auth = await getOptionalAuth();
+  const signedInHref = auth?.profile.isActive ? getPostAuthPath(auth.profile.role) : undefined;
+
+  return <PricingPage signedInHref={signedInHref} />;
 }

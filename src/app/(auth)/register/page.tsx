@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 
 import { AuthIntro } from "@/components/layouts/auth-shell";
 import { RegisterForm } from "@/components/forms/register-form";
@@ -7,27 +8,29 @@ import { redirectIfAuthenticated } from "@/lib/auth/require-user";
 import { appConfig } from "@/lib/config";
 import { authRoutes } from "@/lib/constants/routes";
 
-export const metadata: Metadata = {
-  title: "Create account",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("meta");
+  return { title: t("register") };
+}
 
 export default async function RegisterPage() {
   await redirectIfAuthenticated();
+  const t = await getTranslations("auth.register");
 
   return (
     <>
       <AuthIntro
-        eyebrow={`${appConfig.trialDays}-day trial`}
-        title="Create your account"
-        lede="Register as a student. Admin access is never granted from this form."
+        eyebrow={t("eyebrow", { trialDays: appConfig.trialDays })}
+        title={t("title")}
+        lede={t("lede")}
       />
       <div className="mt-6">
         <RegisterForm />
       </div>
       <p className="mt-5 text-sm text-muted">
-        Already registered?{" "}
+        {t("already")}{" "}
         <Link href={authRoutes.login} className="font-medium text-sea-blue hover:underline">
-          Log in
+          {t("login")}
         </Link>
       </p>
     </>

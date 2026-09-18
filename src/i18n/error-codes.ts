@@ -1,0 +1,40 @@
+const ERROR_CODES = [
+  "unknown",
+  "formInvalid",
+  "loginInvalid",
+  "forgotEmail",
+  "sessionFailed",
+  "profileMissing",
+  "inactive",
+  "registerProfileMissing",
+  "adminOnly",
+  "resetInvalid",
+  "profileUpdateFailed",
+  "permission",
+  "subjectDuplicate",
+  "subjectSave",
+  "topicDuplicate",
+  "topicSave",
+  "questionSave",
+  "unconfirmed",
+  "credentials",
+  "pkce",
+  "rate_limit",
+  "config",
+  "expired",
+  "invalid",
+  "auth",
+  "confirmed",
+  "link_used",
+  "resetSent",
+  "passwordUpdated",
+  "profileUpdated",
+] as const;
+
+export type ErrorMessageCode = (typeof ERROR_CODES)[number];
+
+const known = new Set<string>(ERROR_CODES);
+
+export function isErrorMessageCode(value: string | undefined): value is ErrorMessageCode {
+  return Boolean(value && known.has(value));
+}

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 
 import { AuthIntro } from "@/components/layouts/auth-shell";
 import { Alert } from "@/components/ui/alert";
@@ -7,35 +8,30 @@ import { Button } from "@/components/ui/button";
 import { redirectIfAuthenticated } from "@/lib/auth/require-user";
 import { authRoutes } from "@/lib/constants/routes";
 
-export const metadata: Metadata = {
-  title: "Confirm your email",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("meta");
+  return { title: t("checkEmail") };
+}
 
 export default async function CheckEmailPage() {
   await redirectIfAuthenticated();
+  const t = await getTranslations("auth.checkEmail");
 
   return (
     <>
-      <AuthIntro
-        eyebrow="One more step"
-        title="Check your email"
-        lede="If your details were accepted, we sent a confirmation link. Open a fresh link once on this phone or computer, then tap Continue on the next screen."
-      />
+      <AuthIntro eyebrow={t("eyebrow")} title={t("title")} lede={t("lede")} />
       <div className="mt-5">
-        <Alert variant="info">
-          The link expires after a short time. If you do not see the email, check
-          spam or request another login after confirmation is enabled.
-        </Alert>
+        <Alert variant="info">{t("info")}</Alert>
       </div>
       <div className="mt-6">
         <Button href={authRoutes.login} variant="secondary" className="w-full">
-          Back to log in
+          {t("back")}
         </Button>
       </div>
       <p className="mt-5 text-sm text-muted">
-        Entered the wrong email?{" "}
+        {t("wrongEmail")}{" "}
         <Link href={authRoutes.register} className="font-medium text-sea-blue hover:underline">
-          Register again
+          {t("registerAgain")}
         </Link>
       </p>
     </>

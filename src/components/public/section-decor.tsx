@@ -6,7 +6,19 @@ import styles from "@/components/public/section-decor.module.css";
 import { cn } from "@/utils/cn";
 
 /** Which arrangement of rings, dots and washes to lay out. */
-export type SectionDecorVariant = "hero" | "benefits" | "subjects" | "close" | "page" | "auth";
+export type SectionDecorVariant =
+  | "hero"
+  | "benefits"
+  | "study"
+  | "subjects"
+  | "close"
+  | "page"
+  | "auth"
+  | "howHero"
+  | "howJourney"
+  | "howAi"
+  | "subjectsHero"
+  | "pricingHero";
 
 /**
  * Layer types each variant can use. Positions and sizes are resolved in CSS by
@@ -15,11 +27,18 @@ export type SectionDecorVariant = "hero" | "benefits" | "subjects" | "close" | "
 const layersByVariant: Record<SectionDecorVariant, string[]> = {
   hero: ["washBlue", "washGreen", "ringLarge", "ringMedium", "ringSmall", "dotGold", "dotGreen"],
   benefits: ["washGreen", "ringLarge", "ringSmall", "dotGreen"],
+  /* Kept to the right of the photograph, which is opaque and would hide it. */
+  study: ["washBlue", "ringLarge", "dotGreen"],
   subjects: ["washBlue", "ringLarge", "ringMedium", "dotGold"],
   close: ["washGreen", "ringLarge", "ringSmall", "dotGold"],
   /* Restrained sets for content and form pages, where reading comes first. */
   page: ["washBlue", "ringLarge", "ringSmall"],
   auth: ["washBlue", "ringLarge"],
+  howHero: ["washGreen", "ringLarge", "ringMedium", "ringSmall", "dotGold", "dotGreen"],
+  howJourney: ["washBlue", "ringLarge", "ringSmall", "dotGold"],
+  howAi: ["washGreen", "ringLarge", "ringSmall", "dotGold", "dotGreen"],
+  subjectsHero: ["washGreen", "ringLarge", "ringSmall", "dotGold", "dotGreen"],
+  pricingHero: ["washGreen", "ringLarge", "ringMedium", "ringSmall", "dotGold", "dotGreen"],
 };
 
 type SectionDecorProps = {

@@ -1,11 +1,16 @@
-import { Button } from "@/components/ui/button";
+"use client";
 
+import { useTranslations } from "next-intl";
+
+import { Button } from "@/components/ui/button";
 import { RevealOnView } from "@/components/public/reveal-on-view";
 import { SectionDecor } from "@/components/public/section-decor";
 import styles from "@/components/public/home-page.module.css";
 import { authRoutes } from "@/lib/constants/routes";
 
 export function HomeClose() {
+  const t = useTranslations("home.close");
+
   return (
     <section aria-labelledby="home-close-heading" className={styles.close}>
       <SectionDecor variant="close" />
@@ -14,14 +19,12 @@ export function HomeClose() {
       >
         <div>
           <h2 id="home-close-heading" className={styles.closeHeading}>
-            Start practising today
+            {t("title")}
           </h2>
-          <p className={styles.closeSub}>
-            Create a free account and begin working through solved WASSCE questions in minutes.
-          </p>
+          <p className={styles.closeSub}>{t("lede")}</p>
         </div>
         <Button href={authRoutes.register} variant="brandLight" shape="pill" className="shrink-0 px-7 py-3.5 text-[0.95rem] hover:-translate-y-0.5">
-          Start free trial
+          {t("cta")}
         </Button>
       </RevealOnView>
     </section>

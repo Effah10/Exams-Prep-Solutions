@@ -39,7 +39,7 @@ export async function saveSubjectAction(
 ): Promise<ContentFormState> {
   const auth = await adminActor();
   if (!auth) {
-    return { error: "You do not have permission to do that." };
+    return { error: "permission" };
   }
 
   const parsed = subjectSchema.safeParse({
@@ -52,7 +52,7 @@ export async function saveSubjectAction(
   });
 
   if (!parsed.success) {
-    return { error: "Please correct the highlighted fields.", fieldErrors: formFieldErrors(parsed.error) };
+    return { error: "formInvalid", fieldErrors: formFieldErrors(parsed.error) };
   }
 
   const supabase = await createSupabaseServerClient();
@@ -71,7 +71,7 @@ export async function saveSubjectAction(
     : await supabase.from("subjects").insert(values).select("id").maybeSingle();
 
   if (result.error || !result.data) {
-    return { error: result.error?.message.includes("duplicate") ? "A subject with this name already exists." : "The subject could not be saved." };
+    return { error: result.error?.message.includes("duplicate") ? "subjectDuplicate" : "subjectSave" };
   }
 
   await writeAuditLog({
@@ -116,7 +116,7 @@ export async function saveTopicAction(
 ): Promise<ContentFormState> {
   const auth = await adminActor();
   if (!auth) {
-    return { error: "You do not have permission to do that." };
+    return { error: "permission" };
   }
 
   const parsed = topicSchema.safeParse({
@@ -130,7 +130,7 @@ export async function saveTopicAction(
   });
 
   if (!parsed.success) {
-    return { error: "Please correct the highlighted fields.", fieldErrors: formFieldErrors(parsed.error) };
+    return { error: "formInvalid", fieldErrors: formFieldErrors(parsed.error) };
   }
 
   const supabase = await createSupabaseServerClient();
@@ -150,7 +150,7 @@ export async function saveTopicAction(
     : await supabase.from("topics").insert(values).select("id").maybeSingle();
 
   if (result.error || !result.data) {
-    return { error: result.error?.message.includes("duplicate") ? "This topic already exists for the subject." : "The topic could not be saved." };
+    return { error: result.error?.message.includes("duplicate") ? "topicDuplicate" : "topicSave" };
   }
 
   await writeAuditLog({
@@ -236,12 +236,12 @@ export async function saveQuestionAction(
 ): Promise<ContentFormState> {
   const auth = await adminActor();
   if (!auth) {
-    return { error: "You do not have permission to do that." };
+    return { error: "permission" };
   }
 
   const parsed = parseQuestionForm(formData);
   if (!parsed.success) {
-    return { error: "Please correct the highlighted fields.", fieldErrors: formFieldErrors(parsed.error) };
+    return { error: "formInvalid", fieldErrors: formFieldErrors(parsed.error) };
   }
 
   const supabase = await createSupabaseServerClient();
@@ -274,8 +274,8 @@ export async function saveQuestionAction(
   if (error || !data) {
     return {
       error: error?.message?.includes("not authorized")
-        ? "You do not have permission to do that."
-        : error?.message || "The question could not be saved.",
+        ? "permission"
+        : "questionSave",
     };
   }
 

@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 
 import { BrandLogo } from "@/components/layouts/brand-logo";
+import { LanguageSwitcher } from "@/components/layouts/language-switcher";
 import { SectionDecor } from "@/components/public/section-decor";
 import styles from "@/components/layouts/auth-shell.module.css";
 import { publicRoutes } from "@/lib/constants/routes";
@@ -18,15 +20,20 @@ type AuthShellProps = {
  * back to the public site, and one card. Deliberately without the public
  * navigation, so admin sign-in can reuse it unchanged.
  */
-export function AuthShell({ children, width = "md" }: AuthShellProps) {
+export async function AuthShell({ children, width = "md" }: AuthShellProps) {
+  const t = await getTranslations("auth");
+
   return (
     <div className={cn("brand-scope", styles.shell)}>
       <SectionDecor variant="auth" />
       <header className={styles.header}>
         <BrandLogo href={publicRoutes.home} variant="horizontal" width={156} eager />
-        <Link href={publicRoutes.home} className={styles.homeLink}>
-          Home
-        </Link>
+        <div className={styles.headerTools}>
+          <LanguageSwitcher variant="onLight" />
+          <Link href={publicRoutes.home} className={styles.homeLink}>
+            {t("home")}
+          </Link>
+        </div>
       </header>
       <main id="main-content" tabIndex={-1} className={styles.main}>
         <div className={cn(styles.card, width === "sm" && styles.cardSm)}>
@@ -34,7 +41,7 @@ export function AuthShell({ children, width = "md" }: AuthShellProps) {
           <div className={styles.cardBody}>{children}</div>
         </div>
       </main>
-      <p className={styles.footer}>Learn today, lead tomorrow</p>
+      <p className={styles.footer}>{t("tagline")}</p>
     </div>
   );
 }
