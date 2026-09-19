@@ -1,18 +1,20 @@
 "use client";
 
-import { Eye, EyeOff } from "lucide-react";
-import Link from "next/link";
 import { useActionState, useState } from "react";
+import { ArrowRight, Lock, Mail, Shield } from "lucide-react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 
+import { isWrongPortalError, WrongPortalAlert } from "@/components/auth/wrong-portal-alert";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useCodedMessages } from "@/i18n/use-coded-messages";
 import { loginAdminAction } from "@/lib/auth/actions";
 import { authRoutes } from "@/lib/constants/routes";
 import { loginSchema, type AuthFormState } from "@/lib/validators/auth";
+import { cn } from "@/utils/cn";
+import styles from "@/components/forms/login-form.module.css";
 
 const initialState: AuthFormState = {};
 
@@ -26,20 +28,24 @@ export function AdminLoginForm({ nextPath, notice, noticeVariant = "info" }: Adm
   const [state, formAction, pending] = useActionState(loginAdminAction, initialState);
   const [clientErrors, setClientErrors] = useState<AuthFormState["fieldErrors"]>();
   const [clientError, setClientError] = useState<string>();
-  const [showPassword, setShowPassword] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const t = useTranslations("auth.admin");
-  const tA11y = useTranslations("a11y");
   const messages = useCodedMessages();
-
   const fieldErrors = clientErrors ?? state.fieldErrors;
-  const errorMessage = messages.error(clientError ?? state.error);
 
   return (
     <form
-      className="space-y-4"
+      className={styles.form}
       action={formAction}
       noValidate
       onSubmit={(event) => {
+        if (pending) {
+          event.preventDefault();
+          return;
+        }
+
         const formData = new FormData(event.currentTarget);
         const parsed = loginSchema.safeParse({
           email: formData.get("email"),
@@ -58,50 +64,106 @@ export function AdminLoginForm({ nextPath, notice, noticeVariant = "info" }: Adm
       }}
     >
       {nextPath ? <input type="hidden" name="next" value={nextPath} /> : null}
-      {notice ? <Alert variant={noticeVariant}>{notice}</Alert> : null}
-      {errorMessage ? <Alert variant="error">{errorMessage}</Alert> : null}
-      {state.studentDenied ? (
-        <p className="text-sm text-muted">
-          <Link href={authRoutes.login} className="font-medium text-sea-blue hover:underline">
-            {t("studentLogin")}
+      <div className={cn(styles.card, styles.adminCard)}>
+        <div className={styles.cardHeader}>
+          <span className={cn(styles.cardIcon, styles.adminIcon)}>
+            <Shield aria-hidden="true" size={18} />
+          </span>
+          <div>
+            <p className={styles.cardTitle}>{t("cardTitle")}</p>
+            <p className={styles.cardLede}>{t("cardLede")}</p>
+          </div>
+        </div>
+        {notice ? <Alert variant={noticeVariant}>{notice}</Alert> : null}
+        {isWrongPortalError(state.error) ? (
+          <WrongPortalAlert
+            message={t("wrongPortal")}
+            href={authRoutes.login}
+            linkLabel={t("wrongPortalLink")}
+          />
+        ) : clientError || state.error ? (
+          <Alert variant="error">{messages.error(clientError ?? state.error)}</Alert>
+        ) : null}
+        <div className={styles.fields}>
+          <Field id="admin-email" label={t("email")} error={messages.field(fieldErrors, "email")}>
+            <div className={styles.control}>
+              <Mail aria-hidden="true" size={16} className={styles.leadIcon} />
+              <Input
+                id="admin-email"
+                name="email"
+                type="email"
+                inputMode="email"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                required
+                value={email}
+                disabled={pending}
+                invalid={Boolean(messages.field(fieldErrors, "email"))}
+                className={cn(styles.input, styles.inputWithIcon)}
+                onChange={(event) => setEmail(event.currentTarget.value)}
+              />
+            </div>
+          </Field>
+          <div className={styles.passwordGroup}>
+            <Field id="admin-password" label={t("password")} error={messages.field(fieldErrors, "password")}>
+              <div className={styles.control}>
+                <Lock aria-hidden="true" size={16} className={styles.leadIcon} />
+                <Input
+                  id="admin-password"
+                  name="password"
+                  type={passwordVisible ? "text" : "password"}
+                  autoComplete="current-password"
+                  spellCheck={false}
+                  required
+                  value={password}
+                  disabled={pending}
+                  invalid={Boolean(messages.field(fieldErrors, "password"))}
+                  className={cn(styles.input, styles.inputWithIcon, styles.passwordInput)}
+                  onChange={(event) => setPassword(event.currentTarget.value)}
+                />
+                <button
+                  type="button"
+                  className={styles.reveal}
+                  disabled={pending}
+                  aria-pressed={passwordVisible}
+                  aria-controls="admin-password"
+                  onClick={() => setPasswordVisible((value) => !value)}
+                >
+                  {passwordVisible ? t("hidePassword") : t("showPassword")}
+                </button>
+              </div>
+            </Field>
+            <Link href={`${authRoutes.forgotPassword}?from=admin`} className={styles.forgot}>
+              {t("forgot")}
+            </Link>
+          </div>
+        </div>
+        <button type="submit" className={styles.submit} disabled={pending} aria-busy={pending}>
+          {pending ? (
+            <>
+              <span className={styles.spinner} aria-hidden="true" />
+              {t("pending")}
+            </>
+          ) : (
+            <>
+              {t("submit")}
+              <ArrowRight aria-hidden="true" size={18} className={styles.submitArrow} />
+            </>
+          )}
+        </button>
+      </div>
+      <aside className={styles.notice}>
+        <p className={styles.noticeTitle}>{t("authorisedTitle")}</p>
+        <p className={styles.noticeBody}>{t("authorisedBody")}</p>
+        <p className={styles.noticeBody}>
+          {t("studentSignIn")}{" "}
+          <Link href={authRoutes.login} className={styles.inlineLink}>
+            {t("studentSignInLink")}
           </Link>
         </p>
-      ) : null}
-      <Field id="admin-email" label={t("email")} error={messages.field(fieldErrors, "email")}>
-        <Input
-          id="admin-email"
-          name="email"
-          type="email"
-          autoComplete="username"
-          required
-          invalid={Boolean(messages.field(fieldErrors, "email"))}
-        />
-      </Field>
-      <Field id="admin-password" label={t("password")} error={messages.field(fieldErrors, "password")}>
-        <div className="relative">
-          <Input
-            id="admin-password"
-            name="password"
-            type={showPassword ? "text" : "password"}
-            autoComplete="current-password"
-            required
-            invalid={Boolean(messages.field(fieldErrors, "password"))}
-            className="pr-12"
-          />
-          <button
-            type="button"
-            className="absolute inset-y-0 right-0 inline-flex min-w-11 items-center justify-center rounded-r-lg text-muted hover:text-sea-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sea-blue"
-            aria-label={showPassword ? tA11y("hidePassword") : tA11y("showPassword")}
-            aria-pressed={showPassword}
-            onClick={() => setShowPassword((value) => !value)}
-          >
-            {showPassword ? <EyeOff aria-hidden="true" size={18} /> : <Eye aria-hidden="true" size={18} />}
-          </button>
-        </div>
-      </Field>
-      <Button type="submit" pending={pending} pendingLabel={messages.pleaseWait} className="w-full">
-        {t("submit")}
-      </Button>
+      </aside>
     </form>
   );
 }

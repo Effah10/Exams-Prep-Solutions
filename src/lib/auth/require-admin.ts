@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { withAuthError } from "@/lib/auth/links";
+import { evaluateAdminAccess } from "@/lib/auth/portal-policy";
 import { getOptionalAuth, type AuthenticatedUser } from "@/lib/auth/require-user";
 import { isAdminLoginPath } from "@/lib/auth/safe-redirect";
 import { adminRoutes } from "@/lib/constants/routes";
@@ -12,18 +13,19 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 export async function requireAdmin(): Promise<AuthenticatedUser | { denied: true }> {
   const auth = await getOptionalAuth();
   const loginPath = await adminLoginPath();
+  const access = evaluateAdminAccess(auth);
 
-  if (!auth) {
+  if (access === "unauthenticated") {
     redirect(loginPath);
   }
 
-  if (!auth.profile.isActive) {
+  if (access === "inactive") {
     const supabase = await createSupabaseServerClient();
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     redirect(withAuthError(loginPath, "inactive"));
   }
 
-  if (auth.profile.role !== "admin") {
+  if (access === "denied" || !auth) {
     return { denied: true };
   }
 

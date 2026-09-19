@@ -92,7 +92,7 @@ Environment variables already required:
 - Browser and server use `@supabase/ssr`.
 - `src/proxy.ts` refreshes the session. Anonymous `/student/*` traffic goes to `/login?next=...`. Anonymous `/admin/*` traffic except `/admin/login` goes to `/admin/login?next=...`.
 - `/admin/login` is a public unlisted page in its own route group, so the admin layout cannot redirect it.
-- Student `/login` and `/register` are unchanged.
+- Student `/login` and `/register` share the compact authentication shell through explicit variants. Portal role checks stay on the login actions.
 - Layouts call `requireStudent()` or `requireAdmin()` so role checks happen on the server. Unauthenticated admin routes redirect to `/admin/login`.
 - Students who open protected `/admin/*` pages see an access-denied page. They are not silently sent to the student dashboard.
 - Admins who open `/student/*` are sent to `/admin/dashboard`.

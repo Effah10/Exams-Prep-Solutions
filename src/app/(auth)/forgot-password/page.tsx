@@ -8,8 +8,9 @@ import { ForgotPasswordForm } from "@/components/forms/forgot-password-form";
 import { Alert } from "@/components/ui/alert";
 import { hasDirtyAuthParams, normalizeAuthError, recoveryErrorPath } from "@/lib/auth/links";
 import { isErrorMessageCode } from "@/i18n/error-codes";
+import { isRecoveryFromAdmin } from "@/lib/auth/portal-policy";
 import { redirectIfAuthenticated } from "@/lib/auth/require-user";
-import { authRoutes } from "@/lib/constants/routes";
+import { adminRoutes, authRoutes } from "@/lib/constants/routes";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("meta");
@@ -19,12 +20,13 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function ForgotPasswordPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; error_code?: string; error_description?: string }>;
+  searchParams: Promise<{ error?: string; error_code?: string; error_description?: string; from?: string }>;
 }) {
   const params = await searchParams;
   const error = normalizeAuthError(params.error, params.error_code, params.error_description);
   const t = await getTranslations("auth.forgot");
   const tErrors = await getTranslations("errors");
+  const loginHref = isRecoveryFromAdmin(params.from) ? adminRoutes.login : authRoutes.login;
 
   if (hasDirtyAuthParams(params)) {
     redirect(recoveryErrorPath(error ?? "invalid"));
@@ -45,7 +47,7 @@ export default async function ForgotPasswordPage({
       </div>
       <p className="mt-5 text-sm text-muted">
         {t("remembered")}{" "}
-        <Link href={authRoutes.login} className="font-medium text-sea-blue hover:underline">
+        <Link href={loginHref} className="font-medium text-sea-blue hover:underline">
           {t("login")}
         </Link>
       </p>

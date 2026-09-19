@@ -13,6 +13,14 @@
 - Add `"use client"` only for menus, error boundaries or other browser behaviour.
 - Do not import `src/lib/env.server.ts`, `src/lib/supabase/admin.ts` or `src/lib/supabase/server.ts` from Client Components.
 
+## Compact authentication screens
+
+- Use the approved compact authentication proportions: 44/56 photographic split, a credentials column of about 460–480px, 16px input text and about 48px-tall controls.
+- Reuse Tailwind CSS, Lucide React and the existing Button, Card, Input, Alert and Select primitives.
+- Scope future styling to the page or an explicit component variant such as `student`, `admin` or `register`.
+- Do not restyle completed public pages through global CSS overrides.
+- Introduce a new UI dependency only for a concrete unmet need, not as a design-system expansion.
+
 ## Environment variables
 
 - `NEXT_PUBLIC_*` values may be read in the browser.

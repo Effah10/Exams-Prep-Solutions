@@ -25,21 +25,53 @@ export const loginSchema = z.object({
   next: z.string().optional(),
 });
 
-export const registerSchema = z
+const registerFields = {
+  fullName: z.string().trim().min(2, "fullName").max(80, "nameTooLong"),
+  email: z.string().trim().email("email"),
+  phone: phoneSchema,
+  countryCode: z
+    .string()
+    .refine(isCountryCode, "country")
+    .default(DEFAULT_COUNTRY_CODE),
+  candidateType: z.enum(CANDIDATE_TYPES, {
+    message: "candidateType",
+  }),
+  schoolName: z.string().trim().max(120, "schoolTooLong").optional(),
+  password: passwordSchema,
+  confirmPassword: z.string().min(1, "confirmPassword"),
+};
+
+function refineSchoolCandidate(
+  value: { candidateType: string; schoolName?: string },
+  ctx: z.RefinementCtx,
+) {
+  if (value.candidateType === "school" && !value.schoolName) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["schoolName"],
+      message: "schoolName",
+    });
+  }
+}
+
+export const registerDetailsSchema = z.object({
+  fullName: registerFields.fullName,
+  email: registerFields.email,
+  phone: registerFields.phone,
+});
+
+export const registerPreparationSchema = z
   .object({
-    fullName: z.string().trim().min(2, "fullName").max(80, "nameTooLong"),
-    email: z.string().trim().email("email"),
-    phone: phoneSchema,
-    countryCode: z
-      .string()
-      .refine(isCountryCode, "country")
-      .default(DEFAULT_COUNTRY_CODE),
-    candidateType: z.enum(CANDIDATE_TYPES, {
-      message: "candidateType",
-    }),
-    schoolName: z.string().trim().max(120, "schoolTooLong").optional(),
-    password: passwordSchema,
-    confirmPassword: z.string().min(1, "confirmPassword"),
+    countryCode: registerFields.countryCode,
+    candidateType: registerFields.candidateType,
+    schoolName: registerFields.schoolName,
+  })
+  .superRefine(refineSchoolCandidate);
+
+export const registerSecuritySchema = z
+  .object({
+    password: registerFields.password,
+    confirmPassword: registerFields.confirmPassword,
   })
   .superRefine((value, ctx) => {
     if (value.password !== value.confirmPassword) {
@@ -49,14 +81,20 @@ export const registerSchema = z
         message: "passwordMismatch",
       });
     }
+  });
 
-    if (value.candidateType === "school" && !value.schoolName) {
+export const registerSchema = z
+  .object(registerFields)
+  .superRefine((value, ctx) => {
+    if (value.password !== value.confirmPassword) {
       ctx.addIssue({
         code: "custom",
-        path: ["schoolName"],
-        message: "schoolName",
+        path: ["confirmPassword"],
+        message: "passwordMismatch",
       });
     }
+
+    refineSchoolCandidate(value, ctx);
   });
 
 export const forgotPasswordSchema = z.object({
@@ -103,7 +141,6 @@ export type AuthFormState = {
   error?: string;
   success?: string;
   homePath?: string;
-  studentDenied?: boolean;
   fieldErrors?: Record<string, string[] | undefined>;
 };
 

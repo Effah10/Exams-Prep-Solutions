@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 
 import { logAuthEvent } from "@/lib/auth/diagnostics";
 import { getAuthErrorMessage } from "@/lib/auth/errors";
+import { portalLoginPath, studentSignupMetadata } from "@/lib/auth/portal-policy";
+import { signInForPortal } from "@/lib/auth/portal-login";
 import { resolveAppProfile } from "@/lib/auth/profile";
 import { clearRecoveryIntent, markRecoveryIntent } from "@/lib/auth/recovery-intent";
 import { getPostAuthPath } from "@/lib/auth/safe-redirect";
@@ -54,19 +56,14 @@ export async function registerStudentAction(
     password: parsed.data.password,
     options: {
       emailRedirectTo: `${env.NEXT_PUBLIC_APP_URL}${authRoutes.callback}`,
-      data: {
-        full_name: parsed.data.fullName,
-        phone: parsed.data.phone,
-        country_code: parsed.data.countryCode,
-        candidate_type: parsed.data.candidateType,
-        school_name: parsed.data.candidateType === "school" ? parsed.data.schoolName : null,
-      },
+      data: studentSignupMetadata(parsed.data),
     },
   });
 
   if (error) {
     logAuthEvent("register_failed", { code: error.code ?? "register_failed" });
-    return { error: getAuthErrorMessage(error) };
+    const message = getAuthErrorMessage(error);
+    return { error: message === "invalid" ? "unknown" : message };
   }
 
   const {
@@ -104,41 +101,18 @@ export async function loginAction(
     };
   }
 
-  const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.auth.signInWithPassword({
+  const result = await signInForPortal({
+    expectedRole: "student",
     email: parsed.data.email,
     password: parsed.data.password,
+    next: parsed.data.next,
   });
 
-  if (error) {
-    logAuthEvent("login_failed", { code: error.code ?? "login_failed" });
-    return { error: getAuthErrorMessage(error) };
+  if ("redirectTo" in result) {
+    redirect(result.redirectTo);
   }
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { error: "sessionFailed" };
-  }
-
-  const lookup = await resolveAppProfile(supabase, user);
-
-  if (lookup.status !== "found") {
-    await supabase.auth.signOut();
-    logAuthEvent("login_profile_unresolved", {
-      code: lookup.status === "error" ? lookup.code : "missing",
-    });
-    return { error: "profileMissing" };
-  }
-
-  if (!lookup.profile.isActive) {
-    await supabase.auth.signOut();
-    return { error: "inactive" };
-  }
-
-  redirect(getPostAuthPath(lookup.profile.role, parsed.data.next));
+  return result;
 }
 
 export async function loginAdminAction(
@@ -158,50 +132,24 @@ export async function loginAdminAction(
     };
   }
 
-  const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.auth.signInWithPassword({
+  const result = await signInForPortal({
+    expectedRole: "admin",
     email: parsed.data.email,
     password: parsed.data.password,
+    next: parsed.data.next,
   });
 
-  if (error) {
-    logAuthEvent("admin_login_failed", { code: error.code ?? "login_failed" });
-    return { error: getAuthErrorMessage(error) };
+  if ("redirectTo" in result) {
+    redirect(result.redirectTo);
   }
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  return result;
+}
 
-  if (!user) {
-    return { error: "sessionFailed" };
-  }
-
-  const lookup = await resolveAppProfile(supabase, user);
-
-  if (lookup.status !== "found") {
-    await supabase.auth.signOut();
-    logAuthEvent("admin_login_profile_unresolved", {
-      code: lookup.status === "error" ? lookup.code : "missing",
-    });
-    return { error: "profileMissing" };
-  }
-
-  if (!lookup.profile.isActive) {
-    await supabase.auth.signOut();
-    return { error: "inactive" };
-  }
-
-  if (lookup.profile.role !== "admin") {
-    await supabase.auth.signOut();
-    logAuthEvent("admin_login_student_denied", { code: "not_admin" });
-    return {
-      error: "adminOnly",
-      studentDenied: true,
-    };
-  }
-
-  redirect(getPostAuthPath("admin", parsed.data.next));
+export async function logoutCurrentBrowserAction(formData: FormData) {
+  const supabase = await createSupabaseServerClient();
+  await supabase.auth.signOut({ scope: "local" });
+  redirect(portalLoginPath(readString(formData, "returnPath")));
 }
 
 export async function logoutAction() {

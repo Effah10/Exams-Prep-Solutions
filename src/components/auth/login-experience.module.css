@@ -425,3 +425,57 @@
     transform: none;
   }
 }
+
+.admin .veil {
+  background:
+    linear-gradient(180deg, rgb(12 18 28 / 0.6) 0%, rgb(16 22 34 / 0.48) 36%, rgb(10 14 22 / 0.72) 100%),
+    rgb(12 18 28 / 0.24);
+}
+
+.admin .photoImage {
+  object-position: 62% 42%;
+}
+
+.admin .introEyebrow {
+  color: var(--login-gold);
+}
+
+.admin .highlight {
+  background: rgb(12 18 28 / 0.42);
+  border-color: rgb(224 179 34 / 0.2);
+}
+
+.admin .highlight:hover {
+  background: rgb(12 18 28 / 0.52);
+  border-color: rgb(224 179 34 / 0.32);
+}
+
+.admin .highlightIcon {
+  background: rgb(255 250 235 / 0.96);
+}
+
+.register .column {
+  max-width: 480px;
+}
+
+.register .copy {
+  max-width: 360px;
+}
+
+.register .panelTitle {
+  max-width: 360px;
+}
+
+.register .title {
+  font-size: 26px;
+}
+
+@media (min-width: 960px) {
+  .register .title {
+    font-size: 28px;
+  }
+
+  .register .brand {
+    margin-top: 48px;
+  }
+}

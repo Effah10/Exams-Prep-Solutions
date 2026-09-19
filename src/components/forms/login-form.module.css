@@ -211,6 +211,10 @@
   opacity: 0.78;
 }
 
+a.submit {
+  text-decoration: none;
+}
+
 .submitArrow {
   transition: transform 180ms ease;
 }
@@ -248,6 +252,40 @@
   .card {
     padding: 24px;
   }
+}
+
+.adminCard {
+  border-color: rgb(224 179 34 / 0.28);
+}
+
+.adminIcon {
+  background: #f7edd0;
+  color: #01357b;
+}
+
+.notice {
+  margin-top: 18px;
+  border: 1px solid rgb(224 179 34 / 0.28);
+  border-radius: 14px;
+  background: #fbf8ef;
+  padding: 14px 16px;
+}
+
+.noticeTitle {
+  font-size: 13px;
+  font-weight: 600;
+  color: #12233f;
+}
+
+.noticeBody {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #52688a;
+}
+
+.noticeBody + .noticeBody {
+  margin-top: 8px;
 }
 
 @media (prefers-reduced-motion: reduce) {

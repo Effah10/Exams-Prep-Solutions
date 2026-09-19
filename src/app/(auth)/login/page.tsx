@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
 import { LoginExperience } from "@/components/auth/login-experience";
+import { PortalMismatch } from "@/components/auth/portal-mismatch";
 import { LoginForm } from "@/components/forms/login-form";
 import {
   hasDirtyAuthParams,
@@ -11,8 +12,9 @@ import {
   noticeFromAuthError,
 } from "@/lib/auth/links";
 import { isErrorMessageCode } from "@/i18n/error-codes";
-import { redirectIfAuthenticated } from "@/lib/auth/require-user";
-import { getSafeRedirectPath } from "@/lib/auth/safe-redirect";
+import { loginVisitorState } from "@/lib/auth/portal-policy";
+import { getOptionalAuth } from "@/lib/auth/require-user";
+import { getPostAuthPath, getSafeRedirectPath } from "@/lib/auth/safe-redirect";
 import { authRoutes } from "@/lib/constants/routes";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -52,23 +54,36 @@ export default async function LoginPage({
     redirect(`${authRoutes.login}${clean.size ? `?${clean.toString()}` : ""}`);
   }
 
-  await redirectIfAuthenticated(nextPath);
+  const auth = await getOptionalAuth();
+  const visitor = loginVisitorState("student", auth?.profile);
+
+  if (visitor === "redirect" && auth) {
+    redirect(getPostAuthPath(auth.profile.role, nextPath));
+  }
 
   return (
     <LoginExperience>
-      <LoginForm
-        nextPath={nextPath}
-        notice={noticeMessage}
-        noticeVariant={
-          notice === "confirmed"
-            ? "success"
-            : notice || error === "pkce" || error === "rate_limit" || error === "config"
-              ? "info"
-              : error
-                ? "error"
-                : undefined
-        }
-      />
+      {visitor === "mismatch" && auth ? (
+        <PortalMismatch
+          namespace="auth.login"
+          dashboardHref={getPostAuthPath(auth.profile.role)}
+          returnPath={authRoutes.login}
+        />
+      ) : (
+        <LoginForm
+          nextPath={nextPath}
+          notice={noticeMessage}
+          noticeVariant={
+            notice === "confirmed"
+              ? "success"
+              : notice || error === "pkce" || error === "rate_limit" || error === "config"
+                ? "info"
+                : error
+                  ? "error"
+                  : undefined
+          }
+        />
+      )}
     </LoginExperience>
   );
 }

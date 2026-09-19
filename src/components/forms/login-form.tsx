@@ -5,12 +5,13 @@ import { ArrowRight, Lock, Mail, User } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 
+import { isWrongPortalError, WrongPortalAlert } from "@/components/auth/wrong-portal-alert";
 import { Alert } from "@/components/ui/alert";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useCodedMessages } from "@/i18n/use-coded-messages";
 import { loginAction } from "@/lib/auth/actions";
-import { authRoutes, publicRoutes } from "@/lib/constants/routes";
+import { adminRoutes, authRoutes, publicRoutes } from "@/lib/constants/routes";
 import { loginSchema, type AuthFormState } from "@/lib/validators/auth";
 import { cn } from "@/utils/cn";
 import styles from "@/components/forms/login-form.module.css";
@@ -74,7 +75,13 @@ export function LoginForm({ nextPath, notice, noticeVariant = "info" }: LoginFor
           </div>
         </div>
         {notice ? <Alert variant={noticeVariant}>{notice}</Alert> : null}
-        {clientError || state.error ? (
+        {isWrongPortalError(state.error) ? (
+          <WrongPortalAlert
+            message={t("wrongPortal")}
+            href={adminRoutes.login}
+            linkLabel={t("wrongPortalLink")}
+          />
+        ) : clientError || state.error ? (
           <Alert variant="error">{messages.error(clientError ?? state.error)}</Alert>
         ) : null}
         <div className={styles.fields}>
