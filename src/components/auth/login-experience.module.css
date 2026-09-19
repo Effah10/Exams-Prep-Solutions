@@ -1,0 +1,427 @@
+/* Student login only. Sizes are explicit pixels so inherited rem/vw
+   utilities cannot inflate this screen past the intended composition. */
+
+.experience {
+  --login-gold: #e0b322;
+  --login-navy: #01357b;
+  --login-navy-deep: #01142c;
+  --login-surface: #f3f4f2;
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  min-height: 100svh;
+  flex-direction: column;
+  overflow-x: clip;
+  background: var(--login-surface);
+  color: var(--public-ink);
+}
+
+.experience *,
+.experience *::before,
+.experience *::after {
+  box-sizing: border-box;
+}
+
+.mobileBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 12px 16px;
+  background: white;
+  border-bottom: 1px solid rgb(1 53 123 / 0.08);
+}
+
+.mobileBrand {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.mobileLogo {
+  min-width: 0;
+}
+
+.mobileBack {
+  display: inline-flex;
+  min-height: 44px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid rgb(1 53 123 / 0.16);
+  border-radius: 12px;
+  background: #f7f8f6;
+  padding: 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--login-navy);
+}
+
+.mobileBack:hover {
+  background: white;
+  border-color: rgb(1 53 123 / 0.28);
+}
+
+.mobileBack:focus-visible,
+.mobileBar :global(button:focus-visible) {
+  outline: 2px solid var(--login-gold);
+  outline-offset: 3px;
+}
+
+.panel {
+  display: none;
+}
+
+.pane {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 20px 18px 32px;
+}
+
+.locale {
+  display: none;
+  position: absolute;
+  top: 20px;
+  right: 24px;
+  z-index: 5;
+}
+
+.column {
+  width: 100%;
+  max-width: 460px;
+  margin-inline: auto;
+}
+
+.intro {
+  margin-bottom: 20px;
+}
+
+.introEyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #219653;
+}
+
+.title {
+  margin-top: 6px;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--login-navy);
+}
+
+.lede {
+  margin-top: 6px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.nav {
+  position: relative;
+  z-index: 3;
+}
+
+.back {
+  display: inline-flex;
+  min-height: 44px;
+  width: fit-content;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid rgb(255 255 255 / 0.48);
+  border-radius: 12px;
+  background: #01244f;
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: white;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease;
+}
+
+@supports (backdrop-filter: blur(10px)) {
+  .back {
+    background: rgb(1 20 50 / 0.62);
+    backdrop-filter: blur(10px);
+  }
+}
+
+.back:hover {
+  background: rgb(1 16 42 / 0.86);
+  border-color: rgb(255 255 255 / 0.7);
+}
+
+.back:focus-visible {
+  outline: 2px solid var(--login-gold);
+  outline-offset: 3px;
+}
+
+.brand {
+  position: relative;
+  z-index: 2;
+  max-width: 420px;
+  margin-top: 40px;
+}
+
+.logoPlate {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  border-radius: 10px;
+  background: white;
+  padding: 6px 7px;
+  box-shadow: 0 6px 14px rgb(1 10 30 / 0.14);
+}
+
+.photo {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.photoImage {
+  object-fit: cover;
+  object-position: 84% 28%;
+}
+
+.veil {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgb(1 16 42 / 0.46) 0%, rgb(1 14 38 / 0.38) 34%, rgb(1 10 30 / 0.58) 100%),
+    rgb(1 21 58 / 0.2);
+}
+
+.copy {
+  max-width: 340px;
+  margin-top: 18px;
+}
+
+.eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--login-gold);
+}
+
+.panelTitle {
+  margin-top: 8px;
+  max-width: 320px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.22;
+  color: white;
+}
+
+.panelLede {
+  margin-top: 10px;
+  max-width: 340px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: rgb(255 255 255 / 0.88);
+}
+
+.highlights {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 380px;
+  margin: 32px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.highlight {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  border-radius: 14px;
+  background: rgb(8 28 62 / 0.36);
+  padding: 12px 14px;
+  color: white;
+  transition:
+    transform 180ms ease,
+    background-color 180ms ease,
+    border-color 180ms ease;
+}
+
+.highlight:hover {
+  background: rgb(8 28 62 / 0.48);
+  border-color: rgb(255 255 255 / 0.3);
+}
+
+.highlightIcon {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.94);
+  color: var(--login-navy);
+}
+
+.highlightCopy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 1px;
+}
+
+.highlightTitle {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.highlightLede {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: rgb(255 255 255 / 0.82);
+}
+
+.brandLine {
+  position: relative;
+  z-index: 2;
+  max-width: 420px;
+  margin-top: auto;
+  padding-top: 24px;
+  border-top: 1px solid rgb(255 255 255 / 0.18);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: rgb(255 255 255 / 0.74);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .copy {
+    animation: login-rise 480ms ease;
+  }
+
+  .highlight:nth-child(1) {
+    animation: login-rise 480ms ease 80ms;
+  }
+
+  .highlight:nth-child(2) {
+    animation: login-rise 480ms ease 140ms;
+  }
+
+  .highlight:nth-child(3) {
+    animation: login-rise 480ms ease 200ms;
+  }
+
+  .column {
+    animation: login-rise 280ms ease;
+  }
+
+  .highlight:hover {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes login-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (min-width: 960px) {
+  .experience {
+    display: grid;
+    grid-template-columns: minmax(18rem, 0.44fr) minmax(24rem, 0.56fr);
+    min-height: 100svh;
+  }
+
+  .mobileBar {
+    display: none;
+  }
+
+  .panel {
+    position: relative;
+    display: flex;
+    min-height: 100%;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 44px 48px 28px;
+  }
+
+  .pane {
+    min-width: 0;
+    justify-content: center;
+    padding: 56px 28px 36px;
+  }
+
+  .locale {
+    display: block;
+  }
+
+  .locale :global(button:focus-visible) {
+    outline-color: var(--login-gold);
+  }
+
+  .title {
+    font-size: 30px;
+  }
+}
+
+@media (min-width: 960px) and (max-height: 780px) {
+  .panel {
+    padding: 28px 40px 20px;
+  }
+
+  .brand {
+    margin-top: 28px;
+  }
+
+  .copy {
+    margin-top: 14px;
+  }
+
+  .highlights {
+    margin-top: 22px;
+  }
+
+  .brandLine {
+    padding-top: 18px;
+  }
+
+  .pane {
+    justify-content: flex-start;
+    padding-top: 40px;
+    padding-bottom: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .copy,
+  .highlight,
+  .column {
+    animation: none;
+  }
+
+  .highlight:hover {
+    transform: none;
+  }
+}

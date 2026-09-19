@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
-import { AuthIntro } from "@/components/layouts/auth-shell";
+import { LoginExperience } from "@/components/auth/login-experience";
 import { LoginForm } from "@/components/forms/login-form";
 import {
   hasDirtyAuthParams,
@@ -36,7 +35,6 @@ export default async function LoginPage({
   const error = normalizeAuthError(params.error, params.error_code, params.error_description);
   const notice = normalizeAuthNotice(params.notice) ?? noticeFromAuthError(error);
   const nextPath = params.next ? getSafeRedirectPath(params.next, "") || undefined : undefined;
-  const t = await getTranslations("auth.login");
   const tErrors = await getTranslations("errors");
   const noticeCode = notice ?? error;
   const noticeMessage = isErrorMessageCode(noticeCode) ? tErrors(noticeCode) : undefined;
@@ -57,29 +55,20 @@ export default async function LoginPage({
   await redirectIfAuthenticated(nextPath);
 
   return (
-    <>
-      <AuthIntro eyebrow={t("eyebrow")} title={t("title")} lede={t("lede")} />
-      <div className="mt-6">
-        <LoginForm
-          nextPath={nextPath}
-          notice={noticeMessage}
-          noticeVariant={
-            notice === "confirmed"
-              ? "success"
-              : notice || error === "pkce" || error === "rate_limit" || error === "config"
-                ? "info"
-                : error
-                  ? "error"
-                  : undefined
-          }
-        />
-      </div>
-      <p className="mt-5 text-sm text-muted">
-        {t("newStudent")}{" "}
-        <Link href={authRoutes.register} className="font-medium text-sea-blue hover:underline">
-          {t("createAccount")}
-        </Link>
-      </p>
-    </>
+    <LoginExperience>
+      <LoginForm
+        nextPath={nextPath}
+        notice={noticeMessage}
+        noticeVariant={
+          notice === "confirmed"
+            ? "success"
+            : notice || error === "pkce" || error === "rate_limit" || error === "config"
+              ? "info"
+              : error
+                ? "error"
+                : undefined
+        }
+      />
+    </LoginExperience>
   );
 }

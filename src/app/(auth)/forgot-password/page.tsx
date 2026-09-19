@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
-import { AuthIntro } from "@/components/layouts/auth-shell";
+import { AuthIntro, AuthShell } from "@/components/layouts/auth-shell";
 import { ForgotPasswordForm } from "@/components/forms/forgot-password-form";
 import { Alert } from "@/components/ui/alert";
 import { hasDirtyAuthParams, normalizeAuthError, recoveryErrorPath } from "@/lib/auth/links";
@@ -35,7 +35,7 @@ export default async function ForgotPasswordPage({
   }
 
   return (
-    <>
+    <AuthShell>
       <AuthIntro eyebrow={t("eyebrow")} title={t("title")} lede={t("lede")} />
       <div className="mt-6 space-y-4">
         {error ? (
@@ -49,6 +49,6 @@ export default async function ForgotPasswordPage({
           {t("login")}
         </Link>
       </p>
-    </>
+    </AuthShell>
   );
 }

@@ -75,6 +75,15 @@ export function classifyAuthFailure(error?: {
     return "invalid";
   }
 
+  if (
+    blob.includes("failed to fetch") ||
+    blob.includes("network") ||
+    blob.includes("fetch failed") ||
+    blob.includes("load failed")
+  ) {
+    return "unknown";
+  }
+
   return "unknown";
 }
 

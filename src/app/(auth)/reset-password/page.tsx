@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 
-import { AuthIntro } from "@/components/layouts/auth-shell";
+import { AuthIntro, AuthShell } from "@/components/layouts/auth-shell";
 import { ResetPasswordForm } from "@/components/forms/reset-password-form";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ export default async function ResetPasswordPage() {
   const t = await getTranslations("auth.reset");
 
   return (
-    <>
+    <AuthShell>
       <AuthIntro eyebrow={t("eyebrow")} title={t("title")} lede={t("lede")} />
       <div className="mt-6">
         {auth ? (
@@ -32,6 +32,6 @@ export default async function ResetPasswordPage() {
           </div>
         )}
       </div>
-    </>
+    </AuthShell>
   );
 }

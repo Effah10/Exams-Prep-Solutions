@@ -1,0 +1,276 @@
+.form {
+  display: flex;
+  flex-direction: column;
+}
+
+.card {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  border: 1px solid rgb(18 35 63 / 0.08);
+  border-radius: 20px;
+  background: white;
+  padding: 20px;
+  box-shadow: 0 12px 28px rgb(18 35 63 / 0.07);
+}
+
+.cardHeader {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.cardIcon {
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #eef3fb;
+  color: #01357b;
+}
+
+.cardTitle {
+  font-size: 16px;
+  font-weight: 600;
+  color: #12233f;
+}
+
+.cardLede {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #52688a;
+}
+
+.card :global([role="alert"]),
+.card :global([role="status"]) {
+  margin-bottom: 16px;
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.form :global(label) {
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #12233f;
+}
+
+.form input {
+  min-height: 48px;
+  border-radius: 12px;
+  font-size: 16px;
+}
+
+.control {
+  position: relative;
+}
+
+.leadIcon {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  z-index: 1;
+  color: #5b7394;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.input {
+  min-height: 48px;
+  border-radius: 12px;
+  border-color: rgb(1 53 123 / 0.14);
+  background: #f7f9fc;
+  padding-inline: 14px;
+  font-size: 16px;
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    background-color 180ms ease;
+}
+
+.inputWithIcon {
+  padding-left: 42px;
+}
+
+.passwordInput {
+  padding-right: 88px;
+}
+
+.form .input:focus,
+.form .input:focus-visible {
+  outline-style: solid;
+  outline-width: 2px;
+  outline-color: #e0b322;
+  outline-offset: 2px;
+  border-color: rgb(1 53 123 / 0.28);
+  background: white;
+  box-shadow: 0 0 0 2px #e0b322;
+}
+
+.passwordGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.reveal {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #01357b;
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.reveal:hover {
+  background: rgb(1 53 123 / 0.06);
+}
+
+.form .reveal:focus-visible {
+  outline: 2px solid #e0b322;
+  outline-offset: 2px;
+}
+
+.reveal:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.forgot {
+  align-self: flex-end;
+  font-size: 13px;
+  font-weight: 600;
+  color: #01357b;
+}
+
+.forgot:hover,
+.inlineLink:hover {
+  text-decoration: underline;
+}
+
+.form .forgot:focus-visible,
+.form .inlineLink:focus-visible {
+  outline: 2px solid #e0b322;
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.submit {
+  display: inline-flex;
+  min-height: 48px;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 20px;
+  border: 0;
+  border-radius: 12px;
+  background: #01357b;
+  color: white;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 180ms ease,
+    transform 180ms ease;
+}
+
+.submit:hover:not(:disabled) {
+  background: #01275c;
+}
+
+.submit:hover:not(:disabled) .submitArrow {
+  transform: translateX(3px);
+}
+
+.form .submit:focus-visible {
+  outline: 2px solid #e0b322;
+  outline-offset: 3px;
+}
+
+.submit:disabled {
+  cursor: progress;
+  opacity: 0.78;
+}
+
+.submitArrow {
+  transition: transform 180ms ease;
+}
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgb(255 255 255 / 0.35);
+  border-top-color: white;
+  border-radius: 999px;
+}
+
+.footer {
+  margin-top: 18px;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #52688a;
+}
+
+.help {
+  margin-top: 10px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #52688a;
+}
+
+.inlineLink {
+  font-weight: 600;
+  color: #01357b;
+}
+
+@media (min-width: 640px) {
+  .card {
+    padding: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .input,
+  .submit,
+  .submitArrow {
+    transition: none;
+  }
+
+  .spinner {
+    animation: none;
+    border-color: white;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .spinner {
+    animation: login-spin 700ms linear infinite;
+  }
+}
+
+@keyframes login-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

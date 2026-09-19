@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 
-import { AuthIntro } from "@/components/layouts/auth-shell";
+import { AuthIntro, AuthShell } from "@/components/layouts/auth-shell";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { redirectIfAuthenticated } from "@/lib/auth/require-user";
@@ -18,7 +18,7 @@ export default async function CheckEmailPage() {
   const t = await getTranslations("auth.checkEmail");
 
   return (
-    <>
+    <AuthShell>
       <AuthIntro eyebrow={t("eyebrow")} title={t("title")} lede={t("lede")} />
       <div className="mt-5">
         <Alert variant="info">{t("info")}</Alert>
@@ -34,6 +34,6 @@ export default async function CheckEmailPage() {
           {t("registerAgain")}
         </Link>
       </p>
-    </>
+    </AuthShell>
   );
 }
