@@ -458,6 +458,10 @@
   max-width: 480px;
 }
 
+.register.experience {
+  overflow-x: visible;
+}
+
 .register .copy {
   max-width: 360px;
 }
@@ -476,6 +480,28 @@
   }
 
   .register .brand {
+    margin-top: 48px;
+  }
+}
+
+.recovery .column {
+  max-width: 460px;
+}
+
+.recovery .copy {
+  max-width: 340px;
+}
+
+.recovery .panelTitle {
+  max-width: 340px;
+}
+
+@media (min-width: 960px) {
+  .recovery .title {
+    font-size: 30px;
+  }
+
+  .recovery .brand {
     margin-top: 48px;
   }
 }

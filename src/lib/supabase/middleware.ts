@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+import { RECOVERY_INTENT_COOKIE, parseRecoveryIntent, recoverySessionRedirect } from "@/lib/auth/recovery";
 import { getAnonymousLoginPath } from "@/lib/auth/safe-redirect";
 import { getPublicEnv } from "@/lib/env";
 
@@ -48,6 +49,16 @@ export async function updateSession(request: NextRequest) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
+
+  const recoveryIntent = parseRecoveryIntent(request.cookies.get(RECOVERY_INTENT_COOKIE)?.value);
+  const recoveryPath = recoverySessionRedirect(pathname, Boolean(recoveryIntent && user));
+
+  if (recoveryPath) {
+    const resetUrl = request.nextUrl.clone();
+    resetUrl.pathname = recoveryPath;
+    resetUrl.search = "";
+    return copyCookies(response, NextResponse.redirect(resetUrl));
+  }
 
   const loginPath = getAnonymousLoginPath(pathname);
 

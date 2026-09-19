@@ -7,7 +7,13 @@ import { getAuthErrorMessage } from "@/lib/auth/errors";
 import { portalLoginPath, studentSignupMetadata } from "@/lib/auth/portal-policy";
 import { signInForPortal } from "@/lib/auth/portal-login";
 import { resolveAppProfile } from "@/lib/auth/profile";
-import { clearRecoveryIntent, markRecoveryIntent } from "@/lib/auth/recovery-intent";
+import {
+  canResetPassword,
+  parseRecoveryPortal,
+  recoveryCallbackUrl,
+  recoveryReturnLoginPath,
+} from "@/lib/auth/recovery";
+import { clearRecoveryIntent, markRecoveryIntent, readRecoveryIntent } from "@/lib/auth/recovery-intent";
 import { getPostAuthPath } from "@/lib/auth/safe-redirect";
 import { getPublicEnv } from "@/lib/env";
 import { authRoutes, publicRoutes } from "@/lib/constants/routes";
@@ -35,6 +41,7 @@ export async function registerStudentAction(
     fullName: readString(formData, "fullName"),
     email: readString(formData, "email"),
     phone: readString(formData, "phone"),
+    phoneCountry: readString(formData, "phoneCountry"),
     countryCode: readString(formData, "countryCode"),
     candidateType: readString(formData, "candidateType"),
     schoolName: readString(formData, "schoolName"),
@@ -51,6 +58,7 @@ export async function registerStudentAction(
 
   const supabase = await createSupabaseServerClient();
   const env = getPublicEnv();
+  await clearRecoveryIntent();
   const { error } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,
@@ -149,13 +157,20 @@ export async function loginAdminAction(
 export async function logoutCurrentBrowserAction(formData: FormData) {
   const supabase = await createSupabaseServerClient();
   await supabase.auth.signOut({ scope: "local" });
+  await clearRecoveryIntent();
   redirect(portalLoginPath(readString(formData, "returnPath")));
 }
 
 export async function logoutAction() {
   const supabase = await createSupabaseServerClient();
   await supabase.auth.signOut({ scope: "global" });
+  await clearRecoveryIntent();
   redirect(publicRoutes.home);
+}
+
+/** Marks recovery appearance after an implicit-hash session is established in the browser. */
+export async function establishRecoveryIntentAction(from?: string | null) {
+  await markRecoveryIntent(parseRecoveryPortal(from) ?? "student");
 }
 
 export async function forgotPasswordAction(
@@ -173,16 +188,27 @@ export async function forgotPasswordAction(
     };
   }
 
+  const portal = parseRecoveryPortal(readString(formData, "from")) ?? "student";
   const supabase = await createSupabaseServerClient();
   const env = getPublicEnv();
-  await markRecoveryIntent();
+  await markRecoveryIntent(portal);
   const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {
-    redirectTo: `${env.NEXT_PUBLIC_APP_URL}${authRoutes.callback}`,
+    redirectTo: recoveryCallbackUrl(env.NEXT_PUBLIC_APP_URL, portal),
   });
 
   if (error) {
-    logAuthEvent("recovery_email_failed", { code: error.code ?? "recovery_email_failed" });
-    return { error: getAuthErrorMessage(error) };
+    const kind = getAuthErrorMessage(error);
+    logAuthEvent("recovery_email_failed", { code: error.code ?? "recovery_email_failed", kind });
+
+    if (kind === "rate_limit" || kind === "config" || kind === "connection" || kind === "pkce") {
+      return { error: kind };
+    }
+
+    if (kind === "unknown") {
+      return { error: "unknown" };
+    }
+
+    return { success: "resetSent" };
   }
 
   return {
@@ -206,12 +232,13 @@ export async function resetPasswordAction(
     };
   }
 
+  const intent = await readRecoveryIntent();
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) {
+  if (!canResetPassword({ hasIntent: Boolean(intent), hasUser: Boolean(user) }) || !user || !intent) {
     return { error: "resetInvalid" };
   }
 
@@ -220,16 +247,23 @@ export async function resetPasswordAction(
   });
 
   if (error) {
-    logAuthEvent("password_update_failed", { code: error.code ?? "password_update_failed" });
-    return { error: getAuthErrorMessage(error) };
+    const kind = getAuthErrorMessage(error);
+    logAuthEvent("password_update_failed", { code: error.code ?? "password_update_failed", kind });
+    return { error: kind === "credentials" ? "unknown" : kind };
   }
 
-  await clearRecoveryIntent();
   const lookup = await resolveAppProfile(supabase, user);
+  const loginPath = recoveryReturnLoginPath({
+    role: lookup.status === "found" ? lookup.profile.role : null,
+    appearancePortal: intent.portal,
+  });
+
+  await supabase.auth.signOut({ scope: "local" });
+  await clearRecoveryIntent();
 
   return {
     success: "passwordUpdated",
-    homePath: lookup.status === "found" ? getPostAuthPath(lookup.profile.role) : authRoutes.login,
+    loginPath,
   };
 }
 

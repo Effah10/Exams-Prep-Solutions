@@ -1,9 +1,10 @@
 import { z } from "zod";
 
-import { DEFAULT_COUNTRY_CODE, isCountryCode } from "@/lib/constants/countries";
-import { CANDIDATE_TYPES } from "@/types";
+import { DEFAULT_COUNTRY_CODE, isCountryCode } from "../constants/countries.ts";
+import { parseRegisterPhone } from "../phone/parse.ts";
+import { CANDIDATE_TYPES } from "../../types/index.ts";
 
-function normalizePhone(value: string) {
+function normalizeLegacyPhone(value: string) {
   return value.replace(/[\s()-]/g, "");
 }
 
@@ -12,12 +13,15 @@ export const passwordSchema = z
   .min(8, "passwordMin")
   .max(72, "passwordMax");
 
+/** Legacy-tolerant profile numbers. New registrations store E.164 instead. */
 export const phoneSchema = z
   .string()
   .trim()
   .min(8, "phoneRequired")
-  .transform(normalizePhone)
+  .transform(normalizeLegacyPhone)
   .refine((value) => /^\+?[0-9]{8,15}$/.test(value), "phoneInvalid");
+
+const schoolNameSchema = z.string().trim().max(200, "schoolTooLong").optional();
 
 export const loginSchema = z.object({
   email: z.string().trim().email("email"),
@@ -28,7 +32,8 @@ export const loginSchema = z.object({
 const registerFields = {
   fullName: z.string().trim().min(2, "fullName").max(80, "nameTooLong"),
   email: z.string().trim().email("email"),
-  phone: phoneSchema,
+  phone: z.string(),
+  phoneCountry: z.string(),
   countryCode: z
     .string()
     .refine(isCountryCode, "country")
@@ -36,7 +41,7 @@ const registerFields = {
   candidateType: z.enum(CANDIDATE_TYPES, {
     message: "candidateType",
   }),
-  schoolName: z.string().trim().max(120, "schoolTooLong").optional(),
+  schoolName: schoolNameSchema,
   password: passwordSchema,
   confirmPassword: z.string().min(1, "confirmPassword"),
 };
@@ -54,11 +59,52 @@ function refineSchoolCandidate(
   }
 }
 
-export const registerDetailsSchema = z.object({
-  fullName: registerFields.fullName,
-  email: registerFields.email,
-  phone: registerFields.phone,
-});
+function refineRegisterPhone(
+  value: { phone: string; phoneCountry?: string },
+  ctx: z.RefinementCtx,
+) {
+  const parsed = parseRegisterPhone(value.phone, value.phoneCountry);
+  if (!parsed.ok) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["phone"],
+      message: parsed.code,
+    });
+  }
+}
+
+function toRegisterPhone(value: {
+  fullName: string;
+  email: string;
+  phone: string;
+  phoneCountry: string;
+  countryCode: string;
+  candidateType: (typeof CANDIDATE_TYPES)[number];
+  schoolName?: string;
+  password: string;
+  confirmPassword: string;
+}) {
+  const parsed = parseRegisterPhone(value.phone, value.phoneCountry);
+  return {
+    fullName: value.fullName,
+    email: value.email,
+    phone: parsed.ok ? parsed.e164 : value.phone,
+    countryCode: value.countryCode,
+    candidateType: value.candidateType,
+    schoolName: value.schoolName,
+    password: value.password,
+    confirmPassword: value.confirmPassword,
+  };
+}
+
+export const registerDetailsSchema = z
+  .object({
+    fullName: registerFields.fullName,
+    email: registerFields.email,
+    phone: registerFields.phone,
+    phoneCountry: registerFields.phoneCountry,
+  })
+  .superRefine(refineRegisterPhone);
 
 export const registerPreparationSchema = z
   .object({
@@ -95,7 +141,9 @@ export const registerSchema = z
     }
 
     refineSchoolCandidate(value, ctx);
-  });
+    refineRegisterPhone(value, ctx);
+  })
+  .transform(toRegisterPhone);
 
 export const forgotPasswordSchema = z.object({
   email: z.string().trim().email("email"),
@@ -119,7 +167,7 @@ export const profileSchema = z
     candidateType: z.enum(CANDIDATE_TYPES, {
       message: "candidateType",
     }),
-    schoolName: z.string().trim().max(120, "schoolTooLong").optional(),
+    schoolName: schoolNameSchema,
   })
   .superRefine((value, ctx) => {
     if (value.candidateType === "school" && !value.schoolName) {
@@ -141,6 +189,7 @@ export type AuthFormState = {
   error?: string;
   success?: string;
   homePath?: string;
+  loginPath?: string;
   fieldErrors?: Record<string, string[] | undefined>;
 };
 

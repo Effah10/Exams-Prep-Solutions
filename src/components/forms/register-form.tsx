@@ -1,10 +1,11 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Lock, Mail, Phone, User } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Lock, Mail, User } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 
+import { PhoneField } from "@/components/forms/phone-field";
 import { Alert } from "@/components/ui/alert";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -18,6 +19,7 @@ import {
   type RegisterStep,
 } from "@/lib/auth/register-flow";
 import { COUNTRIES, DEFAULT_COUNTRY_CODE } from "@/lib/constants/countries";
+import { DEFAULT_PHONE_COUNTRY, type CallingCountry } from "@/lib/phone/parse";
 import { authRoutes } from "@/lib/constants/routes";
 import {
   formFieldErrors,
@@ -48,6 +50,7 @@ export function RegisterForm() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [phoneCountry, setPhoneCountry] = useState<CallingCountry>(DEFAULT_PHONE_COUNTRY);
   const [countryCode, setCountryCode] = useState<string>(DEFAULT_COUNTRY_CODE);
   const [candidateType, setCandidateType] = useState("school");
   const [schoolName, setSchoolName] = useState("");
@@ -94,6 +97,7 @@ export function RegisterForm() {
     fullName,
     email,
     phone,
+    phoneCountry,
     countryCode,
     candidateType,
     schoolName: schoolName || undefined,
@@ -226,6 +230,7 @@ export function RegisterForm() {
             <input type="hidden" name="fullName" value={fullName} />
             <input type="hidden" name="email" value={email} />
             <input type="hidden" name="phone" value={phone} />
+            <input type="hidden" name="phoneCountry" value={phoneCountry} />
           </>
         ) : null}
         {step !== 2 ? (
@@ -289,22 +294,32 @@ export function RegisterForm() {
               required
               error={showFieldError("phone")}
             >
-              <div className={loginStyles.control}>
-                <Phone aria-hidden="true" size={16} className={loginStyles.leadIcon} />
-                <Input
-                  id="phone"
-                  name="phone"
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="tel"
-                  required
-                  value={phone}
-                  disabled={pending}
-                  invalid={Boolean(showFieldError("phone"))}
-                  className={cn(loginStyles.input, loginStyles.inputWithIcon)}
-                  onChange={(event) => setPhone(event.currentTarget.value)}
-                />
-              </div>
+              <PhoneField
+                id="phone"
+                value={phone}
+                country={phoneCountry}
+                required
+                disabled={pending}
+                invalid={Boolean(showFieldError("phone"))}
+                describedBy={showFieldError("phone") ? "phone-error" : "phone-hint"}
+                onChange={(next) => {
+                  setPhone(next);
+                  if (clientErrors?.phone) {
+                    setClientErrors({ ...clientErrors, phone: undefined });
+                  }
+                }}
+                onCountryChange={setPhoneCountry}
+                onResolved={(result) => {
+                  if (result.ok) {
+                    if (clientErrors?.phone) {
+                      setClientErrors({ ...clientErrors, phone: undefined });
+                    }
+                    return;
+                  }
+
+                  setClientErrors({ ...clientErrors, phone: [result.code] });
+                }}
+              />
             </Field>
           </div>
         ) : null}
@@ -355,6 +370,7 @@ export function RegisterForm() {
               <Field
                 id="schoolName"
                 label={t("schoolName")}
+                hint={t("schoolHint")}
                 required
                 error={showFieldError("schoolName")}
               >
@@ -363,6 +379,7 @@ export function RegisterForm() {
                   name="schoolName"
                   type="text"
                   autoComplete="organization"
+                  autoCapitalize="words"
                   required
                   value={schoolName}
                   disabled={pending}

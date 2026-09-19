@@ -6,6 +6,7 @@ export const AUTH_FAILURE_KINDS = [
   "credentials",
   "unconfirmed",
   "invalid",
+  "connection",
   "unknown",
 ] as const;
 
@@ -81,7 +82,7 @@ export function classifyAuthFailure(error?: {
     blob.includes("fetch failed") ||
     blob.includes("load failed")
   ) {
-    return "unknown";
+    return "connection";
   }
 
   return "unknown";
@@ -101,6 +102,8 @@ export function authFailureUserMessage(kind: AuthFailureKind) {
       return "Sign-in could not be completed. Contact support if this continues.";
     case "expired":
       return "This email link has already been used or has expired. If your account is confirmed, log in below.";
+    case "connection":
+      return "We could not connect just now. Check your connection and try again.";
     default:
       return "We could not complete that request. Check your details and try again.";
   }

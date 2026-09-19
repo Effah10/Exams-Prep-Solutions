@@ -13,6 +13,7 @@ import {
 } from "@/lib/auth/links";
 import { isErrorMessageCode } from "@/i18n/error-codes";
 import { loginVisitorState } from "@/lib/auth/portal-policy";
+import { getRecoverySessionUser } from "@/lib/auth/recovery-intent";
 import { getOptionalAuth } from "@/lib/auth/require-user";
 import { getPostAuthPath, getSafeRedirectPath } from "@/lib/auth/safe-redirect";
 import { authRoutes } from "@/lib/constants/routes";
@@ -56,6 +57,11 @@ export default async function LoginPage({
 
   const auth = await getOptionalAuth();
   const visitor = loginVisitorState("student", auth?.profile);
+  const recovery = await getRecoverySessionUser();
+
+  if (recovery.user) {
+    redirect(authRoutes.resetPassword);
+  }
 
   if (visitor === "redirect" && auth) {
     redirect(getPostAuthPath(auth.profile.role, nextPath));

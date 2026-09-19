@@ -25,6 +25,7 @@ const ERROR_CODES = [
   "rate_limit",
   "config",
   "expired",
+  "connection",
   "invalid",
   "auth",
   "confirmed",

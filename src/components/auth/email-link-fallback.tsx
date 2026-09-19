@@ -5,18 +5,20 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { authRoutes } from "@/lib/constants/routes";
+import { recoveryForgotPath, recoveryLoginPath, type RecoveryPortal } from "@/lib/auth/recovery";
+import styles from "@/components/forms/login-form.module.css";
 
 type EmailLinkFallbackProps = {
   isRecovery: boolean;
+  portal?: RecoveryPortal;
 };
 
-export function EmailLinkFallback({ isRecovery }: EmailLinkFallbackProps) {
+export function EmailLinkFallback({ isRecovery, portal = "student" }: EmailLinkFallbackProps) {
   const [ready, setReady] = useState(false);
   const t = useTranslations("auth");
   const tCallback = useTranslations("auth.callback");
   const tErrors = useTranslations("errors");
+  const tReset = useTranslations("auth.reset");
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -30,19 +32,14 @@ export function EmailLinkFallback({ isRecovery }: EmailLinkFallbackProps) {
     return <Alert variant="info">{tCallback("finishing")}</Alert>;
   }
 
+  const href = isRecovery ? recoveryForgotPath(portal) : recoveryLoginPath(portal);
+
   return (
     <>
       <Alert variant="info">{isRecovery ? tCallback("resetUsed") : tErrors("link_used")}</Alert>
-      <div className="flex flex-col gap-3">
-        <Button href={isRecovery ? authRoutes.forgotPassword : authRoutes.login} className="w-full">
-          {isRecovery ? t("reset.requestNew") : t("login.submit")}
-        </Button>
-        {isRecovery ? null : (
-          <Link href={authRoutes.forgotPassword} className="text-center text-sm font-medium text-sea-blue hover:underline">
-            {t("login.forgot")}
-          </Link>
-        )}
-      </div>
+      <Link href={href} className={styles.submit}>
+        {isRecovery ? tReset("requestNew") : t("login.submit")}
+      </Link>
     </>
   );
 }

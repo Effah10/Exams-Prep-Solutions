@@ -14,6 +14,7 @@ test("classifies expired tokens separately from PKCE and rate limits", () => {
   assert.equal(classifyAuthFailure({ code: "over_email_send_rate_limit", message: "email rate limit exceeded" }), "rate_limit");
   assert.equal(classifyAuthFailure({ message: "Redirect URL not allowed" }), "config");
   assert.equal(classifyAuthFailure({ code: "invalid_credentials", message: "Invalid login credentials" }), "credentials");
+  assert.equal(classifyAuthFailure({ message: "Failed to fetch" }), "connection");
 });
 
 test("does not reuse the expired copy for PKCE or configuration errors", () => {
@@ -21,4 +22,5 @@ test("does not reuse the expired copy for PKCE or configuration errors", () => {
   assert.notEqual(authFailureUserMessage("pkce"), expired);
   assert.notEqual(authFailureUserMessage("config"), expired);
   assert.notEqual(authFailureUserMessage("rate_limit"), expired);
+  assert.notEqual(authFailureUserMessage("connection"), expired);
 });

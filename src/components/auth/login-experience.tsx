@@ -9,7 +9,7 @@ import type { ReactNode } from "react";
 import { BrandLogo } from "@/components/layouts/brand-logo";
 import { LanguageSwitcher } from "@/components/layouts/language-switcher";
 import styles from "@/components/auth/login-experience.module.css";
-import { publicRoutes } from "@/lib/constants/routes";
+import { adminRoutes, authRoutes, publicRoutes } from "@/lib/constants/routes";
 import { cn } from "@/utils/cn";
 
 /**
@@ -38,28 +38,56 @@ const ADMIN_HIGHLIGHTS = [
 
 type LoginExperienceProps = {
   children: ReactNode;
-  variant?: "student" | "admin" | "register";
+  variant?: "student" | "admin" | "register" | "recovery";
+  tone?: "student" | "admin";
   title?: string;
   lede?: string;
 };
 
-export function LoginExperience({ children, variant = "student", title, lede }: LoginExperienceProps) {
-  const isAdmin = variant === "admin";
+export function LoginExperience({
+  children,
+  variant = "student",
+  tone = "student",
+  title,
+  lede,
+}: LoginExperienceProps) {
+  const isRecovery = variant === "recovery";
+  const isAdmin = variant === "admin" || (isRecovery && tone === "admin");
   const isRegister = variant === "register";
-  const t = useTranslations(isAdmin ? "auth.admin" : isRegister ? "auth.register" : "auth.login");
+  const t = useTranslations(isAdmin && !isRecovery ? "auth.admin" : isRegister ? "auth.register" : "auth.login");
+  const tRecovery = useTranslations("auth.recovery");
   const label = t as unknown as (key: string) => string;
   const tAuth = useTranslations("auth");
-  const highlights = isAdmin ? ADMIN_HIGHLIGHTS : isRegister ? [] : STUDENT_HIGHLIGHTS;
-  const leftEyebrow = isAdmin || isRegister ? label("eyebrow") : label("studentPortal");
-  const rightEyebrow = isAdmin ? label("accessEyebrow") : isRegister ? null : label("studentPortal");
+  const highlights = isAdmin && !isRecovery ? ADMIN_HIGHLIGHTS : isRegister || isRecovery ? [] : STUDENT_HIGHLIGHTS;
+  const leftEyebrow = isRecovery
+    ? isAdmin
+      ? tRecovery("adminEyebrow")
+      : tRecovery("eyebrow")
+    : isAdmin || isRegister
+      ? label("eyebrow")
+      : label("studentPortal");
+  const rightEyebrow = isRecovery || isRegister ? null : isAdmin ? label("accessEyebrow") : label("studentPortal");
+  const panelTitle = isRecovery
+    ? isAdmin
+      ? tRecovery("adminPanelTitle")
+      : tRecovery("panelTitle")
+    : label("panelTitle");
+  const panelLede = isRecovery
+    ? isAdmin
+      ? tRecovery("adminPanelLede")
+      : tRecovery("panelLede")
+    : label("panelLede");
+  const photoAlt = isRecovery ? (isAdmin ? tRecovery("adminPhotoAlt") : tRecovery("photoAlt")) : label("photoAlt");
+  const backHref = isRecovery ? (isAdmin ? adminRoutes.login : authRoutes.login) : publicRoutes.home;
+  const backLabel = isRecovery ? tRecovery("backLogin") : label("backHome");
 
   return (
-    <div className={cn("brand-scope", styles.experience, isAdmin && styles.admin, isRegister && styles.register)}>
+    <div className={cn("brand-scope", styles.experience, isAdmin && styles.admin, isRegister && styles.register, isRecovery && styles.recovery)}>
       <header className={styles.mobileBar}>
         <div className={styles.mobileBrand}>
-          <Link href={publicRoutes.home} className={styles.mobileBack}>
+          <Link href={backHref} className={styles.mobileBack}>
             <ArrowLeft aria-hidden="true" size={16} />
-            <span>{label("backHome")}</span>
+            <span>{backLabel}</span>
           </Link>
           <BrandLogo href={publicRoutes.home} variant="horizontal" width={112} eager className={styles.mobileLogo} />
         </div>
@@ -70,7 +98,7 @@ export function LoginExperience({ children, variant = "student", title, lede }: 
         <div className={styles.photo}>
           <Image
             src={isAdmin ? ADMIN_PHOTO : STUDENT_PHOTO}
-            alt={label("photoAlt")}
+            alt={photoAlt}
             fill
             priority
             sizes="(min-width: 960px) 44vw, 0px"
@@ -79,9 +107,9 @@ export function LoginExperience({ children, variant = "student", title, lede }: 
           <div className={styles.veil} aria-hidden="true" />
         </div>
         <div className={styles.nav}>
-          <Link href={publicRoutes.home} className={styles.back}>
+          <Link href={backHref} className={styles.back}>
             <ArrowLeft aria-hidden="true" size={16} />
-            {label("backHome")}
+            {backLabel}
           </Link>
         </div>
         <div className={styles.brand}>
@@ -90,8 +118,8 @@ export function LoginExperience({ children, variant = "student", title, lede }: 
           </div>
           <div className={styles.copy}>
             <p className={styles.eyebrow}>{leftEyebrow}</p>
-            <p className={styles.panelTitle}>{label("panelTitle")}</p>
-            <p className={styles.panelLede}>{label("panelLede")}</p>
+            <p className={styles.panelTitle}>{panelTitle}</p>
+            <p className={styles.panelLede}>{panelLede}</p>
           </div>
         </div>
         {highlights.length > 0 ? (
@@ -119,8 +147,8 @@ export function LoginExperience({ children, variant = "student", title, lede }: 
         <div className={styles.column}>
           <div className={styles.intro}>
             {rightEyebrow ? <p className={styles.introEyebrow}>{rightEyebrow}</p> : null}
-            <h1 className={styles.title}>{title ?? label("title")}</h1>
-            <p className={styles.lede}>{lede ?? label("lede")}</p>
+            <h1 className={styles.title}>{title ?? (isRecovery ? tRecovery("title") : label("title"))}</h1>
+            <p className={styles.lede}>{lede ?? (isRecovery ? tRecovery("lede") : label("lede"))}</p>
           </div>
           {children}
         </div>

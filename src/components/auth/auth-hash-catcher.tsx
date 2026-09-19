@@ -9,6 +9,8 @@ import {
   recoveryErrorPath,
   withAuthError,
 } from "@/lib/auth/links";
+import { establishRecoveryIntentAction } from "@/lib/auth/actions";
+import { isRecoveryEmailLink, parseRecoveryPortal } from "@/lib/auth/recovery";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { authRoutes } from "@/lib/constants/routes";
 
@@ -24,8 +26,13 @@ export function AuthHashCatcher() {
     const query = new URLSearchParams(search);
     const hashParams = new URLSearchParams(hash.replace(/^#/, ""));
     const type = query.get("type") ?? hashParams.get("type") ?? undefined;
-    const next = query.get("next");
-    const isRecovery = type === "recovery" || next === authRoutes.resetPassword;
+    const next = query.get("next") ?? hashParams.get("next");
+    const portal = parseRecoveryPortal(query.get("from") ?? hashParams.get("from")) ?? "student";
+    const isRecovery = isRecoveryEmailLink({
+      type,
+      next,
+      hasIntent: false,
+    });
 
     if (!pathname.startsWith(authRoutes.callback)) {
       const dirtyError = normalizeAuthError(
@@ -41,7 +48,7 @@ export function AuthHashCatcher() {
       ) {
         router.replace(
           isRecovery
-            ? recoveryErrorPath(dirtyError ?? "invalid")
+            ? recoveryErrorPath(dirtyError ?? "invalid", portal)
             : withAuthError(authRoutes.login, dirtyError ?? "invalid"),
         );
         return;
@@ -58,7 +65,7 @@ export function AuthHashCatcher() {
 
     if (hashError) {
       router.replace(
-        isRecovery ? recoveryErrorPath(hashError) : withAuthError(authRoutes.login, hashError),
+        isRecovery ? recoveryErrorPath(hashError, portal) : withAuthError(authRoutes.login, hashError),
       );
       return;
     }
@@ -73,20 +80,22 @@ export function AuthHashCatcher() {
         access_token: accessToken,
         refresh_token: refreshToken,
       })
-      .then(({ error }) => {
+      .then(async ({ error }) => {
         window.history.replaceState(null, "", pathname);
         if (error) {
           router.replace(
-            isRecovery ? recoveryErrorPath("expired") : withAuthError(authRoutes.login, "expired"),
+            isRecovery ? recoveryErrorPath("expired", portal) : withAuthError(authRoutes.login, "expired"),
           );
           return;
         }
 
-        router.replace(
-          type === "recovery" || next === authRoutes.resetPassword
-            ? authRoutes.resetPassword
-            : authRoutes.continue,
-        );
+        if (isRecovery) {
+          await establishRecoveryIntentAction(portal);
+          router.replace(authRoutes.resetPassword);
+          return;
+        }
+
+        router.replace(authRoutes.continue);
       });
   }, [router]);
 

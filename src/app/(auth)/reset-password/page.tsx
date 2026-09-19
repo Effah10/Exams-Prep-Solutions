@@ -1,37 +1,49 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 
-import { AuthIntro, AuthShell } from "@/components/layouts/auth-shell";
+import { LoginExperience } from "@/components/auth/login-experience";
 import { ResetPasswordForm } from "@/components/forms/reset-password-form";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { getOptionalAuth } from "@/lib/auth/require-user";
-import { authRoutes } from "@/lib/constants/routes";
+import { canResetPassword, recoveryForgotPath } from "@/lib/auth/recovery";
+import { getRecoverySessionUser } from "@/lib/auth/recovery-intent";
+import { cn } from "@/utils/cn";
+import loginStyles from "@/components/forms/login-form.module.css";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("meta");
   return { title: t("resetPassword") };
 }
 
-export default async function ResetPasswordPage() {
-  const auth = await getOptionalAuth();
+export default async function ResetPasswordPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ type?: string; code?: string; token_hash?: string }>;
+}) {
+  const params = await searchParams;
+  const { intent, user } = await getRecoverySessionUser();
+  const allowed = canResetPassword({
+    hasIntent: Boolean(intent),
+    hasUser: Boolean(user),
+    query: params,
+  });
+  const portal = intent?.portal ?? "student";
   const t = await getTranslations("auth.reset");
 
   return (
-    <AuthShell>
-      <AuthIntro eyebrow={t("eyebrow")} title={t("title")} lede={t("lede")} />
-      <div className="mt-6">
-        {auth ? (
-          <ResetPasswordForm />
-        ) : (
-          <div className="space-y-4">
+    <LoginExperience variant="recovery" tone={portal} title={t("title")} lede={allowed ? t("lede") : t("missingLede")}>
+      {allowed ? (
+        <ResetPasswordForm portal={portal} />
+      ) : (
+        <div className={loginStyles.form}>
+          <div className={cn(loginStyles.card, portal === "admin" && loginStyles.adminCard)}>
             <Alert variant="error">{t("missingLink")}</Alert>
-            <Button href={authRoutes.forgotPassword} className="w-full">
+            <Link href={recoveryForgotPath(portal)} className={loginStyles.submit}>
               {t("requestNew")}
-            </Button>
+            </Link>
           </div>
-        )}
-      </div>
-    </AuthShell>
+        </div>
+      )}
+    </LoginExperience>
   );
 }

@@ -27,7 +27,7 @@ export async function createStagedAuthClient() {
       getAll() {
         return store.getAll();
       },
-      setAll(cookiesToSet, _headers) {
+      setAll(cookiesToSet) {
         cookiesToSet.forEach((cookie) => {
           staged.push(cookie);
         });

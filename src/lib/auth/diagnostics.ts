@@ -1,6 +1,6 @@
 import "server-only";
 
-const sensitive = /password|token|secret|authorization|cookie|email_link|recovery_url|redirect_to|access_token|refresh_token|token_hash/i;
+const sensitive = /password|token|secret|authorization|cookie|email_link|recovery_url|redirect_to|access_token|refresh_token|token_hash|confirmation_url/i;
 
 function sanitize(value: unknown): unknown {
   if (Array.isArray(value)) {

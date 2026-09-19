@@ -2,6 +2,7 @@ import "server-only";
 
 import { lookupProfile } from "@/lib/auth/profile";
 import { decidePortalLogin, portalMismatchMessageCode } from "@/lib/auth/portal-policy";
+import { clearRecoveryIntent } from "@/lib/auth/recovery-intent";
 import { getPostAuthPath } from "@/lib/auth/safe-redirect";
 import { createStagedAuthClient } from "@/lib/auth/staged-session";
 import { getAuthErrorMessage } from "@/lib/auth/errors";
@@ -50,5 +51,6 @@ export async function signInForPortal(input: {
   }
 
   commit();
+  await clearRecoveryIntent();
   return { redirectTo: getPostAuthPath(decision.role, input.next) };
 }

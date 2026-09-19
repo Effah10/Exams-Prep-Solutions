@@ -2,8 +2,9 @@ import "server-only";
 
 import { redirect } from "next/navigation";
 
-import { resolveAppProfile, type AuthProfile } from "@/lib/auth/profile";
 import { withAuthError } from "@/lib/auth/links";
+import { resolveAppProfile, type AuthProfile } from "@/lib/auth/profile";
+import { redirectIfRecoverySession } from "@/lib/auth/recovery-intent";
 import { getPostAuthPath } from "@/lib/auth/safe-redirect";
 import { authRoutes } from "@/lib/constants/routes";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -50,6 +51,8 @@ export async function requireUser(): Promise<AuthenticatedUser> {
 }
 
 export async function redirectIfAuthenticated(next?: string | null) {
+  await redirectIfRecoverySession();
+
   const auth = await getOptionalAuth();
 
   if (!auth || !auth.profile.isActive) {

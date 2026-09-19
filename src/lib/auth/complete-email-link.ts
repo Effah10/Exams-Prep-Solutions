@@ -7,7 +7,13 @@ import { classifyAuthFailure } from "@/lib/auth/classify-error";
 import { logAuthEvent } from "@/lib/auth/diagnostics";
 import { recoveryErrorPath, withAuthError, withAuthNotice } from "@/lib/auth/links";
 import { resolveAppProfile } from "@/lib/auth/profile";
-import { hasRecoveryIntent } from "@/lib/auth/recovery-intent";
+import {
+  canResetPassword,
+  isRecoveryEmailLink,
+  parseRecoveryPortal,
+  type RecoveryPortal,
+} from "@/lib/auth/recovery";
+import { clearRecoveryIntent, markRecoveryIntent, readRecoveryIntent } from "@/lib/auth/recovery-intent";
 import { getPostAuthPath } from "@/lib/auth/safe-redirect";
 import { authRoutes } from "@/lib/constants/routes";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -27,17 +33,18 @@ function isOtpType(value: string): value is EmailOtpType {
 
 function failurePath(
   isRecovery: boolean,
+  portal: RecoveryPortal,
   error?: { code?: string; message?: string } | null,
 ) {
   const kind = classifyAuthFailure(error);
   logAuthEvent("email_link_failed", { code: error?.code ?? kind, kind });
 
   if (isRecovery) {
-    if (kind === "pkce" || kind === "rate_limit" || kind === "config" || kind === "expired") {
-      return recoveryErrorPath(kind === "expired" ? "expired" : kind);
+    if (kind === "pkce" || kind === "rate_limit" || kind === "config" || kind === "expired" || kind === "connection") {
+      return recoveryErrorPath(kind === "expired" ? "expired" : kind === "connection" ? "invalid" : kind, portal);
     }
 
-    return recoveryErrorPath("invalid");
+    return recoveryErrorPath("invalid", portal);
   }
 
   if (kind === "pkce" || kind === "rate_limit" || kind === "config") {
@@ -56,10 +63,15 @@ export async function completeEmailLinkAction(formData: FormData) {
   const tokenHash = String(formData.get("token_hash") ?? "").trim();
   const type = String(formData.get("type") ?? "");
   const next = String(formData.get("next") ?? "");
+  const storedIntent = await readRecoveryIntent();
+  const portal =
+    parseRecoveryPortal(String(formData.get("from") ?? "")) ?? storedIntent?.portal ?? "student";
   const supabase = await createSupabaseServerClient();
-  const recoveryIntent = await hasRecoveryIntent();
-  const isRecovery =
-    type === "recovery" || next === authRoutes.resetPassword || recoveryIntent;
+  const isRecovery = isRecoveryEmailLink({
+    type,
+    next,
+    hasIntent: Boolean(storedIntent),
+  });
 
   const result = tokenHash
     ? await supabase.auth.verifyOtp({
@@ -71,21 +83,31 @@ export async function completeEmailLinkAction(formData: FormData) {
       : { data: { user: null, session: null }, error: { message: "missing_link", code: "invalid" } };
 
   if (result.error) {
-    redirect(failurePath(isRecovery, result.error));
+    redirect(failurePath(isRecovery, portal, result.error));
   }
 
   const user = result.data.user ?? result.data.session?.user ?? (await supabase.auth.getUser()).data.user;
 
   if (!user) {
     logAuthEvent("email_link_no_user", { kind: isRecovery ? "recovery" : "signup" });
-    redirect(isRecovery ? recoveryErrorPath("invalid") : withAuthNotice(authRoutes.login, "confirmed"));
+    redirect(isRecovery ? recoveryErrorPath("invalid", portal) : withAuthNotice(authRoutes.login, "confirmed"));
   }
-
-  const lookup = await resolveAppProfile(supabase, user);
 
   if (isRecovery) {
+    await markRecoveryIntent(portal);
+    const {
+      data: { user: recoveryUser },
+    } = await supabase.auth.getUser();
+
+    if (!canResetPassword({ hasIntent: true, hasUser: Boolean(recoveryUser) })) {
+      redirect(recoveryErrorPath("invalid", portal));
+    }
+
     redirect(authRoutes.resetPassword);
   }
+
+  await clearRecoveryIntent();
+  const lookup = await resolveAppProfile(supabase, user);
 
   if (lookup.status !== "found") {
     logAuthEvent("email_link_profile_unresolved", {

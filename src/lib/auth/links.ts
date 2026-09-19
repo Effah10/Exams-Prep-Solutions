@@ -1,5 +1,5 @@
 import { classifyAuthFailure } from "./classify-error.ts";
-import { authRoutes } from "../constants/routes.ts";
+import { recoveryForgotPath, type RecoveryPortal } from "./recovery.ts";
 
 export const AUTH_ERROR_CODES = [
   "expired",
@@ -148,9 +148,6 @@ export function withAuthNotice(path: string, code: AuthNoticeCode) {
   return `${url.pathname}${url.search}`;
 }
 
-export function recoveryErrorPath(code: AuthErrorCode = "expired") {
-  const url = new URL(authRoutes.forgotPassword, "http://localhost");
-  url.search = "";
-  url.searchParams.set("error", code === "inactive" ? "invalid" : code);
-  return `${url.pathname}${url.search}`;
+export function recoveryErrorPath(code: AuthErrorCode = "expired", portal: RecoveryPortal = "student") {
+  return recoveryForgotPath(portal, code === "inactive" ? "invalid" : code);
 }
