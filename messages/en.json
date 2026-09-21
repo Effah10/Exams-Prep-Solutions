@@ -44,7 +44,8 @@
     "adminNav": "Admin",
     "homeLogo": "Exam Prep Solutions",
     "showPassword": "Show password",
-    "hidePassword": "Hide password"
+    "hidePassword": "Hide password",
+    "closeDialog": "Close dialog"
   },
   "meta": {
     "description": "Mobile-first WASSCE exam preparation with CBT mocks, progress tracking and AI learning support.",
@@ -1051,31 +1052,136 @@
     "nav": {
       "dashboard": "Dashboard",
       "subjects": "Subjects",
-      "exams": "Mock exams",
-      "examsShort": "Exams",
-      "history": "History",
+      "practice": "Practice",
+      "mockExams": "Mock exams",
       "progress": "Progress",
-      "aiTutor": "AI tutor",
+      "aiSupport": "AI support",
       "subscription": "Subscription",
-      "support": "Support",
+      "help": "Help",
       "settings": "Settings",
       "home": "Home"
     },
+    "shell": {
+      "portal": "Student portal",
+      "workspace": "Workspace",
+      "account": "Account",
+      "backToWebsite": "Back to website",
+      "studentRole": "Student",
+      "signOut": "Sign out",
+      "profileSettings": "Profile & settings",
+      "theme": "Theme",
+      "themeLight": "Light",
+      "themeDark": "Dark",
+      "themeSystem": "System",
+      "tutorial": "Getting started",
+      "collapseSidebar": "Collapse sidebar",
+      "expandSidebar": "Expand sidebar",
+      "breadcrumb": "Current page"
+    },
+    "tutorial": {
+      "title": "Getting started",
+      "lede": "A short tour of what you can do in your study space today.",
+      "welcomeTitle": "Welcome to your study space",
+      "welcomeBody": "Take a quick look around before you begin.",
+      "startTour": "Start tour",
+      "skipForNow": "Skip for now",
+      "skipTour": "Skip tour",
+      "stepOf": "Step {current} of {total}",
+      "stepOfShort": "{current} of {total}",
+      "back": "Back",
+      "next": "Next",
+      "finish": "Finish tour",
+      "done": "Done",
+      "steps": {
+        "studyAction": {
+          "title": "Choose where to begin",
+          "body": "Use this panel to explore subjects and find a starting point for your preparation."
+        },
+        "studyActionResume": {
+          "title": "Continue where you left off",
+          "body": "This panel opens the study action currently available to you so you can pick up without hunting for the link."
+        },
+        "subjects": {
+          "title": "Explore subjects",
+          "body": "Browse subjects and open available catalogue pages. Listed subjects show what you can revise; published practice content appears as it becomes available."
+        },
+        "summary": {
+          "title": "Understand your learning summary",
+          "body": "Completed sessions, answered questions and average score populate here as real activity becomes available."
+        },
+        "activity": {
+          "title": "Find recent activity",
+          "body": "Finished sessions appear here once you have them, so you can review what you recently completed."
+        },
+        "themeLanguage": {
+          "title": "Make the workspace comfortable",
+          "body": "Switch appearance and interface language here. Interface language does not translate exam questions."
+        },
+        "profileMenu": {
+          "title": "Manage your account",
+          "body": "Open your profile menu for account settings and sign out. This tour will not change any setting or sign you out."
+        },
+        "help": {
+          "title": "Find help",
+          "body": "Use this help panel for assistance. You can replay this guide anytime with the tutorial button in the top bar."
+        }
+      }
+    },
     "logout": "Log out",
     "dashboard": {
-      "eyebrow": "Student account",
-      "hello": "Hello, {name}",
-      "lede": "You are signed in as {email}. Practice, mock exams and progress tracking will appear here after content is published. No sample scores are shown.",
-      "account": "Account",
-      "role": "Role",
-      "country": "Country",
-      "candidateType": "Candidate type",
-      "phone": "Phone",
-      "updateProfile": "Update profile",
-      "emptyTitle": "Learning tools are not connected yet",
-      "emptyBody": "Subjects, CBT mocks and AI support will be added in later stages. Your account and profile are ready.",
-      "introTitle": "No student data yet",
-      "introBody": "Practice sessions, mock attempts, results and recommendations will appear here after authentication, content and the exam engine are connected."
+      "welcome": "Welcome, {name}",
+      "lede": "Your WASSCE preparation starts here.",
+      "studyEyebrow": "Get started",
+      "studyTitle": "Choose your first subject",
+      "studyLede": "Explore subjects and find your starting point.",
+      "studyCta": "Explore subjects",
+      "summaryLabel": "Learning summary",
+      "completedSessions": "Completed sessions",
+      "questionsAnswered": "Questions answered",
+      "averageScore": "Average score",
+      "averageScoreHint": "Appears after your first session.",
+      "summaryErrorTitle": "Learning summary unavailable",
+      "summaryErrorBody": "We could not load your learning summary just now. Try again.",
+      "subjectsTitle": "Explore subjects",
+      "subjectsLedeGhana": "Core subjects in the Ghana catalogue.",
+      "subjectsLedePublished": "Published subjects available for your account.",
+      "viewAll": "View all",
+      "viewSubject": "View subject",
+      "coreBadge": "Core",
+      "publishedSubjectFocus": "Open the catalogue to see what is available to revise.",
+      "subjectsEmptyTitle": "No subjects to show yet",
+      "subjectsEmptyBody": "A subject catalogue for your candidate country is not listed here yet. Check back as content is published.",
+      "subjectsErrorTitle": "Subjects unavailable",
+      "subjectsErrorBody": "We could not load subjects just now. Try again.",
+      "activityTitle": "Recent activity",
+      "activityEmptyTitle": "A fresh start",
+      "activityEmptyBody": "Your completed practice sessions will appear here.",
+      "activityErrorTitle": "Activity unavailable",
+      "activityErrorBody": "We could not load recent activity just now. Try again.",
+      "modePractice": "Practice",
+      "modeMock": "Mock exam",
+      "helpTitle": "Need a hand?",
+      "helpBody": "Find answers about your account, subjects and getting started.",
+      "helpCta": "Visit help",
+      "retry": "Try again",
+      "blurb": {
+        "english": {
+          "name": "English Language",
+          "focus": "Reading, grammar and writing."
+        },
+        "mathematics": {
+          "name": "Mathematics",
+          "focus": "Numbers, algebra and geometry."
+        },
+        "science": {
+          "name": "Integrated Science",
+          "focus": "Biology, chemistry and physics."
+        },
+        "social": {
+          "name": "Social Studies",
+          "focus": "Citizenship, society and development."
+        }
+      }
     },
     "settings": {
       "title": "Settings",

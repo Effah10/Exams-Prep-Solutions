@@ -1,19 +1,27 @@
 import type { ReactNode } from "react";
+import { cookies } from "next/headers";
 
-import { StudentNav } from "@/components/layouts/student-nav";
+import { StudentShell } from "@/components/student/student-shell";
 import { requireStudent } from "@/lib/auth/require-student";
+import { loadStudentOnboarding } from "@/lib/student/onboarding-queries";
+import { STUDENT_THEME_COOKIE, parseStudentTheme } from "@/lib/student/theme";
 
 export const dynamic = "force-dynamic";
 
 export default async function StudentLayout({ children }: { children: ReactNode }) {
   const { profile } = await requireStudent();
+  const store = await cookies();
+  const theme = parseStudentTheme(store.get(STUDENT_THEME_COOKIE)?.value);
+  const onboarding = await loadStudentOnboarding(profile.id);
 
   return (
-    <div className="flex min-h-full flex-col bg-background">
-      <StudentNav fullName={profile.fullName} />
-      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 pb-24 lg:pb-8">
-        {children}
-      </main>
-    </div>
+    <StudentShell
+      fullName={profile.fullName}
+      userId={profile.id}
+      theme={theme}
+      onboarding={onboarding}
+    >
+      {children}
+    </StudentShell>
   );
 }

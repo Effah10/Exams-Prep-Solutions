@@ -1,0 +1,198 @@
+"use client";
+
+import {
+  ChevronDown,
+  LogOut,
+  Menu,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Settings,
+  Sun,
+  CircleHelp,
+} from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
+
+import { LanguageSwitcher } from "@/components/layouts/language-switcher";
+import { useStudentOnboarding } from "@/components/student/tour/onboarding-provider";
+import { logoutAction } from "@/lib/auth/actions";
+import { studentRoutes } from "@/lib/constants/routes";
+import { studentFirstName, studentInitials } from "@/lib/student/profile-display";
+import { nextStudentTheme, type StudentTheme } from "@/lib/student/theme";
+import { setStudentThemeAction } from "@/lib/student/theme-actions";
+import { cn } from "@/utils/cn";
+import styles from "@/components/student/student-portal.module.css";
+
+type StudentTopbarProps = {
+  fullName: string;
+  theme: StudentTheme;
+  sidebarCollapsed: boolean;
+  onToggleSidebar: () => void;
+  onOpenDrawer: () => void;
+  pageTitle: string;
+};
+
+export function StudentTopbar({
+  fullName,
+  theme,
+  sidebarCollapsed,
+  onToggleSidebar,
+  onOpenDrawer,
+  pageTitle,
+}: StudentTopbarProps) {
+  const t = useTranslations("student.shell");
+  const tA11y = useTranslations("a11y");
+  const [pending, startTransition] = useTransition();
+  const router = useRouter();
+  const { replayTour } = useStudentOnboarding();
+  const tutorialButtonRef = useRef<HTMLButtonElement>(null);
+
+  const ThemeIcon = theme === "dark" ? Moon : Sun;
+  const themeLabel = theme === "dark" ? t("themeDark") : t("themeLight");
+
+  return (
+    <header className={styles.topbar}>
+      <div className={styles.topbarLeft}>
+        <button
+          type="button"
+          className={cn(styles.iconButton, styles.iconButtonMobile)}
+          aria-label={tA11y("openMenu")}
+          aria-controls="student-sidebar-drawer"
+          onClick={onOpenDrawer}
+        >
+          <Menu aria-hidden="true" size={18} />
+        </button>
+        <button
+          type="button"
+          className={cn(styles.iconButton, styles.iconButtonDesktop)}
+          aria-label={sidebarCollapsed ? t("expandSidebar") : t("collapseSidebar")}
+          title={sidebarCollapsed ? t("expandSidebar") : t("collapseSidebar")}
+          onClick={onToggleSidebar}
+        >
+          {sidebarCollapsed ? (
+            <PanelLeftOpen aria-hidden="true" size={18} />
+          ) : (
+            <PanelLeftClose aria-hidden="true" size={18} />
+          )}
+        </button>
+        <div className={styles.crumb} aria-label={t("breadcrumb")}>
+          <span aria-hidden="true">›</span>
+          <span className={styles.crumbCurrent}>{pageTitle}</span>
+        </div>
+      </div>
+      <div className={styles.topbarRight}>
+        <div className={styles.topbarPrefs} data-tour="theme-language">
+          <span className={styles.tooltipHost} data-tooltip={`${t("theme")}: ${themeLabel}`}>
+            <button
+              type="button"
+              className={styles.iconButton}
+              aria-label={`${t("theme")}: ${themeLabel}`}
+              disabled={pending}
+              onClick={() => {
+                const next = nextStudentTheme(theme);
+                startTransition(async () => {
+                  await setStudentThemeAction(next);
+                  router.refresh();
+                });
+              }}
+            >
+              <ThemeIcon aria-hidden="true" size={18} />
+            </button>
+          </span>
+          <LanguageSwitcher variant="onLight" />
+        </div>
+        <span className={styles.tooltipHost} data-tooltip={t("tutorial")}>
+          <button
+            ref={tutorialButtonRef}
+            type="button"
+            className={styles.iconButton}
+            aria-label={t("tutorial")}
+            onClick={() => replayTour(tutorialButtonRef.current)}
+          >
+            <CircleHelp aria-hidden="true" size={18} />
+          </button>
+        </span>
+        <ProfileMenu fullName={fullName} />
+      </div>
+    </header>
+  );
+}
+
+function ProfileMenu({ fullName }: { fullName: string }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+  const t = useTranslations("student.shell");
+  const firstName = studentFirstName(fullName);
+  const initials = studentInitials(fullName);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setOpen(false);
+        buttonRef.current?.focus();
+      }
+    };
+
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div className={styles.profileWrap} ref={rootRef} data-tour="profile-menu">
+      <button
+        ref={buttonRef}
+        type="button"
+        className={styles.profileTrigger}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        aria-controls={menuId}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <span className={styles.avatar} aria-hidden="true">
+          {initials}
+        </span>
+        <span className={styles.profileName}>{firstName}</span>
+        <ChevronDown aria-hidden="true" size={14} />
+      </button>
+      {open ? (
+        <div id={menuId} role="menu" className={styles.menu}>
+          <Link
+            href={studentRoutes.settings}
+            role="menuitem"
+            className={styles.menuItem}
+            onClick={() => setOpen(false)}
+          >
+            <Settings aria-hidden="true" size={16} />
+            {t("profileSettings")}
+          </Link>
+          <form action={logoutAction}>
+            <button type="submit" role="menuitem" className={styles.menuItem}>
+              <LogOut aria-hidden="true" size={16} />
+              {t("signOut")}
+            </button>
+          </form>
+        </div>
+      ) : null}
+    </div>
+  );
+}

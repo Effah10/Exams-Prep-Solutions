@@ -1,0 +1,196 @@
+"use client";
+
+import { ExternalLink, LogOut } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { useEffect, useId, useRef } from "react";
+
+import { BrandLogo } from "@/components/layouts/brand-logo";
+import { logoutAction } from "@/lib/auth/actions";
+import { publicRoutes } from "@/lib/constants/routes";
+import {
+  getAvailableStudentNav,
+  isStudentNavActive,
+  type StudentNavGroup,
+} from "@/lib/student/navigation";
+import { studentInitials } from "@/lib/student/profile-display";
+import { cn } from "@/utils/cn";
+import styles from "@/components/student/student-portal.module.css";
+
+type StudentSidebarProps = {
+  fullName: string;
+  collapsed: boolean;
+  mode: "desktop" | "drawer";
+  onNavigate?: () => void;
+};
+
+export function StudentSidebar({ fullName, collapsed, mode, onNavigate }: StudentSidebarProps) {
+  const pathname = usePathname();
+  const t = useTranslations("student.shell");
+  const tNav = useTranslations("student.nav");
+  const tA11y = useTranslations("a11y");
+  const initials = studentInitials(fullName);
+
+  return (
+    <div className={cn(styles.sidebar, collapsed && styles.sidebarCollapsed)} data-mode={mode}>
+      <div className={styles.sidebarBrand}>
+        <span className={styles.logoPlate}>
+          <BrandLogo
+            href={publicRoutes.home}
+            variant={collapsed ? "emblem" : "horizontal"}
+            width={collapsed ? 28 : 132}
+            eager
+          />
+        </span>
+      </div>
+      <p className={styles.portalLabel}>{t("portal")}</p>
+      <nav aria-label={tA11y("studentNav")} className={styles.nav}>
+        <NavGroup
+          group="workspace"
+          label={t("workspace")}
+          pathname={pathname}
+          collapsed={collapsed}
+          tNav={tNav}
+          onNavigate={onNavigate}
+        />
+        <NavGroup
+          group="account"
+          label={t("account")}
+          pathname={pathname}
+          collapsed={collapsed}
+          tNav={tNav}
+          onNavigate={onNavigate}
+        />
+      </nav>
+      <div className={styles.sidebarFoot}>
+        <Link href={publicRoutes.home} className={styles.backLink} onClick={onNavigate}>
+          <ExternalLink aria-hidden="true" size={16} />
+          <span className={styles.backLabel}>{t("backToWebsite")}</span>
+        </Link>
+        <div className={styles.accountCard}>
+          <span className={styles.avatar} aria-hidden="true">
+            {initials}
+          </span>
+          <div className={styles.accountMeta}>
+            <p className={styles.accountName}>{fullName}</p>
+            <p className={styles.accountRole}>{t("studentRole")}</p>
+          </div>
+          <form action={logoutAction}>
+            <button type="submit" className={styles.signOutIcon} title={t("signOut")} aria-label={t("signOut")}>
+              <LogOut aria-hidden="true" size={16} />
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function NavGroup({
+  group,
+  label,
+  pathname,
+  collapsed,
+  tNav,
+  onNavigate,
+}: {
+  group: StudentNavGroup;
+  label: string;
+  pathname: string;
+  collapsed: boolean;
+  tNav: ReturnType<typeof useTranslations>;
+  onNavigate?: () => void;
+}) {
+  const items = getAvailableStudentNav(group);
+
+  if (items.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className={styles.group}>
+      <p className={styles.groupLabel}>{label}</p>
+      {items.map((item) => {
+        const Icon = item.icon;
+        const active = isStudentNavActive(pathname, item.href);
+        const itemLabel = tNav(item.id);
+
+        return (
+          <Link
+            key={item.id}
+            href={item.href}
+            className={cn(styles.navLink, active && styles.navActive)}
+            aria-current={active ? "page" : undefined}
+            title={collapsed ? itemLabel : undefined}
+            onClick={onNavigate}
+          >
+            <Icon aria-hidden="true" size={18} strokeWidth={1.75} />
+            <span className={styles.navLabel}>{itemLabel}</span>
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+type StudentDrawerProps = {
+  open: boolean;
+  fullName: string;
+  onClose: () => void;
+};
+
+export function StudentDrawer({ open, fullName, onClose }: StudentDrawerProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const previouslyFocused = useRef<HTMLElement | null>(null);
+  const titleId = useId();
+  const tA11y = useTranslations("a11y");
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    previouslyFocused.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const focusable = panelRef.current?.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    );
+    focusable?.[0]?.focus();
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      previouslyFocused.current?.focus();
+    };
+  }, [onClose, open]);
+
+  if (!open) {
+    return null;
+  }
+
+  return (
+    <div className={styles.drawerRoot} role="presentation">
+      <button type="button" className={styles.drawerBackdrop} aria-label={tA11y("closeMenu")} onClick={onClose} />
+      <div
+        ref={panelRef}
+        id="student-sidebar-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className={styles.drawerPanel}
+      >
+        <h2 id={titleId} className="sr-only">
+          {tA11y("studentNav")}
+        </h2>
+        <StudentSidebar fullName={fullName} collapsed={false} mode="drawer" onNavigate={onClose} />
+      </div>
+    </div>
+  );
+}

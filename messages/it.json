@@ -44,7 +44,8 @@
     "adminNav": "Amministrazione",
     "homeLogo": "Exam Prep Solutions",
     "showPassword": "Mostra la password",
-    "hidePassword": "Nascondi la password"
+    "hidePassword": "Nascondi la password",
+    "closeDialog": "Chiudi la finestra di dialogo"
   },
   "meta": {
     "description": "Preparazione WASSCE pensata per il mobile, con simulazioni CBT, monitoraggio dei progressi e supporto di apprendimento con IA.",
@@ -1051,31 +1052,136 @@
     "nav": {
       "dashboard": "Pannello",
       "subjects": "Materie",
-      "exams": "Simulazioni",
-      "examsShort": "Esami",
-      "history": "Cronologia",
+      "practice": "Esercitazioni",
+      "mockExams": "Simulazioni",
       "progress": "Progressi",
-      "aiTutor": "Tutor IA",
+      "aiSupport": "Supporto IA",
       "subscription": "Abbonamento",
-      "support": "Assistenza",
+      "help": "Aiuto",
       "settings": "Impostazioni",
       "home": "Home"
     },
+    "shell": {
+      "portal": "Portale studente",
+      "workspace": "Area di lavoro",
+      "account": "Account",
+      "backToWebsite": "Torna al sito",
+      "studentRole": "Studente",
+      "signOut": "Esci",
+      "profileSettings": "Profilo e impostazioni",
+      "theme": "Tema",
+      "themeLight": "Chiaro",
+      "themeDark": "Scuro",
+      "themeSystem": "Sistema",
+      "tutorial": "Per iniziare",
+      "collapseSidebar": "Comprimi la barra laterale",
+      "expandSidebar": "Espandi la barra laterale",
+      "breadcrumb": "Pagina corrente"
+    },
+    "tutorial": {
+      "title": "Per iniziare",
+      "lede": "Un breve tour del tuo spazio di studio.",
+      "welcomeTitle": "Benvenuto nel tuo spazio di studio",
+      "welcomeBody": "Dai una rapida occhiata prima di iniziare.",
+      "startTour": "Avvia il tour",
+      "skipForNow": "Salta per ora",
+      "skipTour": "Salta il tour",
+      "stepOf": "Passo {current} di {total}",
+      "stepOfShort": "{current} di {total}",
+      "back": "Indietro",
+      "next": "Avanti",
+      "finish": "Termina il tour",
+      "done": "Fine",
+      "steps": {
+        "studyAction": {
+          "title": "Scegli da dove iniziare",
+          "body": "Usa questo pannello per esplorare le materie e trovare un punto di partenza per la preparazione."
+        },
+        "studyActionResume": {
+          "title": "Continua da dove hai lasciato",
+          "body": "Questo pannello apre l’azione di studio attualmente disponibile, così riprendi senza cercare il collegamento."
+        },
+        "subjects": {
+          "title": "Esplora le materie",
+          "body": "Sfoglia le materie e apri le pagine del catalogo disponibili. Le materie elencate mostrano cosa puoi ripassare; i contenuti di pratica pubblicati compaiono man mano."
+        },
+        "summary": {
+          "title": "Capisci il riepilogo di studio",
+          "body": "Sessioni completate, domande risposte e media appaiono qui quando c’è attività reale."
+        },
+        "activity": {
+          "title": "Trova l’attività recente",
+          "body": "Le sessioni finite compaiono qui appena ne hai, così rivedi ciò che hai completato di recente."
+        },
+        "themeLanguage": {
+          "title": "Rendi comodo lo spazio di lavoro",
+          "body": "Cambia aspetto e lingua dell’interfaccia qui. La lingua dell’interfaccia non traduce le domande d’esame."
+        },
+        "profileMenu": {
+          "title": "Gestisci il tuo account",
+          "body": "Apri il menu profilo per le impostazioni account e per uscire. Questo tour non modifica impostazioni e non ti disconnette."
+        },
+        "help": {
+          "title": "Trova aiuto",
+          "body": "Usa questo pannello di aiuto per assistenza. Puoi rieseguire questa guida in qualsiasi momento con il pulsante tutorial nella barra in alto."
+        }
+      }
+    },
     "logout": "Esci",
     "dashboard": {
-      "eyebrow": "Account studente",
-      "hello": "Ciao, {name}",
-      "lede": "Sei connesso come {email}. Esercizi, simulazioni e monitoraggio dei progressi appariranno qui dopo la pubblicazione dei contenuti. Non vengono mostrati punteggi di esempio.",
-      "account": "Account",
-      "role": "Ruolo",
-      "country": "Paese",
-      "candidateType": "Tipo di candidato",
-      "phone": "Telefono",
-      "updateProfile": "Aggiorna il profilo",
-      "emptyTitle": "Gli strumenti di studio non sono ancora collegati",
-      "emptyBody": "Materie, simulazioni CBT e supporto IA saranno aggiunti in seguito. Il tuo account e il profilo sono pronti.",
-      "introTitle": "Nessun dato studente per ora",
-      "introBody": "Sessioni di pratica, tentativi di simulazione, risultati e raccomandazioni appariranno qui dopo autenticazione, contenuti e motore d’esame."
+      "welcome": "Benvenuto, {name}",
+      "lede": "La tua preparazione al WASSCE inizia qui.",
+      "studyEyebrow": "Per iniziare",
+      "studyTitle": "Scegli la prima materia",
+      "studyLede": "Esplora le materie e trova il tuo punto di partenza.",
+      "studyCta": "Esplora le materie",
+      "summaryLabel": "Riepilogo di studio",
+      "completedSessions": "Sessioni completate",
+      "questionsAnswered": "Domande risposte",
+      "averageScore": "Media",
+      "averageScoreHint": "Compare dopo la prima sessione.",
+      "summaryErrorTitle": "Riepilogo non disponibile",
+      "summaryErrorBody": "Non siamo riusciti a caricare il riepilogo in questo momento. Riprova.",
+      "subjectsTitle": "Esplora le materie",
+      "subjectsLedeGhana": "Materie fondamentali del catalogo del Ghana.",
+      "subjectsLedePublished": "Materie pubblicate disponibili per il tuo account.",
+      "viewAll": "Vedi tutte",
+      "viewSubject": "Vedi materia",
+      "coreBadge": "Fondamentale",
+      "publishedSubjectFocus": "Apri il catalogo per vedere cosa è disponibile da ripassare.",
+      "subjectsEmptyTitle": "Nessuna materia da mostrare ancora",
+      "subjectsEmptyBody": "Un catalogo per il tuo paese candidato non è ancora elencato qui. Torna quando verranno pubblicati contenuti.",
+      "subjectsErrorTitle": "Materie non disponibili",
+      "subjectsErrorBody": "Non siamo riusciti a caricare le materie in questo momento. Riprova.",
+      "activityTitle": "Attività recente",
+      "activityEmptyTitle": "Un nuovo inizio",
+      "activityEmptyBody": "Le tue sessioni di pratica completate appariranno qui.",
+      "activityErrorTitle": "Attività non disponibile",
+      "activityErrorBody": "Non siamo riusciti a caricare l’attività recente in questo momento. Riprova.",
+      "modePractice": "Pratica",
+      "modeMock": "Simulazione",
+      "helpTitle": "Serve una mano?",
+      "helpBody": "Trova risposte su account, materie e primi passi.",
+      "helpCta": "Vai all’aiuto",
+      "retry": "Riprova",
+      "blurb": {
+        "english": {
+          "name": "Lingua inglese",
+          "focus": "Lettura, grammatica e scrittura."
+        },
+        "mathematics": {
+          "name": "Matematica",
+          "focus": "Numeri, algebra e geometria."
+        },
+        "science": {
+          "name": "Scienze integrate",
+          "focus": "Biologia, chimica e fisica."
+        },
+        "social": {
+          "name": "Studi sociali",
+          "focus": "Cittadinanza, società e sviluppo."
+        }
+      }
     },
     "settings": {
       "title": "Impostazioni",

@@ -44,7 +44,8 @@
     "adminNav": "Administration",
     "homeLogo": "Exam Prep Solutions",
     "showPassword": "Afficher le mot de passe",
-    "hidePassword": "Masquer le mot de passe"
+    "hidePassword": "Masquer le mot de passe",
+    "closeDialog": "Fermer la boîte de dialogue"
   },
   "meta": {
     "description": "Préparation au WASSCE, d’abord sur mobile, avec des examens blancs CBT, le suivi des progrès et un accompagnement par IA.",
@@ -1051,31 +1052,136 @@
     "nav": {
       "dashboard": "Tableau de bord",
       "subjects": "Matières",
-      "exams": "Examens blancs",
-      "examsShort": "Examens",
-      "history": "Historique",
+      "practice": "Entraînement",
+      "mockExams": "Examens blancs",
       "progress": "Progrès",
-      "aiTutor": "Tuteur IA",
+      "aiSupport": "Aide IA",
       "subscription": "Abonnement",
-      "support": "Assistance",
+      "help": "Aide",
       "settings": "Paramètres",
       "home": "Accueil"
     },
+    "shell": {
+      "portal": "Espace élève",
+      "workspace": "Espace de travail",
+      "account": "Compte",
+      "backToWebsite": "Retour au site",
+      "studentRole": "Élève",
+      "signOut": "Se déconnecter",
+      "profileSettings": "Profil et paramètres",
+      "theme": "Thème",
+      "themeLight": "Clair",
+      "themeDark": "Sombre",
+      "themeSystem": "Système",
+      "tutorial": "Premiers pas",
+      "collapseSidebar": "Réduire la barre latérale",
+      "expandSidebar": "Développer la barre latérale",
+      "breadcrumb": "Page actuelle"
+    },
+    "tutorial": {
+      "title": "Premiers pas",
+      "lede": "Une courte visite de votre espace d’étude.",
+      "welcomeTitle": "Bienvenue dans votre espace d’étude",
+      "welcomeBody": "Faites un tour rapide avant de commencer.",
+      "startTour": "Démarrer la visite",
+      "skipForNow": "Passer pour l’instant",
+      "skipTour": "Passer la visite",
+      "stepOf": "Étape {current} sur {total}",
+      "stepOfShort": "{current} sur {total}",
+      "back": "Retour",
+      "next": "Suivant",
+      "finish": "Terminer la visite",
+      "done": "Terminer",
+      "steps": {
+        "studyAction": {
+          "title": "Choisir par où commencer",
+          "body": "Utilisez ce panneau pour explorer les matières et trouver un point de départ pour votre préparation."
+        },
+        "studyActionResume": {
+          "title": "Reprendre où vous vous êtes arrêté",
+          "body": "Ce panneau ouvre l’action d’étude actuellement disponible pour reprendre sans chercher le lien."
+        },
+        "subjects": {
+          "title": "Explorer les matières",
+          "body": "Parcourez les matières et ouvrez les pages du catalogue disponibles. Les matières listées indiquent ce que vous pouvez réviser ; le contenu d’entraînement publié apparaît au fur et à mesure."
+        },
+        "summary": {
+          "title": "Comprendre votre résumé d’apprentissage",
+          "body": "Les séances terminées, les questions répondues et la moyenne s’affichent ici dès que de l’activité réelle est disponible."
+        },
+        "activity": {
+          "title": "Retrouver l’activité récente",
+          "body": "Les séances terminées apparaissent ici dès que vous en avez, pour revoir ce que vous avez récemment terminé."
+        },
+        "themeLanguage": {
+          "title": "Rendre l’espace confortable",
+          "body": "Changez l’apparence et la langue de l’interface ici. La langue de l’interface ne traduit pas les questions d’examen."
+        },
+        "profileMenu": {
+          "title": "Gérer votre compte",
+          "body": "Ouvrez le menu profil pour les paramètres du compte et la déconnexion. Cette visite ne modifie aucun réglage et ne vous déconnecte pas."
+        },
+        "help": {
+          "title": "Trouver de l’aide",
+          "body": "Utilisez ce panneau d’aide pour obtenir de l’assistance. Vous pouvez relancer ce guide à tout moment avec le bouton tutoriel de la barre supérieure."
+        }
+      }
+    },
     "logout": "Déconnexion",
     "dashboard": {
-      "eyebrow": "Compte élève",
-      "hello": "Bonjour, {name}",
-      "lede": "Vous êtes connecté en tant que {email}. L’entraînement, les examens blancs et le suivi des progrès apparaîtront ici une fois le contenu publié. Aucun score d’exemple n’est affiché.",
-      "account": "Compte",
-      "role": "Rôle",
-      "country": "Pays",
-      "candidateType": "Type de candidat",
-      "phone": "Téléphone",
-      "updateProfile": "Mettre à jour le profil",
-      "emptyTitle": "Les outils d’apprentissage ne sont pas encore connectés",
-      "emptyBody": "Les matières, examens blancs CBT et l’accompagnement IA seront ajoutés plus tard. Votre compte et votre profil sont prêts.",
-      "introTitle": "Aucune donnée élève pour le moment",
-      "introBody": "Les séances d’entraînement, tentatives d’examen blanc, résultats et recommandations apparaîtront ici après la connexion, le contenu et le moteur d’examen."
+      "welcome": "Bienvenue, {name}",
+      "lede": "Votre préparation au WASSCE commence ici.",
+      "studyEyebrow": "Pour commencer",
+      "studyTitle": "Choisissez votre première matière",
+      "studyLede": "Explorez les matières et trouvez votre point de départ.",
+      "studyCta": "Explorer les matières",
+      "summaryLabel": "Résumé d’apprentissage",
+      "completedSessions": "Séances terminées",
+      "questionsAnswered": "Questions répondues",
+      "averageScore": "Moyenne",
+      "averageScoreHint": "Apparaît après votre première séance.",
+      "summaryErrorTitle": "Résumé indisponible",
+      "summaryErrorBody": "Nous n’avons pas pu charger votre résumé pour le moment. Réessayez.",
+      "subjectsTitle": "Explorer les matières",
+      "subjectsLedeGhana": "Matières fondamentales du catalogue du Ghana.",
+      "subjectsLedePublished": "Matières publiées disponibles pour votre compte.",
+      "viewAll": "Tout voir",
+      "viewSubject": "Voir la matière",
+      "coreBadge": "Fondamentale",
+      "publishedSubjectFocus": "Ouvrez le catalogue pour voir ce qui est disponible à réviser.",
+      "subjectsEmptyTitle": "Aucune matière à afficher pour le moment",
+      "subjectsEmptyBody": "Un catalogue pour votre pays de candidature n’est pas encore listé ici. Revenez quand du contenu sera publié.",
+      "subjectsErrorTitle": "Matières indisponibles",
+      "subjectsErrorBody": "Nous n’avons pas pu charger les matières pour le moment. Réessayez.",
+      "activityTitle": "Activité récente",
+      "activityEmptyTitle": "Un nouveau départ",
+      "activityEmptyBody": "Vos séances d’entraînement terminées apparaîtront ici.",
+      "activityErrorTitle": "Activité indisponible",
+      "activityErrorBody": "Nous n’avons pas pu charger l’activité récente pour le moment. Réessayez.",
+      "modePractice": "Entraînement",
+      "modeMock": "Examen blanc",
+      "helpTitle": "Besoin d’aide ?",
+      "helpBody": "Trouvez des réponses sur votre compte, les matières et les premiers pas.",
+      "helpCta": "Voir l’aide",
+      "retry": "Réessayer",
+      "blurb": {
+        "english": {
+          "name": "Anglais",
+          "focus": "Lecture, grammaire et rédaction."
+        },
+        "mathematics": {
+          "name": "Mathématiques",
+          "focus": "Nombres, algèbre et géométrie."
+        },
+        "science": {
+          "name": "Sciences intégrées",
+          "focus": "Biologie, chimie et physique."
+        },
+        "social": {
+          "name": "Études sociales",
+          "focus": "Citoyenneté, société et développement."
+        }
+      }
     },
     "settings": {
       "title": "Paramètres",
