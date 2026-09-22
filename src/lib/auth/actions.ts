@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { logAuthEvent } from "@/lib/auth/diagnostics";
@@ -7,6 +8,7 @@ import { getAuthErrorMessage } from "@/lib/auth/errors";
 import { portalLoginPath, studentSignupMetadata } from "@/lib/auth/portal-policy";
 import { signInForPortal } from "@/lib/auth/portal-login";
 import { resolveAppProfile } from "@/lib/auth/profile";
+import { requireStudent } from "@/lib/auth/require-student";
 import {
   canResetPassword,
   parseRecoveryPortal,
@@ -16,7 +18,7 @@ import {
 import { clearRecoveryIntent, markRecoveryIntent, readRecoveryIntent } from "@/lib/auth/recovery-intent";
 import { getPostAuthPath } from "@/lib/auth/safe-redirect";
 import { getPublicEnv } from "@/lib/env";
-import { authRoutes, publicRoutes } from "@/lib/constants/routes";
+import { authRoutes, publicRoutes, studentRoutes } from "@/lib/constants/routes";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
   forgotPasswordSchema,
@@ -25,6 +27,8 @@ import {
   profileSchema,
   registerSchema,
   resetPasswordSchema,
+  studentProfileHasPrivilegedTampering,
+  toStudentProfileUpdateRow,
   type AuthFormState,
 } from "@/lib/validators/auth";
 
@@ -271,9 +275,14 @@ export async function updateStudentProfileAction(
   _previous: AuthFormState,
   formData: FormData,
 ): Promise<AuthFormState> {
+  if (studentProfileHasPrivilegedTampering(formData)) {
+    return { error: "permission" };
+  }
+
   const parsed = profileSchema.safeParse({
     fullName: readString(formData, "fullName"),
     phone: readString(formData, "phone"),
+    phoneCountry: readString(formData, "phoneCountry"),
     countryCode: readString(formData, "countryCode"),
     candidateType: readString(formData, "candidateType"),
     schoolName: readString(formData, "schoolName"),
@@ -286,29 +295,56 @@ export async function updateStudentProfileAction(
     };
   }
 
+  const { profile } = await requireStudent();
   const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect(authRoutes.login);
-  }
 
   const { error } = await supabase
     .from("profiles")
-    .update({
-      full_name: parsed.data.fullName,
-      phone: parsed.data.phone,
-      country_code: parsed.data.countryCode,
-      candidate_type: parsed.data.candidateType,
-      school_name: parsed.data.candidateType === "school" ? parsed.data.schoolName ?? null : null,
-    })
-    .eq("id", user.id);
+    .update(toStudentProfileUpdateRow(parsed.data))
+    .eq("id", profile.id);
 
   if (error) {
     return { error: "profileUpdateFailed" };
   }
 
+  revalidatePath(studentRoutes.settings);
+  revalidatePath("/student", "layout");
+
   return { success: "profileUpdated" };
+}
+
+/** Starts the existing email recovery flow for the signed-in student only. */
+export async function requestStudentPasswordResetAction(): Promise<AuthFormState> {
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user?.email) {
+    redirect(authRoutes.login);
+  }
+
+  const lookup = await resolveAppProfile(supabase, user);
+  if (lookup.status !== "found" || lookup.profile.role !== "student" || !lookup.profile.isActive) {
+    return { error: "permission" };
+  }
+
+  const env = getPublicEnv();
+  await markRecoveryIntent("student");
+  const { error } = await supabase.auth.resetPasswordForEmail(user.email, {
+    redirectTo: recoveryCallbackUrl(env.NEXT_PUBLIC_APP_URL, "student"),
+  });
+
+  if (error) {
+    const kind = getAuthErrorMessage(error);
+    logAuthEvent("recovery_email_failed", { code: error.code ?? "recovery_email_failed", kind });
+    if (kind === "rate_limit" || kind === "config" || kind === "connection" || kind === "pkce") {
+      return { error: kind };
+    }
+    if (kind === "unknown") {
+      return { error: "unknown" };
+    }
+  }
+
+  return { success: "resetSent" };
 }

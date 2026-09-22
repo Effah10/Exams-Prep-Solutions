@@ -7,7 +7,7 @@ import {
   loadDashboardSubjects,
   loadLearningSummary,
   loadRecentActivity,
-  resolveStudyAction,
+  resolveStudentStudyAction,
 } from "@/lib/student/dashboard-data";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -17,16 +17,17 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function StudentDashboardPage() {
   const { profile } = await requireStudent();
-  const [summary, subjects, activity] = await Promise.all([
+  const [summary, subjects, activity, studyAction] = await Promise.all([
     loadLearningSummary(profile.id),
     loadDashboardSubjects(profile.countryCode),
     loadRecentActivity(profile.id),
+    resolveStudentStudyAction(profile.id),
   ]);
 
   return (
     <StudentDashboardView
       profile={profile}
-      studyAction={resolveStudyAction()}
+      studyAction={studyAction}
       summary={summary}
       subjects={subjects}
       activity={activity}

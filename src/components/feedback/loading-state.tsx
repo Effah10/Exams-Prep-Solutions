@@ -1,19 +1,42 @@
+import { BrandSpinner } from "@/components/public/brand-spinner";
 import { cn } from "@/utils/cn";
 
 type LoadingStateProps = {
-  label?: string;
+  brandName: string;
+  tagline: string;
   className?: string;
+  /** Full-viewport overlay (route transitions). Inline centres within the parent. */
+  fullScreen?: boolean;
 };
 
-export function LoadingState({ label = "Loading", className }: LoadingStateProps) {
+/**
+ * Default branded loader — same motif as the homepage intro.
+ * Use this for route `loading.tsx` and Suspense fallbacks instead of a bare CSS spinner.
+ */
+export function LoadingState({
+  brandName,
+  tagline,
+  className,
+  fullScreen = true,
+}: LoadingStateProps) {
   return (
     <div
       role="status"
       aria-live="polite"
-      className={cn("flex flex-col items-center justify-center gap-3 py-16 text-muted", className)}
+      aria-label={brandName}
+      className={cn(
+        "flex flex-col items-center justify-center gap-4 bg-[#f6f1e8] p-6",
+        fullScreen ? "fixed inset-0 z-[100]" : "min-h-[12rem] w-full py-16",
+        className,
+      )}
     >
-      <span className="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-sea-blue" />
-      <p className="text-sm">{label}</p>
+      <BrandSpinner size="lg" eager />
+      <div className="flex flex-col items-center gap-1.5 text-center">
+        <p className="m-0 text-xl font-extrabold tracking-tight text-[#01357b] sm:text-2xl">
+          {brandName}
+        </p>
+        <p className="m-0 text-sm font-semibold text-[#5b7a9c]">{tagline}</p>
+      </div>
     </div>
   );
 }

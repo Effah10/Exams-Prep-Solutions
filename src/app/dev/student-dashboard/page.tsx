@@ -37,6 +37,7 @@ export default async function StudentDashboardDevPreview({
     candidateType: "school",
     schoolName: "Fixture School",
     isActive: true,
+    avatarPath: null,
   };
 
   const subjects = buildPublicCatalogue([]).filter((subject) => subject.isCore).slice(0, 4);
@@ -87,6 +88,7 @@ export default async function StudentDashboardDevPreview({
                     mode: "practice",
                     submittedAt: "2026-09-18T10:00:00.000Z",
                     percentage: 82,
+                    href: "/student/practice/1/results",
                   },
                 ],
               }

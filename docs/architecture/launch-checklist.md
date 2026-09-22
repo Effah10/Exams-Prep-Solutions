@@ -2,7 +2,9 @@
 
 Engineering status for features already described on public marketing pages. This file is not shown to visitors.
 
-Current product stage: Stage 4 (admin content management). Authentication and the public marketing site are in place. Student practice, mocks, subscriptions, payments and AI are not built yet.
+Current product stage: Student portal (catalogue, objective practice RPCs, profile/settings). Authentication and the public marketing site are in place. Theory practice, mocks, subscriptions/payments UI and AI are not built yet.
+
+**Progress:** See `docs/project-progress.md` — migrations 009–012 manually applied; isolated practice SQL verified; live practice verification deferred until client content + authorised entitlement; migration history reconciliation outstanding.
 
 ## Advertised on public pages — still needs implementation or verification
 

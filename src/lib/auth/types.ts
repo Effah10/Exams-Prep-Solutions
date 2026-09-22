@@ -9,4 +9,9 @@ export type AuthProfile = {
   candidateType: CandidateType | null;
   schoolName: string | null;
   isActive: boolean;
+  /**
+   * Presentation-only when hydrated separately. Auth/profile lookups always leave this null
+   * so login never depends on migration 013 / avatar_path.
+   */
+  avatarPath: string | null;
 };

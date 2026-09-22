@@ -1,0 +1,60 @@
+import type { Metadata } from "next";
+import { notFound, redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
+
+import { PracticeSessionView } from "@/components/student/practice/practice-session-view";
+import { requireStudent } from "@/lib/auth/require-student";
+import { listPublicSubjects } from "@/lib/content/queries";
+import {
+  studentPracticeResultsHref,
+  studentPracticeSetupHref,
+} from "@/lib/student/practice/links";
+import { loadPracticeSession } from "@/lib/student/practice/queries";
+import { buildSharedStudentCatalogue } from "@/lib/student/subjects-catalogue";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("meta");
+  return { title: t("studentPracticeSession") };
+}
+
+export default async function StudentPracticeSessionPage({
+  params,
+}: {
+  params: Promise<{ attemptId: string }>;
+}) {
+  const { profile } = await requireStudent();
+  const { attemptId } = await params;
+  const t = await getTranslations("student.practice");
+  const tCatalog = await getTranslations("public.subjects.catalog");
+
+  const session = await loadPracticeSession(attemptId);
+  if (session.status === "not_found") {
+    notFound();
+  }
+  if (session.status === "error") {
+    return <p role="alert">{t(`errors.${session.code}` as "errors.session_failed")}</p>;
+  }
+
+  if (session.data.status === "submitted" || session.data.status === "auto_submitted") {
+    redirect(studentPracticeResultsHref(attemptId));
+  }
+
+  const published = await listPublicSubjects();
+  const catalogue = buildSharedStudentCatalogue(
+    profile.countryCode,
+    published.map((row) => ({ id: row.id, slug: row.slug })),
+  );
+  const subject = catalogue.subjects.find((entry) => entry.id === session.data.subjectId);
+  const subjectName = subject
+    ? tCatalog(`${subject.copyKey}.name` as `${typeof subject.copyKey}.name`)
+    : t("subjectFallback");
+  const subjectHref = subject ? studentPracticeSetupHref(subject.slug) : "/student/subjects";
+
+  return (
+    <PracticeSessionView
+      subjectName={subjectName}
+      subjectHref={subjectHref}
+      initialSession={session.data}
+    />
+  );
+}

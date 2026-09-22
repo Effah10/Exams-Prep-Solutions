@@ -6,22 +6,16 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isCountryCode } from "@/lib/constants/countries";
 import { CANDIDATE_TYPES, type CandidateType } from "@/types";
-import { isUserRole } from "@/lib/auth/permissions";
 import { logAuthEvent } from "@/lib/auth/diagnostics";
+import {
+  AUTH_PROFILE_COLUMNS,
+  mapAuthProfileRow,
+  type AuthProfileRow,
+} from "./profile-fields";
 import type { AuthProfile } from "@/lib/auth/types";
 
 export type { AuthProfile };
-
-type ProfileRow = {
-  id: string;
-  role: string;
-  full_name: string;
-  phone: string | null;
-  country_code: string;
-  candidate_type: string | null;
-  school_name: string | null;
-  is_active: boolean;
-};
+export { AUTH_PROFILE_COLUMNS, mapAuthProfileRow } from "./profile-fields";
 
 type ServerClient = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 
@@ -30,32 +24,10 @@ export type ProfileLookup =
   | { status: "missing" }
   | { status: "error"; code: string };
 
-function mapProfile(row: ProfileRow): AuthProfile | null {
-  if (!isUserRole(row.role)) {
-    return null;
-  }
-
-  return {
-    id: row.id,
-    role: row.role,
-    fullName: row.full_name,
-    phone: row.phone,
-    countryCode: row.country_code,
-    candidateType: CANDIDATE_TYPES.includes(row.candidate_type as CandidateType)
-      ? (row.candidate_type as CandidateType)
-      : null,
-    schoolName: row.school_name,
-    isActive: row.is_active,
-  };
-}
-
-const profileColumns =
-  "id, role, full_name, phone, country_code, candidate_type, school_name, is_active";
-
 export async function lookupProfile(client: ServerClient, userId: string): Promise<ProfileLookup> {
   const { data, error } = await client
     .from("profiles")
-    .select(profileColumns)
+    .select(AUTH_PROFILE_COLUMNS)
     .eq("id", userId)
     .maybeSingle();
 
@@ -68,7 +40,7 @@ export async function lookupProfile(client: ServerClient, userId: string): Promi
     return { status: "missing" };
   }
 
-  const profile = mapProfile(data as ProfileRow);
+  const profile = mapAuthProfileRow(data as AuthProfileRow);
 
   if (!profile) {
     logAuthEvent("profile_role_unrecognized", { code: "unrecognized_role" });

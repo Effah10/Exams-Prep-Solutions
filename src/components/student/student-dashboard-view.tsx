@@ -21,7 +21,7 @@ import {
 } from "@/lib/student/dashboard-data";
 import { displayCountryName, formatDate, formatNumber } from "@/i18n/display";
 import type { AuthProfile } from "@/lib/auth/types";
-import { publicRoutes } from "@/lib/constants/routes";
+import { publicRoutes, studentRoutes } from "@/lib/constants/routes";
 import type { GhanaWassceIconKind, PublicSubjectCard } from "@/lib/content/public-subject-display";
 import { studentFirstName } from "@/lib/student/profile-display";
 import { cn } from "@/utils/cn";
@@ -42,8 +42,6 @@ const ICON_BY_KIND: Record<GhanaWassceIconKind, LucideIcon> = {
   geography: Landmark,
   music: BookOpenText,
 };
-
-const CORE_TINT_ICONS = [BookOpenText, Calculator, FlaskConical, Landmark] as const;
 
 const TINT_BY_SLUG: Record<string, string> = {
   "english-language": styles.iconEnglish,
@@ -107,12 +105,14 @@ export async function StudentDashboardView({
         <div className={styles.studyCopy}>
           <p className={styles.studyEyebrow}>{t("studyEyebrow")}</p>
           <h2 id="student-study-heading" className={styles.studyTitle}>
-            {t("studyTitle")}
+            {studyAction.kind === "resume" ? t("continueTitle") : t("studyTitle")}
           </h2>
-          <p className={styles.studyLede}>{t("studyLede")}</p>
+          <p className={styles.studyLede}>
+            {studyAction.kind === "resume" ? t("continueLede") : t("studyLede")}
+          </p>
         </div>
         <Link href={studyAction.href} className={styles.studyAction}>
-          {t("studyCta")}
+          {studyAction.kind === "resume" ? t("continuePractice") : t("studyCta")}
           <ArrowRight aria-hidden="true" size={16} />
         </Link>
       </section>
@@ -221,8 +221,8 @@ async function SubjectsBlock({ result }: { result: DashboardSubjectsResult }) {
     );
   }
 
-  const lede =
-    result.catalogueSource === "ghana-wassce" ? t("subjectsLedeGhana") : t("subjectsLedePublished");
+  const lede = t("subjectsLede");
+  const ledeSupport = t("subjectsLedeSupport");
 
   return (
     <section
@@ -236,6 +236,7 @@ async function SubjectsBlock({ result }: { result: DashboardSubjectsResult }) {
             {t("subjectsTitle")}
           </h2>
           <p className={styles.sectionLede}>{lede}</p>
+          <p className={styles.sectionLede}>{ledeSupport}</p>
         </div>
         <Link href={result.viewAllHref} className={styles.viewAll}>
           {t("viewAll")}
@@ -251,21 +252,18 @@ async function SubjectsBlock({ result }: { result: DashboardSubjectsResult }) {
         <div className={styles.subjectGrid}>
           {result.subjects.map((subject, index) => {
             const blurbKey = BLURB_BY_SLUG[subject.slug];
-            const label =
-              result.catalogueSource === "ghana-wassce" && blurbKey
-                ? t(`blurb.${blurbKey}.name` as "blurb.english.name")
-                : subject.name;
-            const focus =
-              result.catalogueSource === "ghana-wassce" && blurbKey
-                ? t(`blurb.${blurbKey}.focus` as "blurb.english.focus")
-                : t("publishedSubjectFocus");
+            const label = blurbKey
+              ? t(`blurb.${blurbKey}.name` as "blurb.english.name")
+              : subject.name;
+            const focus = blurbKey
+              ? t(`blurb.${blurbKey}.focus` as "blurb.english.focus")
+              : t("publishedSubjectFocus");
 
             return (
               <SubjectCard
                 key={subject.id}
                 subject={subject}
                 index={index}
-                catalogueSource={result.catalogueSource}
                 label={label}
                 focus={focus}
                 viewLabel={t("viewSubject")}
@@ -282,7 +280,6 @@ async function SubjectsBlock({ result }: { result: DashboardSubjectsResult }) {
 function SubjectCard({
   subject,
   index,
-  catalogueSource,
   label,
   focus,
   viewLabel,
@@ -290,20 +287,16 @@ function SubjectCard({
 }: {
   subject: PublicSubjectCard;
   index: number;
-  catalogueSource: "ghana-wassce" | "published-learning";
   label: string;
   focus: string;
   viewLabel: string;
   coreLabel: string;
 }) {
-  const Icon =
-    catalogueSource === "ghana-wassce"
-      ? ICON_BY_KIND[subject.icon] ?? BookOpenText
-      : CORE_TINT_ICONS[index % CORE_TINT_ICONS.length]!;
+  const Icon = ICON_BY_KIND[subject.icon] ?? BookOpenText;
   const tint = TINT_BY_SLUG[subject.slug] ?? TINT_BY_INDEX[index % TINT_BY_INDEX.length];
 
   return (
-    <Link href={`${publicRoutes.subjects}?q=${encodeURIComponent(subject.name)}`} className={styles.subjectCard}>
+    <Link href={`${studentRoutes.subjects}/${subject.slug}`} className={styles.subjectCard}>
       <span className={cn(styles.subjectIcon, tint)} aria-hidden="true">
         <Icon size={18} />
       </span>
@@ -357,13 +350,15 @@ async function ActivityBlock({ result }: { result: RecentActivityResult }) {
         <ul className={styles.activityList}>
           {result.items.map((item) => (
             <li key={item.id} className={styles.activityItem}>
-              <p className={styles.activitySubject}>{item.subjectName}</p>
-              <p className={styles.activityMeta}>
-                {item.mode === "mock" ? t("modeMock") : t("modePractice")}
-                {" · "}
-                {formatDate(item.submittedAt, locale)}
-                {item.percentage !== null ? ` · ${formatNumber(item.percentage, locale)}%` : ""}
-              </p>
+              <Link href={item.href} className={styles.activityLink}>
+                <p className={styles.activitySubject}>{item.subjectName}</p>
+                <p className={styles.activityMeta}>
+                  {item.mode === "mock" ? t("modeMock") : t("modePractice")}
+                  {" · "}
+                  {formatDate(item.submittedAt, locale)}
+                  {item.percentage !== null ? ` · ${formatNumber(item.percentage, locale)}%` : ""}
+                </p>
+              </Link>
             </li>
           ))}
         </ul>

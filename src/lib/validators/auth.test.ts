@@ -8,7 +8,13 @@ import {
   parseRegisterPhone,
   type CallingCountry,
 } from "../phone/parse.ts";
-import { registerSchema } from "./auth.ts";
+import {
+  profileSchema,
+  registerSchema,
+  STUDENT_PROFILE_UPDATE_COLUMNS,
+  studentProfileHasPrivilegedTampering,
+  toStudentProfileUpdateRow,
+} from "./auth.ts";
 
 function example(country: CallingCountry) {
   const number = getExampleNumber(country, examples);
@@ -110,4 +116,60 @@ test("manual school names keep punctuation, accents and long official titles", (
 test("private candidates can omit school name", () => {
   const parsed = registerSchema.parse(registerInput({ candidateType: "private", schoolName: "" }));
   assert.equal(parsed.candidateType, "private");
+});
+
+test("profile updates use registration phone validation and allowlisted columns", () => {
+  const number = example("GH");
+  const parsed = profileSchema.parse({
+    fullName: "Ama Mensah",
+    phone: number.formatNational(),
+    phoneCountry: "GH",
+    countryCode: "NG",
+    candidateType: "private",
+  });
+
+  assert.equal(parsed.phone, number.number);
+  assert.equal(parsed.countryCode, "NG");
+  assert.deepEqual(toStudentProfileUpdateRow(parsed), {
+    full_name: "Ama Mensah",
+    phone: number.number,
+    country_code: "NG",
+    candidate_type: "private",
+    school_name: null,
+  });
+  assert.deepEqual([...STUDENT_PROFILE_UPDATE_COLUMNS], [
+    "full_name",
+    "phone",
+    "country_code",
+    "candidate_type",
+    "school_name",
+    "avatar_path",
+  ]);
+});
+
+test("profile schema rejects privileged-looking payloads without accepting role fields", () => {
+  const number = example("GH");
+  const formData = new FormData();
+  formData.set("fullName", "Ama Mensah");
+  formData.set("phone", number.formatNational());
+  formData.set("phoneCountry", "GH");
+  formData.set("countryCode", "GH");
+  formData.set("candidateType", "private");
+  formData.set("role", "admin");
+  formData.set("is_active", "false");
+
+  assert.equal(studentProfileHasPrivilegedTampering(formData), true);
+
+  const clean = new FormData();
+  clean.set("fullName", "Ama Mensah");
+  assert.equal(studentProfileHasPrivilegedTampering(clean), false);
+
+  const avatarTamper = new FormData();
+  avatarTamper.set("fullName", "Ama Mensah");
+  avatarTamper.set("avatarPath", `${"11111111-1111-4111-8111-111111111111"}/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.webp`);
+  assert.equal(studentProfileHasPrivilegedTampering(avatarTamper), true);
+
+  const avatarUrlTamper = new FormData();
+  avatarUrlTamper.set("avatarUrl", "https://evil.example/x.webp");
+  assert.equal(studentProfileHasPrivilegedTampering(avatarUrlTamper), true);
 });

@@ -28,6 +28,7 @@ import styles from "@/components/student/student-portal.module.css";
 
 type StudentTopbarProps = {
   fullName: string;
+  avatarUrl?: string | null;
   theme: StudentTheme;
   sidebarCollapsed: boolean;
   onToggleSidebar: () => void;
@@ -37,6 +38,7 @@ type StudentTopbarProps = {
 
 export function StudentTopbar({
   fullName,
+  avatarUrl = null,
   theme,
   sidebarCollapsed,
   onToggleSidebar,
@@ -115,13 +117,13 @@ export function StudentTopbar({
             <CircleHelp aria-hidden="true" size={18} />
           </button>
         </span>
-        <ProfileMenu fullName={fullName} />
+        <ProfileMenu fullName={fullName} avatarUrl={avatarUrl} />
       </div>
     </header>
   );
 }
 
-function ProfileMenu({ fullName }: { fullName: string }) {
+function ProfileMenu({ fullName, avatarUrl = null }: { fullName: string; avatarUrl?: string | null }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -169,7 +171,12 @@ function ProfileMenu({ fullName }: { fullName: string }) {
         onClick={() => setOpen((value) => !value)}
       >
         <span className={styles.avatar} aria-hidden="true">
-          {initials}
+          {avatarUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
+            <img src={avatarUrl} alt="" className={styles.avatarImage} />
+          ) : (
+            initials
+          )}
         </span>
         <span className={styles.profileName}>{firstName}</span>
         <ChevronDown aria-hidden="true" size={14} />

@@ -24,6 +24,7 @@ const studentProfile = {
   candidateType: null,
   schoolName: null,
   isActive: true,
+  avatarPath: null,
 };
 
 const adminProfile = { ...studentProfile, id: "adm-1", role: "admin" as const };

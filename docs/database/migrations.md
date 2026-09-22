@@ -13,6 +13,29 @@ Future files use `timestamp_NNN_description.sql`, where `NNN` is the next three-
 | 005 | `20260914180000_005_protect_profile_privileges.sql` | Block client changes to `profiles.role` and `is_active` |
 | 006 | `20260914180100_006_admin_save_question.sql` | Atomic admin save for a question and its options or marking points |
 | 007 | `20260918180000_007_contact_enquiries.sql` | Public contact enquiries, RLS and durable rate-limit RPC |
+| 008 | `20260921140000_008_student_onboarding.sql` | Student onboarding / tour progress |
+| 009 | `20260921150000_009_student_content_summaries.sql` | Published content summary RPCs (manual apply) |
+| 010 | `20260921160000_010_harden_student_content_summaries.sql` | Harden summary RPCs (manual apply pending) |
+| 011 | `20260921170000_011_student_objective_practice.sql` | Untimed objective practice attempt RPCs |
+| 012 | `20260922170000_012_repair_student_content_summary_grants.sql` | Repair EXECUTE grants if 010 grant was corrupted |
+| 013 | `20260922180000_013_student_avatars.sql` | `profiles.avatar_path` + owner trigger + private `student-avatars` Storage bucket (local / review only) |
+
+Local SQL verification for 011 (embedded Postgres, not remote):  
+`node scripts/local-011-verify/run.mjs` — see `docs/local-supabase-verification.md`.
+
+Before remote 011: run `docs/remote-009-010-inspection.sql` (read-only). Apply 012 only when grants need repair. Do not mark migrations applied without verification. See `docs/student-objective-practice.md`.
+
+Migration 013 is prepared locally for review. Do not apply it remotely until reviewed. It adds avatar storage policies, an ownership trigger on `avatar_path`, and allowlists `avatar_path` on student profile updates. Auth/login queries do not select `avatar_path`, so pre-013 remotes keep working with initials.
+
+Isolated grants/Storage check (embedded Postgres, not remote):
+
+```powershell
+cd scripts\local-013-grants-verify
+npm install
+node run.mjs
+```
+
+Confirms: pre-013 column UPDATE grants are preserved after `REVOKE UPDATE ON TABLE` + re-grant; `avatar_path` is additive; Storage policies for `student-avatars` are own-folder only.
 
 001–004 are already applied. Apply 005, 006 and 007 in the Supabase SQL Editor before using Stage 4 question save and the public Contact us form.
 

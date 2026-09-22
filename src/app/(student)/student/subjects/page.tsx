@@ -1,0 +1,56 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { getLocale, getTranslations } from "next-intl/server";
+
+import { StudentSubjectsExplorer } from "@/components/student/student-subjects-explorer";
+import styles from "@/components/student/student-subjects.module.css";
+import { requireStudent } from "@/lib/auth/require-student";
+import { displayCountryName } from "@/i18n/display";
+import { loadStudentSubjectsCatalogue } from "@/lib/student/subjects-data";
+import { parseSubjectGroup } from "@/lib/student/subjects-filter";
+import { studentRoutes } from "@/lib/constants/routes";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("meta");
+  return { title: t("studentSubjects") };
+}
+
+export default async function StudentSubjectsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; group?: string }>;
+}) {
+  const { profile } = await requireStudent();
+  const params = await searchParams;
+  const initialQuery = params.q ?? "";
+  const initialGroup = parseSubjectGroup(params.group);
+  const result = await loadStudentSubjectsCatalogue(profile.countryCode);
+  const t = await getTranslations("student.subjects");
+  const locale = await getLocale();
+  const countryName = displayCountryName(profile.countryCode, locale);
+
+  if (result.status === "error") {
+    return (
+      <div className={styles.errorPanel} role="alert">
+        <h1 className={styles.errorTitle}>{t("errorTitle")}</h1>
+        <p className={styles.errorBody}>{t("errorBody")}</p>
+        <Link href={studentRoutes.subjects} className={styles.retry}>
+          {t("retry")}
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <StudentSubjectsExplorer
+      countryCode={result.countryCode}
+      countryName={countryName}
+      catalogueSource={result.catalogueSource}
+      subjects={result.subjects}
+      counts={result.counts}
+      supportsCoreElectiveFilter={result.supportsCoreElectiveFilter}
+      initialQuery={initialQuery}
+      initialGroup={initialGroup}
+    />
+  );
+}

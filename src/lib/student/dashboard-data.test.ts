@@ -17,7 +17,7 @@ test("only available student nav items are exposed", () => {
   const items = getAvailableStudentNav();
   assert.ok(items.every((item) => item.available));
   assert.ok(items.some((item) => item.id === "dashboard"));
-  assert.ok(items.some((item) => item.id === "subjects"));
+  assert.ok(items.some((item) => item.id === "subjects" && item.href === "/student/subjects"));
   assert.ok(items.some((item) => item.id === "help"));
   assert.ok(items.some((item) => item.id === "settings"));
   assert.ok(!items.some((item) => item.id === "practice"));

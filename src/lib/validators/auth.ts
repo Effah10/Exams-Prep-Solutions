@@ -161,29 +161,78 @@ export const resetPasswordSchema = z
 
 export const profileSchema = z
   .object({
-    fullName: z.string().trim().min(2, "fullName").max(80, "nameTooLong"),
-    phone: phoneSchema,
-    countryCode: z.string().refine(isCountryCode, "country"),
-    candidateType: z.enum(CANDIDATE_TYPES, {
-      message: "candidateType",
-    }),
-    schoolName: schoolNameSchema,
+    fullName: registerFields.fullName,
+    phone: registerFields.phone,
+    phoneCountry: registerFields.phoneCountry,
+    countryCode: registerFields.countryCode,
+    candidateType: registerFields.candidateType,
+    schoolName: registerFields.schoolName,
   })
   .superRefine((value, ctx) => {
-    if (value.candidateType === "school" && !value.schoolName) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["schoolName"],
-        message: "schoolName",
-      });
-    }
+    refineSchoolCandidate(value, ctx);
+    refineRegisterPhone(value, ctx);
+  })
+  .transform((value) => {
+    const parsed = parseRegisterPhone(value.phone, value.phoneCountry);
+    return {
+      fullName: value.fullName,
+      phone: parsed.ok ? parsed.e164 : value.phone,
+      countryCode: value.countryCode,
+      candidateType: value.candidateType,
+      schoolName: value.candidateType === "school" ? value.schoolName : undefined,
+    };
   });
+
+/** Columns students may update. Privileged fields are never accepted from the client. */
+export const STUDENT_PROFILE_UPDATE_COLUMNS = [
+  "full_name",
+  "phone",
+  "country_code",
+  "candidate_type",
+  "school_name",
+  "avatar_path",
+] as const;
+
+export const STUDENT_PROFILE_PRIVILEGED_FORM_KEYS = [
+  "role",
+  "is_active",
+  "isActive",
+  "id",
+  "email",
+  "subscription",
+  "subscription_status",
+  "status",
+  "avatar_path",
+  "avatarPath",
+  "avatar_url",
+  "avatarUrl",
+] as const;
+
+export function studentProfileHasPrivilegedTampering(formData: FormData): boolean {
+  for (const key of STUDENT_PROFILE_PRIVILEGED_FORM_KEYS) {
+    if (formData.has(key)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function toStudentProfileUpdateRow(input: ProfileInput) {
+  return {
+    full_name: input.fullName,
+    phone: input.phone,
+    country_code: input.countryCode,
+    candidate_type: input.candidateType,
+    school_name: input.candidateType === "school" ? input.schoolName ?? null : null,
+  };
+}
+
+export type ProfileInput = z.infer<typeof profileSchema>;
 
 export type LoginInput = z.infer<typeof loginSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
-export type ProfileInput = z.infer<typeof profileSchema>;
 
 export type AuthFormState = {
   error?: string;

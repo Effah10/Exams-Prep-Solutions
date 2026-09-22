@@ -1,13 +1,19 @@
 import "server-only";
 
-import {
-  buildPublicCatalogue,
-  type PublicSubjectCard,
-} from "@/lib/content/public-subject-display";
+import type { PublicSubjectCard } from "@/lib/content/public-subject-display";
 import { listPublicSubjects } from "@/lib/content/queries";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { publicRoutes } from "@/lib/constants/routes";
+import { studentRoutes } from "@/lib/constants/routes";
 import { summarizePercentages } from "@/lib/student/learning-math";
+import {
+  buildSharedStudentCatalogue,
+  sharedCatalogueDashboardPreview,
+  type StudentCatalogueSource,
+} from "@/lib/student/subjects-catalogue";
+import {
+  loadLatestResumablePractice,
+} from "@/lib/student/practice/queries";
+import { studentPracticeResultsHref } from "@/lib/student/practice/links";
 
 export type LearningSummary = {
   completedSessions: number;
@@ -22,18 +28,20 @@ export type RecentActivityItem = {
   mode: "practice" | "mock";
   submittedAt: string;
   percentage: number | null;
+  href: string;
 };
 
 export type DashboardStudyAction = {
   kind: "explore" | "resume";
   href: string;
+  labelKey?: "studyCta" | "continuePractice";
 };
 
 export type DashboardSubjectsResult =
   | {
       status: "ok";
       countryCode: string;
-      catalogueSource: "ghana-wassce" | "published-learning";
+      catalogueSource: StudentCatalogueSource;
       subjects: PublicSubjectCard[];
       viewAllHref: string;
     }
@@ -138,6 +146,7 @@ export async function loadRecentActivity(studentId: string): Promise<RecentActiv
           mode: row.mode === "mock" ? "mock" : "practice",
           submittedAt: row.submitted_at,
           percentage: typeof row.percentage === "number" ? row.percentage : null,
+          href: studentPracticeResultsHref(row.id),
         },
       ];
     });
@@ -149,44 +158,21 @@ export async function loadRecentActivity(studentId: string): Promise<RecentActiv
 }
 
 /**
- * Subject preview for the dashboard.
- * Ghana candidates see the Ghana WASSCE catalogue (cores first).
- * Other countries see published learning subjects only — never Ghana catalogue by default.
+ * Subject preview for the dashboard — shared Ghana WASSCE catalogue for every
+ * supported WAEC candidate country. `countryCode` is profile identity only.
  */
 export async function loadDashboardSubjects(countryCode: string): Promise<DashboardSubjectsResult> {
   try {
     const published = await listPublicSubjects();
     const publishedIds = published.map((row) => ({ id: row.id, slug: row.slug }));
-
-    if (countryCode === "GH") {
-      const catalogue = buildPublicCatalogue(publishedIds);
-      const cores = catalogue.filter((subject) => subject.isCore).slice(0, 4);
-
-      return {
-        status: "ok",
-        countryCode,
-        catalogueSource: "ghana-wassce",
-        subjects: cores,
-        viewAllHref: publicRoutes.subjects,
-      };
-    }
-
-    const subjects: PublicSubjectCard[] = published.slice(0, 4).map((row) => ({
-      id: row.id,
-      slug: row.slug,
-      name: row.name,
-      isCore: row.isCore,
-      copyKey: "mathematics",
-      icon: "mathematics",
-      hasLearningSubject: true,
-    }));
+    const shared = buildSharedStudentCatalogue(countryCode, publishedIds);
 
     return {
       status: "ok",
-      countryCode,
-      catalogueSource: "published-learning",
-      subjects,
-      viewAllHref: publicRoutes.subjects,
+      countryCode: shared.countryCode,
+      catalogueSource: shared.catalogueSource,
+      subjects: sharedCatalogueDashboardPreview(shared.subjects),
+      viewAllHref: studentRoutes.subjects,
     };
   } catch {
     return { status: "error", code: "dashboard_subjects_query_failed" };
@@ -194,5 +180,13 @@ export async function loadDashboardSubjects(countryCode: string): Promise<Dashbo
 }
 
 export function resolveStudyAction(): DashboardStudyAction {
-  return { kind: "explore", href: publicRoutes.subjects };
+  return { kind: "explore", href: studentRoutes.subjects, labelKey: "studyCta" };
+}
+
+export async function resolveStudentStudyAction(studentId: string): Promise<DashboardStudyAction> {
+  const resume = await loadLatestResumablePractice(studentId);
+  if (resume.status === "ok") {
+    return { kind: "resume", href: resume.href, labelKey: "continuePractice" };
+  }
+  return resolveStudyAction();
 }

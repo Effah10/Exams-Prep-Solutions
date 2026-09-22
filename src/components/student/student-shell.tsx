@@ -39,6 +39,7 @@ type StudentShellProps = {
   theme: StudentTheme;
   onboarding: StudentOnboardingRecord | null;
   studyActionKind?: StudyActionKind;
+  avatarUrl?: string | null;
   children: ReactNode;
 };
 
@@ -48,6 +49,7 @@ export function StudentShell({
   theme,
   onboarding,
   studyActionKind = "explore",
+  avatarUrl = null,
   children,
 }: StudentShellProps) {
   const collapsed = useSyncExternalStore(subscribeSidebar, readSidebarCollapsed, () => false);
@@ -77,10 +79,11 @@ export function StudentShell({
         data-theme={resolvedTheme}
         data-sidebar={collapsed ? "collapsed" : "expanded"}
       >
-        <StudentSidebar fullName={fullName} collapsed={collapsed} mode="desktop" />
+        <StudentSidebar fullName={fullName} avatarUrl={avatarUrl} collapsed={collapsed} mode="desktop" />
         <div className={styles.frame}>
           <StudentTopbar
             fullName={fullName}
+            avatarUrl={avatarUrl}
             theme={resolvedTheme}
             sidebarCollapsed={collapsed}
             onToggleSidebar={toggleSidebar}
@@ -91,15 +94,24 @@ export function StudentShell({
             {children}
           </main>
         </div>
-        <StudentDrawer open={drawerOpen} fullName={fullName} onClose={() => setDrawerOpen(false)} />
+        <StudentDrawer
+          open={drawerOpen}
+          fullName={fullName}
+          avatarUrl={avatarUrl}
+          onClose={() => setDrawerOpen(false)}
+        />
       </div>
     </StudentOnboardingProvider>
   );
 }
 
 function resolvePageTitle(pathname: string, tNav: ReturnType<typeof useTranslations>) {
-  if (pathname.startsWith(studentRoutes.settings)) {
+  if (pathname.startsWith(studentRoutes.settings) || pathname.startsWith("/dev/student-settings")) {
     return tNav("settings");
+  }
+
+  if (pathname.startsWith(studentRoutes.subjects) || pathname.startsWith("/dev/student-subjects")) {
+    return tNav("subjects");
   }
 
   return tNav("dashboard");

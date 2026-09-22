@@ -20,12 +20,19 @@ import styles from "@/components/student/student-portal.module.css";
 
 type StudentSidebarProps = {
   fullName: string;
+  avatarUrl?: string | null;
   collapsed: boolean;
   mode: "desktop" | "drawer";
   onNavigate?: () => void;
 };
 
-export function StudentSidebar({ fullName, collapsed, mode, onNavigate }: StudentSidebarProps) {
+export function StudentSidebar({
+  fullName,
+  avatarUrl = null,
+  collapsed,
+  mode,
+  onNavigate,
+}: StudentSidebarProps) {
   const pathname = usePathname();
   const t = useTranslations("student.shell");
   const tNav = useTranslations("student.nav");
@@ -70,7 +77,12 @@ export function StudentSidebar({ fullName, collapsed, mode, onNavigate }: Studen
         </Link>
         <div className={styles.accountCard}>
           <span className={styles.avatar} aria-hidden="true">
-            {initials}
+            {avatarUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={avatarUrl} alt="" className={styles.avatarImage} />
+            ) : (
+              initials
+            )}
           </span>
           <div className={styles.accountMeta}>
             <p className={styles.accountName}>{fullName}</p>
@@ -137,10 +149,11 @@ function NavGroup({
 type StudentDrawerProps = {
   open: boolean;
   fullName: string;
+  avatarUrl?: string | null;
   onClose: () => void;
 };
 
-export function StudentDrawer({ open, fullName, onClose }: StudentDrawerProps) {
+export function StudentDrawer({ open, fullName, avatarUrl = null, onClose }: StudentDrawerProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
   const titleId = useId();
@@ -189,7 +202,13 @@ export function StudentDrawer({ open, fullName, onClose }: StudentDrawerProps) {
         <h2 id={titleId} className="sr-only">
           {tA11y("studentNav")}
         </h2>
-        <StudentSidebar fullName={fullName} collapsed={false} mode="drawer" onNavigate={onClose} />
+        <StudentSidebar
+          fullName={fullName}
+          avatarUrl={avatarUrl}
+          collapsed={false}
+          mode="drawer"
+          onNavigate={onClose}
+        />
       </div>
     </div>
   );

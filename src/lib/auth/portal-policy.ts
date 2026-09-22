@@ -34,6 +34,7 @@ export const PROFILE_SELF_UPDATE_FIELDS = [
   "country_code",
   "candidate_type",
   "school_name",
+  "avatar_path",
 ] as const;
 
 export function loginVisitorState(

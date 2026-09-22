@@ -33,6 +33,15 @@ const ERROR_CODES = [
   "resetSent",
   "passwordUpdated",
   "profileUpdated",
+  "avatarUpdated",
+  "avatarRemoved",
+  "avatar_required",
+  "avatar_too_large",
+  "avatar_invalid",
+  "avatar_unsupported",
+  "avatar_upload_failed",
+  "avatar_save_failed",
+  "avatar_unavailable",
   "contactUnavailable",
 ] as const;
 

@@ -41,7 +41,7 @@ export type StudentNavItem = {
  */
 export const STUDENT_NAV_PLAN: readonly StudentNavItem[] = [
   { id: "dashboard", href: studentRoutes.dashboard, group: "workspace", icon: LayoutDashboard, available: true },
-  { id: "subjects", href: publicRoutes.subjects, group: "workspace", icon: BookOpen, available: true },
+  { id: "subjects", href: studentRoutes.subjects, group: "workspace", icon: BookOpen, available: true },
   { id: "practice", href: "/student/practice", group: "workspace", icon: Sparkles, available: false },
   { id: "mockExams", href: "/student/exams", group: "workspace", icon: ClipboardList, available: false },
   { id: "progress", href: "/student/progress", group: "workspace", icon: LineChart, available: false },
@@ -58,6 +58,14 @@ export function getAvailableStudentNav(group?: StudentNavGroup) {
 export function isStudentNavActive(pathname: string, href: string) {
   if (href === studentRoutes.dashboard) {
     return pathname === href;
+  }
+
+  if (href === studentRoutes.subjects) {
+    return pathname === href || pathname.startsWith(`${href}/`);
+  }
+
+  if (href === studentRoutes.practice) {
+    return pathname === href || pathname.startsWith(`${href}/`);
   }
 
   return pathname === href || pathname.startsWith(`${href}/`);

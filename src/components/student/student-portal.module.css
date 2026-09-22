@@ -271,17 +271,25 @@
 }
 
 .avatar {
+  position: relative;
   display: inline-flex;
   height: 2.15rem;
   width: 2.15rem;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
   border-radius: 999px;
   background: #1d4f91;
   color: #ffffff;
   font-size: 0.72rem;
   font-weight: 700;
+}
+
+.avatarImage {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
 }
 
 .accountMeta {
@@ -1060,6 +1068,19 @@
   border-radius: 0.65rem;
   background: var(--student-soft);
   padding: 0.6rem 0.7rem;
+}
+
+.activityLink {
+  display: grid;
+  gap: 0.1rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.activityLink:hover .activitySubject,
+.activityLink:focus-visible .activitySubject {
+  color: var(--student-navy);
+  text-decoration: underline;
 }
 
 .activitySubject {

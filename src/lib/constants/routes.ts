@@ -19,6 +19,8 @@ export const authRoutes = {
 
 export const studentRoutes = {
   dashboard: "/student/dashboard",
+  subjects: "/student/subjects",
+  practice: "/student/practice",
   settings: "/student/settings",
 } as const;
 
@@ -46,6 +48,8 @@ export const implementedRoutes = [
   authRoutes.callback,
   authRoutes.continue,
   studentRoutes.dashboard,
+  studentRoutes.subjects,
+  studentRoutes.practice,
   studentRoutes.settings,
   adminRoutes.login,
   adminRoutes.dashboard,
