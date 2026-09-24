@@ -1,7 +1,7 @@
 "use client";
 
 import { ExternalLink, LogOut } from "lucide-react";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef } from "react";
@@ -132,11 +132,13 @@ function NavGroup({
           <Link
             key={item.id}
             href={item.href}
+            prefetch
             className={cn(styles.navLink, active && styles.navActive)}
             aria-current={active ? "page" : undefined}
             title={collapsed ? itemLabel : undefined}
             onClick={onNavigate}
           >
+            <NavLinkPending />
             <Icon aria-hidden="true" size={18} strokeWidth={1.75} />
             <span className={styles.navLabel}>{itemLabel}</span>
           </Link>
@@ -144,6 +146,15 @@ function NavGroup({
       })}
     </div>
   );
+}
+
+/** Subtle pending cue on the clicked nav item — does not replace page content. */
+function NavLinkPending() {
+  const { pending } = useLinkStatus();
+  if (!pending) {
+    return null;
+  }
+  return <span className={styles.navPending} aria-hidden="true" />;
 }
 
 type StudentDrawerProps = {

@@ -78,7 +78,10 @@
     "studentSubjectDetail": "{subject}",
     "studentPracticeSetup": "Imposta la pratica",
     "studentPracticeSession": "Pratica",
-    "studentPracticeResults": "Risultati della pratica"
+    "studentPracticeResults": "Risultati della pratica",
+    "studentHelp": "Aiuto e supporto",
+    "studentHelpNew": "Contatta il supporto",
+    "studentHelpTicket": "Ticket di assistenza"
   },
   "nav": {
     "home": "Home",
@@ -1169,8 +1172,8 @@
       "modePractice": "Pratica",
       "modeMock": "Simulazione",
       "helpTitle": "Serve una mano?",
-      "helpBody": "Trova risposte su account, materie e primi passi.",
-      "helpCta": "Vai all’aiuto",
+      "helpBody": "Apri Aiuto per le FAQ e per contattare il supporto dal tuo account.",
+      "helpCta": "Apri Aiuto",
       "retry": "Riprova",
       "blurb": {
         "english": {
@@ -1196,9 +1199,15 @@
       "lede": "Aggiorna i tuoi dati, la foto, la lingua, il tema e la sicurezza dell’account.",
       "overviewLabel": "Panoramica del profilo",
       "changePhoto": "Cambia foto",
-      "removePhoto": "Rimuovi foto",
+      "updatePhoto": "Aggiorna foto",
+      "viewPhoto": "Visualizza foto del profilo",
+      "profilePhoto": "Foto del profilo",
+      "removePhoto": "Rimuovi",
+      "removePhotoTitle": "Rimuovere la foto del profilo?",
+      "removePhotoConfirm": "La foto verrà rimossa e verranno mostrate le iniziali. Potrai caricarne un’altra in qualsiasi momento.",
+      "keepPhoto": "Mantieni foto",
+      "removingPhoto": "Rimozione…",
       "photoUnavailable": "Le foto del profilo non sono disponibili finché lo storage non è pronto. Per ora vengono mostrate le iniziali.",
-      "removePhotoConfirm": "Rimuovere la foto del profilo e usare le iniziali?",
       "tabsLabel": "Sezioni delle impostazioni",
       "tab": {
         "personal": "Dati personali",
@@ -1228,6 +1237,7 @@
       "schoolName": "Nome della scuola",
       "save": "Salva modifiche",
       "cancel": "Annulla modifiche",
+      "cancelPhoto": "Annulla",
       "unsavedConfirm": "Hai modifiche non salvate. Uscire da questa sezione senza salvare?",
       "language": "Lingua",
       "languageApplied": "Lingua impostata su {name}.",
@@ -1242,13 +1252,17 @@
       "passwordReset": "Invia e-mail di reimpostazione",
       "signOut": "Esci",
       "futureSecurityNote": "Eliminazione account, autenticazione a più fattori e disconnessione ovunque non sono ancora disponibili.",
-      "cropTitle": "Regola la foto",
-      "cropLede": "Centra il volto nel quadrato, poi salva.",
+      "cropTitle": "Regola la foto del profilo",
+      "cropLede": "Trascina per posizionare il volto nel cerchio, poi salva.",
       "cropPreview": "Anteprima del ritaglio",
-      "cropZoom": "Zoom",
-      "cropPanX": "Sposta in orizzontale",
-      "cropPanY": "Sposta in verticale",
+      "cropDragHint": "Trascina la foto su, giù, sinistra o destra. Anche i tasti freccia funzionano quando l’anteprima è attiva.",
+      "cropReset": "Reimposta",
+      "cropChooseAnother": "Scegli un’altra foto",
+      "cropLoadFailed": "Impossibile aprire quella foto. Prova un altro file.",
+      "photoGuidance": "JPG, PNG o WebP · fino a 5 MB",
       "savePhoto": "Salva foto",
+      "preparingPhoto": "Preparazione foto…",
+      "savingPhoto": "Salvataggio foto…",
       "uploading": "Caricamento…"
     },
     "candidate": {
@@ -1379,6 +1393,171 @@
         "availability_failed": "Impossibile caricare la disponibilità della pratica.",
         "session_failed": "Impossibile caricare questa sessione.",
         "rpc_failed": "Si è verificato un problema. Riprova."
+      }
+    },
+    "help": {
+      "howCanWeHelp": "Come possiamo aiutarti?",
+      "lede": "Cerca risposte comuni oppure invia un ticket dal tuo account autenticato.",
+      "helpCentre": "Centro assistenza",
+      "helpCentreLede": "Risposte brevi sulle funzioni già disponibili nel portale studente.",
+      "searchFaqs": "Cerca negli articoli di aiuto",
+      "searchPlaceholder": "Cerca un argomento, ad esempio pratica o foto",
+      "noFaqMatches": "Nessun articolo corrisponde. Prova altre parole oppure contatta il supporto.",
+      "contactSupport": "Contatta il supporto",
+      "myTickets": "I miei ticket",
+      "myTicketsLede": "Segui i ticket inviati da questo account.",
+      "newTicket": "Nuovo ticket",
+      "statusFilters": "Filtra i ticket per stato",
+      "filterAll": "Tutti",
+      "emptyTitle": "Nessun ticket ancora",
+      "emptyBody": "Quando contatti il supporto, i ticket e le risposte compariranno qui.",
+      "listErrorTitle": "Impossibile caricare i ticket",
+      "listErrorBody": "Controlla la connessione e riprova.",
+      "retry": "Riprova",
+      "pageInfo": "Pagina {page} di {totalPages} · {total, plural, one {# ticket} other {# ticket}}",
+      "previousPage": "Precedente",
+      "nextPage": "Successiva",
+      "backToHelp": "Torna all’aiuto",
+      "backToTickets": "Torna ai miei ticket",
+      "newTicketTitle": "Contatta il supporto",
+      "newTicketLede": "Spiega di cosa hai bisogno. Sappiamo già chi sei dalla sessione autenticata.",
+      "createEyebrow": "Nuovo ticket",
+      "sendingAs": "Invio come",
+      "identityNote": "Invio come {name} · {email}",
+      "createTipsTitle": "Prima di inviare",
+      "createTips": {
+        "one": "Indica la pagina, la materia o la funzione in cui è comparso il problema.",
+        "two": "Descrivi cosa ti aspettavi e cosa è successo invece.",
+        "three": "Una richiesta chiara per ticket aiuta il supporto a rispondere prima."
+      },
+      "submitTicket": "Invia ticket",
+      "submitting": "Invio…",
+      "cancel": "Annulla",
+      "createSuccessTitle": "Ticket inviato",
+      "createSuccessBody": "Il supporto ha ricevuto la tua richiesta. Conserva questo riferimento e segui la conversazione in qualsiasi momento.",
+      "yourReference": "Il tuo riferimento",
+      "openReferenceAria": "Apri ticket {reference}",
+      "copyReference": "Copia",
+      "copyReferenceAria": "Copia riferimento {reference}",
+      "referenceCopied": "Copiato",
+      "viewConversation": "Apri conversazione",
+      "formErrorTitle": "Invio non riuscito",
+      "formErrorBody": "Controlla il modulo e riprova.",
+      "conversationLabel": "Conversazione del ticket",
+      "replyTitle": "Aggiungi una risposta",
+      "closedNotice": "Questo ticket è chiuso: non puoi aggiungere nuove risposte. Apri un nuovo ticket se hai ancora bisogno di aiuto.",
+      "sendReply": "Invia risposta",
+      "sendingReply": "Invio…",
+      "authorYou": "Tu",
+      "authorSupport": "Supporto",
+      "updatedAt": "Aggiornato {date}",
+      "columns": {
+        "reference": "Riferimento",
+        "subject": "Oggetto",
+        "category": "Categoria",
+        "status": "Stato",
+        "updated": "Ultima attività"
+      },
+      "groups": {
+        "account": "Account",
+        "subjects": "Materie e pratica",
+        "access": "Accesso e fatturazione",
+        "technical": "Assistenza tecnica"
+      },
+      "links": {
+        "dashboard": "Vai alla dashboard",
+        "subjects": "Sfoglia le materie",
+        "settings": "Apri impostazioni",
+        "practice": "Pratica",
+        "tickets": "I miei ticket",
+        "newTicket": "Contatta il supporto"
+      },
+      "category": {
+        "account": "Account",
+        "billing": "Fatturazione",
+        "content": "Materie e contenuti",
+        "exam": "Pratica ed esami",
+        "technical": "Tecnico",
+        "other": "Altro"
+      },
+      "status": {
+        "open": "Aperto",
+        "in_progress": "In corso",
+        "waiting": "In attesa di te",
+        "resolved": "Risolto",
+        "closed": "Chiuso"
+      },
+      "fields": {
+        "category": "Categoria",
+        "categoryPlaceholder": "Scegli una categoria",
+        "subject": "Oggetto",
+        "subjectPlaceholder": "es. La foto profilo non si salva",
+        "subjectHint": "Un breve riepilogo, almeno 5 caratteri.",
+        "message": "Messaggio",
+        "messagePlaceholder": "Descrivi i passaggi seguiti e cosa hai visto…",
+        "messageHint": "Includi dettagli utili come la pagina o la materia coinvolta.",
+        "reply": "La tua risposta",
+        "replyPlaceholder": "Scrivi la tua risposta…",
+        "replyHint": "Aggiungi qualsiasi dettaglio che aiuti il supporto a rispondere."
+      },
+      "fieldErrors": {
+        "ticketCategoryInvalid": "Scegli una categoria valida.",
+        "ticketSubjectShort": "Inserisci un oggetto di almeno 5 caratteri.",
+        "ticketSubjectLong": "Mantieni l’oggetto sotto i 120 caratteri.",
+        "ticketMessageShort": "Inserisci un messaggio di almeno 10 caratteri.",
+        "ticketMessageLong": "Mantieni il messaggio sotto i 4.000 caratteri.",
+        "ticketReplyShort": "Inserisci una risposta prima di inviare.",
+        "ticketReplyLong": "Mantieni la risposta sotto i 4.000 caratteri."
+      },
+      "faq": {
+        "updateProfile": {
+          "q": "Come aggiorno nome, telefono o paese?",
+          "a": "Apri Profilo e impostazioni, modifica i dati personali e salva. Il paese candidato non cambia il catalogo condiviso basato sul Ghana."
+        },
+        "profilePhoto": {
+          "q": "Come aggiungo o cambio la foto del profilo?",
+          "a": "In Impostazioni usa Cambia foto o Aggiorna foto, regola il ritaglio e salva. Puoi anche rimuovere una foto dalla stessa schermata."
+        },
+        "languageTheme": {
+          "q": "Posso cambiare lingua o tema dell’interfaccia?",
+          "a": "Sì. In Impostazioni → Aspetto puoi scegliere inglese, francese o italiano e il tema chiaro o scuro. Il testo delle domande d’esame resta come pubblicato."
+        },
+        "passwordReset": {
+          "q": "Come reimposto la password?",
+          "a": "Apri Impostazioni → Sicurezza account e richiedi un’email di reimpostazione per l’indirizzo del tuo account."
+        },
+        "ghanaSyllabus": {
+          "q": "Perché le materie seguono il programma del Ghana?",
+          "a": "Exam Prep Solutions pubblica un catalogo condiviso basato sul programma WASSCE del Ghana. Gli studenti di altri paesi WAEC possono usarlo; copertura e formati d’esame possono differire."
+        },
+        "browseSubjects": {
+          "q": "Dove trovo materie e argomenti?",
+          "a": "Apri Materie per sfogliare il catalogo. Apri una materia per vedere i contenuti di pratica pubblicati."
+        },
+        "objectivePractice": {
+          "q": "Quale pratica è disponibile oggi?",
+          "a": "La pratica obiettiva senza tempo è disponibile dove ci sono domande pubblicate. Parti dalla pagina della materia."
+        },
+        "mocksTheory": {
+          "q": "Sono disponibili mock a tempo e pratica di teoria?",
+          "a": "Gli esami mock a tempo e la pratica di teoria non fanno ancora parte del portale. Usa la pratica obiettiva pubblicata per le tue materie."
+        },
+        "accessSignIn": {
+          "q": "Accedo, ma alcuni strumenti sembrano limitati. Cosa fare?",
+          "a": "Aiuto e Impostazioni restano disponibili per gli studenti attivi autenticati anche se un abbonamento è scaduto. Se non raggiungi una pagina attesa, invia un ticket con il nome della pagina."
+        },
+        "billingPlans": {
+          "q": "Dove posso chiedere di piani o pagamenti?",
+          "a": "La gestione di piani e pagamenti non è ancora nel portale. Contatta il supporto con la domanda e qualsiasi riferimento di pagamento già disponibile."
+        },
+        "pageNotLoading": {
+          "q": "Una pagina non carica o sembra rotta. Cosa indicare?",
+          "a": "Invia un ticket in Assistenza tecnica. Indica la pagina, cosa hai provato e cosa hai visto."
+        },
+        "photoUploadIssue": {
+          "q": "La foto del profilo non si carica. Cosa posso provare?",
+          "a": "Usa un file JPG, PNG o WebP sotto i 5 MB, poi riprova da Impostazioni. Se fallisce ancora, contatta il supporto."
+        }
       }
     }
   },
@@ -1618,6 +1797,10 @@
     "avatar_upload_failed": "Impossibile caricare la foto. Riprova.",
     "avatar_save_failed": "Impossibile salvare la foto del profilo. Riprova.",
     "avatar_unavailable": "Le foto del profilo non sono ancora disponibili. Riprova dopo l’aggiornamento dello storage delle foto.",
-    "contactUnavailable": "Il messaggio non è stato salvato in questo momento. Riprova tra poco."
+    "contactUnavailable": "Il messaggio non è stato salvato in questo momento. Riprova tra poco.",
+    "ticketUnavailable": "La richiesta di assistenza non è stata salvata in questo momento. Riprova tra poco.",
+    "ticketNotFound": "Questo ticket di assistenza non è presente sul tuo account.",
+    "ticketClosed": "Questo ticket è chiuso: non è possibile aggiungere nuove risposte.",
+    "ticketListUnavailable": "I tuoi ticket non possono essere caricati in questo momento. Riprova."
   }
 }

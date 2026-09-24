@@ -64,6 +64,9 @@
     "callback": "Continue sign-in",
     "studentDashboard": "Student dashboard",
     "settings": "Settings",
+    "studentHelp": "Help & support",
+    "studentHelpNew": "Contact support",
+    "studentHelpTicket": "Support ticket",
     "adminOverview": "Admin overview",
     "adminSubjects": "Subjects",
     "adminTopics": "Topics",
@@ -1169,8 +1172,8 @@
       "modePractice": "Practice",
       "modeMock": "Mock exam",
       "helpTitle": "Need a hand?",
-      "helpBody": "Find answers about your account, subjects and getting started.",
-      "helpCta": "Visit help",
+      "helpBody": "Open Help for FAQs and to contact support from your account.",
+      "helpCta": "Open Help",
       "retry": "Try again",
       "blurb": {
         "english": {
@@ -1196,9 +1199,15 @@
       "lede": "Update your details, photo, language, theme and account security.",
       "overviewLabel": "Profile overview",
       "changePhoto": "Change photo",
-      "removePhoto": "Remove photo",
+      "updatePhoto": "Update photo",
+      "viewPhoto": "View profile photo",
+      "profilePhoto": "Profile photo",
+      "removePhoto": "Remove",
+      "removePhotoTitle": "Remove profile photo?",
+      "removePhotoConfirm": "Your photo will be removed and initials will be shown instead. You can upload a new photo anytime.",
+      "keepPhoto": "Keep photo",
+      "removingPhoto": "Removing…",
       "photoUnavailable": "Profile photos are unavailable until storage setup is complete. Your initials are shown for now.",
-      "removePhotoConfirm": "Remove your profile photo and use initials instead?",
       "tabsLabel": "Settings sections",
       "tab": {
         "personal": "Personal details",
@@ -1228,6 +1237,7 @@
       "schoolName": "School name",
       "save": "Save changes",
       "cancel": "Cancel changes",
+      "cancelPhoto": "Cancel",
       "unsavedConfirm": "You have unsaved changes. Leave this section without saving?",
       "language": "Language",
       "languageApplied": "Language set to {name}.",
@@ -1242,14 +1252,183 @@
       "passwordReset": "Send password reset email",
       "signOut": "Sign out",
       "futureSecurityNote": "Account deletion, multi-factor authentication and signing out everywhere are not available yet.",
-      "cropTitle": "Adjust photo",
-      "cropLede": "Centre your face in the square, then save.",
+      "cropTitle": "Adjust profile photo",
+      "cropLede": "Drag to place your face in the circle, then save.",
       "cropPreview": "Photo crop preview",
-      "cropZoom": "Zoom",
-      "cropPanX": "Move horizontally",
-      "cropPanY": "Move vertically",
+      "cropDragHint": "Drag the photo up, down, left or right. Arrow keys also move it when the preview is focused.",
+      "cropReset": "Reset",
+      "cropChooseAnother": "Choose another photo",
+      "cropLoadFailed": "That photo could not be opened. Try another file.",
+      "photoGuidance": "JPG, PNG or WebP · up to 5 MB",
       "savePhoto": "Save photo",
+      "preparingPhoto": "Preparing photo…",
+      "savingPhoto": "Saving photo…",
       "uploading": "Uploading…"
+    },
+    "help": {
+      "howCanWeHelp": "How can we help?",
+      "lede": "Search common answers, or send a support ticket from your signed-in account.",
+      "helpCentre": "Help centre",
+      "helpCentreLede": "Short answers about features available in your student portal today.",
+      "searchFaqs": "Search help articles",
+      "searchPlaceholder": "Search by topic, for example practice or photo",
+      "noFaqMatches": "No articles match that search. Try different words, or contact support.",
+      "contactSupport": "Contact support",
+      "myTickets": "My tickets",
+      "myTicketsLede": "Track the tickets you have sent from this account.",
+      "newTicket": "New ticket",
+      "statusFilters": "Filter tickets by status",
+      "filterAll": "All",
+      "emptyTitle": "No tickets yet",
+      "emptyBody": "When you contact support, your tickets and replies will appear here.",
+      "listErrorTitle": "Tickets could not be loaded",
+      "listErrorBody": "Check your connection and try again.",
+      "retry": "Try again",
+      "pageInfo": "Page {page} of {totalPages} · {total, plural, one {# ticket} other {# tickets}}",
+      "previousPage": "Previous",
+      "nextPage": "Next",
+      "backToHelp": "Back to Help",
+      "backToTickets": "Back to my tickets",
+      "newTicketTitle": "Contact support",
+      "newTicketLede": "Tell us what you need help with. We already know who you are from your signed-in account.",
+      "createEyebrow": "New support ticket",
+      "sendingAs": "Sending as",
+      "identityNote": "Sending as {name} · {email}",
+      "createTipsTitle": "Before you send",
+      "createTips": {
+        "one": "Name the page, subject or feature where the issue appeared.",
+        "two": "Include what you expected versus what happened.",
+        "three": "One clear request per ticket helps support reply faster."
+      },
+      "submitTicket": "Send ticket",
+      "submitting": "Sending…",
+      "cancel": "Cancel",
+      "createSuccessTitle": "Ticket sent",
+      "createSuccessBody": "Support has your request. Keep this reference handy and follow the conversation any time.",
+      "yourReference": "Your reference",
+      "openReferenceAria": "Open ticket {reference}",
+      "copyReference": "Copy",
+      "copyReferenceAria": "Copy reference {reference}",
+      "referenceCopied": "Copied",
+      "viewConversation": "Open conversation",
+      "formErrorTitle": "Could not send",
+      "formErrorBody": "Check the form and try again.",
+      "conversationLabel": "Ticket conversation",
+      "replyTitle": "Add a reply",
+      "closedNotice": "This ticket is closed, so new replies cannot be added. Open a new ticket if you still need help.",
+      "sendReply": "Send reply",
+      "sendingReply": "Sending…",
+      "authorYou": "You",
+      "authorSupport": "Support",
+      "updatedAt": "Updated {date}",
+      "columns": {
+        "reference": "Reference",
+        "subject": "Subject",
+        "category": "Category",
+        "status": "Status",
+        "updated": "Last activity"
+      },
+      "groups": {
+        "account": "Account",
+        "subjects": "Subjects & practice",
+        "access": "Access & billing",
+        "technical": "Technical help"
+      },
+      "links": {
+        "dashboard": "Go to dashboard",
+        "subjects": "Browse subjects",
+        "settings": "Open settings",
+        "practice": "Practice",
+        "tickets": "My tickets",
+        "newTicket": "Contact support"
+      },
+      "category": {
+        "account": "Account",
+        "billing": "Billing",
+        "content": "Subjects & content",
+        "exam": "Practice & exams",
+        "technical": "Technical",
+        "other": "Other"
+      },
+      "status": {
+        "open": "Open",
+        "in_progress": "In progress",
+        "waiting": "Waiting on you",
+        "resolved": "Resolved",
+        "closed": "Closed"
+      },
+      "fields": {
+        "category": "Category",
+        "categoryPlaceholder": "Choose a category",
+        "subject": "Subject",
+        "subjectPlaceholder": "e.g. Profile photo will not save",
+        "subjectHint": "A short summary, at least 5 characters.",
+        "message": "Message",
+        "messagePlaceholder": "Describe the steps you took and what you saw…",
+        "messageHint": "Include useful detail such as the page or subject involved.",
+        "reply": "Your reply",
+        "replyPlaceholder": "Write your reply…",
+        "replyHint": "Add any extra detail that will help support respond."
+      },
+      "fieldErrors": {
+        "ticketCategoryInvalid": "Choose a valid category.",
+        "ticketSubjectShort": "Enter a subject with at least 5 characters.",
+        "ticketSubjectLong": "Keep the subject under 120 characters.",
+        "ticketMessageShort": "Enter a message with at least 10 characters.",
+        "ticketMessageLong": "Keep the message under 4,000 characters.",
+        "ticketReplyShort": "Enter a reply before sending.",
+        "ticketReplyLong": "Keep the reply under 4,000 characters."
+      },
+      "faq": {
+        "updateProfile": {
+          "q": "How do I update my name, phone or country?",
+          "a": "Open Profile & settings, edit your personal details, then save. Your candidate country does not change which subjects appear in the shared Ghana-based catalogue."
+        },
+        "profilePhoto": {
+          "q": "How do I add or change my profile photo?",
+          "a": "In Settings, use Change photo or Update photo, then adjust the crop and save. You can remove a photo later from the same screen."
+        },
+        "languageTheme": {
+          "q": "Can I change the interface language or theme?",
+          "a": "Yes. In Settings → Appearance you can switch English, French or Italian for the interface, and choose light or dark theme. Exam question wording stays as published."
+        },
+        "passwordReset": {
+          "q": "How do I reset my password?",
+          "a": "Open Settings → Account security and request a password reset email for the address on your account."
+        },
+        "ghanaSyllabus": {
+          "q": "Why do subjects follow the Ghana syllabus?",
+          "a": "Exam Prep Solutions currently publishes a shared subject catalogue based on Ghana’s WASSCE syllabus. Students from other WAEC countries can still study these materials; coverage and exam formats may differ by country."
+        },
+        "browseSubjects": {
+          "q": "Where do I find subjects and topics?",
+          "a": "Open Subjects to browse the catalogue. Open a subject to see what published practice content is available."
+        },
+        "objectivePractice": {
+          "q": "What practice is available today?",
+          "a": "Untimed objective practice is available where questions have been published for a subject. Start from the subject page when practice is offered."
+        },
+        "mocksTheory": {
+          "q": "Are timed mocks and theory practice available?",
+          "a": "Timed mock exams and theory practice are not part of the student portal yet. Use the published objective practice that is available for your subjects."
+        },
+        "accessSignIn": {
+          "q": "I can sign in but some study tools look limited. What should I do?",
+          "a": "Help and Settings stay available for signed-in active students even when a subscription has ended. If you cannot reach a page you expect, send a support ticket with the page name."
+        },
+        "billingPlans": {
+          "q": "Where can I ask about plans or payments?",
+          "a": "In-app billing and plan management are not available in the student portal yet. Contact support with your question and any payment reference you already have."
+        },
+        "pageNotLoading": {
+          "q": "A page will not load or looks broken. What should I include?",
+          "a": "Send a support ticket under Technical help. Include the page you were on, what you tried, and what you saw (for example a blank screen or an error message)."
+        },
+        "photoUploadIssue": {
+          "q": "My profile photo will not upload. What can I try?",
+          "a": "Use a JPG, PNG or WebP file under 5 MB, then try again from Settings. If it still fails, contact support and mention that the photo upload failed."
+        }
+      }
     },
     "candidate": {
       "school": "School candidate",
@@ -1618,6 +1797,10 @@
     "avatar_upload_failed": "We could not upload that photo. Try again.",
     "avatar_save_failed": "We could not save your profile photo. Try again.",
     "avatar_unavailable": "Profile photos are not available yet. Try again after the photo storage update is applied.",
-    "contactUnavailable": "Your message could not be saved just now. Please try again in a moment."
+    "contactUnavailable": "Your message could not be saved just now. Please try again in a moment.",
+    "ticketUnavailable": "Your support request could not be saved just now. Please try again in a moment.",
+    "ticketNotFound": "That support ticket could not be found on your account.",
+    "ticketClosed": "This ticket is closed, so new replies cannot be added.",
+    "ticketListUnavailable": "Your tickets could not be loaded just now. Please try again."
   }
 }

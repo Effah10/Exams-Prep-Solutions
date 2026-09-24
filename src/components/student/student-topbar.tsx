@@ -185,6 +185,7 @@ function ProfileMenu({ fullName, avatarUrl = null }: { fullName: string; avatarU
         <div id={menuId} role="menu" className={styles.menu}>
           <Link
             href={studentRoutes.settings}
+            prefetch
             role="menuitem"
             className={styles.menuItem}
             onClick={() => setOpen(false)}

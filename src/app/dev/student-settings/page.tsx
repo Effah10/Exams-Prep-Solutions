@@ -51,7 +51,7 @@ export default async function StudentSettingsDevPreview({
           theme={theme}
           avatarUrl={null}
           avatarPath={null}
-          avatarReady={false}
+          avatarReady
         />
       </Suspense>
     </StudentShell>

@@ -1,8 +1,10 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
+import { cache } from "react";
 
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseServerClient as createClient } from "@/lib/supabase/server";
 import { logAuthEvent } from "@/lib/auth/diagnostics";
 
 import {
@@ -46,6 +48,15 @@ export async function loadStudentAvatarPath(
   const path = typeof raw === "string" && isOwnedAvatarPath(userId, raw) ? raw : null;
   return { status: "ready", path };
 }
+
+/**
+ * Per-request dedupe for layout + settings page. Never cross-request / cross-user.
+ */
+export const loadCachedStudentAvatarPath = cache(async (userId: string): Promise<StudentAvatarPathLookup> => {
+  const supabase = await createClient();
+  return loadStudentAvatarPath(supabase, userId);
+});
+
 
 export async function resolveStudentAvatarUrl(
   client: ServerClient,

@@ -1,5 +1,7 @@
 import "server-only";
 
+import { cache } from "react";
+
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { PublishedFaqRecord } from "@/lib/content/faq-content";
 import type { DifficultyLevel, QuestionStatus, QuestionType } from "@/types";
@@ -107,7 +109,7 @@ export async function listSubjects(includeInactive = true) {
  * query so an admin session cannot leak drafts onto this page. Does not load
  * questions or other protected learning content.
  */
-export async function listPublicSubjects() {
+export const listPublicSubjects = cache(async () => {
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("subjects")
@@ -121,7 +123,7 @@ export async function listPublicSubjects() {
   }
 
   return (data ?? []).map(mapSubject);
-}
+});
 
 export async function getSubject(id: string) {
   const supabase = await createSupabaseServerClient();

@@ -2,12 +2,16 @@
 
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useCallback, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { StudentOnboardingProvider } from "@/components/student/tour/onboarding-provider";
 import { StudentDrawer, StudentSidebar } from "@/components/student/student-sidebar";
 import { StudentTopbar } from "@/components/student/student-topbar";
 import { studentRoutes } from "@/lib/constants/routes";
+import {
+  STUDENT_AVATAR_CHANGE_EVENT,
+  type StudentAvatarChangeDetail,
+} from "@/lib/student/avatar/client-sync";
 import type { StudentTheme } from "@/lib/student/theme";
 import type { StudentOnboardingRecord, StudyActionKind } from "@/lib/student/tours/dashboard-tour";
 import { cn } from "@/utils/cn";
@@ -54,10 +58,26 @@ export function StudentShell({
 }: StudentShellProps) {
   const collapsed = useSyncExternalStore(subscribeSidebar, readSidebarCollapsed, () => false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [liveAvatarUrl, setLiveAvatarUrl] = useState(avatarUrl);
+  const [syncedServerAvatar, setSyncedServerAvatar] = useState(avatarUrl);
   const pathname = usePathname();
   const tNav = useTranslations("student.nav");
   const pageTitle = resolvePageTitle(pathname, tNav);
   const resolvedTheme = theme === "dark" ? "dark" : "light";
+
+  if (syncedServerAvatar !== avatarUrl) {
+    setSyncedServerAvatar(avatarUrl);
+    setLiveAvatarUrl(avatarUrl);
+  }
+
+  useEffect(() => {
+    const onAvatarChange = (event: Event) => {
+      const detail = (event as CustomEvent<StudentAvatarChangeDetail>).detail;
+      setLiveAvatarUrl(detail?.url ?? null);
+    };
+    window.addEventListener(STUDENT_AVATAR_CHANGE_EVENT, onAvatarChange);
+    return () => window.removeEventListener(STUDENT_AVATAR_CHANGE_EVENT, onAvatarChange);
+  }, []);
 
   const toggleSidebar = useCallback(() => {
     try {
@@ -78,12 +98,13 @@ export function StudentShell({
         className={cn(styles.shell, collapsed && styles.shellCollapsed)}
         data-theme={resolvedTheme}
         data-sidebar={collapsed ? "collapsed" : "expanded"}
+        data-student-shell="true"
       >
-        <StudentSidebar fullName={fullName} avatarUrl={avatarUrl} collapsed={collapsed} mode="desktop" />
+        <StudentSidebar fullName={fullName} avatarUrl={liveAvatarUrl} collapsed={collapsed} mode="desktop" />
         <div className={styles.frame}>
           <StudentTopbar
             fullName={fullName}
-            avatarUrl={avatarUrl}
+            avatarUrl={liveAvatarUrl}
             theme={resolvedTheme}
             sidebarCollapsed={collapsed}
             onToggleSidebar={toggleSidebar}
@@ -97,7 +118,7 @@ export function StudentShell({
         <StudentDrawer
           open={drawerOpen}
           fullName={fullName}
-          avatarUrl={avatarUrl}
+          avatarUrl={liveAvatarUrl}
           onClose={() => setDrawerOpen(false)}
         />
       </div>
@@ -112,6 +133,10 @@ function resolvePageTitle(pathname: string, tNav: ReturnType<typeof useTranslati
 
   if (pathname.startsWith(studentRoutes.subjects) || pathname.startsWith("/dev/student-subjects")) {
     return tNav("subjects");
+  }
+
+  if (pathname.startsWith(studentRoutes.help) || pathname.startsWith("/dev/student-help")) {
+    return tNav("help");
   }
 
   return tNav("dashboard");

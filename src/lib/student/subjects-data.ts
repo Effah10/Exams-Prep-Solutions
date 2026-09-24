@@ -1,5 +1,7 @@
 import "server-only";
 
+import { cache } from "react";
+
 import { listPublicSubjects, listTopics, type TopicRecord } from "@/lib/content/queries";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
@@ -46,25 +48,31 @@ export type StudentSubjectDetailResult =
  * Shared Ghana WASSCE catalogue for every supported WAEC candidate country.
  * `countryCode` is the student's profile country only — not a content filter.
  * Catalogue discovery stays separate from published question availability.
+ *
+ * Public published subjects + aggregate counts are request-deduped via React
+ * `cache()` (safe across layout/page within one RSC render). Not cross-user
+ * profile data — never cache private entitlement/attempt rows here.
  */
-export async function loadStudentSubjectsCatalogue(
-  countryCode: string,
-): Promise<StudentSubjectsCatalogueResult> {
-  try {
-    const published = await listPublicSubjects();
-    const publishedIds = published.map((row) => ({ id: row.id, slug: row.slug }));
-    const counts = await loadPublishedSubjectCounts();
-    const shared = buildSharedStudentCatalogue(countryCode, publishedIds);
+export const loadStudentSubjectsCatalogue = cache(
+  async (countryCode: string): Promise<StudentSubjectsCatalogueResult> => {
+    try {
+      const [published, counts] = await Promise.all([
+        listPublicSubjects(),
+        loadPublishedSubjectCounts(),
+      ]);
+      const publishedIds = published.map((row) => ({ id: row.id, slug: row.slug }));
+      const shared = buildSharedStudentCatalogue(countryCode, publishedIds);
 
-    return {
-      status: "ok",
-      ...shared,
-      counts,
-    };
-  } catch {
-    return { status: "error", code: "student_subjects_query_failed" };
-  }
-}
+      return {
+        status: "ok",
+        ...shared,
+        counts,
+      };
+    } catch {
+      return { status: "error", code: "student_subjects_query_failed" };
+    }
+  },
+);
 
 export async function loadStudentSubjectDetail(
   countryCode: string,
@@ -84,11 +92,6 @@ export async function loadStudentSubjectDetail(
     const learningSubjectId =
       subject.hasLearningSubject && !subject.id.startsWith("catalogue:") ? subject.id : null;
 
-    let topics: TopicRecord[] = [];
-    if (learningSubjectId) {
-      topics = (await listTopics(learningSubjectId)).filter((topic) => topic.isActive);
-    }
-
     // topicCount from RPC = active topics with ≥1 published question (not all active topics).
     const subjectCounts =
       learningSubjectId && catalogue.counts.status === "ok"
@@ -101,9 +104,14 @@ export async function loadStudentSubjectDetail(
           ? null
           : { topicCount: 0, objectiveCount: 0, theoryCount: 0 };
 
-    const topicCounts = learningSubjectId
-      ? await loadPublishedTopicCounts(learningSubjectId)
-      : { status: "ok" as const, items: [] };
+    const [topics, topicCounts] = await Promise.all([
+      learningSubjectId
+        ? listTopics(learningSubjectId).then((rows) => rows.filter((topic) => topic.isActive))
+        : Promise.resolve([] as TopicRecord[]),
+      learningSubjectId
+        ? loadPublishedTopicCounts(learningSubjectId)
+        : Promise.resolve({ status: "ok" as const, items: [] }),
+    ]);
 
     return {
       status: "ok",
@@ -121,7 +129,7 @@ export async function loadStudentSubjectDetail(
   }
 }
 
-async function loadPublishedSubjectCounts(): Promise<SubjectContentCountsResult> {
+const loadPublishedSubjectCounts = cache(async (): Promise<SubjectContentCountsResult> => {
   try {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.rpc("student_published_subject_counts");
@@ -150,7 +158,7 @@ async function loadPublishedSubjectCounts(): Promise<SubjectContentCountsResult>
   } catch {
     return { status: "error", code: "counts_unavailable" };
   }
-}
+});
 
 async function loadPublishedTopicCounts(subjectId: string): Promise<TopicContentCountsResult> {
   try {

@@ -26,8 +26,9 @@ Admin checks use `public.is_admin()`, a `SECURITY DEFINER` function that reads `
 | Payments | Read own | Read all | None | Create, verify, activate |
 | Webhook events | None | None | None | Insert and mark processed |
 | AI usage | Read own | Read all | None | Insert after each request |
-| Tickets | Create and read own | Read and update all | None | Optional admin tooling |
-| Ticket replies | Create non-admin reply on own ticket; read own thread | Create admin replies; read all | None | Optional |
+| Tickets | Create own via RPC only; read own | Read and update all | None | Optional admin tooling |
+| Ticket replies | Reply via RPC only; read own non-internal thread | Create admin/internal replies; read all | None | Optional |
+| Support ticket rate limits | None | None | None | Consume via student RPCs / service helper |
 | Contact enquiries | None | Read | None | Insert after validated public form |
 | Contact enquiry rate limits | None | None | None | Consume via RPC |
 | FAQs | Read published | Full manage | Read published | Full |
@@ -58,3 +59,7 @@ Admin content writes are allowed by RLS for later admin screens. Sensitive admin
 | `protect_profile_privileges()` | No | Blocks client changes to role and is_active |
 | `admin_save_question(jsonb)` | Authenticated admin | Atomic question save |
 | `consume_contact_enquiry_rate_limit(text, integer, integer)` | No | Durable public contact rate limit |
+| `support_ticket_rate_limit_consume_for_uid(uuid, text)` | No | Internal UID rate limit (create 5/h, reply 20/h); not granted to clients |
+| `consume_support_ticket_rate_limit(text, integer, integer)` | No (service_role only) | Ops helper; students must not call this |
+| `student_create_support_ticket(category, text, text, uuid)` | Authenticated active student | Authoritative create; forces open/medium; owns student_id; UID rate limit; idempotent on submission id |
+| `student_reply_to_support_ticket(uuid, text, uuid)` | Authenticated active student | Authoritative reply; ownership + closed + UID rate limit + reopen; idempotent on submission id |

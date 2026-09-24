@@ -1,12 +1,14 @@
 "use client";
 
 import {
+  Camera,
   KeyRound,
   Languages,
   LogOut,
   Moon,
   ShieldCheck,
   Sun,
+  Trash2,
   UserRound,
 } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -20,9 +22,11 @@ import {
   useTransition,
   type FormEvent,
 } from "react";
+import dynamic from "next/dynamic";
 
-import { AvatarCropDialog } from "@/components/student/avatar-crop-dialog";
 import { PhoneField } from "@/components/forms/phone-field";
+import { AvatarPreviewDialog } from "@/components/student/avatar-preview-dialog";
+import { RemovePhotoDialog } from "@/components/student/remove-photo-dialog";
 import { Alert } from "@/components/ui/alert";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -43,6 +47,10 @@ import {
   removeStudentAvatarAction,
   uploadStudentAvatarAction,
 } from "@/lib/student/avatar/actions";
+import {
+  bustStudentAvatarUrl,
+  notifyStudentAvatarChanged,
+} from "@/lib/student/avatar/client-sync";
 import { studentInitials } from "@/lib/student/profile-display";
 import {
   DEFAULT_PHONE_COUNTRY,
@@ -55,6 +63,12 @@ import { setStudentThemeAction } from "@/lib/student/theme-actions";
 import type { CandidateType } from "@/types";
 import { profileSchema, type AuthFormState } from "@/lib/validators/auth";
 import styles from "@/components/student/student-settings.module.css";
+
+const AvatarCropDialog = dynamic(
+  () =>
+    import("@/components/student/avatar-crop-dialog").then((mod) => mod.AvatarCropDialog),
+  { ssr: false },
+);
 
 const TABS = ["personal", "appearance", "security"] as const;
 type SettingsTab = (typeof TABS)[number];
@@ -157,8 +171,9 @@ export function StudentSettingsView({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const tab = parseTab(searchParams.get("tab"));
+  const urlTab = parseTab(searchParams.get("tab"));
+  const [clientTab, setClientTab] = useState<SettingsTab | null>(null);
+  const [syncedUrlTab, setSyncedUrlTab] = useState(urlTab);
   const [draft, setDraft] = useState<Draft>(() => draftFromProfile(profile));
   const [saved, setSaved] = useState<Draft>(() => draftFromProfile(profile));
   const [fieldErrors, setFieldErrors] = useState<AuthFormState["fieldErrors"]>();
@@ -173,11 +188,44 @@ export function StudentSettingsView({
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const [avatarSuccess, setAvatarSuccess] = useState<string | null>(null);
   const [cropFile, setCropFile] = useState<File | null>(null);
+  const [removeConfirmOpen, setRemoveConfirmOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [displayAvatarUrl, setDisplayAvatarUrl] = useState(avatarUrl);
+  const [hasAvatarPath, setHasAvatarPath] = useState(Boolean(avatarPath));
+  const [syncedAvatarUrl, setSyncedAvatarUrl] = useState(avatarUrl);
+  const [syncedAvatarPath, setSyncedAvatarPath] = useState(avatarPath);
   const [prefNotice, setPrefNotice] = useState<string | null>(null);
   const [, startHydrateTransition] = useTransition();
 
+  // Next soft-nav into a different ?tab= deep link: prefer the new URL over a prior client push.
+  if (syncedUrlTab !== urlTab) {
+    setSyncedUrlTab(urlTab);
+    if (clientTab !== null) {
+      setClientTab(null);
+    }
+  }
+
+  if (syncedAvatarUrl !== avatarUrl || syncedAvatarPath !== avatarPath) {
+    setSyncedAvatarUrl(avatarUrl);
+    setSyncedAvatarPath(avatarPath);
+    setDisplayAvatarUrl(avatarUrl);
+    setHasAvatarPath(Boolean(avatarPath));
+  }
+
+  const tab = clientTab ?? urlTab;
+
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(saved), [draft, saved]);
   const initials = studentInitials(draft.fullName || profile.fullName);
+
+  // Browser Back/Forward after history.pushState (searchParams stays stale until a Next navigation).
+  useEffect(() => {
+    const onPopState = () => {
+      const params = new URLSearchParams(window.location.search);
+      setClientTab(parseTab(params.get("tab")));
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
 
   // Restore unsaved personal-details draft after locale remounts (sessionStorage).
   useEffect(() => {
@@ -227,6 +275,7 @@ export function StudentSettingsView({
         setFieldErrors(undefined);
         setFormError(null);
       }
+      setClientTab(next);
       const params = new URLSearchParams(searchParams.toString());
       if (next === "personal") {
         params.delete("tab");
@@ -234,9 +283,10 @@ export function StudentSettingsView({
         params.set("tab", next);
       }
       const query = params.toString();
-      router.push(query ? `${pathname}?${query}` : pathname, { scroll: false });
+      const href = query ? `${pathname}?${query}` : pathname;
+      window.history.pushState(window.history.state, "", href);
     },
-    [dirty, pathname, router, saved, searchParams, t, tab],
+    [dirty, pathname, saved, searchParams, t, tab],
   );
 
   const onSaveProfile = (event: FormEvent<HTMLFormElement>) => {
@@ -310,6 +360,22 @@ export function StudentSettingsView({
     setCropFile(file);
   };
 
+  const openPhotoPicker = () => {
+    if (!avatarReady) {
+      setAvatarError(messages.error("avatar_unavailable") ?? "avatar_unavailable");
+      return;
+    }
+    fileInputRef.current?.click();
+  };
+
+  const onAvatarClick = () => {
+    if (displayAvatarUrl) {
+      setPreviewOpen(true);
+      return;
+    }
+    openPhotoPicker();
+  };
+
   const uploadCropped = (blob: Blob) => {
     const file = new File([blob], "avatar.jpg", { type: "image/jpeg" });
     const body = new FormData();
@@ -317,11 +383,18 @@ export function StudentSettingsView({
     startAvatarTransition(async () => {
       const result = await uploadStudentAvatarAction(body);
       if (result.error) {
+        // Keep crop dialog + selection so the student can retry.
         setAvatarError(messages.error(result.error) ?? result.error);
         return;
       }
+      const nextUrl = bustStudentAvatarUrl("/api/student/avatar");
       setCropFile(null);
+      setAvatarError(null);
+      setDisplayAvatarUrl(nextUrl);
+      setHasAvatarPath(true);
       setAvatarSuccess(messages.error(result.success ?? "avatarUpdated") ?? "avatarUpdated");
+      notifyStudentAvatarChanged(nextUrl);
+      // Soft refresh for server props; no branded splash (loading.tsx removed).
       router.refresh();
     });
   };
@@ -335,63 +408,53 @@ export function StudentSettingsView({
 
       <section className={styles.overview} aria-label={t("overviewLabel")}>
         <div className={styles.overviewAvatarWrap}>
-          <button
-            type="button"
-            className={styles.overviewAvatarButton}
-            aria-label={t("changePhoto")}
-            disabled={!avatarReady || avatarPending}
-            onClick={() => {
-              if (!avatarReady) {
-                setAvatarError(messages.error("avatar_unavailable") ?? "avatar_unavailable");
-                return;
-              }
-              fileInputRef.current?.click();
-            }}
-          >
-            {avatarUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={avatarUrl} alt="" />
-            ) : (
-              initials
-            )}
-          </button>
-          <button
-            type="button"
-            className={styles.changePhoto}
-            disabled={!avatarReady || avatarPending}
-            onClick={() => {
-              if (!avatarReady) {
-                setAvatarError(messages.error("avatar_unavailable") ?? "avatar_unavailable");
-                return;
-              }
-              fileInputRef.current?.click();
-            }}
-          >
-            {t("changePhoto")}
-          </button>
-          {avatarReady && avatarPath ? (
+          <div className={styles.overviewAvatarShell}>
             <button
               type="button"
-              className={styles.changePhoto}
-              disabled={avatarPending}
-              onClick={() => {
-                if (!window.confirm(t("removePhotoConfirm"))) {
-                  return;
-                }
-                startAvatarTransition(async () => {
-                  const result = await removeStudentAvatarAction();
-                  if (result.error) {
-                    setAvatarError(messages.error(result.error) ?? result.error);
-                    return;
-                  }
-                  setAvatarSuccess(messages.error(result.success ?? "avatarRemoved") ?? "avatarRemoved");
-                  router.refresh();
-                });
-              }}
+              className={styles.overviewAvatarButton}
+              aria-label={displayAvatarUrl ? t("viewPhoto") : t("changePhoto")}
+              disabled={!avatarReady || avatarPending}
+              onClick={onAvatarClick}
             >
-              {t("removePhoto")}
+              {displayAvatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={displayAvatarUrl} alt="" />
+              ) : (
+                initials
+              )}
             </button>
-          ) : null}
+            <button
+              type="button"
+              className={styles.avatarCameraBadge}
+              aria-label={hasAvatarPath ? t("updatePhoto") : t("changePhoto")}
+              disabled={!avatarReady || avatarPending}
+              onClick={openPhotoPicker}
+            >
+              <Camera size={14} strokeWidth={2.25} aria-hidden="true" />
+            </button>
+          </div>
+          <div className={styles.photoActions}>
+            <button
+              type="button"
+              className={styles.changePhotoButton}
+              disabled={!avatarReady || avatarPending}
+              onClick={openPhotoPicker}
+            >
+              {hasAvatarPath ? t("updatePhoto") : t("changePhoto")}
+            </button>
+            {avatarReady && hasAvatarPath ? (
+              <button
+                type="button"
+                className={styles.removePhotoButton}
+                disabled={avatarPending}
+                onClick={() => setRemoveConfirmOpen(true)}
+              >
+                <Trash2 size={14} strokeWidth={2.1} aria-hidden="true" />
+                {t("removePhoto")}
+              </button>
+            ) : null}
+          </div>
+          {avatarReady ? <p className={styles.photoGuidance}>{t("photoGuidance")}</p> : null}
           {!avatarReady ? <p className={styles.hint}>{t("photoUnavailable")}</p> : null}
           <input
             ref={fileInputRef}
@@ -414,7 +477,7 @@ export function StudentSettingsView({
             ) : null}
             <span className={styles.chip}>{displayCountryName(draft.countryCode, locale)}</span>
           </div>
-          {avatarError ? <p className={styles.statusErr}>{avatarError}</p> : null}
+          {avatarError && !cropFile ? <p className={styles.statusErr}>{avatarError}</p> : null}
           {avatarSuccess ? <p className={styles.statusOk}>{avatarSuccess}</p> : null}
         </div>
       </section>
@@ -730,18 +793,60 @@ export function StudentSettingsView({
         </section>
       ) : null}
 
-      <AvatarCropDialog
-        open={Boolean(cropFile)}
-        file={cropFile}
+      {cropFile ? (
+        <AvatarCropDialog
+          open
+          file={cropFile}
+          pending={avatarPending}
+          error={avatarError}
+          onCancel={() => {
+            if (!avatarPending) {
+              setCropFile(null);
+              setAvatarError(null);
+            }
+          }}
+          onChooseAnother={() => {
+            if (!avatarPending) {
+              setAvatarError(null);
+              openPhotoPicker();
+            }
+          }}
+          onConfirm={uploadCropped}
+        />
+      ) : null}
+
+      <AvatarPreviewDialog
+        open={previewOpen}
+        imageUrl={displayAvatarUrl}
+        fullName={draft.fullName || profile.fullName}
+        onClose={() => setPreviewOpen(false)}
+      />
+
+      <RemovePhotoDialog
+        open={removeConfirmOpen}
         pending={avatarPending}
-        error={avatarError}
         onCancel={() => {
           if (!avatarPending) {
-            setCropFile(null);
-            setAvatarError(null);
+            setRemoveConfirmOpen(false);
           }
         }}
-        onConfirm={uploadCropped}
+        onConfirm={() => {
+          startAvatarTransition(async () => {
+            const result = await removeStudentAvatarAction();
+            if (result.error) {
+              setAvatarError(messages.error(result.error) ?? result.error);
+              setRemoveConfirmOpen(false);
+              return;
+            }
+            setDisplayAvatarUrl(null);
+            setHasAvatarPath(false);
+            setPreviewOpen(false);
+            setRemoveConfirmOpen(false);
+            setAvatarSuccess(messages.error(result.success ?? "avatarRemoved") ?? "avatarRemoved");
+            notifyStudentAvatarChanged(null);
+            router.refresh();
+          });
+        }}
       />
     </div>
   );

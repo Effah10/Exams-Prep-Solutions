@@ -21,7 +21,7 @@ import {
 } from "@/lib/student/dashboard-data";
 import { displayCountryName, formatDate, formatNumber } from "@/i18n/display";
 import type { AuthProfile } from "@/lib/auth/types";
-import { publicRoutes, studentRoutes } from "@/lib/constants/routes";
+import { studentRoutes } from "@/lib/constants/routes";
 import type { GhanaWassceIconKind, PublicSubjectCard } from "@/lib/content/public-subject-display";
 import { studentFirstName } from "@/lib/student/profile-display";
 import { cn } from "@/utils/cn";
@@ -137,7 +137,7 @@ export async function StudentDashboardView({
                   {t("helpTitle")}
                 </h2>
                 <p className={styles.helpBody}>{t("helpBody")}</p>
-                <Link href={publicRoutes.faq} className={styles.helpLink}>
+                <Link href={studentRoutes.help} className={styles.helpLink}>
                   {t("helpCta")}
                   <ArrowRight aria-hidden="true" size={14} />
                 </Link>

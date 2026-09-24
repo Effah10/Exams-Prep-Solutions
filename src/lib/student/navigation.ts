@@ -11,7 +11,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { publicRoutes, studentRoutes } from "../constants/routes.ts";
+import { studentRoutes } from "../constants/routes.ts";
 
 export type StudentNavGroup = "workspace" | "account";
 
@@ -47,7 +47,7 @@ export const STUDENT_NAV_PLAN: readonly StudentNavItem[] = [
   { id: "progress", href: "/student/progress", group: "workspace", icon: LineChart, available: false },
   { id: "aiSupport", href: "/student/ai-tutor", group: "workspace", icon: Brain, available: false },
   { id: "subscription", href: "/student/subscription", group: "account", icon: CreditCard, available: false },
-  { id: "help", href: publicRoutes.faq, group: "account", icon: HelpCircle, available: true },
+  { id: "help", href: studentRoutes.help, group: "account", icon: HelpCircle, available: true },
   { id: "settings", href: studentRoutes.settings, group: "account", icon: Settings, available: true },
 ] as const;
 
@@ -65,6 +65,10 @@ export function isStudentNavActive(pathname: string, href: string) {
   }
 
   if (href === studentRoutes.practice) {
+    return pathname === href || pathname.startsWith(`${href}/`);
+  }
+
+  if (href === studentRoutes.help) {
     return pathname === href || pathname.startsWith(`${href}/`);
   }
 

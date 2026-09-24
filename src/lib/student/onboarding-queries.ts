@@ -1,5 +1,7 @@
 import "server-only";
 
+import { cache } from "react";
+
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
   DASHBOARD_TOUR_VERSION,
@@ -30,8 +32,9 @@ function mapRow(row: OnboardingRow): StudentOnboardingRecord {
 /**
  * Loads onboarding for the authenticated student. Returns null when missing or on failure
  * so the dashboard can still render and fall back to local storage.
+ * Per-request cache — never share across users.
  */
-export async function loadStudentOnboarding(userId: string): Promise<StudentOnboardingRecord | null> {
+export const loadStudentOnboarding = cache(async (userId: string): Promise<StudentOnboardingRecord | null> => {
   try {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase
@@ -54,7 +57,7 @@ export async function loadStudentOnboarding(userId: string): Promise<StudentOnbo
   } catch {
     return null;
   }
-}
+});
 
 export type OnboardingPatch = {
   invitationSeenAt?: string | null;

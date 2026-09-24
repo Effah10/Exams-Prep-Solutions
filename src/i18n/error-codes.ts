@@ -43,6 +43,10 @@ const ERROR_CODES = [
   "avatar_save_failed",
   "avatar_unavailable",
   "contactUnavailable",
+  "ticketUnavailable",
+  "ticketNotFound",
+  "ticketClosed",
+  "ticketListUnavailable",
 ] as const;
 
 export type ErrorMessageCode = (typeof ERROR_CODES)[number];

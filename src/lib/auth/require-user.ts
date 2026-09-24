@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { redirect } from "next/navigation";
 
 import { withAuthError } from "@/lib/auth/links";
@@ -15,7 +16,11 @@ export type AuthenticatedUser = {
   profile: AuthProfile;
 };
 
-export async function getOptionalAuth(): Promise<AuthenticatedUser | null> {
+/**
+ * Deduplicated within a single RSC request so layout + page do not double-hit Auth/DB.
+ * Never cross-request cache — private profile data must stay per-user/per-request.
+ */
+export const getOptionalAuth = cache(async (): Promise<AuthenticatedUser | null> => {
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },
@@ -32,9 +37,9 @@ export async function getOptionalAuth(): Promise<AuthenticatedUser | null> {
   }
 
   return { user, profile: lookup.profile };
-}
+});
 
-export async function requireUser(): Promise<AuthenticatedUser> {
+export const requireUser = cache(async (): Promise<AuthenticatedUser> => {
   const auth = await getOptionalAuth();
 
   if (!auth) {
@@ -48,7 +53,7 @@ export async function requireUser(): Promise<AuthenticatedUser> {
   }
 
   return auth;
-}
+});
 
 export async function redirectIfAuthenticated(next?: string | null) {
   await redirectIfRecoverySession();

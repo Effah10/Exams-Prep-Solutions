@@ -149,7 +149,8 @@ Students have no direct `SELECT` on `questions`, `question_options` or `theory_m
 ### AI, support and settings
 
 **`ai_usage_logs`** — usage history, inserted by server  
-**`support_tickets`** / **`support_ticket_replies`** — students create their own tickets and non-admin replies  
+**`support_tickets`** / **`support_ticket_replies`** — after migration 014, students have no direct INSERT path. Creates go through `student_create_support_ticket`; replies through `student_reply_to_support_ticket` (ownership, closed guard, UID rate limits, reopen `waiting`/`resolved` → `open`, idempotent `client_submission_id`). Tickets carry a public `reference` (`EPS-T-…`). Admin reply INSERT remains via RLS (`is_admin_reply` + `is_admin()`). Internal notes (`is_internal`) are hidden from students by SELECT policy.  
+**`support_ticket_rate_limits`** — durable hashed keys written only by security-definer helpers. No client grants.  
 **`contact_enquiries`** — public Contact us form. Inserted only by trusted server code with the service role. Visitors have no direct table access. Administrators may read rows through RLS (`is_admin()`). Optional `user_id` is set when the sender is signed in.  
 **`contact_enquiry_rate_limits`** — durable hashed keys for the public contact form. Service role only.  
 **`faqs`** / **`announcements`** — public read of published rows  
