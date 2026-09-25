@@ -747,6 +747,22 @@
   padding: 1rem;
 }
 
+.emptySupportLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  color: var(--student-navy);
+  font-size: 0.875rem;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+:global(.shell[data-theme="dark"]) .emptySupportLink {
+  color: #93c5fd;
+}
+
 .errorState {
   border-style: solid;
   border-color: color-mix(in srgb, #b42318 35%, var(--student-border));
@@ -1672,6 +1688,13 @@
   }
 }
 
+@media (max-width: 1023px) {
+  :global(.shell[data-bottom-nav="visible"]) .replyPanel {
+    margin-bottom: 0.35rem;
+    padding-bottom: 1.15rem;
+  }
+}
+
 @media (max-width: 639px) {
   .primaryButton,
   .secondaryButton,
@@ -1680,6 +1703,26 @@
   .refButton {
     width: 100%;
     justify-content: center;
+    min-height: 2.75rem;
+  }
+
+  .filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 0.35rem;
+    padding-bottom: 0.15rem;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+
+  .filterChip {
+    flex: 0 0 auto;
+    min-height: 2.5rem;
+  }
+
+  .emptyState {
+    padding: 0.85rem 0.75rem;
+    gap: 0.4rem;
   }
 
   .formActions,

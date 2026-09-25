@@ -24,6 +24,23 @@ test("only available student nav items are exposed", () => {
   assert.ok(!items.some((item) => item.id === "mockExams"));
 });
 
+test("bottom nav covers home subjects help profile with nested matching", async () => {
+  const { STUDENT_BOTTOM_NAV, isStudentNavActive, shouldHideStudentBottomNav } = await import(
+    "./navigation.ts"
+  );
+  assert.equal(STUDENT_BOTTOM_NAV.length, 4);
+  assert.deepEqual(
+    STUDENT_BOTTOM_NAV.map((item) => item.id),
+    ["home", "subjects", "help", "profile"],
+  );
+  assert.equal(isStudentNavActive("/student/dashboard", "/student/dashboard"), true);
+  assert.equal(isStudentNavActive("/student/subjects/math", "/student/subjects"), true);
+  assert.equal(isStudentNavActive("/student/help/tickets/abc", "/student/help"), true);
+  assert.equal(isStudentNavActive("/student/settings", "/student/settings"), true);
+  assert.equal(shouldHideStudentBottomNav("/student/practice/attempt-1"), true);
+  assert.equal(shouldHideStudentBottomNav("/student/dashboard"), false);
+});
+
 test("theme defaults to light and ignores legacy system preference", () => {
   assert.equal(parseStudentTheme(undefined), "light");
   assert.equal(parseStudentTheme("system"), "light");

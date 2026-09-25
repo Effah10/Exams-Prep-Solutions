@@ -1,0 +1,92 @@
+.wrap {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 2.5rem;
+  min-width: 2.5rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--student-border);
+  border-radius: 0.65rem;
+  background: var(--student-surface);
+  color: var(--student-muted);
+  cursor: pointer;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.buttonCompact {
+  padding: 0;
+  border-radius: 999px;
+}
+
+.button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--student-ink) 18%, var(--student-border));
+  color: var(--student-ink);
+}
+
+.buttonPinned {
+  background: var(--student-green-soft);
+  border-color: color-mix(in srgb, var(--student-green) 40%, var(--student-border));
+  color: var(--student-green);
+}
+
+:global(.shell[data-theme="dark"]) .buttonPinned,
+:global([data-student-shell="true"][data-theme="dark"]) .buttonPinned {
+  background: color-mix(in srgb, var(--student-green) 22%, var(--student-surface));
+  border-color: color-mix(in srgb, var(--student-green) 45%, var(--student-border));
+  color: var(--student-green);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--student-focus);
+  outline-offset: 2px;
+}
+
+.button:disabled {
+  opacity: 0.65;
+  cursor: progress;
+}
+
+.buttonLabel {
+  white-space: nowrap;
+}
+
+/* Contained error — never participates in parent grid/flex width. */
+.error {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  z-index: 2;
+  margin: 0;
+  max-width: 12rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid color-mix(in srgb, #b42318 35%, var(--student-border));
+  border-radius: 0.45rem;
+  background: var(--student-surface);
+  box-shadow: var(--student-shadow);
+  color: #b42318;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: left;
+  white-space: normal;
+}
+
+:global(.shell[data-theme="dark"]) .error,
+:global([data-student-shell="true"][data-theme="dark"]) .error {
+  border-color: color-mix(in srgb, #f3a4a0 40%, var(--student-border));
+  color: #f3a4a0;
+}

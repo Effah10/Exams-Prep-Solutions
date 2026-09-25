@@ -4,6 +4,7 @@
   --student-sidebar-width: 15.5rem; /* 248px */
   --student-sidebar-collapsed: 4.5rem; /* 72px */
   --student-topbar-height: 4rem; /* 64px */
+  --student-bottom-nav-height: 0px;
   --student-navy: #002b5b;
   --student-navy-deep: #001f42;
   --student-navy-soft: #123a66;
@@ -93,7 +94,8 @@
   width: 100%;
   min-width: 0;
   flex: 1;
-  padding: calc(var(--student-topbar-height) + 1.25rem) 1rem 1.5rem;
+  padding: calc(var(--student-topbar-height) + 1.25rem) 1rem
+    calc(1.5rem + var(--student-bottom-nav-height) + env(safe-area-inset-bottom, 0px));
 }
 
 .contentLoading {
@@ -494,6 +496,169 @@
   }
 }
 
+/* Phone / tablet bottom navigation — desktop keeps the sidebar only. */
+.shell[data-bottom-nav="visible"] {
+  --student-bottom-nav-height: 3.75rem;
+}
+
+@media (min-width: 1024px) {
+  .shell[data-bottom-nav="visible"] {
+    --student-bottom-nav-height: 0px;
+  }
+}
+
+.bottomNav {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 50;
+  display: none;
+  border-top: 1px solid var(--student-border);
+  background: color-mix(in srgb, var(--student-surface) 94%, transparent);
+  backdrop-filter: blur(10px);
+  padding: 0.2rem 0.35rem calc(0.2rem + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -1px 0 rgb(18 35 63 / 0.04);
+}
+
+.shell[data-bottom-nav="visible"] .bottomNav {
+  display: block;
+}
+
+@media (min-width: 1024px) {
+  .bottomNav {
+    display: none !important;
+  }
+}
+
+.bottomNavList {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.15rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bottomNavItem {
+  min-width: 0;
+}
+
+.bottomNavLink {
+  position: relative;
+  display: flex;
+  min-height: 3.35rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  border-radius: 0.75rem;
+  color: var(--student-muted);
+  text-decoration: none;
+  padding: 0.3rem 0.2rem;
+  transition:
+    color 120ms ease,
+    background-color 120ms ease;
+}
+
+.bottomNavLink:hover {
+  color: var(--student-navy);
+  background: color-mix(in srgb, var(--student-navy) 6%, transparent);
+}
+
+.bottomNavLink:focus-visible {
+  outline: 2px solid var(--student-focus);
+  outline-offset: 2px;
+}
+
+.bottomNavLinkActive {
+  color: var(--student-navy);
+  background: color-mix(in srgb, var(--student-navy) 9%, transparent);
+  font-weight: 700;
+}
+
+.bottomNavLinkActive::before {
+  content: "";
+  position: absolute;
+  top: 0.2rem;
+  width: 1.15rem;
+  height: 0.18rem;
+  border-radius: 999px;
+  background: var(--student-green);
+}
+
+.shell[data-theme="dark"] .bottomNavLinkActive {
+  color: #bfdbfe;
+  background: color-mix(in srgb, #93c5fd 10%, transparent);
+}
+
+.bottomNavIconWrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bottomNavBadge {
+  position: absolute;
+  top: -0.35rem;
+  right: -0.55rem;
+  min-width: 1.05rem;
+  height: 1.05rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--student-green);
+  color: #fff;
+  font-size: 0.62rem;
+  font-weight: 800;
+  line-height: 1;
+  padding: 0 0.25rem;
+  box-shadow: 0 0 0 2px var(--student-surface);
+}
+
+.bottomNavLabel {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bottomNavLinkActive .bottomNavLabel {
+  font-weight: 800;
+}
+
+.bottomNavPending {
+  position: absolute;
+  inset: 0.2rem;
+  border-radius: 0.65rem;
+  background: color-mix(in srgb, var(--student-navy) 8%, transparent);
+  animation: bottomNavPulse 0.9s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes bottomNavPulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bottomNavPending {
+    animation: none;
+    opacity: 0.45;
+  }
+}
+
 /* Top bar */
 
 .topbar {
@@ -510,6 +675,22 @@
   border-bottom: 1px solid var(--student-border);
   background: var(--student-surface);
   padding: 0 0.85rem;
+}
+
+@media (max-width: 639px) {
+  .topbar {
+    gap: 0.4rem;
+    padding: 0 0.65rem;
+  }
+
+  .topbarRight {
+    gap: 0.25rem;
+  }
+
+  .iconButton {
+    min-height: 2.5rem;
+    min-width: 2.5rem;
+  }
 }
 
 @media (min-width: 1024px) {
@@ -532,6 +713,34 @@
   align-items: center;
   gap: 0.25rem;
   border-radius: 0.65rem;
+}
+
+/* Phones: compact control size so theme / language / tutorial fit beside the account chip. */
+@media (max-width: 1023px) {
+  .topbarRight {
+    gap: 0.2rem;
+  }
+
+  .topbarPrefs {
+    gap: 0.15rem;
+  }
+
+  .topbarRight .iconButton {
+    min-height: 2.5rem;
+    min-width: 2.5rem;
+  }
+
+  .topbarRight .profileTrigger {
+    min-height: 2.5rem;
+    padding: 0.1rem 0.35rem 0.1rem 0.15rem;
+  }
+}
+
+.menuItemSpacer {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
 }
 
 .iconButton {
@@ -846,9 +1055,43 @@
   padding: 0.85rem 1rem;
 }
 
+.studyHead {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 12rem;
+  align-items: center;
+  gap: 0.75rem;
+}
+
 @media (min-width: 1024px) {
   .studyCard {
     min-height: 6.75rem;
+  }
+}
+
+@media (max-width: 639px) {
+  .studyCard {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.65rem;
+    min-height: 0;
+    padding: 0.85rem 0.9rem;
+  }
+
+  .studyHead {
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.55rem;
+  }
+
+  .studyTitle {
+    font-size: 1.05rem;
+  }
+
+  .studyAction {
+    width: 100%;
+    justify-content: center;
   }
 }
 
@@ -919,11 +1162,11 @@
 }
 
 .summary {
-  display: grid;
-  grid-template-columns: 1fr;
+  display: flex;
+  flex-direction: column;
   gap: 0;
   margin-top: 1rem;
-  min-height: 6.25rem;
+  min-height: 0;
   border: 1px solid var(--student-border);
   border-radius: var(--student-radius);
   background: var(--student-surface);
@@ -931,11 +1174,11 @@
   overflow: hidden;
 }
 
-@media (min-width: 768px) {
-  .summary {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    min-height: 6.5rem;
-  }
+.summaryMetrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  min-width: 0;
 }
 
 .summaryItem {
@@ -943,17 +1186,78 @@
   align-items: flex-start;
   gap: 0.7rem;
   padding: 0.9rem 1rem;
+  min-width: 0;
 }
 
-@media (min-width: 768px) {
-  .summaryItem + .summaryItem {
-    border-left: 1px solid var(--student-border);
-  }
+.summaryItem + .summaryItem {
+  border-left: 1px solid var(--student-border);
+}
+
+.summaryLabelFull {
+  display: inline;
+}
+
+.summaryLabelShort {
+  display: none;
 }
 
 @media (max-width: 767px) {
+  .summaryMetrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .summaryItem {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.35rem;
+    padding: 0.7rem 0.55rem;
+  }
+
+  .summaryLabelFull {
+    display: none;
+  }
+
+  .summaryLabelShort {
+    display: inline;
+  }
+
+  .summaryLabel {
+    font-size: 0.72rem;
+    line-height: 1.25;
+  }
+
+  .summaryValue {
+    font-size: 1.2rem;
+  }
+
+  .summaryIcon {
+    height: 1.85rem;
+    width: 1.85rem;
+  }
+}
+
+@media (max-width: 359px) {
+  .summaryMetrics {
+    grid-template-columns: 1fr;
+  }
+
+  .summaryItem {
+    flex-direction: row;
+    align-items: center;
+    padding: 0.65rem 0.85rem;
+  }
+
   .summaryItem + .summaryItem {
+    border-left: 0;
     border-top: 1px solid var(--student-border);
+  }
+
+  .summaryLabelFull {
+    display: inline;
+  }
+
+  .summaryLabelShort {
+    display: none;
   }
 }
 
@@ -988,10 +1292,12 @@
 }
 
 .summaryHint {
-  margin: 0.2rem 0 0;
+  margin: 0;
+  border-top: 1px solid var(--student-border);
   color: var(--student-muted);
   font-size: 0.75rem;
-  line-height: 1.35;
+  line-height: 1.4;
+  padding: 0.55rem 0.85rem 0.7rem;
 }
 
 .grid {
@@ -1039,6 +1345,34 @@
   line-height: 1.4;
 }
 
+.sectionLedeSupport {
+  margin: 0.2rem 0 0;
+  color: var(--student-muted);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.sectionDetails {
+  display: none;
+  margin: 0.35rem 0 0;
+}
+
+.sectionDetailsSummary {
+  color: var(--student-navy);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+}
+
+.sectionDetailsSummary::-webkit-details-marker {
+  display: none;
+}
+
+.shell[data-theme="dark"] .sectionDetailsSummary {
+  color: #8eb6ef;
+}
+
 .viewAll {
   display: inline-flex;
   min-height: 2.5rem;
@@ -1068,7 +1402,7 @@
   min-width: 0;
 }
 
-@media (min-width: 640px) {
+@media (min-width: 480px) {
   .subjectGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1081,12 +1415,117 @@
   align-items: start;
   min-width: 0;
   min-height: 8.75rem;
+  height: 100%;
   border: 1px solid var(--student-border);
   border-radius: 0.8rem;
   background: var(--student-surface);
-  padding: 0.8rem 0.85rem;
+  padding: 0.85rem 0.9rem;
   text-decoration: none;
   color: inherit;
+}
+
+.subjectTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.subjectBody {
+  display: grid;
+  min-width: 0;
+  gap: 0.2rem;
+  align-content: start;
+}
+
+@media (max-width: 639px) {
+  .subjectsPanel {
+    padding: 0.85rem 0.85rem 0.9rem;
+  }
+
+  .sectionLedeSupport {
+    display: none;
+  }
+
+  .sectionDetails {
+    display: block;
+  }
+
+  .subjectGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+
+  .subjectCard {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.45rem;
+    min-height: 0;
+    padding: 0.65rem 0.6rem;
+    position: relative;
+  }
+
+  .subjectBody {
+    display: contents;
+  }
+
+  .subjectName {
+    font-size: 0.9rem;
+    line-height: 1.3;
+  }
+
+  /* Compact mobile tiles — icon + badge + name only. */
+  .subjectFocus,
+  .subjectLink {
+    display: none;
+  }
+
+  .subjectBody .badge {
+    position: absolute;
+    top: 0.65rem;
+    right: 0.6rem;
+  }
+
+  .emptyActivity {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+    padding: 0.35rem 0.1rem;
+    text-align: left;
+    place-items: unset;
+  }
+
+  .emptyActivityCopy {
+    display: grid;
+    gap: 0.1rem;
+    min-width: 0;
+  }
+
+  .emptyIcon {
+    height: 2rem;
+    width: 2rem;
+    flex-shrink: 0;
+  }
+
+  .emptyBody {
+    max-width: none;
+  }
+
+  .panel {
+    padding: 0.8rem;
+  }
+
+  .welcomeTitle {
+    font-size: 1.35rem;
+  }
+}
+
+@media (max-width: 359px) {
+  .subjectGrid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .subjectCard:hover {
@@ -1151,9 +1590,11 @@
 
 .subjectName {
   margin: 0;
+  min-width: 0;
   font-size: 1rem;
   font-weight: 700;
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .subjectFocus {
@@ -1166,15 +1607,50 @@
 .subjectLink {
   display: inline-flex;
   align-items: center;
-  gap: 0.2rem;
-  margin-top: 0.3rem;
-  color: #01357b;
+  gap: 0.3rem;
+  margin-top: auto;
+  color: var(--student-navy);
   font-size: 0.8125rem;
-  font-weight: 600;
+  font-weight: 700;
 }
 
-.shell[data-theme="dark"] .subjectLink {
-  color: #8eb6ef;
+:global(.shell[data-theme="dark"]) .subjectLink,
+:global([data-student-shell="true"][data-theme="dark"]) .subjectLink {
+  color: var(--student-green);
+}
+
+.sectionHint {
+  margin: 0.35rem 0 0;
+  color: var(--student-muted);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.accessPanel {
+  border: 1px solid var(--student-border);
+  border-radius: var(--student-radius);
+  background: var(--student-surface);
+  box-shadow: var(--student-shadow);
+  padding: 0.85rem 0.95rem;
+}
+
+.accessTitle {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.accessPlan {
+  margin: 0.35rem 0 0;
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.accessBody {
+  margin: 0.25rem 0 0;
+  color: var(--student-muted);
+  font-size: 0.8125rem;
+  line-height: 1.4;
 }
 
 .sideStack {
@@ -1198,17 +1674,24 @@
 }
 
 .emptyActivity {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.45rem 0.15rem 0.2rem;
+  text-align: left;
+}
+
+.emptyActivityCopy {
   display: grid;
-  place-items: center;
-  gap: 0.4rem;
-  padding: 0.85rem 0.35rem 0.35rem;
-  text-align: center;
+  gap: 0.15rem;
+  min-width: 0;
 }
 
 .emptyIcon {
   display: inline-flex;
-  height: 2.6rem;
-  width: 2.6rem;
+  height: 2.25rem;
+  width: 2.25rem;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
   border-radius: 999px;
@@ -1224,7 +1707,6 @@
 
 .emptyBody {
   margin: 0;
-  max-width: 15rem;
   color: var(--student-muted);
   font-size: 0.8125rem;
   line-height: 1.45;

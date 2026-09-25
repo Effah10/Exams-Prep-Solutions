@@ -21,6 +21,20 @@
 - Do not restyle completed public pages through global CSS overrides.
 - Introduce a new UI dependency only for a concrete unmet need, not as a design-system expansion.
 
+## Student portal mobile layout (phones / tablets under 1024px)
+
+Follow these conventions for future student UI so Phase 1 bottom navigation stays usable:
+
+- **Gutters and padding:** about 16px page gutters; 12–16px card padding. Prefer content-driven heights — do not invent fixed heights that clip text or enlarge empty fields.
+- **Typography:** keep the portal sans-serif stack. Body copy readable; form inputs at **16px** (avoids iOS focus zoom).
+- **Touch targets:** primary controls and bottom-nav items at least ~44px tall.
+- **Shell:** bottom nav is primary (Home / Subjects / Help / Profile). Top bar shows page title plus compact theme, language, tutorial and account controls on phones; desktop keeps the same affordances at full size.
+- **Cards:** avoid card-in-card nesting where a single surface works. Whole-row links instead of nested “View …” text when the row is already one link.
+- **Flex traps:** never put `flex: 1` / `flex-grow` on a column-stacked search field or similar chrome — that vertically inflates the control.
+- **Filters:** prefer horizontal scroll for chip rows on narrow screens rather than wrapping into tall blocks.
+- **Chrome clearance:** main content padding must clear the bottom nav + safe area; tour sheets and sticky composers must sit above the nav (`--student-bottom-nav-height`).
+- **Preserve desktop:** mobile rules stay in scoped CSS modules / media queries. Do not fork pages or duplicate interactive trees just for phones.
+
 ## Environment variables
 
 - `NEXT_PUBLIC_*` values may be read in the browser.

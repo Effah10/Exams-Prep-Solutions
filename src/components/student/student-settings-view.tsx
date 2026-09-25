@@ -471,6 +471,20 @@ export function StudentSettingsView({
         <div className={styles.overviewMeta}>
           <p className={styles.overviewName}>{draft.fullName || profile.fullName}</p>
           <p className={styles.overviewEmail}>{email}</p>
+          <button
+            type="button"
+            className={styles.overviewVerifyChip}
+            data-unverified={emailVerified ? "false" : "true"}
+            onClick={() => goTab("security")}
+            aria-label={
+              emailVerified
+                ? t("overviewEmailVerifiedAria", { email: email || t("emailMissing") })
+                : t("overviewEmailUnverifiedAria", { email: email || t("emailMissing") })
+            }
+          >
+            <ShieldCheck size={14} strokeWidth={2.2} aria-hidden="true" />
+            {emailVerified ? t("emailVerified") : t("emailUnverified")}
+          </button>
           <div className={styles.overviewChips}>
             {draft.candidateType ? (
               <span className={styles.chip}>{tCandidate(draft.candidateType)}</span>
@@ -756,7 +770,7 @@ export function StudentSettingsView({
             <div className={styles.infoRow}>
               <p className={styles.infoLabel}>{t("emailStatus")}</p>
               <p className={styles.infoValue}>
-                <ShieldCheck size={14} aria-hidden="true" />{" "}
+            <ShieldCheck size={14} aria-hidden="true" />{" "}
                 {emailVerified ? t("emailVerified") : t("emailUnverified")}
               </p>
             </div>

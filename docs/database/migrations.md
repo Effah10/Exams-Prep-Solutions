@@ -22,6 +22,7 @@ Future files use `timestamp_NNN_description.sql`, where `NNN` is the next three-
 | 014 | `20260924140000_014_student_support_tickets.sql` | Student ticket create/reply RPCs only; UID rate limits; idempotency; RLS hide internals (**manually applied** remotely) |
 | 015 | `20260925120000_015_admin_support_inbox.sql` | Admin update/reply RPCs, inbox indexes, revoke direct staff writes (**manually applied** remotely) |
 | 016 | `20260925140000_016_student_ticket_reads.sql` | Per-reply student read receipts + unread aggregates (local / review only) |
+| 017 | `20260925180000_017_student_subject_pins.sql` | Student pinned catalogue subjects (max 6); own-row RLS; pin/unpin RPCs (local / review only) |
 
 Local SQL verification for 011 (embedded Postgres, not remote):  
 `node scripts/local-011-verify/run.mjs` — see `docs/local-supabase-verification.md`.
@@ -65,6 +66,20 @@ node run.mjs
 ```
 
 Last local run: **40/40 PASS**.
+
+Migration 017 is prepared locally for review. **Do not apply it remotely until explicitly requested.** It adds `student_subject_pins` (text[] of Ghana WASSCE catalogue slugs, max 6) with own-row select RLS and security-definer `student_list_pinned_subjects` / `student_pin_subject` / `student_unpin_subject` RPCs. Direct authenticated writes are revoked. Invalid slugs and a seventh pin are rejected.
+
+Isolated DB verify for 017:
+
+```powershell
+cd scripts\local-017-pins-verify
+npm install
+node run.mjs
+```
+
+(Uses sibling embedded-postgres installs when local hydrate is unavailable.)
+
+Last local run: **11/11 PASS** (slug validation, pin/unpin, idempotent duplicate, six-pin limit, account isolation, RLS hide, direct INSERT denied). Migration 017 remains **unapplied** on the remote project.
 
 Isolated grants/Storage check for 013 (embedded Postgres, not remote):
 

@@ -66,27 +66,41 @@
 .search {
   position: relative;
   display: flex;
+  /* Grow horizontally only — never vertically when the toolbar stacks. */
   flex: 1 1 16rem;
   min-width: 0;
+  height: 2.75rem;
   align-items: center;
+  align-self: stretch;
   gap: 0.45rem;
-  padding: 0.45rem 0.7rem;
+  padding: 0 0.75rem;
   border: 1px solid var(--student-border);
   border-radius: 0.7rem;
   background: var(--student-surface);
   box-shadow: var(--student-shadow);
   color: var(--student-muted);
+  box-sizing: border-box;
 }
 
 .search input {
   width: 100%;
   min-width: 0;
+  height: 100%;
   border: 0;
   background: transparent;
   color: var(--student-ink);
   font: inherit;
-  font-size: 0.9rem;
+  /* 16px avoids iOS focus zoom; keeps tap target comfortable. */
+  font-size: 1rem;
+  line-height: 1.25;
   outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.search input::-webkit-search-decoration,
+.search input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
 }
 
 .clearSearch {
@@ -182,8 +196,15 @@
   list-style: none;
 }
 
-.card {
+.cardItem {
+  min-width: 0;
   display: flex;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  width: 100%;
   height: 100%;
   flex-direction: column;
   gap: 0.85rem;
@@ -192,12 +213,28 @@
   border-radius: var(--student-radius);
   background: var(--student-surface);
   box-shadow: var(--student-shadow);
+  color: inherit;
+}
+
+.card:hover {
+  border-color: color-mix(in srgb, var(--student-navy) 22%, var(--student-border));
+}
+
+.cardMobileHit {
+  display: none;
+}
+
+.cardChevron {
+  display: none;
+  flex-shrink: 0;
+  color: var(--student-muted);
 }
 
 .cardTop {
   display: flex;
   gap: 0.7rem;
   min-width: 0;
+  flex: 1;
 }
 
 .icon {
@@ -253,19 +290,65 @@
   font-weight: 600;
 }
 
+.cardFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: auto;
+  min-width: 0;
+}
+
 .cardAction {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  margin-top: auto;
   color: var(--student-navy);
   font-size: 0.8125rem;
   font-weight: 700;
   text-decoration: none;
 }
 
-:global(.shell[data-theme="dark"]) .cardAction {
+:global(.shell[data-theme="dark"]) .cardAction,
+:global([data-student-shell="true"][data-theme="dark"]) .cardAction {
   color: var(--student-green);
+}
+
+.cardPinSlot {
+  position: relative;
+  flex: 0 0 auto;
+  z-index: 2;
+}
+
+.pinStatus {
+  min-height: 0;
+}
+
+.pinStatusOk,
+.pinStatusError {
+  margin: 0 0 0.35rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.pinStatusOk {
+  border: 1px solid color-mix(in srgb, var(--student-green) 35%, var(--student-border));
+  background: var(--student-green-soft);
+  color: var(--student-ink);
+}
+
+.pinStatusError {
+  border: 1px solid color-mix(in srgb, #b42318 35%, var(--student-border));
+  background: color-mix(in srgb, #b42318 8%, var(--student-surface));
+  color: #b42318;
+}
+
+:global(.shell[data-theme="dark"]) .pinStatusError,
+:global([data-student-shell="true"][data-theme="dark"]) .pinStatusError {
+  color: #f3a4a0;
 }
 
 .empty,
@@ -325,7 +408,23 @@
 }
 
 .heroCopy {
+  flex: 1;
   min-width: 0;
+}
+
+.detailPin {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35rem;
+  flex: 0 0 auto;
+}
+
+.detailPinHint {
+  margin: 0;
+  color: var(--student-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 
 .heroTitle {
@@ -464,21 +563,167 @@
 :global(.shell[data-theme="dark"]) .tintHumanities { background: #243041; color: #a8bdd4; }
 
 @media (max-width: 639px) {
-  .grid {
-    grid-template-columns: 1fr;
+  .page {
+    gap: 0.85rem;
+  }
+
+  .lede {
+    font-size: 0.875rem;
+  }
+
+  .ledeSupport {
+    /* Long syllabus note moves into a disclosure on phones — see explorer markup. */
+    display: none;
+  }
+
+  .ledeDetails {
+    margin: 0.35rem 0 0;
+    max-width: 40rem;
+  }
+
+  .ledeSummary {
+    color: var(--student-navy);
+    font-size: 0.8125rem;
+    font-weight: 650;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .ledeSummary::-webkit-details-marker {
+    display: none;
+  }
+
+  .ledeDetails[open] .ledeSummary {
+    margin-bottom: 0.25rem;
+  }
+
+  .ledeDetails .ledeSupport {
+    display: block;
   }
 
   .toolbar {
     flex-direction: column;
     align-items: stretch;
+    gap: 0.55rem;
+  }
+
+  .search {
+    /* Critical: do not flex-grow in a column toolbar (that inflated the field). */
+    flex: 0 0 auto;
+    width: 100%;
+    height: 2.75rem;
   }
 
   .filters {
     width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 0.4rem;
+    padding-bottom: 0.1rem;
+    -webkit-overflow-scrolling: touch;
   }
 
   .filterChip {
-    flex: 1 1 auto;
-    text-align: center;
+    flex: 0 0 auto;
+    min-height: 2.75rem;
+    padding-inline: 0.9rem;
+  }
+
+  .grid {
+    grid-template-columns: 1fr;
+    gap: 0.45rem;
+  }
+
+  .card {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.65rem 0.7rem;
+  }
+
+  .cardTop {
+    flex: 1;
+    min-width: 0;
+    align-items: center;
+    position: relative;
+    z-index: 0;
+  }
+
+  .icon {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+
+  .cardFocus {
+    display: none;
+  }
+
+  .cardTitle {
+    font-size: 0.9375rem;
+  }
+
+  .availability {
+    margin-top: 0.15rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  .cardFooter {
+    flex: 0 0 auto;
+    margin-top: 0;
+    position: relative;
+    z-index: 2;
+  }
+
+  .cardAction {
+    /* Desktop CTA only — mobile uses the full-row hit target. */
+    display: none;
+  }
+
+  .cardMobileHit {
+    display: block;
+    position: absolute;
+    inset: 0;
+    /* Leave the trailing pin control clickable. */
+    right: 3.1rem;
+    z-index: 1;
+    border-radius: inherit;
+  }
+
+  .cardMobileHit:focus-visible {
+    outline: 2px solid var(--student-focus);
+    outline-offset: -2px;
+  }
+
+  .cardChevron {
+    display: inline-flex;
+    align-self: center;
+    margin-left: 0.15rem;
+  }
+
+  .cardPinSlot {
+    /* Reserved trailing column — never compresses the subject name. */
+    width: 2.5rem;
+    display: flex;
+    justify-content: center;
+  }
+
+  .hero {
+    padding: 0.85rem;
+  }
+
+  .topicRow {
+    padding-block: 0.7rem;
+  }
+}
+
+/* Desktop keeps the disclosure closed content available via always-visible support lede. */
+.ledeDetails {
+  display: none;
+}
+
+@media (max-width: 639px) {
+  .ledeDetails {
+    display: block;
   }
 }

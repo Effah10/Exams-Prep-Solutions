@@ -10,10 +10,16 @@ import {
   sharedCatalogueDashboardPreview,
   type StudentCatalogueSource,
 } from "@/lib/student/subjects-catalogue";
-import {
-  loadLatestResumablePractice,
-} from "@/lib/student/practice/queries";
+import { loadLatestResumablePractice } from "@/lib/student/practice/queries";
 import { studentPracticeResultsHref } from "@/lib/student/practice/links";
+import { loadPinnedSubjectSlugs } from "@/lib/student/subject-pins-queries";
+import {
+  resolveStudyAction,
+  type DashboardStudyAction,
+} from "@/lib/student/dashboard-study-action";
+
+export type { DashboardStudyAction };
+export { resolveStudyAction };
 
 export type LearningSummary = {
   completedSessions: number;
@@ -31,18 +37,15 @@ export type RecentActivityItem = {
   href: string;
 };
 
-export type DashboardStudyAction = {
-  kind: "explore" | "resume";
-  href: string;
-  labelKey?: "studyCta" | "continuePractice";
-};
-
 export type DashboardSubjectsResult =
   | {
       status: "ok";
       countryCode: string;
       catalogueSource: StudentCatalogueSource;
+      /** Pinned subjects when the student has any; otherwise core suggestions. */
       subjects: PublicSubjectCard[];
+      mode: "pinned" | "suggestions";
+      pinnedSlugs: string[];
       viewAllHref: string;
     }
   | { status: "error"; code: string };
@@ -158,20 +161,52 @@ export async function loadRecentActivity(studentId: string): Promise<RecentActiv
 }
 
 /**
- * Subject preview for the dashboard — shared Ghana WASSCE catalogue for every
- * supported WAEC candidate country. `countryCode` is profile identity only.
+ * Subject preview for the dashboard — pinned subjects when set, otherwise the
+ * four core catalogue suggestions. Never auto-pins for the student.
  */
 export async function loadDashboardSubjects(countryCode: string): Promise<DashboardSubjectsResult> {
   try {
-    const published = await listPublicSubjects();
+    const [published, pins] = await Promise.all([listPublicSubjects(), loadPinnedSubjectSlugs()]);
     const publishedIds = published.map((row) => ({ id: row.id, slug: row.slug }));
     const shared = buildSharedStudentCatalogue(countryCode, publishedIds);
+    const bySlug = new Map(shared.subjects.map((subject) => [subject.slug, subject]));
+
+    if (pins.status === "error") {
+      // Migration 017 may be unapplied; keep the dashboard usable with suggestions.
+      return {
+        status: "ok",
+        countryCode: shared.countryCode,
+        catalogueSource: shared.catalogueSource,
+        subjects: sharedCatalogueDashboardPreview(shared.subjects),
+        mode: "suggestions",
+        pinnedSlugs: [],
+        viewAllHref: studentRoutes.subjects,
+      };
+    }
+
+    const pinnedSubjects = pins.slugs
+      .map((slug) => bySlug.get(slug))
+      .filter((subject): subject is PublicSubjectCard => Boolean(subject));
+
+    if (pinnedSubjects.length > 0) {
+      return {
+        status: "ok",
+        countryCode: shared.countryCode,
+        catalogueSource: shared.catalogueSource,
+        subjects: pinnedSubjects,
+        mode: "pinned",
+        pinnedSlugs: pins.slugs,
+        viewAllHref: studentRoutes.subjects,
+      };
+    }
 
     return {
       status: "ok",
       countryCode: shared.countryCode,
       catalogueSource: shared.catalogueSource,
       subjects: sharedCatalogueDashboardPreview(shared.subjects),
+      mode: "suggestions",
+      pinnedSlugs: [],
       viewAllHref: studentRoutes.subjects,
     };
   } catch {
@@ -179,14 +214,21 @@ export async function loadDashboardSubjects(countryCode: string): Promise<Dashbo
   }
 }
 
-export function resolveStudyAction(): DashboardStudyAction {
-  return { kind: "explore", href: studentRoutes.subjects, labelKey: "studyCta" };
-}
-
-export async function resolveStudentStudyAction(studentId: string): Promise<DashboardStudyAction> {
+export async function resolveStudentStudyAction(
+  studentId: string,
+  hasPins = false,
+): Promise<DashboardStudyAction> {
   const resume = await loadLatestResumablePractice(studentId);
   if (resume.status === "ok") {
-    return { kind: "resume", href: resume.href, labelKey: "continuePractice" };
+    return {
+      kind: "resume",
+      href: resume.href,
+      subjectName: resume.subjectName,
+      labelKey: "continuePractice",
+    };
   }
-  return resolveStudyAction();
+  if (resume.status === "error") {
+    return resolveStudyAction(hasPins);
+  }
+  return resolveStudyAction(hasPins);
 }

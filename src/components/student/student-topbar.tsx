@@ -3,7 +3,6 @@
 import {
   ChevronDown,
   LogOut,
-  Menu,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
@@ -32,21 +31,22 @@ type StudentTopbarProps = {
   theme: StudentTheme;
   sidebarCollapsed: boolean;
   onToggleSidebar: () => void;
-  onOpenDrawer: () => void;
   pageTitle: string;
 };
 
+/**
+ * Theme, language, tutorial and account stay in the top bar on every viewport.
+ * Icon controls use a compact size under 1024px so they fit phones.
+ */
 export function StudentTopbar({
   fullName,
   avatarUrl = null,
   theme,
   sidebarCollapsed,
   onToggleSidebar,
-  onOpenDrawer,
   pageTitle,
 }: StudentTopbarProps) {
   const t = useTranslations("student.shell");
-  const tA11y = useTranslations("a11y");
   const [pending, startTransition] = useTransition();
   const router = useRouter();
   const { replayTour } = useStudentOnboarding();
@@ -58,15 +58,6 @@ export function StudentTopbar({
   return (
     <header className={styles.topbar}>
       <div className={styles.topbarLeft}>
-        <button
-          type="button"
-          className={cn(styles.iconButton, styles.iconButtonMobile)}
-          aria-label={tA11y("openMenu")}
-          aria-controls="student-sidebar-drawer"
-          onClick={onOpenDrawer}
-        >
-          <Menu aria-hidden="true" size={18} />
-        </button>
         <button
           type="button"
           className={cn(styles.iconButton, styles.iconButtonDesktop)}
@@ -101,12 +92,12 @@ export function StudentTopbar({
                 });
               }}
             >
-              <ThemeIcon aria-hidden="true" size={18} />
+              <ThemeIcon aria-hidden="true" size={16} />
             </button>
           </span>
           <LanguageSwitcher variant="onLight" />
         </div>
-        <span className={styles.tooltipHost} data-tooltip={t("tutorial")}>
+        <span className={cn(styles.tooltipHost, styles.topbarTutorial)} data-tooltip={t("tutorial")}>
           <button
             ref={tutorialButtonRef}
             type="button"
@@ -114,7 +105,7 @@ export function StudentTopbar({
             aria-label={t("tutorial")}
             onClick={() => replayTour(tutorialButtonRef.current)}
           >
-            <CircleHelp aria-hidden="true" size={18} />
+            <CircleHelp aria-hidden="true" size={16} />
           </button>
         </span>
         <ProfileMenu fullName={fullName} avatarUrl={avatarUrl} />
@@ -123,7 +114,13 @@ export function StudentTopbar({
   );
 }
 
-function ProfileMenu({ fullName, avatarUrl = null }: { fullName: string; avatarUrl?: string | null }) {
+function ProfileMenu({
+  fullName,
+  avatarUrl = null,
+}: {
+  fullName: string;
+  avatarUrl?: string | null;
+}) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -168,6 +165,7 @@ function ProfileMenu({ fullName, avatarUrl = null }: { fullName: string; avatarU
         aria-expanded={open}
         aria-haspopup="menu"
         aria-controls={menuId}
+        aria-label={t("accountMenu")}
         onClick={() => setOpen((value) => !value)}
       >
         <span className={styles.avatar} aria-hidden="true">

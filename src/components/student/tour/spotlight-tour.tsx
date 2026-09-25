@@ -30,8 +30,10 @@ import {
   type StudyActionKind,
 } from "@/lib/student/tours/dashboard-tour";
 import {
+  clampSpotlightRect,
   computeTourCardLayout,
   expandRect,
+  queryVisibleTourTarget,
   readTargetRect,
   scrollMarginsForStudentChrome,
   type Rect,
@@ -75,9 +77,11 @@ export function SpotlightTour({
 
   const resolveVisibleSteps = useCallback(() => {
     return DASHBOARD_TOUR_STEPS.filter((step) =>
-      Boolean(document.querySelector(tourTargetSelector(step.target))),
+      Boolean(queryVisibleTourTarget(tourTargetSelector(step.target))),
     );
   }, []);
+
+  const [sheetBottomPx, setSheetBottomPx] = useState(0);
 
   const measure = useCallback(
     (stepIndex: number) => {
@@ -87,6 +91,7 @@ export function SpotlightTour({
       if (visible.length === 0) {
         setTargetRect(null);
         setLayout(null);
+        setSheetBottomPx(0);
         return;
       }
 
@@ -96,20 +101,26 @@ export function SpotlightTour({
         return;
       }
 
-      const el = document.querySelector(tourTargetSelector(step.target));
+      const el = queryVisibleTourTarget(tourTargetSelector(step.target));
       if (!(el instanceof HTMLElement)) {
         setTargetRect(null);
         setLayout(null);
         return;
       }
 
-      const shell = document.querySelector<HTMLElement>("[data-sidebar]");
+      const shell = document.querySelector<HTMLElement>("[data-student-shell='true']");
       const sidebarRem = getCssLengthPx(shell, "--student-sidebar-width");
       const topbarPx = getCssLengthPx(shell, "--student-topbar-height");
+      const isDesktop = window.matchMedia("(min-width: 1024px)").matches;
+      const bottomNavPx =
+        getCssLengthPx(shell, "--student-bottom-nav-height") ||
+        (isDesktop ? 0 : 60);
       const scrollMargin = scrollMarginsForStudentChrome(
-        window.matchMedia("(min-width: 1024px)").matches ? sidebarRem : 0,
+        isDesktop ? sidebarRem : 0,
         topbarPx || 64,
+        isDesktop ? 0 : bottomNavPx,
       );
+      setSheetBottomPx(isDesktop ? 0 : bottomNavPx);
 
       el.scrollIntoView({
         block: "nearest",
@@ -117,7 +128,12 @@ export function SpotlightTour({
         behavior: prefersReducedMotion() ? "auto" : "smooth",
       });
 
-      const rect = expandRect(readTargetRect(el), 6);
+      const raw = clampSpotlightRect(
+        readTargetRect(el),
+        window.innerWidth,
+        window.innerHeight,
+      );
+      const rect = expandRect(raw, 6);
       const cardBox = cardRef.current?.getBoundingClientRect();
       const nextLayout = computeTourCardLayout(rect, {
         viewportWidth: window.innerWidth,
@@ -252,7 +268,13 @@ export function SpotlightTour({
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
         className={cn(styles.card, layout?.mode === "sheet" && styles.cardSheet)}
-        style={layout?.mode === "anchored" ? { top: layout.top, left: layout.left } : undefined}
+        style={
+          layout?.mode === "anchored"
+            ? { top: layout.top, left: layout.left }
+            : layout?.mode === "sheet"
+              ? { bottom: sheetBottomPx }
+              : undefined
+        }
         onKeyDown={onCardKeyDown}
       >
         {layout?.mode === "anchored" ? (

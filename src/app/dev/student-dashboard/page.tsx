@@ -4,9 +4,9 @@ import { FixtureTourStarter } from "@/components/student/tour/fixture-tour-start
 import { StudentDashboardView } from "@/components/student/student-dashboard-view";
 import { StudentShell } from "@/components/student/student-shell";
 import type { AuthProfile } from "@/lib/auth/types";
-import { resolveStudyAction } from "@/lib/student/dashboard-data";
+import { resolveStudyAction } from "@/lib/student/dashboard-study-action";
 import { buildPublicCatalogue } from "@/lib/content/public-subject-display";
-import { publicRoutes } from "@/lib/constants/routes";
+import { studentRoutes } from "@/lib/constants/routes";
 import { emptyOnboardingRecord } from "@/lib/student/tours/dashboard-tour";
 
 /**
@@ -17,9 +17,17 @@ import { emptyOnboardingRecord } from "@/lib/student/tours/dashboard-tour";
 export default async function StudentDashboardDevPreview({
   searchParams,
 }: {
-  searchParams: Promise<{ theme?: string; activity?: string; tour?: string; unread?: string }>;
+  searchParams: Promise<{
+    theme?: string;
+    activity?: string;
+    tour?: string;
+    unread?: string;
+    pins?: string;
+    access?: string;
+    resume?: string;
+  }>;
 }) {
-  if (process.env.NODE_ENV === "production") {
+  if (process.env.NODE_ENV === "production" && process.env.EPS_ALLOW_DEV_FIXTURES !== "1") {
     notFound();
   }
 
@@ -27,6 +35,9 @@ export default async function StudentDashboardDevPreview({
   const theme = params.theme === "dark" ? "dark" : "light";
   const showActivity = params.activity === "1";
   const tourParam = params.tour;
+  const showPins = params.pins === "1";
+  const accessMode = params.access === "active" ? "active" : params.access === "error" ? "error" : "none";
+  const showResume = params.resume === "1";
 
   const profile: AuthProfile = {
     id: tourParam === "welcome" ? "fixture-student-welcome" : "fixture-student",
@@ -40,7 +51,13 @@ export default async function StudentDashboardDevPreview({
     avatarPath: null,
   };
 
-  const subjects = buildPublicCatalogue([]).filter((subject) => subject.isCore).slice(0, 4);
+  const catalogue = buildPublicCatalogue([]);
+  const coreSubjects = catalogue.filter((subject) => subject.isCore).slice(0, 4);
+  const pinnedSubjects = catalogue
+    .filter((subject) =>
+      ["english-language", "mathematics", "biology", "economics"].includes(subject.slug),
+    )
+    .slice(0, 4);
 
   const onboarding =
     tourParam === "welcome"
@@ -53,18 +70,27 @@ export default async function StudentDashboardDevPreview({
 
   const unreadTicketCount = params.unread === "0" ? 0 : 2;
 
+  const studyAction = showResume
+    ? {
+        kind: "resume" as const,
+        href: "/student/practice/fixture-attempt",
+        subjectName: "Mathematics (Core)",
+        labelKey: "continuePractice" as const,
+      }
+    : resolveStudyAction(showPins);
+
   return (
     <StudentShell
       fullName={profile.fullName}
       userId={profile.id}
       theme={theme}
       onboarding={onboarding}
-      studyActionKind="explore"
+      studyActionKind={showResume ? "resume" : "explore"}
       unreadTicketCount={unreadTicketCount}
     >
       <StudentDashboardView
         profile={profile}
-        studyAction={resolveStudyAction()}
+        studyAction={studyAction}
         unreadTicketCount={unreadTicketCount}
         summary={{
           status: "ok",
@@ -78,9 +104,25 @@ export default async function StudentDashboardDevPreview({
           status: "ok",
           countryCode: "GH",
           catalogueSource: "ghana-wassce",
-          subjects,
-          viewAllHref: publicRoutes.subjects,
+          subjects: showPins ? pinnedSubjects : coreSubjects,
+          mode: showPins ? "pinned" : "suggestions",
+          pinnedSlugs: showPins ? pinnedSubjects.map((subject) => subject.slug) : [],
+          viewAllHref: studentRoutes.subjects,
         }}
+        access={
+          accessMode === "error"
+            ? { status: "error", code: "access_query_failed" }
+            : accessMode === "active"
+              ? {
+                  status: "ok",
+                  access: {
+                    kind: "active",
+                    planName: "Monthly practice",
+                    expiresAt: "2026-12-31T00:00:00.000Z",
+                  },
+                }
+              : { status: "ok", access: { kind: "none" } }
+        }
         activity={
           showActivity
             ? {

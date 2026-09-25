@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 
 import { StudentDashboardView } from "@/components/student/student-dashboard-view";
 import { requireStudent } from "@/lib/auth/require-student";
+import { loadStudentAccessSummary } from "@/lib/student/access-summary";
 import {
   loadDashboardSubjects,
   loadLearningSummary,
@@ -18,13 +19,16 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function StudentDashboardPage() {
   const { profile } = await requireStudent();
-  const [summary, subjects, activity, studyAction, unreadTicketCount] = await Promise.all([
+  const [summary, subjects, activity, unreadTicketCount, access] = await Promise.all([
     loadLearningSummary(profile.id),
     loadDashboardSubjects(profile.countryCode),
     loadRecentActivity(profile.id),
-    resolveStudentStudyAction(profile.id),
     getStudentUnreadTicketCount(),
+    loadStudentAccessSummary(profile.id),
   ]);
+
+  const hasPins = subjects.status === "ok" && subjects.mode === "pinned";
+  const studyAction = await resolveStudentStudyAction(profile.id, hasPins);
 
   return (
     <StudentDashboardView
@@ -33,6 +37,7 @@ export default async function StudentDashboardPage() {
       summary={summary}
       subjects={subjects}
       activity={activity}
+      access={access}
       unreadTicketCount={unreadTicketCount}
     />
   );

@@ -19,6 +19,7 @@ import {
   type RecentActivityResult,
   type DashboardStudyAction,
 } from "@/lib/student/dashboard-data";
+import type { StudentAccessSummaryResult } from "@/lib/student/access-summary";
 import { displayCountryName, formatDate, formatNumber } from "@/i18n/display";
 import type { AuthProfile } from "@/lib/auth/types";
 import { studentRoutes } from "@/lib/constants/routes";
@@ -65,6 +66,7 @@ type DashboardViewProps = {
   summary: LearningSummaryResult;
   subjects: DashboardSubjectsResult;
   activity: RecentActivityResult;
+  access: StudentAccessSummaryResult;
   unreadTicketCount?: number;
 };
 
@@ -74,6 +76,7 @@ export async function StudentDashboardView({
   summary,
   subjects,
   activity,
+  access,
   unreadTicketCount = 0,
 }: DashboardViewProps) {
   const t = await getTranslations("student.dashboard");
@@ -84,6 +87,27 @@ export async function StudentDashboardView({
   const country = displayCountryName(profile.countryCode, locale);
   const candidateLabel = profile.candidateType ? tCandidate(profile.candidateType) : null;
   const metaParts = [country, candidateLabel].filter(Boolean);
+
+  const studyTitle =
+    studyAction.kind === "resume"
+      ? t("continueTitle")
+      : studyAction.kind === "choose"
+        ? t("chooseTitle")
+        : t("studyTitle");
+  const studyLede =
+    studyAction.kind === "resume"
+      ? t("continueLede", { subject: studyAction.subjectName })
+      : studyAction.kind === "choose"
+        ? t("chooseLede")
+        : t("studyLede");
+  const studyCta =
+    studyAction.kind === "resume"
+      ? t("continuePractice")
+      : studyAction.kind === "choose"
+        ? t("chooseSubjectsCta")
+        : t("studyCta");
+  const studyEyebrow =
+    studyAction.kind === "resume" ? t("continueEyebrow") : t("studyEyebrow");
 
   return (
     <div>
@@ -114,22 +138,22 @@ export async function StudentDashboardView({
         className={styles.studyCard}
         aria-labelledby="student-study-heading"
         data-tour="study-action"
-        data-tour-study-kind={studyAction.kind}
+        data-tour-study-kind={studyAction.kind === "resume" ? "resume" : "explore"}
       >
-        <span className={styles.studyIcon} aria-hidden="true">
-          <BookOpenText size={20} />
-        </span>
-        <div className={styles.studyCopy}>
-          <p className={styles.studyEyebrow}>{t("studyEyebrow")}</p>
-          <h2 id="student-study-heading" className={styles.studyTitle}>
-            {studyAction.kind === "resume" ? t("continueTitle") : t("studyTitle")}
-          </h2>
-          <p className={styles.studyLede}>
-            {studyAction.kind === "resume" ? t("continueLede") : t("studyLede")}
-          </p>
+        <div className={styles.studyHead}>
+          <span className={styles.studyIcon} aria-hidden="true">
+            <BookOpenText size={20} />
+          </span>
+          <div className={styles.studyCopy}>
+            <p className={styles.studyEyebrow}>{studyEyebrow}</p>
+            <h2 id="student-study-heading" className={styles.studyTitle}>
+              {studyTitle}
+            </h2>
+            <p className={styles.studyLede}>{studyLede}</p>
+          </div>
         </div>
         <Link href={studyAction.href} className={styles.studyAction}>
-          {studyAction.kind === "resume" ? t("continuePractice") : t("studyCta")}
+          {studyCta}
           <ArrowRight aria-hidden="true" size={16} />
         </Link>
       </section>
@@ -139,6 +163,7 @@ export async function StudentDashboardView({
       <div className={styles.grid}>
         <SubjectsBlock result={subjects} />
         <div className={styles.sideStack}>
+          <AccessSummaryBlock result={access} />
           <ActivityBlock result={activity} />
           <section
             className={styles.panel}
@@ -186,39 +211,90 @@ async function LearningSummaryBlock({ result }: { result: LearningSummaryResult 
   }
 
   const { completedSessions, questionsAnswered, averageScore } = result.summary;
+  const showHint = averageScore === null;
 
   return (
     <section className={styles.summary} aria-label={t("summaryLabel")} data-tour="summary">
-      <div className={styles.summaryItem}>
-        <span className={styles.summaryIcon} aria-hidden="true">
-          <FileText size={18} />
-        </span>
-        <div>
-          <p className={styles.summaryLabel}>{t("completedSessions")}</p>
-          <p className={styles.summaryValue}>{formatNumber(completedSessions, locale)}</p>
+      <div className={styles.summaryMetrics}>
+        <div className={styles.summaryItem}>
+          <span className={styles.summaryIcon} aria-hidden="true">
+            <FileText size={18} />
+          </span>
+          <div>
+            <p className={styles.summaryLabel}>
+              <span className={styles.summaryLabelFull}>{t("completedSessions")}</span>
+              <span className={styles.summaryLabelShort}>{t("completedSessionsShort")}</span>
+            </p>
+            <p className={styles.summaryValue}>{formatNumber(completedSessions, locale)}</p>
+          </div>
+        </div>
+        <div className={styles.summaryItem}>
+          <span className={styles.summaryIcon} aria-hidden="true">
+            <BarChart3 size={18} />
+          </span>
+          <div>
+            <p className={styles.summaryLabel}>
+              <span className={styles.summaryLabelFull}>{t("questionsAnswered")}</span>
+              <span className={styles.summaryLabelShort}>{t("questionsAnsweredShort")}</span>
+            </p>
+            <p className={styles.summaryValue}>{formatNumber(questionsAnswered, locale)}</p>
+          </div>
+        </div>
+        <div className={styles.summaryItem}>
+          <span className={styles.summaryIcon} aria-hidden="true">
+            <Star size={18} />
+          </span>
+          <div>
+            <p className={styles.summaryLabel}>
+              <span className={styles.summaryLabelFull}>{t("averageScore")}</span>
+              <span className={styles.summaryLabelShort}>{t("averageScoreShort")}</span>
+            </p>
+            <p className={styles.summaryValue}>
+              {averageScore === null ? "—" : `${formatNumber(averageScore, locale)}%`}
+            </p>
+          </div>
         </div>
       </div>
-      <div className={styles.summaryItem}>
-        <span className={styles.summaryIcon} aria-hidden="true">
-          <BarChart3 size={18} />
-        </span>
-        <div>
-          <p className={styles.summaryLabel}>{t("questionsAnswered")}</p>
-          <p className={styles.summaryValue}>{formatNumber(questionsAnswered, locale)}</p>
-        </div>
-      </div>
-      <div className={styles.summaryItem}>
-        <span className={styles.summaryIcon} aria-hidden="true">
-          <Star size={18} />
-        </span>
-        <div>
-          <p className={styles.summaryLabel}>{t("averageScore")}</p>
-          <p className={styles.summaryValue}>
-            {averageScore === null ? "—" : `${formatNumber(averageScore, locale)}%`}
-          </p>
-          {averageScore === null ? <p className={styles.summaryHint}>{t("averageScoreHint")}</p> : null}
-        </div>
-      </div>
+      {showHint ? <p className={styles.summaryHint}>{t("averageScoreHint")}</p> : null}
+    </section>
+  );
+}
+
+async function AccessSummaryBlock({ result }: { result: StudentAccessSummaryResult }) {
+  const t = await getTranslations("student.dashboard");
+  const locale = await getLocale();
+
+  if (result.status === "error") {
+    return (
+      <section className={styles.accessPanel} aria-labelledby="student-access-heading">
+        <h2 id="student-access-heading" className={styles.accessTitle}>
+          {t("accessTitle")}
+        </h2>
+        <p className={styles.accessBody}>{t("accessErrorBody")}</p>
+      </section>
+    );
+  }
+
+  if (result.access.kind === "none") {
+    return (
+      <section className={styles.accessPanel} aria-labelledby="student-access-heading">
+        <h2 id="student-access-heading" className={styles.accessTitle}>
+          {t("accessTitle")}
+        </h2>
+        <p className={styles.accessBody}>{t("accessNoneBody")}</p>
+      </section>
+    );
+  }
+
+  return (
+    <section className={styles.accessPanel} aria-labelledby="student-access-heading">
+      <h2 id="student-access-heading" className={styles.accessTitle}>
+        {t("accessTitle")}
+      </h2>
+      <p className={styles.accessPlan}>{result.access.planName}</p>
+      <p className={styles.accessBody}>
+        {t("accessExpires", { date: formatDate(result.access.expiresAt, locale) })}
+      </p>
     </section>
   );
 }
@@ -238,25 +314,32 @@ async function SubjectsBlock({ result }: { result: DashboardSubjectsResult }) {
     );
   }
 
-  const lede = t("subjectsLede");
+  const isPinned = result.mode === "pinned";
+  const title = isPinned ? t("mySubjectsTitle") : t("subjectsTitle");
+  const lede = isPinned ? t("mySubjectsLede") : t("subjectsLede");
   const ledeSupport = t("subjectsLedeSupport");
+  const manageLabel = isPinned ? t("manageSubjects") : t("viewAll");
 
   return (
     <section
       className={styles.subjectsPanel}
       aria-labelledby="student-subjects-heading"
-      data-tour="subjects"
     >
-      <div className={styles.sectionHead}>
+      <div className={styles.sectionHead} data-tour="subjects">
         <div>
           <h2 id="student-subjects-heading" className={styles.sectionTitle}>
-            {t("subjectsTitle")}
+            {title}
           </h2>
           <p className={styles.sectionLede}>{lede}</p>
-          <p className={styles.sectionLede}>{ledeSupport}</p>
+          {!isPinned ? <p className={styles.sectionHint}>{t("pinHint")}</p> : null}
+          <p className={styles.sectionLedeSupport}>{ledeSupport}</p>
+          <details className={styles.sectionDetails}>
+            <summary className={styles.sectionDetailsSummary}>{t("subjectsSyllabusDetails")}</summary>
+            <p className={styles.sectionLede}>{ledeSupport}</p>
+          </details>
         </div>
         <Link href={result.viewAllHref} className={styles.viewAll}>
-          {t("viewAll")}
+          {manageLabel}
           <ArrowRight aria-hidden="true" size={14} />
         </Link>
       </div>
@@ -313,7 +396,11 @@ function SubjectCard({
   const tint = TINT_BY_SLUG[subject.slug] ?? TINT_BY_INDEX[index % TINT_BY_INDEX.length];
 
   return (
-    <Link href={`${studentRoutes.subjects}/${subject.slug}`} className={styles.subjectCard}>
+    <Link
+      href={`${studentRoutes.subjects}/${subject.slug}`}
+      className={styles.subjectCard}
+      aria-label={`${label}${subject.isCore ? `, ${coreLabel}` : ""}`}
+    >
       <span className={cn(styles.subjectIcon, tint)} aria-hidden="true">
         <Icon size={18} />
       </span>
@@ -358,10 +445,12 @@ async function ActivityBlock({ result }: { result: RecentActivityResult }) {
       {result.items.length === 0 ? (
         <div className={styles.emptyActivity}>
           <span className={styles.emptyIcon} aria-hidden="true">
-            <FileText size={20} />
+            <FileText size={18} />
           </span>
-          <p className={styles.emptyTitle}>{t("activityEmptyTitle")}</p>
-          <p className={styles.emptyBody}>{t("activityEmptyBody")}</p>
+          <div className={styles.emptyActivityCopy}>
+            <p className={styles.emptyTitle}>{t("activityEmptyTitle")}</p>
+            <p className={styles.emptyBody}>{t("activityEmptyBody")}</p>
+          </div>
         </div>
       ) : (
         <ul className={styles.activityList}>

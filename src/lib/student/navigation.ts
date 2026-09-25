@@ -8,6 +8,7 @@ import {
   LineChart,
   Settings,
   Sparkles,
+  UserRound,
   type LucideIcon,
 } from "lucide-react";
 
@@ -51,17 +52,59 @@ export const STUDENT_NAV_PLAN: readonly StudentNavItem[] = [
   { id: "settings", href: studentRoutes.settings, group: "account", icon: Settings, available: true },
 ] as const;
 
+/** Phone bottom destinations (Phase 1). Labels: Home / Subjects / Help / Profile. */
+export type StudentBottomNavItemId = "home" | "subjects" | "help" | "profile";
+
+export type StudentBottomNavItem = {
+  id: StudentBottomNavItemId;
+  href: string;
+  icon: LucideIcon;
+  /** Href used for nested-route active matching. */
+  matchHref: string;
+};
+
+export const STUDENT_BOTTOM_NAV: readonly StudentBottomNavItem[] = [
+  {
+    id: "home",
+    href: studentRoutes.dashboard,
+    matchHref: studentRoutes.dashboard,
+    icon: LayoutDashboard,
+  },
+  {
+    id: "subjects",
+    href: studentRoutes.subjects,
+    matchHref: studentRoutes.subjects,
+    icon: BookOpen,
+  },
+  {
+    id: "help",
+    href: studentRoutes.help,
+    matchHref: studentRoutes.help,
+    icon: HelpCircle,
+  },
+  {
+    id: "profile",
+    href: studentRoutes.settings,
+    matchHref: studentRoutes.settings,
+    icon: UserRound,
+  },
+] as const;
+
 export function getAvailableStudentNav(group?: StudentNavGroup) {
   return STUDENT_NAV_PLAN.filter((item) => item.available && (group ? item.group === group : true));
 }
 
 export function isStudentNavActive(pathname: string, href: string) {
   if (href === studentRoutes.dashboard) {
-    return pathname === href;
+    return pathname === href || pathname.startsWith("/dev/student-dashboard");
   }
 
   if (href === studentRoutes.subjects) {
-    return pathname === href || pathname.startsWith(`${href}/`);
+    return (
+      pathname === href ||
+      pathname.startsWith(`${href}/`) ||
+      pathname.startsWith("/dev/student-subjects")
+    );
   }
 
   if (href === studentRoutes.practice) {
@@ -69,8 +112,29 @@ export function isStudentNavActive(pathname: string, href: string) {
   }
 
   if (href === studentRoutes.help) {
-    return pathname === href || pathname.startsWith(`${href}/`);
+    return (
+      pathname === href ||
+      pathname.startsWith(`${href}/`) ||
+      pathname.startsWith("/dev/student-help")
+    );
+  }
+
+  if (href === studentRoutes.settings) {
+    return (
+      pathname === href ||
+      pathname.startsWith(`${href}/`) ||
+      pathname.startsWith("/dev/student-settings")
+    );
   }
 
   return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/** Hide phone chrome during focused practice sessions (leave safeguards stay elsewhere). */
+export function shouldHideStudentBottomNav(pathname: string) {
+  return (
+    pathname.startsWith(`${studentRoutes.practice}/`) ||
+    pathname.startsWith("/dev/student-practice/session") ||
+    pathname.startsWith("/dev/student-practice/results")
+  );
 }

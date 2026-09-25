@@ -1070,7 +1070,8 @@
       "subscription": "Abbonamento",
       "help": "Aiuto",
       "settings": "Impostazioni",
-      "home": "Home"
+      "home": "Home",
+      "profile": "Profilo"
     },
     "shell": {
       "portal": "Portale studente",
@@ -1080,6 +1081,7 @@
       "studentRole": "Studente",
       "signOut": "Esci",
       "profileSettings": "Profilo e impostazioni",
+      "accountMenu": "Menu account",
       "theme": "Tema",
       "themeLight": "Chiaro",
       "themeDark": "Scuro",
@@ -1114,7 +1116,7 @@
         },
         "subjects": {
           "title": "Esplora le materie",
-          "body": "Sfoglia il catalogo WASSCE condiviso del Ghana e apri le pagine delle materie. Le materie elencate aiutano a scegliere cosa ripassare; i contenuti di pratica pubblicati compaiono man mano."
+          "body": "Sfoglia il catalogo condiviso, fissa fino a sei materie sulla dashboard e apri le pagine delle materie. Le materie elencate aiutano a scegliere cosa ripassare; i contenuti di pratica pubblicati compaiono man mano."
         },
         "summary": {
           "title": "Capisci il riepilogo di studio",
@@ -1126,7 +1128,7 @@
         },
         "themeLanguage": {
           "title": "Rendi comodo lo spazio di lavoro",
-          "body": "Cambia aspetto e lingua dell’interfaccia qui. La lingua dell’interfaccia non traduce le domande d’esame."
+          "body": "Cambia aspetto e lingua dell’interfaccia qui nella barra in alto. La lingua dell’interfaccia non traduce le domande d’esame."
         },
         "profileMenu": {
           "title": "Gestisci il tuo account",
@@ -1146,19 +1148,35 @@
       "studyTitle": "Scegli la prima materia",
       "studyLede": "Esplora le materie e trova il tuo punto di partenza.",
       "studyCta": "Esplora le materie",
+      "chooseTitle": "Scegli le materie",
+      "chooseLede": "Fissa fino a sei materie per tenerle sulla dashboard.",
+      "chooseSubjectsCta": "Scegli le materie",
+      "continueEyebrow": "In corso",
       "continueTitle": "Continua la pratica",
-      "continueLede": "Riprendi il tentativo di pratica senza timer.",
+      "continueLede": "Riprendi {subject}.",
       "continuePractice": "Continua la pratica",
       "summaryLabel": "Riepilogo di studio",
       "completedSessions": "Sessioni completate",
+      "completedSessionsShort": "Sessioni",
       "questionsAnswered": "Domande risposte",
+      "questionsAnsweredShort": "Risposte",
       "averageScore": "Media",
+      "averageScoreShort": "Media",
       "averageScoreHint": "Compare dopo la prima sessione.",
       "summaryErrorTitle": "Riepilogo non disponibile",
       "summaryErrorBody": "Non siamo riusciti a caricare il riepilogo in questo momento. Riprova.",
-      "subjectsTitle": "Esplora le materie",
+      "accessTitle": "Accesso",
+      "accessNoneBody": "Nessun accesso di pratica attivo su questo account.",
+      "accessExpires": "Scade il {date}",
+      "accessErrorBody": "Non siamo riusciti a confermare il tuo accesso in questo momento.",
+      "subjectsTitle": "Materie suggerite",
+      "mySubjectsTitle": "Le mie materie",
+      "mySubjectsLede": "Materie che hai fissato per un accesso rapido.",
+      "manageSubjects": "Gestisci materie",
+      "pinHint": "Fissa le materie dal catalogo per personalizzare questo elenco.",
       "subjectsLede": "Esplora le materie basate sul programma WASSCE del Ghana.",
       "subjectsLedeSupport": "Gli studenti di tutti e cinque i paesi del WAEC possono usare questi materiali. La copertura del programma e i formati d’esame possono differire per paese.",
+      "subjectsSyllabusDetails": "Informazioni sul programma",
       "viewAll": "Vedi tutte",
       "viewSubject": "Vedi materia",
       "coreBadge": "Fondamentale",
@@ -1234,6 +1252,8 @@
       "emailStatus": "Stato e-mail",
       "emailVerified": "Verificata",
       "emailUnverified": "Non verificata",
+      "overviewEmailVerifiedAria": "Email verificata. Apri Sicurezza account per {email}",
+      "overviewEmailUnverifiedAria": "Email non verificata. Apri Sicurezza account per {email}",
       "fullName": "Nome completo",
       "phone": "Numero di telefono",
       "country": "Paese del candidato",
@@ -1275,10 +1295,24 @@
       "school": "Candidato scolastico",
       "private": "Candidato privatista"
     },
+    "pins": {
+      "pin": "Fissa {subject} in Le mie materie",
+      "unpin": "Rimuovi {subject} da Le mie materie",
+      "pinShort": "Fissa",
+      "unpinShort": "Rimuovi",
+      "limitReached": "Puoi fissare fino a {max} materie.",
+      "saveFailed": "Impossibile salvare il fissaggio. Riprova.",
+      "unavailable": "Il fissaggio non è ancora disponibile. Riprova dopo l’aggiornamento delle materie fissate.",
+      "invalid": "Questa materia non può essere fissata.",
+      "added": "{subject} aggiunta a Le mie materie.",
+      "removed": "{subject} rimossa da Le mie materie.",
+      "pinnedHint": "Nella tua dashboard"
+    },
     "subjects": {
       "title": "Materie",
       "lede": "Esplora le materie basate sul programma WASSCE del Ghana.",
       "ledeSupport": "Gli studenti di tutti e cinque i paesi del WAEC possono usare questi materiali. La copertura del programma e i formati d’esame possono differire per paese.",
+      "syllabusDetails": "Informazioni sul programma",
       "countryLabel": "Paese del candidato",
       "searchLabel": "Cerca materie",
       "searchPlaceholder": "Cerca per nome della materia",

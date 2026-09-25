@@ -37,7 +37,18 @@ type OnboardingContextValue = {
   replayTour: (restoreFocusTo?: HTMLElement | null) => void;
 };
 
+type OnboardingLayerContextValue = {
+  effectivePhase: TourPhase;
+  tourSession: number;
+  studyActionKind: StudyActionKind;
+  restoreFocusTo: HTMLElement | null;
+  startTour: () => void;
+  dismiss: () => void;
+  complete: () => void;
+};
+
 const OnboardingContext = createContext<OnboardingContextValue | null>(null);
+const OnboardingLayerContext = createContext<OnboardingLayerContextValue | null>(null);
 const REPLAY_FLAG = "eps-dashboard-tour-replay";
 
 export function useStudentOnboarding() {
@@ -73,6 +84,10 @@ type StudentOnboardingProviderProps = {
   children: ReactNode;
 };
 
+/**
+ * Owns tour phase/persistence. Overlay UI is rendered by {@link StudentOnboardingOverlays}
+ * inside the student shell so it inherits `data-theme` + `--student-*` tokens.
+ */
 export function StudentOnboardingProvider({
   userId,
   initialRecord,
@@ -224,10 +239,53 @@ export function StudentOnboardingProvider({
   );
 
   const value = useMemo(() => ({ replayTour }), [replayTour]);
+  const layerValue = useMemo(
+    () => ({
+      effectivePhase,
+      tourSession,
+      studyActionKind,
+      restoreFocusTo,
+      startTour,
+      dismiss,
+      complete,
+    }),
+    [
+      effectivePhase,
+      tourSession,
+      studyActionKind,
+      restoreFocusTo,
+      startTour,
+      dismiss,
+      complete,
+    ],
+  );
 
   return (
     <OnboardingContext.Provider value={value}>
-      {children}
+      <OnboardingLayerContext.Provider value={layerValue}>{children}</OnboardingLayerContext.Provider>
+    </OnboardingContext.Provider>
+  );
+}
+
+/** Renders welcome + spotlight tour inside the themed student shell. */
+export function StudentOnboardingOverlays() {
+  const layer = useContext(OnboardingLayerContext);
+  if (!layer) {
+    throw new Error("StudentOnboardingOverlays must be used within StudentOnboardingProvider");
+  }
+
+  const {
+    effectivePhase,
+    tourSession,
+    studyActionKind,
+    restoreFocusTo,
+    startTour,
+    dismiss,
+    complete,
+  } = layer;
+
+  return (
+    <>
       <TourWelcome
         open={effectivePhase === "welcome"}
         onStart={startTour}
@@ -249,7 +307,7 @@ export function StudentOnboardingProvider({
           }}
         />
       ) : null}
-    </OnboardingContext.Provider>
+    </>
   );
 }
 

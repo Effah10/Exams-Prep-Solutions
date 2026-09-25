@@ -16,7 +16,7 @@ export default async function StudentSettingsDevPreview({
 }: {
   searchParams: Promise<{ theme?: string; tab?: string }>;
 }) {
-  if (process.env.NODE_ENV === "production") {
+  if (process.env.NODE_ENV === "production" && process.env.EPS_ALLOW_DEV_FIXTURES !== "1") {
     notFound();
   }
 

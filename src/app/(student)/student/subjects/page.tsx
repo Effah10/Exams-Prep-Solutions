@@ -7,6 +7,7 @@ import styles from "@/components/student/student-subjects.module.css";
 import { requireStudent } from "@/lib/auth/require-student";
 import { displayCountryName } from "@/i18n/display";
 import { loadStudentSubjectsCatalogue } from "@/lib/student/subjects-data";
+import { loadPinnedSubjectSlugs } from "@/lib/student/subject-pins-queries";
 import { parseSubjectGroup } from "@/lib/student/subjects-filter";
 import { studentRoutes } from "@/lib/constants/routes";
 
@@ -24,7 +25,10 @@ export default async function StudentSubjectsPage({
   const params = await searchParams;
   const initialQuery = params.q ?? "";
   const initialGroup = parseSubjectGroup(params.group);
-  const result = await loadStudentSubjectsCatalogue(profile.countryCode);
+  const [result, pins] = await Promise.all([
+    loadStudentSubjectsCatalogue(profile.countryCode),
+    loadPinnedSubjectSlugs(),
+  ]);
   const t = await getTranslations("student.subjects");
   const locale = await getLocale();
   const countryName = displayCountryName(profile.countryCode, locale);
@@ -51,6 +55,7 @@ export default async function StudentSubjectsPage({
       supportsCoreElectiveFilter={result.supportsCoreElectiveFilter}
       initialQuery={initialQuery}
       initialGroup={initialGroup}
+      pinnedSlugs={pins.status === "ok" ? pins.slugs : []}
     />
   );
 }

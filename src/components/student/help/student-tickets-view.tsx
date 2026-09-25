@@ -77,9 +77,11 @@ export function StudentTicketsView({ tickets }: Props) {
             <p className={styles.emptyBody}>
               {tickets.status === "unread" ? t("emptyUnreadBody") : t("emptyBody")}
             </p>
-            <Link href={studentRoutes.helpNew} className={styles.primaryButton}>
-              {t("contactSupport")}
-            </Link>
+            {tickets.status !== "unread" ? (
+              <Link href={studentRoutes.helpNew} className={styles.emptySupportLink}>
+                {t("contactSupport")}
+              </Link>
+            ) : null}
           </div>
         ) : (
           <>

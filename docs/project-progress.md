@@ -9,6 +9,7 @@ Last updated: 2026-09-25
 - **Migration 014 (student support tickets)** was **manually applied** on the remote project. Student create + reply were user-confirmed against live data. Students create/reply only via `student_create_support_ticket` / `student_reply_to_support_ticket` (UID rate limits, idempotency, closed/reopen rules, internal notes hidden). Isolated verify: `scripts/local-014-support-verify` — **52/52 PASS**.
 - **Migration 015 (admin support inbox)** was **manually applied** on the remote project. User-confirmed: public admin replies visible to students; internal notes remain private; ticket workflow works. Isolated verify: `scripts/local-015-admin-support-verify` — **40/40 PASS**.
 - **Migration 016 (student ticket reads / unread)** is prepared locally only — **do not apply remotely** until explicitly requested. Read boundary is **specific public staff reply IDs** in `support_ticket_reply_reads` (not timestamps). Unread = tickets with ≥1 public staff reply ID not yet recorded for that student. Isolated verify: `scripts/local-016-ticket-reads-verify` — **40/40 PASS**.
+- **Migration 017 (student subject pins)** is prepared locally only — **do not apply remotely** until explicitly requested. `student_subject_pins` stores up to six Ghana WASSCE catalogue slugs per account (own-row RLS; pin/unpin/list RPCs; invalid slugs and a seventh pin rejected). Isolated verify: `scripts/local-017-pins-verify` — **11/11 PASS**. Soft-fail in the app if the remote objects are not yet present.
 - **Migration history reconciliation remains outstanding** — confirm `supabase_migrations.schema_migrations` versions match the applied objects before further remote applies. Do not hand-insert history rows.
 - **Objective practice (011) passed isolated database tests** (`scripts/local-011-verify/run.mjs`, 27/27). Live Supabase was not used for that harness.
 
@@ -27,9 +28,71 @@ Last updated: 2026-09-25
 | Student Profile & Settings (tabs, theme/locale) | Delivered |
 | Profile photo editor (dialog, crop, sync) | Delivered / repaired |
 | Student portal navigation performance | Repaired — see `docs/student-navigation-performance.md` |
+| Student mobile bottom navigation (Phase 1) | **Delivered** — Home / Subjects / Help / Profile under 1024px; desktop sidebar unchanged |
+| Student mobile usability remediation (Phase 1B) | **Delivered** — compact shell/dashboard/subjects/settings/help/tour; desktop preserved |
+| Student mobile polish (final) | **Delivered** — subject cards, short summary labels, compact empty activity, compact top-bar prefs |
+| Student guided tour theme | **Delivered** — welcome + spotlight inherit shell light/dark tokens |
+| Student dashboard personalisation (Phase 2) | **Delivered locally** — pinned subjects (needs 017), contextual study CTA, compact access summary; no payments |
 | Student Help centre + tickets (split) | **Implemented locally** — FAQ at `/student/help`; tickets at `/student/help/tickets`; unread requires migration 016 |
 | Admin support inbox / staff replies UI | **Delivered locally** — migration 015 applied remotely; inbox polish in app |
 | Theory practice, mocks, payments, AI | Out of scope for current stage |
+
+## Student dashboard personalisation — Phase 2 (2026-09-25)
+
+- **My subjects:** Pin/unpin up to six catalogue subjects (stable Ghana WASSCE slugs, including catalogue-only). Accessible pin control on catalogue rows and subject detail (no button nested in the linked card). Dashboard shows pinned subjects or the existing four core suggestions with a short pin hint — never auto-pins. “Manage subjects” links to the catalogue.
+- **Persistence:** Migration 017 `student_subject_pins` + RPCs; optimistic UI with rollback; duplicate pins idempotent; server enforces max 6 and slug allowlist.
+- **Root cause of live “Could not save your pin” (2026-09-25 fix):** Migration **017 is not applied** on the connected remote database, so PostgREST returns missing-function (`PGRST202` / schema cache) for `student_pin_subject`. That is **not** an RLS/permission misconfiguration. Next step: review and manually apply `supabase/migrations/20260925180000_017_student_subject_pins.sql` when authorised — do not bypass RLS. App now maps missing schema to an explicit **unavailable** student message and logs `source=student-pins` diagnostics (no tokens).
+- **Layout fix:** Pin controls were siblings that squeezed grid cards when the error text expanded. Restored approved desktop cards (icon/badge/title/focus/availability + “View subject” footer) with the pin in the footer opposite the CTA; one grid item per subject. Mobile keeps compact rows with a reserved trailing pin slot.
+- **Study CTA:** Resumable attempt → Continue practice with subject name; otherwise Explore / Choose your subjects. No Start practice for subjects without published objectives. Entitlement / expired access handling preserved; query failures are not treated as empty.
+- **Access summary:** Compact secondary block from real subscription/entitlement data — plan name and expiry only when authoritative; distinguishes no access vs lookup failure; no Free/trial invention; no Manage subscription / checkout (Phase 3).
+- **Shell preserved:** Greeting → study action → unread support notice → learning metrics → My subjects / suggestions → recent activity → secondary account/support. Desktop/mobile layouts, bottom nav, design tokens, tour targets, theme support retained.
+- **Fixtures:** `/dev/student-dashboard?pins=1&access=active|error&resume=1`; `/dev/student-subjects?pins=1`; `/dev/student-subjects?notice=unavailable` (status banner).
+- **Verification:** Isolated DB `scripts/local-017-pins-verify` — **11/11 PASS**. Live pin→dashboard persistence remains **unverified** until 017 is applied remotely. Unit: subject-pins + dashboard-data. `i18n:check`, TypeScript, ESLint on touched paths, production build. Screenshots: `docs/screenshots/phase2-dashboard-*.png`, `phase2-subjects-*.png`, `phase2-fix-subjects-desktop.png`, `phase2-fix-subjects-desktop-pins.png`, `phase2-fix-subjects-desktop-error.png`, `phase2-fix-subjects-mobile-390.png`.
+- **Not in this phase:** Premium plans, checkout, admin redesign, AI. Migration 017 left **unapplied** remotely.
+
+## Student guided tour theme consistency (2026-09-25)
+
+- **Cause:** Welcome + spotlight overlays rendered as siblings of `.shell`, so `--student-*` tokens never inherited (white fallbacks). Dark-mode CSS also targeted `:global(.shell[…])`, which does not match the hashed CSS-module shell class.
+- **Fix:** `StudentOnboardingOverlays` renders inside the themed shell; tour CSS uses shell tokens + `[data-student-shell][data-theme="dark"]` overrides for titles, primary buttons, progress, backdrop and spotlight.
+- **Behaviour preserved:** layout, spotlight measure, keyboard/focus, reduced motion, dismiss/complete persistence. Theme flip updates an open tour immediately via inherited tokens (no restart).
+- **Screenshots:** `docs/screenshots/tour-welcome-mobile-light.png`, `tour-welcome-mobile-dark.png`, `tour-welcome-desktop-light.png`, `tour-welcome-desktop-dark.png`, `tour-step-mobile-light.png`, `tour-step-mobile-dark.png`, `tour-step-desktop-light.png`, `tour-step-desktop-dark.png`, `tour-theme-switch-while-open.png`.
+- **Checks:** production `next build`; fixture screenshots via `next start` + `EPS_ALLOW_DEV_FIXTURES=1`.
+- **No database migration.**
+
+## Student mobile polish — final pass (2026-09-25)
+
+- **Dashboard subject shortcuts:** 2-column grid; icon + Core badge on a top row; full subject name below (wraps); dashboard-only focus blurbs removed; each card remains one link.
+- **Learning summary:** compact 3-up metrics with short labels (Sessions / Answered / Avg. score — FR/IT equivalents); full labels on desktop; initial-state hint once under the row; stacks under ~360px / enlarged text.
+- **Recent activity:** compact empty-state icon + copy; no fixed height on populated list.
+- **Mobile shell:** shared `StudentTopbar` on every student route — theme, language and tutorial stay in the top bar with compact phone sizing; account menu is settings + sign out. Desktop top-bar prefs unchanged.
+- **Unchanged:** Subjects catalogue rows/search/filters; main dashboard study action card.
+- **Screenshots:** `docs/screenshots/polish-dashboard-mobile-360.png`, `polish-dashboard-mobile-390.png`, `polish-dashboard-mobile-390-subjects.png`, `polish-subjects-mobile-390.png`, `polish-dashboard-mobile-390-fr.png`, `polish-dashboard-mobile-390-it.png`, `polish-dashboard-mobile-390-enlarged.png`, `polish-dashboard-desktop.png` (production `next start` + `EPS_ALLOW_DEV_FIXTURES=1`, no Next.js “N”).
+- **Checks:** `i18n:check` 1507×3; production `next build` OK.
+- **No database migration.**
+
+## Student mobile usability — Phase 1B (2026-09-25)
+
+- **Cause fixes:** Subjects search no longer uses column `flex-grow` (that inflated the empty field). Dashboard study action stacks icon+copy above a full-width CTA under 640px.
+- **Shell:** Phones use simplified top bar (title + account); theme, language and tutorial sit in the account menu (see final polish). Desktop top-bar prefs unchanged.
+- **Dashboard:** Compact 3-up summary on phones; 2-column subject shortcuts; syllabus note in a disclosure; removed redundant “View subject” text on whole-card links.
+- **Subjects catalogue:** Single-line ~44–48px search, horizontally scrollable filters, compact whole-row links with chevron; focus blurbs stay on detail pages.
+- **Settings / Help:** Compact horizontal profile overview on phones; side-by-side theme tiles; empty tickets demote Contact support to a text link (nav keeps New ticket); filter chips scroll horizontally.
+- **Tour:** Sans-serif titles; sheet clears bottom nav; spotlight caps oversized sections; theme/language target resolves to a visible control on phones.
+- **Conventions:** `docs/architecture/conventions.md` — Student portal mobile layout.
+- **Screenshots (fixture):** `docs/screenshots/phase1b-dashboard-mobile-390.png`, `phase1b-subjects-mobile-390.png`, `phase1b-settings-mobile-390.png`, `phase1b-tour-mobile-390.png`, `phase1b-desktop-compare.png`.
+- **Checks:** i18n 1502×3, unit tests, TypeScript, ESLint on touched paths. Soft keyboard on a physical phone was not available in this session — report that limitation if re-verifying.
+- **No database migration** for Phase 1B. Phase 2 personalisation is delivered separately (see above).
+
+## Student mobile bottom navigation — Phase 1 (2026-09-25)
+
+- **Destinations:** Home → `/student/dashboard`, Subjects → `/student/subjects`, Help → `/student/help`, Profile → `/student/settings`. Nested routes (ticket conversations, subject detail) keep the matching tab active.
+- **Shell:** Desktop sidebar unchanged (≥1024px). Phones/tablets use the bottom bar; the hamburger drawer is removed from the top bar so primary nav is not duplicated. Theme, language, tutorial, profile menu (settings + logout) stay in the top bar.
+- **Unread:** Help badge reuses `StudentSupportUnreadProvider` / existing count — no extra polling. Accessible unread label via `helpNavUnreadAria`.
+- **Chrome:** Safe-area padding on the bar and main content. Bar hides while the soft keyboard is open and during focused practice sessions (`/student/practice/[attemptId]`…). z-index below dialogs/tour overlays.
+- **Tour / performance:** No new `data-tour` targets on the bottom bar (dashboard Help target unchanged). Soft navigation + prefetch preserved.
+- **i18n:** EN/FR/IT (`student.nav.home` / `profile`). Unit: bottom-nav matching + hide rules.
+- **Screenshots (fixture):** `docs/screenshots/student-bottom-nav-mobile-360.png`, `student-bottom-nav-mobile-390.png`, `student-bottom-nav-tablet-768.png`, `student-bottom-nav-desktop-compare.png`.
+- **No database migration** for this phase.
 
 ## Student Help & tickets + unread replies (2026-09-25)
 

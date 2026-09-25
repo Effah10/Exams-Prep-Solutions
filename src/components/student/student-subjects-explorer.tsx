@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Search, X } from "lucide-react";
+import { ArrowRight, ChevronRight, Search, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -10,6 +10,7 @@ import {
   STUDENT_SUBJECT_ICON_BY_KIND,
   subjectTintClass,
 } from "@/lib/student/subject-icons";
+import { STUDENT_PIN_LIMIT } from "@/lib/student/subject-pins";
 import {
   filterStudentCatalogue,
   parseSubjectGroup,
@@ -23,6 +24,7 @@ import {
   type StudentCatalogueSource,
 } from "@/lib/student/subjects-links";
 import type { PublicSubjectCard } from "@/lib/content/public-subject-display";
+import { SubjectPinButton } from "@/components/student/subject-pin-button";
 import { cn } from "@/utils/cn";
 import styles from "@/components/student/student-subjects.module.css";
 
@@ -35,6 +37,9 @@ type StudentSubjectsExplorerProps = {
   supportsCoreElectiveFilter: boolean;
   initialQuery: string;
   initialGroup: SubjectGroupFilter;
+  pinnedSlugs: string[];
+  /** Dev-fixture only: seed the pin status banner for screenshots. */
+  fixturePinNotice?: "unavailable" | "limit";
 };
 
 export function StudentSubjectsExplorer({
@@ -45,9 +50,12 @@ export function StudentSubjectsExplorer({
   supportsCoreElectiveFilter,
   initialQuery,
   initialGroup,
+  pinnedSlugs,
+  fixturePinNotice,
 }: StudentSubjectsExplorerProps) {
   const t = useTranslations("student.subjects");
   const tCatalog = useTranslations("public.subjects.catalog");
+  const tPins = useTranslations("student.pins");
   const locale = useLocale();
   const router = useRouter();
   const pathname = usePathname();
@@ -58,12 +66,30 @@ export function StudentSubjectsExplorer({
   const [query, setQuery] = useState(initialQuery);
   const [group, setGroup] = useState<SubjectGroupFilter>(initialGroup);
   const [synced, setSynced] = useState({ initialQuery, initialGroup });
+  const [localPins, setLocalPins] = useState(pinnedSlugs);
+  const [syncedPins, setSyncedPins] = useState(pinnedSlugs);
+  const [pinStatus, setPinStatus] = useState<{ kind: "ok" | "error"; message: string } | null>(
+    () => {
+      if (fixturePinNotice === "unavailable") {
+        return { kind: "error", message: tPins("unavailable") };
+      }
+      if (fixturePinNotice === "limit") {
+        return { kind: "error", message: tPins("limitReached", { max: STUDENT_PIN_LIMIT }) };
+      }
+      return null;
+    },
+  );
 
   if (initialQuery !== synced.initialQuery || initialGroup !== synced.initialGroup) {
     setSynced({ initialQuery, initialGroup });
     setQuery(initialQuery);
     setGroup(initialGroup);
   }
+  if (pinnedSlugs !== syncedPins) {
+    setSyncedPins(pinnedSlugs);
+    setLocalPins(pinnedSlugs);
+  }
+
   const cards = useMemo(() => {
     return subjects.map((subject) => {
       const nameKey = `${subject.copyKey}.name` as `${typeof subject.copyKey}.name`;
@@ -75,6 +101,9 @@ export function StudentSubjectsExplorer({
       };
     });
   }, [subjects, tCatalog]);
+
+  const pinnedSet = useMemo(() => new Set(localPins), [localPins]);
+  const pinnedCount = localPins.length;
 
   const { subjects: filtered, suggestion } = useMemo(
     () => filterStudentCatalogue(cards, query, group, locale),
@@ -129,6 +158,10 @@ export function StudentSubjectsExplorer({
           <h1 className={styles.title}>{t("title")}</h1>
           <p className={styles.lede}>{lede}</p>
           <p className={styles.ledeSupport}>{ledeSupport}</p>
+          <details className={styles.ledeDetails}>
+            <summary className={styles.ledeSummary}>{t("syllabusDetails")}</summary>
+            <p className={styles.ledeSupport}>{ledeSupport}</p>
+          </details>
         </div>
         <p className={styles.countryMeta}>
           {t("countryLabel")}: <strong>{countryName}</strong>
@@ -146,6 +179,7 @@ export function StudentSubjectsExplorer({
             value={query}
             placeholder={t("searchPlaceholder")}
             autoComplete="off"
+            enterKeyHint="search"
             onChange={(event) => {
               const value = event.target.value;
               setQuery(value);
@@ -207,6 +241,17 @@ export function StudentSubjectsExplorer({
         ) : null}
       </div>
 
+      <div className={styles.pinStatus} aria-live="polite" aria-atomic="true">
+        {pinStatus ? (
+          <p
+            className={pinStatus.kind === "error" ? styles.pinStatusError : styles.pinStatusOk}
+            role={pinStatus.kind === "error" ? "alert" : "status"}
+          >
+            {pinStatus.message}
+          </p>
+        ) : null}
+      </div>
+
       {filtered.length === 0 ? (
         <div className={styles.empty} role="status">
           <h2 className={styles.emptyTitle}>{t("emptyTitle")}</h2>
@@ -231,9 +276,15 @@ export function StudentSubjectsExplorer({
               count,
               counts.status === "ok" ? "ok" : counts.status === "error" ? "error" : "missing",
             );
+            const href = studentSubjectDetailHref(subject.slug, {
+              q: query || undefined,
+              group: group === "all" ? undefined : group,
+            });
+            const availabilityText = availabilityLabel(t, availability, count);
+            const groupLabel = subject.isCore ? t("core") : t("elective");
 
             return (
-              <li key={subject.slug}>
+              <li key={subject.slug} className={styles.cardItem}>
                 <article className={styles.card}>
                   <div className={styles.cardTop}>
                     <span className={cn(styles.icon, tint)} aria-hidden="true">
@@ -241,25 +292,42 @@ export function StudentSubjectsExplorer({
                     </span>
                     <div className={styles.cardCopy}>
                       <div className={styles.cardMeta}>
-                        <span className={styles.badge}>
-                          {subject.isCore ? t("core") : t("elective")}
-                        </span>
+                        <span className={styles.badge}>{groupLabel}</span>
                       </div>
                       <h2 className={styles.cardTitle}>{subject.label}</h2>
                       <p className={styles.cardFocus}>{subject.focus}</p>
-                      <p className={styles.availability}>{availabilityLabel(t, availability, count)}</p>
+                      <p className={styles.availability}>{availabilityText}</p>
+                    </div>
+                    <ChevronRight className={styles.cardChevron} size={18} aria-hidden="true" />
+                  </div>
+                  <div className={styles.cardFooter}>
+                    <Link href={href} prefetch className={styles.cardAction}>
+                      {t("viewSubject")}
+                      <ArrowRight size={14} aria-hidden="true" />
+                    </Link>
+                    <div className={styles.cardPinSlot}>
+                      <SubjectPinButton
+                        slug={subject.slug}
+                        subjectLabel={subject.label}
+                        pinned={pinnedSet.has(subject.slug)}
+                        pinnedCount={pinnedCount}
+                        compact
+                        onPinsChange={(slugs) => {
+                          setLocalPins(slugs);
+                          setPinStatus(null);
+                        }}
+                        onError={(message) => setPinStatus({ kind: "error", message })}
+                        onAnnounced={(message) => setPinStatus({ kind: "ok", message })}
+                      />
                     </div>
                   </div>
+                  {/* Mobile: whole-row navigation without nesting the pin button. */}
                   <Link
-                    href={studentSubjectDetailHref(subject.slug, {
-                      q: query || undefined,
-                      group: group === "all" ? undefined : group,
-                    })}
-                    className={styles.cardAction}
-                  >
-                    {t("viewSubject")}
-                    <ArrowRight size={14} aria-hidden="true" />
-                  </Link>
+                    href={href}
+                    prefetch
+                    className={styles.cardMobileHit}
+                    aria-label={`${subject.label}. ${groupLabel}. ${availabilityText}`}
+                  />
                 </article>
               </li>
             );

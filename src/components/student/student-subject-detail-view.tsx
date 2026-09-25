@@ -2,6 +2,7 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 
+import { SubjectDetailPin } from "@/components/student/subject-detail-pin";
 import {
   STUDENT_SUBJECT_ICON_BY_KIND,
   subjectTintClass,
@@ -20,9 +21,14 @@ import styles from "@/components/student/student-subjects.module.css";
 type Props = {
   result: Extract<StudentSubjectDetailResult, { status: "ok" }>;
   returnQuery?: { q?: string; group?: SubjectGroupFilter };
+  pinnedSlugs?: string[];
 };
 
-export async function StudentSubjectDetailView({ result, returnQuery }: Props) {
+export async function StudentSubjectDetailView({
+  result,
+  returnQuery,
+  pinnedSlugs = [],
+}: Props) {
   const t = await getTranslations("student.subjects");
   const tCatalog = await getTranslations("public.subjects.catalog");
   const locale = await getLocale();
@@ -86,6 +92,12 @@ export async function StudentSubjectDetailView({ result, returnQuery }: Props) {
           <p className={styles.heroFocus}>{focus}</p>
           <p className={styles.ledeSupport}>{t("ledeSupport")}</p>
         </div>
+        <SubjectDetailPin
+          slug={subject.slug}
+          subjectLabel={label}
+          initialPinned={pinnedSlugs.includes(subject.slug)}
+          initialPinnedCount={pinnedSlugs.length}
+        />
       </section>
 
       <section className={styles.section} aria-labelledby="student-subject-summary">

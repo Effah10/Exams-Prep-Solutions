@@ -8,6 +8,7 @@ import styles from "@/components/student/student-subjects.module.css";
 import { requireStudent } from "@/lib/auth/require-student";
 import { studentRoutes } from "@/lib/constants/routes";
 import { loadStudentSubjectDetail } from "@/lib/student/subjects-data";
+import { loadPinnedSubjectSlugs } from "@/lib/student/subject-pins-queries";
 import { parseSubjectGroup } from "@/lib/student/subjects-filter";
 
 type PageProps = {
@@ -25,7 +26,10 @@ export default async function StudentSubjectDetailPage({ params, searchParams }:
   const { profile } = await requireStudent();
   const { slug } = await params;
   const query = await searchParams;
-  const result = await loadStudentSubjectDetail(profile.countryCode, slug);
+  const [result, pins] = await Promise.all([
+    loadStudentSubjectDetail(profile.countryCode, slug),
+    loadPinnedSubjectSlugs(),
+  ]);
   const t = await getTranslations("student.subjects");
 
   if (result.status === "not_found") {
@@ -47,6 +51,7 @@ export default async function StudentSubjectDetailPage({ params, searchParams }:
   return (
     <StudentSubjectDetailView
       result={result}
+      pinnedSlugs={pins.status === "ok" ? pins.slugs : []}
       returnQuery={{
         q: query.q,
         group: parseSubjectGroup(query.group),

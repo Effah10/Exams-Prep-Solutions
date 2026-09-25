@@ -1,0 +1,9 @@
+{
+  "name": "tmp-phase2-shot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "playwright-core": "^1.51.1"
+  }
+}

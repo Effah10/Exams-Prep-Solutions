@@ -4,15 +4,20 @@ import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
-import { StudentOnboardingProvider } from "@/components/student/tour/onboarding-provider";
+import { StudentBottomNav } from "@/components/student/student-bottom-nav";
+import {
+  StudentOnboardingOverlays,
+  StudentOnboardingProvider,
+} from "@/components/student/tour/onboarding-provider";
 import { StudentSupportUnreadProvider } from "@/components/student/help/support-unread-provider";
-import { StudentDrawer, StudentSidebar } from "@/components/student/student-sidebar";
+import { StudentSidebar } from "@/components/student/student-sidebar";
 import { StudentTopbar } from "@/components/student/student-topbar";
 import { studentRoutes } from "@/lib/constants/routes";
 import {
   STUDENT_AVATAR_CHANGE_EVENT,
   type StudentAvatarChangeDetail,
 } from "@/lib/student/avatar/client-sync";
+import { shouldHideStudentBottomNav } from "@/lib/student/navigation";
 import type { StudentTheme } from "@/lib/student/theme";
 import type { StudentOnboardingRecord, StudyActionKind } from "@/lib/student/tours/dashboard-tour";
 import { cn } from "@/utils/cn";
@@ -60,13 +65,15 @@ export function StudentShell({
   children,
 }: StudentShellProps) {
   const collapsed = useSyncExternalStore(subscribeSidebar, readSidebarCollapsed, () => false);
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [liveAvatarUrl, setLiveAvatarUrl] = useState(avatarUrl);
   const [syncedServerAvatar, setSyncedServerAvatar] = useState(avatarUrl);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const pathname = usePathname();
   const tNav = useTranslations("student.nav");
   const pageTitle = resolvePageTitle(pathname, tNav);
   const resolvedTheme = theme === "dark" ? "dark" : "light";
+  const hideBottomNav = shouldHideStudentBottomNav(pathname) || keyboardOpen;
+  const bottomNavVisible = !hideBottomNav;
 
   if (syncedServerAvatar !== avatarUrl) {
     setSyncedServerAvatar(avatarUrl);
@@ -80,6 +87,27 @@ export function StudentShell({
     };
     window.addEventListener(STUDENT_AVATAR_CHANGE_EVENT, onAvatarChange);
     return () => window.removeEventListener(STUDENT_AVATAR_CHANGE_EVENT, onAvatarChange);
+  }, []);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) {
+      return;
+    }
+
+    const syncKeyboard = () => {
+      // Soft keyboard typically shrinks the visual viewport; hide the bar so composers stay reachable.
+      const obscured = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+      setKeyboardOpen(obscured > 120);
+    };
+
+    syncKeyboard();
+    viewport.addEventListener("resize", syncKeyboard);
+    viewport.addEventListener("scroll", syncKeyboard);
+    return () => {
+      viewport.removeEventListener("resize", syncKeyboard);
+      viewport.removeEventListener("scroll", syncKeyboard);
+    };
   }, []);
 
   const toggleSidebar = useCallback(() => {
@@ -102,6 +130,7 @@ export function StudentShell({
           className={cn(styles.shell, collapsed && styles.shellCollapsed)}
           data-theme={resolvedTheme}
           data-sidebar={collapsed ? "collapsed" : "expanded"}
+          data-bottom-nav={bottomNavVisible ? "visible" : "hidden"}
           data-student-shell="true"
         >
           <StudentSidebar fullName={fullName} avatarUrl={liveAvatarUrl} collapsed={collapsed} mode="desktop" />
@@ -112,19 +141,14 @@ export function StudentShell({
               theme={resolvedTheme}
               sidebarCollapsed={collapsed}
               onToggleSidebar={toggleSidebar}
-              onOpenDrawer={() => setDrawerOpen(true)}
               pageTitle={pageTitle}
             />
             <main id="main-content" tabIndex={-1} className={styles.main}>
               {children}
             </main>
           </div>
-          <StudentDrawer
-            open={drawerOpen}
-            fullName={fullName}
-            avatarUrl={liveAvatarUrl}
-            onClose={() => setDrawerOpen(false)}
-          />
+          {bottomNavVisible ? <StudentBottomNav /> : null}
+          <StudentOnboardingOverlays />
         </div>
       </StudentSupportUnreadProvider>
     </StudentOnboardingProvider>

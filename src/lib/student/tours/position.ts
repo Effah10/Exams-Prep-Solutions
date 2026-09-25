@@ -45,6 +45,43 @@ export function expandRect(rect: Rect, pad: number): Rect {
   };
 }
 
+/** Prefer a painted target when several nodes share the same data-tour attribute. */
+export function queryVisibleTourTarget(selector: string): HTMLElement | null {
+  const nodes = document.querySelectorAll(selector);
+  for (const node of nodes) {
+    if (!(node instanceof HTMLElement)) {
+      continue;
+    }
+    const box = node.getBoundingClientRect();
+    const style = window.getComputedStyle(node);
+    if (box.width > 0 && box.height > 0 && style.visibility !== "hidden" && style.display !== "none") {
+      return node;
+    }
+  }
+  return nodes[0] instanceof HTMLElement ? nodes[0] : null;
+}
+
+/**
+ * Cap oversized section spotlights so the sheet and hole stay usable on phones.
+ * Keeps the top of the target as the focus anchor.
+ */
+export function clampSpotlightRect(rect: Rect, viewportWidth: number, viewportHeight: number): Rect {
+  const maxWidth = Math.min(rect.width, viewportWidth * 0.94);
+  const maxHeight = Math.min(rect.height, viewportHeight * 0.36);
+  const width = Math.max(48, maxWidth);
+  const height = Math.max(40, maxHeight);
+  const left = clamp(rect.left, VIEWPORT_PAD, Math.max(VIEWPORT_PAD, viewportWidth - width - VIEWPORT_PAD));
+  const top = clamp(rect.top, VIEWPORT_PAD, Math.max(VIEWPORT_PAD, viewportHeight - height - VIEWPORT_PAD));
+  return {
+    top,
+    left,
+    width,
+    height,
+    bottom: top + height,
+    right: left + width,
+  };
+}
+
 /**
  * Prefer placements that keep the card off the target and inside the viewport.
  * Falls back to a bottom sheet on narrow viewports.
@@ -173,11 +210,15 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
 
-export function scrollMarginsForStudentChrome(sidebarWidth: number, topbarHeight: number) {
+export function scrollMarginsForStudentChrome(
+  sidebarWidth: number,
+  topbarHeight: number,
+  bottomNavHeight = 0,
+) {
   return {
     top: topbarHeight + 16,
     left: sidebarWidth + 16,
-    bottom: 24,
+    bottom: bottomNavHeight + 24,
     right: 16,
   };
 }

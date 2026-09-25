@@ -23,7 +23,7 @@ const StudentSupportUnreadContext = createContext<UnreadContextValue>({
   setCount: () => {},
 });
 
-async function fetchUnreadCount(): Promise<number> {
+async function fetchUnreadCount(): Promise<number | null> {
   try {
     const response = await fetch("/api/student/support-unread", {
       method: "GET",
@@ -31,12 +31,13 @@ async function fetchUnreadCount(): Promise<number> {
       cache: "no-store",
     });
     if (!response.ok) {
-      return 0;
+      // Keep the last known count (e.g. SSR/fixture initial) on auth/network failure.
+      return null;
     }
     const payload = (await response.json()) as { count?: number };
-    return typeof payload.count === "number" ? Math.max(0, Math.floor(payload.count)) : 0;
+    return typeof payload.count === "number" ? Math.max(0, Math.floor(payload.count)) : null;
   } catch {
-    return 0;
+    return null;
   }
 }
 
@@ -54,12 +55,18 @@ export function StudentSupportUnreadProvider({ initialCount, children }: Provide
   const [count, setCount] = useState(initialCount);
   const pathname = usePathname();
 
-  const refresh = useCallback(() => {
-    void fetchUnreadCount().then(setCount);
+  const applyCount = useCallback((next: number | null) => {
+    if (next !== null) {
+      setCount(next);
+    }
   }, []);
 
+  const refresh = useCallback(() => {
+    void fetchUnreadCount().then(applyCount);
+  }, [applyCount]);
+
   const onPathChange = useEffectEvent(() => {
-    void fetchUnreadCount().then(setCount);
+    void fetchUnreadCount().then(applyCount);
   });
 
   useEffect(() => {
@@ -79,8 +86,8 @@ export function StudentSupportUnreadProvider({ initialCount, children }: Provide
       timer = window.setTimeout(async () => {
         const next = await fetchUnreadCount();
         if (!cancelled) {
-          setCount(next);
-          delay = next > 0 ? 30_000 : Math.min(delay * 1.5, 120_000);
+          applyCount(next);
+          delay = next !== null && next > 0 ? 30_000 : Math.min(delay * 1.5, 120_000);
           schedule();
         }
       }, delay);
@@ -88,7 +95,7 @@ export function StudentSupportUnreadProvider({ initialCount, children }: Provide
 
     const onFocus = () => {
       delay = 45_000;
-      void fetchUnreadCount().then(setCount);
+      void fetchUnreadCount().then(applyCount);
       schedule();
     };
 

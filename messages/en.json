@@ -1070,7 +1070,8 @@
       "subscription": "Subscription",
       "help": "Help",
       "settings": "Settings",
-      "home": "Home"
+      "home": "Home",
+      "profile": "Profile"
     },
     "shell": {
       "portal": "Student portal",
@@ -1080,6 +1081,7 @@
       "studentRole": "Student",
       "signOut": "Sign out",
       "profileSettings": "Profile & settings",
+      "accountMenu": "Account menu",
       "theme": "Theme",
       "themeLight": "Light",
       "themeDark": "Dark",
@@ -1114,7 +1116,7 @@
         },
         "subjects": {
           "title": "Explore subjects",
-          "body": "Browse the shared Ghana WASSCE subject catalogue and open subject pages. Listed subjects help you find what to revise; published practice content appears as it becomes available."
+          "body": "Browse the shared catalogue, pin up to six subjects for your dashboard, and open subject pages. Listed subjects help you find what to revise; published practice content appears as it becomes available."
         },
         "summary": {
           "title": "Understand your learning summary",
@@ -1126,7 +1128,7 @@
         },
         "themeLanguage": {
           "title": "Make the workspace comfortable",
-          "body": "Switch appearance and interface language here. Interface language does not translate exam questions."
+          "body": "Switch appearance and interface language here in the top bar. Interface language does not translate exam questions."
         },
         "profileMenu": {
           "title": "Manage your account",
@@ -1146,19 +1148,35 @@
       "studyTitle": "Choose your first subject",
       "studyLede": "Explore subjects and find your starting point.",
       "studyCta": "Explore subjects",
+      "chooseTitle": "Choose your subjects",
+      "chooseLede": "Pin up to six subjects to keep them on your dashboard.",
+      "chooseSubjectsCta": "Choose your subjects",
+      "continueEyebrow": "In progress",
       "continueTitle": "Continue practice",
-      "continueLede": "Resume your saved untimed practice attempt.",
+      "continueLede": "Resume {subject}.",
       "continuePractice": "Continue practice",
       "summaryLabel": "Learning summary",
       "completedSessions": "Completed sessions",
+      "completedSessionsShort": "Sessions",
       "questionsAnswered": "Questions answered",
+      "questionsAnsweredShort": "Answered",
       "averageScore": "Average score",
+      "averageScoreShort": "Avg. score",
       "averageScoreHint": "Appears after your first session.",
       "summaryErrorTitle": "Learning summary unavailable",
       "summaryErrorBody": "We could not load your learning summary just now. Try again.",
-      "subjectsTitle": "Explore subjects",
+      "accessTitle": "Access",
+      "accessNoneBody": "No active practice access on this account.",
+      "accessExpires": "Expires {date}",
+      "accessErrorBody": "We could not confirm your access just now.",
+      "subjectsTitle": "Suggested subjects",
+      "mySubjectsTitle": "My subjects",
+      "mySubjectsLede": "Subjects you pinned for quick access.",
+      "manageSubjects": "Manage subjects",
+      "pinHint": "Pin subjects from the catalogue to personalise this list.",
       "subjectsLede": "Explore subjects based on Ghana’s WASSCE syllabus.",
       "subjectsLedeSupport": "Students from all five WAEC countries can use these materials. Syllabus coverage and exam formats may differ by country.",
+      "subjectsSyllabusDetails": "About syllabus coverage",
       "viewAll": "View all",
       "viewSubject": "View subject",
       "coreBadge": "Core",
@@ -1234,6 +1252,8 @@
       "emailStatus": "Email status",
       "emailVerified": "Verified",
       "emailUnverified": "Unverified",
+      "overviewEmailVerifiedAria": "Email verified. Open Account security for {email}",
+      "overviewEmailUnverifiedAria": "Email unverified. Open Account security for {email}",
       "fullName": "Full name",
       "phone": "Phone number",
       "country": "Candidate country",
@@ -1454,10 +1474,24 @@
       "school": "School candidate",
       "private": "Private candidate"
     },
+    "pins": {
+      "pin": "Pin {subject} to My subjects",
+      "unpin": "Unpin {subject} from My subjects",
+      "pinShort": "Pin",
+      "unpinShort": "Unpin",
+      "limitReached": "You can pin up to {max} subjects.",
+      "saveFailed": "Could not save your pin. Try again.",
+      "unavailable": "Pinning is not available yet. Try again after the subject pins update is applied.",
+      "invalid": "That subject cannot be pinned.",
+      "added": "Added {subject} to My subjects.",
+      "removed": "Removed {subject} from My subjects.",
+      "pinnedHint": "On your dashboard"
+    },
     "subjects": {
       "title": "Subjects",
       "lede": "Explore subjects based on Ghana’s WASSCE syllabus.",
       "ledeSupport": "Students from all five WAEC countries can use these materials. Syllabus coverage and exam formats may differ by country.",
+      "syllabusDetails": "About syllabus coverage",
       "countryLabel": "Candidate country",
       "searchLabel": "Search subjects",
       "searchPlaceholder": "Search by subject name",

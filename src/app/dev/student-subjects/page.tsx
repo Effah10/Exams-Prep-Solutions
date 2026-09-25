@@ -14,9 +14,17 @@ import { emptyOnboardingRecord } from "@/lib/student/tours/dashboard-tour";
 export default async function StudentSubjectsDevPreview({
   searchParams,
 }: {
-  searchParams: Promise<{ theme?: string; slug?: string; q?: string; group?: string; country?: string }>;
+  searchParams: Promise<{
+    theme?: string;
+    slug?: string;
+    q?: string;
+    group?: string;
+    country?: string;
+    pins?: string;
+    notice?: string;
+  }>;
 }) {
-  if (process.env.NODE_ENV === "production") {
+  if (process.env.NODE_ENV === "production" && process.env.EPS_ALLOW_DEV_FIXTURES !== "1") {
     notFound();
   }
 
@@ -122,6 +130,14 @@ export default async function StudentSubjectsDevPreview({
         supportsCoreElectiveFilter
         initialQuery={params.q ?? ""}
         initialGroup={params.group === "core" || params.group === "elective" ? params.group : "all"}
+        pinnedSlugs={params.pins === "1" ? ["english-language", "mathematics"] : []}
+        fixturePinNotice={
+          params.notice === "unavailable"
+            ? "unavailable"
+            : params.notice === "limit"
+              ? "limit"
+              : undefined
+        }
       />
     </StudentShell>
   );

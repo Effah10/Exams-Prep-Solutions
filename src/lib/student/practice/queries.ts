@@ -66,7 +66,7 @@ export async function loadPracticeSession(
 }
 
 export async function loadLatestResumablePractice(studentId: string): Promise<
-  | { status: "ok"; attemptId: string; subjectId: string; href: string }
+  | { status: "ok"; attemptId: string; subjectId: string; subjectName: string; href: string }
   | { status: "empty" }
   | { status: "error"; code: string }
 > {
@@ -74,7 +74,7 @@ export async function loadLatestResumablePractice(studentId: string): Promise<
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase
       .from("exam_attempts")
-      .select("id, subject_id")
+      .select("id, subject_id, subjects(name)")
       .eq("student_id", studentId)
       .eq("mode", "practice")
       .eq("status", "in_progress")
@@ -88,10 +88,19 @@ export async function loadLatestResumablePractice(studentId: string): Promise<
     if (!data) {
       return { status: "empty" };
     }
+
+    const subjectRelation = data.subjects;
+    const subjectName = Array.isArray(subjectRelation)
+      ? subjectRelation[0]?.name
+      : subjectRelation && typeof subjectRelation === "object" && "name" in subjectRelation
+        ? String((subjectRelation as { name?: string }).name ?? "")
+        : "";
+
     return {
       status: "ok",
       attemptId: data.id,
       subjectId: data.subject_id,
+      subjectName: subjectName || "Subject",
       href: studentPracticeAttemptHref(data.id),
     };
   } catch {
