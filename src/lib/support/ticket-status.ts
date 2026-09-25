@@ -60,3 +60,33 @@ export function parseTicketStatusFilter(value: string | null | undefined): Ticke
   }
   return isTicketStatus(value) ? value : "all";
 }
+
+export const TICKET_PRIORITIES = ["low", "medium", "high"] as const;
+
+export type TicketPriority = (typeof TICKET_PRIORITIES)[number];
+
+export const TICKET_PRIORITY_FILTERS = ["all", ...TICKET_PRIORITIES] as const;
+
+export type TicketPriorityFilter = (typeof TICKET_PRIORITY_FILTERS)[number];
+
+export const TICKET_CATEGORY_FILTERS = ["all", ...TICKET_CATEGORIES] as const;
+
+export type TicketCategoryFilter = (typeof TICKET_CATEGORY_FILTERS)[number];
+
+export function isTicketPriority(value: string): value is TicketPriority {
+  return (TICKET_PRIORITIES as readonly string[]).includes(value);
+}
+
+export function parseTicketPriorityFilter(value: string | null | undefined): TicketPriorityFilter {
+  if (!value || value === "all") {
+    return "all";
+  }
+  return isTicketPriority(value) ? value : "all";
+}
+
+export function parseTicketCategoryFilter(value: string | null | undefined): TicketCategoryFilter {
+  if (!value || value === "all") {
+    return "all";
+  }
+  return isTicketCategory(value) ? value : "all";
+}

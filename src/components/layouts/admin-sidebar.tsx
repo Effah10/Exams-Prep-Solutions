@@ -82,7 +82,7 @@ function AdminNavList() {
     { href: "/admin/payments", label: t("payments") },
     { href: "/admin/reports", label: t("reports") },
     { href: "/admin/ai-usage", label: t("aiUsage") },
-    { href: "/admin/support-tickets", label: t("support") },
+    { href: adminRoutes.support, label: t("support") },
     { href: "/admin/announcements", label: t("announcements") },
     { href: "/admin/faqs", label: t("faq") },
     { href: "/admin/settings", label: t("settings") },

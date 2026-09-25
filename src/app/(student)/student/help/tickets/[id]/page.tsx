@@ -37,7 +37,7 @@ export default async function StudentHelpTicketPage({ params }: PageProps) {
         <div className={styles.errorState} role="alert">
           <p className={styles.errorTitle}>{t("listErrorTitle")}</p>
           <p className={styles.errorBody}>{t("listErrorBody")}</p>
-          <Link href={studentRoutes.help} className={styles.secondaryButton}>
+          <Link href={studentRoutes.helpTickets} className={styles.secondaryButton}>
             {t("backToTickets")}
           </Link>
         </div>

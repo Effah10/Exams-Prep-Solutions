@@ -71,6 +71,8 @@
     "adminSubjects": "Subjects",
     "adminTopics": "Topics",
     "adminQuestions": "Questions",
+    "adminSupport": "Support inbox",
+    "adminSupportTicket": "Support ticket",
     "addSubject": "Add subject",
     "editSubject": "Edit subject",
     "addTopic": "Add topic",
@@ -81,7 +83,8 @@
     "studentSubjectDetail": "{subject}",
     "studentPracticeSetup": "Practice setup",
     "studentPracticeSession": "Practice",
-    "studentPracticeResults": "Practice results"
+    "studentPracticeResults": "Practice results",
+    "studentHelpTickets": "My tickets"
   },
   "nav": {
     "home": "Home",
@@ -1192,7 +1195,10 @@
           "name": "Social Studies",
           "focus": "Citizenship, society and development."
         }
-      }
+      },
+      "supportRepliedTitle": "Support has replied to {count, plural, one {# of your tickets} other {# of your tickets}}",
+      "supportRepliedBody": "Open your tickets to read the latest public replies.",
+      "viewReplies": "View replies"
     },
     "settings": {
       "title": "Profile & settings",
@@ -1326,7 +1332,8 @@
         "subject": "Subject",
         "category": "Category",
         "status": "Status",
-        "updated": "Last activity"
+        "updated": "Last activity",
+        "preview": "Latest message"
       },
       "groups": {
         "account": "Account",
@@ -1428,7 +1435,20 @@
           "q": "My profile photo will not upload. What can I try?",
           "a": "Use a JPG, PNG or WebP file under 5 MB, then try again from Settings. If it still fails, contact support and mention that the photo upload failed."
         }
-      }
+      },
+      "supportNav": "Help and tickets",
+      "navHelpCentre": "Help centre",
+      "navMyTickets": "My tickets",
+      "unreadCountAria": "{count} tickets with new replies",
+      "helpNavUnreadAria": "{label}, {count} unread",
+      "filterUnread": "Unread",
+      "newReply": "New reply",
+      "newReplies": "New replies",
+      "jumpToLatest": "Jump to latest",
+      "openTicket": "Open",
+      "openTicketAria": "Open ticket {reference}: {subject}",
+      "emptyUnreadTitle": "No unread replies",
+      "emptyUnreadBody": "When support replies, those tickets appear here until you open them."
     },
     "candidate": {
       "school": "School candidate",
@@ -1673,6 +1693,97 @@
       "archive": "Archive",
       "restoreDraft": "Restore to draft",
       "originalLanguageNote": "Question text, answer options, solutions and marking points stay in the language they were written in. Only the surrounding editor is translated."
+    },
+    "support": {
+      "title": "Support inbox",
+      "description": "Review student tickets, reply publicly, add internal notes, and update status or priority.",
+      "searchPlaceholder": "Search by reference or subject",
+      "allStatus": "All statuses",
+      "allCategories": "All categories",
+      "allPriorities": "All priorities",
+      "apply": "Apply filters",
+      "emptyTitle": "No tickets match",
+      "emptyBody": "Try clearing filters, or wait for a student to contact support.",
+      "listErrorTitle": "Tickets could not be loaded",
+      "listErrorBody": "Check your connection and try again.",
+      "pageInfo": "Page {page} of {totalPages} · {total, plural, one {# ticket} other {# tickets}}",
+      "previousPage": "Previous",
+      "nextPage": "Next",
+      "backToInbox": "Back to inbox",
+      "conversationTitle": "Conversation",
+      "replyTitle": "Reply or note",
+      "studentTitle": "Student",
+      "controlsTitle": "Status and priority",
+      "originalRequest": "Original request",
+      "authorStudent": "Student",
+      "authorStaff": "Staff",
+      "internalOnlyBanner": "Only visible to staff",
+      "updatedAt": "Updated {date}",
+      "studentName": "Name",
+      "studentPhone": "Phone",
+      "studentCountry": "Country",
+      "studentCandidate": "Candidate type",
+      "studentSchool": "School",
+      "studentActive": "Account",
+      "studentActiveYes": "Active",
+      "studentActiveNo": "Inactive",
+      "fields": {
+        "status": "Status",
+        "priority": "Priority",
+        "mode": "Message type",
+        "message": "Message"
+      },
+      "modePublic": "Public reply",
+      "modeInternal": "Internal note",
+      "modePublicHint": "The student will see this reply in their ticket conversation.",
+      "modeInternalHint": "Staff-only. Students cannot see this note.",
+      "reopenLabel": "Reopen this closed ticket",
+      "reopenHint": "Required before sending a public reply on a closed ticket.",
+      "publicPlaceholder": "Write a reply the student will see…",
+      "internalPlaceholder": "Write a staff-only note…",
+      "submitPublic": "Send public reply",
+      "submitInternal": "Save internal note",
+      "sending": "Sending…",
+      "saveControls": "Save status and priority",
+      "savingControls": "Saving…",
+      "updateSaved": "Status and priority saved.",
+      "updateErrorTitle": "Could not update ticket",
+      "updateErrorBody": "Refresh and try again.",
+      "replyErrorTitle": "Could not send",
+      "replyErrorBody": "Check the form and try again.",
+      "detailErrorTitle": "Ticket could not be loaded",
+      "detailErrorBody": "Check your connection and try again.",
+      "deniedTitle": "Admin only",
+      "deniedBody": "You need an active administrator account to open the support inbox.",
+      "columns": {
+        "reference": "Reference",
+        "subject": "Subject",
+        "student": "Student",
+        "category": "Category",
+        "priority": "Priority",
+        "status": "Status",
+        "updated": "Last activity"
+      },
+      "category": {
+        "account": "Account",
+        "billing": "Billing",
+        "content": "Subjects & content",
+        "exam": "Practice & exams",
+        "technical": "Technical",
+        "other": "Other"
+      },
+      "status": {
+        "open": "Open",
+        "in_progress": "In progress",
+        "waiting": "Waiting",
+        "resolved": "Resolved",
+        "closed": "Closed"
+      },
+      "priority": {
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High"
+      }
     }
   },
   "content": {
@@ -1799,8 +1910,9 @@
     "avatar_unavailable": "Profile photos are not available yet. Try again after the photo storage update is applied.",
     "contactUnavailable": "Your message could not be saved just now. Please try again in a moment.",
     "ticketUnavailable": "Your support request could not be saved just now. Please try again in a moment.",
-    "ticketNotFound": "That support ticket could not be found on your account.",
+    "ticketNotFound": "That support ticket could not be found.",
     "ticketClosed": "This ticket is closed, so new replies cannot be added.",
-    "ticketListUnavailable": "Your tickets could not be loaded just now. Please try again."
+    "ticketListUnavailable": "Your tickets could not be loaded just now. Please try again.",
+    "ticketConcurrent": "Another administrator updated this ticket. Refresh and try again."
   }
 }

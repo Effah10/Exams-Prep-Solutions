@@ -23,6 +23,8 @@ export const studentRoutes = {
   practice: "/student/practice",
   settings: "/student/settings",
   help: "/student/help",
+  helpTickets: "/student/help/tickets",
+  helpNew: "/student/help/new",
 } as const;
 
 export const adminRoutes = {
@@ -32,6 +34,7 @@ export const adminRoutes = {
   topics: "/admin/topics",
   questions: "/admin/questions",
   questionNew: "/admin/questions/new",
+  support: "/admin/support",
 } as const;
 
 export const implementedRoutes = [
@@ -53,12 +56,15 @@ export const implementedRoutes = [
   studentRoutes.practice,
   studentRoutes.settings,
   studentRoutes.help,
+  studentRoutes.helpTickets,
+  studentRoutes.helpNew,
   adminRoutes.login,
   adminRoutes.dashboard,
   adminRoutes.subjects,
   adminRoutes.topics,
   adminRoutes.questions,
   adminRoutes.questionNew,
+  adminRoutes.support,
 ] as const;
 
 export type ImplementedRoute = (typeof implementedRoutes)[number];

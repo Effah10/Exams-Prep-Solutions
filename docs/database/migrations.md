@@ -19,7 +19,9 @@ Future files use `timestamp_NNN_description.sql`, where `NNN` is the next three-
 | 011 | `20260921170000_011_student_objective_practice.sql` | Untimed objective practice attempt RPCs |
 | 012 | `20260922170000_012_repair_student_content_summary_grants.sql` | Repair EXECUTE grants if 010 grant was corrupted |
 | 013 | `20260922180000_013_student_avatars.sql` | `profiles.avatar_path` + owner trigger + private `student-avatars` Storage bucket (local / review only) |
-| 014 | `20260924140000_014_student_support_tickets.sql` | Student ticket create/reply RPCs only; UID rate limits; idempotency; RLS hide internals (local / review only) |
+| 014 | `20260924140000_014_student_support_tickets.sql` | Student ticket create/reply RPCs only; UID rate limits; idempotency; RLS hide internals (**manually applied** remotely) |
+| 015 | `20260925120000_015_admin_support_inbox.sql` | Admin update/reply RPCs, inbox indexes, revoke direct staff writes (**manually applied** remotely) |
+| 016 | `20260925140000_016_student_ticket_reads.sql` | Per-reply student read receipts + unread aggregates (local / review only) |
 
 Local SQL verification for 011 (embedded Postgres, not remote):  
 `node scripts/local-011-verify/run.mjs` — see `docs/local-supabase-verification.md`.
@@ -28,16 +30,9 @@ Before remote 011: run `docs/remote-009-010-inspection.sql` (read-only). Apply 0
 
 Migration 013 is prepared locally for review. Do not apply it remotely until reviewed. It adds avatar storage policies, an ownership trigger on `avatar_path`, and allowlists `avatar_path` on student profile updates. Auth/login queries do not select `avatar_path`, so pre-013 remotes keep working with initials.
 
-Migration 014 is prepared locally for review. Do not apply it remotely until explicitly requested. Students create/reply only via security-definer RPCs; authenticated INSERT on `support_tickets` is revoked; reply INSERT is admin-only; rate limits key off `auth.uid()` with fixed allowances; all policies on both tables are dropped and recreated so internal notes stay hidden. Historical ticket subject/description text is left unchanged; new length rules are enforced only inside the write RPCs. `pgcrypto` is installed into schema `extensions` and called as `extensions.digest` / `extensions.gen_random_bytes`.
+Migration 014 was **manually applied** on the remote project. Students create/reply only via security-definer RPCs; authenticated INSERT on `support_tickets` is revoked; student reply INSERT is RPC-only after 015; rate limits key off `auth.uid()` with fixed allowances; internal notes stay hidden from students. Historical ticket subject/description text is left unchanged; new length rules are enforced only inside the write RPCs. `pgcrypto` is installed into schema `extensions`.
 
-**014 remote prerequisites (when approved):**
-1. Deploy app code that calls `student_create_support_ticket` / `student_reply_to_support_ticket` with `client_submission_id` **before or with** the migration (current `ticket-actions.ts` already does).
-2. Ensure the `extensions` schema can host `pgcrypto` (migration creates schema + extension).
-3. Preflight inside 014 backfills unique `reference` / `client_submission_id` only — it does **not** rewrite subjects, descriptions, or reply bodies.
-4. Confirm migration history reconciliation for 009–013 first; do not hand-insert `schema_migrations` rows.
-5. After apply: spot-check as active student (RPC create/reply), inactive student (denied), admin (internal note insert + select), and confirm students cannot `INSERT` tickets/replies directly.
-
-Isolated DB verify (embedded Postgres, not remote):
+Isolated DB verify for 014 (embedded Postgres, not remote):
 
 ```powershell
 cd scripts\local-014-support-verify
@@ -46,6 +41,30 @@ node run.mjs
 ```
 
 Last local run: **52/52 PASS**.
+
+Migration 015 was **manually applied** on the remote project. It adds authoritative admin RPCs (`admin_update_support_ticket`, `admin_reply_to_support_ticket`), inbox indexes, and revokes direct authenticated UPDATE/INSERT on tickets/replies so staff writes cannot bypass reopen and internal-note rules. Student RPCs and rate limits are unchanged. User-confirmed: public admin replies are visible to students; internal notes remain private.
+
+Isolated DB verify for 015:
+
+```powershell
+cd scripts\local-015-admin-support-verify
+npm install
+node run.mjs
+```
+
+Last local run: **40/40 PASS** (student↔admin workflow, post-lock identical-reply races, stale distinct edits, inactive admin / student / anon denial, exactly one audit per successful write with no retry duplicates, internal-note isolation, closed reopen, direct-write denial).
+
+Migration 016 is prepared locally for review. **Do not apply it remotely until explicitly requested.** It adds `support_ticket_reply_reads` (per displayed public staff reply ID), plus `student_unread_support_ticket_count`, `student_support_ticket_activity` (max 50 ticket IDs), and `student_mark_support_ticket_read(ticket_id, reply_ids[])`. Unread means tickets with at least one public staff reply ID not yet recorded — never internal notes, student replies, or `support_tickets.updated_at`. Timestamp watermarks are intentionally not used.
+
+Isolated DB verify for 016:
+
+```powershell
+cd scripts\local-016-ticket-reads-verify
+npm install
+node run.mjs
+```
+
+Last local run: **40/40 PASS**.
 
 Isolated grants/Storage check for 013 (embedded Postgres, not remote):
 
@@ -59,7 +78,7 @@ Confirms: pre-013 column UPDATE grants are preserved after `REVOKE UPDATE ON TAB
 
 001–004 are already applied. Apply 005, 006 and 007 in the Supabase SQL Editor before using Stage 4 question save and the public Contact us form.
 
-Until an admin support screen exists, the owner can read new enquiries in the SQL Editor after 007 is applied:
+Admin support inbox lives at `/admin/support` (staff replies via migration 015 RPCs). Owners can still read public contact enquiries in the SQL Editor after 007:
 
 ```sql
 select

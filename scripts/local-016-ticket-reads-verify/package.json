@@ -1,0 +1,17 @@
+{
+  "name": "local-016-ticket-reads-verify",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "verify": "node run.mjs"
+  },
+  "dependencies": {
+    "@embedded-postgres/windows-x64": "^18.4.0-beta.17",
+    "embedded-postgres": "^18.4.0-beta.17",
+    "pg": "^8.23.0"
+  },
+  "allowScripts": {
+    "@embedded-postgres/windows-x64@18.4.0-beta.17": true
+  }
+}

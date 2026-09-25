@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
+import { getOptionalAuth } from "@/lib/auth/require-user";
 import { requireStudent } from "@/lib/auth/require-student";
 import { studentRoutes } from "@/lib/constants/routes";
 import {
@@ -49,7 +50,8 @@ export async function createStudentTicketAction(
   }
 
   revalidatePath(studentRoutes.help);
-  revalidatePath(`${studentRoutes.help}/tickets/${row.id}`);
+  revalidatePath(studentRoutes.helpTickets);
+  revalidatePath(`${studentRoutes.helpTickets}/${row.id}`);
   return { reference: row.reference, ticketId: row.id };
 }
 
@@ -101,6 +103,54 @@ export async function replyStudentTicketAction(
   }
 
   revalidatePath(studentRoutes.help);
-  revalidatePath(`${studentRoutes.help}/tickets/${parsed.data.ticketId}`);
+  revalidatePath(studentRoutes.helpTickets);
+  revalidatePath(`${studentRoutes.helpTickets}/${parsed.data.ticketId}`);
+  return { ok: true };
+}
+
+/**
+ * Mark public staff replies displayed in the conversation as read.
+ * Must only be called from a client effect after the conversation is painted —
+ * never from RSC, prefetch, or list loaders.
+ * Uses optional auth (no redirect) so fixture mounts fail closed without navigating away.
+ */
+export async function markStudentTicketReadAction(input: {
+  ticketId: string;
+  replyIds: string[];
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const auth = await getOptionalAuth();
+  if (!auth || auth.profile.role !== "student" || !auth.profile.isActive) {
+    return { ok: false, error: "permission" };
+  }
+
+  const ticketId = input.ticketId?.trim();
+  const replyIds = Array.from(
+    new Set((input.replyIds ?? []).map((id) => id.trim()).filter(Boolean)),
+  ).slice(0, 200);
+  if (!ticketId || replyIds.length === 0) {
+    return { ok: false, error: "ticketUnavailable" };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc("student_mark_support_ticket_read", {
+    p_ticket_id: ticketId,
+    p_reply_ids: replyIds,
+  });
+
+  if (error) {
+    const message = error.message ?? "";
+    if (message.includes("not_found") || error.code === "P0002") {
+      return { ok: false, error: "ticketNotFound" };
+    }
+    if (message.includes("not_authorized") || error.code === "42501") {
+      return { ok: false, error: "permission" };
+    }
+    return { ok: false, error: "ticketUnavailable" };
+  }
+
+  revalidatePath(studentRoutes.dashboard);
+  revalidatePath(studentRoutes.help);
+  revalidatePath(studentRoutes.helpTickets);
+  revalidatePath(`${studentRoutes.helpTickets}/${ticketId}`);
   return { ok: true };
 }

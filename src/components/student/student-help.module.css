@@ -39,6 +39,302 @@
   max-width: 40rem;
 }
 
+.helpNav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.helpNavTabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  border: 1px solid var(--student-border);
+  border-radius: 999px;
+  background: var(--student-surface);
+  padding: 0.2rem;
+}
+
+.helpNavTab {
+  display: inline-flex;
+  min-height: 2.1rem;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 999px;
+  color: var(--student-muted);
+  font-size: 0.84rem;
+  font-weight: 600;
+  padding: 0.3rem 0.8rem;
+  text-decoration: none;
+}
+
+.helpNavTabActive {
+  background: color-mix(in srgb, var(--student-navy) 10%, var(--student-surface));
+  color: var(--student-navy);
+}
+
+:global(.shell[data-theme="dark"]) .helpNavTabActive {
+  background: color-mix(in srgb, var(--student-gold) 18%, transparent);
+  color: var(--student-ink);
+}
+
+.helpNavBadge {
+  min-width: 1.25rem;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #1f1305;
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 1;
+  padding: 0.2rem 0.35rem;
+  text-align: center;
+}
+
+.helpNavNewActive {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--student-navy) 25%, transparent);
+}
+
+.newReplyBadge {
+  display: inline-flex;
+  margin-left: 0.35rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, #0d9488 18%, transparent);
+  color: #0f766e;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  padding: 0.18rem 0.45rem;
+  text-transform: uppercase;
+  position: relative;
+  z-index: 1;
+}
+
+.ticketRow {
+  position: relative;
+  transition: background-color 120ms ease;
+}
+
+.ticketRow:hover td,
+.ticketRow:focus-within td {
+  background: color-mix(in srgb, var(--student-navy) 5%, transparent);
+}
+
+.ticketRowLink {
+  position: static;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Stretch the open target across the whole row — click anywhere to open. */
+.ticketRowLink::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.ticketRefChip {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border: 1px solid color-mix(in srgb, var(--student-navy) 22%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--student-navy) 8%, transparent);
+  color: var(--student-navy);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  padding: 0.28rem 0.65rem;
+  line-height: 1.2;
+}
+
+.ticketRow:hover .ticketRefChip,
+.ticketRow:focus-within .ticketRefChip,
+.ticketCard:hover .ticketRefChip,
+.ticketCard:focus-visible .ticketRefChip {
+  border-color: color-mix(in srgb, var(--student-navy) 40%, transparent);
+  background: color-mix(in srgb, var(--student-navy) 14%, transparent);
+}
+
+:global(.shell[data-theme="dark"]) .ticketRefChip {
+  border-color: color-mix(in srgb, #93c5fd 35%, transparent);
+  background: color-mix(in srgb, #93c5fd 12%, transparent);
+  color: #bfdbfe;
+}
+
+.ticketSubjectCell {
+  position: relative;
+  z-index: 0;
+  font-weight: 600;
+  color: var(--student-ink);
+}
+
+.ticketOpenCell {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+  vertical-align: middle;
+}
+
+.ticketOpenHint {
+  position: relative;
+  z-index: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  border-radius: 999px;
+  border: 1px solid var(--student-border);
+  background: var(--student-bg);
+  color: var(--student-navy);
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.28rem 0.55rem 0.28rem 0.7rem;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.ticketRow:hover .ticketOpenHint,
+.ticketRow:focus-within .ticketOpenHint,
+.ticketCard:hover .ticketOpenHint,
+.ticketCard:focus-visible .ticketOpenHint {
+  border-color: color-mix(in srgb, var(--student-navy) 35%, transparent);
+  background: color-mix(in srgb, var(--student-navy) 10%, transparent);
+}
+
+:global(.shell[data-theme="dark"]) .ticketOpenHint {
+  color: #bfdbfe;
+}
+
+.ticketCardFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  margin-top: 0.15rem;
+}
+
+.previewCell {
+  max-width: 16rem;
+}
+
+.previewText {
+  display: block;
+  overflow: hidden;
+  color: var(--student-muted);
+  font-size: 0.82rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.previewTime {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--student-muted);
+  font-size: 0.72rem;
+}
+
+.ticketCardBadges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.ticketPreview {
+  margin: 0.35rem 0 0;
+  color: var(--student-muted);
+  font-size: 0.82rem;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.ticketCard[data-unread="true"],
+.ticketTable tr[data-unread="true"] td {
+  background: color-mix(in srgb, #0d9488 6%, transparent);
+}
+
+.ticketCard[data-unread="true"]:hover,
+.ticketRow[data-unread="true"]:hover td,
+.ticketRow[data-unread="true"]:focus-within td {
+  background: color-mix(in srgb, #0d9488 10%, transparent);
+}
+
+.threadHeroCompact {
+  display: grid;
+  gap: 0.45rem;
+  border: 1px solid var(--student-border);
+  border-radius: var(--student-radius);
+  background: var(--student-surface);
+  padding: 0.85rem 1rem;
+}
+
+.threadTitleCompact {
+  margin: 0;
+  color: var(--student-navy);
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+:global(.shell[data-theme="dark"]) .threadTitleCompact {
+  color: var(--student-ink);
+}
+
+.jumpLatest {
+  display: inline-flex;
+  min-height: 2rem;
+  align-items: center;
+  gap: 0.3rem;
+  margin-left: auto;
+  border: 1px solid var(--student-border);
+  border-radius: 999px;
+  background: var(--student-surface);
+  color: var(--student-navy);
+  font-size: 0.78rem;
+  font-weight: 650;
+  padding: 0.25rem 0.7rem;
+  cursor: pointer;
+}
+
+.newRepliesDivider {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin: 0.35rem 0 0.65rem;
+  color: #0f766e;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.newRepliesDivider::before,
+.newRepliesDivider::after {
+  content: "";
+  flex: 1;
+  border-top: 1px dashed color-mix(in srgb, #0d9488 45%, var(--student-border));
+}
+
+.closedNoticeBox {
+  display: grid;
+  gap: 0.65rem;
+  justify-items: start;
+}
+
 .section {
   border: 1px solid var(--student-border);
   border-radius: var(--student-radius);
@@ -338,9 +634,18 @@
   border: 1px solid var(--student-border);
   border-radius: 0.75rem;
   background: var(--student-bg);
-  padding: 0.8rem 0.85rem;
+  padding: 0.85rem 0.9rem;
   text-decoration: none;
   color: inherit;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.ticketCard:hover {
+  border-color: color-mix(in srgb, var(--student-navy) 28%, transparent);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--student-navy) 8%, transparent);
 }
 
 .ticketCard:focus-visible {

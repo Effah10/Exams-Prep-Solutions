@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { StudentOnboardingProvider } from "@/components/student/tour/onboarding-provider";
+import { StudentSupportUnreadProvider } from "@/components/student/help/support-unread-provider";
 import { StudentDrawer, StudentSidebar } from "@/components/student/student-sidebar";
 import { StudentTopbar } from "@/components/student/student-topbar";
 import { studentRoutes } from "@/lib/constants/routes";
@@ -44,6 +45,7 @@ type StudentShellProps = {
   onboarding: StudentOnboardingRecord | null;
   studyActionKind?: StudyActionKind;
   avatarUrl?: string | null;
+  unreadTicketCount?: number;
   children: ReactNode;
 };
 
@@ -54,6 +56,7 @@ export function StudentShell({
   onboarding,
   studyActionKind = "explore",
   avatarUrl = null,
+  unreadTicketCount = 0,
   children,
 }: StudentShellProps) {
   const collapsed = useSyncExternalStore(subscribeSidebar, readSidebarCollapsed, () => false);
@@ -94,34 +97,36 @@ export function StudentShell({
       initialRecord={onboarding}
       studyActionKind={studyActionKind}
     >
-      <div
-        className={cn(styles.shell, collapsed && styles.shellCollapsed)}
-        data-theme={resolvedTheme}
-        data-sidebar={collapsed ? "collapsed" : "expanded"}
-        data-student-shell="true"
-      >
-        <StudentSidebar fullName={fullName} avatarUrl={liveAvatarUrl} collapsed={collapsed} mode="desktop" />
-        <div className={styles.frame}>
-          <StudentTopbar
+      <StudentSupportUnreadProvider initialCount={unreadTicketCount}>
+        <div
+          className={cn(styles.shell, collapsed && styles.shellCollapsed)}
+          data-theme={resolvedTheme}
+          data-sidebar={collapsed ? "collapsed" : "expanded"}
+          data-student-shell="true"
+        >
+          <StudentSidebar fullName={fullName} avatarUrl={liveAvatarUrl} collapsed={collapsed} mode="desktop" />
+          <div className={styles.frame}>
+            <StudentTopbar
+              fullName={fullName}
+              avatarUrl={liveAvatarUrl}
+              theme={resolvedTheme}
+              sidebarCollapsed={collapsed}
+              onToggleSidebar={toggleSidebar}
+              onOpenDrawer={() => setDrawerOpen(true)}
+              pageTitle={pageTitle}
+            />
+            <main id="main-content" tabIndex={-1} className={styles.main}>
+              {children}
+            </main>
+          </div>
+          <StudentDrawer
+            open={drawerOpen}
             fullName={fullName}
             avatarUrl={liveAvatarUrl}
-            theme={resolvedTheme}
-            sidebarCollapsed={collapsed}
-            onToggleSidebar={toggleSidebar}
-            onOpenDrawer={() => setDrawerOpen(true)}
-            pageTitle={pageTitle}
+            onClose={() => setDrawerOpen(false)}
           />
-          <main id="main-content" tabIndex={-1} className={styles.main}>
-            {children}
-          </main>
         </div>
-        <StudentDrawer
-          open={drawerOpen}
-          fullName={fullName}
-          avatarUrl={liveAvatarUrl}
-          onClose={() => setDrawerOpen(false)}
-        />
-      </div>
+      </StudentSupportUnreadProvider>
     </StudentOnboardingProvider>
   );
 }

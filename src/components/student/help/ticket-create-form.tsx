@@ -38,11 +38,11 @@ export function TicketCreateForm({ fullName, email }: Props) {
   const initials = useMemo(() => initialsFromName(fullName), [fullName]);
 
   if (state.reference && state.ticketId) {
-    const conversationHref = `${studentRoutes.help}/tickets/${state.ticketId}`;
+    const conversationHref = `${studentRoutes.helpTickets}/${state.ticketId}`;
     return (
       <div className={styles.page}>
         <div className={styles.threadTop}>
-          <Link href={studentRoutes.help} className={styles.backButton}>
+          <Link href={studentRoutes.helpTickets} className={styles.backButton}>
             <ArrowLeft size={15} aria-hidden="true" />
             {t("backToHelp")}
           </Link>
@@ -69,7 +69,7 @@ export function TicketCreateForm({ fullName, email }: Props) {
             <Link href={conversationHref} className={styles.primaryButton}>
               {t("viewConversation")}
             </Link>
-            <Link href={studentRoutes.help} className={styles.secondaryButton}>
+            <Link href={studentRoutes.helpTickets} className={styles.secondaryButton}>
               {t("backToHelp")}
             </Link>
           </div>
@@ -84,7 +84,7 @@ export function TicketCreateForm({ fullName, email }: Props) {
 
   return (
     <div className={styles.page}>
-      <Link href={studentRoutes.help} className={styles.backButton}>
+      <Link href={studentRoutes.helpTickets} className={styles.backButton}>
         <ArrowLeft size={15} aria-hidden="true" />
         {t("backToHelp")}
       </Link>
@@ -229,7 +229,7 @@ export function TicketCreateForm({ fullName, email }: Props) {
                 <Send size={15} aria-hidden="true" />
                 {pending ? t("submitting") : t("submitTicket")}
               </button>
-              <Link href={studentRoutes.help} className={styles.secondaryButton}>
+              <Link href={studentRoutes.helpTickets} className={styles.secondaryButton}>
                 {t("cancel")}
               </Link>
             </div>

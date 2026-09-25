@@ -81,7 +81,10 @@
     "studentPracticeResults": "Risultati della pratica",
     "studentHelp": "Aiuto e supporto",
     "studentHelpNew": "Contatta il supporto",
-    "studentHelpTicket": "Ticket di assistenza"
+    "studentHelpTicket": "Ticket di assistenza",
+    "adminSupport": "Inbox di supporto",
+    "adminSupportTicket": "Ticket di supporto",
+    "studentHelpTickets": "I miei ticket"
   },
   "nav": {
     "home": "Home",
@@ -1192,7 +1195,10 @@
           "name": "Studi sociali",
           "focus": "Cittadinanza, società e sviluppo."
         }
-      }
+      },
+      "supportRepliedTitle": "Il supporto ha risposto a {count, plural, one {# dei tuoi ticket} other {# dei tuoi ticket}}",
+      "supportRepliedBody": "Apri i tuoi ticket per leggere le ultime risposte pubbliche.",
+      "viewReplies": "Vedi le risposte"
     },
     "settings": {
       "title": "Profilo e impostazioni",
@@ -1456,7 +1462,8 @@
         "subject": "Oggetto",
         "category": "Categoria",
         "status": "Stato",
-        "updated": "Ultima attività"
+        "updated": "Ultima attività",
+        "preview": "Ultimo messaggio"
       },
       "groups": {
         "account": "Account",
@@ -1558,7 +1565,20 @@
           "q": "La foto del profilo non si carica. Cosa posso provare?",
           "a": "Usa un file JPG, PNG o WebP sotto i 5 MB, poi riprova da Impostazioni. Se fallisce ancora, contatta il supporto."
         }
-      }
+      },
+      "supportNav": "Aiuto e ticket",
+      "navHelpCentre": "Centro assistenza",
+      "navMyTickets": "I miei ticket",
+      "unreadCountAria": "{count} ticket con nuove risposte",
+      "helpNavUnreadAria": "{label}, {count} non letti",
+      "filterUnread": "Non letti",
+      "newReply": "Nuova risposta",
+      "newReplies": "Nuove risposte",
+      "jumpToLatest": "Vai all’ultimo",
+      "openTicket": "Apri",
+      "openTicketAria": "Apri ticket {reference}: {subject}",
+      "emptyUnreadTitle": "Nessuna risposta non letta",
+      "emptyUnreadBody": "Quando il supporto risponde, quei ticket restano qui finché non li apri."
     }
   },
   "admin": {
@@ -1673,6 +1693,97 @@
       "archive": "Archivia",
       "restoreDraft": "Ripristina come bozza",
       "originalLanguageNote": "Testo delle domande, opzioni, soluzioni e punti di valutazione restano nella lingua originale. Solo l’editor intorno è tradotto."
+    },
+    "support": {
+      "title": "Inbox di supporto",
+      "description": "Esamina i ticket degli studenti, rispondi pubblicamente, aggiungi note interne e aggiorna stato o priorità.",
+      "searchPlaceholder": "Cerca per riferimento o oggetto",
+      "allStatus": "Tutti gli stati",
+      "allCategories": "Tutte le categorie",
+      "allPriorities": "Tutte le priorità",
+      "apply": "Applica filtri",
+      "emptyTitle": "Nessun ticket corrisponde",
+      "emptyBody": "Prova a cancellare i filtri, oppure attendi che uno studente contatti il supporto.",
+      "listErrorTitle": "Impossibile caricare i ticket",
+      "listErrorBody": "Controlla la connessione e riprova.",
+      "pageInfo": "Pagina {page} di {totalPages} · {total, plural, one {# ticket} other {# ticket}}",
+      "previousPage": "Precedente",
+      "nextPage": "Successiva",
+      "backToInbox": "Torna all’inbox",
+      "conversationTitle": "Conversazione",
+      "replyTitle": "Risposta o nota",
+      "studentTitle": "Studente",
+      "controlsTitle": "Stato e priorità",
+      "originalRequest": "Richiesta originale",
+      "authorStudent": "Studente",
+      "authorStaff": "Staff",
+      "internalOnlyBanner": "Visibile solo allo staff",
+      "updatedAt": "Aggiornato {date}",
+      "studentName": "Nome",
+      "studentPhone": "Telefono",
+      "studentCountry": "Paese",
+      "studentCandidate": "Tipo candidato",
+      "studentSchool": "Scuola",
+      "studentActive": "Account",
+      "studentActiveYes": "Attivo",
+      "studentActiveNo": "Inattivo",
+      "fields": {
+        "status": "Stato",
+        "priority": "Priorità",
+        "mode": "Tipo di messaggio",
+        "message": "Messaggio"
+      },
+      "modePublic": "Risposta pubblica",
+      "modeInternal": "Nota interna",
+      "modePublicHint": "Lo studente vedrà questa risposta nella conversazione del ticket.",
+      "modeInternalHint": "Solo per lo staff. Gli studenti non vedono questa nota.",
+      "reopenLabel": "Riapri questo ticket chiuso",
+      "reopenHint": "Obbligatorio prima di inviare una risposta pubblica su un ticket chiuso.",
+      "publicPlaceholder": "Scrivi una risposta visibile allo studente…",
+      "internalPlaceholder": "Scrivi una nota solo per lo staff…",
+      "submitPublic": "Invia risposta pubblica",
+      "submitInternal": "Salva nota interna",
+      "sending": "Invio…",
+      "saveControls": "Salva stato e priorità",
+      "savingControls": "Salvataggio…",
+      "updateSaved": "Stato e priorità salvati.",
+      "updateErrorTitle": "Aggiornamento non riuscito",
+      "updateErrorBody": "Aggiorna la pagina e riprova.",
+      "replyErrorTitle": "Invio non riuscito",
+      "replyErrorBody": "Controlla il modulo e riprova.",
+      "detailErrorTitle": "Impossibile caricare il ticket",
+      "detailErrorBody": "Controlla la connessione e riprova.",
+      "deniedTitle": "Solo amministratori",
+      "deniedBody": "Serve un account amministratore attivo per aprire l’inbox di supporto.",
+      "columns": {
+        "reference": "Riferimento",
+        "subject": "Oggetto",
+        "student": "Studente",
+        "category": "Categoria",
+        "priority": "Priorità",
+        "status": "Stato",
+        "updated": "Ultima attività"
+      },
+      "category": {
+        "account": "Account",
+        "billing": "Fatturazione",
+        "content": "Materie e contenuti",
+        "exam": "Pratica ed esami",
+        "technical": "Tecnico",
+        "other": "Altro"
+      },
+      "status": {
+        "open": "Aperto",
+        "in_progress": "In corso",
+        "waiting": "In attesa",
+        "resolved": "Risolto",
+        "closed": "Chiuso"
+      },
+      "priority": {
+        "low": "Bassa",
+        "medium": "Media",
+        "high": "Alta"
+      }
     }
   },
   "content": {
@@ -1801,6 +1912,7 @@
     "ticketUnavailable": "La richiesta di assistenza non è stata salvata in questo momento. Riprova tra poco.",
     "ticketNotFound": "Questo ticket di assistenza non è presente sul tuo account.",
     "ticketClosed": "Questo ticket è chiuso: non è possibile aggiungere nuove risposte.",
-    "ticketListUnavailable": "I tuoi ticket non possono essere caricati in questo momento. Riprova."
+    "ticketListUnavailable": "I tuoi ticket non possono essere caricati in questo momento. Riprova.",
+    "ticketConcurrent": "Un altro amministratore ha aggiornato questo ticket. Aggiorna e riprova."
   }
 }

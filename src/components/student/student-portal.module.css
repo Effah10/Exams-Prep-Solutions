@@ -277,6 +277,36 @@
   text-decoration: none;
 }
 
+.navIconWrap {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.navBadge {
+  margin-left: auto;
+  min-width: 1.35rem;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #1f1305;
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 1;
+  padding: 0.22rem 0.4rem;
+  text-align: center;
+}
+
+.navBadgeDot {
+  position: absolute;
+  top: -0.15rem;
+  right: -0.2rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: #f59e0b;
+  box-shadow: 0 0 0 2px var(--student-navy, #0b1f3a);
+}
+
 .navLink:hover {
   background: rgb(255 255 255 / 0.08);
 }
@@ -753,6 +783,54 @@
   color: var(--student-muted);
   font-size: 0.8125rem;
   font-weight: 500;
+}
+
+.supportNotice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  border: 1px solid color-mix(in srgb, #0d9488 28%, var(--student-border));
+  border-radius: var(--student-radius);
+  background: color-mix(in srgb, #0d9488 10%, var(--student-surface));
+  padding: 0.85rem 1rem;
+}
+
+.supportNoticeTitle {
+  margin: 0;
+  color: var(--student-navy);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+:global(.shell[data-theme="dark"]) .supportNoticeTitle {
+  color: var(--student-ink);
+}
+
+.supportNoticeBody {
+  margin: 0.2rem 0 0;
+  color: var(--student-muted);
+  font-size: 0.82rem;
+}
+
+.supportNoticeAction {
+  display: inline-flex;
+  min-height: 2.25rem;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  background: var(--student-navy);
+  color: white;
+  font-size: 0.82rem;
+  font-weight: 650;
+  padding: 0.35rem 0.85rem;
+  text-decoration: none;
+}
+
+.supportNoticeAction:hover {
+  filter: brightness(1.05);
 }
 
 .studyCard {

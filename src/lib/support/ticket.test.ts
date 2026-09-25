@@ -97,6 +97,8 @@ test("parses ticket status filters safely", () => {
   assert.equal(parseTicketStatusFilter("waiting"), "waiting");
   assert.equal(parseTicketStatusFilter("nope"), "all");
   assert.equal(parseTicketStatusFilter(null), "all");
+  // Unread is a student-list filter, not a ticket status — status parser stays "all".
+  assert.equal(parseTicketStatusFilter("unread"), "all");
 });
 
 test("filters student help FAQs by alias", () => {

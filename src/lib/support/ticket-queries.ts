@@ -2,6 +2,7 @@ import "server-only";
 
 import { cache } from "react";
 
+import { getOptionalAuth } from "@/lib/auth/require-user";
 import { requireStudent } from "@/lib/auth/require-student";
 import {
   parseTicketStatusFilter,
@@ -21,6 +22,9 @@ export type StudentTicketSummary = {
   status: TicketStatus;
   updatedAt: string;
   createdAt: string;
+  hasUnread: boolean;
+  preview: string | null;
+  previewAt: string | null;
 };
 
 export type StudentTicketMessage = {
@@ -29,19 +33,26 @@ export type StudentTicketMessage = {
   createdAt: string;
   author: "you" | "support";
   kind: "description" | "reply";
+  isUnread?: boolean;
 };
 
 export type StudentTicketDetail = StudentTicketSummary & {
   description: string;
   messages: StudentTicketMessage[];
+  firstUnreadAt: string | null;
+  firstUnreadReplyId: string | null;
+  /** Public staff reply IDs currently in the painted conversation payload (for mark-read). */
+  displayedPublicReplyIds: string[];
 };
+
+export type StudentTicketListFilter = TicketStatusFilter | "unread";
 
 export type StudentTicketListResult = {
   items: StudentTicketSummary[];
   total: number;
   page: number;
   pageSize: number;
-  status: TicketStatusFilter;
+  status: StudentTicketListFilter;
   error: string | null;
 };
 
@@ -65,18 +76,55 @@ type ReplyRow = {
   is_internal?: boolean;
 };
 
+type ActivityRow = {
+  ticket_id: string;
+  has_unread: boolean;
+  preview: string | null;
+  preview_at: string | null;
+  first_unread_at: string | null;
+  first_unread_reply_id: string | null;
+};
+
+export function parseStudentTicketListFilter(value: string | null | undefined): StudentTicketListFilter {
+  if (value === "unread") {
+    return "unread";
+  }
+  return parseTicketStatusFilter(value);
+}
+
+export const getStudentUnreadTicketCount = cache(async (): Promise<number> => {
+  // Prefer optional auth so API/route handlers never hit requireStudent redirects.
+  const auth = await getOptionalAuth();
+  if (!auth || auth.profile.role !== "student" || !auth.profile.isActive) {
+    return 0;
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc("student_unread_support_ticket_count");
+  if (error || typeof data !== "number") {
+    return 0;
+  }
+  return Math.max(0, Math.floor(data));
+});
+
 export const listStudentTickets = cache(
   async (options: {
     status?: string | null;
     page?: number;
   } = {}): Promise<StudentTicketListResult> => {
     const { profile } = await requireStudent();
-    const status = parseTicketStatusFilter(options.status);
+    const status = parseStudentTicketListFilter(options.status);
     const page = Math.max(1, Math.floor(options.page ?? 1));
     const from = (page - 1) * TICKET_PAGE_SIZE;
     const to = from + TICKET_PAGE_SIZE - 1;
 
     const supabase = await createSupabaseServerClient();
+
+    // Unread filter: fetch a bounded set then filter in SQL via activity RPC.
+    if (status === "unread") {
+      return listUnreadTickets(supabase, profile.id, page);
+    }
+
     let query = supabase
       .from("support_tickets")
       .select("id, reference, subject, category, status, updated_at, created_at", {
@@ -93,18 +141,17 @@ export const listStudentTickets = cache(
     const { data, error, count } = await query;
 
     if (error) {
-      return {
-        items: [],
-        total: 0,
-        page,
-        pageSize: TICKET_PAGE_SIZE,
-        status,
-        error: "ticketListUnavailable",
-      };
+      return emptyList(status, page, "ticketListUnavailable");
     }
 
+    const rows = (data ?? []) as TicketRow[];
+    const activity = await loadActivity(
+      supabase,
+      rows.map((row) => row.id),
+    );
+
     return {
-      items: (data ?? []).map(mapSummary),
+      items: rows.map((row) => mapSummary(row, activity.get(row.id))),
       total: count ?? 0,
       page,
       pageSize: TICKET_PAGE_SIZE,
@@ -115,7 +162,9 @@ export const listStudentTickets = cache(
 );
 
 export const getStudentTicketDetail = cache(
-  async (ticketId: string): Promise<
+  async (
+    ticketId: string,
+  ): Promise<
     | { status: "ok"; ticket: StudentTicketDetail }
     | { status: "not_found" }
     | { status: "error"; error: string }
@@ -152,6 +201,23 @@ export const getStudentTicketDetail = cache(
 
     const row = ticket as TicketRow;
     const safeReplies = ((replies ?? []) as ReplyRow[]).filter((reply) => !reply.is_internal);
+    const activityMap = await loadActivity(supabase, [row.id]);
+    const activity = activityMap.get(row.id);
+    const firstUnreadAt = activity?.first_unread_at ?? null;
+    const firstUnreadReplyId = activity?.first_unread_reply_id ?? null;
+
+    const { data: readRows } = await supabase
+      .from("support_ticket_reply_reads")
+      .select("reply_id")
+      .eq("ticket_id", ticketId)
+      .eq("student_id", profile.id);
+    const readIds = new Set(
+      ((readRows ?? []) as { reply_id: string }[]).map((entry) => entry.reply_id),
+    );
+
+    const displayedPublicReplyIds = safeReplies
+      .filter((reply) => Boolean(reply.is_admin_reply))
+      .map((reply) => reply.id);
 
     const messages: StudentTicketMessage[] = [
       {
@@ -160,28 +226,97 @@ export const getStudentTicketDetail = cache(
         createdAt: row.created_at,
         author: "you",
         kind: "description",
+        isUnread: false,
       },
-      ...safeReplies.map((reply) => ({
-        id: reply.id,
-        body: reply.message,
-        createdAt: reply.created_at,
-        author: (reply.is_admin_reply ? "support" : "you") as "you" | "support",
-        kind: "reply" as const,
-      })),
+      ...safeReplies.map((reply) => {
+        const isSupport = Boolean(reply.is_admin_reply);
+        const isUnread = isSupport && !readIds.has(reply.id);
+        return {
+          id: reply.id,
+          body: reply.message,
+          createdAt: reply.created_at,
+          author: (isSupport ? "support" : "you") as "you" | "support",
+          kind: "reply" as const,
+          isUnread,
+        };
+      }),
     ];
 
     return {
       status: "ok",
       ticket: {
-        ...mapSummary(row),
+        ...mapSummary(row, activity),
         description: row.description ?? "",
         messages,
+        firstUnreadAt,
+        firstUnreadReplyId,
+        displayedPublicReplyIds,
       },
     };
   },
 );
 
-function mapSummary(row: TicketRow): StudentTicketSummary {
+async function listUnreadTickets(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  studentId: string,
+  page: number,
+): Promise<StudentTicketListResult> {
+  // Bound scan: newest tickets first, then keep those with unread public staff replies.
+  const { data, error } = await supabase
+    .from("support_tickets")
+    .select("id, reference, subject, category, status, updated_at, created_at")
+    .eq("student_id", studentId)
+    .order("updated_at", { ascending: false })
+    .limit(200);
+
+  if (error) {
+    return emptyList("unread", page, "ticketListUnavailable");
+  }
+
+  const rows = (data ?? []) as TicketRow[];
+  const activity = await loadActivity(
+    supabase,
+    rows.map((row) => row.id),
+  );
+  const unreadRows = rows.filter((row) => activity.get(row.id)?.has_unread);
+  const total = unreadRows.length;
+  const from = (page - 1) * TICKET_PAGE_SIZE;
+  const pageRows = unreadRows.slice(from, from + TICKET_PAGE_SIZE);
+
+  return {
+    items: pageRows.map((row) => mapSummary(row, activity.get(row.id))),
+    total,
+    page,
+    pageSize: TICKET_PAGE_SIZE,
+    status: "unread",
+    error: null,
+  };
+}
+
+async function loadActivity(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  ticketIds: string[],
+): Promise<Map<string, ActivityRow>> {
+  const map = new Map<string, ActivityRow>();
+  if (ticketIds.length === 0) {
+    return map;
+  }
+
+  const { data, error } = await supabase.rpc("student_support_ticket_activity", {
+    p_ticket_ids: ticketIds,
+  });
+
+  if (error || !data) {
+    return map;
+  }
+
+  for (const row of data as ActivityRow[]) {
+    map.set(row.ticket_id, row);
+  }
+  return map;
+}
+
+function mapSummary(row: TicketRow, activity?: ActivityRow): StudentTicketSummary {
   return {
     id: row.id,
     reference: row.reference,
@@ -190,5 +325,23 @@ function mapSummary(row: TicketRow): StudentTicketSummary {
     status: row.status as TicketStatus,
     updatedAt: row.updated_at,
     createdAt: row.created_at,
+    hasUnread: Boolean(activity?.has_unread),
+    preview: activity?.preview ?? null,
+    previewAt: activity?.preview_at ?? null,
+  };
+}
+
+function emptyList(
+  status: StudentTicketListFilter,
+  page: number,
+  error: string,
+): StudentTicketListResult {
+  return {
+    items: [],
+    total: 0,
+    page,
+    pageSize: TICKET_PAGE_SIZE,
+    status,
+    error,
   };
 }

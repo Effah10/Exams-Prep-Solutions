@@ -47,6 +47,7 @@ const ERROR_CODES = [
   "ticketNotFound",
   "ticketClosed",
   "ticketListUnavailable",
+  "ticketConcurrent",
 ] as const;
 
 export type ErrorMessageCode = (typeof ERROR_CODES)[number];

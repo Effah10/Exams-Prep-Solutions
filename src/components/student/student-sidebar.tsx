@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef } from "react";
 
 import { BrandLogo } from "@/components/layouts/brand-logo";
+import { useStudentSupportUnread } from "@/components/student/help/support-unread-provider";
 import { logoutAction } from "@/lib/auth/actions";
 import { publicRoutes } from "@/lib/constants/routes";
 import {
@@ -115,6 +116,8 @@ function NavGroup({
   onNavigate?: () => void;
 }) {
   const items = getAvailableStudentNav(group);
+  const unread = useStudentSupportUnread();
+  const tHelp = useTranslations("student.help");
 
   if (items.length === 0) {
     return null;
@@ -127,6 +130,7 @@ function NavGroup({
         const Icon = item.icon;
         const active = isStudentNavActive(pathname, item.href);
         const itemLabel = tNav(item.id);
+        const showBadge = item.id === "help" && unread.count > 0;
 
         return (
           <Link
@@ -136,11 +140,26 @@ function NavGroup({
             className={cn(styles.navLink, active && styles.navActive)}
             aria-current={active ? "page" : undefined}
             title={collapsed ? itemLabel : undefined}
+            aria-label={
+              showBadge
+                ? tHelp("helpNavUnreadAria", { label: itemLabel, count: unread.count })
+                : undefined
+            }
             onClick={onNavigate}
           >
             <NavLinkPending />
-            <Icon aria-hidden="true" size={18} strokeWidth={1.75} />
+            <span className={styles.navIconWrap}>
+              <Icon aria-hidden="true" size={18} strokeWidth={1.75} />
+              {showBadge && collapsed ? (
+                <span className={styles.navBadgeDot} aria-hidden="true" />
+              ) : null}
+            </span>
             <span className={styles.navLabel}>{itemLabel}</span>
+            {showBadge && !collapsed ? (
+              <span className={styles.navBadge} aria-hidden="true">
+                {unread.count > 99 ? "99+" : unread.count}
+              </span>
+            ) : null}
           </Link>
         );
       })}

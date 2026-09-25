@@ -81,7 +81,10 @@
     "studentPracticeResults": "Résultats de l’entraînement",
     "studentHelp": "Aide et support",
     "studentHelpNew": "Contacter le support",
-    "studentHelpTicket": "Ticket d’assistance"
+    "studentHelpTicket": "Ticket d’assistance",
+    "adminSupport": "Boîte de support",
+    "adminSupportTicket": "Ticket de support",
+    "studentHelpTickets": "Mes tickets"
   },
   "nav": {
     "home": "Accueil",
@@ -1192,7 +1195,10 @@
           "name": "Études sociales",
           "focus": "Citoyenneté, société et développement."
         }
-      }
+      },
+      "supportRepliedTitle": "Le support a répondu à {count, plural, one {# de vos tickets} other {# de vos tickets}}",
+      "supportRepliedBody": "Ouvrez vos tickets pour lire les dernières réponses publiques.",
+      "viewReplies": "Voir les réponses"
     },
     "settings": {
       "title": "Profil et paramètres",
@@ -1456,7 +1462,8 @@
         "subject": "Objet",
         "category": "Catégorie",
         "status": "Statut",
-        "updated": "Dernière activité"
+        "updated": "Dernière activité",
+        "preview": "Dernier message"
       },
       "groups": {
         "account": "Compte",
@@ -1558,7 +1565,20 @@
           "q": "Ma photo de profil ne s’envoie pas. Que puis-je essayer ?",
           "a": "Utilisez un fichier JPG, PNG ou WebP de moins de 5 Mo, puis réessayez depuis Paramètres. Si cela échoue encore, contactez le support."
         }
-      }
+      },
+      "supportNav": "Aide et tickets",
+      "navHelpCentre": "Centre d’aide",
+      "navMyTickets": "Mes tickets",
+      "unreadCountAria": "{count} tickets avec de nouvelles réponses",
+      "helpNavUnreadAria": "{label}, {count} non lus",
+      "filterUnread": "Non lus",
+      "newReply": "Nouvelle réponse",
+      "newReplies": "Nouvelles réponses",
+      "jumpToLatest": "Aller au plus récent",
+      "openTicket": "Ouvrir",
+      "openTicketAria": "Ouvrir le ticket {reference} : {subject}",
+      "emptyUnreadTitle": "Aucune réponse non lue",
+      "emptyUnreadBody": "Lorsque le support répond, ces tickets apparaissent ici jusqu’à ce que vous les ouvriez."
     }
   },
   "admin": {
@@ -1673,6 +1693,97 @@
       "archive": "Archiver",
       "restoreDraft": "Rétablir en brouillon",
       "originalLanguageNote": "Le texte des questions, les options, les corrigés et les points de barème restent dans la langue d’origine. Seul l’éditeur autour est traduit."
+    },
+    "support": {
+      "title": "Boîte de support",
+      "description": "Consultez les tickets étudiants, répondez publiquement, ajoutez des notes internes et mettez à jour le statut ou la priorité.",
+      "searchPlaceholder": "Rechercher par référence ou objet",
+      "allStatus": "Tous les statuts",
+      "allCategories": "Toutes les catégories",
+      "allPriorities": "Toutes les priorités",
+      "apply": "Appliquer les filtres",
+      "emptyTitle": "Aucun ticket ne correspond",
+      "emptyBody": "Essayez d’effacer les filtres, ou attendez qu’un étudiant contacte le support.",
+      "listErrorTitle": "Impossible de charger les tickets",
+      "listErrorBody": "Vérifiez votre connexion et réessayez.",
+      "pageInfo": "Page {page} sur {totalPages} · {total, plural, one {# ticket} other {# tickets}}",
+      "previousPage": "Précédent",
+      "nextPage": "Suivant",
+      "backToInbox": "Retour à la boîte",
+      "conversationTitle": "Conversation",
+      "replyTitle": "Réponse ou note",
+      "studentTitle": "Étudiant",
+      "controlsTitle": "Statut et priorité",
+      "originalRequest": "Demande initiale",
+      "authorStudent": "Étudiant",
+      "authorStaff": "Équipe",
+      "internalOnlyBanner": "Visible uniquement par le personnel",
+      "updatedAt": "Mis à jour le {date}",
+      "studentName": "Nom",
+      "studentPhone": "Téléphone",
+      "studentCountry": "Pays",
+      "studentCandidate": "Type de candidat",
+      "studentSchool": "École",
+      "studentActive": "Compte",
+      "studentActiveYes": "Actif",
+      "studentActiveNo": "Inactif",
+      "fields": {
+        "status": "Statut",
+        "priority": "Priorité",
+        "mode": "Type de message",
+        "message": "Message"
+      },
+      "modePublic": "Réponse publique",
+      "modeInternal": "Note interne",
+      "modePublicHint": "L’étudiant verra cette réponse dans la conversation du ticket.",
+      "modeInternalHint": "Réservé au personnel. Les étudiants ne voient pas cette note.",
+      "reopenLabel": "Rouvrir ce ticket fermé",
+      "reopenHint": "Obligatoire avant d’envoyer une réponse publique sur un ticket fermé.",
+      "publicPlaceholder": "Écrivez une réponse visible par l’étudiant…",
+      "internalPlaceholder": "Écrivez une note réservée au personnel…",
+      "submitPublic": "Envoyer la réponse publique",
+      "submitInternal": "Enregistrer la note interne",
+      "sending": "Envoi…",
+      "saveControls": "Enregistrer le statut et la priorité",
+      "savingControls": "Enregistrement…",
+      "updateSaved": "Statut et priorité enregistrés.",
+      "updateErrorTitle": "Mise à jour impossible",
+      "updateErrorBody": "Actualisez et réessayez.",
+      "replyErrorTitle": "Envoi impossible",
+      "replyErrorBody": "Vérifiez le formulaire et réessayez.",
+      "detailErrorTitle": "Impossible de charger le ticket",
+      "detailErrorBody": "Vérifiez votre connexion et réessayez.",
+      "deniedTitle": "Réservé aux administrateurs",
+      "deniedBody": "Un compte administrateur actif est requis pour ouvrir la boîte de support.",
+      "columns": {
+        "reference": "Référence",
+        "subject": "Objet",
+        "student": "Étudiant",
+        "category": "Catégorie",
+        "priority": "Priorité",
+        "status": "Statut",
+        "updated": "Dernière activité"
+      },
+      "category": {
+        "account": "Compte",
+        "billing": "Facturation",
+        "content": "Matières et contenu",
+        "exam": "Pratique et examens",
+        "technical": "Technique",
+        "other": "Autre"
+      },
+      "status": {
+        "open": "Ouvert",
+        "in_progress": "En cours",
+        "waiting": "En attente",
+        "resolved": "Résolu",
+        "closed": "Fermé"
+      },
+      "priority": {
+        "low": "Basse",
+        "medium": "Moyenne",
+        "high": "Haute"
+      }
     }
   },
   "content": {
@@ -1801,6 +1912,7 @@
     "ticketUnavailable": "Votre demande d’assistance n’a pas pu être enregistrée pour le moment. Réessayez dans un instant.",
     "ticketNotFound": "Ce ticket d’assistance est introuvable sur votre compte.",
     "ticketClosed": "Ce ticket est fermé : aucune nouvelle réponse ne peut être ajoutée.",
-    "ticketListUnavailable": "Vos tickets n’ont pas pu être chargés pour le moment. Réessayez."
+    "ticketListUnavailable": "Vos tickets n’ont pas pu être chargés pour le moment. Réessayez.",
+    "ticketConcurrent": "Un autre administrateur a mis à jour ce ticket. Actualisez et réessayez."
   }
 }

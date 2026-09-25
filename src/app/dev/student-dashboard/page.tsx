@@ -17,7 +17,7 @@ import { emptyOnboardingRecord } from "@/lib/student/tours/dashboard-tour";
 export default async function StudentDashboardDevPreview({
   searchParams,
 }: {
-  searchParams: Promise<{ theme?: string; activity?: string; tour?: string }>;
+  searchParams: Promise<{ theme?: string; activity?: string; tour?: string; unread?: string }>;
 }) {
   if (process.env.NODE_ENV === "production") {
     notFound();
@@ -51,6 +51,8 @@ export default async function StudentDashboardDevPreview({
           tourDismissedAt: "2026-01-01T00:00:00.000Z",
         };
 
+  const unreadTicketCount = params.unread === "0" ? 0 : 2;
+
   return (
     <StudentShell
       fullName={profile.fullName}
@@ -58,10 +60,12 @@ export default async function StudentDashboardDevPreview({
       theme={theme}
       onboarding={onboarding}
       studyActionKind="explore"
+      unreadTicketCount={unreadTicketCount}
     >
       <StudentDashboardView
         profile={profile}
         studyAction={resolveStudyAction()}
+        unreadTicketCount={unreadTicketCount}
         summary={{
           status: "ok",
           summary: {

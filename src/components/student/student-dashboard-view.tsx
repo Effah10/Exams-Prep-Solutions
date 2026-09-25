@@ -65,6 +65,7 @@ type DashboardViewProps = {
   summary: LearningSummaryResult;
   subjects: DashboardSubjectsResult;
   activity: RecentActivityResult;
+  unreadTicketCount?: number;
 };
 
 export async function StudentDashboardView({
@@ -73,6 +74,7 @@ export async function StudentDashboardView({
   summary,
   subjects,
   activity,
+  unreadTicketCount = 0,
 }: DashboardViewProps) {
   const t = await getTranslations("student.dashboard");
   const tCandidate = await getTranslations("student.candidate");
@@ -92,6 +94,21 @@ export async function StudentDashboardView({
         </div>
         {metaParts.length > 0 ? <p className={styles.welcomeMeta}>{metaParts.join(" • ")}</p> : null}
       </div>
+
+      {unreadTicketCount > 0 ? (
+        <section className={styles.supportNotice} aria-labelledby="support-replies-heading">
+          <div>
+            <h2 id="support-replies-heading" className={styles.supportNoticeTitle}>
+              {t("supportRepliedTitle", { count: unreadTicketCount })}
+            </h2>
+            <p className={styles.supportNoticeBody}>{t("supportRepliedBody")}</p>
+          </div>
+          <Link href={`${studentRoutes.helpTickets}?status=unread`} className={styles.supportNoticeAction}>
+            {t("viewReplies")}
+            <ArrowRight aria-hidden="true" size={14} />
+          </Link>
+        </section>
+      ) : null}
 
       <section
         className={styles.studyCard}
