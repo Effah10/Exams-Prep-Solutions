@@ -12,9 +12,9 @@ on:
   workflow_dispatch:
     inputs:
       pg_major:
-        description: Postgres major version of the live project (SQL Editor, `show server_version;`)
+        description: Postgres major version of the live project (SQL Editor, `show server_version;` = 17.6)
         required: true
-        default: "15"
+        default: "17"
         type: choice
         options: ["15", "17"]
   push:
@@ -53,9 +53,11 @@ jobs:
         with:
           version: latest
 
+      # The live project runs PostgreSQL 17.6; push and PR runs replay on 17 too.
       - name: Match the live Postgres major version
-        if: github.event_name == 'workflow_dispatch'
-        run: sed -i "s/^major_version = .*/major_version = ${{ inputs.pg_major }}/" supabase/config.toml
+        run: |
+          sed -i "s/^major_version = .*/major_version = ${{ inputs.pg_major || '17' }}/" supabase/config.toml
+          grep '^major_version' supabase/config.toml
 
       # supabase/config.toml disables Storage for day-to-day local work; 013 needs it.
       - name: Enable the local Storage service for this run
