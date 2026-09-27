@@ -1,0 +1,219 @@
+{
+  "en": {
+    "admin": {
+      "team": {
+        "title": "Team & permissions",
+        "subtitleSuper": "Every administrator account across TabTech and client teams. Each person signs in with their own account.",
+        "subtitleClient": "You and the sub admins you manage. You can only delegate permissions TabTech allows you to share.",
+        "invite": "Invite admin",
+        "fixtureNotice": "Preview only — no changes were saved and no invitation was sent.",
+        "loadError": "The team list could not be loaded. Refresh the page to try again.",
+        "listLabel": "Administrators and pending invitations",
+        "empty": "No administrators yet.",
+        "noMatches": "No one matches these filters.",
+        "you": "(you)",
+        "emailHidden": "Email unavailable",
+        "managedBy": "Managed by {name}",
+        "invitedMeta": "Invitation expires {date}",
+        "inviteSent": "Invitation sent to {email}.",
+        "saved": "Permissions saved for {name}.",
+        "suspended": "{name} has been suspended.",
+        "restored": "{name} has been restored.",
+        "revoked": "Invitation for {email} revoked.",
+        "confirmSuspend": "Suspend {name}? They lose admin access on their next request, and any sub admins they manage lose the permissions delegated through them.",
+        "confirmRestore": "Restore admin access for {name}?",
+        "confirmRevoke": "Revoke the invitation for {email}? The link will stop working immediately.",
+        "discardConfirm": "Discard your unsaved changes?",
+        "unsaved": "Unsaved changes",
+        "close": "Close",
+        "cancel": "Cancel",
+        "save": "Save changes",
+        "saving": "Saving…",
+        "editTitle": "Edit permissions · {name}",
+        "inviteTitle": "Invite an administrator",
+        "inviteLede": "They receive a single-use link to set their own password. The link expires after 72 hours.",
+        "sendInvite": "Send invitation",
+        "sending": "Sending…",
+        "inviteSecurityNote": "You never choose or see their password. Existing student or admin accounts cannot be converted through an invitation.",
+        "status": {
+          "active": "Active",
+          "suspended": "Suspended",
+          "invited": "Invited"
+        },
+        "actions": {
+          "edit": "Permissions",
+          "suspend": "Suspend",
+          "restore": "Restore",
+          "revoke": "Revoke"
+        },
+        "summary": {
+          "all": "All permissions",
+          "none": "No permissions",
+          "group": "{group} ({count})"
+        },
+        "filters": {
+          "label": "Filter administrators",
+          "search": "Search",
+          "searchPlaceholder": "Name or email",
+          "level": "Level",
+          "allLevels": "All levels",
+          "status": "Status",
+          "allStatuses": "All statuses",
+          "team": "Team",
+          "allTeams": "All teams"
+        },
+        "columns": {
+          "person": "Administrator",
+          "level": "Level",
+          "team": "Team",
+          "status": "Status",
+          "permissions": "Permissions",
+          "actions": "Actions"
+        },
+        "fields": {
+          "name": "Full name",
+          "email": "Work email",
+          "emailHint": "Use the person's own email address. Shared logins are not allowed.",
+          "level": "Admin level",
+          "team": "Team",
+          "newTeam": "+ New client team",
+          "newTeamName": "New team name",
+          "manager": "Managing client admin",
+          "chooseManager": "Choose a client admin",
+          "noManagers": "This team has no active client admin yet. Invite one first."
+        },
+        "editor": {
+          "presets": "Start from a preset",
+          "presetsHint": "Presets replace the current selection. You can adjust individual permissions afterwards.",
+          "delegate": "Can delegate",
+          "delegateAria": "Allow delegating {permission} to sub admins",
+          "ceilingOwn": "You can only grant permissions that TabTech has allowed you to delegate.",
+          "ceilingManager": "This sub admin can only hold permissions their client admin is allowed to delegate.",
+          "trimmed": "Some saved permissions are inactive because the managing client admin no longer holds or may no longer delegate them.",
+          "suspendedNote": "This account is suspended. Permission changes apply once access is restored.",
+          "unavailable": {
+            "level": "Only available to client admins.",
+            "ceiling": "Not within the permissions you can delegate."
+          }
+        },
+        "presets": {
+          "supportAgent": "Support agent",
+          "contentEditor": "Content editor",
+          "contentPublisher": "Content publisher",
+          "none": "Clear all"
+        },
+        "groups": {
+          "support": "Support",
+          "students": "Students",
+          "content": "Learning content",
+          "payments": "Payments",
+          "administration": "Administration"
+        },
+        "permissions": {
+          "support": {
+            "view": { "label": "View support tickets", "hint": "Read tickets, conversations and the student details attached to them." },
+            "reply": { "label": "Reply to students", "hint": "Send public replies and change ticket priority or open status." },
+            "notes": { "label": "Internal notes", "hint": "Add staff-only notes students never see." },
+            "close": { "label": "Resolve and close tickets", "hint": "Mark tickets resolved or closed." }
+          },
+          "students": {
+            "view": { "label": "View student records", "hint": "See registered students, practice attempts and performance." }
+          },
+          "content": {
+            "view": { "label": "View content", "hint": "Browse subjects, topics and questions, including drafts." },
+            "edit": { "label": "Edit content", "hint": "Create and edit subjects, topics and draft questions." },
+            "publish": { "label": "Publish questions", "hint": "Publish questions to students or change published ones." }
+          },
+          "payments": {
+            "view": { "label": "View subscriptions and payments", "hint": "See subscription and payment records and related dashboard figures." }
+          },
+          "audit": {
+            "view": { "label": "View audit history", "hint": "See admin activity within your own scope." }
+          },
+          "team": {
+            "manage": { "label": "Manage own team", "hint": "Invite, edit and suspend sub admins in this client team." }
+          }
+        },
+        "errors": {
+          "not_authorized": "You don't have permission to do that.",
+          "exceeds_delegation": "One or more permissions are beyond what can be delegated here.",
+          "permission_dependency": "A selected permission needs another permission that isn't selected.",
+          "permission_not_allowed_for_level": "That permission isn't available for this admin level.",
+          "permission_not_delegable": "That permission can't be marked as delegable.",
+          "delegable_not_granted": "A permission can only be delegable if it is also granted.",
+          "unknown_permission": "An unknown permission was submitted.",
+          "target_not_allowed": "You can't change this administrator.",
+          "cannot_modify_self": "You can't change your own access.",
+          "concurrent_modification": "Someone else changed this account a moment ago. Refresh and try again.",
+          "last_super_admin": "This is the last active TabTech super admin and can't be suspended.",
+          "invalid_team": "Choose a valid team.",
+          "invalid_team_name": "Team names must be 2 to 80 characters.",
+          "team_exists": "A team with that name already exists.",
+          "invalid_manager": "Choose an active client admin from the same team.",
+          "team_not_allowed": "You can only invite people into your own team.",
+          "level_not_allowed": "You can't create an administrator at that level.",
+          "invalid_email": "Enter a valid email address.",
+          "invalid_name": "Enter a full name between 2 and 120 characters.",
+          "email_registered_student": "This email belongs to an existing student account. Student accounts are never converted into administrators — use a separate work email.",
+          "email_registered": "An account with this email already exists and can't be invited.",
+          "invitation_pending": "There is already a pending invitation for this email. Revoke it first to send a new one.",
+          "invitation_used": "This invitation has already been used.",
+          "invitation_revoked": "This invitation was revoked.",
+          "invitation_expired": "This invitation has expired. Ask for a new one.",
+          "invitation_not_found": "This invitation link isn't valid.",
+          "email_mismatch": "This invitation belongs to a different email address.",
+          "account_not_eligible": "This account can't accept an admin invitation.",
+          "inviter_not_authorized": "The person who invited you no longer has permission to grant this access. Ask for a new invitation.",
+          "not_found": "That record no longer exists.",
+          "delivery_unavailable": "Invitation email delivery isn't configured on this environment, so no invitation was created.",
+          "unknown": "Something went wrong. Please try again."
+        }
+      },
+      "invite": {
+        "metaTitle": "Accept admin invitation",
+        "title": "Join the admin team",
+        "lede": "Set a password for your personal administrator account.",
+        "cardTitle": "Admin invitation",
+        "cardLede": "Invitations are personal and can only be used once.",
+        "checking": "Checking your invitation…",
+        "signedIn": "You're signed in as {name}. Sign out, then open the invitation link from your email again.",
+        "signOut": "Sign out",
+        "goToLogin": "Go to admin sign in",
+        "welcome": "Welcome, {name}",
+        "summary": "{level} · {team} · {email}",
+        "expires": "This invitation expires {date}.",
+        "submit": "Create my admin account",
+        "pending": "Creating account…",
+        "accepted": "Your account is ready. Sign in to continue.",
+        "states": {
+          "invalid": "This invitation link isn't valid. Check that you opened the full link from your email.",
+          "accepted": "This invitation has already been used. Sign in with the account you created.",
+          "revoked": "This invitation was revoked. Ask the person who invited you for a new one.",
+          "expired": "This invitation has expired. Ask the person who invited you for a new one.",
+          "unavailable": "We couldn't check this invitation right now. Try again shortly."
+        },
+        "password": {
+          "label": "Password",
+          "hint": "At least 8 characters.",
+          "confirm": "Confirm password",
+          "show": "Show",
+          "hide": "Hide",
+          "passwordMin": "Use at least 8 characters.",
+          "passwordMax": "Use 72 characters or fewer.",
+          "passwordMismatch": "The passwords don't match.",
+          "confirmPassword": "Confirm your password."
+        }
+      },
+      "audit": {
+        "title": "Audit history",
+        "subtitleAll": "Every recorded admin action, newest first.",
+        "subtitleScoped": "Admin activity within your team, newest first.",
+        "loadError": "Audit history could not be loaded. Refresh the page to try again.",
+        "noOlder": "No older entries.",
+        "meta": "{actor} · {entity}",
+        "newest": "Newest",
+        "older": "Older entries"
+      }
+    }
+  }
+}

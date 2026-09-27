@@ -27,7 +27,7 @@ import { activeAdminNavItem, isAdminNavActive, type AdminNavGroup, type AdminNav
 import { setAdminThemeAction } from "@/lib/admin/theme-actions";
 import { logoutAdminAction } from "@/lib/auth/actions";
 import { adminRoutes } from "@/lib/constants/routes";
-import { studentFirstName, studentInitials } from "@/lib/student/profile-display";
+import { studentInitials } from "@/lib/student/profile-display";
 import { cn } from "@/utils/cn";
 import styles from "@/components/admin/admin-shell.module.css";
 
@@ -296,8 +296,7 @@ function ProfileMenu({ fullName, roleLine }: { fullName: string; roleLine: strin
           {studentInitials(fullName)}
         </span>
         <span className={styles.profileText}>
-          <span className={styles.profileName}>{studentFirstName(fullName)}</span>
-          <span className={styles.profileRole}>{roleLine}</span>
+          <span className={styles.profileName}>{fullName}</span>
         </span>
         <ChevronDown aria-hidden="true" size={14} />
       </button>

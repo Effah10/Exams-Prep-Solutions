@@ -1933,7 +1933,7 @@
     },
     "overview": {
       "title": "Dashboard",
-      "subtitle": "{name} · {role}",
+      "subtitle": "Your platform at a glance.",
       "metricsLabel": "Key figures",
       "loadError": "Dashboard figures could not be loaded. Refresh the page to try again.",
       "sectionError": "Unavailable right now.",
@@ -1944,37 +1944,39 @@
         "trials": "{count, plural, =0 {No active trials} one {# active trial} other {# active trials}}",
         "published": "Published questions",
         "drafts": "{count, plural, =0 {No drafts} one {# draft} other {# drafts}}",
-        "openQuestions": "Open questions",
         "awaiting": "Awaiting staff reply",
-        "awaitingHint": "Open tickets where the student spoke last",
-        "openInbox": "Open inbox"
+        "awaitingHint": "Student spoke last",
+        "studentsHint": "All student accounts",
+        "unavailable": "Unavailable",
+        "unavailableHint": "Couldn't load this figure"
       },
       "attention": {
         "title": "Needs attention",
         "viewAll": "Support inbox",
         "empty": "No tickets are waiting for a staff reply.",
-        "meta": "{reference} · {category} · waiting since {waiting}"
-      },
-      "shortcuts": {
-        "title": "Shortcuts",
-        "addQuestion": "Add a question",
-        "subjects": "Manage subjects",
-        "support": "Open support inbox",
-        "team": "Manage team & permissions",
-        "audit": "Review audit history"
+        "meta": "{reference} · {category} · waiting since {waiting}",
+        "emptyTitle": "You're all caught up",
+        "openInbox": "Open inbox"
       },
       "content": {
         "title": "Content overview",
-        "manage": "Manage questions",
+        "manage": "Manage content",
         "empty": "No active subjects yet. Add a subject to start building content.",
         "subject": "Subject",
         "published": "Published",
         "drafts": "Drafts",
-        "share": "Share of published questions",
-        "caption": "Published and draft questions by subject"
+        "caption": "Published and draft questions by subject",
+        "description": "Published and draft questions by subject.",
+        "status": "Status",
+        "statusLabel": {
+          "empty": "No questions yet",
+          "draftsOnly": "Drafts only",
+          "live": "Published"
+        },
+        "startNote": "Add your first questions to start building the question bank."
       },
       "activity": {
-        "title": "Recent admin activity",
+        "title": "Recent activity",
         "viewAll": "Audit history",
         "empty": "No admin activity recorded yet.",
         "system": "System",
@@ -2000,7 +2002,39 @@
           "suspend_admin": "Suspended an administrator",
           "restore_admin": "Restored an administrator",
           "change_admin_level": "Changed an admin level",
-          "bootstrap_admin_membership": "Admin access bootstrapped"
+          "bootstrap_admin_membership": "Admin access configured",
+          "create_support_reply": "Replied to a support ticket",
+          "create_support_internal_note": "Added an internal note to a ticket",
+          "update_support_ticket": "Updated a support ticket"
+        },
+        "unknownAction": "Admin action"
+      },
+      "primary": {
+        "addQuestion": "Add question",
+        "support": "Open support inbox",
+        "team": "Manage team"
+      },
+      "quick": {
+        "title": "Quick actions",
+        "addQuestion": {
+          "title": "Add a question",
+          "hint": "Draft a new question for the bank."
+        },
+        "subjects": {
+          "title": "Manage subjects",
+          "hint": "View and edit subject information."
+        },
+        "support": {
+          "title": "Support inbox",
+          "hint": "Reply to student tickets."
+        },
+        "team": {
+          "title": "Team & permissions",
+          "hint": "Manage administrators and their access."
+        },
+        "audit": {
+          "title": "Audit history",
+          "hint": "Review recorded admin actions."
         }
       }
     },

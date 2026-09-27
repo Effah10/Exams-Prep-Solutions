@@ -41,35 +41,7 @@ export type DashboardSummary = {
   recentActivity?: DashboardActivity[];
 };
 
-export const KNOWN_AUDIT_ACTIONS = [
-  "create_subject",
-  "update_subject",
-  "activate_subject",
-  "deactivate_subject",
-  "create_topic",
-  "update_topic",
-  "activate_topic",
-  "deactivate_topic",
-  "create_question",
-  "update_question",
-  "publish_question",
-  "archive_question",
-  "draft_question",
-  "create_admin_team",
-  "create_admin_invitation",
-  "revoke_admin_invitation",
-  "accept_admin_invitation",
-  "update_admin_permissions",
-  "suspend_admin",
-  "restore_admin",
-  "change_admin_level",
-  "bootstrap_admin_membership",
-] as const;
-export type KnownAuditAction = (typeof KNOWN_AUDIT_ACTIONS)[number];
-
-export function isKnownAuditAction(value: string): value is KnownAuditAction {
-  return (KNOWN_AUDIT_ACTIONS as readonly string[]).includes(value);
-}
+export { KNOWN_AUDIT_ACTIONS, isKnownAuditAction, type KnownAuditAction } from "./audit-labels.ts";
 
 function count(value: unknown): number | undefined {
   const n = typeof value === "string" ? Number(value) : value;

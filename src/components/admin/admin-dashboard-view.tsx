@@ -1,12 +1,19 @@
 import {
+  ArrowRight,
   BookOpen,
-  FilePlus2,
+  ChevronRight,
+  CircleCheck,
   FileQuestion,
+  FileText,
   GraduationCap,
+  History,
   Inbox,
+  Info,
   LifeBuoy,
+  MessageSquare,
+  Plus,
   ScrollText,
-  UserPlus,
+  UsersRound,
   WalletCards,
   type LucideIcon,
 } from "lucide-react";
@@ -14,55 +21,102 @@ import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 
 import type { DashboardResult } from "@/lib/admin/dashboard";
-import { isKnownAuditAction } from "@/lib/admin/dashboard-summary";
-import { canManageTeam, hasAdminPermission, type AdminAccess } from "@/lib/admin/permissions";
+import { auditActionArea, auditActionLabel, type AuditActionArea } from "@/lib/admin/audit-labels";
+import {
+  DASHBOARD_ACTIVITY_LIMIT,
+  contentStatus,
+  dashboardMetrics,
+  dashboardPrimaryAction,
+  dashboardQuickActions,
+  dashboardSections,
+  type DashboardActionId,
+  type DashboardMetric,
+  type DashboardMetricId,
+} from "@/lib/admin/dashboard-layout";
+import type { DashboardSummary } from "@/lib/admin/dashboard-summary";
+import { hasAdminPermission, type AdminAccess } from "@/lib/admin/permissions";
 import { adminRoutes } from "@/lib/constants/routes";
 import { isTicketCategory, isTicketPriority } from "@/lib/support/ticket-status";
 import { cn } from "@/utils/cn";
 import styles from "@/components/admin/admin-dashboard.module.css";
 
 type AdminDashboardViewProps = {
-  fullName: string;
-  roleLine: string;
   access: AdminAccess;
   result: DashboardResult;
   now: Date;
 };
 
-type Shortcut = { href: string; label: string; icon: LucideIcon };
+const ACTION_HREF: Record<DashboardActionId, string> = {
+  addQuestion: adminRoutes.questionNew,
+  subjects: adminRoutes.subjects,
+  support: adminRoutes.support,
+  team: adminRoutes.team,
+  audit: adminRoutes.audit,
+};
 
-export async function AdminDashboardView({ fullName, roleLine, access, result, now }: AdminDashboardViewProps) {
+const ACTION_ICON: Record<DashboardActionId, LucideIcon> = {
+  addQuestion: Plus,
+  subjects: BookOpen,
+  support: LifeBuoy,
+  team: UsersRound,
+  audit: ScrollText,
+};
+
+const METRIC_ICON: Record<DashboardMetricId, LucideIcon> = {
+  students: GraduationCap,
+  paid: WalletCards,
+  published: FileQuestion,
+  awaiting: Inbox,
+};
+
+const METRIC_TONE: Partial<Record<DashboardMetricId, string>> = {
+  paid: styles.toneGreen,
+  published: styles.toneAmber,
+  awaiting: styles.toneGreen,
+};
+
+const AREA_ICON: Record<AuditActionArea, LucideIcon> = {
+  content: FileText,
+  support: MessageSquare,
+  team: UsersRound,
+  other: History,
+};
+
+export async function AdminDashboardView({ access, result, now }: AdminDashboardViewProps) {
   const t = await getTranslations("admin.overview");
   const tSupport = await getTranslations("admin.support");
   const format = await getFormatter();
 
-  const summary = result.ok ? result.summary : {};
-  const can = (permission: Parameters<typeof hasAdminPermission>[1]) => hasAdminPermission(access, permission);
+  const summary: DashboardSummary | null = result.ok ? result.summary : null;
+  const metrics = dashboardMetrics(access, summary);
+  const sections = dashboardSections(access);
+  const primary = dashboardPrimaryAction(access);
+  const quickActions = dashboardQuickActions(access);
+  const canEditContent = hasAdminPermission(access, "content.edit");
 
-  const shortcuts: Shortcut[] = [];
-  if (can("content.edit")) shortcuts.push({ href: adminRoutes.questionNew, label: t("shortcuts.addQuestion"), icon: FilePlus2 });
-  if (can("content.view")) shortcuts.push({ href: adminRoutes.subjects, label: t("shortcuts.subjects"), icon: BookOpen });
-  if (can("support.view")) shortcuts.push({ href: adminRoutes.support, label: t("shortcuts.support"), icon: LifeBuoy });
-  if (canManageTeam(access)) shortcuts.push({ href: adminRoutes.team, label: t("shortcuts.team"), icon: UserPlus });
-  if (can("audit.view")) shortcuts.push({ href: adminRoutes.audit, label: t("shortcuts.audit"), icon: ScrollText });
-
-  const showAttention = can("support.view");
-  const showContent = can("content.view");
-  const showActivity = can("audit.view");
-  const hasAnySection = showAttention || showContent || showActivity || can("students.view") || can("payments.view");
+  const hasMain = sections.attention || sections.content;
+  const hasAside = quickActions.length > 0 || sections.activity;
 
   const relative = (iso: string) => {
     const date = new Date(iso);
     return Number.isNaN(date.getTime()) ? "" : format.relativeTime(date, now);
   };
 
+  const PrimaryIcon = primary ? ACTION_ICON[primary] : null;
+
   return (
-    <div className={styles.page}>
-      <header className={styles.head}>
-        <div>
-          <h1 className={styles.title}>{t("title")}</h1>
-          <p className={styles.subtitle}>{t("subtitle", { name: fullName, role: roleLine })}</p>
+    <div className={styles.dashboard}>
+      <header className={styles.dashHead}>
+        <div className={styles.dashHeadText}>
+          <h1 className={styles.dashTitle}>{t("title")}</h1>
+          <p className={styles.subtitle}>{t("subtitle")}</p>
         </div>
+        {primary && PrimaryIcon ? (
+          <Link href={ACTION_HREF[primary]} className={styles.primaryAction}>
+            <PrimaryIcon aria-hidden="true" size={18} />
+            {t(`primary.${primary}`)}
+          </Link>
+        ) : null}
       </header>
 
       {!result.ok ? (
@@ -71,184 +125,176 @@ export async function AdminDashboardView({ fullName, roleLine, access, result, n
         </p>
       ) : null}
 
-      {result.ok ? (
-        <section aria-label={t("metricsLabel")} className={styles.metrics}>
-          {summary.registeredStudents !== undefined ? (
-            <Metric icon={GraduationCap} label={t("metrics.students")} value={format.number(summary.registeredStudents)} />
-          ) : null}
-          {summary.activePaidSubscriptions !== undefined ? (
-            <Metric
-              icon={WalletCards}
-              tone="green"
-              label={t("metrics.paid")}
-              value={format.number(summary.activePaidSubscriptions)}
-              hint={t("metrics.trials", { count: summary.activeTrials ?? 0 })}
+      {metrics.length > 0 ? (
+        <section
+          aria-label={t("metricsLabel")}
+          className={styles.metricGrid}
+          data-count={Math.min(metrics.length, 4)}
+        >
+          {metrics.map((metric) => (
+            <MetricCard
+              key={metric.id}
+              metric={metric}
+              label={t(`metrics.${metric.id}`)}
+              hint={metricHint(metric, t)}
+              unavailable={t("metrics.unavailable")}
+              formatNumber={(n) => format.number(n)}
             />
-          ) : null}
-          {summary.publishedQuestions !== undefined ? (
-            <Metric
-              icon={FileQuestion}
-              label={t("metrics.published")}
-              value={format.number(summary.publishedQuestions)}
-              hint={t("metrics.drafts", { count: summary.draftQuestions ?? 0 })}
-              href={adminRoutes.questions}
-              linkLabel={t("metrics.openQuestions")}
-            />
-          ) : null}
-          {summary.awaitingStaffReply !== undefined ? (
-            <Metric
-              icon={Inbox}
-              tone="amber"
-              label={t("metrics.awaiting")}
-              value={format.number(summary.awaitingStaffReply)}
-              hint={t("metrics.awaitingHint")}
-              href={adminRoutes.support}
-              linkLabel={t("metrics.openInbox")}
-            />
-          ) : null}
+          ))}
         </section>
       ) : null}
 
-      {!hasAnySection ? <p className={styles.empty}>{t("noSections")}</p> : null}
+      {!hasMain && !hasAside && metrics.length === 0 ? <p className={styles.empty}>{t("noSections")}</p> : null}
 
-      {showAttention || shortcuts.length > 0 ? (
-        <div className={styles.columns}>
-          {showAttention ? (
-            <section className={cn(styles.card, styles.section)} aria-labelledby="dash-attention">
-              <div className={styles.sectionHead}>
-                <h2 id="dash-attention" className={styles.sectionTitle}>
-                  {t("attention.title")}
-                </h2>
-                <Link href={adminRoutes.support} className={styles.sectionLink}>
-                  {t("attention.viewAll")}
-                </Link>
-              </div>
-              {!result.ok ? (
-                <p className={styles.error}>{t("sectionError")}</p>
-              ) : (summary.needsAttention ?? []).length === 0 ? (
-                <p className={styles.empty}>{t("attention.empty")}</p>
-              ) : (
-                <ul className={styles.list}>
-                  {(summary.needsAttention ?? []).map((ticket) => (
-                    <li key={ticket.id} className={styles.listItem}>
-                      <Link href={`${adminRoutes.support}/tickets/${ticket.id}`} className={styles.rowLink}>
-                        <span className={styles.rowMain}>
-                          <span className={cn(styles.rowTitle, "block")}>{ticket.subject}</span>
-                          <span className={cn(styles.rowMeta, "block")}>
-                            {t("attention.meta", {
-                              reference: ticket.reference,
-                              category: isTicketCategory(ticket.category)
-                                ? tSupport(`category.${ticket.category}`)
-                                : ticket.category,
-                              waiting: relative(ticket.waitingSince),
-                            })}
-                          </span>
-                        </span>
-                        <span
-                          className={cn(
-                            styles.pill,
-                            ticket.priority === "high" && styles.pillHigh,
-                            ticket.priority === "medium" && styles.pillMedium,
-                          )}
-                        >
-                          {isTicketPriority(ticket.priority) ? tSupport(`priority.${ticket.priority}`) : ticket.priority}
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          ) : null}
+      {hasMain || hasAside ? (
+        <div className={cn(styles.board, hasMain && hasAside && styles.boardSplit)}>
+          {hasMain ? (
+            <div className={styles.column}>
+              {sections.attention ? (
+                <AttentionPanel summary={summary} ok={result.ok} relative={relative} t={t} tSupport={tSupport} />
+              ) : null}
 
-          {shortcuts.length > 0 ? (
-            <section className={cn(styles.card, styles.section)} aria-labelledby="dash-shortcuts">
-              <div className={styles.sectionHead}>
-                <h2 id="dash-shortcuts" className={styles.sectionTitle}>
-                  {t("shortcuts.title")}
-                </h2>
-              </div>
-              <div className={styles.shortcuts}>
-                {shortcuts.map((shortcut) => {
-                  const Icon = shortcut.icon;
-                  return (
-                    <Link key={shortcut.href} href={shortcut.href} className={styles.shortcut}>
-                      <span className={styles.shortcutIcon}>
-                        <Icon aria-hidden="true" size={18} />
-                      </span>
-                      {shortcut.label}
+              {sections.content ? (
+                <section className={cn(styles.card, styles.panel)} aria-labelledby="dash-content">
+                  <div className={styles.panelHead}>
+                    <div>
+                      <h2 id="dash-content" className={styles.sectionTitle}>
+                        {t("content.title")}
+                      </h2>
+                      <p className={styles.panelDescription}>{t("content.description")}</p>
+                    </div>
+                    <Link href={adminRoutes.questions} className={styles.panelLink}>
+                      {t("content.manage")}
+                      <ArrowRight aria-hidden="true" size={15} />
                     </Link>
-                  );
-                })}
-              </div>
-            </section>
+                  </div>
+                  {!summary ? (
+                    <p className={styles.error}>{t("sectionError")}</p>
+                  ) : (summary.contentBySubject ?? []).length === 0 ? (
+                    <p className={styles.empty}>{t("content.empty")}</p>
+                  ) : (
+                    <>
+                      <div className={styles.tableWrap}>
+                        <table className={styles.contentTable}>
+                          <caption className="sr-only">{t("content.caption")}</caption>
+                          <thead>
+                            <tr>
+                              <th scope="col">{t("content.subject")}</th>
+                              <th scope="col" className={styles.num}>
+                                {t("content.published")}
+                              </th>
+                              <th scope="col" className={styles.num}>
+                                {t("content.drafts")}
+                              </th>
+                              <th scope="col" className={styles.statusCol}>
+                                {t("content.status")}
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {(summary.contentBySubject ?? []).map((row) => {
+                              const status = contentStatus(row);
+                              return (
+                                <tr key={row.id}>
+                                  <th scope="row">{row.name}</th>
+                                  <td className={styles.num}>{format.number(row.published)}</td>
+                                  <td className={styles.num}>{format.number(row.drafts)}</td>
+                                  <td className={styles.statusCol}>
+                                    <span className={styles.status} data-status={status}>
+                                      <span className={styles.statusDot} aria-hidden="true" />
+                                      {t(`content.statusLabel.${status}`)}
+                                    </span>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                      {canEditContent && (summary.contentBySubject ?? []).every((row) => row.published + row.drafts === 0) ? (
+                        <p className={styles.tableNote}>
+                          <Info aria-hidden="true" size={15} />
+                          <span>{t("content.startNote")}</span>
+                        </p>
+                      ) : null}
+                    </>
+                  )}
+                </section>
+              ) : null}
+            </div>
           ) : null}
-        </div>
-      ) : null}
 
-      {showContent || showActivity ? (
-        <div className={styles.columns}>
-          {showContent ? (
-            <section className={cn(styles.card, styles.section)} aria-labelledby="dash-content">
-              <div className={styles.sectionHead}>
-                <h2 id="dash-content" className={styles.sectionTitle}>
-                  {t("content.title")}
-                </h2>
-                <Link href={adminRoutes.questions} className={styles.sectionLink}>
-                  {t("content.manage")}
-                </Link>
-              </div>
-              {!result.ok ? (
-                <p className={styles.error}>{t("sectionError")}</p>
-              ) : (summary.contentBySubject ?? []).length === 0 ? (
-                <p className={styles.empty}>{t("content.empty")}</p>
-              ) : (
-                <ContentTable summary={summary} labels={{
-                  subject: t("content.subject"),
-                  published: t("content.published"),
-                  drafts: t("content.drafts"),
-                  share: t("content.share"),
-                  caption: t("content.caption"),
-                }} format={(n) => format.number(n)} />
-              )}
-            </section>
-          ) : null}
+          {hasAside ? (
+            <div className={styles.column}>
+              {quickActions.length > 0 ? (
+                <section className={cn(styles.card, styles.panel)} aria-labelledby="dash-quick">
+                  <h2 id="dash-quick" className={cn(styles.sectionTitle, styles.panelTitleSpaced)}>
+                    {t("quick.title")}
+                  </h2>
+                  <ul className={styles.quickList}>
+                    {quickActions.map((id) => {
+                      const Icon = ACTION_ICON[id];
+                      return (
+                        <li key={id}>
+                          <Link href={ACTION_HREF[id]} className={styles.quickLink}>
+                            <span className={styles.quickIcon} aria-hidden="true">
+                              <Icon size={18} />
+                            </span>
+                            <span className={styles.quickText}>
+                              <span className={styles.quickTitle}>{t(`quick.${id}.title`)}</span>
+                              <span className={styles.quickHint}>{t(`quick.${id}.hint`)}</span>
+                            </span>
+                            <ChevronRight aria-hidden="true" size={16} className={styles.quickChevron} />
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ) : null}
 
-          {showActivity ? (
-            <section className={cn(styles.card, styles.section)} aria-labelledby="dash-activity">
-              <div className={styles.sectionHead}>
-                <h2 id="dash-activity" className={styles.sectionTitle}>
-                  {t("activity.title")}
-                </h2>
-                <Link href={adminRoutes.audit} className={styles.sectionLink}>
-                  {t("activity.viewAll")}
-                </Link>
-              </div>
-              {!result.ok ? (
-                <p className={styles.error}>{t("sectionError")}</p>
-              ) : (summary.recentActivity ?? []).length === 0 ? (
-                <p className={styles.empty}>{t("activity.empty")}</p>
-              ) : (
-                <ul className={styles.list}>
-                  {(summary.recentActivity ?? []).map((entry) => (
-                    <li key={entry.id} className={cn(styles.listItem, styles.staticRow)}>
-                      <span className={styles.activityDot} aria-hidden="true" />
-                      <span className={styles.rowMain}>
-                        <span className={cn(styles.rowTitle, "block")}>
-                          {isKnownAuditAction(entry.action) ? t(`activity.actions.${entry.action}`) : entry.action}
-                        </span>
-                        <span className={cn(styles.rowMeta, "block")}>
-                          {entry.actorName ?? t("activity.system")}
-                        </span>
-                      </span>
-                      <time className={styles.activityTime} dateTime={entry.createdAt}>
-                        {relative(entry.createdAt)}
-                      </time>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
+              {sections.activity ? (
+                <section className={cn(styles.card, styles.panel)} aria-labelledby="dash-activity">
+                  <div className={styles.panelHead}>
+                    <h2 id="dash-activity" className={styles.sectionTitle}>
+                      {t("activity.title")}
+                    </h2>
+                    <Link href={adminRoutes.audit} className={styles.panelLink}>
+                      {t("activity.viewAll")}
+                      <ArrowRight aria-hidden="true" size={15} />
+                    </Link>
+                  </div>
+                  {!summary ? (
+                    <p className={styles.error}>{t("sectionError")}</p>
+                  ) : (summary.recentActivity ?? []).length === 0 ? (
+                    <p className={styles.empty}>{t("activity.empty")}</p>
+                  ) : (
+                    <ul className={styles.activityList}>
+                      {(summary.recentActivity ?? []).slice(0, DASHBOARD_ACTIVITY_LIMIT).map((entry) => {
+                        const Icon = AREA_ICON[auditActionArea(entry.action, entry.entityType)];
+                        return (
+                          <li key={entry.id} className={styles.activityItem}>
+                            <span className={styles.activityIcon} aria-hidden="true">
+                              <Icon size={15} />
+                            </span>
+                            <span className={styles.activityText}>
+                              <span className={styles.activityLabel}>
+                                {auditActionLabel(entry.action, (key) => t(`activity.${key}`))}
+                              </span>
+                              <span className={styles.activityMeta}>
+                                {entry.actorName ?? t("activity.system")}
+                                {" · "}
+                                <time dateTime={entry.createdAt}>{relative(entry.createdAt)}</time>
+                              </span>
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
+              ) : null}
+            </div>
           ) : null}
         </div>
       ) : null}
@@ -256,88 +302,135 @@ export async function AdminDashboardView({ fullName, roleLine, access, result, n
   );
 }
 
-function Metric({
-  icon: Icon,
+type Translate = Awaited<ReturnType<typeof getTranslations<"admin.overview">>>;
+
+function metricHint(metric: DashboardMetric, t: Translate) {
+  if (metric.state !== "value") return t("metrics.unavailableHint");
+  if (metric.id === "paid") return t("metrics.trials", { count: metric.secondary ?? 0 });
+  if (metric.id === "published") return t("metrics.drafts", { count: metric.secondary ?? 0 });
+  if (metric.id === "awaiting") return t("metrics.awaitingHint");
+  return t("metrics.studentsHint");
+}
+
+function MetricCard({
+  metric,
   label,
-  value,
   hint,
-  href,
-  linkLabel,
-  tone,
+  unavailable,
+  formatNumber,
 }: {
-  icon: LucideIcon;
+  metric: DashboardMetric;
   label: string;
-  value: string;
-  hint?: string;
-  href?: string;
-  linkLabel?: string;
-  tone?: "green" | "amber";
+  hint: string;
+  unavailable: string;
+  formatNumber: (n: number) => string;
 }) {
+  const Icon = METRIC_ICON[metric.id];
   return (
-    <div className={cn(styles.card, styles.metric)}>
-      <span
-        className={cn(styles.metricIcon, tone === "green" && styles.metricIconGreen, tone === "amber" && styles.metricIconAmber)}
-        aria-hidden="true"
-      >
-        <Icon size={20} />
+    <div className={cn(styles.card, styles.metricCard)}>
+      <span className={cn(styles.metricIcon, METRIC_TONE[metric.id])} aria-hidden="true">
+        <Icon size={18} />
       </span>
-      <div className={styles.metricBody}>
+      <div className={styles.metricText}>
         <p className={styles.metricLabel}>{label}</p>
-        <p className={styles.metricValue}>{value}</p>
-        {hint ? <p className={styles.metricHint}>{hint}</p> : null}
-        {href && linkLabel ? (
-          <Link href={href} className={styles.metricLink}>
-            {linkLabel}
-          </Link>
-        ) : null}
+        {metric.state === "value" ? (
+          <p className={styles.metricValue}>{formatNumber(metric.value)}</p>
+        ) : (
+          <p className={cn(styles.metricValue, styles.metricUnavailable)}>
+            <span aria-hidden="true">—</span>
+            <span className="sr-only">{unavailable}</span>
+          </p>
+        )}
+        <p className={styles.metricHint}>{hint}</p>
       </div>
     </div>
   );
 }
 
-function ContentTable({
+function AttentionPanel({
   summary,
-  labels,
-  format,
+  ok,
+  relative,
+  t,
+  tSupport,
 }: {
-  summary: NonNullable<Extract<DashboardResult, { ok: true }>["summary"]>;
-  labels: { subject: string; published: string; drafts: string; share: string; caption: string };
-  format: (n: number) => string;
+  summary: DashboardSummary | null;
+  ok: boolean;
+  relative: (iso: string) => string;
+  t: Translate;
+  tSupport: Awaited<ReturnType<typeof getTranslations<"admin.support">>>;
 }) {
-  const rows = summary.contentBySubject ?? [];
-  const max = Math.max(1, ...rows.map((row) => row.published));
+  const tickets = summary?.needsAttention ?? [];
+
+  if (ok && summary && tickets.length === 0) {
+    return (
+      <section className={styles.calm} aria-labelledby="dash-attention">
+        <span className={styles.calmIcon} aria-hidden="true">
+          <CircleCheck size={20} />
+        </span>
+        <div className={styles.calmText}>
+          <h2 id="dash-attention" className={styles.calmTitle}>
+            {t("attention.emptyTitle")}
+          </h2>
+          <p className={styles.calmBody}>{t("attention.empty")}</p>
+        </div>
+        <Link href={adminRoutes.support} className={styles.panelLink}>
+          {t("attention.openInbox")}
+          <ArrowRight aria-hidden="true" size={15} />
+        </Link>
+      </section>
+    );
+  }
 
   return (
-    <table className={styles.table}>
-      <caption className="sr-only">{labels.caption}</caption>
-      <thead>
-        <tr>
-          <th scope="col">{labels.subject}</th>
-          <th scope="col" className={styles.num}>
-            {labels.published}
-          </th>
-          <th scope="col" className={styles.num}>
-            {labels.drafts}
-          </th>
-          <th scope="col" className={styles.shareCol}>
-            <span className="sr-only">{labels.share}</span>
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={row.id}>
-            <td>{row.name}</td>
-            <td className={styles.num}>{format(row.published)}</td>
-            <td className={styles.num}>{format(row.drafts)}</td>
-            <td className={styles.shareCol} aria-hidden="true">
-              <span className={styles.share}>
-                <span className={styles.shareFill} style={{ width: `${Math.round((row.published / max) * 100)}%` }} />
-              </span>
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <section className={cn(styles.card, styles.panel)} aria-labelledby="dash-attention">
+      <div className={styles.panelHead}>
+        <h2 id="dash-attention" className={styles.sectionTitle}>
+          {t("attention.title")}
+          {tickets.length > 0 ? (
+            <span className={styles.countBadge}>
+              <span className="sr-only">(</span>
+              {tickets.length}
+              <span className="sr-only">)</span>
+            </span>
+          ) : null}
+        </h2>
+        <Link href={adminRoutes.support} className={styles.panelLink}>
+          {t("attention.viewAll")}
+          <ArrowRight aria-hidden="true" size={15} />
+        </Link>
+      </div>
+      {!summary ? (
+        <p className={styles.error}>{t("sectionError")}</p>
+      ) : (
+        <ul className={styles.list}>
+          {tickets.map((ticket) => (
+            <li key={ticket.id} className={styles.listItem}>
+              <Link href={`${adminRoutes.support}/tickets/${ticket.id}`} className={styles.rowLink}>
+                <span className={styles.rowMain}>
+                  <span className={cn(styles.rowTitle, styles.rowTitleWrap, "block")}>{ticket.subject}</span>
+                  <span className={cn(styles.rowMeta, "block")}>
+                    {t("attention.meta", {
+                      reference: ticket.reference,
+                      category: isTicketCategory(ticket.category) ? tSupport(`category.${ticket.category}`) : ticket.category,
+                      waiting: relative(ticket.waitingSince),
+                    })}
+                  </span>
+                </span>
+                <span
+                  className={cn(
+                    styles.pill,
+                    ticket.priority === "high" && styles.pillHigh,
+                    ticket.priority === "medium" && styles.pillMedium,
+                  )}
+                >
+                  {isTicketPriority(ticket.priority) ? tSupport(`priority.${ticket.priority}`) : ticket.priority}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

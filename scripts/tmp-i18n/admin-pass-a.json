@@ -1,0 +1,377 @@
+{
+  "en": {
+    "admin": {
+      "nav": {
+        "dashboard": "Dashboard",
+        "team": "Team & permissions",
+        "audit": "Audit history",
+        "groups": {
+          "overview": "Overview",
+          "learning": "Learning content",
+          "people": "People & access",
+          "operations": "Operations",
+          "system": "System"
+        }
+      },
+      "shell": {
+        "portal": "Admin portal",
+        "portalShort": "Admin",
+        "breadcrumb": "Breadcrumb",
+        "backToWebsite": "Back to website",
+        "signOut": "Sign out",
+        "accountMenu": "Account menu",
+        "theme": "Theme",
+        "themeLight": "Light",
+        "themeDark": "Dark"
+      },
+      "levels": {
+        "super_admin": "Super admin",
+        "client_admin": "Client admin",
+        "sub_admin": "Sub admin",
+        "unassigned": "Access not configured",
+        "tabtech": "TabTech"
+      },
+      "accessState": {
+        "unconfigured": {
+          "title": "Admin access is not set up yet",
+          "body": "Your account is an administrator, but no admin level or permissions have been assigned. Ask a TabTech super admin to complete your access."
+        },
+        "suspended": {
+          "title": "Admin access suspended",
+          "body": "Your administrator access has been suspended. Contact the person who manages your team if you think this is a mistake."
+        },
+        "unavailable": {
+          "title": "Admin access could not be checked",
+          "body": "We could not confirm your permissions right now. Refresh the page or try again shortly."
+        },
+        "forbidden": {
+          "title": "You don't have access to this page",
+          "body": "Your admin permissions don't include this area. Ask the person who manages your team if you need it."
+        }
+      },
+      "overview": {
+        "title": "Dashboard",
+        "subtitle": "{name} · {role}",
+        "metricsLabel": "Key figures",
+        "loadError": "Dashboard figures could not be loaded. Refresh the page to try again.",
+        "sectionError": "Unavailable right now.",
+        "noSections": "Your permissions don't include any dashboard figures yet. Use the menu to open the areas you can access.",
+        "metrics": {
+          "students": "Registered students",
+          "paid": "Active paid subscriptions",
+          "trials": "{count, plural, =0 {No active trials} one {# active trial} other {# active trials}}",
+          "published": "Published questions",
+          "drafts": "{count, plural, =0 {No drafts} one {# draft} other {# drafts}}",
+          "openQuestions": "Open questions",
+          "awaiting": "Awaiting staff reply",
+          "awaitingHint": "Open tickets where the student spoke last",
+          "openInbox": "Open inbox"
+        },
+        "attention": {
+          "title": "Needs attention",
+          "viewAll": "Support inbox",
+          "empty": "No tickets are waiting for a staff reply.",
+          "meta": "{reference} · {category} · waiting since {waiting}"
+        },
+        "shortcuts": {
+          "title": "Shortcuts",
+          "addQuestion": "Add a question",
+          "subjects": "Manage subjects",
+          "support": "Open support inbox",
+          "team": "Manage team & permissions",
+          "audit": "Review audit history"
+        },
+        "content": {
+          "title": "Content overview",
+          "manage": "Manage questions",
+          "empty": "No active subjects yet. Add a subject to start building content.",
+          "subject": "Subject",
+          "published": "Published",
+          "drafts": "Drafts",
+          "share": "Share of published questions",
+          "caption": "Published and draft questions by subject"
+        },
+        "activity": {
+          "title": "Recent admin activity",
+          "viewAll": "Audit history",
+          "empty": "No admin activity recorded yet.",
+          "system": "System",
+          "actions": {
+            "create_subject": "Created a subject",
+            "update_subject": "Updated a subject",
+            "activate_subject": "Activated a subject",
+            "deactivate_subject": "Deactivated a subject",
+            "create_topic": "Created a topic",
+            "update_topic": "Updated a topic",
+            "activate_topic": "Activated a topic",
+            "deactivate_topic": "Deactivated a topic",
+            "create_question": "Created a question",
+            "update_question": "Updated a question",
+            "publish_question": "Published a question",
+            "archive_question": "Archived a question",
+            "draft_question": "Moved a question to draft",
+            "create_admin_team": "Created a client team",
+            "create_admin_invitation": "Invited an administrator",
+            "revoke_admin_invitation": "Revoked an invitation",
+            "accept_admin_invitation": "Accepted an admin invitation",
+            "update_admin_permissions": "Changed admin permissions",
+            "suspend_admin": "Suspended an administrator",
+            "restore_admin": "Restored an administrator",
+            "change_admin_level": "Changed an admin level",
+            "bootstrap_admin_membership": "Admin access bootstrapped"
+          }
+        }
+      }
+    }
+  },
+  "fr": {
+    "admin": {
+      "nav": {
+        "dashboard": "Tableau de bord",
+        "team": "Équipe et autorisations",
+        "audit": "Historique d'audit",
+        "groups": {
+          "overview": "Vue d'ensemble",
+          "learning": "Contenu pédagogique",
+          "people": "Personnes et accès",
+          "operations": "Opérations",
+          "system": "Système"
+        }
+      },
+      "shell": {
+        "portal": "Portail d'administration",
+        "portalShort": "Admin",
+        "breadcrumb": "Fil d'Ariane",
+        "backToWebsite": "Retour au site",
+        "signOut": "Se déconnecter",
+        "accountMenu": "Menu du compte",
+        "theme": "Thème",
+        "themeLight": "Clair",
+        "themeDark": "Sombre"
+      },
+      "levels": {
+        "super_admin": "Super administrateur",
+        "client_admin": "Administrateur client",
+        "sub_admin": "Sous-administrateur",
+        "unassigned": "Accès non configuré",
+        "tabtech": "TabTech"
+      },
+      "accessState": {
+        "unconfigured": {
+          "title": "L'accès administrateur n'est pas encore configuré",
+          "body": "Votre compte est administrateur, mais aucun niveau ni aucune autorisation ne vous ont été attribués. Demandez à un super administrateur TabTech de finaliser votre accès."
+        },
+        "suspended": {
+          "title": "Accès administrateur suspendu",
+          "body": "Votre accès administrateur a été suspendu. Contactez la personne qui gère votre équipe si vous pensez qu'il s'agit d'une erreur."
+        },
+        "unavailable": {
+          "title": "Impossible de vérifier l'accès administrateur",
+          "body": "Nous n'avons pas pu confirmer vos autorisations pour le moment. Actualisez la page ou réessayez dans un instant."
+        },
+        "forbidden": {
+          "title": "Vous n'avez pas accès à cette page",
+          "body": "Vos autorisations d'administration n'incluent pas cette section. Demandez-la à la personne qui gère votre équipe si nécessaire."
+        }
+      },
+      "overview": {
+        "title": "Tableau de bord",
+        "subtitle": "{name} · {role}",
+        "metricsLabel": "Chiffres clés",
+        "loadError": "Les chiffres du tableau de bord n'ont pas pu être chargés. Actualisez la page pour réessayer.",
+        "sectionError": "Indisponible pour le moment.",
+        "noSections": "Vos autorisations n'incluent encore aucun chiffre du tableau de bord. Utilisez le menu pour ouvrir les sections accessibles.",
+        "metrics": {
+          "students": "Élèves inscrits",
+          "paid": "Abonnements payants actifs",
+          "trials": "{count, plural, =0 {Aucun essai actif} one {# essai actif} other {# essais actifs}}",
+          "published": "Questions publiées",
+          "drafts": "{count, plural, =0 {Aucun brouillon} one {# brouillon} other {# brouillons}}",
+          "openQuestions": "Ouvrir les questions",
+          "awaiting": "En attente d'une réponse",
+          "awaitingHint": "Tickets ouverts où l'élève a écrit en dernier",
+          "openInbox": "Ouvrir la boîte de réception"
+        },
+        "attention": {
+          "title": "À traiter",
+          "viewAll": "Boîte d'assistance",
+          "empty": "Aucun ticket n'attend de réponse de l'équipe.",
+          "meta": "{reference} · {category} · en attente depuis {waiting}"
+        },
+        "shortcuts": {
+          "title": "Raccourcis",
+          "addQuestion": "Ajouter une question",
+          "subjects": "Gérer les matières",
+          "support": "Ouvrir la boîte d'assistance",
+          "team": "Gérer l'équipe et les autorisations",
+          "audit": "Consulter l'historique d'audit"
+        },
+        "content": {
+          "title": "Aperçu du contenu",
+          "manage": "Gérer les questions",
+          "empty": "Aucune matière active. Ajoutez une matière pour commencer à créer du contenu.",
+          "subject": "Matière",
+          "published": "Publiées",
+          "drafts": "Brouillons",
+          "share": "Part des questions publiées",
+          "caption": "Questions publiées et brouillons par matière"
+        },
+        "activity": {
+          "title": "Activité récente des administrateurs",
+          "viewAll": "Historique d'audit",
+          "empty": "Aucune activité d'administration enregistrée.",
+          "system": "Système",
+          "actions": {
+            "create_subject": "A créé une matière",
+            "update_subject": "A modifié une matière",
+            "activate_subject": "A activé une matière",
+            "deactivate_subject": "A désactivé une matière",
+            "create_topic": "A créé un thème",
+            "update_topic": "A modifié un thème",
+            "activate_topic": "A activé un thème",
+            "deactivate_topic": "A désactivé un thème",
+            "create_question": "A créé une question",
+            "update_question": "A modifié une question",
+            "publish_question": "A publié une question",
+            "archive_question": "A archivé une question",
+            "draft_question": "A remis une question en brouillon",
+            "create_admin_team": "A créé une équipe client",
+            "create_admin_invitation": "A invité un administrateur",
+            "revoke_admin_invitation": "A révoqué une invitation",
+            "accept_admin_invitation": "A accepté une invitation administrateur",
+            "update_admin_permissions": "A modifié des autorisations",
+            "suspend_admin": "A suspendu un administrateur",
+            "restore_admin": "A rétabli un administrateur",
+            "change_admin_level": "A changé un niveau d'administration",
+            "bootstrap_admin_membership": "Accès administrateur initialisé"
+          }
+        }
+      }
+    }
+  },
+  "it": {
+    "admin": {
+      "nav": {
+        "dashboard": "Dashboard",
+        "team": "Team e permessi",
+        "audit": "Cronologia audit",
+        "groups": {
+          "overview": "Panoramica",
+          "learning": "Contenuti didattici",
+          "people": "Persone e accessi",
+          "operations": "Operazioni",
+          "system": "Sistema"
+        }
+      },
+      "shell": {
+        "portal": "Portale amministrazione",
+        "portalShort": "Admin",
+        "breadcrumb": "Percorso",
+        "backToWebsite": "Torna al sito",
+        "signOut": "Esci",
+        "accountMenu": "Menu account",
+        "theme": "Tema",
+        "themeLight": "Chiaro",
+        "themeDark": "Scuro"
+      },
+      "levels": {
+        "super_admin": "Super admin",
+        "client_admin": "Admin cliente",
+        "sub_admin": "Sub admin",
+        "unassigned": "Accesso non configurato",
+        "tabtech": "TabTech"
+      },
+      "accessState": {
+        "unconfigured": {
+          "title": "L'accesso amministratore non è ancora configurato",
+          "body": "Il tuo account è amministratore, ma non ti sono stati assegnati un livello o dei permessi. Chiedi a un super admin TabTech di completare il tuo accesso."
+        },
+        "suspended": {
+          "title": "Accesso amministratore sospeso",
+          "body": "Il tuo accesso amministratore è stato sospeso. Contatta chi gestisce il tuo team se pensi che sia un errore."
+        },
+        "unavailable": {
+          "title": "Impossibile verificare l'accesso amministratore",
+          "body": "Al momento non è stato possibile confermare i tuoi permessi. Aggiorna la pagina o riprova tra poco."
+        },
+        "forbidden": {
+          "title": "Non hai accesso a questa pagina",
+          "body": "I tuoi permessi di amministrazione non includono quest'area. Chiedi a chi gestisce il tuo team se ti serve."
+        }
+      },
+      "overview": {
+        "title": "Dashboard",
+        "subtitle": "{name} · {role}",
+        "metricsLabel": "Dati principali",
+        "loadError": "Non è stato possibile caricare i dati della dashboard. Aggiorna la pagina per riprovare.",
+        "sectionError": "Non disponibile al momento.",
+        "noSections": "I tuoi permessi non includono ancora dati della dashboard. Usa il menu per aprire le aree a cui hai accesso.",
+        "metrics": {
+          "students": "Studenti registrati",
+          "paid": "Abbonamenti a pagamento attivi",
+          "trials": "{count, plural, =0 {Nessuna prova attiva} one {# prova attiva} other {# prove attive}}",
+          "published": "Domande pubblicate",
+          "drafts": "{count, plural, =0 {Nessuna bozza} one {# bozza} other {# bozze}}",
+          "openQuestions": "Apri domande",
+          "awaiting": "In attesa di risposta",
+          "awaitingHint": "Ticket aperti in cui lo studente ha scritto per ultimo",
+          "openInbox": "Apri la casella"
+        },
+        "attention": {
+          "title": "Da gestire",
+          "viewAll": "Casella assistenza",
+          "empty": "Nessun ticket è in attesa di una risposta dello staff.",
+          "meta": "{reference} · {category} · in attesa da {waiting}"
+        },
+        "shortcuts": {
+          "title": "Scorciatoie",
+          "addQuestion": "Aggiungi una domanda",
+          "subjects": "Gestisci materie",
+          "support": "Apri la casella assistenza",
+          "team": "Gestisci team e permessi",
+          "audit": "Consulta la cronologia audit"
+        },
+        "content": {
+          "title": "Panoramica contenuti",
+          "manage": "Gestisci domande",
+          "empty": "Nessuna materia attiva. Aggiungi una materia per iniziare a creare contenuti.",
+          "subject": "Materia",
+          "published": "Pubblicate",
+          "drafts": "Bozze",
+          "share": "Quota di domande pubblicate",
+          "caption": "Domande pubblicate e bozze per materia"
+        },
+        "activity": {
+          "title": "Attività recente degli admin",
+          "viewAll": "Cronologia audit",
+          "empty": "Nessuna attività amministrativa registrata.",
+          "system": "Sistema",
+          "actions": {
+            "create_subject": "Ha creato una materia",
+            "update_subject": "Ha modificato una materia",
+            "activate_subject": "Ha attivato una materia",
+            "deactivate_subject": "Ha disattivato una materia",
+            "create_topic": "Ha creato un argomento",
+            "update_topic": "Ha modificato un argomento",
+            "activate_topic": "Ha attivato un argomento",
+            "deactivate_topic": "Ha disattivato un argomento",
+            "create_question": "Ha creato una domanda",
+            "update_question": "Ha modificato una domanda",
+            "publish_question": "Ha pubblicato una domanda",
+            "archive_question": "Ha archiviato una domanda",
+            "draft_question": "Ha riportato una domanda in bozza",
+            "create_admin_team": "Ha creato un team cliente",
+            "create_admin_invitation": "Ha invitato un amministratore",
+            "revoke_admin_invitation": "Ha revocato un invito",
+            "accept_admin_invitation": "Ha accettato un invito amministratore",
+            "update_admin_permissions": "Ha modificato dei permessi",
+            "suspend_admin": "Ha sospeso un amministratore",
+            "restore_admin": "Ha ripristinato un amministratore",
+            "change_admin_level": "Ha cambiato un livello di amministrazione",
+            "bootstrap_admin_membership": "Accesso amministratore inizializzato"
+          }
+        }
+      }
+    }
+  }
+}

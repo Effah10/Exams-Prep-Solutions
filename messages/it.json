@@ -1933,7 +1933,7 @@
     },
     "overview": {
       "title": "Dashboard",
-      "subtitle": "{name} · {role}",
+      "subtitle": "La tua piattaforma in sintesi.",
       "metricsLabel": "Dati principali",
       "loadError": "Non è stato possibile caricare i dati della dashboard. Aggiorna la pagina per riprovare.",
       "sectionError": "Non disponibile al momento.",
@@ -1944,37 +1944,39 @@
         "trials": "{count, plural, =0 {Nessuna prova attiva} one {# prova attiva} other {# prove attive}}",
         "published": "Domande pubblicate",
         "drafts": "{count, plural, =0 {Nessuna bozza} one {# bozza} other {# bozze}}",
-        "openQuestions": "Apri domande",
         "awaiting": "In attesa di risposta",
-        "awaitingHint": "Ticket aperti in cui lo studente ha scritto per ultimo",
-        "openInbox": "Apri la casella"
+        "awaitingHint": "Ultimo messaggio dello studente",
+        "studentsHint": "Tutti gli account studente",
+        "unavailable": "Non disponibile",
+        "unavailableHint": "Impossibile caricare questo dato"
       },
       "attention": {
         "title": "Da gestire",
         "viewAll": "Casella assistenza",
         "empty": "Nessun ticket è in attesa di una risposta dello staff.",
-        "meta": "{reference} · {category} · in attesa da {waiting}"
-      },
-      "shortcuts": {
-        "title": "Scorciatoie",
-        "addQuestion": "Aggiungi una domanda",
-        "subjects": "Gestisci materie",
-        "support": "Apri la casella assistenza",
-        "team": "Gestisci team e permessi",
-        "audit": "Consulta la cronologia audit"
+        "meta": "{reference} · {category} · in attesa da {waiting}",
+        "emptyTitle": "Tutto in ordine",
+        "openInbox": "Apri la casella"
       },
       "content": {
         "title": "Panoramica contenuti",
-        "manage": "Gestisci domande",
+        "manage": "Gestisci contenuti",
         "empty": "Nessuna materia attiva. Aggiungi una materia per iniziare a creare contenuti.",
         "subject": "Materia",
         "published": "Pubblicate",
         "drafts": "Bozze",
-        "share": "Quota di domande pubblicate",
-        "caption": "Domande pubblicate e bozze per materia"
+        "caption": "Domande pubblicate e bozze per materia",
+        "description": "Domande pubblicate e bozze per materia.",
+        "status": "Stato",
+        "statusLabel": {
+          "empty": "Nessuna domanda",
+          "draftsOnly": "Solo bozze",
+          "live": "Online"
+        },
+        "startNote": "Aggiungi le prime domande per iniziare a costruire l’archivio."
       },
       "activity": {
-        "title": "Attività recente degli admin",
+        "title": "Attività recente",
         "viewAll": "Cronologia audit",
         "empty": "Nessuna attività amministrativa registrata.",
         "system": "Sistema",
@@ -2000,7 +2002,39 @@
           "suspend_admin": "Ha sospeso un amministratore",
           "restore_admin": "Ha ripristinato un amministratore",
           "change_admin_level": "Ha cambiato un livello di amministrazione",
-          "bootstrap_admin_membership": "Accesso amministratore inizializzato"
+          "bootstrap_admin_membership": "Accesso amministratore configurato",
+          "create_support_reply": "Ha risposto a un ticket di assistenza",
+          "create_support_internal_note": "Ha aggiunto una nota interna a un ticket",
+          "update_support_ticket": "Ha aggiornato un ticket di assistenza"
+        },
+        "unknownAction": "Azione amministrativa"
+      },
+      "primary": {
+        "addQuestion": "Aggiungi domanda",
+        "support": "Apri assistenza",
+        "team": "Gestisci il team"
+      },
+      "quick": {
+        "title": "Azioni rapide",
+        "addQuestion": {
+          "title": "Aggiungi una domanda",
+          "hint": "Crea una nuova domanda per l’archivio."
+        },
+        "subjects": {
+          "title": "Gestisci materie",
+          "hint": "Visualizza e modifica le materie."
+        },
+        "support": {
+          "title": "Casella assistenza",
+          "hint": "Rispondi ai ticket degli studenti."
+        },
+        "team": {
+          "title": "Team e autorizzazioni",
+          "hint": "Gestisci gli amministratori e i loro accessi."
+        },
+        "audit": {
+          "title": "Cronologia audit",
+          "hint": "Consulta le azioni registrate."
         }
       }
     },

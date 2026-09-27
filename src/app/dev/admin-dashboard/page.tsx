@@ -17,7 +17,7 @@ import { hasAdminPermission, type AdminAccess } from "@/lib/admin/permissions";
 
 /**
  * Development-only admin dashboard fixture (no auth, no database).
- * ?as=super|client|support  ?theme=dark  ?state=error|empty
+ * ?as=super|client|support  ?theme=dark  ?state=error|empty|fresh|partial
  * Figures mimic what admin_dashboard_summary() returns for each permission set.
  */
 export default async function AdminDashboardDevPreview({
@@ -35,10 +35,15 @@ export default async function AdminDashboardDevPreview({
   const scope = adminScopeLabel(access, t("tabtech"));
 
   const now = new Date("2026-09-27T12:00:00.000Z");
-  const result: DashboardResult =
-    params.state === "error"
-      ? { ok: false }
-      : { ok: true, summary: filterSummary(params.state === "empty" ? EMPTY_SUMMARY : FIXTURE_SUMMARY, access) };
+  const source =
+    params.state === "empty"
+      ? EMPTY_SUMMARY
+      : params.state === "fresh"
+        ? FRESH_SUMMARY
+        : params.state === "partial"
+          ? { ...FIXTURE_SUMMARY, registeredStudents: undefined }
+          : FIXTURE_SUMMARY;
+  const result: DashboardResult = params.state === "error" ? { ok: false } : { ok: true, summary: filterSummary(source, access) };
 
   return (
     <AdminShell
@@ -48,13 +53,7 @@ export default async function AdminDashboardDevPreview({
       theme={theme}
       navGroups={adminNavGroups(access)}
     >
-      <AdminDashboardView
-        fullName={ADMIN_FIXTURE_NAMES[persona]}
-        roleLine={`${t(access.level)} · ${scope}`}
-        access={access}
-        result={result}
-        now={now}
-      />
+      <AdminDashboardView access={access} result={result} now={now} />
     </AdminShell>
   );
 }
@@ -128,5 +127,25 @@ const FIXTURE_SUMMARY: DashboardSummary = {
     { id: "a2", action: "create_admin_invitation", entityType: "admin_invitations", createdAt: "2026-09-27T10:05:00.000Z", actorName: "Adjoa Owusu" },
     { id: "a3", action: "update_topic", entityType: "topics", createdAt: "2026-09-26T16:45:00.000Z", actorName: "Kofi Mensah" },
     { id: "a4", action: "update_admin_permissions", entityType: "admin_memberships", createdAt: "2026-09-26T14:00:00.000Z", actorName: "Kofi Mensah" },
+    { id: "a5", action: "create_support_reply", entityType: "support_tickets", createdAt: "2026-09-25T15:30:00.000Z", actorName: "Yaw Boateng" },
+    { id: "a6", action: "create_support_internal_note", entityType: "support_tickets", createdAt: "2026-09-25T15:10:00.000Z", actorName: "Yaw Boateng" },
+  ],
+};
+
+/** Mirrors a newly launched platform: subjects exist, no questions or tickets yet. */
+const FRESH_SUMMARY: DashboardSummary = {
+  ...EMPTY_SUMMARY,
+  registeredStudents: 5,
+  contentBySubject: [
+    { id: "f1", name: "English Language", published: 0, drafts: 0 },
+    { id: "f2", name: "Integrated Science", published: 0, drafts: 0 },
+    { id: "f3", name: "Mathematics", published: 0, drafts: 0 },
+    { id: "f4", name: "Social Studies", published: 0, drafts: 0 },
+  ],
+  recentActivity: [
+    { id: "r1", action: "bootstrap_admin_membership", entityType: "admin_memberships", createdAt: "2026-09-27T10:40:00.000Z", actorName: "Kofi Mensah" },
+    { id: "r2", action: "create_support_reply", entityType: "support_tickets", createdAt: "2026-09-25T09:00:00.000Z", actorName: "Kofi Mensah" },
+    { id: "r3", action: "update_support_ticket", entityType: "support_tickets", createdAt: "2026-09-25T08:55:00.000Z", actorName: "Kofi Mensah" },
+    { id: "r4", action: "reassign_support_ticket", entityType: "support_tickets", createdAt: "2026-09-24T08:55:00.000Z", actorName: null },
   ],
 };

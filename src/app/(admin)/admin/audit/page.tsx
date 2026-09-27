@@ -4,7 +4,7 @@ import { getFormatter, getTranslations } from "next-intl/server";
 
 import { AdminAccessState } from "@/components/admin/admin-access-state";
 import { requireAdminPermission } from "@/lib/admin/access";
-import { isKnownAuditAction } from "@/lib/admin/dashboard-summary";
+import { auditActionLabel } from "@/lib/admin/audit-labels";
 import { adminRoutes } from "@/lib/constants/routes";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { cn } from "@/utils/cn";
@@ -65,7 +65,7 @@ export default async function AdminAuditPage({ searchParams }: { searchParams: P
                 <span className={styles.activityDot} aria-hidden="true" />
                 <span className={styles.rowMain}>
                   <span className={cn(styles.rowTitle, "block")}>
-                    {isKnownAuditAction(row.action) ? tOverview(`activity.actions.${row.action}`) : row.action}
+                    {auditActionLabel(row.action, (key) => tOverview(`activity.${key}`))}
                   </span>
                   <span className={cn(styles.rowMeta, "block")}>
                     {t("meta", { actor: row.actor_name ?? tOverview("activity.system"), entity: row.entity_type })}

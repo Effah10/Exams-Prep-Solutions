@@ -1933,7 +1933,7 @@
     },
     "overview": {
       "title": "Tableau de bord",
-      "subtitle": "{name} · {role}",
+      "subtitle": "Votre plateforme en un coup d’œil.",
       "metricsLabel": "Chiffres clés",
       "loadError": "Les chiffres du tableau de bord n'ont pas pu être chargés. Actualisez la page pour réessayer.",
       "sectionError": "Indisponible pour le moment.",
@@ -1944,37 +1944,39 @@
         "trials": "{count, plural, =0 {Aucun essai actif} one {# essai actif} other {# essais actifs}}",
         "published": "Questions publiées",
         "drafts": "{count, plural, =0 {Aucun brouillon} one {# brouillon} other {# brouillons}}",
-        "openQuestions": "Ouvrir les questions",
-        "awaiting": "En attente d'une réponse",
-        "awaitingHint": "Tickets ouverts où l'élève a écrit en dernier",
-        "openInbox": "Ouvrir la boîte de réception"
+        "awaiting": "En attente de réponse",
+        "awaitingHint": "Dernier message de l’élève",
+        "studentsHint": "Tous les comptes élèves",
+        "unavailable": "Indisponible",
+        "unavailableHint": "Impossible de charger ce chiffre"
       },
       "attention": {
         "title": "À traiter",
         "viewAll": "Boîte d'assistance",
         "empty": "Aucun ticket n'attend de réponse de l'équipe.",
-        "meta": "{reference} · {category} · en attente depuis {waiting}"
-      },
-      "shortcuts": {
-        "title": "Raccourcis",
-        "addQuestion": "Ajouter une question",
-        "subjects": "Gérer les matières",
-        "support": "Ouvrir la boîte d'assistance",
-        "team": "Gérer l'équipe et les autorisations",
-        "audit": "Consulter l'historique d'audit"
+        "meta": "{reference} · {category} · en attente depuis {waiting}",
+        "emptyTitle": "Tout est à jour",
+        "openInbox": "Ouvrir la boîte"
       },
       "content": {
         "title": "Aperçu du contenu",
-        "manage": "Gérer les questions",
+        "manage": "Gérer le contenu",
         "empty": "Aucune matière active. Ajoutez une matière pour commencer à créer du contenu.",
         "subject": "Matière",
         "published": "Publiées",
         "drafts": "Brouillons",
-        "share": "Part des questions publiées",
-        "caption": "Questions publiées et brouillons par matière"
+        "caption": "Questions publiées et brouillons par matière",
+        "description": "Questions publiées et brouillons par matière.",
+        "status": "Statut",
+        "statusLabel": {
+          "empty": "Aucune question",
+          "draftsOnly": "Brouillons uniquement",
+          "live": "En ligne"
+        },
+        "startNote": "Ajoutez vos premières questions pour constituer la banque de questions."
       },
       "activity": {
-        "title": "Activité récente des administrateurs",
+        "title": "Activité récente",
         "viewAll": "Historique d'audit",
         "empty": "Aucune activité d'administration enregistrée.",
         "system": "Système",
@@ -2000,7 +2002,39 @@
           "suspend_admin": "A suspendu un administrateur",
           "restore_admin": "A rétabli un administrateur",
           "change_admin_level": "A changé un niveau d'administration",
-          "bootstrap_admin_membership": "Accès administrateur initialisé"
+          "bootstrap_admin_membership": "Accès administrateur configuré",
+          "create_support_reply": "A répondu à un ticket support",
+          "create_support_internal_note": "A ajouté une note interne à un ticket",
+          "update_support_ticket": "A mis à jour un ticket support"
+        },
+        "unknownAction": "Action d’administration"
+      },
+      "primary": {
+        "addQuestion": "Ajouter une question",
+        "support": "Ouvrir la boîte support",
+        "team": "Gérer l’équipe"
+      },
+      "quick": {
+        "title": "Actions rapides",
+        "addQuestion": {
+          "title": "Ajouter une question",
+          "hint": "Rédiger une nouvelle question pour la banque."
+        },
+        "subjects": {
+          "title": "Gérer les matières",
+          "hint": "Consulter et modifier les matières."
+        },
+        "support": {
+          "title": "Boîte support",
+          "hint": "Répondre aux tickets des élèves."
+        },
+        "team": {
+          "title": "Équipe et autorisations",
+          "hint": "Gérer les administrateurs et leurs accès."
+        },
+        "audit": {
+          "title": "Historique d’audit",
+          "hint": "Consulter les actions enregistrées."
         }
       }
     },
