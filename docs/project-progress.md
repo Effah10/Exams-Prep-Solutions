@@ -1,6 +1,6 @@
 # Project progress notes
 
-Last updated: 2026-09-25
+Last updated: 2026-09-26
 
 ## Database / migrations
 
@@ -33,9 +33,24 @@ Last updated: 2026-09-25
 | Student mobile polish (final) | **Delivered** — subject cards, short summary labels, compact empty activity, compact top-bar prefs |
 | Student guided tour theme | **Delivered** — welcome + spotlight inherit shell light/dark tokens |
 | Student dashboard personalisation (Phase 2) | **Delivered locally** — pinned subjects (needs 017), contextual study CTA, compact access summary; no payments |
+| Student plans & upgrade journey (Phase 3) | **Delivered locally** — Plans + checkout review; shared plan content; payments gated off |
 | Student Help centre + tickets (split) | **Implemented locally** — FAQ at `/student/help`; tickets at `/student/help/tickets`; unread requires migration 016 |
 | Admin support inbox / staff replies UI | **Delivered locally** — migration 015 applied remotely; inbox polish in app |
 | Theory practice, mocks, payments, AI | Out of scope for current stage |
+
+## Student plans & upgrade journey — Phase 3 (2026-09-26, final refinement 2026-09-27)
+
+- **Shared plan content:** `src/lib/billing/plans.ts` is the single source for public `/pricing`, student Plans and checkout: Weekly GHS 30.00 (7-day access, AI 10, retakes 2), Monthly GHS 100.00 (one month, AI 20, retakes 5), Yearly GHS 1,150.00 (one year, AI 40, retakes 12). `PLAN_SHARED_BENEFITS` defines the five shared benefits (subject/topic practice, objective & theory questions, explanations & model answers, timed mock exams, progress review), followed by each plan's AI and retake allowances. Descriptions live in `public.pricing.plans.*` (EN/FR/IT). **No conflicts** were found between the supplied values and the seed (`supabase/migrations/20260913120300_seed_reference_data.sql`).
+- **Saving:** `planSaving()` calculates the Yearly saving from shared prices (12 × 100 − 1,150 = GHS 50.00); nothing hard-coded.
+- **Recommended:** Monthly (`featured: true`) shows “Recommended” on both public pricing and student Plans. No “Most popular”, urgency, fabricated popularity or discounts.
+- **Current plan:** Badge/CTA “Current plan” only when entitlement `planSlug` matches.
+- **Checkout (`/student/plans/review?plan=<slug>`):** “Review your order” with Back to plans; desktop two columns (account + payment method | selected plan + order summary, sticky); mobile order plan → account → payment → total/action. Selected plan card (icon, name, duration, price, saving, benefits disclosure, Change plan), account name/email (with a lookup error state), Card / Mobile Money tiles (presentation only — no card fields, nothing submitted), order summary with total, notice “Payments are not available yet.”, a genuinely disabled “Pay GHS [amount]” button and a support link. Price always comes from config; only the plan slug is read from the URL and invalid slugs show a recovery state.
+- **Payment gate:** `CHECKOUT_ENABLED = false` / `isCheckoutEnabled()` in `plans.ts`. No payment route, server action, order, payment session, subscription or entitlement is created; `src/lib/payments/provider.ts` is an interface only, so direct requests have nothing to reach.
+- **Dashboard:** Explore plans access card unchanged in this refinement.
+- **Fixtures:** `/dev/student-plans`, `?view=review&plan=weekly|monthly|yearly`, `&account=error`, `?access=active|expired|error|none`.
+- **Remaining payment activation requirements:** Paystack provider implementation; a server-side initialise route/action behind `CHECKOUT_ENABLED` that re-resolves price from config; webhook signature verification and transaction verification; orders/payments, subscription and entitlement records (with idempotency); confirmed renewal/billing terms (`billingRenewalTermsConfirmed: false`); terms and privacy pages (none exist yet, so none are linked); confirm with Paystack which card / Mobile Money networks are enabled — the tiles currently show simple placeholder marks for Visa, Mastercard, MTN, Telecel and AirtelTigo (`payment-brand-logos.tsx`), which should be swapped for official brand assets. Taxes, fees, promo codes, refunds and auto-renewal are intentionally not presented.
+- **Not yet delivered (sold as plan benefits but not operational):** AI explanations, timed mock exams, theory practice and quota enforcement for AI/retakes. The UI makes no claim that these are live beyond the plan descriptions.
+- **Checks:** i18n (1586 keys × 3 locales), billing unit tests (7/7), TypeScript, ESLint, production build; scripted checks for all three plans, refresh, change plan, invalid plans, account error, keyboard method switch and disclosure, URL price ignored, no overflow at 1440/768/390/360 and 125 % text, pay button clear of bottom nav. Screenshots in `docs/screenshots/`: `phase3-plans-desktop.png`, `phase3-plans-desktop-current.png`, `phase3-plans-tablet-768.png`, `phase3-plans-mobile-390.png`, `phase3-plans-mobile-360.png`, `phase3-checkout-desktop.png`, `phase3-checkout-desktop-dark.png`, `phase3-checkout-account-error.png`, `phase3-checkout-tablet-768.png`, `phase3-checkout-mobile-390.png`, `phase3-checkout-mobile-390-end.png`, `phase3-checkout-mobile-360.png`, `phase3-checkout-mobile-360-end.png`, `phase3-checkout-mobile-390-enlarged.png`, `phase3-review-invalid-desktop.png`, `phase3-public-pricing-desktop.png`, `phase3-dashboard-access-desktop.png`.
 
 ## Student dashboard personalisation — Phase 2 (2026-09-25)
 

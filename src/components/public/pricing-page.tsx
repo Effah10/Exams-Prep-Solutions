@@ -26,10 +26,11 @@ import { Button } from "@/components/ui/button";
 import { formatGhs } from "@/i18n/display";
 import {
   PAID_PLANS,
+  PLAN_SHARED_BENEFITS,
   TRIAL_DAYS,
   type PaidPlan,
   type PaidPlanSlug,
-  yearlySavingAgainstMonthly,
+  planSaving,
 } from "@/lib/billing/plans";
 import { authRoutes, publicRoutes } from "@/lib/constants/routes";
 import { cn } from "@/utils/cn";
@@ -60,8 +61,6 @@ const INCLUDE_ITEMS: { key: "practice" | "questions" | "explanations" | "mocks" 
   { key: "progress", icon: LineChart },
   { key: "ai", icon: Bot },
 ];
-
-const CARD_FEATURES = ["practice", "questions", "explanations", "mocks", "progress"] as const;
 
 export function PricingPage({ signedInHref }: PricingViewProps) {
   return (
@@ -149,7 +148,6 @@ function PricingPlans({ signedInHref }: PricingViewProps) {
   const tPlans = useTranslations("public.pricing.plans");
   const locale = useLocale();
   const { ref, entered, live, reduced } = useSectionMotion();
-  const saving = yearlySavingAgainstMonthly();
   const guest = !signedInHref;
 
   return (
@@ -180,20 +178,25 @@ function PricingPlans({ signedInHref }: PricingViewProps) {
               className={cn(styles.card, styles.cardReveal)}
               data-featured={plan.featured ? "true" : "false"}
             >
-              <h3 className={styles.cardName}>{planName(tPlans, plan.slug)}</h3>
+              <div className={styles.cardHead}>
+                <h3 className={styles.cardName}>{planName(tPlans, plan.slug)}</h3>
+                {plan.featured ? <span className={styles.recommended}>{tPlans("recommended")}</span> : null}
+              </div>
               <p className={styles.cardSuit}>{planSuit(tPlans, plan.slug)}</p>
               <div className={styles.priceBlock}>
                 <p className={styles.price}>{formatGhs(plan.price, locale)}</p>
                 <p className={styles.priceNote}>{durationLabel(tPlans, plan)}</p>
-                {plan.slug === "yearly" ? (
-                  <p className={styles.save}>{tPlans("yearlySave", { amount: formatGhs(saving, locale) })}</p>
+                {planSaving(plan.slug) !== null ? (
+                  <p className={styles.save}>
+                    {tPlans("yearlySave", { amount: formatGhs(planSaving(plan.slug) ?? 0, locale) })}
+                  </p>
                 ) : null}
               </div>
               <ul className={styles.features}>
-                {CARD_FEATURES.map((feature) => (
+                {PLAN_SHARED_BENEFITS.map((feature) => (
                   <li key={feature} className={styles.feature}>
                     <Check className={styles.featureIcon} size={16} aria-hidden="true" />
-                    {cardFeature(tPlans, feature)}
+                    {tPlans(`features.${feature}`)}
                   </li>
                 ))}
                 <li className={styles.feature}>
@@ -247,29 +250,6 @@ function planSuit(tPlans: ReturnType<typeof useTranslations<"public.pricing.plan
   }
 
   return tPlans("yearly.suit");
-}
-
-function cardFeature(
-  tPlans: ReturnType<typeof useTranslations<"public.pricing.plans">>,
-  feature: (typeof CARD_FEATURES)[number],
-) {
-  if (feature === "practice") {
-    return tPlans("features.practice");
-  }
-
-  if (feature === "questions") {
-    return tPlans("features.questions");
-  }
-
-  if (feature === "explanations") {
-    return tPlans("features.explanations");
-  }
-
-  if (feature === "mocks") {
-    return tPlans("features.mocks");
-  }
-
-  return tPlans("features.progress");
 }
 
 function durationLabel(tPlans: ReturnType<typeof useTranslations<"public.pricing.plans">>, plan: PaidPlan) {

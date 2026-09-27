@@ -168,5 +168,9 @@ function resolvePageTitle(pathname: string, tNav: ReturnType<typeof useTranslati
     return tNav("help");
   }
 
+  if (pathname.startsWith(studentRoutes.plans) || pathname.startsWith("/dev/student-plans")) {
+    return tNav("subscription");
+  }
+
   return tNav("dashboard");
 }

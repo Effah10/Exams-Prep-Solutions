@@ -1634,10 +1634,76 @@
   padding: 0.85rem 0.95rem;
 }
 
+.accessPanelAccent {
+  border-color: color-mix(in srgb, var(--student-navy) 35%, var(--student-border));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--student-navy) 94%, #020810) 0%,
+    color-mix(in srgb, var(--student-navy) 82%, #143356) 100%
+  );
+  color: #f4f8ff;
+}
+
+:global(.shell[data-theme="dark"]) .accessPanelAccent,
+:global([data-student-shell="true"][data-theme="dark"]) .accessPanelAccent {
+  border-color: color-mix(in srgb, var(--student-green) 28%, var(--student-border));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--student-navy) 50%, var(--student-surface)) 0%,
+    color-mix(in srgb, var(--student-green) 14%, var(--student-surface)) 100%
+  );
+  color: var(--student-ink);
+}
+
+.accessRow {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.accessIcon,
+.accessIconMuted {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 0.65rem;
+}
+
+.accessIcon {
+  background: color-mix(in srgb, var(--student-green) 22%, #fff);
+  color: var(--student-green);
+}
+
+.accessPanelAccent .accessIcon {
+  background: color-mix(in srgb, var(--student-green) 30%, #fff);
+  color: color-mix(in srgb, var(--student-green) 70%, #06120c);
+}
+
+.accessIconMuted {
+  background: color-mix(in srgb, var(--student-green) 14%, var(--student-surface));
+  color: var(--student-green);
+}
+
+.accessCopy {
+  min-width: 0;
+  flex: 1;
+}
+
 .accessTitle {
   margin: 0;
   font-size: 0.95rem;
   font-weight: 700;
+}
+
+.accessPanelAccent .accessTitle {
+  color: #f4f8ff;
+}
+
+:global(.shell[data-theme="dark"]) .accessPanelAccent .accessTitle,
+:global([data-student-shell="true"][data-theme="dark"]) .accessPanelAccent .accessTitle {
+  color: var(--student-ink);
 }
 
 .accessPlan {
@@ -1646,11 +1712,69 @@
   font-weight: 650;
 }
 
+.accessPanelAccent .accessPlan {
+  color: #f4f8ff;
+}
+
+:global(.shell[data-theme="dark"]) .accessPanelAccent .accessPlan,
+:global([data-student-shell="true"][data-theme="dark"]) .accessPanelAccent .accessPlan {
+  color: var(--student-ink);
+}
+
 .accessBody {
   margin: 0.25rem 0 0;
   color: var(--student-muted);
   font-size: 0.8125rem;
   line-height: 1.4;
+}
+
+.accessPanelAccent .accessBody {
+  color: color-mix(in srgb, #e8eef8 82%, transparent);
+}
+
+:global(.shell[data-theme="dark"]) .accessPanelAccent .accessBody,
+:global([data-student-shell="true"][data-theme="dark"]) .accessPanelAccent .accessBody {
+  color: var(--student-muted);
+}
+
+.accessCta,
+.accessLinkMuted {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.65rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-decoration: none;
+  min-height: 2.5rem;
+}
+
+.accessCta {
+  padding: 0.35rem 0.75rem;
+  border-radius: 0.55rem;
+  background: #fff;
+  color: var(--student-navy);
+}
+
+:global(.shell[data-theme="dark"]) .accessCta,
+:global([data-student-shell="true"][data-theme="dark"]) .accessCta {
+  background: var(--student-green);
+  color: #06120c;
+}
+
+.accessCta:focus-visible,
+.accessLinkMuted:focus-visible {
+  outline: 2px solid var(--student-focus);
+  outline-offset: 2px;
+}
+
+.accessLinkMuted {
+  color: var(--student-navy);
+}
+
+:global(.shell[data-theme="dark"]) .accessLinkMuted,
+:global([data-student-shell="true"][data-theme="dark"]) .accessLinkMuted {
+  color: var(--student-green);
 }
 
 .sideStack {

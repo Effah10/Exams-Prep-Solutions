@@ -36,7 +36,14 @@ export default async function StudentDashboardDevPreview({
   const showActivity = params.activity === "1";
   const tourParam = params.tour;
   const showPins = params.pins === "1";
-  const accessMode = params.access === "active" ? "active" : params.access === "error" ? "error" : "none";
+  const accessMode =
+    params.access === "active"
+      ? "active"
+      : params.access === "error"
+        ? "error"
+        : params.access === "expired"
+          ? "expired"
+          : "none";
   const showResume = params.resume === "1";
 
   const profile: AuthProfile = {
@@ -117,11 +124,22 @@ export default async function StudentDashboardDevPreview({
                   status: "ok",
                   access: {
                     kind: "active",
-                    planName: "Monthly practice",
+                    planName: "Monthly",
+                    planSlug: "monthly",
                     expiresAt: "2026-12-31T00:00:00.000Z",
                   },
                 }
-              : { status: "ok", access: { kind: "none" } }
+              : accessMode === "expired"
+                ? {
+                    status: "ok",
+                    access: {
+                      kind: "expired",
+                      planName: "Weekly",
+                      planSlug: "weekly",
+                      expiredAt: "2026-08-01T00:00:00.000Z",
+                    },
+                  }
+                : { status: "ok", access: { kind: "none" } }
         }
         activity={
           showActivity

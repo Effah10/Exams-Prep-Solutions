@@ -20,6 +20,7 @@ test("only available student nav items are exposed", () => {
   assert.ok(items.some((item) => item.id === "subjects" && item.href === "/student/subjects"));
   assert.ok(items.some((item) => item.id === "help"));
   assert.ok(items.some((item) => item.id === "settings"));
+  assert.ok(items.some((item) => item.id === "subscription" && item.href === "/student/plans"));
   assert.ok(!items.some((item) => item.id === "practice"));
   assert.ok(!items.some((item) => item.id === "mockExams"));
 });

@@ -1,11 +1,13 @@
 /**
  * Public commercial terms mirrored from the Stage 2 seed
  * (`subscription_plans` in `supabase/migrations/20260913120300_seed_reference_data.sql`
- * and `docs/database/schema.md`). Cards, FAQs and summaries must read these
- * values instead of duplicating amounts.
+ * and `docs/database/schema.md`). Public pricing, student Plans and order review
+ * must read these values instead of duplicating amounts.
  *
- * This module does not grant access. The server remains authoritative when
- * subscriptions and checkout are implemented.
+ * This module does not grant access. Checkout remains disabled until Paystack is wired.
+ *
+ * Source of displayed amounts: shared catalogue above (also used by `/pricing`).
+ * No separate signed client rate-card was found in the repo beyond this catalogue.
  */
 export const PLAN_CURRENCY = "GHS" as const;
 
@@ -16,6 +18,22 @@ export const PAID_PLAN_SLUGS = ["weekly", "monthly", "yearly"] as const;
 export type PaidPlanSlug = (typeof PAID_PLAN_SLUGS)[number];
 
 export type PlanInterval = "trial" | PaidPlanSlug;
+
+/**
+ * Delivery honesty for student / marketing copy.
+ * Prices and intervals come from this catalogue; unfinished products stay off the benefit lists.
+ */
+export const COMMERCIAL_CONFIRMATION = {
+  /** Catalogue amounts are published on `/pricing` via this module. */
+  pricesPublishedOnSite: true,
+  billingRenewalTermsConfirmed: false,
+  fullCataloguePracticeConfirmed: false,
+  aiDeliveredAsPaidBenefit: false,
+  mocksDelivered: false,
+  theoryPracticeDelivered: false,
+  /** Compact session metrics on the dashboard exist; deep topic insights do not. */
+  progressInsightsDelivered: false,
+} as const;
 
 type PlanRecord = {
   slug: PlanInterval;
@@ -79,6 +97,31 @@ export const YEARLY_PLAN = {
 
 export const PAID_PLANS = [WEEKLY_PLAN, MONTHLY_PLAN, YEARLY_PLAN] as const;
 
+/**
+ * Benefit labels shared by every paid plan, keyed into `public.pricing.plans.features.*`.
+ * Public pricing, student Plans and checkout render these in this order, followed by the
+ * plan-specific `aiDaily` and `retakes` allowances.
+ */
+export const PLAN_SHARED_BENEFITS = [
+  "practice",
+  "questions",
+  "explanations",
+  "mocks",
+  "progress",
+] as const;
+
+export type PlanSharedBenefit = (typeof PLAN_SHARED_BENEFITS)[number];
+
+/**
+ * Server-side payment gate. While false, no surface may start a Paystack transaction,
+ * create payment rows or grant entitlements, and every pay action renders disabled.
+ */
+export const CHECKOUT_ENABLED = false as boolean;
+
+export function isCheckoutEnabled() {
+  return CHECKOUT_ENABLED;
+}
+
 export type PaidPlan = (typeof PAID_PLANS)[number];
 
 export function isPaidPlanSlug(value: string | null | undefined): value is PaidPlanSlug {
@@ -89,11 +132,55 @@ export function parsePaidPlanSlug(value: string | null | undefined): PaidPlanSlu
   return isPaidPlanSlug(value) ? value : null;
 }
 
+/** Resolve a paid plan from its stable slug. Never invents an unknown plan. */
+export function resolvePaidPlan(slug: string | null | undefined): PaidPlan | null {
+  const parsed = parsePaidPlanSlug(slug);
+  if (!parsed) {
+    return null;
+  }
+  return PAID_PLANS.find((plan) => plan.slug === parsed) ?? null;
+}
+
 export function paidPlanBySlug(slug: PaidPlanSlug) {
-  return PAID_PLANS.find((plan) => plan.slug === slug) ?? MONTHLY_PLAN;
+  return resolvePaidPlan(slug) ?? MONTHLY_PLAN;
 }
 
 /** GHS saved by paying the yearly total instead of twelve monthly totals. */
 export function yearlySavingAgainstMonthly() {
   return MONTHLY_PLAN.price * 12 - YEARLY_PLAN.price;
+}
+
+/** Saving to advertise for a plan, or null when none applies (never negative). */
+export function planSaving(slug: PaidPlanSlug): number | null {
+  if (slug !== "yearly") {
+    return null;
+  }
+  const saving = yearlySavingAgainstMonthly();
+  return saving > 0 ? saving : null;
+}
+
+export function paidPlanAccessLabelKey(
+  slug: PaidPlanSlug,
+): "accessDays" | "accessMonth" | "accessYear" {
+  if (slug === "weekly") {
+    return "accessDays";
+  }
+  if (slug === "monthly") {
+    return "accessMonth";
+  }
+  return "accessYear";
+}
+
+export function paidPlanAccessDayCount(slug: PaidPlanSlug): number | null {
+  return slug === "weekly" ? 7 : null;
+}
+
+export function paidPlanPeriodKey(slug: PaidPlanSlug): "week" | "month" | "year" {
+  if (slug === "weekly") {
+    return "week";
+  }
+  if (slug === "monthly") {
+    return "month";
+  }
+  return "year";
 }

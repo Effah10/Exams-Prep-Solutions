@@ -267,34 +267,98 @@ async function AccessSummaryBlock({ result }: { result: StudentAccessSummaryResu
   if (result.status === "error") {
     return (
       <section className={styles.accessPanel} aria-labelledby="student-access-heading">
-        <h2 id="student-access-heading" className={styles.accessTitle}>
-          {t("accessTitle")}
-        </h2>
-        <p className={styles.accessBody}>{t("accessErrorBody")}</p>
+        <div className={styles.accessRow}>
+          <span className={styles.accessIcon} aria-hidden="true">
+            <BookOpenText size={18} />
+          </span>
+          <div className={styles.accessCopy}>
+            <h2 id="student-access-heading" className={styles.accessTitle}>
+              {t("accessActiveTitle")}
+            </h2>
+            <p className={styles.accessBody}>{t("accessErrorBody")}</p>
+            <Link href={studentRoutes.plans} className={styles.accessLinkMuted}>
+              {t("viewPlans")}
+              <ArrowRight aria-hidden="true" size={14} />
+            </Link>
+          </div>
+        </div>
       </section>
     );
   }
 
   if (result.access.kind === "none") {
     return (
-      <section className={styles.accessPanel} aria-labelledby="student-access-heading">
-        <h2 id="student-access-heading" className={styles.accessTitle}>
-          {t("accessTitle")}
-        </h2>
-        <p className={styles.accessBody}>{t("accessNoneBody")}</p>
+      <section
+        className={cn(styles.accessPanel, styles.accessPanelAccent)}
+        aria-labelledby="student-access-heading"
+      >
+        <div className={styles.accessRow}>
+          <span className={styles.accessIcon} aria-hidden="true">
+            <BookOpenText size={18} />
+          </span>
+          <div className={styles.accessCopy}>
+            <h2 id="student-access-heading" className={styles.accessTitle}>
+              {t("accessTitle")}
+            </h2>
+            <p className={styles.accessBody}>{t("accessNoneBody")}</p>
+            <Link href={studentRoutes.plans} className={styles.accessCta}>
+              {t("explorePlans")}
+              <ArrowRight aria-hidden="true" size={14} />
+            </Link>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (result.access.kind === "expired") {
+    return (
+      <section
+        className={cn(styles.accessPanel, styles.accessPanelAccent)}
+        aria-labelledby="student-access-heading"
+      >
+        <div className={styles.accessRow}>
+          <span className={styles.accessIcon} aria-hidden="true">
+            <BookOpenText size={18} />
+          </span>
+          <div className={styles.accessCopy}>
+            <h2 id="student-access-heading" className={styles.accessTitle}>
+              {t("accessActiveTitle")}
+            </h2>
+            <p className={styles.accessPlan}>{result.access.planName}</p>
+            <p className={styles.accessBody}>
+              {t("accessExpiredBody", { date: formatDate(result.access.expiredAt, locale) })}
+            </p>
+            <Link href={studentRoutes.plans} className={styles.accessCta}>
+              {t("explorePlans")}
+              <ArrowRight aria-hidden="true" size={14} />
+            </Link>
+          </div>
+        </div>
       </section>
     );
   }
 
   return (
     <section className={styles.accessPanel} aria-labelledby="student-access-heading">
-      <h2 id="student-access-heading" className={styles.accessTitle}>
-        {t("accessTitle")}
-      </h2>
-      <p className={styles.accessPlan}>{result.access.planName}</p>
-      <p className={styles.accessBody}>
-        {t("accessExpires", { date: formatDate(result.access.expiresAt, locale) })}
-      </p>
+      <div className={styles.accessRow}>
+        <span className={styles.accessIconMuted} aria-hidden="true">
+          <BookOpenText size={18} />
+        </span>
+        <div className={styles.accessCopy}>
+          <h2 id="student-access-heading" className={styles.accessTitle}>
+            {t("accessActiveTitle")}
+          </h2>
+          <p className={styles.accessPlan}>{result.access.planName}</p>
+          <p className={styles.accessBody}>
+            {t("accessExpires", { date: formatDate(result.access.expiresAt, locale) })}
+          </p>
+          <Link href={studentRoutes.plans} className={styles.accessLinkMuted}>
+            {t("viewPlans")}
+            <ArrowRight aria-hidden="true" size={14} />
+          </Link>
+        </div>
+      </div>
     </section>
   );
 }

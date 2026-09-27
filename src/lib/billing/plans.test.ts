@@ -2,14 +2,20 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  CHECKOUT_ENABLED,
+  COMMERCIAL_CONFIRMATION,
   MONTHLY_PLAN,
   PAID_PLANS,
+  PLAN_SHARED_BENEFITS,
+  isCheckoutEnabled,
+  planSaving,
   PLAN_CURRENCY,
   TRIAL_DAYS,
   TRIAL_PLAN,
   WEEKLY_PLAN,
   YEARLY_PLAN,
   parsePaidPlanSlug,
+  resolvePaidPlan,
   yearlySavingAgainstMonthly,
 } from "./plans.ts";
 
@@ -46,4 +52,31 @@ test("plan slugs are validated before they are used in links", () => {
   assert.equal(parsePaidPlanSlug("WEEKLY"), null);
   assert.equal(parsePaidPlanSlug("trial"), null);
   assert.equal(parsePaidPlanSlug("pro"), null);
+  assert.equal(resolvePaidPlan("monthly")?.slug, "monthly");
+  assert.equal(resolvePaidPlan("not-a-plan"), null);
+  assert.equal(resolvePaidPlan("../../../etc/passwd"), null);
+});
+
+test("every plan shares the same benefit labels in the published order", () => {
+  assert.deepEqual(
+    [...PLAN_SHARED_BENEFITS],
+    ["practice", "questions", "explanations", "mocks", "progress"],
+  );
+});
+
+test("only Monthly is recommended and only Yearly advertises a saving", () => {
+  assert.deepEqual(
+    PAID_PLANS.filter((plan) => plan.featured).map((plan) => plan.slug),
+    ["monthly"],
+  );
+  assert.equal(planSaving("weekly"), null);
+  assert.equal(planSaving("monthly"), null);
+  assert.equal(planSaving("yearly"), 50);
+});
+
+test("checkout stays gated and billing terms stay unconfirmed", () => {
+  assert.equal(CHECKOUT_ENABLED, false);
+  assert.equal(isCheckoutEnabled(), false);
+  assert.equal(COMMERCIAL_CONFIRMATION.pricesPublishedOnSite, true);
+  assert.equal(COMMERCIAL_CONFIRMATION.billingRenewalTermsConfirmed, false);
 });

@@ -1,17 +1,33 @@
 import "server-only";
 
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { isPaidPlanSlug, type PaidPlanSlug } from "@/lib/billing/plans";
 
 export type StudentAccessSummary =
-  | { kind: "active"; planName: string; expiresAt: string }
+  | { kind: "active"; planName: string; planSlug: PaidPlanSlug | null; expiresAt: string }
+  | { kind: "expired"; planName: string; planSlug: PaidPlanSlug | null; expiredAt: string }
   | { kind: "none" };
 
 export type StudentAccessSummaryResult =
   | { status: "ok"; access: StudentAccessSummary }
   | { status: "error"; code: string };
 
+function planFieldsFromRelation(planRelation: unknown): {
+  name: string;
+  slug: PaidPlanSlug | null;
+} {
+  const row = Array.isArray(planRelation) ? planRelation[0] : planRelation;
+  if (!row || typeof row !== "object") {
+    return { name: "", slug: null };
+  }
+  const name = "name" in row && typeof row.name === "string" ? row.name : "";
+  const rawSlug = "slug" in row && typeof row.slug === "string" ? row.slug : "";
+  return { name, slug: isPaidPlanSlug(rawSlug) ? rawSlug : null };
+}
+
 /**
  * Authoritative access from subscriptions (trial/active, current window).
+ * Distinguishes active, expired, none, and lookup failure.
  * Never invents a Free/trial label when no row exists.
  */
 export async function loadStudentAccessSummary(
@@ -22,7 +38,7 @@ export async function loadStudentAccessSummary(
     const nowIso = new Date().toISOString();
     const { data, error } = await supabase
       .from("subscriptions")
-      .select("expires_at, subscription_plans(name)")
+      .select("expires_at, subscription_plans(name, slug)")
       .eq("student_id", studentId)
       .in("status", ["trial", "active"])
       .lte("starts_at", nowIso)
@@ -35,29 +51,50 @@ export async function loadStudentAccessSummary(
       return { status: "error", code: "access_query_failed" };
     }
 
-    if (!data) {
-      return { status: "ok", access: { kind: "none" } };
+    if (data?.expires_at) {
+      const plan = planFieldsFromRelation(data.subscription_plans);
+      if (plan.name) {
+        return {
+          status: "ok",
+          access: {
+            kind: "active",
+            planName: plan.name,
+            planSlug: plan.slug,
+            expiresAt: data.expires_at,
+          },
+        };
+      }
     }
 
-    const planRelation = data.subscription_plans;
-    const planName = Array.isArray(planRelation)
-      ? planRelation[0]?.name
-      : planRelation && typeof planRelation === "object" && "name" in planRelation
-        ? String((planRelation as { name?: string }).name ?? "")
-        : "";
+    const { data: ended, error: endedError } = await supabase
+      .from("subscriptions")
+      .select("expires_at, subscription_plans(name, slug)")
+      .eq("student_id", studentId)
+      .lte("expires_at", nowIso)
+      .order("expires_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
 
-    if (!planName || !data.expires_at) {
-      return { status: "ok", access: { kind: "none" } };
+    if (endedError) {
+      return { status: "error", code: "access_query_failed" };
     }
 
-    return {
-      status: "ok",
-      access: {
-        kind: "active",
-        planName,
-        expiresAt: data.expires_at,
-      },
-    };
+    if (ended?.expires_at) {
+      const plan = planFieldsFromRelation(ended.subscription_plans);
+      if (plan.name) {
+        return {
+          status: "ok",
+          access: {
+            kind: "expired",
+            planName: plan.name,
+            planSlug: plan.slug,
+            expiredAt: ended.expires_at,
+          },
+        };
+      }
+    }
+
+    return { status: "ok", access: { kind: "none" } };
   } catch {
     return { status: "error", code: "access_query_failed" };
   }
