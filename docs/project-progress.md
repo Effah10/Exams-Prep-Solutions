@@ -1,15 +1,24 @@
 # Project progress notes
 
-Last updated: 2026-09-26
+Last updated: 2026-09-27
 
 ## Database / migrations
 
+- **Remote state correction (2026-09-27, read-only API inventory of `poykjcgbbjgbvzacyemm`):** the 013, 016 and 017 schema **is present** on the live project (`profiles.avatar_path`, private `student-avatars` bucket with 5 MB / webp limits, `support_ticket_reply_reads` and its three RPCs, `student_subject_pins` and its four RPCs). Earlier notes below calling them "local only" or "not applied" are superseded; they were applied manually, like 009–012, 014 and 015. Whether migration history rows exist, and the exact policies, are confirmed only by `docs/verification/018-remote-preflight.sql` (run in the SQL Editor). No 018 object exists remotely. An unrecorded `public.rls_auto_enable()` function also exists (query Q6).
+- **Preflight results (owner-run, 2026-09-27):** history is recorded only through 006; versions 007–018 have no history rows. All 35 object checks passed, and no `is_admin()` policy would survive 018. `rls_auto_enable` is Supabase's `ensure_rls` event trigger function (auto-enables RLS on new public tables) and is compatible with 018. There is exactly one active admin, `tabtechsystems@gmail.com`, selected as the TabTech super admin. The deployment file is `docs/deploy/018-deploy-poykjcgbbjgbvzacyemm.sql`. **Real Supabase replay passed** in isolated CI ([run 36340506790](https://github.com/Effah10/Exams-Prep-Solutions/actions/runs/36340506790)): deployment-file rehearsal 3/3 as the non-superuser `postgres` role, and harness 141/141. A plain `supabase db reset` fails at 013 on a fresh stack (the Storage ordering described in the runbook). The live project is unaffected; fixing it is an open owner decision.
 - **Migrations 009–012 were manually applied** on the remote project (content summaries, hardening, grant repair, objective practice).
 - **Migration 013 (student avatars)** is prepared locally only — **do not apply remotely** until explicitly requested. Column grants / Storage ownership were verified in isolated Postgres (`scripts/local-013-grants-verify`, 30/30).
 - **Migration 014 (student support tickets)** was **manually applied** on the remote project. Student create + reply were user-confirmed against live data. Students create/reply only via `student_create_support_ticket` / `student_reply_to_support_ticket` (UID rate limits, idempotency, closed/reopen rules, internal notes hidden). Isolated verify: `scripts/local-014-support-verify` — **52/52 PASS**.
 - **Migration 015 (admin support inbox)** was **manually applied** on the remote project. User-confirmed: public admin replies visible to students; internal notes remain private; ticket workflow works. Isolated verify: `scripts/local-015-admin-support-verify` — **40/40 PASS**.
 - **Migration 016 (student ticket reads / unread)** is prepared locally only — **do not apply remotely** until explicitly requested. Read boundary is **specific public staff reply IDs** in `support_ticket_reply_reads` (not timestamps). Unread = tickets with ≥1 public staff reply ID not yet recorded for that student. Isolated verify: `scripts/local-016-ticket-reads-verify` — **40/40 PASS**.
 - **Migration 017 (student subject pins)** is prepared locally only — **do not apply remotely** until explicitly requested. `student_subject_pins` stores up to six Ghana WASSCE catalogue slugs per account (own-row RLS; pin/unpin/list RPCs; invalid slugs and a seventh pin rejected). Isolated verify: `scripts/local-017-pins-verify` — **11/11 PASS**. Soft-fail in the app if the remote objects are not yet present.
+- **Migration 018 (admin team & permissions)** is prepared locally only. **Remote application is on hold**; do not apply it until the account mapping is approved. It is breaking by design: `is_admin()` then requires a live membership (for team sub admins, an active manager too), so existing admins must be mapped explicitly in the same transaction. Follow `docs/admin-018-runbook.md` (SQL Editor, one transaction, database before app).
+  - Isolated harness (embedded Postgres, migrations replayed unchanged): `scripts/local-018-admin-team-verify`, **141/141 PASS** (`docs/verification/018-admin-harness-embedded.txt`).
+  - A real `supabase db reset --local` replay has **not** been run: no Docker or Supabase CLI on the dev machine. The commands are in `docs/admin-team-permissions.md` section 6.
+- **Replay blockers fixed (2026-09-27):**
+  - `.gitignore` merge conflict resolved.
+  - Uncommitted junk lines at the end of `20260913120000_enums_and_helpers.sql` removed. The file matches the committed and applied version byte for byte.
+  - The harness no longer rewrites migration content.
 - **Migration history reconciliation remains outstanding** — confirm `supabase_migrations.schema_migrations` versions match the applied objects before further remote applies. Do not hand-insert history rows.
 - **Objective practice (011) passed isolated database tests** (`scripts/local-011-verify/run.mjs`, 27/27). Live Supabase was not used for that harness.
 
@@ -36,7 +45,23 @@ Last updated: 2026-09-26
 | Student plans & upgrade journey (Phase 3) | **Delivered locally** — Plans + checkout review; shared plan content; payments gated off |
 | Student Help centre + tickets (split) | **Implemented locally** — FAQ at `/student/help`; tickets at `/student/help/tickets`; unread requires migration 016 |
 | Admin support inbox / staff replies UI | **Delivered locally** — migration 015 applied remotely; inbox polish in app |
+| Admin foundation (shell, dashboard, Team & permissions) | **Delivered locally** — needs migration 018 plus bootstrap; invitation email delivery not yet wired for production |
 | Theory practice, mocks, payments, AI | Out of scope for current stage |
+
+## Admin foundation — shell, dashboard, Team & permissions (2026-09-27)
+
+- **Shell:** grouped sidebar (Overview / Learning content / People & access / Operations / System; only implemented and permitted destinations), compact top bar with breadcrumbs, theme toggle (`EPS_ADMIN_THEME` cookie), language switcher and an account menu showing level and team. On mobile, an accessible drawer (focus trap, Escape, focus return, scrollable menu, reachable sign-out). Existing admin pages inherit the navy/green tokens and dark mode through scoped variable overrides.
+- **Dashboard:** permission-aware `admin_dashboard_summary` RPC. Registered students, paid subscriptions (trials shown separately), published questions (with drafts), tickets awaiting a staff reply, Needs attention, Shortcuts, Content overview and Recent admin activity. Blocks are omitted server-side when not permitted. Error and empty states are distinct. No invented figures.
+- **Team & permissions:** `/admin/team` with search and filters, level, team/manager, status (active, suspended, invited), permission summary; invite sheet and permission editor (presets, groups, dependency handling, reasons for unavailable permissions, delegable toggles for client admins, unsaved-change guard); suspend/restore; revoke invitations. `/admin/invite` handles acceptance (fragment token, own password). `/admin/audit` shows scoped history.
+- **Enforcement:** existing content and support pages and actions now check specific permissions. Content status toggles only audit when a row actually changed. The old flat `admin-sidebar.tsx`, which linked to routes that don't exist, was removed.
+- See `docs/admin-team-permissions.md` for the matrix, enforcement map, bootstrap, verification and screenshots.
+- **Release-readiness pass (2026-09-27):**
+  - `is_admin()` now also fails closed when a team sub admin's manager is suspended, proven across every legacy RPC, RLS and direct-write path.
+  - Support-only staff no longer read whole student profile rows. `admin_support_students()` returns only the support fields, with phone requiring `students.view`.
+  - Invitation acceptance is bound to the account the flow created (`app_metadata.admin_invitation_id`). Retries after a failure resume on that account; cleanup never touches unrelated accounts.
+  - Production shows invitations as unavailable (button disabled, one-line explanation).
+  - `create-initial-admin.mjs` refuses to convert existing student accounts.
+  - Deferred UI work (no redesign): level change in the Team editor and team renaming.
 
 ## Student plans & upgrade journey — Phase 3 (2026-09-26, final refinement 2026-09-27)
 

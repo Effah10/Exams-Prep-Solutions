@@ -1,0 +1,4 @@
+.pgdata/
+.pgdata-preflight/
+.pgdata-deploy/
+node_modules/

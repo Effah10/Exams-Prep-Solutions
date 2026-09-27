@@ -109,12 +109,20 @@ async function ensureAdminProfile(admin, userId, email, fullName, options) {
       created_profile: true,
     });
     output.write(`Admin role assigned for ${email}. Sign in at /admin/login.\n`);
+    printBootstrapNote(userId);
     return;
   }
 
   if (profile.role === "admin" && profile.is_active) {
     output.write(`Admin access is already in place for ${email}. Sign in at /admin/login.\n`);
+    printBootstrapNote(userId);
     return;
+  }
+
+  if (profile.role !== "admin") {
+    throw new Error(
+      `${email} belongs to an existing ${profile.role} account. This script never converts an existing account into an administrator; use a separate email for the admin account.`,
+    );
   }
 
   const patch = {
@@ -140,6 +148,7 @@ async function ensureAdminProfile(admin, userId, email, fullName, options) {
   });
 
   output.write(`Admin role assigned for ${email}. Sign in at /admin/login.\n`);
+  printBootstrapNote(userId);
 }
 
 async function writePromotionAudit(admin, userId, metadata) {
@@ -323,6 +332,22 @@ function promptHidden(label) {
 
     input.on("data", onData);
   });
+}
+
+function printBootstrapNote(userId) {
+  output.write(
+    [
+      "",
+      "Migration 018 separates the admin role from admin level and permissions.",
+      "This script never assigns a level. Only after the account mapping is",
+      "approved, an operator maps this account in the SQL Editor, for example:",
+      "",
+      `  select public.admin_bootstrap_membership(p_user_id => '${userId}'::uuid, p_level => 'super_admin', p_note => '<approval note>');`,
+      "",
+      "Follow docs/admin-018-runbook.md before running it.",
+      "",
+    ].join("\n"),
+  );
 }
 
 function delay(ms) {

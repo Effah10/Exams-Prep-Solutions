@@ -1,0 +1,7 @@
+{
+  "git": {
+    "deploymentEnabled": {
+      "feature/admin-018-team-permissions": false
+    }
+  }
+}
