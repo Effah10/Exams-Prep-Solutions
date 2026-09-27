@@ -200,23 +200,33 @@ function AdminTopbar({
         </button>
         <nav aria-label={t("breadcrumb")} className={styles.crumbs}>
           <ol className={styles.crumbList}>
-            <li className={cn(styles.crumbItem, styles.crumbParent)}>
-              <Link href={adminRoutes.dashboard} className="hover:underline">
-                {t("portalShort")}
-              </Link>
-              <ChevronRight aria-hidden="true" size={14} />
-            </li>
-            {current && current.id !== "dashboard" ? (
-              <li className={cn(styles.crumbItem, styles.crumbParent)}>
-                <span>{tNav(`groups.${current.group}`)}</span>
-                <ChevronRight aria-hidden="true" size={14} />
+            {current ? (
+              <>
+                <li className={cn(styles.crumbItem, styles.crumbParent)}>
+                  <Link href={adminRoutes.dashboard} className="hover:underline">
+                    {t("portalShort")}
+                  </Link>
+                  <ChevronRight aria-hidden="true" size={14} />
+                </li>
+                {current.id !== "dashboard" ? (
+                  <li className={cn(styles.crumbItem, styles.crumbParent)}>
+                    <span>{tNav(`groups.${current.group}`)}</span>
+                    <ChevronRight aria-hidden="true" size={14} />
+                  </li>
+                ) : null}
+                <li className={styles.crumbItem}>
+                  <span className={styles.crumbCurrent} aria-current="page">
+                    {tNav(current.id)}
+                  </span>
+                </li>
+              </>
+            ) : (
+              <li className={styles.crumbItem}>
+                <Link href={adminRoutes.dashboard} className={styles.crumbCurrent}>
+                  {t("portalShort")}
+                </Link>
               </li>
-            ) : null}
-            <li className={styles.crumbItem}>
-              <span className={styles.crumbCurrent} aria-current="page">
-                {tNav(current?.id ?? "dashboard")}
-              </span>
-            </li>
+            )}
           </ol>
         </nav>
       </div>
