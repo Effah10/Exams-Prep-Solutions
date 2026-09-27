@@ -44,6 +44,15 @@ test("sends admins to admin home unless next is an admin path", () => {
   assert.equal(getPostAuthPath("admin", "/admin/login"), "/admin/dashboard");
 });
 
+test("only real admin pages survive as an admin next path", () => {
+  assert.equal(getPostAuthPath("admin", "/admin"), "/admin/dashboard");
+  assert.equal(getPostAuthPath("admin", "/admin/"), "/admin/dashboard");
+  assert.equal(getPostAuthPath("admin", "/adminxyz"), "/admin/dashboard");
+  assert.equal(getPostAuthPath("admin", "/admin/not-a-page"), "/admin/dashboard");
+  assert.equal(getPostAuthPath("admin", "/admin/invite"), "/admin/dashboard");
+  assert.equal(getPostAuthPath("admin", "/admin/support/tickets/abc-123"), "/admin/support/tickets/abc-123");
+});
+
 test("never sends students to admin paths", () => {
   assert.equal(getPostAuthPath("student"), "/student/dashboard");
   assert.equal(getPostAuthPath("student", "/admin/dashboard"), "/student/dashboard");

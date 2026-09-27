@@ -10,7 +10,7 @@
     "errorTitle": "Si è verificato un problema",
     "errorDescription": "La pagina non è stata caricata. Riprova tra un momento.",
     "notFoundTitle": "Pagina non trovata",
-    "notFoundDescription": "Questo indirizzo non fa parte della fondazione attuale.",
+    "notFoundDescription": "La pagina che stai cercando non esiste o è stata spostata.",
     "accessDeniedTitle": "Accesso negato",
     "accessDeniedDescription": "Non hai l’autorizzazione per visualizzare questa pagina.",
     "backHome": "Torna alla home",
@@ -1895,7 +1895,6 @@
       "portal": "Portale amministrazione",
       "portalShort": "Admin",
       "breadcrumb": "Percorso",
-      "backToWebsite": "Torna al sito",
       "signOut": "Esci",
       "accountMenu": "Menu account",
       "theme": "Tema",
@@ -1908,6 +1907,11 @@
       "sub_admin": "Sub admin",
       "unassigned": "Accesso non configurato",
       "tabtech": "TabTech"
+    },
+    "notFound": {
+      "title": "Pagina non trovata",
+      "body": "Questa pagina di amministrazione non esiste o è stata spostata. Controlla l’indirizzo oppure torna alla tua dashboard.",
+      "returnDashboard": "Torna alla dashboard"
     },
     "accessState": {
       "unconfigured": {

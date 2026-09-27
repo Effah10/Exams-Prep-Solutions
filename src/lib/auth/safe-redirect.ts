@@ -1,3 +1,4 @@
+import { isKnownAdminRoute } from "../admin/navigation.ts";
 import { adminRoutes, authRoutes, studentRoutes } from "../constants/routes.ts";
 import type { UserRole } from "@/types";
 
@@ -86,7 +87,7 @@ export function getPostAuthPath(role: UserRole, next?: string | null) {
   const safeNext = getSafeRedirectPath(next, fallback);
 
   if (role === "admin") {
-    return safeNext.startsWith("/admin") && !isAdminLoginPath(safeNext) ? safeNext : fallback;
+    return isKnownAdminRoute(safeNext) ? safeNext : fallback;
   }
 
   return safeNext.startsWith("/admin") ? fallback : safeNext;

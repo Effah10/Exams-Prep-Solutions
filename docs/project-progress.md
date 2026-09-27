@@ -4,6 +4,27 @@ Last updated: 2026-09-27
 
 ## Database / migrations
 
+- **018 rollout (2026-09-27):**
+  - **Database:** 018 was committed on `poykjcgbbjgbvzacyemm` by the owner using `docs/deploy/018-deploy-poykjcgbbjgbvzacyemm.sql`. The bootstrap made `tabtechsystems@gmail.com` (`38e7ed75-a6d3-4123-bc54-24d087bdd60d`) the super admin: active, live, one bootstrap audit row.
+  - **Migration history:** not yet recorded. Run `npx supabase migration repair --status applied 20260927140000` from a machine with the database password, then check it with `select version, name from supabase_migrations.schema_migrations where version = '20260927140000';`. Versions 007–017 also have no history rows, and they stay unrecorded until each is verified individually.
+  - **App:** `feature/admin-018-team-permissions` was merged into `main` (`ab2c6ba`). Vercel deployed it to Production at <https://exams-prep-solutions.vercel.app>. Before the merge: 175 unit tests pass (2 skipped), i18n check, `tsc` and production build all pass.
+  - **Anonymous live checks:**
+    - The shipped bundle targets Supabase `poykjcgbbjgbvzacyemm`.
+    - Admin and student routes redirect to their sign-in pages.
+    - The anon key is refused (`42501`) on the admin RPCs, the admin tables, profiles and support tickets. The student pin and unread-count RPCs exist and refuse anonymous callers.
+    - `/dev/*` pages render the not-found page without fixture data, but with HTTP 200 (pre-existing).
+    - Production invitations are disabled in code (`invitationDeliveryMode()` returns `none`), and payments remain presentation-only.
+  - **Still to verify by signing in:** admin login, dashboard, Team & permissions and support; student login, subject pins and support notifications.
+
+- **Admin sign-in routing fix (2026-09-27):**
+  - **Cause:** there was no `/admin` page, and the post-login redirect accepted any `/admin…` path. A signed-out visit to `/admin` therefore came back from sign-in as `next=/admin`, which hit the global not-found page ("Back to home").
+  - **`/admin`:** now a server-protected entry point that redirects to `/admin/dashboard`.
+  - **Post-login destinations:** `resolveAdminLanding` (`src/lib/admin/landing.ts`) keeps `next` only when it is a real admin page this account may open, read from the live `admin_current_access` membership. Anything else lands on the dashboard. This covers external, student, auth and unknown paths, bare `/admin`, and suspended or unconfigured accounts.
+  - **Unknown admin URLs:** these render an admin-shell not-found page with "Return to dashboard".
+  - **Sidebar and drawer:** the "Back to website" link is removed.
+  - **Admin sign-out:** returns to `/admin/login`.
+  - **Header offset:** the fixed admin top bar now sets `scroll-padding-top`, so route-change scrolling no longer hides page titles under it.
+
 - **Remote state correction (2026-09-27, read-only API inventory of `poykjcgbbjgbvzacyemm`):** the 013, 016 and 017 schema **is present** on the live project (`profiles.avatar_path`, private `student-avatars` bucket with 5 MB / webp limits, `support_ticket_reply_reads` and its three RPCs, `student_subject_pins` and its four RPCs). Earlier notes below calling them "local only" or "not applied" are superseded; they were applied manually, like 009–012, 014 and 015. Whether migration history rows exist, and the exact policies, are confirmed only by `docs/verification/018-remote-preflight.sql` (run in the SQL Editor). No 018 object exists remotely. An unrecorded `public.rls_auto_enable()` function also exists (query Q6).
 - **Preflight results (owner-run, 2026-09-27):** history is recorded only through 006; versions 007–018 have no history rows. All 35 object checks passed, and no `is_admin()` policy would survive 018. `rls_auto_enable` is Supabase's `ensure_rls` event trigger function (auto-enables RLS on new public tables) and is compatible with 018. There is exactly one active admin, `tabtechsystems@gmail.com`, selected as the TabTech super admin. The deployment file is `docs/deploy/018-deploy-poykjcgbbjgbvzacyemm.sql`. **Real Supabase replay passed** in isolated CI ([run 36340506790](https://github.com/Effah10/Exams-Prep-Solutions/actions/runs/36340506790)): deployment-file rehearsal 3/3 as the non-superuser `postgres` role, and harness 141/141. A plain `supabase db reset` fails at 013 on a fresh stack (the Storage ordering described in the runbook). The live project is unaffected; fixing it is an open owner decision.
 - **Migrations 009–012 were manually applied** on the remote project (content summaries, hardening, grant repair, objective practice).

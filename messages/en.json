@@ -10,7 +10,7 @@
     "errorTitle": "Something went wrong",
     "errorDescription": "The page could not be loaded. Try again in a moment.",
     "notFoundTitle": "Page not found",
-    "notFoundDescription": "This route is not part of the current foundation.",
+    "notFoundDescription": "The page you're looking for doesn't exist or may have moved.",
     "accessDeniedTitle": "Access denied",
     "accessDeniedDescription": "You do not have permission to view this page.",
     "backHome": "Back to home",
@@ -1895,7 +1895,6 @@
       "portal": "Admin portal",
       "portalShort": "Admin",
       "breadcrumb": "Breadcrumb",
-      "backToWebsite": "Back to website",
       "signOut": "Sign out",
       "accountMenu": "Account menu",
       "theme": "Theme",
@@ -1908,6 +1907,11 @@
       "sub_admin": "Sub admin",
       "unassigned": "Access not configured",
       "tabtech": "TabTech"
+    },
+    "notFound": {
+      "title": "Page not found",
+      "body": "This admin page doesn't exist or may have moved. Check the address, or return to your dashboard.",
+      "returnDashboard": "Return to dashboard"
     },
     "accessState": {
       "unconfigured": {

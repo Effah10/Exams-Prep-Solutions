@@ -4,7 +4,6 @@ import {
   BookOpen,
   ChevronDown,
   ChevronRight,
-  ExternalLink,
   FileQuestion,
   LayoutDashboard,
   LifeBuoy,
@@ -26,8 +25,8 @@ import { BrandLogo } from "@/components/layouts/brand-logo";
 import { LanguageSwitcher } from "@/components/layouts/language-switcher";
 import { activeAdminNavItem, isAdminNavActive, type AdminNavGroup, type AdminNavItemId } from "@/lib/admin/navigation";
 import { setAdminThemeAction } from "@/lib/admin/theme-actions";
-import { logoutAction } from "@/lib/auth/actions";
-import { adminRoutes, publicRoutes } from "@/lib/constants/routes";
+import { logoutAdminAction } from "@/lib/auth/actions";
+import { adminRoutes } from "@/lib/constants/routes";
 import { studentFirstName, studentInitials } from "@/lib/student/profile-display";
 import { cn } from "@/utils/cn";
 import styles from "@/components/admin/admin-shell.module.css";
@@ -141,10 +140,6 @@ function AdminSidebar({
         ))}
       </nav>
       <div className={styles.sidebarFoot}>
-        <Link href={publicRoutes.home} className={styles.footLink} onClick={onNavigate}>
-          <ExternalLink aria-hidden="true" size={16} />
-          <span>{t("backToWebsite")}</span>
-        </Link>
         <div className={styles.accountCard}>
           <span className={styles.avatar} aria-hidden="true">
             {studentInitials(fullName)}
@@ -153,7 +148,7 @@ function AdminSidebar({
             <p className={styles.accountName}>{fullName}</p>
             <p className={styles.accountRole}>{roleLine}</p>
           </div>
-          <form action={logoutAction}>
+          <form action={logoutAdminAction}>
             <button type="submit" className={styles.signOut} aria-label={t("signOut")} title={t("signOut")}>
               <LogOut aria-hidden="true" size={16} />
             </button>
@@ -302,7 +297,7 @@ function ProfileMenu({ fullName, roleLine }: { fullName: string; roleLine: strin
             <span className={styles.menuMetaName}>{fullName}</span>
             {roleLine}
           </p>
-          <form action={logoutAction}>
+          <form action={logoutAdminAction}>
             <button type="submit" role="menuitem" className={styles.menuItem}>
               <LogOut aria-hidden="true" size={16} />
               {t("signOut")}

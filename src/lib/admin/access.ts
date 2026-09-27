@@ -11,6 +11,7 @@ import {
   type AdminAccess,
   type AdminPermission,
 } from "@/lib/admin/permissions";
+import { resolveAdminLanding } from "@/lib/admin/landing";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export type AdminContext =
@@ -46,6 +47,16 @@ export const getAdminContext = cache(async (): Promise<AdminContext> => {
 
   return { state: "ok", auth, access };
 });
+
+type SessionClient = Awaited<ReturnType<typeof createSupabaseServerClient>>;
+
+/** Post-sign-in destination from the session's live membership; never from request input alone. */
+export async function adminLandingForSession(supabase: SessionClient, next: string | null | undefined) {
+  const { data, error } = await supabase.rpc("admin_current_access");
+  const parsed = error ? null : parseAdminAccess(data);
+  const access = parsed && parsed.configured ? parsed : null;
+  return resolveAdminLanding(next, access);
+}
 
 export type PermissionGate =
   | { ok: true; auth: AuthenticatedUser; access: AdminAccess }

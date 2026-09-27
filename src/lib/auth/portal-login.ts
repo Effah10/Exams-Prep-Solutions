@@ -1,5 +1,6 @@
 import "server-only";
 
+import { adminLandingForSession } from "@/lib/admin/access";
 import { lookupProfile } from "@/lib/auth/profile";
 import { decidePortalLogin, portalMismatchMessageCode } from "@/lib/auth/portal-policy";
 import { clearRecoveryIntent } from "@/lib/auth/recovery-intent";
@@ -50,7 +51,12 @@ export async function signInForPortal(input: {
     return { error };
   }
 
+  const redirectTo =
+    decision.role === "admin"
+      ? await adminLandingForSession(supabase, input.next)
+      : getPostAuthPath(decision.role, input.next);
+
   commit();
   await clearRecoveryIntent();
-  return { redirectTo: getPostAuthPath(decision.role, input.next) };
+  return { redirectTo };
 }

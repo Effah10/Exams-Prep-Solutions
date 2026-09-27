@@ -39,6 +39,42 @@ export function adminNavGroups(access: AdminAccess | null) {
   })).filter((entry) => entry.items.length > 0);
 }
 
+type AdminRouteRequirement = AdminNavItem["requires"];
+
+const ROUTE_ID = "[A-Za-z0-9-]{1,64}";
+
+/** Every real admin page and the permission its server gate enforces. Order matters: `/new` before `[id]`. */
+const ADMIN_ROUTE_RULES: readonly { pattern: RegExp; requires: AdminRouteRequirement }[] = [
+  { pattern: /^\/admin\/dashboard$/, requires: null },
+  { pattern: /^\/admin\/(subjects|topics|questions)\/new$/, requires: "content.edit" },
+  { pattern: new RegExp(`^/admin/(subjects|topics|questions)(/${ROUTE_ID})?$`), requires: "content.view" },
+  { pattern: new RegExp(`^/admin/support(/tickets/${ROUTE_ID})?$`), requires: "support.view" },
+  { pattern: /^\/admin\/team$/, requires: "team" },
+  { pattern: /^\/admin\/audit$/, requires: "audit.view" },
+];
+
+function normalizeAdminPath(pathname: string) {
+  return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+}
+
+/** `undefined` means the path is not an admin page (including bare `/admin`, which only redirects). */
+export function adminRouteRequirement(pathname: string): AdminRouteRequirement | undefined {
+  const path = normalizeAdminPath(pathname);
+  return ADMIN_ROUTE_RULES.find((rule) => rule.pattern.test(path))?.requires;
+}
+
+export function isKnownAdminRoute(pathname: string) {
+  return adminRouteRequirement(pathname) !== undefined;
+}
+
+export function canOpenAdminRoute(pathname: string, access: AdminAccess | null) {
+  const requires = adminRouteRequirement(pathname);
+  if (requires === undefined || !access || access.status !== "active") return false;
+  if (requires === null) return true;
+  if (requires === "team") return canManageTeam(access);
+  return hasAdminPermission(access, requires);
+}
+
 export function isAdminNavActive(pathname: string, href: string) {
   if (href === adminRoutes.dashboard) return pathname === href || pathname.startsWith("/dev/admin-dashboard");
   if (href === adminRoutes.team && pathname.startsWith("/dev/admin-team")) return true;

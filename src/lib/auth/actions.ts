@@ -18,7 +18,7 @@ import {
 import { clearRecoveryIntent, markRecoveryIntent, readRecoveryIntent } from "@/lib/auth/recovery-intent";
 import { getPostAuthPath } from "@/lib/auth/safe-redirect";
 import { getPublicEnv } from "@/lib/env";
-import { authRoutes, publicRoutes, studentRoutes } from "@/lib/constants/routes";
+import { adminRoutes, authRoutes, publicRoutes, studentRoutes } from "@/lib/constants/routes";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
   forgotPasswordSchema,
@@ -170,6 +170,13 @@ export async function logoutAction() {
   await supabase.auth.signOut({ scope: "global" });
   await clearRecoveryIntent();
   redirect(publicRoutes.home);
+}
+
+export async function logoutAdminAction() {
+  const supabase = await createSupabaseServerClient();
+  await supabase.auth.signOut({ scope: "global" });
+  await clearRecoveryIntent();
+  redirect(adminRoutes.login);
 }
 
 /** Marks recovery appearance after an implicit-hash session is established in the browser. */

@@ -10,7 +10,7 @@
     "errorTitle": "Une erreur s’est produite",
     "errorDescription": "La page n’a pas pu être chargée. Réessayez dans un instant.",
     "notFoundTitle": "Page introuvable",
-    "notFoundDescription": "Cette adresse ne fait pas partie de la fondation actuelle.",
+    "notFoundDescription": "La page que vous recherchez n’existe pas ou a été déplacée.",
     "accessDeniedTitle": "Accès refusé",
     "accessDeniedDescription": "Vous n’avez pas l’autorisation de consulter cette page.",
     "backHome": "Retour à l’accueil",
@@ -1895,7 +1895,6 @@
       "portal": "Portail d'administration",
       "portalShort": "Admin",
       "breadcrumb": "Fil d'Ariane",
-      "backToWebsite": "Retour au site",
       "signOut": "Se déconnecter",
       "accountMenu": "Menu du compte",
       "theme": "Thème",
@@ -1908,6 +1907,11 @@
       "sub_admin": "Sous-administrateur",
       "unassigned": "Accès non configuré",
       "tabtech": "TabTech"
+    },
+    "notFound": {
+      "title": "Page introuvable",
+      "body": "Cette page d’administration n’existe pas ou a été déplacée. Vérifiez l’adresse ou revenez à votre tableau de bord.",
+      "returnDashboard": "Retour au tableau de bord"
     },
     "accessState": {
       "unconfigured": {

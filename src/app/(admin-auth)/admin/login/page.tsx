@@ -5,11 +5,13 @@ import { getTranslations } from "next-intl/server";
 import { LoginExperience } from "@/components/auth/login-experience";
 import { PortalMismatch } from "@/components/auth/portal-mismatch";
 import { AdminLoginForm } from "@/components/forms/admin-login-form";
+import { adminLandingForSession } from "@/lib/admin/access";
 import { loginVisitorState } from "@/lib/auth/portal-policy";
 import { getRecoverySessionUser } from "@/lib/auth/recovery-intent";
 import { getOptionalAuth } from "@/lib/auth/require-user";
 import { getPostAuthPath, getSafeRedirectPath } from "@/lib/auth/safe-redirect";
 import { adminRoutes, authRoutes } from "@/lib/constants/routes";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("meta");
@@ -39,7 +41,7 @@ export default async function AdminLoginPage({
   }
 
   if (visitor === "redirect" && auth) {
-    redirect(getPostAuthPath("admin", nextPath));
+    redirect(await adminLandingForSession(await createSupabaseServerClient(), nextPath));
   }
 
   return (
