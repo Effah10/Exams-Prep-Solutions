@@ -2,7 +2,7 @@ import "server-only";
 
 import { cache } from "react";
 
-import { isAdminAuth, requireAdmin } from "@/lib/auth/require-admin";
+import { requireAdminPermission } from "@/lib/admin/access";
 import {
   parseTicketCategoryFilter,
   parseTicketPriorityFilter,
@@ -68,13 +68,14 @@ export type AdminTicketListResult = {
   error: string | null;
 };
 
-type ProfileEmbed = {
+type SupportStudentRow = {
+  id: string;
   full_name: string | null;
-  phone?: string | null;
-  country_code?: string | null;
-  candidate_type?: string | null;
-  school_name?: string | null;
-  is_active?: boolean | null;
+  phone: string | null;
+  country_code: string | null;
+  candidate_type: string | null;
+  school_name: string | null;
+  is_active: boolean | null;
 };
 
 type TicketRow = {
@@ -88,14 +89,20 @@ type TicketRow = {
   updated_at: string;
   created_at: string;
   student_id: string;
-  profiles?: ProfileEmbed | ProfileEmbed[] | null;
 };
 
-function normalizeProfile(
-  profiles: TicketRow["profiles"],
-): ProfileEmbed | null {
-  if (!profiles) return null;
-  return Array.isArray(profiles) ? (profiles[0] ?? null) : profiles;
+type SupabaseServerClient = Awaited<ReturnType<typeof createSupabaseServerClient>>;
+
+/** Support-scoped contact fields; never whole profile rows. */
+async function loadSupportStudents(
+  supabase: SupabaseServerClient,
+  studentIds: string[],
+): Promise<Map<string, SupportStudentRow> | null> {
+  const ids = [...new Set(studentIds)];
+  if (ids.length === 0) return new Map();
+  const { data, error } = await supabase.rpc("admin_support_students", { p_student_ids: ids });
+  if (error) return null;
+  return new Map(((data ?? []) as SupportStudentRow[]).map((row) => [row.id, row]));
 }
 
 type ReplyRow = {
@@ -114,8 +121,8 @@ export const listAdminTickets = cache(
     priority?: string | null;
     page?: number;
   } = {}): Promise<AdminTicketListResult> => {
-    const auth = await requireAdmin();
-    if (!isAdminAuth(auth)) {
+    const gate = await requireAdminPermission("support.view");
+    if (!gate.ok) {
       return emptyList(options, "permission");
     }
 
@@ -131,7 +138,7 @@ export const listAdminTickets = cache(
     let query = supabase
       .from("support_tickets")
       .select(
-        "id, reference, subject, category, priority, status, updated_at, created_at, student_id, profiles!student_id(full_name)",
+        "id, reference, subject, category, priority, status, updated_at, created_at, student_id",
         { count: "exact" },
       )
       .order("updated_at", { ascending: false })
@@ -157,8 +164,14 @@ export const listAdminTickets = cache(
       return emptyList({ ...options, q, status, category, priority, page }, "ticketListUnavailable");
     }
 
+    const rows = (data ?? []) as unknown as TicketRow[];
+    const students = await loadSupportStudents(supabase, rows.map((row) => row.student_id));
+    if (!students) {
+      return emptyList({ ...options, q, status, category, priority, page }, "ticketListUnavailable");
+    }
+
     return {
-      items: ((data ?? []) as unknown as TicketRow[]).map(mapSummary),
+      items: rows.map((row) => mapSummary(row, students.get(row.student_id))),
       total: count ?? 0,
       page,
       pageSize: ADMIN_TICKET_PAGE_SIZE,
@@ -180,8 +193,8 @@ export const getAdminTicketDetail = cache(
     | { status: "error"; error: string }
     | { status: "denied" }
   > => {
-    const auth = await requireAdmin();
-    if (!isAdminAuth(auth)) {
+    const gate = await requireAdminPermission("support.view");
+    if (!gate.ok) {
       return { status: "denied" };
     }
 
@@ -189,7 +202,7 @@ export const getAdminTicketDetail = cache(
     const { data: ticket, error: ticketError } = await supabase
       .from("support_tickets")
       .select(
-        "id, reference, subject, description, category, priority, status, updated_at, created_at, student_id, profiles!student_id(full_name, phone, country_code, candidate_type, school_name, is_active)",
+        "id, reference, subject, description, category, priority, status, updated_at, created_at, student_id",
       )
       .eq("id", ticketId)
       .maybeSingle();
@@ -214,7 +227,11 @@ export const getAdminTicketDetail = cache(
     }
 
     const row = ticket as unknown as TicketRow;
-    const profile = normalizeProfile(row.profiles);
+    const students = await loadSupportStudents(supabase, [row.student_id]);
+    if (!students) {
+      return { status: "error", error: "ticketUnavailable" };
+    }
+    const profile = students.get(row.student_id);
     const messages: AdminTicketMessage[] = [
       {
         id: `description:${row.id}`,
@@ -240,7 +257,7 @@ export const getAdminTicketDetail = cache(
     return {
       status: "ok",
       ticket: {
-        ...mapSummary(row),
+        ...mapSummary(row, profile),
         description: row.description ?? "",
         student: {
           id: row.student_id,
@@ -257,8 +274,7 @@ export const getAdminTicketDetail = cache(
   },
 );
 
-function mapSummary(row: TicketRow): AdminTicketSummary {
-  const profile = normalizeProfile(row.profiles);
+function mapSummary(row: TicketRow, profile: SupportStudentRow | undefined): AdminTicketSummary {
   return {
     id: row.id,
     reference: row.reference,

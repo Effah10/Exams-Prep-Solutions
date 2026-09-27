@@ -10,8 +10,13 @@ export function isAdminLoginPath(pathname: string) {
   return pathname === adminRoutes.login || pathname.startsWith(`${adminRoutes.login}/`);
 }
 
+/** Invitation acceptance must work before the invitee has an account. */
+export function isAdminInvitePath(pathname: string) {
+  return pathname === adminRoutes.invite || pathname.startsWith(`${adminRoutes.invite}/`);
+}
+
 export function getAnonymousLoginPath(pathname: string) {
-  if (isAdminLoginPath(pathname)) {
+  if (isAdminLoginPath(pathname) || isAdminInvitePath(pathname)) {
     return null;
   }
 
@@ -32,6 +37,7 @@ function isAuthUtilityPath(value: string) {
     value.startsWith(`${authRoutes.login}?`) ||
     value.startsWith(`${authRoutes.login}/`) ||
     isAdminLoginPath(value) ||
+    isAdminInvitePath(value) ||
     value.startsWith(authRoutes.register) ||
     value.startsWith(authRoutes.forgotPassword) ||
     value.startsWith(authRoutes.resetPassword) ||

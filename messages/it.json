@@ -1700,7 +1700,17 @@
       "support": "Assistenza",
       "announcements": "Avvisi",
       "faq": "FAQ",
-      "settings": "Impostazioni"
+      "settings": "Impostazioni",
+      "dashboard": "Dashboard",
+      "team": "Team e permessi",
+      "audit": "Cronologia audit",
+      "groups": {
+        "overview": "Panoramica",
+        "learning": "Contenuti didattici",
+        "people": "Persone e accessi",
+        "operations": "Operazioni",
+        "system": "Sistema"
+      }
     },
     "status": {
       "draft": "Bozza",
@@ -1880,6 +1890,362 @@
         "medium": "Media",
         "high": "Alta"
       }
+    },
+    "shell": {
+      "portal": "Portale amministrazione",
+      "portalShort": "Admin",
+      "breadcrumb": "Percorso",
+      "backToWebsite": "Torna al sito",
+      "signOut": "Esci",
+      "accountMenu": "Menu account",
+      "theme": "Tema",
+      "themeLight": "Chiaro",
+      "themeDark": "Scuro"
+    },
+    "levels": {
+      "super_admin": "Super admin",
+      "client_admin": "Admin cliente",
+      "sub_admin": "Sub admin",
+      "unassigned": "Accesso non configurato",
+      "tabtech": "TabTech"
+    },
+    "accessState": {
+      "unconfigured": {
+        "title": "L'accesso amministratore non è ancora configurato",
+        "body": "Il tuo account è amministratore, ma non ti sono stati assegnati un livello o dei permessi. Chiedi a un super admin TabTech di completare il tuo accesso."
+      },
+      "suspended": {
+        "title": "Accesso amministratore sospeso",
+        "body": "Il tuo accesso amministratore è stato sospeso. Contatta chi gestisce il tuo team se pensi che sia un errore."
+      },
+      "unavailable": {
+        "title": "Impossibile verificare l'accesso amministratore",
+        "body": "Al momento non è stato possibile confermare i tuoi permessi. Aggiorna la pagina o riprova tra poco."
+      },
+      "forbidden": {
+        "title": "Non hai accesso a questa pagina",
+        "body": "I tuoi permessi di amministrazione non includono quest'area. Chiedi a chi gestisce il tuo team se ti serve."
+      }
+    },
+    "overview": {
+      "title": "Dashboard",
+      "subtitle": "{name} · {role}",
+      "metricsLabel": "Dati principali",
+      "loadError": "Non è stato possibile caricare i dati della dashboard. Aggiorna la pagina per riprovare.",
+      "sectionError": "Non disponibile al momento.",
+      "noSections": "I tuoi permessi non includono ancora dati della dashboard. Usa il menu per aprire le aree a cui hai accesso.",
+      "metrics": {
+        "students": "Studenti registrati",
+        "paid": "Abbonamenti a pagamento attivi",
+        "trials": "{count, plural, =0 {Nessuna prova attiva} one {# prova attiva} other {# prove attive}}",
+        "published": "Domande pubblicate",
+        "drafts": "{count, plural, =0 {Nessuna bozza} one {# bozza} other {# bozze}}",
+        "openQuestions": "Apri domande",
+        "awaiting": "In attesa di risposta",
+        "awaitingHint": "Ticket aperti in cui lo studente ha scritto per ultimo",
+        "openInbox": "Apri la casella"
+      },
+      "attention": {
+        "title": "Da gestire",
+        "viewAll": "Casella assistenza",
+        "empty": "Nessun ticket è in attesa di una risposta dello staff.",
+        "meta": "{reference} · {category} · in attesa da {waiting}"
+      },
+      "shortcuts": {
+        "title": "Scorciatoie",
+        "addQuestion": "Aggiungi una domanda",
+        "subjects": "Gestisci materie",
+        "support": "Apri la casella assistenza",
+        "team": "Gestisci team e permessi",
+        "audit": "Consulta la cronologia audit"
+      },
+      "content": {
+        "title": "Panoramica contenuti",
+        "manage": "Gestisci domande",
+        "empty": "Nessuna materia attiva. Aggiungi una materia per iniziare a creare contenuti.",
+        "subject": "Materia",
+        "published": "Pubblicate",
+        "drafts": "Bozze",
+        "share": "Quota di domande pubblicate",
+        "caption": "Domande pubblicate e bozze per materia"
+      },
+      "activity": {
+        "title": "Attività recente degli admin",
+        "viewAll": "Cronologia audit",
+        "empty": "Nessuna attività amministrativa registrata.",
+        "system": "Sistema",
+        "actions": {
+          "create_subject": "Ha creato una materia",
+          "update_subject": "Ha modificato una materia",
+          "activate_subject": "Ha attivato una materia",
+          "deactivate_subject": "Ha disattivato una materia",
+          "create_topic": "Ha creato un argomento",
+          "update_topic": "Ha modificato un argomento",
+          "activate_topic": "Ha attivato un argomento",
+          "deactivate_topic": "Ha disattivato un argomento",
+          "create_question": "Ha creato una domanda",
+          "update_question": "Ha modificato una domanda",
+          "publish_question": "Ha pubblicato una domanda",
+          "archive_question": "Ha archiviato una domanda",
+          "draft_question": "Ha riportato una domanda in bozza",
+          "create_admin_team": "Ha creato un team cliente",
+          "create_admin_invitation": "Ha invitato un amministratore",
+          "revoke_admin_invitation": "Ha revocato un invito",
+          "accept_admin_invitation": "Ha accettato un invito amministratore",
+          "update_admin_permissions": "Ha modificato dei permessi",
+          "suspend_admin": "Ha sospeso un amministratore",
+          "restore_admin": "Ha ripristinato un amministratore",
+          "change_admin_level": "Ha cambiato un livello di amministrazione",
+          "bootstrap_admin_membership": "Accesso amministratore inizializzato"
+        }
+      }
+    },
+    "team": {
+      "title": "Team e permessi",
+      "subtitleSuper": "Tutti gli account amministratore di TabTech e dei team clienti. Ogni persona accede con il proprio account.",
+      "subtitleClient": "Tu e i sub admin che gestisci. Puoi delegare solo i permessi che TabTech ti consente di condividere.",
+      "invite": "Invita amministratore",
+      "inviteUnavailable": "Gli inviti non sono disponibili finché l’invio delle email non è configurato per questo sito. Per ora non è possibile creare né inviare inviti.",
+      "fixtureNotice": "Solo anteprima — nessuna modifica salvata e nessun invito inviato.",
+      "loadError": "Impossibile caricare l'elenco del team. Aggiorna la pagina per riprovare.",
+      "listLabel": "Amministratori e inviti in attesa",
+      "empty": "Nessun amministratore ancora.",
+      "noMatches": "Nessuno corrisponde a questi filtri.",
+      "you": "(tu)",
+      "emailHidden": "Email non disponibile",
+      "managedBy": "Gestito da {name}",
+      "invitedMeta": "L'invito scade il {date}",
+      "inviteSent": "Invito inviato a {email}.",
+      "saved": "Permessi salvati per {name}.",
+      "suspended": "{name} è stato sospeso.",
+      "restored": "{name} è stato ripristinato.",
+      "revoked": "Invito per {email} revocato.",
+      "confirmSuspend": "Sospendere {name}? Perderà l'accesso amministratore alla prossima richiesta e i sub admin che gestisce perderanno i permessi delegati tramite lui o lei.",
+      "confirmRestore": "Ripristinare l'accesso amministratore di {name}?",
+      "confirmRevoke": "Revocare l'invito per {email}? Il link smetterà subito di funzionare.",
+      "discardConfirm": "Scartare le modifiche non salvate?",
+      "unsaved": "Modifiche non salvate",
+      "close": "Chiudi",
+      "cancel": "Annulla",
+      "save": "Salva modifiche",
+      "saving": "Salvataggio…",
+      "editTitle": "Modifica permessi · {name}",
+      "inviteTitle": "Invita un amministratore",
+      "inviteLede": "Riceverà un link monouso per impostare la propria password. Il link scade dopo 72 ore.",
+      "sendInvite": "Invia invito",
+      "sending": "Invio…",
+      "inviteSecurityNote": "Non scegli né vedi mai la sua password. Gli account studente o amministratore esistenti non possono essere convertiti tramite invito.",
+      "status": {
+        "active": "Attivo",
+        "suspended": "Sospeso",
+        "invited": "Invitato"
+      },
+      "actions": {
+        "edit": "Permessi",
+        "suspend": "Sospendi",
+        "restore": "Ripristina",
+        "revoke": "Revoca"
+      },
+      "summary": {
+        "all": "Tutti i permessi",
+        "none": "Nessun permesso",
+        "group": "{group} ({count})"
+      },
+      "filters": {
+        "label": "Filtra amministratori",
+        "search": "Cerca",
+        "searchPlaceholder": "Nome o email",
+        "level": "Livello",
+        "allLevels": "Tutti i livelli",
+        "status": "Stato",
+        "allStatuses": "Tutti gli stati",
+        "team": "Team",
+        "allTeams": "Tutti i team"
+      },
+      "columns": {
+        "person": "Amministratore",
+        "level": "Livello",
+        "team": "Team",
+        "status": "Stato",
+        "permissions": "Permessi",
+        "actions": "Azioni"
+      },
+      "fields": {
+        "name": "Nome completo",
+        "email": "Email di lavoro",
+        "emailHint": "Usa l'indirizzo email personale della persona. Gli accessi condivisi non sono consentiti.",
+        "level": "Livello amministratore",
+        "team": "Team",
+        "newTeam": "+ Nuovo team cliente",
+        "newTeamName": "Nome del nuovo team",
+        "manager": "Admin cliente responsabile",
+        "chooseManager": "Scegli un admin cliente",
+        "noManagers": "Questo team non ha ancora un admin cliente attivo. Invitane prima uno."
+      },
+      "editor": {
+        "presets": "Parti da un modello",
+        "presetsHint": "I modelli sostituiscono la selezione attuale. Puoi poi regolare i singoli permessi.",
+        "delegate": "Può delegare",
+        "delegateAria": "Consenti di delegare {permission} ai sub admin",
+        "ceilingOwn": "Puoi concedere solo i permessi che TabTech ti consente di delegare.",
+        "ceilingManager": "Questo sub admin può avere solo i permessi che il suo admin cliente può delegare.",
+        "trimmed": "Alcuni permessi salvati sono inattivi perché l'admin cliente responsabile non li possiede più o non può più delegarli.",
+        "suspendedNote": "Questo account è sospeso. Le modifiche ai permessi si applicano quando l'accesso viene ripristinato.",
+        "unavailable": {
+          "level": "Disponibile solo per gli admin cliente.",
+          "ceiling": "Non rientra nei permessi che puoi delegare."
+        }
+      },
+      "presets": {
+        "supportAgent": "Operatore assistenza",
+        "contentEditor": "Redattore contenuti",
+        "contentPublisher": "Editore contenuti",
+        "none": "Cancella tutto"
+      },
+      "groups": {
+        "support": "Assistenza",
+        "students": "Studenti",
+        "content": "Contenuti didattici",
+        "payments": "Pagamenti",
+        "administration": "Amministrazione"
+      },
+      "permissions": {
+        "support": {
+          "view": {
+            "label": "Vedere i ticket di assistenza",
+            "hint": "Leggere ticket, conversazioni e i dati dello studente collegati."
+          },
+          "reply": {
+            "label": "Rispondere agli studenti",
+            "hint": "Inviare risposte pubbliche e cambiare priorità o stato aperto del ticket."
+          },
+          "notes": {
+            "label": "Note interne",
+            "hint": "Aggiungere note riservate allo staff, mai visibili agli studenti."
+          },
+          "close": {
+            "label": "Risolvere e chiudere",
+            "hint": "Segnare i ticket come risolti o chiusi."
+          }
+        },
+        "students": {
+          "view": {
+            "label": "Vedere i dati degli studenti",
+            "hint": "Vedere studenti registrati, tentativi di pratica e risultati."
+          }
+        },
+        "content": {
+          "view": {
+            "label": "Vedere i contenuti",
+            "hint": "Consultare materie, argomenti e domande, comprese le bozze."
+          },
+          "edit": {
+            "label": "Modificare i contenuti",
+            "hint": "Creare e modificare materie, argomenti e domande in bozza."
+          },
+          "publish": {
+            "label": "Pubblicare domande",
+            "hint": "Pubblicare domande per gli studenti o modificare quelle pubblicate."
+          }
+        },
+        "payments": {
+          "view": {
+            "label": "Vedere abbonamenti e pagamenti",
+            "hint": "Vedere abbonamenti, pagamenti e i relativi dati della dashboard."
+          }
+        },
+        "audit": {
+          "view": {
+            "label": "Vedere la cronologia audit",
+            "hint": "Vedere l'attività degli admin nel tuo ambito."
+          }
+        },
+        "team": {
+          "manage": {
+            "label": "Gestire il proprio team",
+            "hint": "Invitare, modificare e sospendere i sub admin di questo team cliente."
+          }
+        }
+      },
+      "errors": {
+        "not_authorized": "Non hai il permesso di farlo.",
+        "exceeds_delegation": "Uno o più permessi superano quanto può essere delegato qui.",
+        "permission_dependency": "Un permesso selezionato richiede un altro permesso non selezionato.",
+        "permission_not_allowed_for_level": "Questo permesso non è disponibile per questo livello.",
+        "permission_not_delegable": "Questo permesso non può essere reso delegabile.",
+        "delegable_not_granted": "Un permesso può essere delegabile solo se è anche concesso.",
+        "unknown_permission": "È stato inviato un permesso sconosciuto.",
+        "target_not_allowed": "Non puoi modificare questo amministratore.",
+        "cannot_modify_self": "Non puoi modificare il tuo accesso.",
+        "concurrent_modification": "Qualcun altro ha appena modificato questo account. Aggiorna e riprova.",
+        "last_super_admin": "È l'ultimo super admin TabTech attivo e non può essere sospeso.",
+        "invalid_team": "Scegli un team valido.",
+        "invalid_team_name": "Il nome del team deve avere da 2 a 80 caratteri.",
+        "team_exists": "Esiste già un team con questo nome.",
+        "invalid_manager": "Scegli un admin cliente attivo dello stesso team.",
+        "team_not_allowed": "Puoi invitare persone solo nel tuo team.",
+        "level_not_allowed": "Non puoi creare un amministratore di questo livello.",
+        "invalid_email": "Inserisci un indirizzo email valido.",
+        "invalid_name": "Inserisci un nome completo tra 2 e 120 caratteri.",
+        "email_registered_student": "Questa email appartiene a un account studente esistente. Gli account studente non vengono mai convertiti in amministratori — usa un'altra email di lavoro.",
+        "email_registered": "Esiste già un account con questa email e non può essere invitato.",
+        "invitation_pending": "C'è già un invito in attesa per questa email. Revocalo prima di inviarne uno nuovo.",
+        "invitation_used": "Questo invito è già stato usato.",
+        "invitation_revoked": "Questo invito è stato revocato.",
+        "invitation_expired": "Questo invito è scaduto. Chiedine uno nuovo.",
+        "invitation_not_found": "Questo link di invito non è valido.",
+        "email_mismatch": "Questo invito appartiene a un altro indirizzo email.",
+        "account_not_eligible": "Questo account non può accettare un invito amministratore.",
+        "inviter_not_authorized": "Chi ti ha invitato non può più concedere questo accesso. Chiedi un nuovo invito.",
+        "not_found": "Questo elemento non esiste più.",
+        "delivery_unavailable": "L'invio delle email di invito non è configurato in questo ambiente, quindi non è stato creato alcun invito.",
+        "unknown": "Si è verificato un errore. Riprova."
+      }
+    },
+    "invite": {
+      "metaTitle": "Accetta invito amministratore",
+      "title": "Unisciti al team di amministrazione",
+      "lede": "Imposta una password per il tuo account amministratore personale.",
+      "cardTitle": "Invito amministratore",
+      "cardLede": "Gli inviti sono personali e utilizzabili una sola volta.",
+      "checking": "Verifica dell'invito…",
+      "signedIn": "Hai effettuato l'accesso come {name}. Esci, poi riapri il link di invito dalla tua email.",
+      "signOut": "Esci",
+      "goToLogin": "Vai all'accesso amministratori",
+      "welcome": "Benvenuto, {name}",
+      "summary": "{level} · {team} · {email}",
+      "expires": "Questo invito scade il {date}.",
+      "submit": "Crea il mio account amministratore",
+      "pending": "Creazione account…",
+      "accepted": "Il tuo account è pronto. Accedi per continuare.",
+      "states": {
+        "invalid": "Questo link di invito non è valido. Verifica di aver aperto il link completo dalla tua email.",
+        "accepted": "Questo invito è già stato usato. Accedi con l'account che hai creato.",
+        "revoked": "Questo invito è stato revocato. Chiedine uno nuovo a chi ti ha invitato.",
+        "expired": "Questo invito è scaduto. Chiedine uno nuovo a chi ti ha invitato.",
+        "unavailable": "Al momento non è possibile verificare questo invito. Riprova tra poco."
+      },
+      "password": {
+        "label": "Password",
+        "hint": "Almeno 8 caratteri.",
+        "confirm": "Conferma password",
+        "show": "Mostra",
+        "hide": "Nascondi",
+        "passwordMin": "Usa almeno 8 caratteri.",
+        "passwordMax": "Usa al massimo 72 caratteri.",
+        "passwordMismatch": "Le password non coincidono.",
+        "confirmPassword": "Conferma la password."
+      }
+    },
+    "audit": {
+      "title": "Cronologia audit",
+      "subtitleAll": "Tutte le azioni amministrative registrate, dalla più recente.",
+      "subtitleScoped": "L'attività amministrativa del tuo team, dalla più recente.",
+      "loadError": "Impossibile caricare la cronologia audit. Aggiorna la pagina per riprovare.",
+      "noOlder": "Nessuna voce precedente.",
+      "meta": "{actor} · {entity}",
+      "newest": "Più recenti",
+      "older": "Voci precedenti"
     }
   },
   "content": {

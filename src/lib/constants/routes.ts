@@ -37,6 +37,9 @@ export const adminRoutes = {
   questions: "/admin/questions",
   questionNew: "/admin/questions/new",
   support: "/admin/support",
+  team: "/admin/team",
+  audit: "/admin/audit",
+  invite: "/admin/invite",
 } as const;
 
 export const implementedRoutes = [
@@ -69,6 +72,9 @@ export const implementedRoutes = [
   adminRoutes.questions,
   adminRoutes.questionNew,
   adminRoutes.support,
+  adminRoutes.team,
+  adminRoutes.audit,
+  adminRoutes.invite,
 ] as const;
 
 export type ImplementedRoute = (typeof implementedRoutes)[number];

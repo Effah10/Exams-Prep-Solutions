@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { isAdminAuth, requireAdmin } from "@/lib/auth/require-admin";
+import { requireAdminPermission } from "@/lib/admin/access";
 import { adminRoutes } from "@/lib/constants/routes";
 import {
   parseAdminReplyTicketFormData,
@@ -16,12 +16,13 @@ export async function updateAdminTicketAction(
   _previous: AdminTicketUpdateFormState,
   formData: FormData,
 ): Promise<AdminTicketUpdateFormState> {
-  const auth = await requireAdmin();
-  if (!isAdminAuth(auth)) {
+  const parsed = parseAdminUpdateTicketFormData(formData);
+  const closing = parsed.ok && (parsed.data.status === "resolved" || parsed.data.status === "closed");
+  const gate = await requireAdminPermission(closing ? "support.close" : "support.reply");
+  if (!gate.ok) {
     return { error: "permission" };
   }
 
-  const parsed = parseAdminUpdateTicketFormData(formData);
   if (!parsed.ok) {
     return { error: "formInvalid", fieldErrors: parsed.fieldErrors, values: parsed.values };
   }
@@ -60,12 +61,12 @@ export async function replyAdminTicketAction(
   _previous: AdminTicketReplyFormState,
   formData: FormData,
 ): Promise<AdminTicketReplyFormState> {
-  const auth = await requireAdmin();
-  if (!isAdminAuth(auth)) {
+  const parsed = parseAdminReplyTicketFormData(formData);
+  const gate = await requireAdminPermission(parsed.ok && parsed.data.mode === "internal" ? "support.notes" : "support.reply");
+  if (!gate.ok) {
     return { error: "permission" };
   }
 
-  const parsed = parseAdminReplyTicketFormData(formData);
   if (!parsed.ok) {
     return { error: "formInvalid", fieldErrors: parsed.fieldErrors, values: parsed.values };
   }

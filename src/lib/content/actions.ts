@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { isAdminAuth, requireAdmin } from "@/lib/auth/require-admin";
+import { requireAdminPermission } from "@/lib/admin/access";
+import type { AdminPermission } from "@/lib/admin/permissions";
 import { toSlug } from "@/lib/content/slug";
 import { writeAuditLog } from "@/lib/security/audit";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -16,12 +17,10 @@ import {
 } from "@/lib/validators/content";
 import { formFieldErrors } from "@/lib/validators/auth";
 
-async function adminActor() {
-  const auth = await requireAdmin();
-  if (!isAdminAuth(auth)) {
-    return null;
-  }
-  return auth;
+/** Early, friendly check; RLS and the save RPC enforce the same permissions. */
+async function adminActor(permission: AdminPermission = "content.edit") {
+  const gate = await requireAdminPermission(permission);
+  return gate.ok ? gate.auth : null;
 }
 
 function readString(formData: FormData, key: string) {
@@ -96,9 +95,13 @@ export async function setSubjectActiveAction(formData: FormData) {
   const id = readString(formData, "id");
   const isActive = readString(formData, "isActive") === "true";
   const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.from("subjects").update({ is_active: isActive }).eq("id", id);
+  const { data: updated, error } = await supabase
+    .from("subjects")
+    .update({ is_active: isActive })
+    .eq("id", id)
+    .select("id");
 
-  if (!error) {
+  if (!error && updated && updated.length > 0) {
     await writeAuditLog({
       adminId: auth.profile.id,
       action: isActive ? "activate_subject" : "deactivate_subject",
@@ -175,9 +178,13 @@ export async function setTopicActiveAction(formData: FormData) {
   const id = readString(formData, "id");
   const isActive = readString(formData, "isActive") === "true";
   const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.from("topics").update({ is_active: isActive }).eq("id", id);
+  const { data: updated, error } = await supabase
+    .from("topics")
+    .update({ is_active: isActive })
+    .eq("id", id)
+    .select("id");
 
-  if (!error) {
+  if (!error && updated && updated.length > 0) {
     await writeAuditLog({
       adminId: auth.profile.id,
       action: isActive ? "activate_topic" : "deactivate_topic",
@@ -234,12 +241,12 @@ export async function saveQuestionAction(
   _previous: ContentFormState,
   formData: FormData,
 ): Promise<ContentFormState> {
-  const auth = await adminActor();
+  const parsed = parseQuestionForm(formData);
+  const auth = await adminActor(parsed.success && parsed.data.status === "published" ? "content.publish" : "content.edit");
   if (!auth) {
     return { error: "permission" };
   }
 
-  const parsed = parseQuestionForm(formData);
   if (!parsed.success) {
     return { error: "formInvalid", fieldErrors: formFieldErrors(parsed.error) };
   }
@@ -273,7 +280,7 @@ export async function saveQuestionAction(
 
   if (error || !data) {
     return {
-      error: error?.message?.includes("not authorized")
+      error: error?.message?.includes("not authorized") || error?.message?.includes("not_authorized") || error?.code === "42501"
         ? "permission"
         : "questionSave",
     };
@@ -295,11 +302,6 @@ export async function saveQuestionAction(
 }
 
 export async function setQuestionStatusAction(formData: FormData) {
-  const auth = await adminActor();
-  if (!auth) {
-    return;
-  }
-
   const parsed = questionStatusSchema.safeParse({
     id: readString(formData, "id"),
     status: readString(formData, "status"),
@@ -309,13 +311,19 @@ export async function setQuestionStatusAction(formData: FormData) {
     return;
   }
 
+  const auth = await adminActor(parsed.data.status === "published" ? "content.publish" : "content.edit");
+  if (!auth) {
+    return;
+  }
+
   const supabase = await createSupabaseServerClient();
-  const { error } = await supabase
+  const { data: updated, error } = await supabase
     .from("questions")
     .update({ status: parsed.data.status })
-    .eq("id", parsed.data.id);
+    .eq("id", parsed.data.id)
+    .select("id");
 
-  if (!error) {
+  if (!error && updated && updated.length > 0) {
     await writeAuditLog({
       adminId: auth.profile.id,
       action:

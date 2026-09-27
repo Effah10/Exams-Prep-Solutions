@@ -1,0 +1,81 @@
+# Real Supabase replay on an isolated CI runner. No secrets, no project link:
+# everything runs against a throwaway local Supabase stack in Docker.
+name: Supabase replay (isolated)
+
+on:
+  workflow_dispatch:
+    inputs:
+      pg_major:
+        description: Postgres major version of the live project (SQL Editor, `show server_version;`)
+        required: true
+        default: "15"
+        type: choice
+        options: ["15", "17"]
+  push:
+    branches-ignore:
+      - main
+    paths:
+      - "supabase/**"
+      - "docs/deploy/**"
+      - "scripts/local-018-admin-team-verify/**"
+      - ".github/workflows/supabase-replay.yml"
+  pull_request:
+    paths:
+      - "supabase/**"
+      - "docs/deploy/**"
+      - "scripts/local-018-admin-team-verify/**"
+      - ".github/workflows/supabase-replay.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      EPS_LOCAL_SUPABASE_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Match the live Postgres major version
+        if: github.event_name == 'workflow_dispatch'
+        run: sed -i "s/^major_version = .*/major_version = ${{ inputs.pg_major }}/" supabase/config.toml
+
+      # The harness package also lists a Windows-only embedded Postgres binary; CI only needs the client.
+      - name: Install the pg client for the harness
+        run: |
+          npm install --prefix /tmp/pgclient --no-save --no-package-lock pg@^8.23.0
+          ln -s /tmp/pgclient/node_modules scripts/local-016-ticket-reads-verify/node_modules
+
+      - name: Start local Supabase
+        run: supabase start
+
+      - name: Clean reset through 017 (018 held back, mirrors the live project)
+        run: |
+          mkdir -p /tmp/held
+          mv supabase/migrations/20260927140000_018_admin_team_permissions.sql /tmp/held/
+          supabase db reset --local
+
+      - name: Rehearse the 018 deployment file as the postgres role
+        run: node scripts/local-018-admin-team-verify/deploy-rehearsal.mjs
+
+      - name: Clean reset with every migration, including 018
+        run: |
+          mv /tmp/held/20260927140000_018_admin_team_permissions.sql supabase/migrations/
+          supabase db reset --local
+
+      - name: 018 admin team harness against real Supabase
+        run: node scripts/local-018-admin-team-verify/run.mjs
+
+      - name: Stop local Supabase
+        if: always()
+        run: supabase stop --no-backup

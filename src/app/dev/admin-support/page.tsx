@@ -7,7 +7,10 @@ import {
   AdminTicketReplyComposer,
 } from "@/components/admin/admin-ticket-controls";
 import { TicketPriorityBadge, TicketStatusBadge } from "@/components/admin/ticket-badges";
-import { AdminSidebar } from "@/components/layouts/admin-sidebar";
+import { ADMIN_FIXTURE_NAMES, adminFixtureAccess, allowDevFixtures } from "@/app/dev/_fixtures/admin";
+import { AdminShell } from "@/components/admin/admin-shell";
+import { adminScopeLabel } from "@/lib/admin/labels";
+import { adminNavGroups } from "@/lib/admin/navigation";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -27,9 +30,9 @@ import { cn } from "@/utils/cn";
 export default async function AdminSupportDevPreview({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string }>;
+  searchParams: Promise<{ view?: string; theme?: string }>;
 }) {
-  if (process.env.NODE_ENV === "production") {
+  if (!allowDevFixtures()) {
     notFound();
   }
 
@@ -38,11 +41,18 @@ export default async function AdminSupportDevPreview({
   const t = await getTranslations("admin.support");
   const format = await getFormatter();
 
+  const access = adminFixtureAccess("support");
+  const tLevels = await getTranslations("admin.levels");
+
   return (
-    <div className="flex min-h-full flex-col bg-background lg:flex-row">
-      <AdminSidebar fullName="Admin Fixture" />
-      <main id="main-content" tabIndex={-1} className="w-full flex-1 px-4 py-6 lg:px-8">
-        <div className="mx-auto w-full max-w-6xl">
+    <AdminShell
+      fullName={ADMIN_FIXTURE_NAMES.support}
+      levelLabel={tLevels(access.level)}
+      scopeLabel={adminScopeLabel(access, tLevels("tabtech"))}
+      theme={params.theme === "dark" ? "dark" : "light"}
+      navGroups={adminNavGroups(access)}
+    >
+        <div className="w-full">
           {view === "ticket" ? (
             <TicketFixture />
           ) : (
@@ -162,8 +172,7 @@ export default async function AdminSupportDevPreview({
             </div>
           )}
         </div>
-      </main>
-    </div>
+    </AdminShell>
   );
 }
 

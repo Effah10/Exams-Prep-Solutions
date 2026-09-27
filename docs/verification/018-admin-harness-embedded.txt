@@ -1,0 +1,146 @@
+﻿# node scripts/local-018-admin-team-verify/run.mjs
+# 2026-09-27 15:32 local, isolated embedded Postgres (NOT a Supabase stack)
+
+Target: isolated embedded Postgres (auth stub + repository migrations replayed unchanged)
+PASS  legacy admin without mapping is not configured
+PASS  legacy admin is_admin() is false
+PASS  legacy admin reads no questions
+PASS  legacy admin reads no tickets
+PASS  authenticated cannot call bootstrap
+PASS  bootstrap refuses student profiles
+PASS  support agent sees tickets
+PASS  support agent sees no subscriptions
+PASS  support agent sees no payments
+PASS  support agent cannot read whole student profile rows
+PASS  support contact lookup returns only students with tickets
+PASS  support contact lookup exposes only support fields
+PASS  phone is returned only with students.view
+PASS  contact lookup requires support.view
+PASS  support agent sees no questions
+PASS  support dashboard omits finance, students, content and audit
+PASS  support dashboard counts awaiting tickets
+PASS  support agent reads no audit rows
+PASS  support agent cannot open team directory
+PASS  support agent cannot list audit
+PASS  support agent adds internal note
+PASS  support agent without close permission cannot close
+PASS  student never sees internal notes
+PASS  sub admin without notes permission cannot add note
+PASS  client admin directory lists only self and own sub admins
+PASS  memberships table not directly readable
+PASS  client admin cannot grant beyond delegation ceiling
+PASS  client admin cannot grant team management to sub admin
+PASS  dependencies are enforced
+PASS  unknown permissions are rejected
+PASS  client admin cannot modify another team
+PASS  client admin cannot modify TabTech
+PASS  client admin cannot change own privileges
+PASS  client admin updates own sub admin within ceiling
+PASS  stale concurrency token is rejected
+PASS  client admin cannot change levels
+PASS  client admin cannot create teams
+PASS  client admin cannot suspend peer client admin
+PASS  client admin suspends own sub admin
+PASS  suspended sub admin loses access on next request
+PASS  client admin restores own sub admin
+PASS  sub admin has support and content access while manager is active
+PASS  super admin suspends the sub admin's manager
+PASS  sub admin's own membership row is still active
+PASS  is_admin() is false while manager is suspended
+PASS  current access reports suspended with no permissions
+PASS  manager suspended: direct tickets read returns nothing
+PASS  manager suspended: direct replies read returns nothing
+PASS  manager suspended: direct drafts read returns nothing
+PASS  manager suspended: direct students read returns nothing
+PASS  manager suspended: direct audit read returns nothing
+PASS  manager suspended: direct enquiries read returns nothing
+PASS  manager suspended: dashboard summary is refused
+PASS  manager suspended: support contact lookup is refused
+PASS  manager suspended: internal note RPC is refused
+PASS  manager suspended: ticket update RPC is refused
+PASS  manager suspended: question save RPC is refused
+PASS  manager suspended: audit list RPC is refused
+PASS  manager suspended: team directory RPC is refused
+PASS  manager suspended: legacy save core is refused
+PASS  manager suspended: legacy ticket update core is refused
+PASS  manager suspended: legacy reply core is refused
+PASS  manager suspended: direct reply insert changes nothing
+PASS  manager suspended: direct ticket update changes nothing
+PASS  manager suspended: direct question update changes nothing
+PASS  manager suspended: direct subject insert changes nothing
+PASS  sub admin access returns when manager is restored
+PASS  client admin cannot invite client admins
+PASS  client admin cannot target another team id
+PASS  client admin invite cannot exceed ceiling
+PASS  client admin invites sub admin into own team
+PASS  invitation team and manager come from caller
+PASS  super admin reduces client admin delegation
+PASS  reduction trims existing sub admin grants
+PASS  trimmed permission no longer effective
+PASS  invitation accepted by fresh account
+PASS  acceptance rechecks ceiling
+PASS  accepted invitee profile becomes admin
+PASS  invitation is single use
+PASS  super admin suspends client admin
+PASS  sub admin loses access while parent is suspended
+PASS  sub admin access returns when parent restored
+PASS  super admin invites client admin
+PASS  duplicate pending invitation rejected
+PASS  existing student email is never converted
+PASS  existing admin email rejected
+PASS  team management cannot be delegable
+PASS  super admin invitations cannot create super admins
+PASS  super admin revokes invitation
+PASS  revoked invitation cannot be accepted
+PASS  expired invitation cannot be accepted
+PASS  invitation email must match account
+PASS  pre-existing accounts are not elevated
+PASS  suspended inviter's invitation cannot be accepted
+PASS  authenticated users cannot accept directly
+PASS  authenticated users cannot preview tokens
+PASS  registration still creates students even with role metadata
+PASS  student has no admin permission
+PASS  student cannot open team directory
+PASS  student cannot read dashboard summary
+PASS  student still reads own subscription
+PASS  content editor saves draft
+PASS  content editor cannot publish
+PASS  content editor cannot edit published question
+PASS  direct publish blocked by RLS
+PASS  direct change to published row affects nothing
+PASS  core RPC not callable directly
+PASS  super admin can publish
+PASS  client admin sees own team audit
+PASS  client admin does not see other team audit
+PASS  super admin sees all audit history
+PASS  audit metadata never contains token hashes
+PASS  audit rows are immutable
+PASS  super admin removes all support permissions
+PASS  removed permissions stop working on the next request
+PASS  invitation created for binding checks
+PASS  later self-registration with the invited email is not promoted
+PASS  unrelated account keeps its student role and gets no membership
+PASS  unrelated account is never offered for recovery or cleanup
+PASS  invitation created for recovery checks
+PASS  account left by an interrupted acceptance is found for retry
+PASS  retry completes acceptance on the same account
+PASS  accepted account is no longer recoverable or discardable
+PASS  retry after success is refused as used
+PASS  invitation created for marker checks
+PASS  account stamped for another invitation is not matched
+PASS  account stamped for another invitation is not promoted
+PASS  invitation created for activity checks
+PASS  stamped account with activity is not recoverable
+PASS  stamped account with activity is not promoted
+PASS  authenticated users cannot look up invitation accounts
+PASS  no table or storage policy uses is_admin() or a raw admin role check
+PASS  only gated or internal functions still call is_admin()
+PASS  signed-in users can execute only the intended admin entry points
+PASS  anonymous users can execute no admin function
+PASS  admin tables have no direct API grants
+PASS  super admin changes level and resets grants
+PASS  super admin cannot suspend self
+PASS  level change cannot mint super admins
+PASS  concurrent mutual suspension leaves one active super admin
+PASS  suspended super admin loses super access
+141/141 PASS

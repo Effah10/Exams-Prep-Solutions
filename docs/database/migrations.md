@@ -29,6 +29,8 @@ Local SQL verification for 011 (embedded Postgres, not remote):
 
 Before remote 011: run `docs/remote-009-010-inspection.sql` (read-only). Apply 012 only when grants need repair. Do not mark migrations applied without verification. See `docs/student-objective-practice.md`.
 
+Remote state (2026-09-27 read-only inventory): the 013, 016 and 017 schema is present on the live project, applied manually outside the CLI. Their history rows are unconfirmed; see `docs/verification/018-remote-preflight.sql` (Q1, Q2). The "local / review only" notes below describe how each file was prepared.
+
 Migration 013 is prepared locally for review. Do not apply it remotely until reviewed. It adds avatar storage policies, an ownership trigger on `avatar_path`, and allowlists `avatar_path` on student profile updates. Auth/login queries do not select `avatar_path`, so pre-013 remotes keep working with initials.
 
 Migration 014 was **manually applied** on the remote project. Students create/reply only via security-definer RPCs; authenticated INSERT on `support_tickets` is revoked; student reply INSERT is RPC-only after 015; rate limits key off `auth.uid()` with fixed allowances; internal notes stay hidden from students. Historical ticket subject/description text is left unchanged; new length rules are enforced only inside the write RPCs. `pgcrypto` is installed into schema `extensions`.
