@@ -1,5 +1,11 @@
 # Real Supabase replay on an isolated CI runner. No secrets, no project link:
 # everything runs against a throwaway local Supabase stack in Docker.
+#
+# Known limitation: a plain `supabase db reset` fails at 013, because the CLI applies
+# migrations before the Storage service has created storage.buckets' current columns
+# (column "public" of relation "buckets" does not exist). The live project was built
+# with Storage already initialised, so 013-017 are applied here the same way: after
+# `supabase start` has brought Storage up.
 name: Supabase replay (isolated)
 
 on:
@@ -32,9 +38,10 @@ permissions:
 jobs:
   replay:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       EPS_LOCAL_SUPABASE_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+      HELD: /tmp/held-migrations
     steps:
       - uses: actions/checkout@v4
 
@@ -56,24 +63,33 @@ jobs:
           npm install --prefix /tmp/pgclient --no-save --no-package-lock pg@^8.23.0
           ln -s /tmp/pgclient/node_modules scripts/local-016-ticket-reads-verify/node_modules
 
-      - name: Start local Supabase
+      - name: Hold back 013 onwards
+        run: |
+          mkdir -p "$HELD"
+          for f in supabase/migrations/*.sql; do
+            v=$(basename "$f" | cut -c1-14)
+            if [ "$v" \> "20260922170000" ]; then mv "$f" "$HELD/"; fi
+          done
+          ls "$HELD"
+
+      - name: "Stack 1: start Supabase (applies 000-012)"
         run: supabase start
 
-      - name: Clean reset through 017 (018 held back, mirrors the live project)
-        run: |
-          mkdir -p /tmp/held
-          mv supabase/migrations/20260927140000_018_admin_team_permissions.sql /tmp/held/
-          supabase db reset --local
+      - name: "Stack 1: wait for Storage, then apply 013-017 in order"
+        run: bash scripts/local-018-admin-team-verify/ci-apply-held.sh 20260925180000
 
-      - name: Rehearse the 018 deployment file as the postgres role
+      - name: "Stack 1: rehearse the 018 deployment file as the postgres role"
         run: node scripts/local-018-admin-team-verify/deploy-rehearsal.mjs
 
-      - name: Clean reset with every migration, including 018
+      - name: "Stack 2: fresh stack (applies 000-012)"
         run: |
-          mv /tmp/held/20260927140000_018_admin_team_permissions.sql supabase/migrations/
-          supabase db reset --local
+          supabase stop --no-backup
+          supabase start
 
-      - name: 018 admin team harness against real Supabase
+      - name: "Stack 2: wait for Storage, then apply 013-018 in order"
+        run: bash scripts/local-018-admin-team-verify/ci-apply-held.sh 20260927140000
+
+      - name: "Stack 2: 018 admin team harness against real Supabase"
         run: node scripts/local-018-admin-team-verify/run.mjs
 
       - name: Stop local Supabase
