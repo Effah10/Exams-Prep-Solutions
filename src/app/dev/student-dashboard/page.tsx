@@ -4,13 +4,17 @@ import { FixtureTourStarter } from "@/components/student/tour/fixture-tour-start
 import { StudentDashboardView } from "@/components/student/student-dashboard-view";
 import { StudentShell } from "@/components/student/student-shell";
 import type { AuthProfile } from "@/lib/auth/types";
-import { resolveStudyAction } from "@/lib/student/dashboard-study-action";
+import { rankPracticeCandidates, resolveStudyAction } from "@/lib/student/dashboard-study-action";
 import { buildPublicCatalogue } from "@/lib/content/public-subject-display";
 import { studentRoutes } from "@/lib/constants/routes";
 import { emptyOnboardingRecord } from "@/lib/student/tours/dashboard-tour";
 
+/** Eligible objective questions per subject; Mathematics is pinned first but has none. */
+const FIXTURE_ELIGIBLE: Record<string, number> = { "english-language": 12, biology: 3 };
+
 /**
  * Development-only visual fixture for the student shell and dashboard.
+ * ?practice=none (no eligible practice anywhere) or ?practice=error (lookup failed).
  * Does not create accounts, send email, or alter requireStudent.
  * Use ?tour=welcome to open the invitation, or ?tour=1 to start the spotlight tour.
  */
@@ -25,6 +29,7 @@ export default async function StudentDashboardDevPreview({
     pins?: string;
     access?: string;
     resume?: string;
+    practice?: string;
   }>;
 }) {
   if (process.env.NODE_ENV === "production" && process.env.EPS_ALLOW_DEV_FIXTURES !== "1") {
@@ -60,11 +65,9 @@ export default async function StudentDashboardDevPreview({
 
   const catalogue = buildPublicCatalogue([]);
   const coreSubjects = catalogue.filter((subject) => subject.isCore).slice(0, 4);
-  const pinnedSubjects = catalogue
-    .filter((subject) =>
-      ["english-language", "mathematics", "biology", "economics"].includes(subject.slug),
-    )
-    .slice(0, 4);
+  const pinnedSubjects = ["mathematics", "english-language", "biology", "economics"]
+    .map((slug) => catalogue.find((subject) => subject.slug === slug))
+    .filter((subject) => subject !== undefined);
 
   const onboarding =
     tourParam === "welcome"
@@ -84,7 +87,26 @@ export default async function StudentDashboardDevPreview({
         subjectName: "Mathematics (Core)",
         labelKey: "continuePractice" as const,
       }
-    : resolveStudyAction(showPins);
+    : resolveStudyAction(
+        showPins,
+        params.practice === "error"
+          ? { status: "error" }
+          : {
+              status: "ok",
+              candidates:
+                params.practice === "none"
+                  ? []
+                  : rankPracticeCandidates(
+                      catalogue.map((subject, order) => ({
+                        slug: subject.slug,
+                        copyKey: subject.copyKey,
+                        available: FIXTURE_ELIGIBLE[subject.slug] ?? 0,
+                        pinned: showPins && pinnedSubjects.some((pin) => pin.slug === subject.slug),
+                        order,
+                      })),
+                    ),
+            },
+      );
 
   return (
     <StudentShell

@@ -11,16 +11,9 @@ import { ADMIN_FIXTURE_NAMES, adminFixtureAccess, allowDevFixtures } from "@/app
 import { AdminShell } from "@/components/admin/admin-shell";
 import { adminScopeLabel } from "@/lib/admin/labels";
 import { adminNavGroups } from "@/lib/admin/navigation";
-import { Button } from "@/components/ui/button";
+import { SupportInboxFilters } from "@/components/admin/support-inbox-filters";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
 import type { AdminTicketDetail, AdminTicketSummary } from "@/lib/support/admin-ticket-queries";
-import {
-  TICKET_CATEGORIES,
-  TICKET_PRIORITIES,
-  TICKET_STATUSES,
-} from "@/lib/support/ticket-status";
 import { cn } from "@/utils/cn";
 
 /**
@@ -63,42 +56,7 @@ export default async function AdminSupportDevPreview({
               </div>
 
               <Card className="p-3 sm:p-4">
-                <form className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.2fr)_repeat(3,minmax(0,9rem))_auto] lg:items-end">
-                  <Input
-                    name="q"
-                    placeholder={t("searchPlaceholder")}
-                    defaultValue=""
-                    aria-label={t("searchPlaceholder")}
-                    className="h-10"
-                  />
-                  <Select name="status" defaultValue="" className="h-10">
-                    <option value="">{t("allStatus")}</option>
-                    {TICKET_STATUSES.map((status) => (
-                      <option key={status} value={status}>
-                        {t(`status.${status}`)}
-                      </option>
-                    ))}
-                  </Select>
-                  <Select name="category" defaultValue="" className="h-10">
-                    <option value="">{t("allCategories")}</option>
-                    {TICKET_CATEGORIES.map((category) => (
-                      <option key={category} value={category}>
-                        {t(`category.${category}`)}
-                      </option>
-                    ))}
-                  </Select>
-                  <Select name="priority" defaultValue="" className="h-10">
-                    <option value="">{t("allPriorities")}</option>
-                    {TICKET_PRIORITIES.map((priority) => (
-                      <option key={priority} value={priority}>
-                        {t(`priority.${priority}`)}
-                      </option>
-                    ))}
-                  </Select>
-                  <Button type="button" variant="secondary" className="h-10">
-                    {t("apply")}
-                  </Button>
-                </form>
+                <SupportInboxFilters q="" status="" category="" priority="" />
               </Card>
 
               <Card className="overflow-hidden p-0">

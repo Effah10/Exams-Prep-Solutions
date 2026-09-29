@@ -95,9 +95,22 @@ Unfinished attempts do not inflate completed-session counts.
 - Do not cache question banks in service workers / localStorage for live content
   (fixtures may use sessionStorage in `/dev` only).
 
+## Answer checking (migration 019, local only)
+
+The session now checks one answer at a time: the student picks, presses **Check answer**, and sees
+correct / incorrect plus the approved explanation for that question only. Checked answers are final
+and count once (server-side lock + idempotent check). Reload resumes on the first unchecked question
+with earlier feedback. Unchecked questions count as unanswered at finish.
+
+Manual apply steps, verification SQL and rollback: `docs/019-practice-feedback-runbook.md`.
+Isolated database harness: `node scripts/local-practice-verify/run.mjs` (add `--skip-018` to test
+without 018).
+
 ## Limitations
 
-- No KaTeX / image renderer yet — plain text with `pre-wrap`.
+- Questions and explanations use the shared content renderer (same as the admin preview). It covers
+  a defined subset of LaTeX-style notation; anything else is shown as its raw source (see
+  `src/lib/content/math-samples.ts`). No images yet.
 - Top-level Practice nav remains unavailable (entry is from subject detail).
-- Clear-answer RPC exists but UI uses change-of-selection only.
-- Live end-to-end needs entitlement row + published questions.
+- Save/clear RPCs remain for compatibility; the UI checks answers instead of saving picks.
+- Live end-to-end needs 019 applied, an entitlement row and published questions.

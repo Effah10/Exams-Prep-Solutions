@@ -38,8 +38,38 @@ test("missing pin RPC / table is reported as unavailable not generic save failur
   );
 });
 
-test("resolveStudyAction chooses catalogue CTA from pin state", async () => {
+test("when the practice lookup fails the CTA falls back to pin state", async () => {
   const { resolveStudyAction } = await import("./dashboard-study-action.ts");
   assert.equal(resolveStudyAction(false).kind, "choose");
   assert.equal(resolveStudyAction(true).kind, "explore");
+  assert.equal(resolveStudyAction(true, { status: "error" }).kind, "explore");
+});
+
+test("the recommendation features the first confirmed subject, never the first pin", async () => {
+  const { resolveStudyAction } = await import("./dashboard-study-action.ts");
+  const action = resolveStudyAction(true, {
+    status: "ok",
+    candidates: [
+      { slug: "english-language", copyKey: "english", available: 12, pinned: false, order: 0 },
+      { slug: "biology", copyKey: "biology", available: 3, pinned: true, order: 4 },
+    ],
+  });
+  assert.deepEqual(action, { kind: "practise", href: "/student/subjects/english-language", copyKey: "english", available: 12, otherSubjects: 1 });
+});
+
+test("no eligible practice anywhere gives an honest browse fallback", async () => {
+  const { resolveStudyAction } = await import("./dashboard-study-action.ts");
+  assert.equal(resolveStudyAction(true, { status: "ok", candidates: [] }).kind, "browse");
+  assert.equal(resolveStudyAction(false, { status: "ok", candidates: [{ slug: "x", copyKey: "x", available: 0, pinned: true, order: 0 }] }).kind, "browse");
+});
+
+test("ranking uses eligible counts, then pins, then catalogue order", async () => {
+  const { rankPracticeCandidates } = await import("./dashboard-study-action.ts");
+  const ranked = rankPracticeCandidates([
+    { slug: "maths", copyKey: "maths", available: 0, pinned: true, order: 1 },
+    { slug: "a", copyKey: "a", available: 4, pinned: false, order: 2 },
+    { slug: "b", copyKey: "b", available: 4, pinned: true, order: 3 },
+    { slug: "c", copyKey: "c", available: 9, pinned: false, order: 5 },
+  ]);
+  assert.deepEqual(ranked.map((row) => row.slug), ["c", "b", "a"]);
 });

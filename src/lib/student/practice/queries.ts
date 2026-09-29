@@ -65,22 +65,21 @@ export async function loadPracticeSession(
   }
 }
 
-export async function loadLatestResumablePractice(studentId: string): Promise<
+export async function loadLatestResumablePractice(studentId: string, subjectId?: string): Promise<
   | { status: "ok"; attemptId: string; subjectId: string; subjectName: string; href: string }
   | { status: "empty" }
   | { status: "error"; code: string }
 > {
   try {
     const supabase = await createSupabaseServerClient();
-    const { data, error } = await supabase
+    let query = supabase
       .from("exam_attempts")
       .select("id, subject_id, subjects(name)")
       .eq("student_id", studentId)
       .eq("mode", "practice")
-      .eq("status", "in_progress")
-      .order("started_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+      .eq("status", "in_progress");
+    if (subjectId) query = query.eq("subject_id", subjectId);
+    const { data, error } = await query.order("started_at", { ascending: false }).limit(1).maybeSingle();
 
     if (error) {
       return { status: "error", code: "resume_query_failed" };

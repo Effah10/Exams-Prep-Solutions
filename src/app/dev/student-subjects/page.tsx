@@ -5,11 +5,25 @@ import { StudentSubjectDetailView } from "@/components/student/student-subject-d
 import { StudentShell } from "@/components/student/student-shell";
 import { buildPublicCatalogue } from "@/lib/content/public-subject-display";
 import { emptyOnboardingRecord } from "@/lib/student/tours/dashboard-tour";
+import type { SubjectPracticeState } from "@/components/student/student-subject-detail-view";
+
+function fixturePractice(hasLearningSubject: boolean, variant: string | undefined): SubjectPracticeState {
+  if (!hasLearningSubject) return { state: "unavailable" };
+  if (variant === "empty") return { state: "empty", resumeHref: null };
+  if (variant === "error") return { state: "error", resumeHref: null };
+  return {
+    state: "available",
+    available: 12,
+    access: variant === "required" ? "required" : "entitled",
+    resumeHref: variant === "resume" ? "/dev/student-practice/session?attemptId=fixture" : null,
+  };
+}
 
 /**
  * Development-only Subjects catalogue / detail fixture (no auth, no email).
  * ?slug=english-language opens a detail preview.
  * ?country=NG|SL|LR|GM preserves that profile country on the shared catalogue.
+ * ?practice=required|resume|empty|error previews the practice panel states (default: available).
  */
 export default async function StudentSubjectsDevPreview({
   searchParams,
@@ -22,6 +36,7 @@ export default async function StudentSubjectsDevPreview({
     country?: string;
     pins?: string;
     notice?: string;
+    practice?: string;
   }>;
 }) {
   if (process.env.NODE_ENV === "production" && process.env.EPS_ALLOW_DEV_FIXTURES !== "1") {
@@ -103,6 +118,7 @@ export default async function StudentSubjectsDevPreview({
             countsAvailable: true,
           }}
           returnQuery={{ q: params.q, group: params.group === "core" || params.group === "elective" ? params.group : "all" }}
+          practice={fixturePractice(subject.hasLearningSubject, params.practice)}
         />
       </StudentShell>
     );

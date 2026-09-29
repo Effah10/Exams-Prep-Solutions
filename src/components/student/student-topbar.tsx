@@ -16,6 +16,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 
 import { LanguageSwitcher } from "@/components/layouts/language-switcher";
+import type { StudentCrumb } from "@/components/student/student-breadcrumb";
 import { useStudentOnboarding } from "@/components/student/tour/onboarding-provider";
 import { logoutAction } from "@/lib/auth/actions";
 import { studentRoutes } from "@/lib/constants/routes";
@@ -32,6 +33,7 @@ type StudentTopbarProps = {
   sidebarCollapsed: boolean;
   onToggleSidebar: () => void;
   pageTitle: string;
+  crumbs?: StudentCrumb[] | null;
 };
 
 /**
@@ -45,6 +47,7 @@ export function StudentTopbar({
   sidebarCollapsed,
   onToggleSidebar,
   pageTitle,
+  crumbs = null,
 }: StudentTopbarProps) {
   const t = useTranslations("student.shell");
   const [pending, startTransition] = useTransition();
@@ -71,10 +74,34 @@ export function StudentTopbar({
             <PanelLeftClose aria-hidden="true" size={18} />
           )}
         </button>
-        <div className={styles.crumb} aria-label={t("breadcrumb")}>
-          <span aria-hidden="true">›</span>
-          <span className={styles.crumbCurrent}>{pageTitle}</span>
-        </div>
+        {crumbs && crumbs.length > 0 ? (
+          <nav className={styles.crumb} aria-label={t("breadcrumb")}>
+            <ol className={styles.crumbList}>
+              {crumbs.map((crumb, index) => {
+                const last = index === crumbs.length - 1;
+                return (
+                  <li key={`${index}-${crumb.label}`} className={last ? styles.crumbItemCurrent : styles.crumbItem}>
+                    <span aria-hidden="true">›</span>
+                    {crumb.href && !last ? (
+                      <Link href={crumb.href} className={styles.crumbLink}>
+                        {crumb.label}
+                      </Link>
+                    ) : (
+                      <span className={styles.crumbCurrent} aria-current={last ? "page" : undefined}>
+                        {crumb.label}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          </nav>
+        ) : (
+          <div className={styles.crumb} aria-label={t("breadcrumb")}>
+            <span aria-hidden="true">›</span>
+            <span className={styles.crumbCurrent}>{pageTitle}</span>
+          </div>
+        )}
       </div>
       <div className={styles.topbarRight}>
         <div className={styles.topbarPrefs} data-tour="theme-language">

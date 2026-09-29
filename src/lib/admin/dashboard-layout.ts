@@ -54,11 +54,10 @@ export function dashboardPrimaryAction(access: AdminAccess): DashboardPrimaryAct
 }
 
 /**
- * The few most useful permitted shortcuts. Skips the heading's primary action and
- * destinations already linked from a visible panel, so the sidebar is not repeated.
+ * The few most useful permitted shortcuts. Skips destinations already linked from a
+ * visible panel, so the list does not repeat the sidebar.
  */
 export function dashboardQuickActions(access: AdminAccess, limit = 3): DashboardActionId[] {
-  const primary = dashboardPrimaryAction(access);
   const sections = dashboardSections(access);
   const candidates: [DashboardActionId, boolean][] = [
     ["addQuestion", hasAdminPermission(access, "content.edit")],
@@ -68,7 +67,7 @@ export function dashboardQuickActions(access: AdminAccess, limit = 3): Dashboard
     ["audit", hasAdminPermission(access, "audit.view") && !sections.activity],
   ];
   return candidates
-    .filter(([id, allowed]) => allowed && id !== primary)
+    .filter(([, allowed]) => allowed)
     .map(([id]) => id)
     .slice(0, limit);
 }

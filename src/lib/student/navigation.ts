@@ -100,10 +100,13 @@ export function isStudentNavActive(pathname: string, href: string) {
   }
 
   if (href === studentRoutes.subjects) {
+    // Practice lives under a subject, so its setup, session and results keep Subjects selected.
     return (
       pathname === href ||
       pathname.startsWith(`${href}/`) ||
-      pathname.startsWith("/dev/student-subjects")
+      pathname.startsWith(`${studentRoutes.practice}/`) ||
+      pathname.startsWith("/dev/student-subjects") ||
+      pathname.startsWith("/dev/student-practice")
     );
   }
 

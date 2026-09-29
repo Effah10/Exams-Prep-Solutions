@@ -46,6 +46,9 @@ type AdminDashboardViewProps = {
   now: Date;
 };
 
+type Translate = Awaited<ReturnType<typeof getTranslations<"admin.overview">>>;
+type Format = Awaited<ReturnType<typeof getFormatter>>;
+
 const ACTION_HREF: Record<DashboardActionId, string> = {
   addQuestion: adminRoutes.questionNew,
   subjects: adminRoutes.subjects,
@@ -94,8 +97,8 @@ export async function AdminDashboardView({ access, result, now }: AdminDashboard
   const quickActions = dashboardQuickActions(access);
   const canEditContent = hasAdminPermission(access, "content.edit");
 
-  const hasMain = sections.attention || sections.content;
-  const hasAside = quickActions.length > 0 || sections.activity;
+  const showQuick = quickActions.length > 0;
+  const hasAnything = metrics.length > 0 || sections.attention || sections.content || showQuick || sections.activity;
 
   const relative = (iso: string) => {
     const date = new Date(iso);
@@ -126,11 +129,7 @@ export async function AdminDashboardView({ access, result, now }: AdminDashboard
       ) : null}
 
       {metrics.length > 0 ? (
-        <section
-          aria-label={t("metricsLabel")}
-          className={styles.metricGrid}
-          data-count={Math.min(metrics.length, 4)}
-        >
+        <section aria-label={t("metricsLabel")} className={styles.metricGrid} data-count={Math.min(metrics.length, 4)}>
           {metrics.map((metric) => (
             <MetricCard
               key={metric.id}
@@ -144,165 +143,25 @@ export async function AdminDashboardView({ access, result, now }: AdminDashboard
         </section>
       ) : null}
 
-      {!hasMain && !hasAside && metrics.length === 0 ? <p className={styles.empty}>{t("noSections")}</p> : null}
+      {!hasAnything ? <p className={styles.empty}>{t("noSections")}</p> : null}
 
-      {hasMain || hasAside ? (
-        <div className={cn(styles.board, hasMain && hasAside && styles.boardSplit)}>
-          {hasMain ? (
-            <div className={styles.column}>
-              {sections.attention ? (
-                <AttentionPanel summary={summary} ok={result.ok} relative={relative} t={t} tSupport={tSupport} />
-              ) : null}
+      {sections.attention ? (
+        <AttentionPanel summary={summary} ok={result.ok} relative={relative} t={t} tSupport={tSupport} />
+      ) : null}
 
-              {sections.content ? (
-                <section className={cn(styles.card, styles.panel)} aria-labelledby="dash-content">
-                  <div className={styles.panelHead}>
-                    <div>
-                      <h2 id="dash-content" className={styles.sectionTitle}>
-                        {t("content.title")}
-                      </h2>
-                      <p className={styles.panelDescription}>{t("content.description")}</p>
-                    </div>
-                    <Link href={adminRoutes.questions} className={styles.panelLink}>
-                      {t("content.manage")}
-                      <ArrowRight aria-hidden="true" size={15} />
-                    </Link>
-                  </div>
-                  {!summary ? (
-                    <p className={styles.error}>{t("sectionError")}</p>
-                  ) : (summary.contentBySubject ?? []).length === 0 ? (
-                    <p className={styles.empty}>{t("content.empty")}</p>
-                  ) : (
-                    <>
-                      <div className={styles.tableWrap}>
-                        <table className={styles.contentTable}>
-                          <caption className="sr-only">{t("content.caption")}</caption>
-                          <thead>
-                            <tr>
-                              <th scope="col">{t("content.subject")}</th>
-                              <th scope="col" className={styles.num}>
-                                {t("content.published")}
-                              </th>
-                              <th scope="col" className={styles.num}>
-                                {t("content.drafts")}
-                              </th>
-                              <th scope="col" className={styles.statusCol}>
-                                {t("content.status")}
-                              </th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {(summary.contentBySubject ?? []).map((row) => {
-                              const status = contentStatus(row);
-                              return (
-                                <tr key={row.id}>
-                                  <th scope="row">{row.name}</th>
-                                  <td className={styles.num}>{format.number(row.published)}</td>
-                                  <td className={styles.num}>{format.number(row.drafts)}</td>
-                                  <td className={styles.statusCol}>
-                                    <span className={styles.status} data-status={status}>
-                                      <span className={styles.statusDot} aria-hidden="true" />
-                                      {t(`content.statusLabel.${status}`)}
-                                    </span>
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                      {canEditContent && (summary.contentBySubject ?? []).every((row) => row.published + row.drafts === 0) ? (
-                        <p className={styles.tableNote}>
-                          <Info aria-hidden="true" size={15} />
-                          <span>{t("content.startNote")}</span>
-                        </p>
-                      ) : null}
-                    </>
-                  )}
-                </section>
-              ) : null}
-            </div>
+      {sections.content || showQuick ? (
+        <div className={cn(styles.board, sections.content && showQuick && styles.boardSplit)}>
+          {sections.content ? (
+            <ContentPanel summary={summary} canEditContent={canEditContent} t={t} format={format} />
           ) : null}
-
-          {hasAside ? (
-            <div className={styles.column}>
-              {quickActions.length > 0 ? (
-                <section className={cn(styles.card, styles.panel)} aria-labelledby="dash-quick">
-                  <h2 id="dash-quick" className={cn(styles.sectionTitle, styles.panelTitleSpaced)}>
-                    {t("quick.title")}
-                  </h2>
-                  <ul className={styles.quickList}>
-                    {quickActions.map((id) => {
-                      const Icon = ACTION_ICON[id];
-                      return (
-                        <li key={id}>
-                          <Link href={ACTION_HREF[id]} className={styles.quickLink}>
-                            <span className={styles.quickIcon} aria-hidden="true">
-                              <Icon size={18} />
-                            </span>
-                            <span className={styles.quickText}>
-                              <span className={styles.quickTitle}>{t(`quick.${id}.title`)}</span>
-                              <span className={styles.quickHint}>{t(`quick.${id}.hint`)}</span>
-                            </span>
-                            <ChevronRight aria-hidden="true" size={16} className={styles.quickChevron} />
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </section>
-              ) : null}
-
-              {sections.activity ? (
-                <section className={cn(styles.card, styles.panel)} aria-labelledby="dash-activity">
-                  <div className={styles.panelHead}>
-                    <h2 id="dash-activity" className={styles.sectionTitle}>
-                      {t("activity.title")}
-                    </h2>
-                    <Link href={adminRoutes.audit} className={styles.panelLink}>
-                      {t("activity.viewAll")}
-                      <ArrowRight aria-hidden="true" size={15} />
-                    </Link>
-                  </div>
-                  {!summary ? (
-                    <p className={styles.error}>{t("sectionError")}</p>
-                  ) : (summary.recentActivity ?? []).length === 0 ? (
-                    <p className={styles.empty}>{t("activity.empty")}</p>
-                  ) : (
-                    <ul className={styles.activityList}>
-                      {(summary.recentActivity ?? []).slice(0, DASHBOARD_ACTIVITY_LIMIT).map((entry) => {
-                        const Icon = AREA_ICON[auditActionArea(entry.action, entry.entityType)];
-                        return (
-                          <li key={entry.id} className={styles.activityItem}>
-                            <span className={styles.activityIcon} aria-hidden="true">
-                              <Icon size={15} />
-                            </span>
-                            <span className={styles.activityText}>
-                              <span className={styles.activityLabel}>
-                                {auditActionLabel(entry.action, (key) => t(`activity.${key}`))}
-                              </span>
-                              <span className={styles.activityMeta}>
-                                {entry.actorName ?? t("activity.system")}
-                                {" · "}
-                                <time dateTime={entry.createdAt}>{relative(entry.createdAt)}</time>
-                              </span>
-                            </span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </section>
-              ) : null}
-            </div>
-          ) : null}
+          {showQuick ? <QuickActionsPanel actions={quickActions} t={t} /> : null}
         </div>
       ) : null}
+
+      {sections.activity ? <ActivityPanel summary={summary} relative={relative} t={t} /> : null}
     </div>
   );
 }
-
-type Translate = Awaited<ReturnType<typeof getTranslations<"admin.overview">>>;
 
 function metricHint(metric: DashboardMetric, t: Translate) {
   if (metric.state !== "value") return t("metrics.unavailableHint");
@@ -430,6 +289,198 @@ function AttentionPanel({
             </li>
           ))}
         </ul>
+      )}
+    </section>
+  );
+}
+
+function ContentPanel({
+  summary,
+  canEditContent,
+  t,
+  format,
+}: {
+  summary: DashboardSummary | null;
+  canEditContent: boolean;
+  t: Translate;
+  format: Format;
+}) {
+  const rows = summary?.contentBySubject ?? [];
+
+  return (
+    <section className={cn(styles.card, styles.panel)} aria-labelledby="dash-content">
+      <div className={styles.panelHead}>
+        <div>
+          <h2 id="dash-content" className={styles.sectionTitle}>
+            {t("content.title")}
+          </h2>
+          <p className={styles.panelDescription}>{t("content.description")}</p>
+        </div>
+        <Link href={adminRoutes.questions} className={styles.panelLink}>
+          {t("content.manage")}
+          <ArrowRight aria-hidden="true" size={15} />
+        </Link>
+      </div>
+      {!summary ? (
+        <p className={styles.error}>{t("sectionError")}</p>
+      ) : rows.length === 0 ? (
+        <p className={styles.empty}>{t("content.empty")}</p>
+      ) : (
+        <>
+          <div className={styles.tableWrap}>
+            <table className={styles.dataTable}>
+              <caption className="sr-only">{t("content.caption")}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{t("content.subject")}</th>
+                  <th scope="col" className={styles.num}>
+                    {t("content.published")}
+                  </th>
+                  <th scope="col" className={styles.num}>
+                    {t("content.drafts")}
+                  </th>
+                  <th scope="col" className={styles.statusCol}>
+                    {t("content.status")}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => {
+                  const status = contentStatus(row);
+                  return (
+                    <tr key={row.id}>
+                      <th scope="row">{row.name}</th>
+                      <td className={styles.num}>{format.number(row.published)}</td>
+                      <td className={styles.num}>{format.number(row.drafts)}</td>
+                      <td className={styles.statusCol}>
+                        <span className={styles.status} data-status={status}>
+                          <span className={styles.statusDot} aria-hidden="true" />
+                          {t(`content.statusLabel.${status}`)}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {canEditContent && rows.every((row) => row.published + row.drafts === 0) ? (
+            <p className={styles.tableNote}>
+              <Info aria-hidden="true" size={15} />
+              <span>{t("content.startNote")}</span>
+            </p>
+          ) : null}
+        </>
+      )}
+    </section>
+  );
+}
+
+function QuickActionsPanel({ actions, t }: { actions: DashboardActionId[]; t: Translate }) {
+  return (
+    <section className={cn(styles.card, styles.panel)} aria-labelledby="dash-quick">
+      <h2 id="dash-quick" className={cn(styles.sectionTitle, styles.panelTitleSpaced)}>
+        {t("quick.title")}
+      </h2>
+      <ul className={styles.quickList}>
+        {actions.map((id) => {
+          const Icon = ACTION_ICON[id];
+          return (
+            <li key={id}>
+              <Link href={ACTION_HREF[id]} className={styles.quickLink}>
+                <span className={cn(styles.quickIcon, id === "addQuestion" && styles.toneGreen)} aria-hidden="true">
+                  <Icon size={18} />
+                </span>
+                <span className={styles.quickText}>
+                  <span className={styles.quickTitle}>{t(`quick.${id}.title`)}</span>
+                  <span className={styles.quickHint}>{t(`quick.${id}.hint`)}</span>
+                </span>
+                <ChevronRight aria-hidden="true" size={16} className={styles.quickChevron} />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function ActivityPanel({
+  summary,
+  relative,
+  t,
+}: {
+  summary: DashboardSummary | null;
+  relative: (iso: string) => string;
+  t: Translate;
+}) {
+  const entries = (summary?.recentActivity ?? []).slice(0, DASHBOARD_ACTIVITY_LIMIT);
+
+  return (
+    <section className={cn(styles.card, styles.panel)} aria-labelledby="dash-activity">
+      <div className={styles.panelHead}>
+        <div>
+          <h2 id="dash-activity" className={styles.sectionTitle}>
+            {t("activity.title")}
+          </h2>
+          <p className={styles.panelDescription}>{t("activity.description")}</p>
+        </div>
+        <Link href={adminRoutes.audit} className={styles.panelLink}>
+          {t("activity.viewAll")}
+          <ArrowRight aria-hidden="true" size={15} />
+        </Link>
+      </div>
+      {!summary ? (
+        <p className={styles.error}>{t("sectionError")}</p>
+      ) : entries.length === 0 ? (
+        <p className={styles.empty}>{t("activity.empty")}</p>
+      ) : (
+        <div className={styles.tableWrap}>
+          <table className={cn(styles.dataTable, styles.activityTable)}>
+            <caption className="sr-only">{t("activity.title")}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{t("activity.columns.activity")}</th>
+                <th scope="col" className={styles.wideOnly}>
+                  {t("activity.columns.actor")}
+                </th>
+                <th scope="col" className={styles.wideOnly}>
+                  {t("activity.columns.date")}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {entries.map((entry) => {
+                const Icon = AREA_ICON[auditActionArea(entry.action, entry.entityType)];
+                const actor = entry.actorName ?? t("activity.system");
+                const when = relative(entry.createdAt);
+                return (
+                  <tr key={entry.id}>
+                    <th scope="row">
+                      <span className={styles.activityCell}>
+                        <span className={styles.activityIcon} aria-hidden="true">
+                          <Icon size={15} />
+                        </span>
+                        <span className={styles.activityText}>
+                          <span className={styles.activityLabel}>
+                            {auditActionLabel(entry.action, (key) => t(`activity.${key}`))}
+                          </span>
+                          <span className={cn(styles.activityMeta, styles.narrowOnly)}>
+                            {actor} · <time dateTime={entry.createdAt}>{when}</time>
+                          </span>
+                        </span>
+                      </span>
+                    </th>
+                    <td className={styles.wideOnly}>{actor}</td>
+                    <td className={cn(styles.wideOnly, styles.dateCell)}>
+                      <time dateTime={entry.createdAt}>{when}</time>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );

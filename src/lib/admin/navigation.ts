@@ -47,6 +47,7 @@ const ROUTE_ID = "[A-Za-z0-9-]{1,64}";
 const ADMIN_ROUTE_RULES: readonly { pattern: RegExp; requires: AdminRouteRequirement }[] = [
   { pattern: /^\/admin\/dashboard$/, requires: null },
   { pattern: /^\/admin\/(subjects|topics|questions)\/new$/, requires: "content.edit" },
+  { pattern: /^\/admin\/questions\/batch$/, requires: "content.edit" },
   { pattern: new RegExp(`^/admin/(subjects|topics|questions)(/${ROUTE_ID})?$`), requires: "content.view" },
   { pattern: new RegExp(`^/admin/support(/tickets/${ROUTE_ID})?$`), requires: "support.view" },
   { pattern: /^\/admin\/team$/, requires: "team" },

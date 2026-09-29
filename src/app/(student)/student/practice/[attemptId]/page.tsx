@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
+import { PracticeErrorState } from "@/components/student/practice/practice-error-state";
 import { PracticeSessionView } from "@/components/student/practice/practice-session-view";
+import { studentRoutes } from "@/lib/constants/routes";
 import { requireStudent } from "@/lib/auth/require-student";
 import { listPublicSubjects } from "@/lib/content/queries";
 import {
@@ -11,6 +13,7 @@ import {
 } from "@/lib/student/practice/links";
 import { loadPracticeSession } from "@/lib/student/practice/queries";
 import { buildSharedStudentCatalogue } from "@/lib/student/subjects-catalogue";
+import { studentSubjectDetailHref } from "@/lib/student/subjects-links";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("meta");
@@ -32,7 +35,7 @@ export default async function StudentPracticeSessionPage({
     notFound();
   }
   if (session.status === "error") {
-    return <p role="alert">{t(`errors.${session.code}` as "errors.session_failed")}</p>;
+    return <PracticeErrorState code={session.code} backHref={studentRoutes.subjects} />;
   }
 
   if (session.data.status === "submitted" || session.data.status === "auto_submitted") {
@@ -48,12 +51,13 @@ export default async function StudentPracticeSessionPage({
   const subjectName = subject
     ? tCatalog(`${subject.copyKey}.name` as `${typeof subject.copyKey}.name`)
     : t("subjectFallback");
-  const subjectHref = subject ? studentPracticeSetupHref(subject.slug) : "/student/subjects";
+  const subjectHref = subject ? studentPracticeSetupHref(subject.slug) : studentRoutes.subjects;
 
   return (
     <PracticeSessionView
       subjectName={subjectName}
       subjectHref={subjectHref}
+      subjectPageHref={subject ? studentSubjectDetailHref(subject.slug) : studentRoutes.subjects}
       initialSession={session.data}
     />
   );

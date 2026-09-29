@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
+import { PracticeErrorState } from "@/components/student/practice/practice-error-state";
 import { PracticeResultsView } from "@/components/student/practice/practice-results-view";
+import { studentRoutes } from "@/lib/constants/routes";
 import { requireStudent } from "@/lib/auth/require-student";
 import { listPublicSubjects } from "@/lib/content/queries";
 import {
@@ -33,7 +35,7 @@ export default async function StudentPracticeResultsPage({
     notFound();
   }
   if (session.status === "error") {
-    return <p role="alert">{t(`errors.${session.code}` as "errors.session_failed")}</p>;
+    return <PracticeErrorState code={session.code} backHref={studentRoutes.subjects} />;
   }
 
   if (session.data.status === "in_progress") {
@@ -49,14 +51,16 @@ export default async function StudentPracticeResultsPage({
   const subjectName = subject
     ? tCatalog(`${subject.copyKey}.name` as `${typeof subject.copyKey}.name`)
     : t("subjectFallback");
-  const subjectHref = subject
-    ? studentSubjectDetailHref(subject.slug)
-    : studentPracticeSetupHref("english-language");
+  const subjectHref = subject ? studentSubjectDetailHref(subject.slug) : studentRoutes.subjects;
+  const practiseAgainHref = subject
+    ? studentPracticeSetupHref(subject.slug, session.data.practiceSetup?.topicId ?? undefined)
+    : studentRoutes.subjects;
 
   return (
     <PracticeResultsView
       subjectName={subjectName}
       subjectHref={subjectHref}
+      practiseAgainHref={practiseAgainHref}
       session={session.data}
     />
   );

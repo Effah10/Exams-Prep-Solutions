@@ -2,66 +2,45 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
-import { AdminPageHeader } from "@/components/admin/admin-page-header";
-import { StatusBadge } from "@/components/admin/status-badge";
-import { QuestionForm } from "@/components/forms/question-form";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { setQuestionStatusAction } from "@/lib/content/actions";
-import { getQuestion, listSubjects, listTopics } from "@/lib/content/queries";
+import { adminQuestionRoutes } from "@/components/admin/content/content-routes";
+import { QuestionDetailView, QuestionLoadError } from "@/components/admin/content/question-views";
+import { getAdminContext } from "@/lib/admin/access";
+import { hasAdminPermission } from "@/lib/admin/permissions";
+import { questionStatusAction, saveQuestionAction } from "@/lib/content/question-actions";
+import { parseQuestionNotice, sanitizeReturnQuery } from "@/lib/content/question-rules";
+import { getQuestionRecord, listQuestionChoices } from "@/lib/content/question-supabase";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("meta");
   return { title: t("editQuestion") };
 }
 
-export default async function EditQuestionPage({
+export default async function AdminQuestionPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ notice?: string; from?: string }>;
 }) {
-  const { id } = await params;
-  const [question, subjects, topics] = await Promise.all([getQuestion(id), listSubjects(), listTopics()]);
-  const t = await getTranslations("admin.questions");
+  const context = await getAdminContext();
+  if (context.state !== "ok") return null;
 
-  if (!question) {
-    notFound();
-  }
+  const [{ id }, query] = await Promise.all([params, searchParams]);
+  const [record, choices] = await Promise.all([getQuestionRecord(id), listQuestionChoices()]);
+  const from = sanitizeReturnQuery(query.from);
+  if (!record.ok) return <QuestionLoadError routes={adminQuestionRoutes} from={from} />;
+  if (!record.data) notFound();
 
   return (
-    <div className="space-y-6">
-      <AdminPageHeader
-        title={t("editTitle")}
-        description={`${question.subjectName} · ${question.topicName}`}
-        actions={<StatusBadge value={question.status} />}
-      />
-      <Card>
-        <QuestionForm
-          question={question}
-          questionType={question.questionType}
-          subjects={subjects}
-          topics={topics}
-        />
-      </Card>
-      <div className="flex flex-wrap gap-2">
-        {question.status !== "archived" ? (
-          <form action={setQuestionStatusAction}>
-            <input type="hidden" name="id" value={question.id} />
-            <input type="hidden" name="status" value="archived" />
-            <Button type="submit" variant="danger">
-              {t("archive")}
-            </Button>
-          </form>
-        ) : (
-          <form action={setQuestionStatusAction}>
-            <input type="hidden" name="id" value={question.id} />
-            <input type="hidden" name="status" value="draft" />
-            <Button type="submit" variant="secondary">
-              {t("restoreDraft")}
-            </Button>
-          </form>
-        )}
-      </div>
-    </div>
+    <QuestionDetailView
+      record={record.data}
+      choices={choices.ok ? choices.data : null}
+      permissions={{ edit: hasAdminPermission(context.access, "content.edit"), publish: hasAdminPermission(context.access, "content.publish") }}
+      notice={parseQuestionNotice(query.notice)}
+      from={from}
+      routes={adminQuestionRoutes}
+      saveAction={saveQuestionAction}
+      statusAction={questionStatusAction}
+    />
   );
 }

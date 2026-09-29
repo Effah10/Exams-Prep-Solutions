@@ -88,26 +88,47 @@ export async function StudentDashboardView({
   const candidateLabel = profile.candidateType ? tCandidate(profile.candidateType) : null;
   const metaParts = [country, candidateLabel].filter(Boolean);
 
+  const tCatalog = await getTranslations("public.subjects.catalog");
+  const pinnedName =
+    studyAction.kind === "practise" ? tCatalog(`${studyAction.copyKey}.name` as Parameters<typeof tCatalog>[0]) : "";
   const studyTitle =
     studyAction.kind === "resume"
       ? t("continueTitle")
       : studyAction.kind === "choose"
         ? t("chooseTitle")
-        : t("studyTitle");
+        : studyAction.kind === "practise"
+          ? t("practiseTitle", { subject: pinnedName })
+          : studyAction.kind === "browse"
+            ? t("browseTitle")
+            : t("pinnedTitle");
   const studyLede =
     studyAction.kind === "resume"
       ? t("continueLede", { subject: studyAction.subjectName })
       : studyAction.kind === "choose"
         ? t("chooseLede")
-        : t("studyLede");
+        : studyAction.kind === "practise"
+          ? `${t("practiseReady", { count: studyAction.available })}${studyAction.otherSubjects > 0 ? ` ${t("practiseOtherSubjects", { count: studyAction.otherSubjects })}` : ""}`
+          : studyAction.kind === "browse"
+            ? t("browseLede")
+            : t("pinnedLede");
   const studyCta =
     studyAction.kind === "resume"
       ? t("continuePractice")
       : studyAction.kind === "choose"
         ? t("chooseSubjectsCta")
-        : t("studyCta");
+        : studyAction.kind === "practise"
+          ? t("practiseCta", { subject: pinnedName })
+          : studyAction.kind === "browse"
+            ? t("browseCta")
+            : t("studyCta");
   const studyEyebrow =
-    studyAction.kind === "resume" ? t("continueEyebrow") : t("studyEyebrow");
+    studyAction.kind === "resume"
+      ? t("continueEyebrow")
+      : studyAction.kind === "practise"
+        ? t("practiceAvailableEyebrow")
+        : studyAction.kind === "browse"
+          ? t("nextStepEyebrow")
+          : t("studyEyebrow");
 
   return (
     <div>

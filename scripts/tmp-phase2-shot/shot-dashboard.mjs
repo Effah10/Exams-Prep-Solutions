@@ -35,8 +35,13 @@ const inspect = (page) =>
       primary: document.querySelector("main header a")?.textContent.trim() ?? null,
       quick: [...document.querySelectorAll("#dash-quick + ul a")].map((a) => a.querySelector("span span")?.textContent.trim()),
       activity: [...document.querySelectorAll("#dash-activity")].length
-        ? [...document.querySelector("#dash-activity").closest("section").querySelectorAll("li")].map((li) => li.innerText.split("\n")[0])
+        ? [...document.querySelector("#dash-activity").closest("section").querySelectorAll("tbody tr")].map((tr) => tr.innerText.replace(/\s+/g, " ").trim())
         : [],
+      boardHeights: (() => {
+        const a = document.querySelector("#dash-content")?.closest("section");
+        const b = document.querySelector("#dash-quick")?.closest("section");
+        return a && b ? [Math.round(a.getBoundingClientRect().height), Math.round(b.getBoundingClientRect().height), Math.round(a.getBoundingClientRect().top), Math.round(b.getBoundingClientRect().top)] : null;
+      })(),
       hasContentTable: Boolean(document.querySelector("main table")),
       unavailableMetrics: document.querySelectorAll("[data-count] .sr-only").length,
       smallTargets: [...document.querySelectorAll("main a, main button")]

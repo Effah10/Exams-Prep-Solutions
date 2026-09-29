@@ -21,6 +21,14 @@ export type PracticeSelectionSnapshot = {
   text: string;
 } | null;
 
+/** Returned by the server only after the student has checked this question. */
+export type PracticeFeedback = {
+  isCorrect: boolean;
+  correctOptionId: string | null;
+  correctLabel: string | null;
+  explanation: string | null;
+};
+
 export type PracticeQuestionItem = {
   attemptQuestionId: string;
   displayOrder: number;
@@ -29,6 +37,10 @@ export type PracticeQuestionItem = {
   /** Monotonic server/client revision for conflict detection. */
   selectionRevision?: number;
   answeredAt?: string | null;
+  checkedAt?: string | null;
+  /** The live question was edited or withdrawn after this attempt started (snapshot still used). */
+  contentChanged?: boolean;
+  feedback?: PracticeFeedback | null;
 };
 
 export type PracticeSetupSnapshot = {
@@ -70,6 +82,7 @@ export type PracticeReviewItem = {
   correctOptionId: string | null;
   correctLabel: string | null;
   explanation: string | null;
+  contentChanged?: boolean;
 };
 
 export type PracticeAvailability = {
@@ -93,6 +106,24 @@ export function practiceCountChoices(availableCount: number): number[] {
   }
 
   return [availableCount];
+}
+
+/** Progress through a check-as-you-go session: only checked answers count. */
+export function tallyCheckedAnswers(questions: PracticeQuestionItem[]) {
+  let checked = 0;
+  let correct = 0;
+  for (const item of questions) {
+    if (!item.feedback) continue;
+    checked += 1;
+    if (item.feedback.isCorrect) correct += 1;
+  }
+  return { checked, correct, incorrect: checked - correct, unchecked: questions.length - checked, total: questions.length };
+}
+
+/** Where to resume: the first question not yet checked, else the last question. */
+export function resumeIndex(questions: PracticeQuestionItem[]) {
+  const next = questions.findIndex((item) => !item.feedback);
+  return next >= 0 ? next : Math.max(0, questions.length - 1);
 }
 
 export function tallyPracticeAnswers(questions: PracticeQuestionItem[]) {

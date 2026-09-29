@@ -1,31 +1,47 @@
 "use client";
 
+import { AlertTriangle, ArrowLeft, CheckCircle2, Inbox, Loader2, Lock, PlayCircle, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useId, useState, useTransition } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 
-import { startObjectivePracticeAction } from "@/lib/student/practice/actions";
-import {
-  createFixturePracticeSession,
-  assertNoAnswerKeysInSession,
-} from "@/lib/student/practice/fixtures";
+import { AdminSelect } from "@/components/admin/content/admin-select";
+import { StudentBreadcrumb } from "@/components/student/student-breadcrumb";
+import { studentRoutes } from "@/lib/constants/routes";
+import { practiceAvailabilityAction, startObjectivePracticeAction } from "@/lib/student/practice/actions";
+import { startFixturePracticeAction } from "@/lib/student/practice/fixture-actions";
 import { practiceCountChoices } from "@/lib/student/practice/types";
 import { studentSubjectDetailHref } from "@/lib/student/subjects-links";
+import { cn } from "@/utils/cn";
 import styles from "@/components/student/practice/practice.module.css";
 
 type TopicOption = { id: string; name: string; objectiveCount: number };
+
+/** `unknown`: the access lookup failed, which is not the same as having no trial or subscription. */
+export type PracticeAccess = "entitled" | "required" | "unknown";
 
 type Props = {
   subjectId: string;
   subjectSlug: string;
   subjectName: string;
   topics: TopicOption[];
-  availableAllTopics: number;
-  entitled: boolean;
+  /** Eligible questions across all topics; null when the count could not be loaded. */
+  availableAllTopics: number | null;
+  access: PracticeAccess;
+  /** From `?topic=`; ignored unless it names a topic with questions. */
+  initialTopicId?: string;
+  /** Eligible count for `initialTopicId`, loaded with the page. */
+  initialTopicCount?: number | null;
+  /** An unfinished practice attempt for this subject. */
+  resumeHref?: string | null;
   /** Dev-only fixture mode: no live RPC. */
   fixtureMode?: boolean;
 };
+
+type Availability = { state: "ready"; count: number } | { state: "loading" } | { state: "error" };
+
+const ALL = "all";
 
 export function PracticeSetupForm({
   subjectId,
@@ -33,149 +49,318 @@ export function PracticeSetupForm({
   subjectName,
   topics,
   availableAllTopics,
-  entitled,
+  access,
+  initialTopicId,
+  initialTopicCount,
+  resumeHref,
   fixtureMode = false,
 }: Props) {
   const t = useTranslations("student.practice");
+  const tNav = useTranslations("student.nav");
   const router = useRouter();
   const topicFieldId = useId();
   const countFieldId = useId();
-  const [topicId, setTopicId] = useState<string>("all");
+  const reasonId = useId();
+  const eligibleTopics = topics.filter((topic) => topic.objectiveCount > 0);
+  const hiddenTopics = topics.length - eligibleTopics.length;
+  const singleTopic = eligibleTopics.length === 1 ? eligibleTopics[0] : null;
+  const preselected = eligibleTopics.find((topic) => topic.id === initialTopicId) ?? singleTopic;
+  const subjectHref = fixtureMode ? `/dev/student-subjects?slug=${subjectSlug}` : studentSubjectDetailHref(subjectSlug);
+  const subjectsHref = fixtureMode ? "/dev/student-subjects" : studentRoutes.subjects;
+
+  const [topicId, setTopicId] = useState<string>(preselected?.id ?? ALL);
   const [requestedCount, setRequestedCount] = useState<number | null>(null);
+  const [availability, setAvailability] = useState<Record<string, Availability>>(() => {
+    const seed: Record<string, Availability> = {
+      [ALL]: availableAllTopics === null ? { state: "error" } : { state: "ready", count: availableAllTopics },
+    };
+    if (preselected && preselected.id === initialTopicId && typeof initialTopicCount === "number") {
+      seed[preselected.id] = { state: "ready", count: initialTopicCount };
+    } else if (singleTopic && availableAllTopics !== null) {
+      seed[singleTopic.id] = { state: "ready", count: availableAllTopics };
+    }
+    return seed;
+  });
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [refreshing, startRefresh] = useTransition();
+  const requestId = useRef<{ key: string; id: string } | null>(null);
 
-  const selectedTopic = topicId === "all" ? null : topicId;
-  const available =
-    selectedTopic === null
-      ? availableAllTopics
-      : (topics.find((topic) => topic.id === selectedTopic)?.objectiveCount ?? 0);
+  const selectedTopic = topicId === ALL ? null : topicId;
+  const selectedTopicName = selectedTopic ? topics.find((topic) => topic.id === selectedTopic)?.name ?? "" : t("allTopics");
+  const topicAvailability: Availability =
+    availability[topicId] ??
+    (fixtureMode ? { state: "ready", count: topics.find((topic) => topic.id === selectedTopic)?.objectiveCount ?? 0 } : { state: "loading" });
+  const available = topicAvailability.state === "ready" ? topicAvailability.count : 0;
   const countChoices = practiceCountChoices(available);
-  const effectiveCount =
-    requestedCount && countChoices.includes(requestedCount)
-      ? requestedCount
-      : (countChoices[countChoices.length - 1] ?? 0);
+  const effectiveCount = requestedCount && countChoices.includes(requestedCount) ? requestedCount : (countChoices[countChoices.length - 1] ?? 0);
+  const noQuestions = eligibleTopics.length === 0 && availableAllTopics !== null && availableAllTopics < 1;
 
-  const startDisabled =
-    pending || effectiveCount < 1 || (!fixtureMode && !entitled);
+  const entitled = access === "entitled";
+  // Access problems are explained once, by the notice under the Start button.
+  const blockedReason: string | null = !entitled
+    ? null
+    : topicAvailability.state === "loading"
+      ? t("availabilityLoading")
+      : topicAvailability.state === "error"
+        ? t("reasonAvailability")
+        : effectiveCount < 1
+          ? t("reasonNoQuestions")
+          : null;
+  const startDisabled = pending || blockedReason !== null || !entitled;
+
+  const loadAvailability = (key: string) => {
+    if (fixtureMode || key === ALL) {
+      if (key === ALL) startRefresh(() => router.refresh());
+      return;
+    }
+    setAvailability((prev) => ({ ...prev, [key]: { state: "loading" } }));
+    void practiceAvailabilityAction({ subjectId, topicId: key }).then((result) => {
+      setAvailability((prev) => ({
+        ...prev,
+        [key]: result.status === "ok" ? { state: "ready", count: result.data.availableCount } : { state: "error" },
+      }));
+    });
+  };
 
   const onStart = () => {
     setError(null);
-    startTransition(async () => {
-      const clientRequestId = crypto.randomUUID();
+    // The same request id is reused for retries of one choice, so a lost response never starts twice.
+    const key = `${topicId}:${effectiveCount}`;
+    if (requestId.current?.key !== key) requestId.current = { key, id: crypto.randomUUID() };
+    const clientRequestId = requestId.current.id;
 
+    startTransition(async () => {
       if (fixtureMode) {
-        const session = createFixturePracticeSession({
-          requestedCount: effectiveCount,
-          topicId: selectedTopic,
-          clientRequestId,
-        });
-        assertNoAnswerKeysInSession(session);
+        const session = await startFixturePracticeAction({ requestedCount: effectiveCount, topicId: selectedTopic, clientRequestId });
         sessionStorage.setItem(`eps-fixture-practice:${session.attemptId}`, JSON.stringify(session));
         router.push(`/dev/student-practice/session?attemptId=${session.attemptId}`);
         return;
       }
 
-      const result = await startObjectivePracticeAction({
-        subjectId,
-        topicId: selectedTopic,
-        requestedCount: effectiveCount,
-        clientRequestId,
-      });
-
+      const result = await startObjectivePracticeAction({ subjectId, topicId: selectedTopic, requestedCount: effectiveCount, clientRequestId });
       if (result.status !== "ok" || !result.href) {
         setError(result.status === "error" ? result.code : "start_failed");
         return;
       }
-
       router.push(result.href);
     });
   };
 
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <div>
-          <h1 className={styles.title}>{t("setupTitle", { subject: subjectName })}</h1>
-          <p className={styles.meta}>
-            <span className={styles.badge}>{t("untimed")}</span>
-          </p>
-          <p className={styles.meta}>{t("setupLede")}</p>
-        </div>
-        <Link href={studentSubjectDetailHref(subjectSlug)} className={styles.secondary}>
+      <StudentBreadcrumb
+        items={[
+          { label: tNav("subjects"), href: subjectsHref },
+          { label: subjectName, href: subjectHref },
+          { label: t("crumbSetup") },
+        ]}
+      />
+      <header className={styles.pageHead}>
+        <Link href={subjectHref} className={styles.backLink}>
+          <ArrowLeft size={14} aria-hidden="true" />
           {t("backToSubject")}
         </Link>
+        <h1 className={styles.title}>{t("setupTitle", { subject: subjectName })}</h1>
+        <p className={styles.lede}>{t("setupLede")}</p>
       </header>
 
-      <section className={styles.panel}>
-        {!fixtureMode && !entitled ? (
-          <p className={styles.hint} role="status">
-            {t("notEntitled")}
-          </p>
-        ) : null}
+      {noQuestions ? (
+        <section className={cn(styles.panel, styles.emptyState)} aria-labelledby="practice-empty" data-testid="practice-empty">
+          <span className={styles.emptyIcon} aria-hidden="true">
+            <Inbox size={20} />
+          </span>
+          <h2 id="practice-empty" className={styles.panelTitle}>
+            {t("emptyTitle")}
+          </h2>
+          <p className={styles.hint}>{t("emptyBody")}</p>
+          <Link href={subjectHref} className={styles.secondary}>
+            {t("backToSubject")}
+          </Link>
+        </section>
+      ) : (
+        <div className={styles.layout}>
+          <div className={styles.main}>
+            {resumeHref ? (
+              <section className={cn(styles.panel, styles.resumePanel)} aria-labelledby="practice-resume">
+                <div className={styles.resumeCopy}>
+                  <h2 id="practice-resume" className={styles.panelTitle}>
+                    {t("resumeTitle")}
+                  </h2>
+                  <p className={styles.hint}>{t("resumeBody")}</p>
+                </div>
+                <Link href={resumeHref} className={styles.primary}>
+                  <RotateCcw size={16} aria-hidden="true" />
+                  {t("resume")}
+                </Link>
+              </section>
+            ) : null}
 
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor={topicFieldId}>
-            {t("topicLabel")}
-          </label>
-          <select
-            id={topicFieldId}
-            className={styles.select}
-            value={topicId}
-            onChange={(event) => {
-              setTopicId(event.target.value);
-              setRequestedCount(null);
-            }}
-          >
-            <option value="all">
-              {t("allTopics")} ({availableAllTopics})
-            </option>
-            {topics.map((topic) => (
-              <option key={topic.id} value={topic.id}>
-                {topic.name} ({topic.objectiveCount})
-              </option>
-            ))}
-          </select>
+            <section className={styles.panel} aria-labelledby="practice-choose">
+              <div className={styles.panelHead}>
+                <h2 id="practice-choose" className={styles.panelTitle}>
+                  {t("chooseTitle")}
+                </h2>
+              </div>
+              <div className={styles.groups}>
+                <div className={styles.group} role="group" aria-labelledby={`${topicFieldId}-label`}>
+                  <h3 className={styles.groupTitle} id={`${topicFieldId}-label`}>
+                    {t("topicLabel")}
+                  </h3>
+                  {singleTopic ? (
+                    <p className={styles.staticValue} data-testid="topic-static">
+                      <CheckCircle2 size={16} aria-hidden="true" />
+                      {singleTopic.name}
+                    </p>
+                  ) : (
+                    <AdminSelect
+                      id={topicFieldId}
+                      labelId={`${topicFieldId}-label`}
+                      allValue={ALL}
+                      value={topicId}
+                      search={{ label: t("searchTopics"), noMatches: t("noTopicMatches") }}
+                      onChange={(next) => {
+                        setTopicId(next);
+                        setRequestedCount(null);
+                        setError(null);
+                        if (!availability[next]) loadAvailability(next);
+                      }}
+                      options={[
+                        { value: ALL, label: t("allTopics") },
+                        ...eligibleTopics.map((topic) => ({ value: topic.id, label: topic.name, tag: String(topic.objectiveCount) })),
+                      ]}
+                    />
+                  )}
+                  {singleTopic ? <p className={styles.hint}>{t("onlyTopic")}</p> : null}
+                  {hiddenTopics > 0 && eligibleTopics.length > 0 ? <p className={styles.hint}>{t("hiddenTopics", { count: hiddenTopics })}</p> : null}
+                </div>
+
+                <div className={styles.group} role="group" aria-labelledby={`${countFieldId}-label`}>
+                  <h3 className={styles.groupTitle} id={`${countFieldId}-label`}>
+                    {t("countLabel")}
+                  </h3>
+                  {topicAvailability.state === "loading" ? (
+                    <p className={cn(styles.staticValue, styles.loadingValue)} role="status">
+                      <Loader2 size={16} aria-hidden="true" className={styles.spin} />
+                      {t("availabilityLoading")}
+                    </p>
+                  ) : topicAvailability.state === "error" ? (
+                    <div className={styles.notice} data-tone="error" role="alert">
+                      <AlertTriangle size={18} aria-hidden="true" />
+                      <div className={styles.noticeBody}>
+                        <p className={styles.noticeTitle}>{t("errors.availability_failed")}</p>
+                        <div className={styles.noticeActions}>
+                          <button type="button" className={styles.secondary} onClick={() => loadAvailability(topicId)} disabled={refreshing}>
+                            {refreshing ? t("retrying") : t("retry")}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : countChoices.length === 0 ? (
+                    <p className={styles.staticValue}>{t("noQuestions")}</p>
+                  ) : countChoices.length === 1 ? (
+                    <p className={styles.staticValue} data-testid="count-static">
+                      <CheckCircle2 size={16} aria-hidden="true" />
+                      {t("countOption", { count: countChoices[0] })}
+                    </p>
+                  ) : (
+                    <AdminSelect
+                      id={countFieldId}
+                      labelId={`${countFieldId}-label`}
+                      allValue={null}
+                      value={String(effectiveCount)}
+                      onChange={(next) => setRequestedCount(Number(next))}
+                      options={countChoices.map((count) => ({ value: String(count), label: t("countOption", { count }) }))}
+                    />
+                  )}
+                  {topicAvailability.state === "ready" && available > 0 ? <p className={styles.hint}>{t("availableCount", { count: available })}</p> : null}
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <aside className={styles.rail} aria-labelledby="practice-summary">
+            <section className={styles.panel}>
+              <div className={styles.panelHead}>
+                <h2 id="practice-summary" className={styles.panelTitle}>
+                  {t("summaryTitle")}
+                </h2>
+              </div>
+              <dl className={styles.summaryList}>
+                <div className={styles.summaryRow}>
+                  <dt>{t("topicLabel")}</dt>
+                  <dd>{selectedTopicName}</dd>
+                </div>
+                <div className={styles.summaryRow}>
+                  <dt>{t("countLabel")}</dt>
+                  <dd>{effectiveCount > 0 ? t("countOption", { count: effectiveCount }) : "—"}</dd>
+                </div>
+                <div className={styles.summaryRow}>
+                  <dt>{t("timingLabel")}</dt>
+                  <dd>{t("untimed")}</dd>
+                </div>
+              </dl>
+              <div className={styles.startBlock}>
+                <button
+                  type="button"
+                  className={cn(styles.primary, styles.block)}
+                  disabled={startDisabled}
+                  aria-busy={pending}
+                  aria-describedby={!entitled || blockedReason ? reasonId : undefined}
+                  onClick={onStart}
+                >
+                  <PlayCircle size={17} aria-hidden="true" />
+                  {pending ? t("starting") : error ? t("retryStart") : resumeHref ? t("startNew") : t("start")}
+                </button>
+                {access === "required" ? (
+                  <div id={reasonId} className={styles.notice} data-tone="access" role="status" data-testid="access-notice">
+                    <Lock size={18} aria-hidden="true" />
+                    <div className={styles.noticeBody}>
+                      <p className={styles.noticeTitle}>{t("accessTitle")}</p>
+                      <p className={styles.hint}>{t("accessBody")}</p>
+                      <div className={styles.noticeActions}>
+                        <Link href={studentRoutes.plans} className={styles.secondary}>
+                          {t("viewPlans")}
+                        </Link>
+                        <Link href={studentRoutes.help} className={styles.quietLink}>
+                          {t("contactSupport")}
+                        </Link>
+                      </div>
+                    </div>
+                  </div>
+                ) : access === "unknown" ? (
+                  <div id={reasonId} className={styles.notice} data-tone="error" role="alert" data-testid="access-unknown">
+                    <AlertTriangle size={18} aria-hidden="true" />
+                    <div className={styles.noticeBody}>
+                      <p className={styles.noticeTitle}>{t("accessUnknownTitle")}</p>
+                      <p className={styles.hint}>{t("accessUnknownBody")}</p>
+                      <div className={styles.noticeActions}>
+                        <button type="button" className={styles.secondary} onClick={() => startRefresh(() => router.refresh())} disabled={refreshing}>
+                          {refreshing ? t("retrying") : t("retry")}
+                        </button>
+                        <Link href={studentRoutes.help} className={styles.quietLink}>
+                          {t("contactSupport")}
+                        </Link>
+                      </div>
+                    </div>
+                  </div>
+                ) : blockedReason ? (
+                  <p id={reasonId} className={styles.hint}>
+                    {blockedReason}
+                  </p>
+                ) : (
+                  <p className={styles.hint}>{t("untimedNote")}</p>
+                )}
+                {error ? (
+                  <p className={styles.error} role="alert">
+                    {t(`errors.${error}` as "errors.start_failed")}
+                  </p>
+                ) : null}
+              </div>
+            </section>
+          </aside>
         </div>
-
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor={countFieldId}>
-            {t("countLabel")}
-          </label>
-          {countChoices.length === 0 ? (
-            <p className={styles.hint}>{t("noQuestions")}</p>
-          ) : (
-            <select
-              id={countFieldId}
-              className={styles.select}
-              value={effectiveCount}
-              onChange={(event) => setRequestedCount(Number(event.target.value))}
-            >
-              {countChoices.map((count) => (
-                <option key={count} value={count}>
-                  {t("countOption", { count })}
-                </option>
-              ))}
-            </select>
-          )}
-          {available > 0 && effectiveCount < (requestedCount ?? effectiveCount) ? null : null}
-          {available > 0 && available < 5 ? (
-            <p className={styles.hint}>{t("fewerAvailable", { count: available })}</p>
-          ) : null}
-          {available >= 5 && effectiveCount < available && countChoices[countChoices.length - 1] === effectiveCount ? (
-            <p className={styles.hint}>{t("usingAvailable", { count: effectiveCount, available })}</p>
-          ) : null}
-        </div>
-
-        <p className={styles.hint}>{t("untimedNote")}</p>
-
-        <div className={styles.actions}>
-          <button type="button" className={styles.primary} disabled={startDisabled} onClick={onStart}>
-            {pending ? t("starting") : t("start")}
-          </button>
-        </div>
-        {error ? <p className={styles.error}>{t(`errors.${error}` as "errors.start_failed")}</p> : null}
-      </section>
+      )}
     </div>
   );
 }

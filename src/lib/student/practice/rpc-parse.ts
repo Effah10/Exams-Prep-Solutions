@@ -1,6 +1,7 @@
-import type { PracticeSessionPayload } from "./types.ts";
+import type { PracticeFeedback, PracticeSelectionSnapshot, PracticeSessionPayload } from "./types.ts";
 
 export function mapRpcError(message: string): string {
+  if (message.includes("PRACTICE_ANSWER_LOCKED")) return "answer_locked";
   if (message.includes("PRACTICE_NOT_ENTITLED")) return "not_entitled";
   if (message.includes("PRACTICE_FORBIDDEN")) return "forbidden";
   if (message.includes("PRACTICE_NOT_FOUND")) return "not_found";
@@ -17,6 +18,38 @@ export function mapRpcError(message: string): string {
   if (message.includes("PRACTICE_SUBJECT_UNAVAILABLE")) return "subject_unavailable";
   if (message.includes("PRACTICE_TOPIC_UNAVAILABLE")) return "topic_unavailable";
   return "rpc_failed";
+}
+
+export function parseSelection(raw: unknown): PracticeSelectionSnapshot {
+  if (!raw || typeof raw !== "object") return null;
+  const selection = raw as Record<string, unknown>;
+  return {
+    optionId: String(selection.optionId ?? ""),
+    label: String(selection.label ?? ""),
+    text: String(selection.text ?? ""),
+  };
+}
+
+export function parseFeedback(raw: unknown): PracticeFeedback | null {
+  if (!raw || typeof raw !== "object") return null;
+  const row = raw as Record<string, unknown>;
+  return {
+    isCorrect: row.isCorrect === true,
+    correctOptionId: row.correctOptionId ? String(row.correctOptionId) : null,
+    correctLabel: row.correctLabel ? String(row.correctLabel) : null,
+    explanation: row.explanation === null || row.explanation === undefined ? null : String(row.explanation),
+  };
+}
+
+export function parseCheckResult(raw: unknown) {
+  const row = (raw ?? {}) as Record<string, unknown>;
+  return {
+    attemptQuestionId: String(row.attemptQuestionId ?? ""),
+    selection: parseSelection(row.selection),
+    feedback: parseFeedback(row.feedback),
+    checkedAt: row.checkedAt ? String(row.checkedAt) : null,
+    alreadyChecked: row.alreadyChecked === true,
+  };
 }
 
 export function parsePracticeSession(raw: unknown): PracticeSessionPayload {
@@ -77,6 +110,9 @@ export function parsePracticeSession(raw: unknown): PracticeSessionPayload {
               : null,
             selectionRevision: Number(row.selectionRevision) || 0,
             answeredAt: row.answeredAt ? String(row.answeredAt) : null,
+            checkedAt: row.checkedAt ? String(row.checkedAt) : null,
+            contentChanged: row.contentChanged === true,
+            feedback: parseFeedback(row.feedback),
           };
         })
       : [],
@@ -120,6 +156,7 @@ export function parsePracticeSession(raw: unknown): PracticeSessionPayload {
             correctLabel: row.correctLabel ? String(row.correctLabel) : null,
             explanation:
               explanation === null || explanation === undefined ? null : String(explanation),
+            contentChanged: row.contentChanged === true,
           };
         })
       : undefined,

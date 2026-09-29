@@ -15,6 +15,7 @@ import {
 } from "react";
 
 import { AdminPermissionEditor } from "@/components/admin/admin-permission-editor";
+import { AdminSelect } from "@/components/admin/content/admin-select";
 import type { AdminLevel, AdminPermission } from "@/lib/admin/permissions";
 import {
   inviteAdminAction,
@@ -254,43 +255,59 @@ export function AdminTeamView({
           </div>
         </div>
         <div>
-          <label htmlFor="team-level" className={styles.filterLabel}>
+          <label id="team-level-label" htmlFor="team-level" className={styles.filterLabel}>
             {t("filters.level")}
           </label>
-          <select id="team-level" className={styles.select} value={level} onChange={(event) => setLevel(event.currentTarget.value as typeof level)}>
-            <option value="all">{t("filters.allLevels")}</option>
-            {(isSuper ? (["super_admin", "client_admin", "sub_admin"] as const) : (["client_admin", "sub_admin"] as const)).map((value) => (
-              <option key={value} value={value}>
-                {tLevels(value)}
-              </option>
-            ))}
-          </select>
+          <AdminSelect
+            id="team-level"
+            labelId="team-level-label"
+            allValue="all"
+            value={level}
+            onChange={(value) => setLevel(value as typeof level)}
+            options={[
+              { value: "all", label: t("filters.allLevels") },
+              ...(isSuper ? (["super_admin", "client_admin", "sub_admin"] as const) : (["client_admin", "sub_admin"] as const)).map((value) => ({
+                value,
+                label: tLevels(value),
+              })),
+            ]}
+          />
         </div>
         <div>
-          <label htmlFor="team-status" className={styles.filterLabel}>
+          <label id="team-status-label" htmlFor="team-status" className={styles.filterLabel}>
             {t("filters.status")}
           </label>
-          <select id="team-status" className={styles.select} value={status} onChange={(event) => setStatus(event.currentTarget.value as typeof status)}>
-            <option value="all">{t("filters.allStatuses")}</option>
-            <option value="active">{t("status.active")}</option>
-            <option value="suspended">{t("status.suspended")}</option>
-            <option value="invited">{t("status.invited")}</option>
-          </select>
+          <AdminSelect
+            id="team-status"
+            labelId="team-status-label"
+            allValue="all"
+            value={status}
+            onChange={(value) => setStatus(value as typeof status)}
+            options={[
+              { value: "all", label: t("filters.allStatuses") },
+              { value: "active", label: t("status.active"), tone: "green" },
+              { value: "suspended", label: t("status.suspended"), tone: "red" },
+              { value: "invited", label: t("status.invited"), tone: "amber" },
+            ]}
+          />
         </div>
         {isSuper ? (
           <div>
-            <label htmlFor="team-team" className={styles.filterLabel}>
+            <label id="team-team-label" htmlFor="team-team" className={styles.filterLabel}>
               {t("filters.team")}
             </label>
-            <select id="team-team" className={styles.select} value={team} onChange={(event) => setTeam(event.currentTarget.value)}>
-              <option value="all">{t("filters.allTeams")}</option>
-              <option value="tabtech">{tLevels("tabtech")}</option>
-              {teams.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.name}
-                </option>
-              ))}
-            </select>
+            <AdminSelect
+              id="team-team"
+              labelId="team-team-label"
+              allValue="all"
+              value={team}
+              onChange={setTeam}
+              options={[
+                { value: "all", label: t("filters.allTeams") },
+                { value: "tabtech", label: tLevels("tabtech") },
+                ...teams.map((option) => ({ value: option.id, label: option.name })),
+              ]}
+            />
           </div>
         ) : null}
       </section>
@@ -675,53 +692,47 @@ function InviteSheet({
 
         <div className={styles.fieldGrid}>
           <div className={styles.field}>
-            <label htmlFor="invite-level" className={styles.fieldLabel}>
+            <label id="invite-level-label" htmlFor="invite-level" className={styles.fieldLabel}>
               {t("fields.level")}
             </label>
-            <select
+            <AdminSelect
               id="invite-level"
+              labelId="invite-level-label"
               name="level"
-              className={styles.select}
+              allValue={null}
               value={level}
-              onChange={(event) => {
-                const nextLevel = event.currentTarget.value as AdminLevel;
+              onChange={(value) => {
+                const nextLevel = value as AdminLevel;
                 setLevel(nextLevel);
                 if (isSuper && nextLevel === "sub_admin" && teamChoice === "new") setTeamChoice("");
                 if (isSuper && nextLevel === "client_admin" && teamChoice === "") setTeamChoice(teams[0]?.id ?? "new");
                 setManagerId("");
                 resetGrants();
               }}
-            >
-              {creatableLevels.map((value) => (
-                <option key={value} value={value}>
-                  {tLevels(value)}
-                </option>
-              ))}
-            </select>
+              options={creatableLevels.map((value) => ({ value, label: tLevels(value) }))}
+            />
           </div>
           <div className={styles.field}>
-            <label htmlFor="invite-team" className={styles.fieldLabel}>
+            <label id="invite-team-label" htmlFor="invite-team" className={styles.fieldLabel}>
               {t("fields.team")}
             </label>
             {isSuper ? (
-              <select
+              <AdminSelect
                 id="invite-team"
-                className={styles.select}
+                labelId="invite-team-label"
+                allValue={null}
                 value={teamChoice}
-                onChange={(event) => {
-                  setTeamChoice(event.currentTarget.value);
+                onChange={(value) => {
+                  setTeamChoice(value);
                   setManagerId("");
                   resetGrants();
                 }}
-              >
-                {level === "sub_admin" ? <option value="">{tLevels("tabtech")}</option> : null}
-                {teams.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.name}
-                  </option>
-                ))}
-                {level === "client_admin" ? <option value="new">{t("fields.newTeam")}</option> : null}
-              </select>
+                options={[
+                  ...(level === "sub_admin" ? [{ value: "", label: tLevels("tabtech") }] : []),
+                  ...teams.map((option) => ({ value: option.id, label: option.name })),
+                  ...(level === "client_admin" ? [{ value: "new", label: t("fields.newTeam"), tone: "blue" as const }] : []),
+                ]}
+              />
             ) : (
               <input id="invite-team" className={styles.input} value={teams.find((option) => option.id === viewer.teamId)?.name ?? ""} readOnly aria-readonly="true" />
             )}
@@ -740,26 +751,23 @@ function InviteSheet({
 
         {isSuper && level === "sub_admin" && teamChoice ? (
           <div className={styles.field}>
-            <label htmlFor="invite-manager" className={styles.fieldLabel}>
+            <label id="invite-manager-label" htmlFor="invite-manager" className={styles.fieldLabel}>
               {t("fields.manager")}
             </label>
-            <select
+            <AdminSelect
               id="invite-manager"
+              labelId="invite-manager-label"
               name="managerId"
-              className={styles.select}
               value={managerId}
-              onChange={(event) => {
-                setManagerId(event.currentTarget.value);
+              onChange={(value) => {
+                setManagerId(value);
                 resetGrants();
               }}
-            >
-              <option value="">{t("fields.chooseManager")}</option>
-              {managerOptions.map((member) => (
-                <option key={member.userId} value={member.userId}>
-                  {member.fullName}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: "", label: t("fields.chooseManager") },
+                ...managerOptions.map((member) => ({ value: member.userId, label: member.fullName })),
+              ]}
+            />
             {managerOptions.length === 0 ? <p className={styles.fieldHint}>{t("fields.noManagers")}</p> : null}
           </div>
         ) : null}

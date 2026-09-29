@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 
-import { AdminPageHeader } from "@/components/admin/admin-page-header";
-import { SubjectForm } from "@/components/forms/subject-form";
-import { Card } from "@/components/ui/card";
+import { adminContentRoutes } from "@/components/admin/content/content-routes";
+import { SubjectNewView } from "@/components/admin/content/subject-views";
+import { createSubjectAction } from "@/lib/content/manage-actions";
+import { availableCatalogueEntries } from "@/lib/content/manage-rules";
+import { listManageSubjects } from "@/lib/content/manage-supabase";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("meta");
@@ -11,14 +13,13 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function NewSubjectPage() {
-  const t = await getTranslations("admin.subjects");
+  const result = await listManageSubjects();
 
   return (
-    <div className="space-y-6">
-      <AdminPageHeader title={t("newTitle")} description={t("newDescription")} />
-      <Card className="max-w-xl">
-        <SubjectForm />
-      </Card>
-    </div>
+    <SubjectNewView
+      catalogue={result.ok ? availableCatalogueEntries(result.data.map((row) => row.slug)) : null}
+      routes={adminContentRoutes}
+      createAction={createSubjectAction}
+    />
   );
 }

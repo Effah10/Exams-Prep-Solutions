@@ -10,15 +10,19 @@ import {
   sharedCatalogueDashboardPreview,
   type StudentCatalogueSource,
 } from "@/lib/student/subjects-catalogue";
-import { loadLatestResumablePractice } from "@/lib/student/practice/queries";
+import { loadLatestResumablePractice, loadPracticeAvailability } from "@/lib/student/practice/queries";
 import { studentPracticeResultsHref } from "@/lib/student/practice/links";
 import { loadPinnedSubjectSlugs } from "@/lib/student/subject-pins-queries";
+import { loadStudentSubjectsCatalogue } from "@/lib/student/subjects-data";
 import {
+  rankPracticeCandidates,
   resolveStudyAction,
   type DashboardStudyAction,
+  type PracticeCandidate,
+  type PracticeRecommendation,
 } from "@/lib/student/dashboard-study-action";
 
-export type { DashboardStudyAction };
+export type { DashboardStudyAction, PracticeCandidate, PracticeRecommendation };
 export { resolveStudyAction };
 
 export type LearningSummary = {
@@ -214,9 +218,49 @@ export async function loadDashboardSubjects(countryCode: string): Promise<Dashbo
   }
 }
 
+/** Availability lookups per dashboard view; later candidates keep their aggregate count. */
+const CONFIRM_LIMIT = 3;
+
+/**
+ * Subjects with published objective questions under active topics (aggregate RPC, no question rows),
+ * ranked, with the top candidates confirmed by the same availability check practice uses.
+ */
+async function loadPracticeRecommendation(countryCode: string, pinnedSlugs: string[]): Promise<PracticeRecommendation> {
+  const catalogue = await loadStudentSubjectsCatalogue(countryCode);
+  if (catalogue.status !== "ok" || catalogue.counts.status !== "ok") return { status: "error" };
+  const counts = catalogue.counts.bySubjectId;
+
+  const ranked = rankPracticeCandidates(
+    catalogue.subjects.flatMap((subject, order) =>
+      subject.hasLearningSubject && (counts[subject.id]?.objectiveCount ?? 0) > 0
+        ? [{ slug: subject.slug, copyKey: subject.copyKey, available: counts[subject.id].objectiveCount, pinned: pinnedSlugs.includes(subject.slug), order, id: subject.id }]
+        : [],
+    ),
+  ) as Array<PracticeCandidate & { id: string }>;
+
+  const confirmed: PracticeCandidate[] = [];
+  let failures = 0;
+  for (const [index, candidate] of ranked.entries()) {
+    if (index >= CONFIRM_LIMIT || confirmed.length > 0) {
+      confirmed.push(candidate);
+      continue;
+    }
+    const availability = await loadPracticeAvailability(candidate.id, null);
+    if (availability.status !== "ok") {
+      failures += 1;
+      continue;
+    }
+    if (availability.data.availableCount > 0) confirmed.push({ ...candidate, available: availability.data.availableCount });
+  }
+  if (confirmed.length === 0 && failures > 0) return { status: "error" };
+  return { status: "ok", candidates: confirmed };
+}
+
 export async function resolveStudentStudyAction(
   studentId: string,
+  countryCode: string,
   hasPins = false,
+  pinnedSlugs: string[] = [],
 ): Promise<DashboardStudyAction> {
   const resume = await loadLatestResumablePractice(studentId);
   if (resume.status === "ok") {
@@ -227,8 +271,5 @@ export async function resolveStudentStudyAction(
       labelKey: "continuePractice",
     };
   }
-  if (resume.status === "error") {
-    return resolveStudyAction(hasPins);
-  }
-  return resolveStudyAction(hasPins);
+  return resolveStudyAction(hasPins, await loadPracticeRecommendation(countryCode, pinnedSlugs));
 }

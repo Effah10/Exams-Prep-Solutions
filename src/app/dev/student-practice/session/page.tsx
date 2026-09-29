@@ -1,32 +1,28 @@
 "use client";
 
 import { notFound, useSearchParams } from "next/navigation";
-import { Suspense, useMemo } from "react";
+import { Suspense } from "react";
 
 import { BrandLoadingFallback } from "@/components/feedback/brand-loading-fallback";
 import { PracticeSessionView } from "@/components/student/practice/practice-session-view";
 import { StudentShell } from "@/components/student/student-shell";
 import { emptyOnboardingRecord } from "@/lib/student/tours/dashboard-tour";
-import type { PracticeSessionPayload } from "@/lib/student/practice/types";
+
+import { useFixtureSession } from "../use-fixture-session";
 
 function SessionInner() {
   const params = useSearchParams();
   const attemptId = params.get("attemptId");
   const theme = params.get("theme") === "dark" ? "dark" : "light";
 
-  const session = useMemo(() => {
-    if (!attemptId || typeof window === "undefined") {
-      return null;
-    }
-    const raw = sessionStorage.getItem(`eps-fixture-practice:${attemptId}`);
-    if (!raw) {
-      return null;
-    }
-    return JSON.parse(raw) as PracticeSessionPayload;
-  }, [attemptId]);
+  const session = useFixtureSession(attemptId);
 
   if (!attemptId) {
     notFound();
+  }
+
+  if (session === undefined) {
+    return <BrandLoadingFallback />;
   }
 
   if (!session) {
@@ -49,6 +45,8 @@ function SessionInner() {
       <PracticeSessionView
         subjectName="English Language"
         subjectHref="/dev/student-practice"
+        subjectPageHref="/dev/student-subjects?slug=english-language"
+        subjectsHref="/dev/student-subjects"
         initialSession={session}
         fixtureMode
       />

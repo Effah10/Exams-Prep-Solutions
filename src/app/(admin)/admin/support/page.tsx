@@ -2,19 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 
+import { SupportInboxFilters } from "@/components/admin/support-inbox-filters";
 import { TicketPriorityBadge, TicketStatusBadge } from "@/components/admin/ticket-badges";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
 import { adminRoutes } from "@/lib/constants/routes";
 import { listAdminTickets } from "@/lib/support/admin-ticket-queries";
-import {
-  TICKET_CATEGORIES,
-  TICKET_PRIORITIES,
-  TICKET_STATUSES,
-} from "@/lib/support/ticket-status";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("meta");
@@ -52,42 +46,12 @@ export default async function AdminSupportInboxPage({
       </div>
 
       <Card className="p-3 sm:p-4">
-        <form method="get" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.2fr)_repeat(3,minmax(0,9rem))_auto] lg:items-end">
-          <Input
-            name="q"
-            placeholder={t("searchPlaceholder")}
-            defaultValue={result.q}
-            aria-label={t("searchPlaceholder")}
-            className="h-10"
-          />
-          <Select name="status" defaultValue={result.status === "all" ? "" : result.status} className="h-10">
-            <option value="">{t("allStatus")}</option>
-            {TICKET_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {t(`status.${status}`)}
-              </option>
-            ))}
-          </Select>
-          <Select name="category" defaultValue={result.category === "all" ? "" : result.category} className="h-10">
-            <option value="">{t("allCategories")}</option>
-            {TICKET_CATEGORIES.map((category) => (
-              <option key={category} value={category}>
-                {t(`category.${category}`)}
-              </option>
-            ))}
-          </Select>
-          <Select name="priority" defaultValue={result.priority === "all" ? "" : result.priority} className="h-10">
-            <option value="">{t("allPriorities")}</option>
-            {TICKET_PRIORITIES.map((priority) => (
-              <option key={priority} value={priority}>
-                {t(`priority.${priority}`)}
-              </option>
-            ))}
-          </Select>
-          <Button type="submit" variant="secondary" className="h-10">
-            {t("apply")}
-          </Button>
-        </form>
+        <SupportInboxFilters
+          q={result.q}
+          status={result.status === "all" ? "" : result.status}
+          category={result.category === "all" ? "" : result.category}
+          priority={result.priority === "all" ? "" : result.priority}
+        />
       </Card>
 
       {result.error ? (

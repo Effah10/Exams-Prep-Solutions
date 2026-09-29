@@ -1,6 +1,9 @@
-import { scoreObjectivePractice, type PracticeSessionPayload } from "./types.ts";
+import { scoreObjectivePractice, type PracticeFeedback, type PracticeSessionPayload } from "./types.ts";
 
-/** Isolated fixture bank — never published to live DB. */
+/**
+ * Isolated fixture bank — never published to live DB. Holds answers, so it is imported only by server
+ * code (dev pages and `fixture-actions.ts`), never by client components.
+ */
 export const FIXTURE_PRACTICE_BANK = [
   {
     questionId: "fq-1",
@@ -26,7 +29,7 @@ export const FIXTURE_PRACTICE_BANK = [
       { id: "fo-2c", label: "C", text: "Delay", displayOrder: 2, correct: false },
       { id: "fo-2d", label: "D", text: "Ignore", displayOrder: 3, correct: false },
     ],
-    explanation: "Start means the same as begin.",
+    explanation: "**Start** means the same as *begin*.\n\nFinish and delay describe the opposite or a pause.",
   },
   {
     questionId: "fq-3",
@@ -184,6 +187,20 @@ export function submitFixturePractice(
         explanation: key?.explanation ?? null,
       };
     }),
+  };
+}
+
+/** Feedback for one fixture question, or null when the option is not part of it. */
+export function checkFixtureAnswer(questionId: string, optionId: string): PracticeFeedback | null {
+  const bank = FIXTURE_PRACTICE_BANK.find((q) => q.questionId === questionId);
+  const chosen = bank?.options.find((o) => o.id === optionId);
+  const correct = bank?.options.find((o) => o.correct);
+  if (!bank || !chosen || !correct) return null;
+  return {
+    isCorrect: chosen.correct,
+    correctOptionId: correct.id,
+    correctLabel: correct.label,
+    explanation: bank.explanation,
   };
 }
 

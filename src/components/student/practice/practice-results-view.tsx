@@ -1,111 +1,229 @@
 "use client";
 
+import { ArrowLeft, CheckCircle2, ChevronDown, MinusCircle, RotateCcw, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
+import { useState } from "react";
 
 import type { PracticeSessionPayload } from "@/lib/student/practice/types";
+import { plainPreview } from "@/lib/content/rich-text";
 import { studentRoutes } from "@/lib/constants/routes";
 import { formatNumber } from "@/i18n/display";
+import { RichContent, RichInline } from "@/components/content/rich-content";
+import { StudentBreadcrumb } from "@/components/student/student-breadcrumb";
+import { cn } from "@/utils/cn";
 import styles from "@/components/student/practice/practice.module.css";
 
 type Props = {
   subjectName: string;
+  /** The subject page. */
   subjectHref: string;
+  /** Practice setup for the same subject and topic; opening it never starts an attempt. */
+  practiseAgainHref: string;
+  subjectsHref?: string;
+  dashboardHref?: string;
   session: PracticeSessionPayload;
 };
 
-export function PracticeResultsView({ subjectName, subjectHref, session }: Props) {
+/** Short reviews open the items that need attention; long ones start collapsed. */
+const OPEN_BY_DEFAULT_UP_TO = 5;
+
+export function PracticeResultsView({
+  subjectName,
+  subjectHref,
+  practiseAgainHref,
+  subjectsHref = studentRoutes.subjects,
+  dashboardHref = studentRoutes.dashboard,
+  session,
+}: Props) {
   const t = useTranslations("student.practice");
+  const tNav = useTranslations("student.nav");
   const locale = useLocale();
   const review = session.review ?? [];
   const correct = session.counts?.correct ?? review.filter((item) => item.isCorrect === true).length;
-  const incorrect =
-    session.counts?.incorrect ?? review.filter((item) => item.isCorrect === false).length;
-  const unanswered =
-    session.counts?.unanswered ?? review.filter((item) => item.selection == null).length;
+  const incorrect = session.counts?.incorrect ?? review.filter((item) => item.isCorrect === false).length;
+  const unanswered = session.counts?.unanswered ?? review.filter((item) => item.selection == null).length;
   const total = session.questions.length;
   const percentage = session.percentage ?? 0;
 
+  const [open, setOpen] = useState<Set<string>>(
+    () => new Set(review.length <= OPEN_BY_DEFAULT_UP_TO ? review.filter((item) => item.isCorrect !== true).map((item) => item.attemptQuestionId) : []),
+  );
+  const allOpen = review.length > 0 && open.size === review.length;
+
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <div>
-          <h1 className={styles.title}>{t("resultsTitle", { subject: subjectName })}</h1>
-          <p className={styles.meta}>
-            <span className={styles.badge}>{t("untimed")}</span>
-          </p>
-        </div>
+      <StudentBreadcrumb
+        items={[
+          { label: tNav("subjects"), href: subjectsHref },
+          { label: subjectName, href: subjectHref },
+          { label: t("crumbResults") },
+        ]}
+      />
+      <header className={styles.pageHead}>
+        <Link href={subjectHref} className={styles.backLink}>
+          <ArrowLeft size={14} aria-hidden="true" />
+          {t("backToSubject")}
+        </Link>
+        <h1 className={styles.title}>{t("resultsTitle", { subject: subjectName })}</h1>
+        <p className={styles.meta}>
+          <span className={styles.badge}>{t("untimed")}</span>
+        </p>
       </header>
 
-      <section className={styles.panel}>
-        <div className={styles.scoreHero}>
-          <p className={styles.scoreValue}>
-            {t("scoreLine", {
-              correct: formatNumber(correct, locale),
-              total: formatNumber(total, locale),
-            })}
-          </p>
-          <p className={styles.meta}>
+      <section className={cn(styles.panel, styles.scorePanel)} aria-labelledby="practice-score-heading">
+        <div className={styles.scoreFigure}>
+          <h2 id="practice-score-heading" className={styles.srOnly}>
+            {t("scoreHeading")}
+          </h2>
+          <p className={styles.scoreValue} data-testid="score-percent">
             {t("percentageLine", { percent: formatNumber(percentage, locale) })}
           </p>
+          <p className={styles.hint}>{t("scoreLine", { correct: formatNumber(correct, locale), total: formatNumber(total, locale) })}</p>
         </div>
-        <ul className={styles.counts}>
-          <li>{t("countCorrect", { count: formatNumber(correct, locale) })}</li>
-          <li>{t("countIncorrect", { count: formatNumber(incorrect, locale) })}</li>
-          <li>{t("countUnanswered", { count: formatNumber(unanswered, locale) })}</li>
-        </ul>
-        <div className={styles.actions}>
-          <Link href={subjectHref} className={styles.primary}>
+        <dl className={styles.stats}>
+          <div className={styles.stat} data-tone="correct">
+            <dt>
+              <CheckCircle2 size={14} aria-hidden="true" />
+              {t("statusCorrect")}
+            </dt>
+            <dd>{formatNumber(correct, locale)}</dd>
+          </div>
+          <div className={styles.stat} data-tone="incorrect">
+            <dt>
+              <XCircle size={14} aria-hidden="true" />
+              {t("statusIncorrect")}
+            </dt>
+            <dd>{formatNumber(incorrect, locale)}</dd>
+          </div>
+          <div className={styles.stat} data-tone="unanswered">
+            <dt>
+              <MinusCircle size={14} aria-hidden="true" />
+              {t("statusUnanswered")}
+            </dt>
+            <dd>{formatNumber(unanswered, locale)}</dd>
+          </div>
+        </dl>
+        <div className={cn(styles.actions, styles.scoreActions)}>
+          <Link href={practiseAgainHref} className={styles.primary}>
+            <RotateCcw size={16} aria-hidden="true" />
+            {t("practiseAgain")}
+          </Link>
+          <Link href={subjectHref} className={styles.secondary}>
             {t("backToSubject")}
           </Link>
-          <Link href={studentRoutes.dashboard} className={styles.secondary}>
-            {t("backToDashboard")}
+          <Link href={dashboardHref} className={styles.quietLink}>
+            {t("dashboardLink")}
           </Link>
         </div>
       </section>
 
       <section className={styles.panel} aria-labelledby="practice-review-heading">
-        <h2 id="practice-review-heading" className={styles.title}>
-          {t("reviewTitle")}
-        </h2>
-        {review.map((item, index) => {
-          const tone =
-            item.selection == null ? "unanswered" : item.isCorrect ? "correct" : "incorrect";
-          const correctOption = item.question.options.find(
-            (option) => option.id === item.correctOptionId,
-          );
-          return (
-            <article key={item.attemptQuestionId} className={styles.reviewCard}>
-              <p className={styles.progress}>{t("progress", { current: index + 1, total })}</p>
-              <p className={styles.reviewStatus} data-tone={tone}>
-                {tone === "correct"
-                  ? t("statusCorrect")
-                  : tone === "incorrect"
-                    ? t("statusIncorrect")
-                    : t("statusUnanswered")}
-              </p>
-              <p className={styles.questionText}>{item.question.questionText}</p>
-              <p className={styles.hint}>
-                {t("yourAnswer")}:{" "}
-                {item.selection
-                  ? `${item.selection.label}. ${item.selection.text}`
-                  : t("noAnswer")}
-              </p>
-              <p className={styles.hint}>
-                {t("correctAnswer")}:{" "}
-                {correctOption
-                  ? `${correctOption.label}. ${correctOption.text}`
-                  : item.correctLabel ?? t("correctUnavailable")}
-              </p>
-              <p className={styles.hint}>
-                {t("explanation")}:{" "}
-                {item.explanation && item.explanation.trim().length > 0
-                  ? item.explanation
-                  : t("explanationMissing")}
-              </p>
-            </article>
-          );
-        })}
+        <div className={styles.reviewHead}>
+          <h2 id="practice-review-heading" className={styles.panelTitle}>
+            {t("reviewTitle")}
+          </h2>
+          {review.length > 1 ? (
+            <button
+              type="button"
+              className={styles.secondary}
+              onClick={() => setOpen(allOpen ? new Set() : new Set(review.map((item) => item.attemptQuestionId)))}
+            >
+              {allOpen ? t("collapseAll") : t("expandAll")}
+            </button>
+          ) : null}
+        </div>
+        <ol className={styles.reviewList}>
+          {review.map((item, index) => {
+            const tone = item.selection == null ? "unanswered" : item.isCorrect ? "correct" : "incorrect";
+            const correctOption = item.question.options.find((option) => option.id === item.correctOptionId);
+            const StatusIcon = tone === "correct" ? CheckCircle2 : tone === "incorrect" ? XCircle : MinusCircle;
+            return (
+              <li key={item.attemptQuestionId}>
+                <details
+                  className={styles.reviewItem}
+                  open={open.has(item.attemptQuestionId)}
+                  onToggle={(event) => {
+                    const isOpen = event.currentTarget.open;
+                    setOpen((prev) => {
+                      if (prev.has(item.attemptQuestionId) === isOpen) return prev;
+                      const next = new Set(prev);
+                      if (isOpen) next.add(item.attemptQuestionId);
+                      else next.delete(item.attemptQuestionId);
+                      return next;
+                    });
+                  }}
+                >
+                  <summary className={styles.reviewSummary}>
+                    <span className={styles.reviewNumber}>{t("reviewNumber", { number: index + 1 })}</span>
+                    <span className={styles.reviewPreview}>{plainPreview(item.question.questionText, 140)}</span>
+                    <span className={styles.reviewStatus} data-tone={tone}>
+                      <StatusIcon size={15} aria-hidden="true" />
+                      {tone === "correct" ? t("statusCorrect") : tone === "incorrect" ? t("statusIncorrect") : t("statusUnanswered")}
+                      <ChevronDown size={16} aria-hidden="true" className={styles.reviewChevron} />
+                    </span>
+                  </summary>
+                  <div className={styles.reviewBody}>
+                    <RichContent source={item.question.questionText} className={styles.questionText} />
+                    <dl className={styles.answerList}>
+                      {tone === "correct" && item.selection ? (
+                        <div className={styles.answerRow} data-tone="correct">
+                          <dt>{t("yourAnswerCorrect")}</dt>
+                          <dd>
+                            <CheckCircle2 size={15} aria-hidden="true" />
+                            <span>
+                              {item.selection.label}. <RichInline source={item.selection.text} />
+                            </span>
+                          </dd>
+                        </div>
+                      ) : (
+                        <>
+                          <div className={styles.answerRow} data-tone={tone}>
+                            <dt>{t("yourAnswer")}</dt>
+                            <dd>
+                              {item.selection ? (
+                                <>
+                                  <XCircle size={15} aria-hidden="true" />
+                                  <span>
+                                    {item.selection.label}. <RichInline source={item.selection.text} />
+                                  </span>
+                                </>
+                              ) : (
+                                <span>{t("noAnswer")}</span>
+                              )}
+                            </dd>
+                          </div>
+                          <div className={styles.answerRow} data-tone="correct">
+                            <dt>{t("correctAnswer")}</dt>
+                            <dd>
+                              <CheckCircle2 size={15} aria-hidden="true" />
+                              {correctOption ? (
+                                <span>
+                                  {correctOption.label}. <RichInline source={correctOption.text} />
+                                </span>
+                              ) : (
+                                <span>{item.correctLabel ?? t("correctUnavailable")}</span>
+                              )}
+                            </dd>
+                          </div>
+                        </>
+                      )}
+                    </dl>
+                    <div>
+                      <p className={styles.feedbackLabel}>{t("explanation")}</p>
+                      {item.explanation && item.explanation.trim().length > 0 ? (
+                        <RichContent source={item.explanation} className={styles.explanation} />
+                      ) : (
+                        <p className={styles.hint}>{t("explanationMissing")}</p>
+                      )}
+                    </div>
+                    {item.contentChanged ? <p className={styles.notice}>{t("contentChangedReview")}</p> : null}
+                  </div>
+                </details>
+              </li>
+            );
+          })}
+        </ol>
       </section>
     </div>
   );

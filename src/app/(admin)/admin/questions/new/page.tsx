@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 
-import { AdminPageHeader } from "@/components/admin/admin-page-header";
-import { QuestionForm } from "@/components/forms/question-form";
-import { Card } from "@/components/ui/card";
-import { listSubjects, listTopics } from "@/lib/content/queries";
-import type { QuestionType } from "@/types";
+import { adminQuestionRoutes } from "@/components/admin/content/content-routes";
+import { QuestionNewView } from "@/components/admin/content/question-views";
+import { getAdminContext } from "@/lib/admin/access";
+import { hasAdminPermission } from "@/lib/admin/permissions";
+import { saveQuestionAction, saveQuestionEntryAction } from "@/lib/content/question-actions";
+import { sanitizeReturnQuery } from "@/lib/content/question-rules";
+import { listQuestionChoices } from "@/lib/content/question-supabase";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("meta");
@@ -15,22 +17,24 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function NewQuestionPage({
   searchParams,
 }: {
-  searchParams: Promise<{ type?: string }>;
+  searchParams: Promise<{ type?: string; subject?: string; topic?: string; from?: string }>;
 }) {
-  const params = await searchParams;
-  const questionType: QuestionType = params.type === "theory" ? "theory" : "objective";
-  const [subjects, topics] = await Promise.all([listSubjects(), listTopics()]);
-  const t = await getTranslations("admin.questions");
+  const context = await getAdminContext();
+  if (context.state !== "ok") return null;
+
+  const [query, choices] = await Promise.all([searchParams, listQuestionChoices()]);
 
   return (
-    <div className="space-y-6">
-      <AdminPageHeader
-        title={questionType === "theory" ? t("newTheory") : t("newObjective")}
-        description={t("newDescription")}
-      />
-      <Card>
-        <QuestionForm questionType={questionType} subjects={subjects} topics={topics} />
-      </Card>
-    </div>
+    <QuestionNewView
+      type={query.type === "theory" ? "theory" : "objective"}
+      subjectId={query.subject}
+      topicId={query.topic}
+      choices={choices.ok ? choices.data : null}
+      canPublish={hasAdminPermission(context.access, "content.publish")}
+      from={sanitizeReturnQuery(query.from)}
+      routes={adminQuestionRoutes}
+      saveAction={saveQuestionAction}
+      entryAction={saveQuestionEntryAction}
+    />
   );
 }

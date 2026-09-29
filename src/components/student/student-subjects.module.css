@@ -381,6 +381,42 @@
   gap: 1.15rem;
 }
 
+.detailLayout {
+  display: grid;
+  gap: 1.15rem;
+  align-items: start;
+}
+
+.detailMain {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+@media (min-width: 1024px) {
+  .detailLayout {
+    grid-template-columns: minmax(0, 1fr) minmax(18rem, 21rem);
+    grid-template-areas: "main rail";
+  }
+
+  .detailMain {
+    grid-area: main;
+  }
+
+  .detailRail {
+    position: sticky;
+    top: calc(var(--student-topbar-height) + 1rem);
+    grid-area: rail;
+  }
+}
+
+@media (min-width: 1600px) {
+  .detailLayout {
+    grid-template-columns: minmax(0, 1fr) minmax(20rem, 24rem);
+  }
+}
+
 .backLink {
   display: inline-flex;
   align-items: center;
@@ -485,7 +521,7 @@
 .topicRow {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 0.35rem 0.85rem;
   padding: 0.65rem 0;
@@ -515,6 +551,86 @@
   color: var(--student-muted);
   font-size: 0.9rem;
   line-height: 1.45;
+}
+
+.practiceBody {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.practiceLead {
+  margin: 0;
+  color: var(--student-ink);
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+
+.practiceActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+}
+
+.practicePrimary,
+.practiceSecondary {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.55rem 1.1rem;
+  border-radius: 0.75rem;
+  font-size: 0.9rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.practicePrimary {
+  background: var(--student-navy);
+  color: #fff;
+}
+
+.practiceSecondary {
+  border: 1px solid var(--student-border);
+  background: var(--student-surface);
+  color: var(--student-ink);
+}
+
+:global([data-student-shell="true"][data-theme="dark"]) .practicePrimary {
+  background: var(--student-green);
+  color: #06120c;
+}
+
+.practicePrimary:focus-visible,
+.practiceSecondary:focus-visible,
+.topicPractice:focus-visible {
+  outline: 2px solid var(--student-focus);
+  outline-offset: 2px;
+}
+
+.topicInfo {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.topicPractice {
+  display: inline-flex;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--student-border);
+  border-radius: 999px;
+  color: var(--student-ink);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.topicPractice:hover {
+  border-color: var(--student-green);
 }
 
 .srOnly {

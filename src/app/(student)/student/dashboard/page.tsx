@@ -28,7 +28,12 @@ export default async function StudentDashboardPage() {
   ]);
 
   const hasPins = subjects.status === "ok" && subjects.mode === "pinned";
-  const studyAction = await resolveStudentStudyAction(profile.id, hasPins);
+  const studyAction = await resolveStudentStudyAction(
+    profile.id,
+    profile.countryCode,
+    hasPins,
+    subjects.status === "ok" ? subjects.pinnedSlugs : [],
+  );
 
   return (
     <StudentDashboardView

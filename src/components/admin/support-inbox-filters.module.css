@@ -1,0 +1,36 @@
+.filters {
+  display: grid;
+  gap: 0.6rem;
+}
+
+@media (min-width: 640px) {
+  .filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .search,
+  .actions {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 1024px) {
+  .filters {
+    grid-template-columns: minmax(12rem, 1fr) repeat(3, minmax(9.5rem, 11.5rem)) auto;
+    align-items: end;
+  }
+
+  .search,
+  .actions {
+    grid-column: auto;
+  }
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.actions > * {
+  white-space: nowrap;
+}

@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { StudentBottomNav } from "@/components/student/student-bottom-nav";
+import { StudentCrumbsContext, type StudentCrumb } from "@/components/student/student-breadcrumb";
 import {
   StudentOnboardingOverlays,
   StudentOnboardingProvider,
@@ -68,6 +69,7 @@ export function StudentShell({
   const [liveAvatarUrl, setLiveAvatarUrl] = useState(avatarUrl);
   const [syncedServerAvatar, setSyncedServerAvatar] = useState(avatarUrl);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [crumbs, setCrumbs] = useState<StudentCrumb[] | null>(null);
   const pathname = usePathname();
   const tNav = useTranslations("student.nav");
   const pageTitle = resolvePageTitle(pathname, tNav);
@@ -142,9 +144,10 @@ export function StudentShell({
               sidebarCollapsed={collapsed}
               onToggleSidebar={toggleSidebar}
               pageTitle={pageTitle}
+              crumbs={crumbs}
             />
             <main id="main-content" tabIndex={-1} className={styles.main}>
-              {children}
+              <StudentCrumbsContext.Provider value={setCrumbs}>{children}</StudentCrumbsContext.Provider>
             </main>
           </div>
           {bottomNavVisible ? <StudentBottomNav /> : null}
@@ -160,7 +163,12 @@ function resolvePageTitle(pathname: string, tNav: ReturnType<typeof useTranslati
     return tNav("settings");
   }
 
-  if (pathname.startsWith(studentRoutes.subjects) || pathname.startsWith("/dev/student-subjects")) {
+  if (
+    pathname.startsWith(studentRoutes.subjects) ||
+    pathname.startsWith(`${studentRoutes.practice}/`) ||
+    pathname.startsWith("/dev/student-subjects") ||
+    pathname.startsWith("/dev/student-practice")
+  ) {
     return tNav("subjects");
   }
 

@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
-import { StudentSubjectDetailView } from "@/components/student/student-subject-detail-view";
+import { StudentSubjectDetailView, type SubjectPracticeState } from "@/components/student/student-subject-detail-view";
+import { loadLatestResumablePractice, loadPracticeAvailability } from "@/lib/student/practice/queries";
 import styles from "@/components/student/student-subjects.module.css";
 import { requireStudent } from "@/lib/auth/require-student";
 import { studentRoutes } from "@/lib/constants/routes";
@@ -23,7 +24,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 export default async function StudentSubjectDetailPage({ params, searchParams }: PageProps) {
-  const { profile } = await requireStudent();
+  const { user, profile } = await requireStudent();
   const { slug } = await params;
   const query = await searchParams;
   const [result, pins] = await Promise.all([
@@ -48,9 +49,25 @@ export default async function StudentSubjectDetailPage({ params, searchParams }:
     );
   }
 
+  let practice: SubjectPracticeState = { state: "unavailable" };
+  if (result.learningSubjectId) {
+    const [availability, resume] = await Promise.all([
+      loadPracticeAvailability(result.learningSubjectId, null),
+      loadLatestResumablePractice(user.id, result.learningSubjectId),
+    ]);
+    const resumeHref = resume.status === "ok" ? resume.href : null;
+    practice =
+      availability.status === "error"
+        ? { state: "error", resumeHref }
+        : availability.data.availableCount < 1
+          ? { state: "empty", resumeHref }
+          : { state: "available", available: availability.data.availableCount, access: availability.data.entitled ? "entitled" : "required", resumeHref };
+  }
+
   return (
     <StudentSubjectDetailView
       result={result}
+      practice={practice}
       pinnedSlugs={pins.status === "ok" ? pins.slugs : []}
       returnQuery={{
         q: query.q,

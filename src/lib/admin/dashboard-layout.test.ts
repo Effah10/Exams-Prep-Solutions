@@ -62,12 +62,13 @@ test("primary action matches the strongest permitted task", () => {
   assert.equal(dashboardPrimaryAction(access("sub_admin", ["audit.view"])), null);
 });
 
-test("quick actions skip the primary action, panel links and unpermitted areas", () => {
-  assert.deepEqual(dashboardQuickActions(superAdmin), ["subjects", "team"]);
-  assert.deepEqual(dashboardQuickActions(clientAdmin), ["subjects", "team"]);
+test("quick actions skip panel links and unpermitted areas", () => {
+  assert.deepEqual(dashboardQuickActions(superAdmin), ["addQuestion", "subjects", "team"]);
+  assert.deepEqual(dashboardQuickActions(clientAdmin), ["addQuestion", "subjects", "team"]);
   assert.deepEqual(dashboardQuickActions(supportAgent), []);
   assert.deepEqual(dashboardQuickActions(access("sub_admin", ["content.view"])), ["subjects"]);
-  assert.deepEqual(dashboardQuickActions(access("client_admin", ["support.view", "content.view", "content.edit"])), ["subjects"]);
+  assert.deepEqual(dashboardQuickActions(access("sub_admin", ["audit.view"])), []);
+  assert.deepEqual(dashboardQuickActions(access("client_admin", ["team.manage"])), ["team"]);
 });
 
 test("content status is derived only from real counts", () => {

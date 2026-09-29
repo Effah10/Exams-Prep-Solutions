@@ -366,27 +366,18 @@
   }
 }
 
-/* Board: independent columns so one tall panel never leaves a gap beside another. */
+/* Content overview beside Quick actions; both cards share the row height. */
 
 .board {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
-  align-items: start;
 }
 
-@media (min-width: 1200px) {
+@media (min-width: 1100px) {
   .boardSplit {
-    grid-template-columns: minmax(0, 1.75fr) minmax(18rem, 1fr);
+    grid-template-columns: minmax(0, 2fr) minmax(17rem, 1fr);
   }
-}
-
-.column {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
-  align-content: start;
-  min-width: 0;
 }
 
 .panel {
@@ -500,13 +491,13 @@
   border-radius: 0.65rem;
 }
 
-.contentTable {
+.dataTable {
   width: 100%;
   border-collapse: collapse;
   font-size: 0.86rem;
 }
 
-.contentTable thead th {
+.dataTable thead th {
   background: var(--admin-soft);
   padding: 0.5rem 0.75rem;
   color: var(--admin-muted);
@@ -516,15 +507,15 @@
   white-space: nowrap;
 }
 
-.contentTable tbody th,
-.contentTable tbody td {
+.dataTable tbody th,
+.dataTable tbody td {
   border-top: 1px solid var(--admin-border);
   padding: 0.55rem 0.75rem;
   color: var(--admin-ink);
   vertical-align: middle;
 }
 
-.contentTable tbody th {
+.dataTable tbody th {
   font-weight: 550;
   text-align: left;
 }
@@ -657,24 +648,43 @@
   color: var(--admin-muted);
 }
 
-/* Recent activity */
+/* Recent activity: a table on wider screens, stacked rows with actor and time on phones. */
 
-.activityList {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.activityTable tbody td {
+  color: var(--admin-muted);
+  font-size: 0.82rem;
 }
 
-.activityItem {
+.activityTable thead th:first-child {
+  width: 50%;
+}
+
+.activityCell {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 0.65rem;
-  padding: 0.55rem 0;
 }
 
-.activityItem + .activityItem {
-  border-top: 1px solid var(--admin-border);
+.dateCell {
+  white-space: nowrap;
+}
+
+.narrowOnly {
+  display: none;
+}
+
+@media (max-width: 639px) {
+  .wideOnly {
+    display: none;
+  }
+
+  .narrowOnly {
+    display: block;
+  }
+
+  .activityCell {
+    align-items: flex-start;
+  }
 }
 
 .activityIcon {

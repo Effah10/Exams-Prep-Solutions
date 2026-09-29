@@ -878,6 +878,57 @@
   font-weight: 600;
 }
 
+.crumbList {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.crumbItem,
+.crumbItemCurrent {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.3rem;
+  white-space: nowrap;
+}
+
+.crumbItem {
+  flex-shrink: 0;
+}
+
+.crumbLink {
+  display: inline-flex;
+  min-height: 2rem;
+  align-items: center;
+  border-radius: 0.35rem;
+  color: var(--student-muted);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.crumbLink:hover {
+  color: var(--student-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.crumbLink:focus-visible {
+  outline: 2px solid var(--student-focus);
+  outline-offset: 2px;
+}
+
+/* Phones: only the current page, so the top bar controls keep their room. */
+@media (max-width: 639px) {
+  .crumbItem {
+    display: none;
+  }
+}
+
 .profileTrigger {
   display: inline-flex;
   min-height: 2.75rem;

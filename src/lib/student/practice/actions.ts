@@ -8,8 +8,14 @@ import {
   studentPracticeAttemptHref,
   studentPracticeResultsHref,
 } from "@/lib/student/practice/links";
-import type { PracticeSessionPayload } from "@/lib/student/practice/types";
-import { mapRpcError, parsePracticeSession } from "@/lib/student/practice/rpc-parse";
+import type {
+  PracticeAvailability,
+  PracticeFeedback,
+  PracticeSelectionSnapshot,
+  PracticeSessionPayload,
+} from "@/lib/student/practice/types";
+import { mapRpcError, parseCheckResult, parsePracticeSession } from "@/lib/student/practice/rpc-parse";
+import { loadPracticeAvailability } from "@/lib/student/practice/queries";
 
 export type PracticeActionResult =
   | { status: "ok"; data: PracticeSessionPayload; href?: string }
@@ -43,6 +49,58 @@ export async function startObjectivePracticeAction(input: {
   } catch {
     return { status: "error", code: "start_failed" };
   }
+}
+
+export type CheckAnswerResult =
+  | {
+      status: "ok";
+      selection: PracticeSelectionSnapshot;
+      feedback: PracticeFeedback;
+      checkedAt: string | null;
+      alreadyChecked: boolean;
+    }
+  | { status: "error"; code: string };
+
+/** Marks one answer on the server (migration 019). The response is the only place feedback comes from. */
+export async function checkObjectiveAnswerAction(input: {
+  attemptId: string;
+  attemptQuestionId: string;
+  selectedOptionId: string;
+}): Promise<CheckAnswerResult> {
+  await requireStudent();
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("student_check_objective_answer", {
+      p_attempt_id: input.attemptId,
+      p_attempt_question_id: input.attemptQuestionId,
+      p_selected_option_id: input.selectedOptionId,
+    });
+    if (error) {
+      const missing = error.code === "PGRST202" || /student_check_objective_answer/.test(error.message ?? "");
+      return { status: "error", code: missing ? "check_unavailable" : mapRpcError(error.message) };
+    }
+    const result = parseCheckResult(data);
+    if (!result.feedback) {
+      return { status: "error", code: "check_failed" };
+    }
+    return {
+      status: "ok",
+      selection: result.selection,
+      feedback: result.feedback,
+      checkedAt: result.checkedAt,
+      alreadyChecked: result.alreadyChecked,
+    };
+  } catch {
+    return { status: "error", code: "check_failed" };
+  }
+}
+
+export async function practiceAvailabilityAction(input: {
+  subjectId: string;
+  topicId: string | null;
+}): Promise<{ status: "ok"; data: PracticeAvailability } | { status: "error"; code: string }> {
+  await requireStudent();
+  return loadPracticeAvailability(input.subjectId, input.topicId);
 }
 
 export async function saveObjectiveAnswerAction(input: {
