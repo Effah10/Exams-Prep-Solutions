@@ -38,21 +38,28 @@ export default async function StudentPracticeSetupPage({
     return <p role="status">{tSubjects("practiceUnavailable")}</p>;
   }
 
+  const topics = detail.topics.map((topic) => {
+    const counts = detail.topicCounts.status === "ok" ? detail.topicCounts.items.find((item) => item.topicId === topic.id) : undefined;
+    return { id: topic.id, name: topic.name, objectiveCount: counts?.objectiveCount ?? 0 };
+  });
+  const eligibleTopics = topics.filter((topic) => topic.objectiveCount > 0);
+  const soleTopic = eligibleTopics.length === 1 ? eligibleTopics[0].id : null;
   const requestedTopic = detail.topics.find((topic) => topic.id === query.topic)?.id ?? null;
-  const [availability, topicAvailability, resume] = await Promise.all([
+  const countedTopics = [...new Set([requestedTopic, soleTopic].filter((id): id is string => id !== null))];
+
+  const [availability, resume, ...topicAvailability] = await Promise.all([
     loadPracticeAvailability(detail.learningSubjectId, null),
-    requestedTopic ? loadPracticeAvailability(detail.learningSubjectId, requestedTopic) : Promise.resolve(null),
     loadLatestResumablePractice(user.id, detail.learningSubjectId),
+    ...countedTopics.map((id) => loadPracticeAvailability(detail.learningSubjectId!, id)),
   ]);
   if (availability.status === "error" && availability.code === "forbidden") {
     return <PracticeErrorState code="forbidden" backHref={studentRoutes.subjects} />;
   }
 
   const subjectName = tCatalog(`${detail.subject.copyKey}.name` as `${typeof detail.subject.copyKey}.name`);
-
-  const topics = detail.topics.map((topic) => {
-    const counts = detail.topicCounts.status === "ok" ? detail.topicCounts.items.find((item) => item.topicId === topic.id) : undefined;
-    return { id: topic.id, name: topic.name, objectiveCount: counts?.objectiveCount ?? 0 };
+  const topicCounts: Record<string, number> = {};
+  topicAvailability.forEach((result, index) => {
+    if (result.status === "ok") topicCounts[countedTopics[index]] = result.data.availableCount;
   });
 
   return (
@@ -64,7 +71,7 @@ export default async function StudentPracticeSetupPage({
       availableAllTopics={availability.status === "ok" ? availability.data.availableCount : null}
       access={availability.status === "ok" ? (availability.data.entitled ? "entitled" : "required") : "unknown"}
       initialTopicId={requestedTopic ?? undefined}
-      initialTopicCount={topicAvailability?.status === "ok" ? topicAvailability.data.availableCount : null}
+      topicCounts={topicCounts}
       resumeHref={resume.status === "ok" ? resume.href : null}
     />
   );

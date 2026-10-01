@@ -1,6 +1,32 @@
 # Project progress notes
 
-Last updated: 2026-09-27
+Last updated: 2026-09-29
+
+## Question papers and document import (2026-09-29): review plus prototype, nothing live
+
+| Item | State |
+| --- | --- |
+| Sample inspection (WASSCE 2022 Social Studies Paper 1) | **Completed.** `docs/question-import/wassce-2022-sample-inspection.md`: 50 objective questions with 4 options each and one bold option each. Question 28 has Roman-numeral statements. Question 40 has no explanation. The explanation under Question 41 appears to belong to Question 40 (flagged, not moved). |
+| DOCX extraction prototype | **Completed, local only.** `src/lib/import/docx` plus `scripts/local-docx-extract` (output git-ignored). 11 synthetic tests. On the sample: 50 items, 48 needing confirmation, 2 needing attention, 0 blocked. No dependency, route, storage or database use. |
+| Architecture and compatibility proposal | **Completed (proposal).** `docs/question-import/architecture-proposal.md` |
+| Optional topics, Unclassified difficulty, publication timestamps | **Phase 1 done locally, not applied live.** Migration `20260929120000_020_optional_topics_difficulty_publication.sql` (needs 011, 018 and 019 first). Runbook: `docs/020-optional-topics-runbook.md`. Isolated embedded Postgres: new harness 65/65, practice 47/47 (also with `--skip-018`), 018 harness 141/141. `npm test`, `tsc`, lint, `i18n:check` and the build pass. Browser checks ran on development fixtures only. Not yet run against Supabase. |
+| Exam papers and membership | **021 is applied. The simpler admin workflow is local only.** Migration `20260930120000_022_simplify_exam_papers.sql` and `docs/022-simplify-exam-papers-runbook.md`. Questions remain master records. Do not edit or rerun 021. |
+| Import Centre (upload, staging, review, save drafts) | Planned: Phase 3 |
+| Student Past Papers / Mock exams | Planned: Phases 4 and 5 |
+
+- **Plan and decision log:** `docs/question-import/implementation-plan.md`.
+- **Confirmed by the owner (2026-09-29):**
+  - bold options are the answers, with bulk confirmation for structurally valid items only;
+  - Questions 40 (Arbitration) and 41 (Allegiance) get approved answers and explanations, entered as review corrections with no parser special cases;
+  - the session stays unspecified (optional, never inferred), and the country is Ghana (origin only);
+  - 60 minutes applies to this paper's timed Past Paper mode only;
+  - "Answer all 50 questions." is the instruction, with an expected count of 50;
+  - existing difficulties stay unreviewed, and existing publication dates stay unknown.
+- **Confirmed delivery behavior:** individually eligible published questions may appear in general practice even when their paper is incomplete. Practice retains optional immediate checking and locking; future timed Past Papers and Mock Exams hide all correctness data until final submission, enforce timers on the server and preserve started-attempt snapshots.
+- **Still open:** the source file retention period.
+- **Next manual action:** apply only `supabase/migrations/20260930120000_022_simplify_exam_papers.sql` in the Supabase SQL Editor, using `docs/022-simplify-exam-papers-runbook.md`. Do not rerun 021. Do not use `db push` while migration history remains unreconciled.
+- **Source handling:** client documents and extracted text are kept out of the repository.
+- **Phase 2 screenshots:** `docs/screenshots/phase2-exam-papers-list-desktop.png`, `phase2-exam-paper-detail-desktop.png`, `phase2-exam-paper-detail-mobile-dark.png` and `phase2-practice-navigation-desktop.png`.
 
 ## Database / migrations
 
@@ -45,7 +71,7 @@ Last updated: 2026-09-27
 
 ## Content / live practice
 
-- The client has **not supplied questions yet**. Content entry and **live practice verification are deferred** until those documents arrive.
+- The client has supplied **one sample paper** (WASSCE 2022 Social Studies Paper 1), used only locally for import design. No client questions are in the live bank yet, and **live practice verification is deferred** until content is entered or imported.
 - **Live practice verification remains pending** published content **and** an authorised test entitlement (trial/active subscription row).
 - **Keep synthetic questions confined to development fixtures** (`/dev/student-practice`, fixture banks). Do not publish placeholder questions or bypass subscription / entitlement checks.
 
@@ -67,7 +93,9 @@ Last updated: 2026-09-27
 | Student Help centre + tickets (split) | **Implemented locally** — FAQ at `/student/help`; tickets at `/student/help/tickets`; unread requires migration 016 |
 | Admin support inbox / staff replies UI | **Delivered locally** — migration 015 applied remotely; inbox polish in app |
 | Admin foundation (shell, dashboard, Team & permissions) | **Delivered locally** — needs migration 018 plus bootstrap; invitation email delivery not yet wired for production |
-| Theory practice, mocks, payments, AI | Out of scope for current stage |
+| Question document import (Import Centre) | **Planned.** Extraction prototype only; see the section at the top |
+| Past papers, mock exams | **Planned** (Phases 4 and 5 of the import plan) |
+| Theory practice, payments, AI | Out of scope for current stage |
 
 ## Admin foundation — shell, dashboard, Team & permissions (2026-09-27)
 

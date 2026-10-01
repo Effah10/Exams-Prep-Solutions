@@ -8,11 +8,12 @@ import { FIXTURE_PRACTICE_BANK } from "@/lib/student/practice/fixtures";
 /**
  * Development fixture for objective practice setup (no auth, no live RPC).
  * ?access=required|unknown  ?single=1 (one topic with one question)  ?topic=ft-2  ?resume=1  ?theme=dark
+ * ?topics=none (questions without topics only)  ?topics=mixed (one topic plus questions without a topic)
  */
 export default async function DevStudentPracticePage({
   searchParams,
 }: {
-  searchParams: Promise<{ theme?: string; access?: string; single?: string; topic?: string; resume?: string }>;
+  searchParams: Promise<{ theme?: string; access?: string; single?: string; topic?: string; resume?: string; topics?: string }>;
 }) {
   if (process.env.NODE_ENV === "production") {
     notFound();
@@ -33,11 +34,19 @@ export default async function DevStudentPracticePage({
         { id: "ft-1", name: "Comprehension", objectiveCount: 0 },
         { id: "ft-2", name: "Grammar", objectiveCount: 1 },
       ]
-    : [
-        { id: "ft-1", name: "Comprehension", objectiveCount: countFor("ft-1") },
-        { id: "ft-2", name: "Grammar", objectiveCount: countFor("ft-2") },
-      ];
+    : params.topics === "none"
+      ? [{ id: "ft-1", name: "Comprehension", objectiveCount: 0 }]
+      : params.topics === "mixed"
+        ? [
+            { id: "ft-1", name: "Comprehension", objectiveCount: 0 },
+            { id: "ft-2", name: "Grammar", objectiveCount: countFor("ft-2") },
+          ]
+        : [
+            { id: "ft-1", name: "Comprehension", objectiveCount: countFor("ft-1") },
+            { id: "ft-2", name: "Grammar", objectiveCount: countFor("ft-2") },
+          ];
   const initialTopic = topics.find((topic) => topic.id === params.topic);
+  const topicCounts = Object.fromEntries(topics.filter((topic) => topic.id === initialTopic?.id || topic.objectiveCount > 0).map((topic) => [topic.id, topic.objectiveCount]));
 
   return (
     <StudentShell fullName="Ama Mensah" userId="fixture-practice" theme={theme} onboarding={onboarding}>
@@ -49,7 +58,7 @@ export default async function DevStudentPracticePage({
         availableAllTopics={single ? 1 : FIXTURE_PRACTICE_BANK.length}
         access={params.access === "required" ? "required" : params.access === "unknown" ? "unknown" : "entitled"}
         initialTopicId={initialTopic?.id}
-        initialTopicCount={initialTopic?.objectiveCount ?? null}
+        topicCounts={topicCounts}
         resumeHref={params.resume === "1" ? "/dev/student-practice/session?attemptId=fixture" : null}
         fixtureMode
       />

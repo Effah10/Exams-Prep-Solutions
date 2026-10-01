@@ -1,0 +1,362 @@
+import { child, children, isElement, parseXml, type XmlElement } from "./xml.ts";
+
+export type Run = {
+  text: string;
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  highlight: string | null;
+  color: string | null;
+};
+
+export type UnsupportedKind =
+  | "table"
+  | "image"
+  | "equation"
+  | "text_box"
+  | "embedded_object"
+  | "symbol"
+  | "field"
+  | "footnote"
+  | "comment"
+  | "tracked_change";
+
+export type Unsupported = { kind: UnsupportedKind; detail?: string };
+
+export type ListInfo = {
+  numId: string;
+  level: number;
+  abstractNumId: string;
+  format: string;
+  /** Rendered label as Word would show it, e.g. "12.", "B.", "III.". */
+  label: string;
+  /** Counter value at this level (1-based). */
+  value: number;
+};
+
+export type Paragraph = {
+  kind: "paragraph";
+  /** 1-based position among the body's block-level elements. */
+  index: number;
+  styleId: string | null;
+  list: ListInfo | null;
+  runs: Run[];
+  text: string;
+  unsupported: Unsupported[];
+};
+
+export type TableBlock = { kind: "table"; index: number; text: string; unsupported: Unsupported[] };
+
+export type Block = Paragraph | TableBlock;
+
+type RunProps = Partial<Omit<Run, "text">>;
+type NumPr = { numId: string; level: number };
+type Style = { basedOn: string | null; run: RunProps; numPr: NumPr | null };
+
+type Level = { format: string; text: string; start: number };
+type Numbering = {
+  abstracts: Map<string, Map<number, Level>>;
+  nums: Map<string, { abstractNumId: string; startOverrides: Map<number, number> }>;
+};
+
+const val = (el: XmlElement | undefined) => el?.attrs["w:val"];
+const onOff = (el: XmlElement | undefined): boolean | undefined => {
+  if (!el) return undefined;
+  const v = val(el);
+  return v === undefined || !["false", "0", "off", "none"].includes(v);
+};
+
+function readRunProps(rPr: XmlElement | undefined): RunProps {
+  if (!rPr) return {};
+  const props: RunProps = {};
+  const b = onOff(child(rPr, "w:b"));
+  if (b !== undefined) props.bold = b;
+  const i = onOff(child(rPr, "w:i"));
+  if (i !== undefined) props.italic = i;
+  const u = child(rPr, "w:u");
+  if (u) props.underline = val(u) !== "none";
+  const h = child(rPr, "w:highlight");
+  if (h) props.highlight = val(h) === "none" ? null : (val(h) ?? null);
+  const shd = child(rPr, "w:shd");
+  if (shd && shd.attrs["w:fill"] && !["auto", "FFFFFF"].includes(shd.attrs["w:fill"])) props.highlight = `shading:${shd.attrs["w:fill"]}`;
+  const c = child(rPr, "w:color");
+  if (c) props.color = ["auto", "000000"].includes(val(c) ?? "auto") ? null : (val(c) ?? null);
+  return props;
+}
+
+function readNumPr(numPr: XmlElement | undefined): NumPr | null {
+  if (!numPr) return null;
+  const numId = val(child(numPr, "w:numId"));
+  if (numId === undefined) return null;
+  return { numId, level: Number(val(child(numPr, "w:ilvl")) ?? 0) };
+}
+
+function readStyles(xml: string | null): Map<string, Style> {
+  const styles = new Map<string, Style>();
+  if (!xml) return styles;
+  const root = child(parseXml(xml), "w:styles");
+  const defaults = child(child(child(root, "w:docDefaults"), "w:rPrDefault"), "w:rPr");
+  styles.set("#defaults", { basedOn: null, run: readRunProps(defaults), numPr: null });
+  for (const s of children(root, "w:style")) {
+    const id = s.attrs["w:styleId"];
+    if (!id) continue;
+    styles.set(id, {
+      basedOn: val(child(s, "w:basedOn")) ?? null,
+      run: readRunProps(child(s, "w:rPr")),
+      numPr: readNumPr(child(child(s, "w:pPr"), "w:numPr")),
+    });
+  }
+  return styles;
+}
+
+function styleChain(styles: Map<string, Style>, id: string | null): Style[] {
+  const chain: Style[] = [];
+  const seen = new Set<string>();
+  let current = id;
+  while (current && !seen.has(current) && styles.has(current)) {
+    seen.add(current);
+    const style = styles.get(current)!;
+    chain.unshift(style);
+    current = style.basedOn;
+  }
+  return chain;
+}
+
+function readNumbering(xml: string | null): Numbering {
+  const numbering: Numbering = { abstracts: new Map(), nums: new Map() };
+  if (!xml) return numbering;
+  const root = child(parseXml(xml), "w:numbering");
+  for (const a of children(root, "w:abstractNum")) {
+    const levels = new Map<number, Level>();
+    for (const l of children(a, "w:lvl")) {
+      levels.set(Number(l.attrs["w:ilvl"] ?? 0), {
+        format: val(child(l, "w:numFmt")) ?? "decimal",
+        text: val(child(l, "w:lvlText")) ?? "",
+        start: Number(val(child(l, "w:start")) ?? 1),
+      });
+    }
+    numbering.abstracts.set(a.attrs["w:abstractNumId"], levels);
+  }
+  for (const n of children(root, "w:num")) {
+    const startOverrides = new Map<number, number>();
+    for (const o of children(n, "w:lvlOverride")) {
+      const start = val(child(o, "w:startOverride"));
+      if (start !== undefined) startOverrides.set(Number(o.attrs["w:ilvl"] ?? 0), Number(start));
+    }
+    numbering.nums.set(n.attrs["w:numId"], { abstractNumId: val(child(n, "w:abstractNumId")) ?? "", startOverrides });
+  }
+  return numbering;
+}
+
+const ROMAN: [number, string][] = [
+  [1000, "M"], [900, "CM"], [500, "D"], [400, "CD"], [100, "C"], [90, "XC"],
+  [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"],
+];
+
+export function toRoman(n: number): string {
+  let out = "";
+  let rest = n;
+  for (const [v, s] of ROMAN) {
+    while (rest >= v) {
+      out += s;
+      rest -= v;
+    }
+  }
+  return out;
+}
+
+export function toLetters(n: number): string {
+  // Word repeats the letter after Z: 27 -> AA, 28 -> BB.
+  const letter = String.fromCharCode(65 + ((n - 1) % 26));
+  return letter.repeat(Math.floor((n - 1) / 26) + 1);
+}
+
+function formatValue(format: string, n: number): string {
+  switch (format) {
+    case "upperLetter": return toLetters(n);
+    case "lowerLetter": return toLetters(n).toLowerCase();
+    case "upperRoman": return toRoman(n);
+    case "lowerRoman": return toRoman(n).toLowerCase();
+    case "bullet": return "•";
+    default: return String(n);
+  }
+}
+
+/** Tracks Word list counters. Lists sharing an abstract definition continue one another. */
+class ListCounter {
+  private counters = new Map<string, number[]>();
+  private applied = new Set<string>();
+  private numbering: Numbering;
+  constructor(numbering: Numbering) {
+    this.numbering = numbering;
+  }
+
+  next(numPr: NumPr): ListInfo | null {
+    if (numPr.numId === "0") return null;
+    const num = this.numbering.nums.get(numPr.numId);
+    if (!num) return null;
+    const levels = this.numbering.abstracts.get(num.abstractNumId);
+    const level = levels?.get(numPr.level);
+    if (!levels || !level) return null;
+
+    const counts = this.counters.get(num.abstractNumId) ?? [];
+    const overrideKey = `${numPr.numId}:${numPr.level}`;
+    if (num.startOverrides.has(numPr.level) && !this.applied.has(overrideKey)) {
+      this.applied.add(overrideKey);
+      counts[numPr.level] = num.startOverrides.get(numPr.level)! - 1;
+    }
+    counts[numPr.level] = (counts[numPr.level] ?? level.start - 1) + 1;
+    counts.length = numPr.level + 1;
+    this.counters.set(num.abstractNumId, counts);
+
+    const label = level.text.replace(/%(\d)/g, (_, d: string) => {
+      const lvl = Number(d) - 1;
+      const def = levels.get(lvl);
+      return def ? formatValue(def.format, counts[lvl] ?? def.start) : "";
+    });
+    return {
+      numId: numPr.numId,
+      level: numPr.level,
+      abstractNumId: num.abstractNumId,
+      format: level.format,
+      label: level.format === "bullet" ? "•" : label,
+      value: counts[numPr.level],
+    };
+  }
+}
+
+const TEXT_CONTAINERS = new Set(["w:hyperlink", "w:smartTag", "w:sdt", "w:sdtContent", "w:customXml", "w:fldSimple", "w:ins", "w:moveTo"]);
+
+function collectRuns(
+  el: XmlElement,
+  base: RunProps,
+  styles: Map<string, Style>,
+  runs: Run[],
+  unsupported: Unsupported[],
+) {
+  for (const node of el.children) {
+    if (!isElement(node)) continue;
+    switch (node.name) {
+      case "w:r": {
+        const rPr = child(node, "w:rPr");
+        const charStyle = val(child(rPr, "w:rStyle")) ?? null;
+        const props: RunProps = { ...base };
+        for (const s of styleChain(styles, charStyle)) Object.assign(props, s.run);
+        Object.assign(props, readRunProps(rPr));
+        let text = "";
+        for (const part of node.children) {
+          if (!isElement(part)) continue;
+          if (part.name === "w:t") text += part.children.filter((c) => typeof c === "string").join("");
+          else if (part.name === "w:tab") text += "\t";
+          else if (part.name === "w:br" || part.name === "w:cr") text += part.attrs["w:type"] === "page" ? "" : "\n";
+          else if (part.name === "w:noBreakHyphen") text += "\u2011";
+          else if (part.name === "w:softHyphen") text += "";
+          else if (part.name === "w:sym") unsupported.push({ kind: "symbol", detail: `${part.attrs["w:font"] ?? ""} ${part.attrs["w:char"] ?? ""}`.trim() });
+          else if (part.name === "w:drawing" || part.name === "w:pict") unsupported.push({ kind: descendantsNamed(part, "w:txbxContent") ? "text_box" : "image" });
+          else if (part.name === "w:object") unsupported.push({ kind: "embedded_object" });
+          else if (part.name === "mc:AlternateContent") unsupported.push({ kind: descendantsNamed(part, "w:txbxContent") ? "text_box" : "image" });
+          else if (part.name === "w:instrText") unsupported.push({ kind: "field", detail: part.children.filter((c) => typeof c === "string").join("").trim().slice(0, 60) });
+          else if (part.name === "w:footnoteReference" || part.name === "w:endnoteReference") unsupported.push({ kind: "footnote" });
+          else if (part.name === "w:commentReference") unsupported.push({ kind: "comment" });
+          else if (part.name === "w:delText") unsupported.push({ kind: "tracked_change", detail: "deleted text" });
+        }
+        runs.push({
+          text,
+          bold: props.bold ?? false,
+          italic: props.italic ?? false,
+          underline: props.underline ?? false,
+          highlight: props.highlight ?? null,
+          color: props.color ?? null,
+        });
+        break;
+      }
+      case "m:oMath":
+      case "m:oMathPara":
+        unsupported.push({ kind: "equation" });
+        break;
+      case "w:del":
+      case "w:moveFrom":
+        unsupported.push({ kind: "tracked_change", detail: "deleted text" });
+        break;
+      default:
+        if (node.name === "w:ins" || node.name === "w:moveTo") unsupported.push({ kind: "tracked_change", detail: "inserted text" });
+        if (TEXT_CONTAINERS.has(node.name)) collectRuns(node, base, styles, runs, unsupported);
+    }
+  }
+}
+
+function descendantsNamed(el: XmlElement, name: string): boolean {
+  for (const c of el.children) {
+    if (!isElement(c)) continue;
+    if (c.name === name || descendantsNamed(c, name)) return true;
+  }
+  return false;
+}
+
+function tableText(el: XmlElement): string {
+  const parts: string[] = [];
+  const walk = (e: XmlElement) => {
+    for (const c of e.children) {
+      if (!isElement(c)) continue;
+      if (c.name === "w:t") parts.push(c.children.filter((x) => typeof x === "string").join(""));
+      else {
+        walk(c);
+        if (c.name === "w:tc") parts.push(" | ");
+        if (c.name === "w:tr") parts.push("\n");
+      }
+    }
+  };
+  walk(el);
+  return parts.join("").replace(/[ |]+\n/g, "\n").trim();
+}
+
+export type DocxParts = { document: string; styles: string | null; numbering: string | null };
+
+/** Reads body blocks in document order with resolved list labels and run formatting. */
+export function readBlocks(parts: DocxParts): Block[] {
+  const styles = readStyles(parts.styles);
+  const counter = new ListCounter(readNumbering(parts.numbering));
+  const body = child(child(parseXml(parts.document), "w:document"), "w:body");
+  if (!body) throw new Error("The document has no body.");
+
+  const blocks: Block[] = [];
+  let index = 0;
+  const visit = (el: XmlElement) => {
+    for (const node of el.children) {
+      if (!isElement(node)) continue;
+      if (node.name === "w:sdt") {
+        const content = child(node, "w:sdtContent");
+        if (content) visit(content);
+        continue;
+      }
+      if (node.name === "w:tbl") {
+        index += 1;
+        blocks.push({ kind: "table", index, text: tableText(node), unsupported: [{ kind: "table" }] });
+        continue;
+      }
+      if (node.name !== "w:p") continue;
+      index += 1;
+      const pPr = child(node, "w:pPr");
+      const styleId = val(child(pPr, "w:pStyle")) ?? null;
+      const chain = styleChain(styles, styleId);
+      const base: RunProps = { ...(styles.get("#defaults")?.run ?? {}) };
+      for (const s of chain) Object.assign(base, s.run);
+      const numPr = readNumPr(child(pPr, "w:numPr")) ?? [...chain].reverse().find((s) => s.numPr)?.numPr ?? null;
+      const runs: Run[] = [];
+      const unsupported: Unsupported[] = [];
+      collectRuns(node, base, styles, runs, unsupported);
+      const text = runs.map((r) => r.text).join("");
+      blocks.push({
+        kind: "paragraph",
+        index,
+        styleId,
+        list: numPr ? counter.next(numPr) : null,
+        runs,
+        text,
+        unsupported,
+      });
+    }
+  };
+  visit(body);
+  return blocks;
+}

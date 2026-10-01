@@ -10,8 +10,9 @@ export type PracticeQuestionSnapshot = {
   version: number;
   questionType: "objective";
   questionText: string;
-  topicId: string;
-  topicName: string;
+  /** Null for questions without a topic. */
+  topicId: string | null;
+  topicName: string | null;
   options: PracticeOption[];
 };
 

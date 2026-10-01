@@ -1,8 +1,8 @@
-import Link from "next/link";
 import { LayoutDashboard } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 
 import { adminRoutes } from "@/lib/constants/routes";
+import { Button } from "@/components/ui/button";
 import styles from "@/components/admin/admin-shell.module.css";
 
 /** Rendered inside the admin layout, which only shows children to active admins. */
@@ -17,10 +17,10 @@ export default async function AdminNotFound() {
       </h1>
       <p className={styles.stateBody}>{t("body")}</p>
       <div>
-        <Link href={adminRoutes.dashboard} className={styles.stateAction}>
+        <Button href={adminRoutes.dashboard}>
           <LayoutDashboard aria-hidden="true" size={16} />
           {t("returnDashboard")}
-        </Link>
+        </Button>
       </div>
     </section>
   );

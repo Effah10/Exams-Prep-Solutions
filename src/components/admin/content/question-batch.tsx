@@ -183,7 +183,7 @@ export function QuestionBatchWorkspace({
   const selectedForPublish = entries.filter((entry) => entry.selected && selectable(entry)).length;
   const draftCount = planBatch(entries, shared, topics, "draft").save.length;
   const subjectName = subjects.find((subject) => subject.id === shared.subjectId)?.name ?? "";
-  const topicName = topics.find((topic) => topic.id === shared.topicId)?.name ?? "";
+  const topicName = shared.topicId ? (topics.find((topic) => topic.id === shared.topicId)?.name ?? "") : te("noTopic");
 
   return (
     <div className={dash.dashboard} aria-busy={Boolean(running)}>

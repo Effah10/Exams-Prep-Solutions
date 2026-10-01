@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useId, useMemo, useState, useTransition } from "react";
 
+import { Button } from "@/components/ui/button";
 import {
   STUDENT_SUBJECT_ICON_BY_KIND,
   subjectTintClass,
@@ -301,10 +302,10 @@ export function StudentSubjectsExplorer({
                     <ChevronRight className={styles.cardChevron} size={18} aria-hidden="true" />
                   </div>
                   <div className={styles.cardFooter}>
-                    <Link href={href} prefetch className={styles.cardAction}>
+                    <Button href={href} variant="secondary" className={styles.cardAction}>
                       {t("viewSubject")}
                       <ArrowRight size={14} aria-hidden="true" />
-                    </Link>
+                    </Button>
                     <div className={styles.cardPinSlot}>
                       <SubjectPinButton
                         slug={subject.slug}

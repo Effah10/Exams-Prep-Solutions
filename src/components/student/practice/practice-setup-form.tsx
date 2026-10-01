@@ -8,6 +8,7 @@ import { useId, useRef, useState, useTransition } from "react";
 
 import { AdminSelect } from "@/components/admin/content/admin-select";
 import { StudentBreadcrumb } from "@/components/student/student-breadcrumb";
+import { Button } from "@/components/ui/button";
 import { studentRoutes } from "@/lib/constants/routes";
 import { practiceAvailabilityAction, startObjectivePracticeAction } from "@/lib/student/practice/actions";
 import { startFixturePracticeAction } from "@/lib/student/practice/fixture-actions";
@@ -31,8 +32,8 @@ type Props = {
   access: PracticeAccess;
   /** From `?topic=`; ignored unless it names a topic with questions. */
   initialTopicId?: string;
-  /** Eligible count for `initialTopicId`, loaded with the page. */
-  initialTopicCount?: number | null;
+  /** Eligible counts per topic loaded with the page (the requested topic and a sole eligible topic). */
+  topicCounts?: Record<string, number>;
   /** An unfinished practice attempt for this subject. */
   resumeHref?: string | null;
   /** Dev-only fixture mode: no live RPC. */
@@ -51,7 +52,7 @@ export function PracticeSetupForm({
   availableAllTopics,
   access,
   initialTopicId,
-  initialTopicCount,
+  topicCounts = {},
   resumeHref,
   fixtureMode = false,
 }: Props) {
@@ -63,7 +64,11 @@ export function PracticeSetupForm({
   const reasonId = useId();
   const eligibleTopics = topics.filter((topic) => topic.objectiveCount > 0);
   const hiddenTopics = topics.length - eligibleTopics.length;
-  const singleTopic = eligibleTopics.length === 1 ? eligibleTopics[0] : null;
+  const soleTopic = eligibleTopics.length === 1 ? eligibleTopics[0] : null;
+  const soleTopicCount = soleTopic ? (topicCounts[soleTopic.id] ?? (fixtureMode ? soleTopic.objectiveCount : null)) : null;
+  // General practice also includes questions without a topic, so one topic is only the whole subject when it holds every eligible question.
+  const singleTopic = soleTopic && soleTopicCount !== null && soleTopicCount === availableAllTopics ? soleTopic : null;
+  const topiclessOnly = eligibleTopics.length === 0 && availableAllTopics !== null && availableAllTopics > 0;
   const preselected = eligibleTopics.find((topic) => topic.id === initialTopicId) ?? singleTopic;
   const subjectHref = fixtureMode ? `/dev/student-subjects?slug=${subjectSlug}` : studentSubjectDetailHref(subjectSlug);
   const subjectsHref = fixtureMode ? "/dev/student-subjects" : studentRoutes.subjects;
@@ -74,11 +79,7 @@ export function PracticeSetupForm({
     const seed: Record<string, Availability> = {
       [ALL]: availableAllTopics === null ? { state: "error" } : { state: "ready", count: availableAllTopics },
     };
-    if (preselected && preselected.id === initialTopicId && typeof initialTopicCount === "number") {
-      seed[preselected.id] = { state: "ready", count: initialTopicCount };
-    } else if (singleTopic && availableAllTopics !== null) {
-      seed[singleTopic.id] = { state: "ready", count: availableAllTopics };
-    }
+    for (const [id, count] of Object.entries(topicCounts)) seed[id] = { state: "ready", count };
     return seed;
   });
   const [error, setError] = useState<string | null>(null);
@@ -174,9 +175,10 @@ export function PracticeSetupForm({
             {t("emptyTitle")}
           </h2>
           <p className={styles.hint}>{t("emptyBody")}</p>
-          <Link href={subjectHref} className={styles.secondary}>
+          <Button href={subjectHref} variant="secondary">
+            <ArrowLeft size={16} aria-hidden="true" />
             {t("backToSubject")}
-          </Link>
+          </Button>
         </section>
       ) : (
         <div className={styles.layout}>
@@ -207,10 +209,10 @@ export function PracticeSetupForm({
                   <h3 className={styles.groupTitle} id={`${topicFieldId}-label`}>
                     {t("topicLabel")}
                   </h3>
-                  {singleTopic ? (
+                  {singleTopic || topiclessOnly ? (
                     <p className={styles.staticValue} data-testid="topic-static">
                       <CheckCircle2 size={16} aria-hidden="true" />
-                      {singleTopic.name}
+                      {singleTopic ? singleTopic.name : t("allTopics")}
                     </p>
                   ) : (
                     <AdminSelect
@@ -232,6 +234,8 @@ export function PracticeSetupForm({
                     />
                   )}
                   {singleTopic ? <p className={styles.hint}>{t("onlyTopic")}</p> : null}
+                  {topiclessOnly ? <p className={styles.hint}>{t("noTopicsYet")}</p> : null}
+                  {soleTopic && !singleTopic && !topiclessOnly ? <p className={styles.hint}>{t("someWithoutTopic")}</p> : null}
                   {hiddenTopics > 0 && eligibleTopics.length > 0 ? <p className={styles.hint}>{t("hiddenTopics", { count: hiddenTopics })}</p> : null}
                 </div>
 
@@ -319,9 +323,9 @@ export function PracticeSetupForm({
                       <p className={styles.noticeTitle}>{t("accessTitle")}</p>
                       <p className={styles.hint}>{t("accessBody")}</p>
                       <div className={styles.noticeActions}>
-                        <Link href={studentRoutes.plans} className={styles.secondary}>
+                        <Button href={studentRoutes.plans} variant="secondary">
                           {t("viewPlans")}
-                        </Link>
+                        </Button>
                         <Link href={studentRoutes.help} className={styles.quietLink}>
                           {t("contactSupport")}
                         </Link>

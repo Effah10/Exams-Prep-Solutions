@@ -1,0 +1,8 @@
+{
+  "name": "local-023-browser",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "playwright-core": "^1.63.0"
+  }
+}

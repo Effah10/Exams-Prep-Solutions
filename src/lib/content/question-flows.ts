@@ -106,7 +106,7 @@ export async function saveQuestionDraftFlow(
   const fieldErrors = checked.ok ? {} : { ...checked.fieldErrors };
   if (isUuid(draft.topicId) && isUuid(draft.subjectId) && !fieldErrors.topicId) {
     const topicSubject = await store.topicSubject(draft.topicId);
-    if (topicSubject !== draft.subjectId) fieldErrors.topicId = topicSubject ? "topicMismatch" : "topicRequired";
+    if (topicSubject !== draft.subjectId) fieldErrors.topicId = topicSubject ? "topicMismatch" : "topicInvalid";
   }
   if (!checked.ok || Object.keys(fieldErrors).length) return fail("invalid", fieldErrors);
 

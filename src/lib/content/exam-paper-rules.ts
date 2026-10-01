@@ -1,0 +1,266 @@
+import { isUuid, type QuestionKind, type QuestionState } from "./question-rules.ts";
+
+export const EXAM_PAPER_TYPES = ["objective", "theory", "mixed", "practical"] as const;
+export const EXAM_PAPER_SESSIONS = ["may_june", "nov_dec"] as const;
+export const EXAM_PAPER_FORM_TYPES = ["objective", "theory", "mixed"] as const;
+export const EXAM_PAPER_NOTICES = ["created", "saved", "published", "withdrawn", "archived", "restored", "deleted"] as const;
+export type ExamPaperType = (typeof EXAM_PAPER_TYPES)[number];
+export type ExamPaperSession = (typeof EXAM_PAPER_SESSIONS)[number];
+export type ExamPaperNotice = (typeof EXAM_PAPER_NOTICES)[number];
+
+export function parseExamPaperNotice(value?: string): ExamPaperNotice | null {
+  return (EXAM_PAPER_NOTICES as readonly string[]).includes(value ?? "") ? (value as ExamPaperNotice) : null;
+}
+
+export type ExamPaperDraft = {
+  id?: string;
+  subjectId: string;
+  title: string;
+  examBody: string;
+  examination: string;
+  year: string;
+  paperNumber: string;
+  paperType: ExamPaperType | "";
+  session: ExamPaperSession | "";
+  countryCode: string;
+  durationMinutes: string;
+  instructions: string;
+  expectedQuestionCount: string;
+};
+
+export type ExamPaperField =
+  | "subjectRequired"
+  | "titleTooLong"
+  | "examBodyInvalid"
+  | "examinationTooLong"
+  | "yearInvalid"
+  | "paperNumberInvalid"
+  | "paperTypeInvalid"
+  | "sessionInvalid"
+  | "countryInvalid"
+  | "durationInvalid"
+  | "instructionsTooLong"
+  | "expectedCountInvalid";
+
+export type ExamPaperFormState = {
+  error?: "invalid" | "permission" | "duplicate" | "notFound" | "archived" | "incompatible" | "saveFailed";
+  fieldErrors?: Partial<Record<keyof ExamPaperDraft, ExamPaperField>>;
+  attempt?: number;
+};
+
+export type ExamPaperStatusState = {
+  error?: "invalid" | "permission" | "notFound" | "notReady" | "statusFailed";
+  attempt?: number;
+};
+
+export type ExamPaperDeleteState = {
+  error?: "invalid" | "permission" | "notFound" | "withdrawFirst" | "referenced" | "archived" | "deleteFailed";
+  attempt?: number;
+};
+
+export type ExamPaperMembershipState = {
+  error?: "invalid" | "permission" | "notFound" | "archived" | "subjectMismatch" | "typeMismatch" | "conflict" | "saveFailed";
+  attempt?: number;
+};
+
+export type ExamPaperDeleteBlocker = "published" | "archived" | "referenced";
+
+export type ExamPaperReadiness = {
+  ready: boolean;
+  missingDetails: string[];
+  issues: string[];
+  memberCount: number;
+  ineligibleCount: number;
+  expectedQuestionCount: number | null;
+  questionsConfirmed: boolean;
+  referenced: boolean;
+  attentionQuestionIds: string[];
+  deleteBlocker: ExamPaperDeleteBlocker | null;
+};
+
+export type ExamPaperListItem = {
+  id: string;
+  subjectId: string;
+  subjectName: string;
+  title: string | null;
+  examBody: string | null;
+  examination: string | null;
+  year: number | null;
+  paperNumber: string | null;
+  paperType: ExamPaperType | null;
+  session: ExamPaperSession | null;
+  countryCode: string | null;
+  expectedQuestionCount: number | null;
+  status: QuestionState;
+  updatedAt: string;
+  readiness: ExamPaperReadiness;
+};
+
+export type ExamPaperMember = {
+  questionId: string;
+  questionType: QuestionKind;
+  questionText: string;
+  questionStatus: QuestionState;
+  topicName: string | null;
+  sourceNumber: number | null;
+  sourceLabel: string | null;
+  displayOrder: number;
+  section: string | null;
+  marks: number | null;
+};
+
+export type ExamPaperRecord = ExamPaperListItem & {
+  durationMinutes: number | null;
+  instructions: string | null;
+  firstPublishedAt: string | null;
+  lastPublishedAt: string | null;
+  members: ExamPaperMember[];
+};
+
+export type ExamPaperFilters = {
+  q: string;
+  subjectId: string;
+  status: QuestionState | "";
+  type: ExamPaperType | "";
+};
+
+export function parseExamPaperFilters(input: { q?: string; subject?: string; status?: string; type?: string }): ExamPaperFilters {
+  return {
+    q: (input.q ?? "").replace(/\s+/g, " ").trim().slice(0, 100),
+    subjectId: isUuid(input.subject) ? input.subject : "",
+    status: ["draft", "published", "archived"].includes(input.status ?? "") ? (input.status as QuestionState) : "",
+    type: (EXAM_PAPER_TYPES as readonly string[]).includes(input.type ?? "") ? (input.type as ExamPaperType) : "",
+  };
+}
+
+export function examPaperFilterQuery(filters: ExamPaperFilters) {
+  const params = new URLSearchParams();
+  if (filters.q) params.set("q", filters.q);
+  if (filters.subjectId) params.set("subject", filters.subjectId);
+  if (filters.status) params.set("status", filters.status);
+  if (filters.type) params.set("type", filters.type);
+  return params.toString();
+}
+
+export function sanitizeExamPaperReturnQuery(value?: string) {
+  const params = new URLSearchParams(value ?? "");
+  return examPaperFilterQuery(parseExamPaperFilters({
+    q: params.get("q") ?? undefined,
+    subject: params.get("subject") ?? undefined,
+    status: params.get("status") ?? undefined,
+    type: params.get("type") ?? undefined,
+  }));
+}
+
+export function emptyExamPaperDraft(subjectId = ""): ExamPaperDraft {
+  return {
+    subjectId,
+    title: "",
+    examBody: "WAEC",
+    examination: "WASSCE",
+    year: "",
+    paperNumber: "",
+    paperType: "",
+    session: "",
+    countryCode: "",
+    durationMinutes: "",
+    instructions: "",
+    expectedQuestionCount: "",
+  };
+}
+
+function text(formData: FormData, key: string) {
+  const value = formData.get(key);
+  return typeof value === "string" ? value.trim() : "";
+}
+
+export function readExamPaperForm(formData: FormData): ExamPaperDraft {
+  const type = text(formData, "paperType");
+  const session = text(formData, "session");
+  const id = text(formData, "id");
+  return {
+    ...(id ? { id } : {}),
+    subjectId: text(formData, "subjectId"),
+    title: text(formData, "title"),
+    examBody: text(formData, "examBody").toUpperCase(),
+    examination: text(formData, "examination"),
+    year: text(formData, "year"),
+    paperNumber: text(formData, "paperNumber"),
+    paperType: (EXAM_PAPER_TYPES as readonly string[]).includes(type) ? (type as ExamPaperType) : "",
+    session: (EXAM_PAPER_SESSIONS as readonly string[]).includes(session) ? (session as ExamPaperSession) : "",
+    countryCode: text(formData, "countryCode").toUpperCase(),
+    durationMinutes: text(formData, "durationMinutes"),
+    instructions: text(formData, "instructions"),
+    expectedQuestionCount: text(formData, "expectedQuestionCount"),
+  };
+}
+
+const integer = (value: string, min: number, max: number) =>
+  value === "" || (/^\d+$/.test(value) && Number(value) >= min && Number(value) <= max);
+
+export function validateExamPaper(draft: ExamPaperDraft) {
+  const errors: ExamPaperFormState["fieldErrors"] = {};
+  if (!isUuid(draft.subjectId)) errors.subjectId = "subjectRequired";
+  if (draft.title.length > 180) errors.title = "titleTooLong";
+  if (draft.examBody && (draft.examBody.length < 2 || draft.examBody.length > 40 || !/^[\p{L}\p{N}][\p{L}\p{N} .&'/-]*$/u.test(draft.examBody))) {
+    errors.examBody = "examBodyInvalid";
+  }
+  if (draft.examination.length > 80) errors.examination = "examinationTooLong";
+  if (!integer(draft.year, 1990, 2100)) errors.year = "yearInvalid";
+  if (draft.paperNumber && (draft.paperNumber.length > 20 || !/^[\p{L}\p{N}][\p{L}\p{N} .&'/-]*$/u.test(draft.paperNumber))) {
+    errors.paperNumber = "paperNumberInvalid";
+  }
+  if (draft.paperType && !(EXAM_PAPER_TYPES as readonly string[]).includes(draft.paperType)) errors.paperType = "paperTypeInvalid";
+  if (draft.session && !(EXAM_PAPER_SESSIONS as readonly string[]).includes(draft.session)) errors.session = "sessionInvalid";
+  if (draft.countryCode && draft.countryCode !== "REGIONAL" && !/^[A-Z]{2}$/.test(draft.countryCode)) errors.countryCode = "countryInvalid";
+  if (!integer(draft.durationMinutes, 1, 1440)) errors.durationMinutes = "durationInvalid";
+  if (draft.instructions.length > 4000) errors.instructions = "instructionsTooLong";
+  if (!integer(draft.expectedQuestionCount, 1, 500)) errors.expectedQuestionCount = "expectedCountInvalid";
+  return Object.keys(errors).length ? { ok: false as const, errors } : { ok: true as const };
+}
+
+export function examPaperPayload(draft: ExamPaperDraft) {
+  return {
+    id: draft.id ?? null,
+    subject_id: draft.subjectId,
+    exam_body: draft.examBody || null,
+    examination: draft.examination || null,
+    year: draft.year || null,
+    paper_number: draft.paperNumber || null,
+    paper_type: draft.paperType || null,
+    session: draft.session || null,
+    country_code: draft.countryCode || null,
+    duration_minutes: draft.durationMinutes || null,
+    instructions: draft.instructions || null,
+  };
+}
+
+export function paperTypeChoices(current: ExamPaperType | "" | null | undefined) {
+  return current === "practical" ? EXAM_PAPER_TYPES : EXAM_PAPER_FORM_TYPES;
+}
+
+export function draftFromExamPaper(record: ExamPaperRecord): ExamPaperDraft {
+  return {
+    id: record.id,
+    subjectId: record.subjectId,
+    title: record.title ?? "",
+    examBody: record.examBody ?? "",
+    examination: record.examination ?? "",
+    year: record.year ? String(record.year) : "",
+    paperNumber: record.paperNumber ?? "",
+    paperType: record.paperType ?? "",
+    session: record.session ?? "",
+    countryCode: record.countryCode ?? "",
+    durationMinutes: record.durationMinutes ? String(record.durationMinutes) : "",
+    instructions: record.instructions ?? "",
+    expectedQuestionCount: record.expectedQuestionCount ? String(record.expectedQuestionCount) : "",
+  };
+}
+
+export function paperDisplayName(paper: {
+  subjectName?: string | null;
+  year?: number | null;
+  typeLabel?: string | null;
+}) {
+  return [paper.subjectName, paper.year, paper.typeLabel].filter((part) => part !== null && part !== undefined && String(part) !== "").join(" · ") || "Untitled paper";
+}

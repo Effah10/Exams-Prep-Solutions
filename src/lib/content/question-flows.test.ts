@@ -224,7 +224,7 @@ test("capabilities follow status and permissions", () => {
 
 test("bank filters: parsing, pagination, return query and search escaping", () => {
   const filters = parseQuestionFilters({ q: "  2x  ", subject: MATHS, topic: ALGEBRA, type: "essay", status: "draft", page: "3" });
-  assert.deepEqual(filters, { q: "2x", subjectId: MATHS, topicId: ALGEBRA, type: "", status: "draft", page: 3 });
+  assert.deepEqual(filters, { q: "2x", subjectId: MATHS, topicId: ALGEBRA, examPaperId: "", type: "", status: "draft", page: 3 });
   assert.equal(parseQuestionFilters({ topic: ALGEBRA }).topicId, "", "a topic needs its subject");
   assert.equal(questionFilterQuery(filters), `q=2x&subject=${MATHS}&topic=${ALGEBRA}&status=draft&page=3`);
   assert.equal(sanitizeReturnQuery("status=draft&next=https://evil.example&page=2"), "status=draft&page=2");
@@ -284,6 +284,107 @@ test("draft data from the browser is coerced through the editor's form rules", (
 test("save and add another keeps the setup and clears the question", () => {
   const next = nextDraftFrom({ ...readyDraft("Q"), id: DRAFT, difficulty: "hard", year: "2019", source: "WAEC" });
   assert.deepEqual(next, { ...emptyQuestionDraft("objective", MATHS, ALGEBRA), difficulty: "hard", year: "2019", source: "WAEC" });
+});
+
+test("a question can be saved and published without a topic; the subject stays required", async () => {
+  const data = content();
+  const store = memoryQuestionStore(data, { permissions: PUBLISHER, newId: () => "e0000000-0000-4000-8000-000000000001" });
+  const saved = await saveQuestionFlow(store, objective({ topicId: "", "option-2": "10" }), PUBLISHER);
+  assert.equal(saved.ok && saved.status, "published");
+  const record = memoryQuestionRecord(data, "e0000000-0000-4000-8000-000000000001")!;
+  assert.equal(record.topicId, null);
+  assert.equal(record.topicName, null);
+  assert.equal(draftFromRecord(record).topicId, "");
+
+  const noSubject = await saveQuestionFlow(store, objective({ subjectId: "", topicId: "" }), PUBLISHER);
+  assert.equal(!noSubject.ok && noSubject.state.fieldErrors?.subjectId, "subjectRequired");
+  const badTopic = await saveQuestionFlow(store, objective({ topicId: "not-a-topic" }), PUBLISHER);
+  assert.equal(!badTopic.ok && badTopic.state.fieldErrors?.topicId, "topicInvalid");
+  const missingTopic = await saveQuestionFlow(store, objective({ topicId: "a0000000-0000-4000-8000-0000000000ff" }), PUBLISHER);
+  assert.equal(!missingTopic.ok && missingTopic.state.fieldErrors?.topicId, "topicInvalid");
+
+  // The store refuses a topic from another subject even when the flow's check is skipped.
+  assert.deepEqual(await store.save({ ...draftPayload(), topic_id: COMPREHENSION }), { ok: false, reason: "failed" });
+});
+
+test("the Unassigned bank filter lists questions without a topic, with or without a subject", () => {
+  const data = content();
+  data.questions.push({ ...question("e0000000-0000-4000-8000-000000000002", "draft", "No topic"), topic_id: null });
+  assert.equal(parseQuestionFilters({ topic: "none" }).topicId, "none");
+  assert.equal(sanitizeReturnQuery("topic=none&status=draft"), "topic=none&status=draft");
+  const unassigned = memoryQuestionBank(data, parseQuestionFilters({ topic: "none" }));
+  assert.deepEqual(unassigned.items.map((item) => item.preview), ["No topic"]);
+  assert.equal(unassigned.items[0].topicName, null);
+  assert.equal(memoryQuestionBank(data, parseQuestionFilters({ subject: ENGLISH, topic: "none" })).total, 0);
+  assert.equal(memoryQuestionBank(data, parseQuestionFilters({ subject: MATHS, topic: ALGEBRA })).total, 3);
+});
+
+test("new questions default to Unclassified and never become Standard by accident", async () => {
+  assert.equal(emptyQuestionDraft("objective").difficulty, "");
+  assert.equal(readQuestionForm(form({ difficulty: "extreme" })).draft.difficulty, "");
+  const data = content();
+  const store = memoryQuestionStore(data, { permissions: EDITOR, newId: () => "e0000000-0000-4000-8000-000000000003" });
+  const saved = await saveQuestionFlow(store, objective({ difficulty: "", intent: "draft" }), EDITOR);
+  assert.equal(saved.ok, true);
+  const record = memoryQuestionRecord(data, "e0000000-0000-4000-8000-000000000003")!;
+  assert.equal(record.difficulty, null);
+  assert.equal(record.difficultyReviewed, false);
+});
+
+test("difficulty review: legacy values stay unreviewed until confirmed or changed", async () => {
+  const data = content();
+  const store = memoryQuestionStore(data, { permissions: EDITOR, now: () => "2026-09-29T12:00:00.000Z" });
+  assert.equal(memoryQuestionRecord(data, DRAFT)?.difficultyReviewed, false);
+
+  const edit = await saveQuestionFlow(store, objective({ id: DRAFT, difficulty: "medium", intent: "draft" }), EDITOR);
+  assert.equal(edit.ok, true);
+  assert.equal(memoryQuestionRecord(data, DRAFT)?.difficultyReviewed, false, "saving other changes is not a review");
+
+  const confirm = await saveQuestionFlow(store, objective({ id: DRAFT, difficulty: "medium", confirmDifficulty: "true", intent: "draft" }), EDITOR);
+  assert.equal(confirm.ok, true);
+  assert.equal(memoryQuestionRecord(data, DRAFT)?.difficultyReviewed, true);
+
+  const cleared = await saveQuestionFlow(store, objective({ id: DRAFT, difficulty: "", intent: "draft" }), EDITOR);
+  assert.equal(cleared.ok, true);
+  assert.equal(memoryQuestionRecord(data, DRAFT)?.difficulty, null);
+  assert.equal(memoryQuestionRecord(data, DRAFT)?.difficultyReviewed, false);
+});
+
+test("the review confirmation is only sent for a classified question", () => {
+  const draft = { ...readyDraft("Q"), difficulty: "" as const, confirmDifficulty: true };
+  const checked = validateQuestion(draft, "draft");
+  assert.equal(checked.ok && checked.question.confirmDifficulty, false);
+  const classified = validateQuestion({ ...draft, difficulty: "hard" }, "draft");
+  assert.equal(classified.ok && classified.question.confirmDifficulty, true);
+});
+
+test("publication dates: first publication is kept, republication updates only the latest date", async () => {
+  const data = content();
+  let clock = "2026-09-29T09:00:00.000Z";
+  const store = memoryQuestionStore(data, { permissions: PUBLISHER, now: () => clock, newId: () => "e0000000-0000-4000-8000-000000000004" });
+  const id = "e0000000-0000-4000-8000-000000000004";
+
+  await saveQuestionFlow(store, objective({ intent: "draft" }), PUBLISHER);
+  assert.deepEqual(memoryQuestionRecord(data, id)?.publication, { firstPublishedAt: null, lastPublishedAt: null, historyKnown: true });
+
+  const live = (extra: Record<string, string> = {}) => objective({ id, "option-2": "10", ...extra });
+  clock = "2026-09-29T10:00:00.000Z";
+  assert.equal((await saveQuestionFlow(store, live(), PUBLISHER)).ok, true);
+  clock = "2026-09-29T11:00:00.000Z";
+  assert.equal((await saveQuestionFlow(store, live({ "option-3": "13" }), PUBLISHER)).ok, true);
+  assert.deepEqual(memoryQuestionRecord(data, id)?.publication, { firstPublishedAt: "2026-09-29T10:00:00.000Z", lastPublishedAt: "2026-09-29T10:00:00.000Z", historyKnown: true }, "a live edit is not a new publication");
+
+  clock = "2026-09-29T12:00:00.000Z";
+  assert.deepEqual(await questionStatusFlow(store, form({ id, status: "draft" }), PUBLISHER), { ok: true, id, notice: "questionUnpublished" });
+  assert.equal(memoryQuestionRecord(data, id)?.publication.firstPublishedAt, "2026-09-29T10:00:00.000Z", "unpublishing keeps the history");
+  clock = "2026-09-29T13:00:00.000Z";
+  assert.equal((await saveQuestionFlow(store, live(), PUBLISHER)).ok, true);
+  assert.deepEqual(memoryQuestionRecord(data, id)?.publication, { firstPublishedAt: "2026-09-29T10:00:00.000Z", lastPublishedAt: "2026-09-29T13:00:00.000Z", historyKnown: true });
+
+  // Legacy questions: the first publication date stays unknown, even after republishing.
+  await questionStatusFlow(store, form({ id: PUBLISHED, status: "draft" }), PUBLISHER);
+  assert.equal((await saveQuestionFlow(store, objective({ id: PUBLISHED, "option-2": "10" }), PUBLISHER)).ok, true);
+  assert.deepEqual(memoryQuestionRecord(data, PUBLISHED)?.publication, { firstPublishedAt: null, lastPublishedAt: "2026-09-29T13:00:00.000Z", historyKnown: false });
 });
 
 test("the editor draft round-trips a stored question", () => {

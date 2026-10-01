@@ -2,6 +2,7 @@ import type { MemoryContent, MemoryQuestion } from "./manage-memory-store.ts";
 import type { QuestionAuditEntry, QuestionPermissions, QuestionStore } from "./question-flows.ts";
 import { plainPreview } from "./rich-text.ts";
 import {
+  NO_TOPIC_FILTER,
   QUESTION_PAGE_SIZE,
   optionLetter,
   totalMarks,
@@ -21,7 +22,11 @@ function detail(question: MemoryQuestion) {
   return {
     question_type: question.question_type ?? "objective",
     question_text: question.question_text ?? "",
-    difficulty: question.difficulty ?? "medium",
+    difficulty: question.difficulty ?? null,
+    difficulty_reviewed_at: question.difficulty ? (question.difficulty_reviewed_at ?? null) : null,
+    first_published_at: question.first_published_at ?? null,
+    last_published_at: question.last_published_at ?? null,
+    publication_history_known: question.publication_history_known ?? false,
     year: question.year ?? null,
     source: question.source ?? null,
     explanation: question.explanation ?? null,
@@ -35,8 +40,9 @@ function detail(question: MemoryQuestion) {
 
 /**
  * In-memory stand-in for the questions tables with the database's rules: `content.edit` to write,
- * `content.publish` to publish or to change a published question, the topic must belong to the
- * subject and the type cannot change. Used by unit tests and the development fixture only.
+ * `content.publish` to publish or to change a published question, an optional topic must belong to
+ * the subject and the type cannot change. Difficulty review and publication dates follow the
+ * database trigger. Used by unit tests and the development fixture only.
  */
 export function memoryQuestionStore(content: MemoryQuestionContent, options: Options): QuestionStore {
   const now = options.now ?? (() => new Date().toISOString());
@@ -56,7 +62,8 @@ export function memoryQuestionStore(content: MemoryQuestionContent, options: Opt
       const existing = payload.id ? content.questions.find((item) => item.id === payload.id) : undefined;
       if (payload.id && !existing) return { ok: false, reason: "notFound" };
       if ((payload.status === "published" || existing?.status === "published") && !publish) return { ok: false, reason: "permission" };
-      if (content.topics.find((topic) => topic.id === payload.topic_id)?.subject_id !== payload.subject_id) return { ok: false, reason: "failed" };
+      if (!content.subjects.some((subject) => subject.id === payload.subject_id)) return { ok: false, reason: "failed" };
+      if (payload.topic_id && content.topics.find((topic) => topic.id === payload.topic_id)?.subject_id !== payload.subject_id) return { ok: false, reason: "failed" };
       if (existing && detail(existing).question_type !== payload.question_type) return { ok: false, reason: "failed" };
       if (payload.question_type === "objective") {
         const opts = payload.options ?? [];
@@ -81,13 +88,32 @@ export function memoryQuestionStore(content: MemoryQuestionContent, options: Opt
         points: (payload.marking_points ?? []).map((point) => ({ text: point.point_text, marks: point.marks })),
       };
 
+      const at = now();
       if (existing) {
+        const before = detail(existing);
         const bump = existing.status === "published" || payload.status === "published";
-        Object.assign(existing, fields, { version: detail(existing).version + (bump ? 1 : 0) });
+        const reviewedAt =
+          payload.difficulty === null ? null
+          : payload.difficulty !== before.difficulty || (payload.difficulty_reviewed && !before.difficulty_reviewed_at) ? at
+          : before.difficulty_reviewed_at;
+        Object.assign(existing, fields, {
+          version: before.version + (bump ? 1 : 0),
+          difficulty_reviewed_at: reviewedAt,
+          ...publicationAfter(existing, payload.status, at),
+        });
         return { ok: true, id: existing.id };
       }
       const id = newId();
-      content.questions.push({ id, ...fields, version: 1, created_at: now() });
+      content.questions.push({
+        id,
+        ...fields,
+        version: 1,
+        created_at: at,
+        difficulty_reviewed_at: payload.difficulty ? at : null,
+        publication_history_known: true,
+        first_published_at: payload.status === "published" ? at : null,
+        last_published_at: payload.status === "published" ? at : null,
+      });
       return { ok: true, id };
     },
     async recentDuplicate(payload) {
@@ -96,7 +122,8 @@ export function memoryQuestionStore(content: MemoryQuestionContent, options: Opt
         .reverse()
         .find(
           (item) =>
-            item.topic_id === payload.topic_id &&
+            item.subject_id === payload.subject_id &&
+            (item.topic_id ?? null) === payload.topic_id &&
             detail(item).question_type === payload.question_type &&
             detail(item).question_text.trim() === payload.question_text.trim() &&
             item.created_at !== undefined &&
@@ -107,7 +134,8 @@ export function memoryQuestionStore(content: MemoryQuestionContent, options: Opt
     async setStatus(id, from, to) {
       const row = content.questions.find((item) => item.id === id && item.status === from);
       if (!edit || !row || ((from === "published" || to === "published") && !publish)) return { ok: false, reason: "notFound" };
-      Object.assign(row, { status: to, updated_at: now() });
+      const at = now();
+      Object.assign(row, { status: to, updated_at: at, ...publicationAfter(row, to, at) });
       return { ok: true, id };
     },
     async audit(entry) {
@@ -116,10 +144,23 @@ export function memoryQuestionStore(content: MemoryQuestionContent, options: Opt
   };
 }
 
+/** First publication is set once, only when the history is known; every move into published sets the latest date. */
+function publicationAfter(row: MemoryQuestion, status: MemoryQuestion["status"], at: string) {
+  const d = detail(row);
+  if (status !== "published" || row.status === "published") {
+    return { first_published_at: d.first_published_at, last_published_at: d.last_published_at, publication_history_known: d.publication_history_known };
+  }
+  return {
+    first_published_at: d.publication_history_known && !d.first_published_at ? at : d.first_published_at,
+    last_published_at: at,
+    publication_history_known: d.publication_history_known,
+  };
+}
+
 function matches(content: MemoryContent, question: MemoryQuestion, filters: QuestionFilters) {
   const d = detail(question);
   if (filters.subjectId && question.subject_id !== filters.subjectId) return false;
-  if (filters.topicId && question.topic_id !== filters.topicId) return false;
+  if (filters.topicId === NO_TOPIC_FILTER ? question.topic_id : filters.topicId && question.topic_id !== filters.topicId) return false;
   if (filters.type && d.question_type !== filters.type) return false;
   if (filters.status && question.status !== filters.status) return false;
   if (filters.q && !d.question_text.toLowerCase().includes(filters.q.toLowerCase())) return false;
@@ -139,11 +180,12 @@ export function memoryQuestionBank(content: MemoryContent, filters: QuestionFilt
       questionType: d.question_type,
       status: question.status,
       difficulty: d.difficulty,
+      difficultyReviewed: Boolean(d.difficulty_reviewed_at),
       preview: plainPreview(d.question_text),
       subjectId: question.subject_id,
       subjectName: content.subjects.find((subject) => subject.id === question.subject_id)?.name ?? "",
       topicId: question.topic_id,
-      topicName: content.topics.find((topic) => topic.id === question.topic_id)?.name ?? "",
+      topicName: topicName(content, question),
       year: d.year,
       optionCount: d.options.length,
       totalMarks: totalMarks(d.points),
@@ -164,8 +206,9 @@ export function memoryQuestionRecord(content: MemoryContent, id: string): Questi
     subjectId: question.subject_id,
     subjectName: content.subjects.find((subject) => subject.id === question.subject_id)?.name ?? "",
     topicId: question.topic_id,
-    topicName: content.topics.find((topic) => topic.id === question.topic_id)?.name ?? "",
+    topicName: topicName(content, question),
     difficulty: d.difficulty,
+    difficultyReviewed: Boolean(d.difficulty_reviewed_at),
     year: d.year,
     source: d.source,
     questionText: d.question_text,
@@ -173,9 +216,14 @@ export function memoryQuestionRecord(content: MemoryContent, id: string): Questi
     modelAnswer: d.model_answer,
     version: d.version,
     updatedAt: d.updated_at,
+    publication: { firstPublishedAt: d.first_published_at, lastPublishedAt: d.last_published_at, historyKnown: d.publication_history_known },
     options: d.options,
     points: d.points,
   };
+}
+
+function topicName(content: MemoryContent, question: MemoryQuestion) {
+  return question.topic_id ? (content.topics.find((topic) => topic.id === question.topic_id)?.name ?? "") : null;
 }
 
 const byOrder = (a: { display_order: number; name: string }, b: { display_order: number; name: string }) =>

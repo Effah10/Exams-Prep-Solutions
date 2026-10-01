@@ -1,0 +1,337 @@
+"use client";
+
+import { ArrowDown, ArrowUp, CheckCircle2, FileUp, ListPlus, MoreHorizontal, PencilLine, Plus, Search, X } from "lucide-react";
+import Link from "next/link";
+import { useTranslations } from "next-intl";
+import { useActionState, useId, useState } from "react";
+
+import { ActionMenu, AdminDialog } from "@/components/admin/content/exam-paper-ui";
+import type { ExamPaperMember, ExamPaperMembershipState } from "@/lib/content/exam-paper-rules";
+import type { ExamPaperQuestionCandidate } from "@/lib/content/exam-paper-supabase";
+import { cn } from "@/utils/cn";
+import common from "@/components/admin/content/admin-content.module.css";
+import styles from "@/components/admin/content/exam-paper.module.css";
+
+type Action = (state: ExamPaperMembershipState, formData: FormData) => Promise<ExamPaperMembershipState>;
+
+function ErrorText({ state }: { state: ExamPaperMembershipState }) {
+  const t = useTranslations("admin.examPapers");
+  return state.error ? <p className={styles.error} role="alert">{t(`memberErrors.${state.error}`)}</p> : null;
+}
+
+function IdentityFields({ paperId, questionId }: { paperId: string; questionId: string }) {
+  return (
+    <>
+      <input type="hidden" name="paperId" value={paperId} />
+      <input type="hidden" name="questionId" value={questionId} />
+    </>
+  );
+}
+
+function QuestionRow({
+  paperId,
+  member,
+  index,
+  total,
+  needsAttention,
+  saveAction,
+  moveAction,
+  removeAction,
+  readOnly,
+  onNotice,
+}: {
+  paperId: string;
+  member: ExamPaperMember;
+  index: number;
+  total: number;
+  needsAttention: boolean;
+  saveAction: Action;
+  moveAction: Action;
+  removeAction: Action;
+  readOnly: boolean;
+  onNotice: (message: string) => void;
+}) {
+  const t = useTranslations("admin.examPapers");
+  const [sourceOpen, setSourceOpen] = useState(false);
+  const [saveState, save, saving] = useActionState(async (previous: ExamPaperMembershipState, formData: FormData) => {
+    const result = await saveAction(previous, formData);
+    if (!result.error) {
+      setSourceOpen(false);
+      onNotice(t("sourceSavedNotice"));
+    }
+    return result;
+  }, {});
+  const [moveState, move, moving] = useActionState(moveAction, {});
+  const [removeState, remove, removing] = useActionState(async (previous: ExamPaperMembershipState, formData: FormData) => {
+    const result = await removeAction(previous, formData);
+    if (!result.error) onNotice(t("removedNotice"));
+    return result;
+  }, {});
+  const removeFormId = useId();
+  const sourceId = useId();
+  const number = index + 1;
+  const original = member.sourceNumber ? t("originalNumber", { number: member.sourceNumber }) : t("noOriginalNumber");
+
+  return (
+    <li id={`question-${member.questionId}`} className={styles.member} data-attention={needsAttention || undefined}>
+      <span className={styles.memberOrder} aria-hidden="true">{number}</span>
+      <div className={styles.memberBody}>
+        <p className={styles.preview}><span className={styles.srOnly}>{t("questionNumber", { number })}: </span>{member.questionText}</p>
+        <p className={styles.memberMeta}>
+          {needsAttention ? <span className={styles.attentionTag}>{t("needsAttention")}</span> : null}
+          <span>{t(`types.${member.questionType}`)}</span>
+          {member.topicName ? <span>{member.topicName}</span> : null}
+          <span>{original}</span>
+        </p>
+        <ErrorText state={moveState} />
+        <ErrorText state={removeState} />
+      </div>
+      {!readOnly ? (
+        <div className={styles.memberActions}>
+          <form action={move} className={styles.moveGroup} aria-busy={moving || undefined}>
+            <IdentityFields paperId={paperId} questionId={member.questionId} />
+            <button
+              type="submit"
+              name="direction"
+              value="up"
+              className={styles.iconButton}
+              disabled={index === 0 || moving}
+              aria-label={t("moveUpNamed", { number })}
+              title={t("moveUp")}
+            >
+              <ArrowUp aria-hidden="true" size={16} />
+            </button>
+            <button
+              type="submit"
+              name="direction"
+              value="down"
+              className={styles.iconButton}
+              disabled={index === total - 1 || moving}
+              aria-label={t("moveDownNamed", { number })}
+              title={t("moveDown")}
+            >
+              <ArrowDown aria-hidden="true" size={16} />
+            </button>
+          </form>
+          <form id={removeFormId} action={remove} hidden>
+            <IdentityFields paperId={paperId} questionId={member.questionId} />
+          </form>
+          <ActionMenu
+            iconOnly
+            label={t("questionActions", { number })}
+            trigger={<MoreHorizontal aria-hidden="true" size={16} />}
+            items={[
+              { key: "source", label: t("editSourceDetails"), icon: <PencilLine aria-hidden="true" size={16} />, onSelect: () => setSourceOpen(true) },
+              {
+                key: "remove",
+                label: t("removeFromPaper"),
+                hint: t("removeHint"),
+                icon: <X aria-hidden="true" size={16} />,
+                tone: "danger",
+                disabled: removing,
+                submit: { form: removeFormId },
+              },
+            ]}
+          />
+        </div>
+      ) : null}
+      <AdminDialog open={sourceOpen} title={t("sourceDetailsTitle", { number })} description={t("sourceDetailsHint")} onClose={() => setSourceOpen(false)}>
+        <form action={save} className={styles.dialogStack} aria-busy={saving || undefined}>
+          <IdentityFields paperId={paperId} questionId={member.questionId} />
+          <div className={styles.sourceGrid}>
+            <label htmlFor={`${sourceId}-label`}>
+              <span className={common.label}>{t("fields.sourceLabel")}</span>
+              <input id={`${sourceId}-label`} name="sourceLabel" className={common.input} defaultValue={member.sourceLabel ?? ""} maxLength={40} />
+            </label>
+            <label htmlFor={`${sourceId}-number`}>
+              <span className={common.label}>{t("fields.sourceNumber")}</span>
+              <input id={`${sourceId}-number`} name="sourceNumber" className={common.input} type="number" min={1} max={500} defaultValue={member.sourceNumber ?? ""} />
+            </label>
+          </div>
+          <ErrorText state={saveState} />
+          <div className={styles.dialogFoot}>
+            <button type="button" className={cn(styles.btn, styles.btnSecondary)} onClick={() => setSourceOpen(false)}>{t("cancel")}</button>
+            <button type="submit" className={cn(styles.btn, styles.btnPrimary)} disabled={saving} aria-busy={saving || undefined}>
+              {saving ? t("saving") : t("saveSourceDetails")}
+            </button>
+          </div>
+        </form>
+      </AdminDialog>
+    </li>
+  );
+}
+
+function searchTarget(pageHref: string) {
+  const [path, query = ""] = pageHref.split("#")[0].split("?");
+  const params = new URLSearchParams(query);
+  for (const key of ["questionQ", "add", "tab", "edit"]) params.delete(key);
+  return { path, params: [...params.entries()] };
+}
+
+export function ExamPaperMembers({
+  paperId,
+  members,
+  candidates,
+  attentionQuestionIds,
+  addAction,
+  saveAction,
+  moveAction,
+  removeAction,
+  readOnly,
+  questionQuery,
+  pageHref,
+  importHref,
+  startAdding,
+}: {
+  paperId: string;
+  members: ExamPaperMember[];
+  candidates: ExamPaperQuestionCandidate[];
+  attentionQuestionIds: string[];
+  addAction: Action;
+  saveAction: Action;
+  moveAction: Action;
+  removeAction: Action;
+  readOnly: boolean;
+  questionQuery?: string;
+  pageHref: string;
+  importHref?: string;
+  startAdding?: boolean;
+}) {
+  const t = useTranslations("admin.examPapers");
+  const [pickerOpen, setPickerOpen] = useState(Boolean(startAdding) && !readOnly);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [notice, setNotice] = useState<string | null>(null);
+  const [addState, add, adding] = useActionState(async (previous: ExamPaperMembershipState, formData: FormData) => {
+    const count = formData.getAll("questionId").length;
+    const result = await addAction(previous, formData);
+    if (!result.error) {
+      setPickerOpen(false);
+      setSelected(new Set());
+      setNotice(t("addedNotice", { count }));
+    }
+    return result;
+  }, {});
+  const searchId = useId();
+  const linked = new Set(members.map((member) => member.questionId));
+  const available = candidates.filter((candidate) => !linked.has(candidate.id));
+  const target = searchTarget(pageHref);
+
+  const toggle = (id: string, checked: boolean) =>
+    setSelected((current) => {
+      const next = new Set(current);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
+  const openPicker = () => {
+    setNotice(null);
+    setPickerOpen(true);
+  };
+
+  return (
+    <section id="paper-questions" className={styles.panel} aria-labelledby="paper-questions-title">
+      <div className={styles.panelHead}>
+        <div>
+          <h2 id="paper-questions-title">{t("questionsInPaper")}</h2>
+          <p className={styles.meta}>{t("questionCount", { count: members.length })}</p>
+        </div>
+        {!readOnly ? (
+          <div className={styles.headActions}>
+            {importHref ? (
+              <Link href={importHref} className={cn(styles.btn, styles.btnSecondary)}>
+                <FileUp aria-hidden="true" size={16} /> {t("importQuestions")}
+              </Link>
+            ) : null}
+            <button type="button" className={cn(styles.btn, styles.btnSecondary)} onClick={openPicker}>
+              <Plus aria-hidden="true" size={16} /> {t("addQuestions")}
+            </button>
+          </div>
+        ) : null}
+      </div>
+      {notice ? (
+        <p className={cn(common.banner, common.bannerSuccess, styles.inlineNotice)} role="status">
+          <CheckCircle2 aria-hidden="true" size={16} /> {notice}
+        </p>
+      ) : null}
+      {members.length ? (
+        <ol className={styles.memberList}>
+          {members.map((member, index) => (
+            <QuestionRow
+              key={member.questionId}
+              paperId={paperId}
+              member={member}
+              index={index}
+              total={members.length}
+              needsAttention={attentionQuestionIds.includes(member.questionId)}
+              saveAction={saveAction}
+              moveAction={moveAction}
+              removeAction={removeAction}
+              readOnly={readOnly}
+              onNotice={setNotice}
+            />
+          ))}
+        </ol>
+      ) : (
+        <div className={styles.emptyList}>
+          <ListPlus aria-hidden="true" size={22} />
+          <p>{t("noLinkedQuestions")}</p>
+        </div>
+      )}
+
+      <AdminDialog open={pickerOpen} title={t("addFromBank")} description={t("addQuestionsLede")} onClose={() => setPickerOpen(false)} wide>
+        <form method="get" action={target.path} className={styles.pickerSearch} role="search">
+          {target.params.map(([key, value]) => <input key={key} type="hidden" name={key} value={value} />)}
+          <input type="hidden" name="tab" value="questions" />
+          <input type="hidden" name="add" value="1" />
+          <label htmlFor={searchId} className={styles.srOnly}>{t("searchQuestions")}</label>
+          <input id={searchId} name="questionQ" type="search" className={common.input} defaultValue={questionQuery ?? ""} placeholder={t("searchQuestionsPlaceholder")} />
+          <button type="submit" className={cn(styles.btn, styles.btnSecondary)}>
+            <Search aria-hidden="true" size={16} /> {t("search")}
+          </button>
+        </form>
+        <form action={add} className={styles.dialogStack} aria-busy={adding || undefined}>
+          <input type="hidden" name="paperId" value={paperId} />
+          {available.length ? (
+            <ul className={styles.choices}>
+              {available.map((candidate) => (
+                <li key={candidate.id}>
+                  <label className={styles.choice} data-checked={selected.has(candidate.id) || undefined}>
+                    <input
+                      type="checkbox"
+                      name="questionId"
+                      value={candidate.id}
+                      checked={selected.has(candidate.id)}
+                      onChange={(event) => toggle(candidate.id, event.currentTarget.checked)}
+                    />
+                    <span>
+                      <span className={styles.choiceText}>{candidate.preview}</span>
+                      <span className={styles.choiceMeta}>
+                        {t(`types.${candidate.questionType}`)}
+                        {candidate.topicName ? ` · ${candidate.topicName}` : ""}
+                        {candidate.year ? ` · ${candidate.year}` : ""}
+                      </span>
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className={styles.emptyList}>
+              <Search aria-hidden="true" size={20} />
+              <p>{questionQuery ? t("noCandidateMatches") : t("noAvailableQuestions")}</p>
+            </div>
+          )}
+          <ErrorText state={addState} />
+          <div className={styles.dialogFoot}>
+            <span className={styles.selectedCount} aria-live="polite">{t("selectedCount", { count: selected.size })}</span>
+            <button type="button" className={cn(styles.btn, styles.btnSecondary)} onClick={() => setPickerOpen(false)}>{t("cancel")}</button>
+            <button type="submit" className={cn(styles.btn, styles.btnPrimary)} disabled={selected.size === 0 || adding} aria-busy={adding || undefined}>
+              {adding ? t("saving") : t("addSelected")}
+            </button>
+          </div>
+        </form>
+      </AdminDialog>
+    </section>
+  );
+}

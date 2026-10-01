@@ -1,0 +1,294 @@
+import { ChevronDown, FileText, PencilLine, Plus } from "lucide-react";
+import Link from "next/link";
+import { getLocale, getTranslations } from "next-intl/server";
+
+import { AdminSelectField } from "@/components/admin/content/admin-select";
+import { BackToPapers, ExamPaperForm, ExamPaperHeader } from "@/components/admin/content/exam-paper-form";
+import { ExamPaperMembers } from "@/components/admin/content/exam-paper-members";
+import { Banner, EmptyPanel, PageHead } from "@/components/admin/content/content-parts";
+import { Button } from "@/components/ui/button";
+import { displayCountryName } from "@/i18n/display";
+import { adminRoutes } from "@/lib/constants/routes";
+import {
+  EXAM_PAPER_FORM_TYPES,
+  draftFromExamPaper,
+  examPaperFilterQuery,
+  paperDisplayName,
+  type ExamPaperDeleteState,
+  type ExamPaperFilters,
+  type ExamPaperFormState,
+  type ExamPaperListItem,
+  type ExamPaperNotice,
+  type ExamPaperMembershipState,
+  type ExamPaperRecord,
+  type ExamPaperStatusState,
+} from "@/lib/content/exam-paper-rules";
+import type { ExamPaperQuestionCandidate } from "@/lib/content/exam-paper-supabase";
+import type { AdminSubjectRow } from "@/lib/content/manage-rules";
+import common from "@/components/admin/content/admin-content.module.css";
+import dash from "@/components/admin/admin-dashboard.module.css";
+import styles from "@/components/admin/content/exam-paper.module.css";
+
+type SaveAction = (state: ExamPaperFormState, formData: FormData) => Promise<ExamPaperFormState>;
+type StatusAction = (state: ExamPaperStatusState, formData: FormData) => Promise<ExamPaperStatusState>;
+type MemberAction = (state: ExamPaperMembershipState, formData: FormData) => Promise<ExamPaperMembershipState>;
+type DeleteAction = (state: ExamPaperDeleteState, formData: FormData) => Promise<ExamPaperDeleteState>;
+
+function withQuery(href: string, updates: Record<string, string | null>) {
+  const [path, query = ""] = href.split("#")[0].split("?");
+  const params = new URLSearchParams(query);
+  for (const [key, value] of Object.entries(updates)) {
+    if (value === null) params.delete(key);
+    else params.set(key, value);
+  }
+  const next = params.toString();
+  return next ? `${path}?${next}` : path;
+}
+
+function paperName(paper: Pick<ExamPaperListItem, "subjectName" | "year" | "paperType">, typeLabel: string | null) {
+  return paperDisplayName({ subjectName: paper.subjectName, year: paper.year, typeLabel });
+}
+
+export async function ExamPaperListView({
+  papers,
+  subjects,
+  filters,
+  canEdit,
+  notice,
+  paperHref,
+  newHref = `${adminRoutes.examPapers}/new`,
+}: {
+  papers: ExamPaperListItem[] | null;
+  subjects: AdminSubjectRow[] | null;
+  filters: ExamPaperFilters;
+  canEdit: boolean;
+  notice?: ExamPaperNotice;
+  paperHref?: (id: string) => string;
+  newHref?: string;
+}) {
+  const t = await getTranslations("admin.examPapers");
+  const moreFiltersOpen = Boolean(filters.type);
+  return (
+    <div className={`${dash.dashboard} ${styles.page}`}>
+      <PageHead
+        title={t("title")}
+        subtitle={t("subtitle")}
+        actions={canEdit ? <Button href={newHref}><Plus aria-hidden="true" size={16} /> {t("newPaper")}</Button> : undefined}
+      />
+      {notice === "deleted" ? <Banner tone="success">{t("notices.deleted")}</Banner> : null}
+      <form className={styles.filters} role="search">
+        <label>
+          <span className={common.label}>{t("search")}</span>
+          <input name="q" className={common.input} defaultValue={filters.q} placeholder={t("searchPlaceholder")} />
+        </label>
+        <label>
+          <span id="paper-subject-label" className={common.label}>{t("fields.subject")}</span>
+          <AdminSelectField id="paper-subject" labelId="paper-subject-label" name="subject" defaultValue={filters.subjectId} options={[
+            { value: "", label: t("allSubjects") },
+            ...(subjects ?? []).map((subject) => ({ value: subject.id, label: subject.name })),
+          ]} />
+        </label>
+        <label>
+          <span id="paper-status-label" className={common.label}>{t("status")}</span>
+          <AdminSelectField id="paper-status" labelId="paper-status-label" name="status" defaultValue={filters.status} options={[
+            { value: "", label: t("allStatuses") },
+            ...(["draft", "published", "archived"] as const).map((value) => ({ value, label: t(`statuses.${value}`) })),
+          ]} />
+        </label>
+        <Button type="submit" variant="secondary">{t("filter")}</Button>
+        <details className={styles.moreFilters} {...(moreFiltersOpen ? { open: true } : {})}>
+          <summary>{t("moreFilters")} <ChevronDown aria-hidden="true" size={15} /></summary>
+          <label>
+            <span id="paper-type-label" className={common.label}>{t("fields.paperType")}</span>
+            <AdminSelectField id="paper-type" labelId="paper-type-label" name="type" defaultValue={filters.type} options={[
+              { value: "", label: t("allTypes") },
+              ...EXAM_PAPER_FORM_TYPES.map((value) => ({ value, label: t(`types.${value}`) })),
+              ...(filters.type === "practical" ? [{ value: "practical", label: t("types.practical") }] : []),
+            ]} />
+          </label>
+        </details>
+      </form>
+      {!papers || !subjects ? (
+        <Banner tone="error">{t("loadError")}</Banner>
+      ) : papers.length ? (
+        <div className={styles.list}>
+          {papers.map((paper) => {
+            const name = paperName(paper, paper.paperType ? t(`types.${paper.paperType}`) : null);
+            const from = examPaperFilterQuery(filters);
+            const href = paperHref ? paperHref(paper.id) : `${adminRoutes.examPapers}/${paper.id}${from ? `?from=${encodeURIComponent(from)}` : ""}`;
+            return (
+              <article key={paper.id} className={styles.paper}>
+                <Link className={styles.paperTitle} href={href}>{name}</Link>
+                <span>{paper.subjectName}</span>
+                <span>{paper.year ?? t("unspecified")}</span>
+                <span>{t("questionCount", { count: paper.readiness.memberCount })}</span>
+                <span className={styles.chip}>{t(`statuses.${paper.status}`)}</span>
+                <Button href={href} variant="secondary">{t("view")}</Button>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <EmptyPanel
+          icon={FileText}
+          title={t("emptyTitle")}
+          body={t("emptyBody")}
+          action={canEdit ? <Button href={newHref}><Plus aria-hidden="true" size={16} /> {t("newPaper")}</Button> : undefined}
+        />
+      )}
+    </div>
+  );
+}
+
+export async function ExamPaperNewView({
+  subjects,
+  saveAction,
+  listHref = adminRoutes.examPapers,
+}: {
+  subjects: AdminSubjectRow[] | null;
+  saveAction: SaveAction;
+  listHref?: string;
+}) {
+  const t = await getTranslations("admin.examPapers");
+  return (
+    <div className={`${dash.dashboard} ${styles.page}`}>
+      <header className={styles.head}>
+        <BackToPapers href={listHref} />
+        <h1 className={dash.dashTitle}>{t("newTitle")}</h1>
+      </header>
+      {!subjects ? <Banner tone="error">{t("loadError")}</Banner> : <ExamPaperForm action={saveAction} subjects={subjects} cancelHref={listHref} />}
+    </div>
+  );
+}
+
+function SummaryItem({ label, value, wide }: { label: string; value: string; wide?: boolean }) {
+  return <div className={wide ? styles.wide : undefined}><dt>{label}</dt><dd>{value}</dd></div>;
+}
+
+export async function ExamPaperDetailView({
+  paper,
+  subjects,
+  candidates,
+  notice,
+  canEdit,
+  canPublish,
+  saveAction,
+  statusAction,
+  addQuestionsAction,
+  saveMemberAction,
+  moveMemberAction,
+  removeMemberAction,
+  deleteAction,
+  listHref = adminRoutes.examPapers,
+  pageHref,
+  returnQuery,
+  questionQuery,
+  tab = "questions",
+  editing = false,
+  adding = false,
+}: {
+  paper: ExamPaperRecord;
+  subjects: AdminSubjectRow[];
+  candidates: ExamPaperQuestionCandidate[];
+  notice?: ExamPaperNotice;
+  canEdit: boolean;
+  canPublish: boolean;
+  saveAction: SaveAction;
+  statusAction: StatusAction;
+  addQuestionsAction: MemberAction;
+  saveMemberAction: MemberAction;
+  moveMemberAction: MemberAction;
+  removeMemberAction: MemberAction;
+  deleteAction: DeleteAction;
+  listHref?: string;
+  pageHref?: string;
+  returnQuery?: string;
+  questionQuery?: string;
+  tab?: "questions" | "details";
+  editing?: boolean;
+  adding?: boolean;
+}) {
+  const t = await getTranslations("admin.examPapers");
+  const locale = await getLocale();
+  const currentHref = pageHref ?? `${adminRoutes.examPapers}/${paper.id}${returnQuery ? `?from=${encodeURIComponent(returnQuery)}` : ""}`;
+  const canModify = canEdit && paper.status !== "archived" && (paper.status !== "published" || canPublish);
+  const typeLabel = paper.paperType ? t(`types.${paper.paperType}`) : null;
+  const name = paperName(paper, typeLabel);
+  const country = paper.countryCode === "REGIONAL" ? t("regional") : paper.countryCode ? displayCountryName(paper.countryCode, locale) : "";
+
+  return (
+    <div className={`${dash.dashboard} ${styles.page}`}>
+      <ExamPaperHeader
+        title={name}
+        backHref={listHref}
+        paper={paper}
+        publishPermission={canPublish}
+        canEdit={canEdit}
+        returnQuery={returnQuery}
+        tab={tab}
+        editing={editing}
+        pageHref={currentHref}
+        statusAction={statusAction}
+        deleteAction={deleteAction}
+      />
+      {notice && notice !== "deleted" ? <Banner tone="success">{t(`notices.${notice}`)}</Banner> : null}
+      {!canEdit ? <Banner tone="info">{t("readOnly")}</Banner> : null}
+      {canEdit && !canModify ? <Banner tone="info">{t(paper.status === "archived" ? "archivedReadOnly" : "publishedReadOnly")}</Banner> : null}
+      <nav className={styles.tabs} aria-label={t("sectionsLabel")}>
+        <Link href={withQuery(currentHref, { tab: "questions", edit: null, add: null })} aria-current={tab === "questions" ? "page" : undefined}>
+          {t("questionsTab")} <span className={styles.tabCount}>{paper.readiness.memberCount}</span>
+        </Link>
+        <Link href={withQuery(currentHref, { tab: "details", edit: null, add: null })} aria-current={tab === "details" ? "page" : undefined}>{t("detailsTab")}</Link>
+      </nav>
+      {tab === "details" ? (
+        editing && canModify ? (
+          <section className={styles.panel} aria-labelledby="paper-details-title">
+            <div className={styles.panelHead}>
+              <h2 id="paper-details-title">{t("editDetails")}</h2>
+            </div>
+            <ExamPaperForm action={saveAction} paper={draftFromExamPaper(paper)} subjects={subjects} cancelHref={withQuery(currentHref, { tab: "details", edit: null })} returnQuery={returnQuery} editing />
+          </section>
+        ) : (
+          <section className={styles.panel} aria-labelledby="paper-details-title">
+            <div className={styles.panelHead}>
+              <h2 id="paper-details-title">{t("detailsTab")}</h2>
+              {canModify ? (
+                <Link href={withQuery(currentHref, { tab: "details", edit: "1" })} className={`${styles.btn} ${styles.btnSecondary}`}>
+                  <PencilLine aria-hidden="true" size={16} /> {t("editDetails")}
+                </Link>
+              ) : null}
+            </div>
+            <dl className={styles.summaryList}>
+              <SummaryItem label={t("fields.subject")} value={paper.subjectName} />
+              <SummaryItem label={t("fields.year")} value={paper.year ? String(paper.year) : t("unspecified")} />
+              <SummaryItem label={t("fields.paperType")} value={typeLabel ?? t("unspecified")} />
+              <SummaryItem label={t("summaryDuration")} value={paper.durationMinutes ? t("timeMinutes", { count: paper.durationMinutes }) : t("unspecified")} />
+              <SummaryItem label={t("questionsInPaper")} value={t("questionCount", { count: paper.readiness.memberCount })} />
+              {paper.expectedQuestionCount ? <SummaryItem label={t("knownSourceTotal")} value={String(paper.expectedQuestionCount)} /> : null}
+              {paper.session ? <SummaryItem label={t("fields.session")} value={t(`sessions.${paper.session}`)} /> : null}
+              {country ? <SummaryItem label={t("fields.country")} value={country} /> : null}
+              {paper.paperNumber ? <SummaryItem label={t("fields.paperNumber")} value={paper.paperNumber} /> : null}
+              {paper.instructions ? <SummaryItem label={t("fields.instructions")} value={paper.instructions} wide /> : null}
+            </dl>
+          </section>
+        )
+      ) : (
+        <ExamPaperMembers
+          paperId={paper.id}
+          members={paper.members}
+          candidates={candidates}
+          attentionQuestionIds={paper.readiness.attentionQuestionIds}
+          addAction={addQuestionsAction}
+          saveAction={saveMemberAction}
+          moveAction={moveMemberAction}
+          removeAction={removeMemberAction}
+          readOnly={!canModify}
+          questionQuery={questionQuery}
+          pageHref={currentHref}
+          importHref={canModify ? `${adminRoutes.questionImport}?paper=${paper.id}` : undefined}
+          startAdding={adding}
+        />
+      )}
+    </div>
+  );
+}

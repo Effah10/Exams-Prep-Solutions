@@ -10,6 +10,8 @@ export const QUESTION_DIFFICULTIES = ["easy", "medium", "hard"] as const;
 export type QuestionKind = (typeof QUESTION_KINDS)[number];
 export type QuestionState = (typeof QUESTION_STATES)[number];
 export type QuestionDifficulty = (typeof QUESTION_DIFFICULTIES)[number];
+/** "" is Unclassified. It is never treated as a difficulty. */
+export type QuestionDifficultyChoice = QuestionDifficulty | "";
 export type QuestionIntent = "draft" | "publish";
 
 /** Mirrors the database: 2-8 options (labels A-H), marks numeric(6,2) > 0. */
@@ -30,7 +32,7 @@ export const QUESTION_LIMITS = {
 
 export const QUESTION_FIELD_ERRORS = [
   "subjectRequired",
-  "topicRequired",
+  "topicInvalid",
   "topicMismatch",
   "questionRequired",
   "questionTooLong",
@@ -118,8 +120,11 @@ export type QuestionDraft = {
   id?: string;
   questionType: QuestionKind;
   subjectId: string;
+  /** "" when the question has no topic. */
   topicId: string;
-  difficulty: QuestionDifficulty;
+  difficulty: QuestionDifficultyChoice;
+  /** Confirms an existing, unreviewed difficulty without changing it. */
+  confirmDifficulty?: boolean;
   year: string;
   source: string;
   questionText: string;
@@ -131,12 +136,16 @@ export type QuestionDraft = {
   points: QuestionPointDraft[];
 };
 
+export function parseDifficulty(value: unknown): QuestionDifficultyChoice {
+  return typeof value === "string" && (QUESTION_DIFFICULTIES as readonly string[]).includes(value) ? (value as QuestionDifficulty) : "";
+}
+
 export function emptyQuestionDraft(questionType: QuestionKind, subjectId = "", topicId = ""): QuestionDraft {
   return {
     questionType,
     subjectId,
     topicId,
-    difficulty: "medium",
+    difficulty: "",
     year: "",
     source: "",
     questionText: "",
@@ -160,7 +169,6 @@ function boundedCount(value: string, max: number) {
 
 export function readQuestionForm(formData: FormData): { draft: QuestionDraft; intent: QuestionIntent } {
   const questionType: QuestionKind = read(formData, "questionType") === "theory" ? "theory" : "objective";
-  const difficulty = read(formData, "difficulty");
   const optionCount = boundedCount(read(formData, "optionCount"), QUESTION_LIMITS.maxOptions);
   const pointCount = boundedCount(read(formData, "pointCount"), QUESTION_LIMITS.maxPoints);
   const correct = read(formData, "correctOption");
@@ -174,7 +182,8 @@ export function readQuestionForm(formData: FormData): { draft: QuestionDraft; in
       questionType,
       subjectId: read(formData, "subjectId").trim(),
       topicId: read(formData, "topicId").trim(),
-      difficulty: (QUESTION_DIFFICULTIES as readonly string[]).includes(difficulty) ? (difficulty as QuestionDifficulty) : "medium",
+      difficulty: parseDifficulty(read(formData, "difficulty")),
+      ...(read(formData, "confirmDifficulty") === "true" ? { confirmDifficulty: true } : {}),
       year: read(formData, "year").trim(),
       source: read(formData, "source"),
       questionText: read(formData, "questionText"),
@@ -205,6 +214,7 @@ export function draftToFormData(input: unknown, intent: unknown): FormData {
   for (const key of ["questionType", "subjectId", "topicId", "difficulty", "year", "source", "questionText", "explanation", "modelAnswer"]) {
     form.set(key, text(source[key]));
   }
+  if (source.confirmDifficulty === true) form.set("confirmDifficulty", "true");
   const options = list(source.options);
   form.set("optionCount", String(options.length));
   options.forEach((option, index) => form.set(`option-${index}`, text(option)));
@@ -234,8 +244,9 @@ export function nextDraftFrom(previous: QuestionDraft): QuestionDraft {
 export type CleanQuestion = {
   questionType: QuestionKind;
   subjectId: string;
-  topicId: string;
-  difficulty: QuestionDifficulty;
+  topicId: string | null;
+  difficulty: QuestionDifficulty | null;
+  confirmDifficulty: boolean;
   year: number | null;
   source: string | null;
   questionText: string;
@@ -258,7 +269,7 @@ function parseMarks(value: string): number | null {
 }
 
 /**
- * Drafts need only what the database requires (subject, topic, question text, and either two
+ * Drafts need only what the database requires (subject, question text, and either two
  * options with one marked correct or one marking point); empty rows are left out. Publishing
  * also requires the explanation or model answer and no empty rows.
  */
@@ -268,7 +279,7 @@ export function validateQuestion(draft: QuestionDraft, intent: QuestionIntent): 
   const L = QUESTION_LIMITS;
 
   if (!isUuid(draft.subjectId)) errors.subjectId = "subjectRequired";
-  if (!isUuid(draft.topicId)) errors.topicId = "topicRequired";
+  if (draft.topicId && !isUuid(draft.topicId)) errors.topicId = "topicInvalid";
 
   const questionText = draft.questionText.trim();
   if (!questionText) errors.questionText = "questionRequired";
@@ -338,8 +349,9 @@ export function validateQuestion(draft: QuestionDraft, intent: QuestionIntent): 
     question: {
       questionType: draft.questionType,
       subjectId: draft.subjectId,
-      topicId: draft.topicId,
-      difficulty: draft.difficulty,
+      topicId: draft.topicId || null,
+      difficulty: draft.difficulty || null,
+      confirmDifficulty: Boolean(draft.confirmDifficulty && draft.difficulty),
       year,
       source: source || null,
       questionText,
@@ -355,12 +367,15 @@ export function validateQuestion(draft: QuestionDraft, intent: QuestionIntent): 
 export type QuestionPayload = {
   id: string | null;
   subject_id: string;
-  topic_id: string;
+  topic_id: string | null;
   question_type: QuestionKind;
   question_text: string;
   year: number | null;
   source: string | null;
-  difficulty: QuestionDifficulty;
+  /** null is Unclassified. */
+  difficulty: QuestionDifficulty | null;
+  /** Confirms the saved classification; the database requires content.edit. */
+  difficulty_reviewed?: true;
   explanation: string | null;
   model_answer: string | null;
   status: "draft" | "published";
@@ -378,6 +393,7 @@ export function questionPayload(id: string | null, question: CleanQuestion, stat
     year: question.year,
     source: question.source,
     difficulty: question.difficulty,
+    ...(question.confirmDifficulty ? { difficulty_reviewed: true as const } : {}),
     explanation: question.explanation,
     model_answer: question.modelAnswer,
     status,
@@ -402,16 +418,22 @@ export function totalMarks(points: { marks: number | string }[]) {
 export const QUESTION_PAGE_SIZE = 20;
 const MAX_PAGE = 5000;
 
+/** Bank topic filter value for questions without a topic. */
+export const NO_TOPIC_FILTER = "none";
+
 export type QuestionFilters = {
   q: string;
   subjectId: string;
+  /** A topic id (with a subject), NO_TOPIC_FILTER, or "". */
   topicId: string;
+  /** Exam paper membership filter (within a subject). */
+  examPaperId: string;
   type: QuestionKind | "";
   status: QuestionState | "";
   page: number;
 };
 
-type FilterInput = { q?: string; subject?: string; topic?: string; type?: string; status?: string; page?: string };
+type FilterInput = { q?: string; subject?: string; topic?: string; paper?: string; type?: string; status?: string; page?: string };
 
 export function parseQuestionFilters(input: FilterInput): QuestionFilters {
   const subjectId = isUuid(input.subject) ? input.subject : "";
@@ -419,7 +441,8 @@ export function parseQuestionFilters(input: FilterInput): QuestionFilters {
   return {
     q: (input.q ?? "").replace(/\s+/g, " ").trim().slice(0, 100),
     subjectId,
-    topicId: subjectId && isUuid(input.topic) ? input.topic : "",
+    topicId: input.topic === NO_TOPIC_FILTER ? NO_TOPIC_FILTER : subjectId && isUuid(input.topic) ? input.topic : "",
+    examPaperId: subjectId && isUuid(input.paper) ? input.paper : "",
     type: (QUESTION_KINDS as readonly string[]).includes(input.type ?? "") ? (input.type as QuestionKind) : "",
     status: (QUESTION_STATES as readonly string[]).includes(input.status ?? "") ? (input.status as QuestionState) : "",
     page: Number.isFinite(page) && page > 1 ? Math.min(page, MAX_PAGE) : 1,
@@ -432,6 +455,7 @@ export function questionFilterQuery(filters: QuestionFilters, page = filters.pag
   if (filters.q) search.set("q", filters.q);
   if (filters.subjectId) search.set("subject", filters.subjectId);
   if (filters.topicId) search.set("topic", filters.topicId);
+  if (filters.examPaperId) search.set("paper", filters.examPaperId);
   if (filters.type) search.set("type", filters.type);
   if (filters.status) search.set("status", filters.status);
   if (page > 1) search.set("page", String(page));
@@ -439,7 +463,11 @@ export function questionFilterQuery(filters: QuestionFilters, page = filters.pag
 }
 
 export function hasActiveFilters(filters: QuestionFilters) {
-  return Boolean(filters.q || filters.subjectId || filters.type || filters.status);
+  return Boolean(filters.q || filters.subjectId || filters.topicId || filters.examPaperId || filters.type || filters.status);
+}
+
+export function isQuestionBankOverview(filters: QuestionFilters) {
+  return !filters.subjectId && !filters.q && !filters.topicId && !filters.examPaperId && !filters.type && !filters.status;
 }
 
 /**
@@ -454,6 +482,7 @@ export function sanitizeReturnQuery(value: string | undefined | null): string {
       q: params.get("q") ?? undefined,
       subject: params.get("subject") ?? undefined,
       topic: params.get("topic") ?? undefined,
+      paper: params.get("paper") ?? undefined,
       type: params.get("type") ?? undefined,
       status: params.get("status") ?? undefined,
       page: params.get("page") ?? undefined,
@@ -483,12 +512,13 @@ export type QuestionBankItem = {
   id: string;
   questionType: QuestionKind;
   status: QuestionState;
-  difficulty: QuestionDifficulty;
+  difficulty: QuestionDifficulty | null;
+  difficultyReviewed: boolean;
   preview: string;
   subjectId: string;
   subjectName: string;
-  topicId: string;
-  topicName: string;
+  topicId: string | null;
+  topicName: string | null;
   year: number | null;
   optionCount: number;
   totalMarks: number;
@@ -508,9 +538,10 @@ export type QuestionEditorRecord = {
   status: QuestionState;
   subjectId: string;
   subjectName: string;
-  topicId: string;
-  topicName: string;
-  difficulty: QuestionDifficulty;
+  topicId: string | null;
+  topicName: string | null;
+  difficulty: QuestionDifficulty | null;
+  difficultyReviewed: boolean;
   year: number | null;
   source: string | null;
   questionText: string;
@@ -518,8 +549,19 @@ export type QuestionEditorRecord = {
   modelAnswer: string | null;
   version: number;
   updatedAt: string;
+  publication: QuestionPublication;
   options: { label: string; text: string; isCorrect: boolean }[];
   points: { text: string; marks: number }[];
+};
+
+/**
+ * Database-maintained. `historyKnown` is false for questions created before these dates were
+ * recorded; their first publication date stays unknown even after a later republication.
+ */
+export type QuestionPublication = {
+  firstPublishedAt: string | null;
+  lastPublishedAt: string | null;
+  historyKnown: boolean;
 };
 
 export type QuestionSubjectOption = { id: string; name: string; isActive: boolean };
@@ -531,8 +573,8 @@ export function draftFromRecord(record: QuestionEditorRecord): QuestionDraft {
     id: record.id,
     questionType: record.questionType,
     subjectId: record.subjectId,
-    topicId: record.topicId,
-    difficulty: record.difficulty,
+    topicId: record.topicId ?? "",
+    difficulty: record.difficulty ?? "",
     year: record.year ? String(record.year) : "",
     source: record.source ?? "",
     questionText: record.questionText,

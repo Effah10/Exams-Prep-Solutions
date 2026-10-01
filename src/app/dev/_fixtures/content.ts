@@ -134,6 +134,37 @@ function seed(): MemoryContent {
     });
   };
 
+  // Created after publication dates were recorded, filed under a subject only.
+  const topicless: MemoryQuestion[] = [
+    {
+      id: "f3000000-0000-4000-8000-000000000901",
+      subject_id: SUBJECTS.social,
+      topic_id: null,
+      status: "published",
+      version: 3,
+      updated_at: "2026-09-28T09:00:00.000Z",
+      created_at: "2026-09-26T08:00:00.000Z",
+      publication_history_known: true,
+      first_published_at: "2026-09-26T08:30:00.000Z",
+      last_published_at: "2026-09-28T09:00:00.000Z",
+      difficulty: "hard",
+      difficulty_reviewed_at: "2026-09-26T08:00:00.000Z",
+      ...objective("Demonstration published question without a topic: choose the first option.", ["First option", "Second option", "Third option", "Fourth option"], 0, "Demonstration explanation."),
+    },
+    {
+      id: "f3000000-0000-4000-8000-000000000902",
+      subject_id: SUBJECTS.social,
+      topic_id: null,
+      status: "draft",
+      version: 1,
+      updated_at: "2026-09-27T09:00:00.000Z",
+      created_at: "2026-09-27T09:00:00.000Z",
+      publication_history_known: true,
+      difficulty: null,
+      ...objective("Demonstration question without a topic: choose the correct option.", ["First option", "Second option", "Third option", "Fourth option"], 1, ""),
+    },
+  ];
+
   return {
     subjects: [
       { id: SUBJECTS.english, name: "English Language", slug: "english-language", description: "Core WASSCE English Language.", is_core: true, is_active: true, display_order: 1, updated_at: AT },
@@ -152,6 +183,7 @@ function seed(): MemoryContent {
       ...questions(mensuration, 2, 0),
       ...questions(stats, 0, 4),
       ...questions(matter, 4, 2),
+      ...topicless,
     ],
     audit: [],
   };

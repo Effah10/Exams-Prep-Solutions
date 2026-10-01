@@ -1,7 +1,6 @@
 "use client";
 
 import { AlertCircle, CheckCircle2 } from "lucide-react";
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useActionState, useEffect, useMemo, useRef, useState, useTransition, type FormEvent, type KeyboardEvent } from "react";
 
@@ -16,9 +15,11 @@ import {
 } from "@/components/admin/content/question-fields";
 import { QUESTION_ID_SLOT } from "@/components/admin/content/content-routes";
 import { useUnsavedChanges } from "@/components/admin/content/use-unsaved-changes";
+import { Button } from "@/components/ui/button";
 import {
   nextDraftFrom,
   validateQuestion,
+  type QuestionDifficultyChoice,
   type QuestionDraft,
   type QuestionEntryAction,
   type QuestionError,
@@ -50,6 +51,7 @@ export function QuestionEditor({
   topics,
   cancelHref,
   from,
+  unreviewedDifficulty,
 }: {
   action: SaveAction;
   /** New questions only: enables "Add another after saving". */
@@ -64,6 +66,8 @@ export function QuestionEditor({
   topics: QuestionTopicOption[];
   cancelHref: string;
   from: string;
+  /** The saved classification when it has not been reviewed yet. */
+  unreviewedDifficulty?: QuestionDifficultyChoice;
 }) {
   const t = useTranslations("admin.questionBank.editor");
   const tf = useTranslations("admin.questionBank.fieldErrors");
@@ -182,9 +186,9 @@ export function QuestionEditor({
           <span>
             {savedNote.alreadySaved ? t("addAnother.alreadySaved") : savedNote.saved === "published" ? t("addAnother.savedPublished") : t("addAnother.savedDraft")}{" "}
             {questionHref ? (
-              <Link href={questionHref.replace(QUESTION_ID_SLOT, savedNote.id)} className={c.nameLink}>
+              <Button href={questionHref.replace(QUESTION_ID_SLOT, savedNote.id)} variant="secondary" className="ml-2">
                 {t("addAnother.openSaved")}
-              </Link>
+              </Button>
             ) : null}{" "}
             <span className={c.subtle}>{t("addAnother.sessionCount", { count: savedNote.count })}</span>
           </span>
@@ -229,7 +233,7 @@ export function QuestionEditor({
 
       <div className={styles.editorLayout} data-view={view}>
         <div className={styles.editPane}>
-          <QuestionSetupFields binding={binding} subjects={subjects} topics={topics} typeLocked={!creating} />
+          <QuestionSetupFields binding={binding} subjects={subjects} topics={topics} typeLocked={!creating} unreviewedDifficulty={unreviewedDifficulty} />
           <QuestionContentFields binding={binding} />
         </div>
         <QuestionPreviewPanel draft={draft} subjects={subjects} topics={topics} />
@@ -247,18 +251,18 @@ export function QuestionEditor({
           </label>
         ) : null}
         <div className={styles.actionButtons}>
-          <Link href={cancelHref} className={c.buttonQuiet}>
+          <Button href={cancelHref} variant="ghost">
             {t("cancel")}
-          </Link>
+          </Button>
           {live ? null : (
-            <button type="submit" name="intent" value="draft" className={canPublish ? c.buttonSecondary : c.button} disabled={pending}>
+            <Button type="submit" name="intent" value="draft" variant={canPublish ? "secondary" : "primary"} disabled={pending}>
               {pending && submitIntent === "draft" ? t("saving") : another ? t("addAnother.saveDraft") : t("saveDraft")}
-            </button>
+            </Button>
           )}
           {canPublish ? (
-            <button type="submit" name="intent" value="publish" className={c.button} disabled={pending}>
+            <Button type="submit" name="intent" value="publish" disabled={pending}>
               {pending && submitIntent === "publish" ? t("publishing") : live ? t("saveLive") : another ? t("addAnother.publish") : t("publish")}
-            </button>
+            </Button>
           ) : null}
         </div>
       </div>

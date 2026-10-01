@@ -25,6 +25,7 @@ import type { AuthProfile } from "@/lib/auth/types";
 import { studentRoutes } from "@/lib/constants/routes";
 import type { GhanaWassceIconKind, PublicSubjectCard } from "@/lib/content/public-subject-display";
 import { studentFirstName } from "@/lib/student/profile-display";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/utils/cn";
 import styles from "@/components/student/student-portal.module.css";
 
@@ -297,10 +298,10 @@ async function AccessSummaryBlock({ result }: { result: StudentAccessSummaryResu
               {t("accessActiveTitle")}
             </h2>
             <p className={styles.accessBody}>{t("accessErrorBody")}</p>
-            <Link href={studentRoutes.plans} className={styles.accessLinkMuted}>
+            <Button href={studentRoutes.plans} variant="secondary">
               {t("viewPlans")}
               <ArrowRight aria-hidden="true" size={14} />
-            </Link>
+            </Button>
           </div>
         </div>
       </section>
@@ -322,10 +323,10 @@ async function AccessSummaryBlock({ result }: { result: StudentAccessSummaryResu
               {t("accessTitle")}
             </h2>
             <p className={styles.accessBody}>{t("accessNoneBody")}</p>
-            <Link href={studentRoutes.plans} className={styles.accessCta}>
+            <Button href={studentRoutes.plans}>
               {t("explorePlans")}
               <ArrowRight aria-hidden="true" size={14} />
-            </Link>
+            </Button>
           </div>
         </div>
       </section>
@@ -350,10 +351,10 @@ async function AccessSummaryBlock({ result }: { result: StudentAccessSummaryResu
             <p className={styles.accessBody}>
               {t("accessExpiredBody", { date: formatDate(result.access.expiredAt, locale) })}
             </p>
-            <Link href={studentRoutes.plans} className={styles.accessCta}>
+            <Button href={studentRoutes.plans}>
               {t("explorePlans")}
               <ArrowRight aria-hidden="true" size={14} />
-            </Link>
+            </Button>
           </div>
         </div>
       </section>
@@ -374,10 +375,10 @@ async function AccessSummaryBlock({ result }: { result: StudentAccessSummaryResu
           <p className={styles.accessBody}>
             {t("accessExpires", { date: formatDate(result.access.expiresAt, locale) })}
           </p>
-          <Link href={studentRoutes.plans} className={styles.accessLinkMuted}>
+          <Button href={studentRoutes.plans} variant="secondary">
             {t("viewPlans")}
             <ArrowRight aria-hidden="true" size={14} />
-          </Link>
+          </Button>
         </div>
       </div>
     </section>
@@ -423,10 +424,10 @@ async function SubjectsBlock({ result }: { result: DashboardSubjectsResult }) {
             <p className={styles.sectionLede}>{ledeSupport}</p>
           </details>
         </div>
-        <Link href={result.viewAllHref} className={styles.viewAll}>
+        <Button href={result.viewAllHref} variant="secondary">
           {manageLabel}
           <ArrowRight aria-hidden="true" size={14} />
-        </Link>
+        </Button>
       </div>
       {result.subjects.length === 0 ? (
         <>

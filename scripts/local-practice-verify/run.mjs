@@ -4,7 +4,7 @@
  * under each student's database role. The live Supabase project is never touched.
  *
  *   node scripts/local-practice-verify/run.mjs            all migrations, in order
- *   node scripts/local-practice-verify/run.mjs --skip-018  every migration except 018 (019 must not need it)
+ *   node scripts/local-practice-verify/run.mjs --skip-018  migrations up to 019 except 018 (019 must not need it; 020 does)
  *
  * Reuses the dependencies installed for scripts/local-016-ticket-reads-verify.
  */
@@ -76,7 +76,8 @@ async function replayMigrations(client) {
   const storageStub = path.join(repoRoot, "scripts", "local-013-grants-verify", "storage_stub.sql");
   const applied = [];
   for (const file of fs.readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sort()) {
-    if (skip018 && file.includes("_018_")) continue;
+    const seq = /^\d+_(\d{3})_/.exec(file)?.[1];
+    if (skip018 && (seq === "018" || (seq && seq > "019"))) continue;
     if (file.includes("_013_")) await client.query(fs.readFileSync(storageStub, "utf8"));
     try {
       await client.query(fs.readFileSync(path.join(migrationsDir, file), "utf8"));
@@ -284,7 +285,7 @@ async function verify(db, db2) {
 }
 
 async function main() {
-  console.log(`Target: isolated embedded Postgres (${skip018 ? "all migrations except 018" : "all migrations"}); live project untouched`);
+  console.log(`Target: isolated embedded Postgres (${skip018 ? "migrations up to 019 except 018" : "all migrations"}); live project untouched`);
   fs.rmSync(dataDir, { recursive: true, force: true });
   fs.mkdirSync(dataDir, { recursive: true });
   const entry = path.join(depsDir, "node_modules", "embedded-postgres", "dist", "index.js");

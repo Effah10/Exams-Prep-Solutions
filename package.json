@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "i18n:check": "node scripts/check-i18n.mjs",
-    "test": "node --experimental-strip-types --test src/lib/auth/*.test.ts src/lib/admin/*.test.ts src/lib/content/*.test.ts src/lib/billing/*.test.ts src/lib/support/*.test.ts src/lib/phone/*.test.ts src/lib/validators/*.test.ts src/lib/student/*.test.ts src/lib/student/practice/*.test.ts src/lib/student/avatar/*.test.ts",
+    "test": "node --experimental-strip-types --test src/lib/auth/*.test.ts src/lib/admin/*.test.ts src/lib/content/*.test.ts src/lib/billing/*.test.ts src/lib/support/*.test.ts src/lib/phone/*.test.ts src/lib/validators/*.test.ts src/lib/student/*.test.ts src/lib/student/practice/*.test.ts src/lib/student/avatar/*.test.ts src/lib/import/docx/*.test.ts src/lib/import/batch-rules.test.ts",
     "admin:setup": "node scripts/create-initial-admin.mjs"
   },
   "dependencies": {

@@ -1,51 +1,33 @@
-# Importing client question documents (planned workflow)
+# Importing client question documents
 
-**Status:** not built. There is no client sample in the repository, so no importer has been written
-and no format has been guessed. Before any work starts, the client should send **one real Word
-document** (`.docx`) exactly as their authors produce it, ideally containing:
+**Status:** designed, with a local extraction prototype. The Import Centre is **not built** and there is no production change. The Question Bank groundwork (optional topics, Unclassified difficulty and publication dates) is built locally as migration 020 and is not applied live (`docs/020-optional-topics-runbook.md`).
 
-- objective questions with options and the marked answer;
-- at least one theory question with a model answer or marking points;
-- any maths notation, tables or images they normally use;
-- whatever they use for subject, topic, year and source (headings, a cover table, file name…).
+The client supplied a first real document (WASSCE 2022 Social Studies Paper 1, objective). It was used to design and validate the extractor locally, and it is not stored in the repository. Until the Import Centre ships, questions are entered manually with *Add multiple questions* or *Add another after saving*.
 
-Until then, questions are entered manually with *Add multiple questions* or *Add another after
-saving*. Both use the same validation and permissions as the single editor.
+| Document | Purpose |
+| --- | --- |
+| `docs/question-import/wassce-2022-sample-inspection.md` | What the sample contains, confirmed anomalies, and questions for the client |
+| `docs/question-import/extraction-prototype.md` | How the extractor works, how to run it, supported and deferred formats |
+| `docs/question-import/architecture-proposal.md` | Exam papers, one master bank, optional topics, Unclassified difficulty, staging, security, eligibility, UI plan |
+| `docs/question-import/implementation-plan.md` | Phases with acceptance checks, and the decision log |
 
-## Intended flow
+## Changes from the earlier plan
 
-1. **Upload.** An admin with `content.edit` uploads one `.docx` in Admin → Questions → Import.
-   The file is processed server-side, never shared publicly, and deleted after the review is saved
-   or abandoned.
-2. **Extract.** The document is split into candidate questions. For each one we keep the question
-   text, options, marked answer, explanation or model answer, and any year or source found nearby.
-   Formatting is converted to the editor's supported content (paragraphs, lists, `\( \)` maths,
-   tables). Anything that can't be converted faithfully is kept as plain text and flagged, never
-   dropped.
-3. **Review.** The candidates open in the existing *Add multiple questions* workspace, one numbered
-   entry per question, with the same per-entry checks and student preview. The author edits or
-   removes entries before anything is saved.
-4. **Assign topics.** Subject and topic are chosen once as shared details. They may be pre-filled
-   when the document states them clearly, and the author can split entries across topics before
-   saving. Topics are never created automatically.
-5. **Save as drafts.** The first save always creates drafts. Publishing stays an explicit step for
-   admins with `content.publish`, using the same "publish selected entries that pass every check"
-   rule. Saves are retry-safe, so a repeated import does not duplicate questions. Each saved question
-   is audit-logged as a normal create.
+- **Papers, not just topics.** The source structure is Subject → Exam paper → Questions. A Paper details step confirms the paper's details (subject, examination, year, paper number and type, optional session, source country, duration and instructions) and keeps each question's original number and order.
+- **Topics are optional.**
+  - The client's documents have no topics, so imported questions may have no topic assigned.
+  - Topics are still never created automatically.
+- **Difficulty may be Unclassified,** instead of defaulting to "medium" (shown as Standard).
+- **Staging before drafts.**
+  - Extracted items live in a private review area where incomplete items are allowed.
+  - Only reviewed items with a confirmed answer become bank drafts.
+  - Publishing stays a separate step that needs `content.publish`.
+- **Answer candidates are never answers.** Bold marking (confirmed as the client's convention) pre-selects a candidate with its evidence shown. A person confirms it, individually or by explicit bulk confirmation of structurally valid items.
 
-## What gets flagged (never guessed)
+## Still flagged, never guessed
 
-- No marked answer, or more than one marked answer.
-- Fewer than two options, repeated options, or option labels out of sequence.
-- Text that might belong to the previous or next question (for example, a shared passage).
-- Maths, symbols, tables or images that could not be converted.
-- Year or source that is missing or inconsistent with the rest of the document.
-- A question that closely matches one already in the bank.
-
-Flagged entries show their reason in the entry list and can only be saved as drafts until the author
-resolves them.
+Missing or multiple marked answers; irregular options or numbering; text that seems to belong to another question, such as a misplaced explanation; unsupported tables, images or equations; missing paper details; and similarity to existing questions, which never causes an automatic merge.
 
 ## Out of scope for the first version
 
-Scanned PDFs or images (OCR), automatic topic creation, publishing without review, and bulk imports
-of several documents at once.
+PDF, scanned documents (OCR), AI answer inference or classification, automatic topic creation, publishing without review, advanced mock generation, and importing several documents at once.

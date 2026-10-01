@@ -1,0 +1,416 @@
+"use client";
+
+import { AlertCircle, Archive, ArrowLeft, Check, ChevronDown, MoreHorizontal, RotateCcw, Save, Trash2, Undo2 } from "lucide-react";
+import Link from "next/link";
+import { useLocale, useTranslations } from "next-intl";
+import { useActionState, useId, useState, type ReactNode } from "react";
+
+import { AdminSelectField } from "@/components/admin/content/admin-select";
+import { ActionMenu, AdminDialog, type ActionMenuItem } from "@/components/admin/content/exam-paper-ui";
+import { displayCountryName } from "@/i18n/display";
+import { COUNTRIES } from "@/lib/constants/countries";
+import {
+  EXAM_PAPER_SESSIONS,
+  paperTypeChoices,
+  type ExamPaperDeleteState,
+  type ExamPaperDraft,
+  type ExamPaperFormState,
+  type ExamPaperReadiness,
+  type ExamPaperRecord,
+  type ExamPaperStatusState,
+} from "@/lib/content/exam-paper-rules";
+import { cn } from "@/utils/cn";
+import common from "@/components/admin/content/admin-content.module.css";
+import dash from "@/components/admin/admin-dashboard.module.css";
+import styles from "@/components/admin/content/exam-paper.module.css";
+
+type SubjectOption = { id: string; name: string; isActive: boolean };
+type SaveAction = (state: ExamPaperFormState, formData: FormData) => Promise<ExamPaperFormState>;
+type StatusAction = (state: ExamPaperStatusState, formData: FormData) => Promise<ExamPaperStatusState>;
+type DeleteAction = (state: ExamPaperDeleteState, formData: FormData) => Promise<ExamPaperDeleteState>;
+
+function Field({
+  id,
+  label,
+  error,
+  hint,
+  wide,
+  children,
+}: {
+  id: keyof ExamPaperDraft;
+  label: string;
+  error?: string;
+  hint?: string;
+  wide?: boolean;
+  children: (props: { invalid: boolean; describedBy?: string }) => ReactNode;
+}) {
+  const t = useTranslations("admin.examPapers");
+  const errorId = error ? `${id}-error` : undefined;
+  const hintId = hint ? `${id}-hint` : undefined;
+  const describedBy = [errorId, hintId].filter(Boolean).join(" ") || undefined;
+  return (
+    <div className={wide ? styles.wide : undefined}>
+      <label id={`${id}-label`} htmlFor={id} className={common.label}>{label}</label>
+      {children({ invalid: Boolean(error), describedBy })}
+      {hint ? <p id={hintId} className={styles.hint}>{hint}</p> : null}
+      {error ? <p id={errorId} className={common.fieldError}>{t(`fieldErrors.${error}` as "fieldErrors.subjectRequired")}</p> : null}
+    </div>
+  );
+}
+
+export function ExamPaperForm({
+  action,
+  paper,
+  subjects,
+  cancelHref,
+  returnQuery,
+  editing,
+}: {
+  action: SaveAction;
+  paper?: ExamPaperDraft;
+  subjects: SubjectOption[];
+  cancelHref: string;
+  returnQuery?: string;
+  editing?: boolean;
+}) {
+  const t = useTranslations("admin.examPapers");
+  const locale = useLocale();
+  const [state, formAction, pending] = useActionState(action, {});
+  const errors = state.fieldErrors ?? {};
+  const types = paperTypeChoices(paper?.paperType);
+  const countryOptions: { value: string; label: string }[] = COUNTRIES.map((country) => ({ value: country.code, label: displayCountryName(country.code, locale) }));
+  if (paper?.countryCode && paper.countryCode !== "REGIONAL" && !countryOptions.some((option) => option.value === paper.countryCode)) {
+    countryOptions.push({ value: paper.countryCode, label: displayCountryName(paper.countryCode, locale) });
+  }
+  if (paper?.countryCode === "REGIONAL") countryOptions.push({ value: "REGIONAL", label: t("regional") });
+  const moreHasValues = Boolean(paper?.session || paper?.countryCode || paper?.paperNumber || paper?.instructions);
+  const [moreOpen, setMoreOpen] = useState(moreHasValues);
+
+  return (
+    <form action={formAction} className={editing ? styles.formBody : styles.panel} noValidate aria-busy={pending}>
+      {paper?.id ? <input type="hidden" name="id" value={paper.id} /> : null}
+      <input type="hidden" name="examBody" value={paper?.examBody ?? "WAEC"} />
+      <input type="hidden" name="examination" value={paper?.examination ?? "WASSCE"} />
+      {editing ? <><input type="hidden" name="tab" value="details" /><input type="hidden" name="editing" value="1" /></> : null}
+      {returnQuery ? <input type="hidden" name="from" value={returnQuery} /> : null}
+      <p className={styles.hint}>{t("draftHint")}</p>
+      {state.error ? (
+        <div role="alert" className={styles.error}>
+          <AlertCircle aria-hidden="true" size={16} /> {t(`errors.${state.error}`)}
+        </div>
+      ) : null}
+      <div className={styles.formGrid}>
+        <Field id="subjectId" label={t("fields.subject")} error={errors.subjectId}>
+          {({ invalid, describedBy }) => (
+            <AdminSelectField
+              id="subjectId"
+              labelId="subjectId-label"
+              name="subjectId"
+              defaultValue={paper?.subjectId ?? ""}
+              invalid={invalid}
+              describedBy={describedBy}
+              options={[
+                { value: "", label: t("placeholders.subject") },
+                ...subjects.map((subject) => ({ value: subject.id, label: subject.name, tag: subject.isActive ? undefined : t("inactive") })),
+              ]}
+              search={{ label: t("searchSubjects"), noMatches: t("noSubjects") }}
+            />
+          )}
+        </Field>
+        <Field id="year" label={t("fields.year")} error={errors.year}>
+          {({ invalid, describedBy }) => (
+            <input id="year" name="year" type="number" min={1990} max={2100} className={common.input} defaultValue={paper?.year ?? ""} aria-invalid={invalid || undefined} aria-describedby={describedBy} />
+          )}
+        </Field>
+        <Field id="paperType" label={t("fields.paperType")} error={errors.paperType}>
+          {({ invalid, describedBy }) => (
+            <AdminSelectField
+              id="paperType"
+              labelId="paperType-label"
+              name="paperType"
+              defaultValue={paper?.paperType ?? ""}
+              invalid={invalid}
+              describedBy={describedBy}
+              options={[{ value: "", label: t("placeholders.type") }, ...types.map((value) => ({ value, label: t(`types.${value}`) }))]}
+            />
+          )}
+        </Field>
+        <Field id="durationMinutes" label={t("fields.duration")} error={errors.durationMinutes}>
+          {({ invalid, describedBy }) => (
+            <input id="durationMinutes" name="durationMinutes" type="number" min={1} max={1440} className={common.input} defaultValue={paper?.durationMinutes ?? ""} aria-invalid={invalid || undefined} aria-describedby={describedBy} />
+          )}
+        </Field>
+      </div>
+      <details className={styles.more} open={moreOpen} onToggle={(event) => setMoreOpen(event.currentTarget.open)}>
+        <summary>{t("moreOptions")} <ChevronDown aria-hidden="true" size={16} /></summary>
+        <div className={styles.formGrid}>
+          <Field id="session" label={t("fields.session")} error={errors.session}>
+            {({ invalid, describedBy }) => (
+              <AdminSelectField
+                id="session"
+                labelId="session-label"
+                name="session"
+                defaultValue={paper?.session ?? ""}
+                invalid={invalid}
+                describedBy={describedBy}
+                options={[{ value: "", label: t("unspecified") }, ...EXAM_PAPER_SESSIONS.map((value) => ({ value, label: t(`sessions.${value}`) }))]}
+              />
+            )}
+          </Field>
+          <Field id="countryCode" label={t("fields.country")} error={errors.countryCode}>
+            {({ invalid, describedBy }) => (
+              <AdminSelectField
+                id="countryCode"
+                labelId="countryCode-label"
+                name="countryCode"
+                defaultValue={paper?.countryCode ?? ""}
+                invalid={invalid}
+                describedBy={describedBy}
+                options={[{ value: "", label: t("unspecified") }, ...countryOptions]}
+              />
+            )}
+          </Field>
+          <Field id="paperNumber" label={t("fields.paperNumber")} error={errors.paperNumber}>
+            {({ invalid, describedBy }) => (
+              <input id="paperNumber" name="paperNumber" className={common.input} defaultValue={paper?.paperNumber ?? ""} maxLength={20} aria-invalid={invalid || undefined} aria-describedby={describedBy} />
+            )}
+          </Field>
+          <Field id="instructions" label={t("fields.instructions")} error={errors.instructions} wide>
+            {({ invalid, describedBy }) => (
+              <textarea id="instructions" name="instructions" className={common.textarea} defaultValue={paper?.instructions ?? ""} maxLength={4000} rows={3} aria-invalid={invalid || undefined} aria-describedby={describedBy} />
+            )}
+          </Field>
+        </div>
+      </details>
+      <div className={styles.formFoot}>
+        <Link href={cancelHref} className={cn(styles.btn, styles.btnSecondary)}>{t("cancel")}</Link>
+        <button type="submit" className={cn(styles.btn, styles.btnPrimary)} disabled={pending} aria-busy={pending || undefined}>
+          <Save aria-hidden="true" size={16} /> {pending ? t("saving") : paper?.id ? t("save") : t("create")}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export function BackToPapers({ href }: { href: string }) {
+  const t = useTranslations("admin.examPapers");
+  return (
+    <Link href={href} className={cn(styles.btn, styles.btnSecondary, styles.backButton)}>
+      <ArrowLeft aria-hidden="true" size={16} /> {t("title")}
+    </Link>
+  );
+}
+
+function issueHref(base: string, item: string, questionId?: string) {
+  const [path, query = ""] = base.split("?");
+  const params = new URLSearchParams(query);
+  const field = item === "year" ? "year" : item === "paper_type" || item === "unsupported_paper_type" ? "paperType" : item === "duration_minutes" ? "durationMinutes" : "";
+  if (field) {
+    params.set("tab", "details");
+    params.set("edit", "1");
+    return `${path}?${params.toString()}#${field}`;
+  }
+  params.set("tab", "questions");
+  params.delete("edit");
+  return `${path}?${params.toString()}#${questionId ? `question-${questionId}` : "paper-questions"}`;
+}
+
+function StatusFields({ paper, tab, editing, returnQuery }: { paper: ExamPaperRecord; tab: string; editing: boolean; returnQuery?: string }) {
+  return (
+    <>
+      <input type="hidden" name="id" value={paper.id} />
+      <input type="hidden" name="fromStatus" value={paper.status} />
+      <input type="hidden" name="tab" value={tab} />
+      {editing ? <input type="hidden" name="editing" value="1" /> : null}
+      {returnQuery ? <input type="hidden" name="from" value={returnQuery} /> : null}
+    </>
+  );
+}
+
+export function ExamPaperHeader({
+  title,
+  backHref,
+  paper,
+  publishPermission,
+  canEdit,
+  returnQuery,
+  tab,
+  editing,
+  pageHref,
+  statusAction,
+  deleteAction,
+}: {
+  title: string;
+  backHref: string;
+  paper: ExamPaperRecord;
+  publishPermission: boolean;
+  canEdit: boolean;
+  returnQuery?: string;
+  tab: "questions" | "details";
+  editing: boolean;
+  pageHref: string;
+  statusAction: StatusAction;
+  deleteAction: DeleteAction;
+}) {
+  const t = useTranslations("admin.examPapers");
+  const [issuesOpen, setIssuesOpen] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [statusState, statusForm, statusPending] = useActionState(async (previous: ExamPaperStatusState, formData: FormData) => {
+    const result = await statusAction(previous, formData);
+    if (result.error === "notReady") setIssuesOpen(true);
+    if (result.error) setConfirmOpen(false);
+    return result;
+  }, {});
+  const [deleteState, deleteForm, deletePending] = useActionState(deleteAction, {});
+  const formId = useId();
+  const issuesId = useId();
+  const readiness: ExamPaperReadiness = paper.readiness;
+  const blockers = [...readiness.missingDetails, ...readiness.issues.filter((item) => item !== "confirm_questions")];
+  const onlyNoQuestions = blockers.length === 1 && blockers[0] === "no_questions";
+  const needsConfirm = blockers.length === 0 && readiness.issues.includes("confirm_questions");
+  const history = Boolean(paper.firstPublishedAt || paper.lastPublishedAt);
+  const canDelete = canEdit && paper.status === "draft" && readiness.deleteBlocker === null && (!history || publishPermission);
+  const deleteHint =
+    readiness.deleteBlocker === "published" ? t("deleteWithdrawFirst")
+    : readiness.deleteBlocker === "referenced" ? t("deleteReferenced")
+    : readiness.deleteBlocker === "archived" ? t("deleteArchived")
+    : !canDelete ? t("deleteNeedsPublish")
+    : t("deleteMenuHint");
+
+  const menuItems: ActionMenuItem[] = [];
+  if (paper.status !== "archived") {
+    menuItems.push({
+      key: "archive",
+      label: t("archive"),
+      icon: <Archive aria-hidden="true" size={16} />,
+      disabled: statusPending || (paper.status === "published" && !publishPermission),
+      submit: { form: formId, name: "status", value: "archived" },
+    });
+  }
+  menuItems.push({
+    key: "delete",
+    label: t("deletePaper"),
+    hint: deleteHint,
+    icon: <Trash2 aria-hidden="true" size={16} />,
+    tone: "danger",
+    disabled: !canDelete,
+    onSelect: () => setDeleteOpen(true),
+  });
+
+  const publishButton = (
+    <button
+      type={needsConfirm ? "button" : "submit"}
+      form={needsConfirm ? undefined : formId}
+      name={needsConfirm ? undefined : "status"}
+      value={needsConfirm ? undefined : "published"}
+      className={cn(styles.btn, styles.btnPrimary)}
+      disabled={!publishPermission || statusPending}
+      aria-busy={statusPending || undefined}
+      onClick={needsConfirm ? () => setConfirmOpen(true) : undefined}
+    >
+      <Check aria-hidden="true" size={16} /> {t("publish")}
+    </button>
+  );
+
+  const issueCount = onlyNoQuestions ? 0 : blockers.length;
+  const showNotice = canEdit && paper.status === "draft" && blockers.length > 0;
+
+  return (
+    <header className={styles.head}>
+      <BackToPapers href={backHref} />
+      <div className={styles.headRow}>
+        <div className={styles.headTitle}>
+          <h1 className={dash.dashTitle}>{title}</h1>
+          <span className={styles.statusBadge} data-status={paper.status}>{t(`statuses.${paper.status}`)}</span>
+        </div>
+        {canEdit ? (
+          <div className={styles.headActions}>
+            <form id={formId} action={statusForm} hidden>
+              <StatusFields paper={paper} tab={tab} editing={editing} returnQuery={returnQuery} />
+            </form>
+            {paper.status === "draft" ? publishButton : null}
+            {paper.status === "published" ? (
+              <button type="submit" form={formId} name="status" value="draft" className={cn(styles.btn, styles.btnSecondary)} disabled={!publishPermission || statusPending}>
+                <Undo2 aria-hidden="true" size={16} /> {t("withdraw")}
+              </button>
+            ) : null}
+            {paper.status === "archived" ? (
+              <button type="submit" form={formId} name="status" value="draft" className={cn(styles.btn, styles.btnSecondary)} disabled={statusPending}>
+                <RotateCcw aria-hidden="true" size={16} /> {t("restoreDraft")}
+              </button>
+            ) : null}
+            <ActionMenu label={t("moreActions")} trigger={<><MoreHorizontal aria-hidden="true" size={16} /> {t("moreActions")}</>} items={menuItems} />
+          </div>
+        ) : null}
+      </div>
+      {statusState.error && statusState.error !== "notReady" ? (
+        <p className={cn(common.banner, common.bannerError)} role="alert">
+          <AlertCircle aria-hidden="true" size={16} /> {t(`statusErrors.${statusState.error}`)}
+        </p>
+      ) : null}
+      {showNotice ? (
+        <div className={styles.notice} data-alert={statusState.error === "notReady" || undefined}>
+          <div className={styles.noticeRow}>
+            <AlertCircle aria-hidden="true" size={16} />
+            <span role={statusState.error === "notReady" ? "alert" : undefined}>
+              {issueCount ? t("itemsNeedAttention", { count: issueCount }) : t("addQuestionsToPublish")}
+            </span>
+            {issueCount ? (
+              <button type="button" className={styles.linkButton} aria-expanded={issuesOpen} aria-controls={issuesId} onClick={() => setIssuesOpen((open) => !open)}>
+                {issuesOpen ? t("hideIssues") : t("viewIssues")}
+                <ChevronDown aria-hidden="true" size={15} className={styles.chevron} data-open={issuesOpen || undefined} />
+              </button>
+            ) : null}
+          </div>
+          {issueCount ? (
+            <ul id={issuesId} className={styles.issues} hidden={!issuesOpen}>
+              {blockers.map((item) => (
+                <li key={item}>
+                  <a href={issueHref(pageHref, item)}>
+                    {item === "question_count_mismatch"
+                      ? t("sourceTotal", { expected: readiness.expectedQuestionCount ?? 0, count: readiness.memberCount })
+                      : t(`readiness.${item}` as "readiness.year")}
+                  </a>
+                  {item === "ineligible_questions" ? (
+                    <span className={styles.issueRefs}>
+                      {readiness.attentionQuestionIds.map((questionId) => {
+                        const position = paper.members.findIndex((member) => member.questionId === questionId) + 1;
+                        return <a key={questionId} href={issueHref(pageHref, item, questionId)}>{t("questionNumber", { number: position || 1 })}</a>;
+                      })}
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+
+      <AdminDialog open={confirmOpen} title={t("publishConfirmTitle")} description={t("publishConfirmBody")} onClose={() => setConfirmOpen(false)}>
+        <form action={statusForm} className={styles.dialogFoot}>
+          <StatusFields paper={paper} tab={tab} editing={editing} returnQuery={returnQuery} />
+          <input type="hidden" name="confirmQuestions" value="true" />
+          <button type="button" className={cn(styles.btn, styles.btnSecondary)} onClick={() => setConfirmOpen(false)}>{t("cancel")}</button>
+          <button type="submit" name="status" value="published" className={cn(styles.btn, styles.btnPrimary)} disabled={statusPending} aria-busy={statusPending || undefined}>
+            <Check aria-hidden="true" size={16} /> {t("publishConfirmAction")}
+          </button>
+        </form>
+      </AdminDialog>
+
+      <AdminDialog open={deleteOpen} title={t("deleteTitle")} description={t("deleteBody")} onClose={() => setDeleteOpen(false)}>
+        <form action={deleteForm} className={styles.dialogStack}>
+          <input type="hidden" name="id" value={paper.id} />
+          {returnQuery ? <input type="hidden" name="from" value={returnQuery} /> : null}
+          {deleteState.error ? <p className={cn(common.banner, common.bannerError)} role="alert">{t(`deleteErrors.${deleteState.error}`)}</p> : null}
+          <div className={styles.dialogFoot}>
+            <button type="button" className={cn(styles.btn, styles.btnSecondary)} onClick={() => setDeleteOpen(false)}>{t("cancel")}</button>
+            <button type="submit" className={cn(styles.btn, styles.btnDanger)} disabled={deletePending} aria-busy={deletePending || undefined}>
+              <Trash2 aria-hidden="true" size={16} /> {t("deletePaper")}
+            </button>
+          </div>
+        </form>
+      </AdminDialog>
+    </header>
+  );
+}

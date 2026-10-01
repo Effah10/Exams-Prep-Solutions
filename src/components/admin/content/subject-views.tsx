@@ -1,4 +1,4 @@
-import { BookOpen, ListTree, Plus, Search, SearchX } from "lucide-react";
+import { BookOpen, FileQuestion, ListTree, NotebookTabs, Plus, Search, SearchX, Settings2 } from "lucide-react";
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 
@@ -7,6 +7,9 @@ import { ActiveState, Banner, EmptyPanel, PageHead, PersistFields } from "@/comp
 import { AdminSelectField } from "@/components/admin/content/admin-select";
 import { StatusToggle } from "@/components/admin/content/status-toggle";
 import { SubjectForm } from "@/components/admin/content/subject-form";
+import { adminRoutes } from "@/lib/constants/routes";
+import { questionFilterQuery } from "@/lib/content/question-rules";
+import { examPaperFilterQuery } from "@/lib/content/exam-paper-rules";
 import {
   catalogueEntry,
   type AdminSubjectRow,
@@ -173,12 +176,9 @@ export async function SubjectsListView({
                       {filtered.map((row) => (
                         <tr key={row.id}>
                           <th scope="row">
-                            <span className={styles.nameCell}>
-                              <Link href={routes.subject(row.id)} className={styles.nameLink}>
-                                {row.name}
-                              </Link>
-                              <span className={cn(styles.subtle, styles.mono)}>{row.slug}</span>
-                            </span>
+                            <Link href={routes.subject(row.id)} className={styles.nameLink}>
+                              {row.name}
+                            </Link>
                           </th>
                           <td>
                             <span className={styles.typeTag}>{row.isCore ? t("common.core") : t("common.elective")}</span>
@@ -206,12 +206,9 @@ export async function SubjectsListView({
                   {filtered.map((row) => (
                     <li key={row.id} className={styles.cardItem}>
                       <div className={styles.cardTop}>
-                        <span className={styles.nameCell}>
-                          <Link href={routes.subject(row.id)} className={styles.nameLink}>
-                            {row.name}
-                          </Link>
-                          <span className={cn(styles.subtle, styles.mono)}>{row.slug}</span>
-                        </span>
+                        <Link href={routes.subject(row.id)} className={styles.nameLink}>
+                          {row.name}
+                        </Link>
                         <ActiveState active={row.isActive} label={row.isActive ? t("common.active") : t("common.inactive")} />
                       </div>
                       <div className={styles.cardMeta}>
@@ -288,17 +285,26 @@ export async function SubjectDetailView({
         back={{ href: routes.subjects, label: t("subjectDetail.allSubjects") }}
         title={subject.name}
         subtitle={canEdit ? t("subjectDetail.subtitleEdit") : t("subjectDetail.subtitleView")}
-        actions={
-          <Link href={routes.topics(subject.id)} className={styles.buttonSecondary}>
-            <ListTree aria-hidden="true" size={17} />
-            {canEdit ? t("subjectDetail.manageTopics") : t("subjectDetail.viewTopics")}
-          </Link>
-        }
       />
       {notice ? <Banner tone="success">{t(`notices.${notice}`)}</Banner> : null}
       {!canEdit ? <Banner tone="info">{t("common.viewOnly")}</Banner> : null}
 
-      <div className={styles.split}>
+      <nav className={styles.subjectHub} aria-label={t("subjectDetail.hubLabel")}>
+        <Link href={`${adminRoutes.questions}?${questionFilterQuery({ q: "", subjectId: subject.id, topicId: "", examPaperId: "", type: "", status: "", page: 1 })}`} className={styles.hubLink}>
+          <FileQuestion aria-hidden="true" size={17} /> {t("subjectDetail.hubQuestions")}
+        </Link>
+        <Link href={`${adminRoutes.examPapers}?${examPaperFilterQuery({ q: "", subjectId: subject.id, status: "", type: "" })}`} className={styles.hubLink}>
+          <NotebookTabs aria-hidden="true" size={17} /> {t("subjectDetail.hubPapers")}
+        </Link>
+        <Link href={routes.topics(subject.id)} className={styles.hubLink}>
+          <ListTree aria-hidden="true" size={17} /> {t("subjectDetail.hubTopics")}
+        </Link>
+        <a href="#subject-settings" className={styles.hubLink}>
+          <Settings2 aria-hidden="true" size={17} /> {t("subjectDetail.hubSettings")}
+        </a>
+      </nav>
+
+      <div className={styles.split} id="subject-settings">
         {canEdit ? (
           <section className={cn(dash.card, dash.panel)} aria-labelledby="subject-form-heading">
             <h2 id="subject-form-heading" className={cn(dash.sectionTitle, dash.panelTitleSpaced)}>

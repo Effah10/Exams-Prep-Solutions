@@ -1,0 +1,348 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { deflateRawSync } from "node:zlib";
+
+import { extractDocx } from "./index.ts";
+import { runsToRich } from "./extract.ts";
+
+// ---------------------------------------------------------------- Synthetic DOCX builder
+
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+const crc32 = (buf: Buffer) => {
+  let c = 0xffffffff;
+  for (const b of buf) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+};
+
+function zip(files: Record<string, string>, deflate = true): Buffer {
+  const locals: Buffer[] = [];
+  const centrals: Buffer[] = [];
+  let offset = 0;
+  for (const [name, content] of Object.entries(files)) {
+    const raw = Buffer.from(content, "utf8");
+    const data = deflate ? deflateRawSync(raw) : raw;
+    const nameBuf = Buffer.from(name, "utf8");
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(deflate ? 8 : 0, 8);
+    local.writeUInt32LE(crc32(raw), 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(raw.length, 22);
+    local.writeUInt16LE(nameBuf.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(deflate ? 8 : 0, 10);
+    central.writeUInt32LE(crc32(raw), 16);
+    central.writeUInt32LE(data.length, 20);
+    central.writeUInt32LE(raw.length, 24);
+    central.writeUInt16LE(nameBuf.length, 28);
+    central.writeUInt32LE(offset, 42);
+    locals.push(local, nameBuf, data);
+    centrals.push(central, nameBuf);
+    offset += local.length + nameBuf.length + data.length;
+  }
+  const dir = Buffer.concat(centrals);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(Object.keys(files).length, 8);
+  end.writeUInt16LE(Object.keys(files).length, 10);
+  end.writeUInt32LE(dir.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, dir, end]);
+}
+
+const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"';
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+
+type R = string | { t: string; b?: boolean; i?: boolean; hl?: string };
+const run = (r: R) => {
+  const { t, b, i, hl } = typeof r === "string" ? { t: r } : r;
+  const props = `${b ? "<w:b/>" : ""}${i ? "<w:i/>" : ""}${hl ? `<w:highlight w:val="${hl}"/>` : ""}`;
+  return `<w:r>${props ? `<w:rPr>${props}</w:rPr>` : ""}<w:t xml:space="preserve">${esc(t)}</w:t></w:r>`;
+};
+/** A paragraph; `num` is [numId, ilvl] for Word list numbering. */
+const p = (runs: R[] | R, num?: [number, number], extra = "") =>
+  `<w:p>${num ? `<w:pPr><w:numPr><w:ilvl w:val="${num[1]}"/><w:numId w:val="${num[0]}"/></w:numPr></w:pPr>` : ""}${(Array.isArray(runs) ? runs : [runs]).map(run).join("")}${extra}</w:p>`;
+
+type Abstract = { id: number; levels: [string, string][] };
+function numberingXml(abstracts: Abstract[], nums: { id: number; abstract: number; start?: [number, number] }[]) {
+  const a = abstracts
+    .map((x) => `<w:abstractNum w:abstractNumId="${x.id}">${x.levels.map(([fmt, text], i) => `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/><w:lvlText w:val="${text}"/></w:lvl>`).join("")}</w:abstractNum>`)
+    .join("");
+  const n = nums
+    .map((x) => `<w:num w:numId="${x.id}"><w:abstractNumId w:val="${x.abstract}"/>${x.start ? `<w:lvlOverride w:ilvl="${x.start[0]}"><w:startOverride w:val="${x.start[1]}"/></w:lvlOverride>` : ""}</w:num>`)
+    .join("");
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:numbering ${NS}>${a}${n}</w:numbering>`;
+}
+
+function docx(body: string, numbering?: string, extra: Record<string, string> = {}) {
+  return zip({
+    "[Content_Types].xml": "<Types/>",
+    "word/document.xml": `<?xml version="1.0" encoding="UTF-8"?><w:document ${NS}><w:body>${body}<w:sectPr/></w:body></w:document>`,
+    ...(numbering ? { "word/numbering.xml": numbering } : {}),
+    ...extra,
+  });
+}
+
+function extract(buf: Buffer) {
+  const out = extractDocx(buf);
+  assert.equal(out.status, "ok", out.status === "rejected" ? out.message : "");
+  return (out as Extract<typeof out, { status: "ok" }>).result;
+}
+
+const codes = (q: { warnings: { code: string }[] }) => q.warnings.map((w) => w.code);
+
+// Question list uses numId 7; each option list has its own abstract, as Word produces.
+const WORD_LISTS = numberingXml(
+  [
+    { id: 30, levels: [["decimal", "%1."]] },
+    { id: 31, levels: [["upperLetter", "%1."]] },
+    { id: 32, levels: [["upperRoman", "%1."]] },
+    { id: 33, levels: [["upperLetter", "%1."]] },
+    { id: 34, levels: [["upperLetter", "%1."]] },
+  ],
+  [
+    { id: 7, abstract: 30 },
+    { id: 11, abstract: 31 },
+    { id: 12, abstract: 32 },
+    { id: 13, abstract: 33 },
+    { id: 14, abstract: 34 },
+  ],
+);
+
+// ---------------------------------------------------------------- Tests
+
+test("Word-numbered questions keep order, statements, options and bold candidates", () => {
+  const body = [
+    p({ t: "MOCK PAPER 2031", b: true }),
+    p(["Synthetic stem one with ", { t: "emphasis", b: true }, " inside"], [7, 0]),
+    p("alpha", [11, 0]),
+    p({ t: "beta", b: true }, [11, 0]),
+    p("gamma", [11, 0]),
+    p("delta", [11, 0]),
+    p({ t: "Explanation for one.", b: true, i: true }),
+    p(""),
+    p("Synthetic stem two", [7, 0]),
+    p("first statement", [12, 0]),
+    p("second statement", [12, 0]),
+    p("third statement", [12, 0]),
+    p(""),
+    p({ t: "I only", b: true }, [13, 0]),
+    p("II only", [13, 0]),
+    p("I and III only", [13, 0]),
+    p("I, II and III", [13, 0]),
+    p({ t: "Explanation for two.", i: true }),
+    p("Synthetic stem three", [7, 0]),
+    p("one", [14, 0]),
+    p("two", [14, 0]),
+    p({ t: "three", b: true }, [14, 0]),
+    p("four", [14, 0]),
+    p({ t: "Explanation for three.", i: true }),
+  ].join("");
+  const result = extract(docx(body, WORD_LISTS));
+
+  assert.equal(result.questions.length, 3);
+  assert.deepEqual(result.questions.map((q) => q.sourceNumber), [1, 2, 3]);
+  const [q1, q2, q3] = result.questions;
+  assert.equal(q1.stem, "Synthetic stem one with **emphasis** inside");
+  assert.deepEqual(q1.options.map((o) => o.label), ["A", "B", "C", "D"]);
+  assert.equal(q1.options[1].text, "beta");
+  assert.equal(q1.answer.status, "candidate");
+  assert.equal(q1.answer.label, "B");
+  assert.equal(q1.answer.basis, "formatting");
+  assert.equal(q1.explanation, "Explanation for one.");
+  assert.equal(q1.reviewStatus, "needs_confirmation");
+
+  assert.deepEqual(q2.statements.map((s) => s.label), ["I", "II", "III"]);
+  assert.equal(q2.options.length, 4, "statements are not options");
+  assert.equal(q2.questionText, "Synthetic stem two\n\nI. first statement\nII. second statement\nIII. third statement");
+  assert.equal(q2.answer.label, "A");
+  assert.equal(q3.answer.label, "C");
+  assert.deepEqual(result.preamble.map((x) => x.text), ["MOCK PAPER 2031"]);
+  assert.equal(result.paperSuggestions.find((s) => s.field === "year")?.value, "2031");
+  assert.equal(result.paperSuggestions.find((s) => s.field === "session")?.source, "missing");
+});
+
+test("no bold option leaves the answer unset and asks for review", () => {
+  const body = [p("Stem", [7, 0]), p("a", [11, 0]), p("b", [11, 0]), p(["c ", { t: "partly", b: true }], [11, 0]), p({ t: "d", hl: "yellow" }, [11, 0]), p("Why.")].join("");
+  const [q] = extract(docx(body, WORD_LISTS)).questions;
+  assert.equal(q.answer.status, "missing");
+  assert.equal(q.answer.label, null);
+  assert.ok(codes(q).includes("missing_answer_candidate"));
+  assert.ok(codes(q).includes("weak_answer_signal"), "partial bold and highlight are reported, not used");
+  assert.equal(q.reviewStatus, "needs_attention");
+});
+
+test("several bold options are never resolved automatically", () => {
+  const body = [p("Stem", [7, 0]), p({ t: "a", b: true }, [11, 0]), p({ t: "b", b: true }, [11, 0]), p("c", [11, 0]), p("d", [11, 0]), p("Why.")].join("");
+  const [q] = extract(docx(body, WORD_LISTS)).questions;
+  assert.equal(q.answer.status, "multiple");
+  assert.equal(q.answer.optionIndex, null);
+  assert.ok(codes(q).includes("multiple_answer_candidates"));
+});
+
+test("bold words in the stem do not count as answer marking", () => {
+  const body = [p(["Which is ", { t: "NOT", b: true }, " true?"], [7, 0]), p("a", [11, 0]), p("b", [11, 0]), p("c", [11, 0]), p("d", [11, 0]), p("Why.")].join("");
+  const [q] = extract(docx(body, WORD_LISTS)).questions;
+  assert.equal(q.stem, "Which is **NOT** true?");
+  assert.equal(q.answer.status, "missing");
+});
+
+test("typed numbering variations are recognised and flagged as typed", () => {
+  const body = [
+    p("1. First typed stem"),
+    p("A. one"),
+    p({ t: "B. two", b: true }),
+    p("C. three"),
+    p("D. four"),
+    p("An explanation."),
+    p("Q2) Second typed stem"),
+    p("(i) statement one"),
+    p("(ii) statement two"),
+    p("(a) yes"),
+    p("(b) no"),
+    p({ t: "(c) both", b: true }),
+    p("(d) neither"),
+  ].join("");
+  const result = extract(docx(body));
+  assert.equal(result.questions.length, 2);
+  const [q1, q2] = result.questions;
+  assert.equal(q1.stem, "First typed stem");
+  assert.equal(q1.answer.label, "B");
+  assert.equal(q1.options[1].text, "two");
+  assert.ok(codes(q1).includes("manual_numbering"));
+  assert.equal(q2.sourceNumber, 2);
+  assert.deepEqual(q2.statements.map((s) => s.label), ["I", "II"]);
+  assert.deepEqual(q2.options.map((o) => o.label), ["A", "B", "C", "D"]);
+  assert.equal(q2.answer.label, "C");
+  assert.ok(codes(q2).includes("missing_explanation"));
+});
+
+test("continued option lists and numbering gaps are flagged, not corrected", () => {
+  const numbering = numberingXml(
+    [
+      { id: 1, levels: [["decimal", "%1."]] },
+      { id: 2, levels: [["upperLetter", "%1."]] },
+    ],
+    [
+      { id: 1, abstract: 1 },
+      { id: 3, abstract: 1, start: [0, 5] },
+      { id: 2, abstract: 2 },
+      { id: 4, abstract: 2 },
+    ],
+  );
+  const body = [
+    p("First", [1, 0]),
+    ...["a", "b", "c"].map((t) => p(t, [2, 0])),
+    p({ t: "d", b: true }, [2, 0]),
+    p("Why."),
+    p("Restarted at five", [3, 0]),
+    ...["e", "f", "g"].map((t) => p(t, [4, 0])),
+    p({ t: "h", b: true }, [4, 0]),
+    p("Why."),
+  ].join("");
+  const result = extract(docx(body, numbering));
+  const [q1, q2] = result.questions;
+  assert.equal(q1.sourceNumber, 1);
+  assert.equal(q2.sourceNumber, 5);
+  assert.ok(codes(q2).includes("numbering_gap"));
+  assert.deepEqual(q2.options.map((o) => o.label), ["E", "F", "G", "H"], "labels are kept as Word shows them");
+  assert.ok(codes(q2).includes("option_labels_irregular"));
+});
+
+test("tables, images and equations are flagged and block the affected item", () => {
+  const drawing = '<w:r><w:drawing><wp:inline xmlns:wp="x"/></w:drawing></w:r>';
+  const body = [
+    '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Cell text</w:t></w:r></w:p></w:tc></w:tr></w:tbl>',
+    p("Stem with a picture", [7, 0], drawing),
+    ...["a", "b", "c"].map((t) => p(t, [11, 0])),
+    p({ t: "d", b: true }, [11, 0]),
+    p("Stem with maths", [7, 0], "<m:oMath><m:r><m:t>x</m:t></m:r></m:oMath>"),
+    ...["a", "b", "c"].map((t) => p(t, [13, 0])),
+    p({ t: "d", b: true }, [13, 0]),
+  ].join("");
+  const result = extract(docx(body, WORD_LISTS));
+  assert.equal(result.documentWarnings[0].code, "unsupported_content");
+  assert.match(result.documentWarnings[0].message, /Cell text/);
+  const [q1, q2] = result.questions;
+  assert.equal(q1.unsupported[0].kind, "image");
+  assert.equal(q1.reviewStatus, "blocked");
+  assert.equal(q2.unsupported[0].kind, "equation");
+  assert.equal(q2.reviewStatus, "blocked");
+});
+
+test("optional template lines give an explicit answer, explanation and metadata", () => {
+  const body = [
+    p("1. Template stem"),
+    p("A. one"),
+    p("B. two"),
+    p("C. three"),
+    p("D. four"),
+    p("Answer: C"),
+    p("Explanation: Because three."),
+    p("Topic: Numbers"),
+    p("Difficulty: Standard"),
+    p("2. Conflicting stem"),
+    p({ t: "A. one", b: true }),
+    p("B. two"),
+    p("Answer: B"),
+  ].join("");
+  const [q1, q2] = extract(docx(body)).questions;
+  assert.equal(q1.answer.label, "C");
+  assert.equal(q1.answer.basis, "explicit");
+  assert.equal(q1.explanation, "Because three.");
+  assert.deepEqual(q1.metadata, { topic: "Numbers", difficulty: "Standard" });
+  assert.equal(q2.answer.status, "conflict");
+  assert.ok(codes(q2).includes("answer_conflict"));
+});
+
+test("an explanation that describes a neighbouring answer is flagged on both questions", () => {
+  const body = [
+    p("How are disputes usually settled by a neutral party?", [7, 0]),
+    p("Warfare", [11, 0]),
+    p({ t: "Mediation", b: true }, [11, 0]),
+    p("Taxation", [11, 0]),
+    p("Migration", [11, 0]),
+    p(""),
+    p("Loyalty to one's country is called", [7, 0]),
+    p("identity", [13, 0]),
+    p({ t: "patriotism", b: true }, [13, 0]),
+    p("awareness", [13, 0]),
+    p("citizenship", [13, 0]),
+    p({ t: "Mediation involves a neutral third party helping both sides agree.", i: true }),
+  ].join("");
+  const [q1, q2] = extract(docx(body, WORD_LISTS)).questions;
+  assert.ok(codes(q1).includes("missing_explanation"));
+  assert.ok(codes(q1).includes("explanation_possibly_displaced"));
+  assert.ok(codes(q2).includes("explanation_mismatch_suspected"));
+  assert.equal(q2.warnings.find((w) => w.code === "explanation_mismatch_suspected")?.relatedQuestion, 1);
+  assert.equal(q2.explanation, "Mediation involves a neutral third party helping both sides agree.", "content is not moved");
+});
+
+test("malformed and unsafe packages are rejected with a reason", () => {
+  assert.deepEqual(extractDocx(Buffer.from("not a zip at all, just text.")).status, "rejected");
+  const noDoc = extractDocx(zip({ "other.xml": "<a/>" }));
+  assert.equal(noDoc.status === "rejected" && noDoc.code, "not_docx");
+  const doctype = extractDocx(zip({ "word/document.xml": '<!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd">]><w:document/>' }));
+  assert.equal(doctype.status === "rejected" && doctype.code, "malformed_xml");
+  const macro = extractDocx(docx(p("x"), undefined, { "word/vbaProject.bin": "x" }));
+  assert.equal(macro.status === "rejected" && macro.code, "macro_document");
+  const big = extractDocx(docx(p("x".repeat(5000))), { limits: { maxEntries: 50, maxEntryBytes: 1000, maxTotalBytes: 5000 } });
+  assert.equal(big.status === "rejected" && big.code, "entry_too_large");
+  const stored = extractDocx(zip({ "word/document.xml": `<w:document ${NS}><w:body>${p("1. Stored stem")}${p("A. x")}${p({ t: "B. y", b: true })}</w:body></w:document>` }, false));
+  assert.equal(stored.status, "ok");
+});
+
+test("rich text keeps partial emphasis, drops whole-paragraph styling and escapes asterisks", () => {
+  const r = (text: string, bold = false, italic = false) => ({ text, bold, italic, underline: false, highlight: null, color: null });
+  assert.equal(runsToRich([r("All bold", true)]), "All bold");
+  assert.equal(runsToRich([r("Keep ", false), r("this ", true), r("one", false)]), "Keep **this** one");
+  assert.equal(runsToRich([r("2 * 3  =\t6")]), "2 \\* 3 = 6");
+});

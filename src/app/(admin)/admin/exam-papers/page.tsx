@@ -1,0 +1,35 @@
+import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
+
+import { ExamPaperListView } from "@/components/admin/content/exam-paper-views";
+import { getAdminContext } from "@/lib/admin/access";
+import { hasAdminPermission } from "@/lib/admin/permissions";
+import { parseExamPaperFilters, parseExamPaperNotice } from "@/lib/content/exam-paper-rules";
+import { listExamPapers } from "@/lib/content/exam-paper-supabase";
+import { listManageSubjects } from "@/lib/content/manage-supabase";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("meta");
+  return { title: t("adminExamPapers") };
+}
+
+export default async function AdminExamPapersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; subject?: string; status?: string; type?: string; notice?: string }>;
+}) {
+  const context = await getAdminContext();
+  if (context.state !== "ok") return null;
+  const query = await searchParams;
+  const filters = parseExamPaperFilters(query);
+  const [papers, subjects] = await Promise.all([listExamPapers(filters), listManageSubjects()]);
+  return (
+    <ExamPaperListView
+      papers={papers.ok ? papers.data : null}
+      subjects={subjects.ok ? subjects.data : null}
+      filters={filters}
+      canEdit={hasAdminPermission(context.access, "content.edit")}
+      notice={parseExamPaperNotice(query.notice) ?? undefined}
+    />
+  );
+}

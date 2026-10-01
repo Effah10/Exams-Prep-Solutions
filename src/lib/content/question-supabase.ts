@@ -4,6 +4,7 @@ import type { ManageRead } from "@/lib/content/manage-supabase";
 import type { QuestionStore } from "@/lib/content/question-flows";
 import { plainPreview } from "@/lib/content/rich-text";
 import {
+  NO_TOPIC_FILTER,
   QUESTION_PAGE_SIZE,
   likePattern,
   totalMarks,
@@ -51,10 +52,9 @@ export function supabaseQuestionStore(supabase: Client, adminId: string): Questi
     },
     async recentDuplicate(payload) {
       const since = new Date(Date.now() - RETRY_WINDOW_MS).toISOString();
-      const { data, error } = await supabase
-        .from("questions")
-        .select("id, status")
-        .eq("topic_id", payload.topic_id)
+      let query = supabase.from("questions").select("id, status").eq("subject_id", payload.subject_id);
+      query = payload.topic_id ? query.eq("topic_id", payload.topic_id) : query.is("topic_id", null);
+      const { data, error } = await query
         .eq("question_type", payload.question_type)
         .eq("question_text", payload.question_text.trim())
         .gte("created_at", since)
@@ -82,7 +82,7 @@ function relationName(value: Named) {
 }
 
 const BANK_SELECT =
-  "id, question_text, question_type, status, difficulty, year, updated_at, subject_id, topic_id, subjects(name), topics(name), question_options(count), theory_marking_points(marks)";
+  "id, question_text, question_type, status, difficulty, difficulty_reviewed_at, year, updated_at, subject_id, topic_id, subjects(name), topics(name), question_options(count), theory_marking_points(marks)";
 
 type BankRow = {
   id: string;
@@ -90,10 +90,11 @@ type BankRow = {
   question_type: QuestionBankItem["questionType"];
   status: QuestionBankItem["status"];
   difficulty: QuestionBankItem["difficulty"];
+  difficulty_reviewed_at: string | null;
   year: number | null;
   updated_at: string;
   subject_id: string;
-  topic_id: string;
+  topic_id: string | null;
   subjects: Named;
   topics: Named;
   question_options: { count: number | string }[] | null;
@@ -103,28 +104,83 @@ type BankRow = {
 function filterPairs(filters: QuestionFilters): [string, string][] {
   const pairs: [string, string][] = [];
   if (filters.subjectId) pairs.push(["subject_id", filters.subjectId]);
-  if (filters.topicId) pairs.push(["topic_id", filters.topicId]);
+  if (filters.topicId && filters.topicId !== NO_TOPIC_FILTER) pairs.push(["topic_id", filters.topicId]);
   if (filters.type) pairs.push(["question_type", filters.type]);
   if (filters.status) pairs.push(["status", filters.status]);
   return pairs;
 }
 
+async function paperMemberIds(supabase: Client, examPaperId: string) {
+  const { data, error } = await supabase.from("exam_paper_questions").select("question_id").eq("exam_paper_id", examPaperId);
+  if (error) return { ok: false as const };
+  return { ok: true as const, ids: (data ?? []).map((row) => String(row.question_id)) };
+}
+
+function applyBankFilters<T extends { ilike: (col: string, pat: string) => T; eq: (col: string, val: string) => T; is: (col: string, val: null) => T; in: (col: string, vals: string[]) => T }>(
+  query: T,
+  filters: QuestionFilters,
+  paperIds: string[] | null,
+): T | null {
+  if (paperIds && paperIds.length === 0) return null;
+  let next = query;
+  if (filters.q) next = next.ilike("question_text", likePattern(filters.q));
+  for (const [column, value] of filterPairs(filters)) next = next.eq(column, value);
+  if (filters.topicId === NO_TOPIC_FILTER) next = next.is("topic_id", null);
+  if (paperIds) next = next.in("id", paperIds);
+  return next;
+}
+
 async function fetchPage(supabase: Client, filters: QuestionFilters, page: number) {
   const from = (page - 1) * QUESTION_PAGE_SIZE;
-  let query = supabase.from("questions").select(BANK_SELECT, { count: "exact" });
-  if (filters.q) query = query.ilike("question_text", likePattern(filters.q));
-  for (const [column, value] of filterPairs(filters)) query = query.eq(column, value);
-  return query
+  let paperIds: string[] | null = null;
+  if (filters.examPaperId) {
+    const paper = await paperMemberIds(supabase, filters.examPaperId);
+    if (!paper.ok) return { error: { code: "paper_filter" } };
+    paperIds = paper.ids;
+  }
+  const query = supabase.from("questions").select(BANK_SELECT, { count: "exact" });
+  const filtered = applyBankFilters(query, filters, paperIds);
+  if (!filtered) {
+    return { data: [], error: null, count: 0 };
+  }
+  return filtered
     .order("updated_at", { ascending: false })
     .order("id")
     .range(from, from + QUESTION_PAGE_SIZE - 1);
 }
 
 async function countMatches(supabase: Client, filters: QuestionFilters) {
-  let query = supabase.from("questions").select("id", { count: "exact", head: true });
-  if (filters.q) query = query.ilike("question_text", likePattern(filters.q));
-  for (const [column, value] of filterPairs(filters)) query = query.eq(column, value);
-  return query;
+  let paperIds: string[] | null = null;
+  if (filters.examPaperId) {
+    const paper = await paperMemberIds(supabase, filters.examPaperId);
+    if (!paper.ok) return { error: { code: "paper_filter" }, count: null };
+    paperIds = paper.ids;
+  }
+  const query = supabase.from("questions").select("id", { count: "exact", head: true });
+  const filtered = applyBankFilters(query, filters, paperIds);
+  if (!filtered) return { error: null, count: 0 };
+  return filtered;
+}
+
+export type QuestionBankPaperTab = { id: string; title: string; year: number | null };
+
+export async function listQuestionBankPaperTabs(subjectId: string): Promise<ManageRead<QuestionBankPaperTab[]>> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("exam_papers")
+    .select("id, title, year")
+    .eq("subject_id", subjectId)
+    .order("year", { ascending: false, nullsFirst: false })
+    .order("title");
+  if (error) return { ok: false };
+  return {
+    ok: true,
+    data: (data ?? []).map((row) => ({
+      id: String(row.id),
+      title: String(row.title),
+      year: row.year == null ? null : Number(row.year),
+    })),
+  };
 }
 
 function mapBankRow(row: BankRow): QuestionBankItem {
@@ -133,11 +189,12 @@ function mapBankRow(row: BankRow): QuestionBankItem {
     questionType: row.question_type,
     status: row.status,
     difficulty: row.difficulty,
+    difficultyReviewed: Boolean(row.difficulty && row.difficulty_reviewed_at),
     preview: plainPreview(row.question_text),
     subjectId: row.subject_id,
     subjectName: relationName(row.subjects),
     topicId: row.topic_id,
-    topicName: relationName(row.topics),
+    topicName: row.topic_id ? relationName(row.topics) : null,
     year: row.year,
     optionCount: Number(row.question_options?.[0]?.count ?? 0) || 0,
     totalMarks: totalMarks(row.theory_marking_points ?? []),
@@ -172,15 +229,19 @@ export async function listQuestionBank(filters: QuestionFilters): Promise<Manage
 }
 
 const RECORD_SELECT =
-  "id, subject_id, topic_id, question_type, status, difficulty, year, source, question_text, explanation, model_answer, version, updated_at, subjects(name), topics(name), question_options(option_label, option_text, is_correct, display_order), theory_marking_points(point_text, marks, display_order)";
+  "id, subject_id, topic_id, question_type, status, difficulty, difficulty_reviewed_at, first_published_at, last_published_at, publication_history_known, year, source, question_text, explanation, model_answer, version, updated_at, subjects(name), topics(name), question_options(option_label, option_text, is_correct, display_order), theory_marking_points(point_text, marks, display_order)";
 
 type RecordRow = {
   id: string;
   subject_id: string;
-  topic_id: string;
+  topic_id: string | null;
   question_type: QuestionEditorRecord["questionType"];
   status: QuestionEditorRecord["status"];
   difficulty: QuestionEditorRecord["difficulty"];
+  difficulty_reviewed_at: string | null;
+  first_published_at: string | null;
+  last_published_at: string | null;
+  publication_history_known: boolean;
   year: number | null;
   source: string | null;
   question_text: string;
@@ -212,8 +273,9 @@ export async function getQuestionRecord(id: string): Promise<ManageRead<Question
       subjectId: row.subject_id,
       subjectName: relationName(row.subjects),
       topicId: row.topic_id,
-      topicName: relationName(row.topics),
+      topicName: row.topic_id ? relationName(row.topics) : null,
       difficulty: row.difficulty,
+      difficultyReviewed: Boolean(row.difficulty && row.difficulty_reviewed_at),
       year: row.year,
       source: row.source,
       questionText: row.question_text,
@@ -221,6 +283,11 @@ export async function getQuestionRecord(id: string): Promise<ManageRead<Question
       modelAnswer: row.model_answer,
       version: row.version,
       updatedAt: row.updated_at,
+      publication: {
+        firstPublishedAt: row.first_published_at,
+        lastPublishedAt: row.last_published_at,
+        historyKnown: row.publication_history_known,
+      },
       options: options.map((option) => ({ label: option.option_label, text: option.option_text, isCorrect: option.is_correct })),
       points: points.map((point) => ({ text: point.point_text, marks: Number(point.marks) })),
     },

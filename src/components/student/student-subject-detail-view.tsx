@@ -4,6 +4,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 
 import { StudentBreadcrumb } from "@/components/student/student-breadcrumb";
 import { SubjectDetailPin } from "@/components/student/subject-detail-pin";
+import { Button } from "@/components/ui/button";
 import {
   STUDENT_SUBJECT_ICON_BY_KIND,
   subjectTintClass,
@@ -84,8 +85,6 @@ export async function StudentSubjectDetailView({
       ? topicCounts.items.map((item) => [item.topicId, item] as const)
       : [],
   );
-  const practisableTopics = topics.filter((topic) => (topicCountById.get(topic.id)?.objectiveCount ?? 0) > 0);
-  const singleTopicId = practisableTopics.length === 1 ? practisableTopics[0].id : null;
 
   return (
     <div className={styles.detail}>
@@ -123,7 +122,7 @@ export async function StudentSubjectDetailView({
           <h2 id="student-subject-practice" className={styles.sectionTitle}>
             {t("practiceTitle")}
           </h2>
-          <SubjectPracticePanel practice={practice} setupHref={studentPracticeSetupHref(subject.slug, singleTopicId ?? undefined)} />
+          <SubjectPracticePanel practice={practice} setupHref={studentPracticeSetupHref(subject.slug)} />
         </section>
 
         <div className={styles.detailMain}>
@@ -207,13 +206,13 @@ async function SubjectPracticePanel({ practice, setupHref }: { practice: Subject
         <p className={styles.practiceLead}>{t("practiceResumeLead")}</p>
         <p className={styles.practiceNote}>{t("practiceResumeBody")}</p>
         <div className={styles.practiceActions}>
-          <Link href={practice.resumeHref} className={styles.practicePrimary}>
+          <Button href={practice.resumeHref}>
             <RotateCcw size={16} aria-hidden="true" />
             {t("practiceResume")}
-          </Link>
-          <Link href={setupHref} className={styles.practiceSecondary}>
+          </Button>
+          <Button href={setupHref} variant="secondary">
             {t("practiceStartNew")}
-          </Link>
+          </Button>
         </div>
       </div>
     );
@@ -226,9 +225,9 @@ async function SubjectPracticePanel({ practice, setupHref }: { practice: Subject
       <div className={styles.practiceBody}>
         <p className={styles.practiceNote}>{t("practiceCheckFailed")}</p>
         <div className={styles.practiceActions}>
-          <Link href={setupHref} className={styles.practiceSecondary}>
+          <Button href={setupHref} variant="secondary">
             {t("practiceOpenSetup")}
-          </Link>
+          </Button>
         </div>
       </div>
     );
@@ -241,12 +240,12 @@ async function SubjectPracticePanel({ practice, setupHref }: { practice: Subject
         <p className={styles.practiceLead}>{t("practiceAccessTitle")}</p>
         <p className={styles.practiceNote}>{t("practiceAccessBody", { count: practice.available, formatted: count })}</p>
         <div className={styles.practiceActions}>
-          <Link href={studentRoutes.plans} className={styles.practicePrimary}>
+          <Button href={studentRoutes.plans}>
             {t("practiceViewPlans")}
-          </Link>
-          <Link href={setupHref} className={styles.practiceSecondary}>
+          </Button>
+          <Button href={setupHref} variant="secondary">
             {t("practiceOpenSetup")}
-          </Link>
+          </Button>
         </div>
       </div>
     );
@@ -257,10 +256,10 @@ async function SubjectPracticePanel({ practice, setupHref }: { practice: Subject
       <p className={styles.practiceLead}>{t("practiceAvailable", { count: practice.available, formatted: count })}</p>
       <p className={styles.practiceNote}>{t("practiceAvailableBody")}</p>
       <div className={styles.practiceActions}>
-        <Link href={setupHref} className={styles.practicePrimary}>
+        <Button href={setupHref}>
           <PlayCircle size={17} aria-hidden="true" />
           {t("practiceStart")}
-        </Link>
+        </Button>
       </div>
     </div>
   );

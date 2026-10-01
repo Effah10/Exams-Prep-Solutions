@@ -27,7 +27,11 @@ export type MemoryTopic = {
 export type MemoryQuestionDetail = {
   question_type: "objective" | "theory";
   question_text: string;
-  difficulty: "easy" | "medium" | "hard";
+  difficulty: "easy" | "medium" | "hard" | null;
+  difficulty_reviewed_at: string | null;
+  first_published_at: string | null;
+  last_published_at: string | null;
+  publication_history_known: boolean;
   year: number | null;
   source: string | null;
   explanation: string | null;
@@ -39,7 +43,7 @@ export type MemoryQuestionDetail = {
 };
 
 /** Subject and topic counts need only the first four fields; the question bank fixture fills in the rest. */
-export type MemoryQuestion = { id: string; subject_id: string; topic_id: string; status: "draft" | "published" | "archived"; created_at?: string } & Partial<MemoryQuestionDetail>;
+export type MemoryQuestion = { id: string; subject_id: string; topic_id: string | null; status: "draft" | "published" | "archived"; created_at?: string } & Partial<MemoryQuestionDetail>;
 
 export type MemoryContent = {
   subjects: MemorySubject[];

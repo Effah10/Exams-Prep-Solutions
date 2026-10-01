@@ -89,8 +89,8 @@ export function parsePracticeSession(raw: unknown): PracticeSessionPayload {
               version: Number(question.version) || 1,
               questionType: "objective" as const,
               questionText: String(question.questionText ?? ""),
-              topicId: String(question.topicId ?? ""),
-              topicName: String(question.topicName ?? ""),
+              topicId: question.topicId ? String(question.topicId) : null,
+              topicName: question.topicId && question.topicName ? String(question.topicName) : null,
               options: options.map((opt) => {
                 const o = opt as Record<string, unknown>;
                 return {
@@ -131,8 +131,8 @@ export function parsePracticeSession(raw: unknown): PracticeSessionPayload {
               version: Number(question.version) || 1,
               questionType: "objective" as const,
               questionText: String(question.questionText ?? ""),
-              topicId: String(question.topicId ?? ""),
-              topicName: String(question.topicName ?? ""),
+              topicId: question.topicId ? String(question.topicId) : null,
+              topicName: question.topicId && question.topicName ? String(question.topicName) : null,
               options: options.map((opt) => {
                 const o = opt as Record<string, unknown>;
                 return {

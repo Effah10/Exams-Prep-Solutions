@@ -1,15 +1,20 @@
-import { FileQuestion, Layers, Plus, SearchX } from "lucide-react";
+import { ArrowLeft, FileQuestion, Layers, Plus, SearchX } from "lucide-react";
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 
 import { QUESTION_ID_SLOT, type QuestionRoutes } from "@/components/admin/content/content-routes";
 import { Banner, EmptyPanel, PageHead } from "@/components/admin/content/content-parts";
+import { QuestionBankCreateMenu } from "@/components/admin/content/question-bank-create-menu";
+import { QuestionBankPaperNav } from "@/components/admin/content/question-bank-paper-nav";
 import { QuestionBankFilters } from "@/components/admin/content/question-bank-filters";
 import { QuestionBatchWorkspace } from "@/components/admin/content/question-batch";
 import { QuestionEditor } from "@/components/admin/content/question-editor";
 import { QuestionPreview } from "@/components/admin/content/question-preview";
 import { QuestionStatusControls } from "@/components/admin/content/question-status-controls";
+import { Button } from "@/components/ui/button";
+import { adminRoutes } from "@/lib/constants/routes";
 import {
+  NO_TOPIC_FILTER,
   QUESTION_PAGE_SIZE,
   draftFromRecord,
   emptyQuestionDraft,
@@ -18,6 +23,7 @@ import {
   questionFilterQuery,
   type QuestionBankItem,
   type QuestionBankPage,
+  type QuestionDifficulty,
   type QuestionEditorRecord,
   type QuestionEntryAction,
   type QuestionFilters,
@@ -29,6 +35,8 @@ import {
   type QuestionSubjectOption,
   type QuestionTopicOption,
 } from "@/lib/content/question-rules";
+import type { AdminSubjectRow } from "@/lib/content/manage-rules";
+import type { QuestionBankPaperTab } from "@/lib/content/question-supabase";
 import { cn } from "@/utils/cn";
 import c from "@/components/admin/content/admin-content.module.css";
 import dash from "@/components/admin/admin-dashboard.module.css";
@@ -38,6 +46,16 @@ type SaveAction = (state: QuestionFormState, formData: FormData) => Promise<Ques
 type StatusAction = (state: QuestionStatusState, formData: FormData) => Promise<QuestionStatusState>;
 type Choices = { subjects: QuestionSubjectOption[]; topics: QuestionTopicOption[] };
 type Permissions = { edit: boolean; publish: boolean };
+type BankT = Awaited<ReturnType<typeof getTranslations<"admin.questionBank">>>;
+
+function topicLabel(t: BankT, name: string | null) {
+  return name ?? t("noTopic");
+}
+
+function difficultyLabel(t: BankT, difficulty: QuestionDifficulty | null, reviewed: boolean) {
+  if (!difficulty) return t("difficulty.unclassified");
+  return reviewed ? t(`difficulty.${difficulty}`) : t("difficulty.unreviewed", { level: t(`difficulty.${difficulty}`) });
+}
 
 export async function StatusTag({ status }: { status: QuestionState }) {
   const t = await getTranslations("admin.questionBank.states");
@@ -52,16 +70,76 @@ export async function StatusTag({ status }: { status: QuestionState }) {
 /* Bank                                                                                             */
 /* ------------------------------------------------------------------------------------------------ */
 
+export async function QuestionBankOverviewView({
+  subjects,
+  canEdit,
+  routes,
+}: {
+  subjects: AdminSubjectRow[] | null;
+  canEdit: boolean;
+  routes: QuestionRoutes;
+}) {
+  const t = await getTranslations("admin.questionBank");
+  const format = await getFormatter();
+  const actions = canEdit ? (
+    <QuestionBankCreateMenu
+      importHref={adminRoutes.questionImport}
+      batchHref={routes.questionBatch({})}
+      objectiveHref={routes.questionNew({ type: "objective" })}
+      theoryHref={routes.questionNew({ type: "theory" })}
+    />
+  ) : null;
+
+  return (
+    <div className={dash.dashboard}>
+      <PageHead title={t("overviewTitle")} subtitle={t("overviewSubtitle")} actions={actions} />
+      {!canEdit ? <Banner tone="info">{t("viewOnly")}</Banner> : null}
+      {subjects === null ? (
+        <p className={dash.error} role="alert">{t("loadError")}</p>
+      ) : subjects.length === 0 ? (
+        <EmptyPanel icon={FileQuestion} title={t("noSubjectsTitle")} body={t("noSubjectsBody")} />
+      ) : (
+        <section className={cn(dash.card, dash.panel)} aria-labelledby="bank-subjects-heading">
+          <h2 id="bank-subjects-heading" className={dash.sectionTitle}>{t("overviewHeading")}</h2>
+          <div className={styles.overviewGrid}>
+            {subjects.map((subject) => {
+              const bankHref = routes.bank(
+                questionFilterQuery({ q: "", subjectId: subject.id, topicId: "", examPaperId: "", type: "", status: "", page: 1 }),
+              );
+              return (
+                <article key={subject.id} className={styles.overviewCard}>
+                  <h3 className={styles.overviewTitle}>{subject.name}</h3>
+                  <p className={styles.overviewCounts}>
+                    {t("overviewCounts", {
+                      questions: format.number(subject.questionCount),
+                      drafts: format.number(subject.draftCount),
+                    })}
+                  </p>
+                  <Link href={bankHref} className={styles.overviewAction}>
+                    {t("viewQuestions")}
+                  </Link>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
 export async function QuestionBankView({
   page,
   choices,
   filters,
+  papers,
   canEdit,
   routes,
 }: {
   page: QuestionBankPage | null;
   choices: Choices | null;
   filters: QuestionFilters;
+  papers: QuestionBankPaperTab[] | null;
   canEdit: boolean;
   routes: QuestionRoutes;
 }) {
@@ -69,28 +147,34 @@ export async function QuestionBankView({
   const format = await getFormatter();
   const from = questionFilterQuery({ ...filters, page: page?.page ?? filters.page });
   const filtered = hasActiveFilters(filters);
-  const createParams = { subject: filters.subjectId || undefined, topic: filters.topicId || undefined, from };
+  const createParams = {
+    subject: filters.subjectId || undefined,
+    topic: filters.topicId && filters.topicId !== NO_TOPIC_FILTER ? filters.topicId : undefined,
+    from,
+  };
+  const subject = choices?.subjects.find((row) => row.id === filters.subjectId);
   const actions = canEdit ? (
-    <>
-      <Link href={routes.questionBatch(createParams)} className={c.buttonSecondary}>
-        <Layers aria-hidden="true" size={18} />
-        {t("batch.open")}
-      </Link>
-      <Link href={routes.questionNew({ type: "theory", ...createParams })} className={c.buttonSecondary}>
-        <Plus aria-hidden="true" size={18} />
-        {t("newTheory")}
-      </Link>
-      <Link href={routes.questionNew({ type: "objective", ...createParams })} className={c.button}>
-        <Plus aria-hidden="true" size={18} />
-        {t("newObjective")}
-      </Link>
-    </>
+    <QuestionBankCreateMenu
+      importHref={adminRoutes.questionImport}
+      batchHref={routes.questionBatch(createParams)}
+      objectiveHref={routes.questionNew({ type: "objective", ...createParams })}
+      theoryHref={routes.questionNew({ type: "theory", ...createParams })}
+    />
   ) : null;
 
   return (
     <div className={dash.dashboard}>
-      <PageHead title={t("title")} subtitle={t("subtitle")} actions={actions} />
+      <PageHead
+        title={subject ? t("subjectTitle", { name: subject.name }) : t("title")}
+        subtitle={subject ? t("subjectSubtitle") : t("subtitle")}
+        back={subject ? { href: routes.bank(), label: t("backToOverview") } : undefined}
+        actions={actions}
+      />
       {!canEdit ? <Banner tone="info">{t("viewOnly")}</Banner> : null}
+
+      {filters.subjectId && papers && papers.length ? (
+        <QuestionBankPaperNav filters={filters} papers={papers} routes={routes} />
+      ) : null}
 
       {choices ? (
         <QuestionBankFilters
@@ -177,7 +261,7 @@ export async function QuestionBankView({
                       </th>
                       <td className={styles.placeCell}>
                         <span>{item.subjectName}</span>
-                        <span className={c.subtle}>{item.topicName}</span>
+                        <span className={c.subtle}>{topicLabel(t, item.topicName)}</span>
                       </td>
                       <td>
                         <span className={c.typeTag}>{item.questionType === "objective" ? t("types.objective") : t("types.theory")}</span>
@@ -211,7 +295,7 @@ export async function QuestionBankView({
                     <StatusTag status={item.status} />
                     <span className={c.typeTag}>{item.questionType === "objective" ? t("types.objective") : t("types.theory")}</span>
                     <span>
-                      {item.subjectName} · {item.topicName}
+                      {item.subjectName} · {topicLabel(t, item.topicName)}
                     </span>
                     <span>{format.dateTime(new Date(item.updatedAt), { dateStyle: "medium" })}</span>
                   </div>
@@ -261,7 +345,7 @@ async function QuestionPreviewCell({ item, href }: { item: QuestionBankItem; hre
         ) : (
           <span>{t("markCount", { count: item.totalMarks, label: format.number(item.totalMarks) })}</span>
         )}
-        <span>{t(`difficulty.${item.difficulty}`)}</span>
+        <span>{difficultyLabel(t, item.difficulty, item.difficultyReviewed)}</span>
         {item.year ? <span>{format.number(item.year, { useGrouping: false })}</span> : null}
       </span>
     </span>
@@ -314,9 +398,9 @@ export async function QuestionNewView({
         <p className={dash.error} role="alert">
           {t("loadError")}
         </p>
-      ) : choices.topics.length === 0 ? (
+      ) : choices.subjects.length === 0 ? (
         <section className={dash.card}>
-          <EmptyPanel icon={FileQuestion} title={t("noTopicsTitle")} body={t("noTopicsBody")} />
+          <EmptyPanel icon={FileQuestion} title={t("noSubjectsTitle")} body={t("noSubjectsBody")} />
         </section>
       ) : (
         <QuestionEditor
@@ -366,9 +450,9 @@ export async function QuestionBatchView({
         <p className={dash.error} role="alert">
           {t("loadError")}
         </p>
-      ) : choices.topics.length === 0 ? (
+      ) : choices.subjects.length === 0 ? (
         <section className={dash.card}>
-          <EmptyPanel icon={FileQuestion} title={t("noTopicsTitle")} body={t("noTopicsBody")} />
+          <EmptyPanel icon={FileQuestion} title={t("noSubjectsTitle")} body={t("noSubjectsBody")} />
         </section>
       ) : (
         <QuestionBatchWorkspace
@@ -411,6 +495,11 @@ export async function QuestionDetailView({
   const can = questionCapabilities(record.status, permissions);
   const editing = can.canEditContent && choices !== null;
   const draft = draftFromRecord(record);
+  const { publication } = record;
+  const publishedDate = (value: string | null, missing: string) =>
+    value ? format.dateTime(new Date(value), { dateStyle: "medium", timeStyle: "short" }) : missing;
+  const firstPublished = publishedDate(publication.firstPublishedAt, publication.historyKnown ? t("publication.never") : t("publication.notRecorded"));
+  const lastPublished = publishedDate(publication.lastPublishedAt, publication.historyKnown ? t("publication.never") : t("publication.notRecorded"));
 
   const lockedReason = !permissions.edit
     ? t("viewOnly")
@@ -425,7 +514,7 @@ export async function QuestionDetailView({
       <PageHead
         back={{ href: routes.bank(from), label: t("backToBank") }}
         title={editing ? t("editTitle") : t("viewTitle")}
-        subtitle={`${record.subjectName} · ${record.topicName}`}
+        subtitle={`${record.subjectName} · ${topicLabel(t, record.topicName)}`}
         actions={
           <>
             <StatusTag status={record.status} />
@@ -440,7 +529,15 @@ export async function QuestionDetailView({
           </>
         }
       />
-      {notice ? <Banner tone="success">{t(`notices.${notice}`)}</Banner> : null}
+      {notice ? (
+        <Banner tone="success">
+          {t(`notices.${notice}`)}{" "}
+          <Button href={routes.bank(from)} variant="secondary" className="ml-3">
+            <ArrowLeft aria-hidden="true" size={15} />
+            {t("backToBankAction")}
+          </Button>
+        </Banner>
+      ) : null}
       {lockedReason ? <Banner tone="info">{lockedReason}</Banner> : null}
 
       {editing ? (
@@ -454,14 +551,20 @@ export async function QuestionDetailView({
           topics={choices.topics}
           cancelHref={routes.bank(from)}
           from={from}
+          unreviewedDifficulty={record.difficulty && !record.difficultyReviewed ? record.difficulty : ""}
         />
+      ) : null}
+      {editing ? (
+        <p className={styles.previewNote} data-testid="publication-dates">
+          {t("publication.firstPublished")}: {firstPublished}. {t("publication.lastPublished")}: {lastPublished}.
+        </p>
       ) : (
         <div className={c.split}>
           <section className={cn(dash.card, dash.panel, styles.sectionCard)} aria-labelledby="q-view-preview">
             <h2 id="q-view-preview" className={dash.sectionTitle}>
               {t("editor.previewTitle")}
             </h2>
-            <QuestionPreview question={draft} subjectName={record.subjectName} topicName={record.topicName} showAnswers />
+            <QuestionPreview question={draft} subjectName={record.subjectName} topicName={topicLabel(t, record.topicName)} showAnswers />
           </section>
           <section className={cn(dash.card, dash.panel)} aria-labelledby="q-view-details">
             <h2 id="q-view-details" className={cn(dash.sectionTitle, dash.panelTitleSpaced)}>
@@ -469,13 +572,15 @@ export async function QuestionDetailView({
             </h2>
             <dl className={c.details}>
               <Detail label={t("editor.labels.subjectId")} value={record.subjectName} />
-              <Detail label={t("editor.labels.topicId")} value={record.topicName} />
+              <Detail label={t("editor.labels.topicId")} value={topicLabel(t, record.topicName)} />
               <Detail label={t("editor.labels.questionType")} value={record.questionType === "objective" ? t("types.objective") : t("types.theory")} />
-              <Detail label={t("editor.labels.difficulty")} value={t(`difficulty.${record.difficulty}`)} />
+              <Detail label={t("editor.labels.difficulty")} value={difficultyLabel(t, record.difficulty, record.difficultyReviewed)} />
               <Detail label={t("editor.labels.year")} value={record.year ? format.number(record.year, { useGrouping: false }) : t("none")} />
               <Detail label={t("editor.labels.source")} value={record.source || t("none")} />
               <Detail label={t("version")} value={format.number(record.version)} />
               <Detail label={t("columns.updated")} value={format.dateTime(new Date(record.updatedAt), { dateStyle: "medium", timeStyle: "short" })} />
+              <Detail label={t("publication.firstPublished")} value={firstPublished} />
+              <Detail label={t("publication.lastPublished")} value={lastPublished} />
             </dl>
           </section>
         </div>

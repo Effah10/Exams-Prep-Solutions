@@ -217,6 +217,15 @@ export function PracticeSessionView({
     });
   };
 
+  const requestFinish = () => {
+    const remaining = savedOnly ? total - answeredCount : tally.unchecked;
+    if (remaining > 0) {
+      setConfirmOpen(true);
+      return;
+    }
+    finish();
+  };
+
   const optionState = (optionId: string) => {
     if (!feedback) return picked === optionId ? "selected" : "idle";
     if (optionId === feedback.correctOptionId) return "correct";
@@ -482,7 +491,7 @@ export function PracticeSessionView({
                   </div>
                 </div>
               ) : (
-                <button type="button" className={cn(styles.finish, styles.block)} disabled={finishing} onClick={() => setConfirmOpen(true)}>
+                <button type="button" className={cn(styles.secondary, styles.block)} disabled={finishing} aria-busy={finishing} onClick={requestFinish}>
                   {t("finish")}
                 </button>
               )}

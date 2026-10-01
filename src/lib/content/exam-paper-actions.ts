@@ -1,0 +1,206 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+
+import { requireAdminPermission } from "@/lib/admin/access";
+import { adminRoutes } from "@/lib/constants/routes";
+import {
+  examPaperPayload,
+  readExamPaperForm,
+  sanitizeExamPaperReturnQuery,
+  validateExamPaper,
+  type ExamPaperDeleteState,
+  type ExamPaperFormState,
+  type ExamPaperMembershipState,
+  type ExamPaperStatusState,
+} from "@/lib/content/exam-paper-rules";
+import { isUuid } from "@/lib/content/question-rules";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+
+function refresh(id?: string) {
+  revalidatePath(adminRoutes.examPapers, "layout");
+  revalidatePath(adminRoutes.questions, "layout");
+  revalidatePath(adminRoutes.dashboard);
+  if (id) revalidatePath(`${adminRoutes.examPapers}/${id}`);
+}
+
+function paperError(error: { code?: string; message?: string } | null): ExamPaperFormState["error"] {
+  if (error?.code === "42501") return "permission";
+  if (error?.message?.includes("PAPER_DUPLICATE") || error?.code === "23505") return "duplicate";
+  if (error?.message?.includes("PAPER_NOT_FOUND") || error?.code === "P0002") return "notFound";
+  if (error?.message?.includes("PAPER_ARCHIVED") || error?.code === "55000") return "archived";
+  if (error?.message?.includes("INCOMPATIBLE") || error?.code === "23514") return "incompatible";
+  return "saveFailed";
+}
+
+export async function saveExamPaperAction(previous: ExamPaperFormState, formData: FormData): Promise<ExamPaperFormState> {
+  const attempt = (previous.attempt ?? 0) + 1;
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { error: "permission", attempt };
+  const draft = readExamPaperForm(formData);
+  if (draft.id && !isUuid(draft.id)) return { error: "notFound", attempt };
+  const checked = validateExamPaper(draft);
+  if (!checked.ok) return { error: "invalid", fieldErrors: checked.errors, attempt };
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc("admin_save_exam_paper", { payload: examPaperPayload(draft) });
+  if (error || typeof data !== "string") return { error: paperError(error), attempt };
+  refresh(data);
+  redirect(`${adminRoutes.examPapers}/${data}?${paperQuery(formData, draft.id ? "saved" : "created")}`);
+}
+
+function paperQuery(formData: FormData, notice: string) {
+  const from = sanitizeExamPaperReturnQuery(typeof formData.get("from") === "string" ? String(formData.get("from")) : undefined);
+  const params = new URLSearchParams({ notice });
+  if (formData.get("tab") === "details") params.set("tab", "details");
+  if (formData.get("editing") === "1") params.set("edit", "1");
+  if (from) params.set("from", from);
+  return params;
+}
+
+export async function setExamPaperStatusAction(previous: ExamPaperStatusState, formData: FormData): Promise<ExamPaperStatusState> {
+  const attempt = (previous.attempt ?? 0) + 1;
+  const id = formData.get("id");
+  const status = formData.get("status");
+  if (!isUuid(id) || (status !== "draft" && status !== "published" && status !== "archived")) return { error: "invalid", attempt };
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { error: "permission", attempt };
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc("admin_set_exam_paper_status", {
+    p_paper_id: id,
+    p_status: status,
+    p_confirm_questions: formData.get("confirmQuestions") === "true",
+  });
+  if (error) {
+    if (error.code === "42501") return { error: "permission", attempt };
+    if (error.message.includes("PAPER_NOT_READY") || error.code === "23514") return { error: "notReady", attempt };
+    if (error.code === "P0002") return { error: "notFound", attempt };
+    return { error: "statusFailed", attempt };
+  }
+  refresh(id);
+  const notice = status === "published" ? "published" : status === "archived" ? "archived" : String(formData.get("fromStatus")) === "published" ? "withdrawn" : "restored";
+  redirect(`${adminRoutes.examPapers}/${id}?${paperQuery(formData, notice)}`);
+}
+
+export async function saveExamPaperQuestionAction(
+  previous: ExamPaperMembershipState,
+  formData: FormData,
+): Promise<ExamPaperMembershipState> {
+  const attempt = (previous.attempt ?? 0) + 1;
+  const paperId = formData.get("paperId");
+  const questionId = formData.get("questionId");
+  const sourceNumber = typeof formData.get("sourceNumber") === "string" ? String(formData.get("sourceNumber")).trim() : "";
+  const displayOrder = typeof formData.get("displayOrder") === "string" ? String(formData.get("displayOrder")).trim() : "";
+  if (!isUuid(paperId) || !isUuid(questionId) || (sourceNumber !== "" && !/^\d+$/.test(sourceNumber)) || (displayOrder !== "" && !/^\d+$/.test(displayOrder))) {
+    return { error: "invalid", attempt };
+  }
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { error: "permission", attempt };
+  const supabase = await createSupabaseServerClient();
+  const payload: Record<string, unknown> = {
+    paper_id: paperId,
+    question_id: questionId,
+    source_number: sourceNumber === "" ? null : Number(sourceNumber),
+    source_label: formData.get("sourceLabel"),
+  };
+  if (displayOrder) payload.display_order = Number(displayOrder);
+  const { error } = await supabase.rpc("admin_save_exam_paper_question", { payload });
+  if (error) {
+    if (error.code === "42501") return { error: "permission", attempt };
+    if (error.message.includes("SUBJECT_MISMATCH")) return { error: "subjectMismatch", attempt };
+    if (error.message.includes("TYPE_MISMATCH") || error.message.includes("TYPE_UNSUPPORTED")) return { error: "typeMismatch", attempt };
+    if (error.message.includes("PAPER_ARCHIVED") || error.code === "55000") return { error: "archived", attempt };
+    if (error.code === "23505" || error.message.includes("CONFLICT")) return { error: "conflict", attempt };
+    if (error.code === "P0002") return { error: "notFound", attempt };
+    return { error: "saveFailed", attempt };
+  }
+  refresh(paperId);
+  return { attempt };
+}
+
+export async function removeExamPaperQuestionAction(
+  previous: ExamPaperMembershipState,
+  formData: FormData,
+): Promise<ExamPaperMembershipState> {
+  const attempt = (previous.attempt ?? 0) + 1;
+  const paperId = formData.get("paperId");
+  const questionId = formData.get("questionId");
+  if (!isUuid(paperId) || !isUuid(questionId)) return { error: "invalid", attempt };
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { error: "permission", attempt };
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc("admin_remove_exam_paper_question", { p_paper_id: paperId, p_question_id: questionId });
+  if (error) return { error: membershipError(error), attempt };
+  refresh(paperId);
+  return { attempt };
+}
+
+function membershipError(error: { code?: string; message?: string }): ExamPaperMembershipState["error"] {
+  if (error.code === "42501") return "permission";
+  if (error.message?.includes("SUBJECT_MISMATCH")) return "subjectMismatch";
+  if (error.message?.includes("TYPE_MISMATCH") || error.message?.includes("TYPE_UNSUPPORTED")) return "typeMismatch";
+  if (error.message?.includes("PAPER_ARCHIVED") || error.code === "55000") return "archived";
+  if (error.code === "23505" || error.message?.includes("CONFLICT")) return "conflict";
+  if (error.code === "P0002") return "notFound";
+  return "saveFailed";
+}
+
+export async function addExamPaperQuestionsAction(
+  previous: ExamPaperMembershipState,
+  formData: FormData,
+): Promise<ExamPaperMembershipState> {
+  const attempt = (previous.attempt ?? 0) + 1;
+  const paperId = formData.get("paperId");
+  const questionIds = formData.getAll("questionId").filter(isUuid);
+  if (!isUuid(paperId) || questionIds.length === 0) return { error: "invalid", attempt };
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { error: "permission", attempt };
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc("admin_add_exam_paper_questions", { p_paper_id: paperId, p_question_ids: questionIds });
+  if (error) return { error: membershipError(error), attempt };
+  refresh(paperId);
+  return { attempt };
+}
+
+export async function moveExamPaperQuestionAction(
+  previous: ExamPaperMembershipState,
+  formData: FormData,
+): Promise<ExamPaperMembershipState> {
+  const attempt = (previous.attempt ?? 0) + 1;
+  const paperId = formData.get("paperId");
+  const questionId = formData.get("questionId");
+  const direction = formData.get("direction");
+  if (!isUuid(paperId) || !isUuid(questionId) || (direction !== "up" && direction !== "down")) return { error: "invalid", attempt };
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { error: "permission", attempt };
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc("admin_move_exam_paper_question", {
+    p_paper_id: paperId,
+    p_question_id: questionId,
+    p_direction: direction,
+  });
+  if (error) return { error: membershipError(error), attempt };
+  refresh(paperId);
+  return { attempt };
+}
+
+export async function deleteExamPaperAction(previous: ExamPaperDeleteState, formData: FormData): Promise<ExamPaperDeleteState> {
+  const attempt = (previous.attempt ?? 0) + 1;
+  const id = formData.get("id");
+  if (!isUuid(id)) return { error: "invalid", attempt };
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { error: "permission", attempt };
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc("admin_delete_exam_paper", { p_paper_id: id });
+  if (error) {
+    if (error.code === "42501") return { error: "permission", attempt };
+    if (error.message.includes("PAPER_WITHDRAW_FIRST")) return { error: "withdrawFirst", attempt };
+    if (error.message.includes("PAPER_REFERENCED") || error.code === "23503") return { error: "referenced", attempt };
+    if (error.message.includes("PAPER_NOT_DELETABLE")) return { error: "archived", attempt };
+    if (error.code === "P0002") return { error: "notFound", attempt };
+    return { error: "deleteFailed", attempt };
+  }
+  refresh();
+  const from = sanitizeExamPaperReturnQuery(typeof formData.get("from") === "string" ? String(formData.get("from")) : undefined);
+  redirect(`${adminRoutes.examPapers}?${new URLSearchParams({ notice: "deleted", ...(from ? { from } : {}) })}`);
+}

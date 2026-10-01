@@ -11,6 +11,7 @@ import { studentRoutes } from "@/lib/constants/routes";
 import { formatNumber } from "@/i18n/display";
 import { RichContent, RichInline } from "@/components/content/rich-content";
 import { StudentBreadcrumb } from "@/components/student/student-breadcrumb";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/utils/cn";
 import styles from "@/components/student/practice/practice.module.css";
 
@@ -105,16 +106,16 @@ export function PracticeResultsView({
           </div>
         </dl>
         <div className={cn(styles.actions, styles.scoreActions)}>
-          <Link href={practiseAgainHref} className={styles.primary}>
+          <Button href={practiseAgainHref}>
             <RotateCcw size={16} aria-hidden="true" />
             {t("practiseAgain")}
-          </Link>
-          <Link href={subjectHref} className={styles.secondary}>
+          </Button>
+          <Button href={subjectHref} variant="secondary">
             {t("backToSubject")}
-          </Link>
-          <Link href={dashboardHref} className={styles.quietLink}>
+          </Button>
+          <Button href={dashboardHref} variant="ghost">
             {t("dashboardLink")}
-          </Link>
+          </Button>
         </div>
       </section>
 

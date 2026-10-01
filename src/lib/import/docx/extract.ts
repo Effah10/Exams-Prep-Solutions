@@ -1,0 +1,597 @@
+import type { Block, Paragraph, Run, Unsupported } from "./wordml.ts";
+
+/**
+ * Segments DOCX blocks into objective questions for staff review. Nothing here decides an answer:
+ * formatting is reported as evidence and every item still needs a person to confirm it.
+ */
+
+export type Severity = "error" | "warning" | "info";
+
+export type WarningCode =
+  | "missing_question_text"
+  | "too_few_options"
+  | "unexpected_option_count"
+  | "option_labels_irregular"
+  | "statement_labels_irregular"
+  | "statement_after_options"
+  | "text_between_options"
+  | "missing_answer_candidate"
+  | "multiple_answer_candidates"
+  | "answer_conflict"
+  | "explicit_answer_not_an_option"
+  | "weak_answer_signal"
+  | "missing_explanation"
+  | "explanation_mismatch_suspected"
+  | "explanation_possibly_displaced"
+  | "explanation_repeats_question"
+  | "explanation_low_overlap"
+  | "explanation_style_differs"
+  | "explanation_reused"
+  | "numbering_gap"
+  | "numbering_duplicate"
+  | "manual_numbering"
+  | "unsupported_content"
+  | "orphan_content";
+
+export type ExtractionWarning = {
+  code: WarningCode;
+  severity: Severity;
+  message: string;
+  paragraphs?: number[];
+  relatedQuestion?: number;
+};
+
+export type AnswerEvidence = "bold" | "partial_bold" | "highlight" | "underline" | "colour" | "explicit_answer_line";
+
+export type ExtractedOption = {
+  label: string;
+  /** Option text in the app's rich-text syntax, without the label. */
+  text: string;
+  paragraph: number;
+  evidence: AnswerEvidence[];
+};
+
+export type ExtractedStatement = { label: string; text: string; paragraph: number };
+
+export type AnswerCandidate = {
+  status: "candidate" | "missing" | "multiple" | "conflict";
+  label: string | null;
+  optionIndex: number | null;
+  basis: "formatting" | "explicit" | null;
+  evidence: string;
+};
+
+export type ReviewStatus = "needs_confirmation" | "needs_attention" | "blocked";
+
+export type ExtractedQuestion = {
+  sequence: number;
+  sourceNumber: number | null;
+  sourceLabel: string | null;
+  numbering: "word_list" | "typed";
+  /** Stem only, in rich-text syntax. */
+  stem: string;
+  statements: ExtractedStatement[];
+  /** Stem plus statements, ready for the Question Bank's question_text field. */
+  questionText: string;
+  options: ExtractedOption[];
+  answer: AnswerCandidate;
+  explanation: string | null;
+  metadata: { topic?: string; difficulty?: string };
+  paragraphs: { question: number; all: number[] };
+  unsupported: Unsupported[];
+  warnings: ExtractionWarning[];
+  reviewStatus: ReviewStatus;
+};
+
+export type PaperSuggestion = {
+  field: "exam" | "year" | "subject" | "paper_number" | "paper_type" | "session" | "country" | "duration" | "instructions";
+  value: string | null;
+  source: "detected" | "missing";
+  paragraph?: number;
+};
+
+export type ExtractionResult = {
+  format: "numbered-objective-v1";
+  preamble: { paragraph: number; text: string }[];
+  paperSuggestions: PaperSuggestion[];
+  questions: ExtractedQuestion[];
+  documentWarnings: ExtractionWarning[];
+  summary: {
+    paragraphs: number;
+    questions: number;
+    options: number;
+    answerCandidates: number;
+    missingExplanations: number;
+    byStatus: Record<ReviewStatus, number>;
+    warningCounts: Partial<Record<WarningCode, number>>;
+  };
+};
+
+export type ExtractOptions = {
+  /** Expected options per question; other counts are flagged, not rejected. */
+  expectedOptions?: number;
+  /** Formatting treated as an answer candidate. Only bold is used until the client confirms. */
+  answerFormatting?: "bold";
+};
+
+type Role =
+  | { kind: "question"; number: number | null; label: string | null; runs: Run[]; typed: boolean }
+  | { kind: "option"; label: string; runs: Run[] }
+  | { kind: "statement"; label: string; runs: Run[] }
+  | { kind: "answer_line"; label: string }
+  | { kind: "explanation_label"; runs: Run[] }
+  | { kind: "meta"; key: "topic" | "difficulty"; value: string }
+  | { kind: "text"; runs: Run[] }
+  | { kind: "empty" };
+
+const TYPED_QUESTION = /^\s*(?:Q(?:uestion)?\s*)?(\d{1,3})\s*[.)]\s+/i;
+const TYPED_OPTION = /^\s*\(?([A-Ha-h])[.)]\s+/;
+const TYPED_STATEMENT = /^\s*\(?(i{1,3}|iv|vi{0,3}|ix|x|I{1,3}|IV|VI{0,3}|IX|X)[.)]\s+/;
+const ANSWER_LINE = /^\s*(?:correct\s+)?answer\s*[:\-–]\s*\(?([A-Ha-h])\)?\s*\.?\s*$/i;
+const EXPLANATION_LABEL = /^\s*explanation\s*[:\-–]\s*/i;
+const META_LINE = /^\s*(topic|difficulty)\s*[:\-–]\s*(.+?)\s*$/i;
+
+/** Removes the first `count` characters from a run list, keeping formatting of the remainder. */
+function dropChars(runs: Run[], count: number): Run[] {
+  const out: Run[] = [];
+  let rest = count;
+  for (const run of runs) {
+    if (rest >= run.text.length) {
+      rest -= run.text.length;
+      continue;
+    }
+    out.push({ ...run, text: run.text.slice(rest) });
+    rest = 0;
+  }
+  return out;
+}
+
+const hasContent = (s: string) => /[\p{L}\p{N}]/u.test(s);
+
+function classify(p: Paragraph): Role {
+  const text = p.text;
+  if (!text.trim()) return { kind: "empty" };
+
+  if (p.list) {
+    const f = p.list.format;
+    if (f === "decimal" || f === "decimalZero") {
+      return p.list.level === 0
+        ? { kind: "question", number: p.list.value, label: p.list.label, runs: p.runs, typed: false }
+        : { kind: "statement", label: p.list.label, runs: p.runs };
+    }
+    if (f === "upperLetter" || f === "lowerLetter") return { kind: "option", label: p.list.label.replace(/[.)(\s]/g, "").toUpperCase(), runs: p.runs };
+    if (f === "upperRoman" || f === "lowerRoman") return { kind: "statement", label: p.list.label, runs: p.runs };
+  }
+
+  const answer = ANSWER_LINE.exec(text);
+  if (answer) return { kind: "answer_line", label: answer[1].toUpperCase() };
+  const meta = META_LINE.exec(text);
+  if (meta) return { kind: "meta", key: meta[1].toLowerCase() as "topic" | "difficulty", value: meta[2] };
+  const expl = EXPLANATION_LABEL.exec(text);
+  if (expl) return { kind: "explanation_label", runs: dropChars(p.runs, expl[0].length) };
+
+  if (!p.list) {
+    const q = TYPED_QUESTION.exec(text);
+    if (q) return { kind: "question", number: Number(q[1]), label: q[0].trim(), runs: dropChars(p.runs, q[0].length), typed: true };
+    const s = TYPED_STATEMENT.exec(text);
+    if (s) return { kind: "statement", label: s[0].trim(), runs: dropChars(p.runs, s[0].length) };
+    const o = TYPED_OPTION.exec(text);
+    if (o) return { kind: "option", label: o[1].toUpperCase(), runs: dropChars(p.runs, o[0].length) };
+  }
+
+  const prefix = p.list && p.list.format === "bullet" ? [{ ...p.runs[0], text: "- " } as Run] : [];
+  return { kind: "text", runs: [...prefix, ...p.runs] };
+}
+
+const allWith = (runs: Run[], pick: (r: Run) => boolean) => {
+  const relevant = runs.filter((r) => hasContent(r.text));
+  return relevant.length > 0 && relevant.every(pick);
+};
+const someWith = (runs: Run[], pick: (r: Run) => boolean) => runs.some((r) => hasContent(r.text) && pick(r));
+
+/**
+ * Converts runs to the app's rich-text syntax. Formatting that covers the whole paragraph is
+ * treated as styling (or answer marking) rather than emphasis, so it is not repeated in the text.
+ */
+export function runsToRich(runs: Run[]): string {
+  const wholeBold = allWith(runs, (r) => r.bold);
+  const wholeItalic = allWith(runs, (r) => r.italic);
+  const groups: { text: string; bold: boolean; italic: boolean }[] = [];
+  for (const run of runs) {
+    const text = run.text.replace(/\t/g, " ").replace(/\\/g, "\\\\").replace(/\*/g, "\\*");
+    const bold = run.bold && !wholeBold;
+    const italic = run.italic && !wholeItalic;
+    const last = groups[groups.length - 1];
+    if (last && last.bold === bold && last.italic === italic) last.text += text;
+    else groups.push({ text, bold, italic });
+  }
+  const out = groups
+    .map((g) => {
+      if ((!g.bold && !g.italic) || !hasContent(g.text)) return g.text;
+      const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(g.text)!;
+      const mark = g.bold && g.italic ? "***" : g.bold ? "**" : "*";
+      return `${m[1]}${mark}${m[2]}${mark}${m[3]}`;
+    })
+    .join("");
+  return out
+    .split("\n")
+    .map((line) => line.replace(/ {2,}/g, " ").trim())
+    .join("\n")
+    .trim();
+}
+
+const plain = (runs: Run[]) => runs.map((r) => r.text).join("").replace(/\s+/g, " ").trim();
+
+const STOP = new Set(
+  "about above after again against also among and another any are because been before being below between both but can cannot could does doing down during each even every following from further have having here into itself just made make many more most much must nor not now only other our out over own same should some such than that the their them then there these they this those through too under until upon very was were what when where which while who whom why will with within without would your".split(" "),
+);
+
+/** Crude, deterministic word keys for overlap checks: lower-case, plural-folded, 5-character prefix. */
+function keys(text: string): Set<string> {
+  const out = new Set<string>();
+  for (const raw of text.toLowerCase().split(/[^\p{L}]+/u)) {
+    if (raw.length < 4 || STOP.has(raw)) continue;
+    const word = raw.endsWith("ies") ? `${raw.slice(0, -3)}y` : raw;
+    out.add(word.length >= 5 ? word.slice(0, 5) : word);
+  }
+  return out;
+}
+
+const intersects = (a: Set<string>, b: Set<string>) => [...a].some((k) => b.has(k));
+
+type Draft = {
+  sequence: number;
+  role: Extract<Role, { kind: "question" }>;
+  paragraph: number;
+  stemRuns: Run[][];
+  statements: { label: string; runs: Run[]; paragraph: number }[];
+  options: { label: string; runs: Run[]; paragraph: number }[];
+  explanation: { runs: Run[]; paragraph: number }[];
+  explicitAnswer: { label: string; paragraph: number } | null;
+  metadata: { topic?: string; difficulty?: string };
+  all: number[];
+  unsupported: Unsupported[];
+  warnings: ExtractionWarning[];
+  phase: "stem" | "options" | "after";
+};
+
+function warn(target: { warnings: ExtractionWarning[] }, code: WarningCode, severity: Severity, message: string, extra: Partial<ExtractionWarning> = {}) {
+  target.warnings.push({ code, severity, message, ...extra });
+}
+
+function expectedLabels(kind: "option" | "statement", count: number): string[] {
+  const roman = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
+  return Array.from({ length: count }, (_, i) => (kind === "option" ? String.fromCharCode(65 + i) : roman[i] ?? String(i + 1)));
+}
+
+const normaliseLabel = (label: string) => label.replace(/[.)(\s]/g, "").toUpperCase();
+
+export function extractQuestions(blocks: Block[], options: ExtractOptions = {}): ExtractionResult {
+  const expectedOptions = options.expectedOptions ?? 4;
+  const drafts: Draft[] = [];
+  const preamble: { paragraph: number; text: string }[] = [];
+  const document = { warnings: [] as ExtractionWarning[] };
+  let current: Draft | null = null;
+
+  for (const block of blocks) {
+    if (block.kind === "table") {
+      const target = current ?? document;
+      if (current) {
+        current.unsupported.push(...block.unsupported);
+        current.all.push(block.index);
+      }
+      warn(target, "unsupported_content", "error", `A table at paragraph ${block.index} was not imported. Its text begins: "${block.text.slice(0, 80)}"`, { paragraphs: [block.index] });
+      continue;
+    }
+
+    const role = classify(block);
+    if (role.kind === "empty") {
+      if (block.unsupported.length) {
+        const target = current ?? document;
+        if (current) current.unsupported.push(...block.unsupported);
+        warn(target, "unsupported_content", "error", `Paragraph ${block.index} contains ${describe(block.unsupported)} with no text.`, { paragraphs: [block.index] });
+      }
+      continue;
+    }
+
+    if (block.unsupported.length) {
+      const target = current && role.kind !== "question" ? current : null;
+      const note = { code: "unsupported_content" as const, severity: "error" as const, message: `Paragraph ${block.index} contains ${describe(block.unsupported)} that cannot be imported.`, paragraphs: [block.index] };
+      if (role.kind === "question") {
+        // Attached once the new draft exists below.
+      } else if (target) {
+        target.unsupported.push(...block.unsupported);
+        target.warnings.push(note);
+      } else {
+        document.warnings.push(note);
+      }
+    }
+
+    if (role.kind === "question") {
+      current = {
+        sequence: drafts.length + 1,
+        role,
+        paragraph: block.index,
+        stemRuns: [role.runs],
+        statements: [],
+        options: [],
+        explanation: [],
+        explicitAnswer: null,
+        metadata: {},
+        all: [block.index],
+        unsupported: [...block.unsupported],
+        warnings: [],
+        phase: "stem",
+      };
+      if (block.unsupported.length) warn(current, "unsupported_content", "error", `Paragraph ${block.index} contains ${describe(block.unsupported)} that cannot be imported.`, { paragraphs: [block.index] });
+      drafts.push(current);
+      continue;
+    }
+
+    if (!current) {
+      if (role.kind === "text") preamble.push({ paragraph: block.index, text: plain(role.runs) });
+      else warn(document, "orphan_content", "warning", `Paragraph ${block.index} looks like part of a question but appears before the first question.`, { paragraphs: [block.index] });
+      continue;
+    }
+
+    current.all.push(block.index);
+    switch (role.kind) {
+      case "option":
+        if (current.phase === "after") warn(current, "text_between_options", "warning", `An option appears after the explanation (paragraph ${block.index}).`, { paragraphs: [block.index] });
+        current.options.push({ label: role.label, runs: role.runs, paragraph: block.index });
+        current.phase = "options";
+        break;
+      case "statement":
+        if (current.phase !== "stem") warn(current, "statement_after_options", "warning", `A numbered statement appears after the options (paragraph ${block.index}).`, { paragraphs: [block.index] });
+        current.statements.push({ label: role.label, runs: role.runs, paragraph: block.index });
+        break;
+      case "answer_line":
+        current.explicitAnswer = { label: role.label, paragraph: block.index };
+        current.phase = "after";
+        break;
+      case "meta":
+        current.metadata[role.key] = role.value;
+        break;
+      case "explanation_label":
+        current.phase = "after";
+        if (hasContent(plain(role.runs))) current.explanation.push({ runs: role.runs, paragraph: block.index });
+        break;
+      case "text":
+        if (current.phase === "stem") {
+          current.stemRuns.push(role.runs);
+        } else {
+          if (current.phase === "options" && current.options.length < 2) {
+            warn(current, "text_between_options", "warning", `Unlabelled text appears among the options (paragraph ${block.index}).`, { paragraphs: [block.index] });
+          }
+          current.phase = "after";
+          current.explanation.push({ runs: role.runs, paragraph: block.index });
+        }
+        break;
+    }
+  }
+
+  const questions = drafts.map((d) => finalise(d, expectedOptions));
+  crossChecks(questions, drafts);
+  numberingChecks(questions);
+  for (const q of questions) q.reviewStatus = statusFor(q);
+
+  const warningCounts: Partial<Record<WarningCode, number>> = {};
+  for (const w of [...document.warnings, ...questions.flatMap((q) => q.warnings)]) warningCounts[w.code] = (warningCounts[w.code] ?? 0) + 1;
+
+  return {
+    format: "numbered-objective-v1",
+    preamble,
+    paperSuggestions: suggestPaper(preamble),
+    questions,
+    documentWarnings: document.warnings,
+    summary: {
+      paragraphs: blocks.length,
+      questions: questions.length,
+      options: questions.reduce((n, q) => n + q.options.length, 0),
+      answerCandidates: questions.filter((q) => q.answer.status === "candidate").length,
+      missingExplanations: questions.filter((q) => !q.explanation).length,
+      byStatus: {
+        needs_confirmation: questions.filter((q) => q.reviewStatus === "needs_confirmation").length,
+        needs_attention: questions.filter((q) => q.reviewStatus === "needs_attention").length,
+        blocked: questions.filter((q) => q.reviewStatus === "blocked").length,
+      },
+      warningCounts,
+    },
+  };
+}
+
+function describe(items: Unsupported[]): string {
+  const kinds = [...new Set(items.map((u) => u.kind.replace(/_/g, " ")))];
+  return kinds.length === 1 ? `a ${kinds[0]}` : `content (${kinds.join(", ")})`;
+}
+
+function finalise(d: Draft, expectedOptions: number): ExtractedQuestion {
+  const stem = d.stemRuns.map(runsToRich).filter(Boolean).join("\n\n");
+  const statements = d.statements.map((s) => ({ label: normaliseLabel(s.label), text: runsToRich(s.runs), paragraph: s.paragraph }));
+  const questionText = [stem, statements.map((s) => `${s.label}. ${s.text}`).join("\n")].filter(Boolean).join("\n\n");
+
+  const opts: ExtractedOption[] = d.options.map((o) => {
+    const evidence: AnswerEvidence[] = [];
+    if (allWith(o.runs, (r) => r.bold)) evidence.push("bold");
+    else if (someWith(o.runs, (r) => r.bold)) evidence.push("partial_bold");
+    if (someWith(o.runs, (r) => r.highlight !== null)) evidence.push("highlight");
+    if (allWith(o.runs, (r) => r.underline)) evidence.push("underline");
+    if (someWith(o.runs, (r) => r.color !== null)) evidence.push("colour");
+    if (d.explicitAnswer && normaliseLabel(o.label) === d.explicitAnswer.label) evidence.push("explicit_answer_line");
+    return { label: normaliseLabel(o.label), text: runsToRich(o.runs), paragraph: o.paragraph, evidence };
+  });
+
+  const q: ExtractedQuestion = {
+    sequence: d.sequence,
+    sourceNumber: d.role.number,
+    sourceLabel: d.role.label,
+    numbering: d.role.typed ? "typed" : "word_list",
+    stem,
+    statements,
+    questionText,
+    options: opts,
+    answer: { status: "missing", label: null, optionIndex: null, basis: null, evidence: "" },
+    explanation: d.explanation.map((e) => runsToRich(e.runs)).filter(Boolean).join("\n\n") || null,
+    metadata: d.metadata,
+    paragraphs: { question: d.paragraph, all: d.all },
+    unsupported: d.unsupported,
+    warnings: d.warnings,
+    reviewStatus: "needs_attention",
+  };
+
+  if (d.role.typed) warn(q, "manual_numbering", "info", "The question number is typed text rather than Word numbering.");
+  if (!hasContent(stem)) warn(q, "missing_question_text", "error", "No question text was found.", { paragraphs: [d.paragraph] });
+  if (opts.length < 2) warn(q, "too_few_options", "error", `Only ${opts.length} option(s) were found; at least two are required.`);
+  else if (opts.length !== expectedOptions) warn(q, "unexpected_option_count", "warning", `${opts.length} options were found; ${expectedOptions} were expected.`);
+
+  const labels = opts.map((o) => o.label);
+  if (opts.length && labels.join() !== expectedLabels("option", opts.length).join()) {
+    warn(q, "option_labels_irregular", "warning", `Option labels read ${labels.join(", ")} instead of ${expectedLabels("option", opts.length).join(", ")}. The source may have restarted or continued a list.`);
+  }
+  const sLabels = statements.map((s) => s.label);
+  if (statements.length && sLabels.join() !== expectedLabels("statement", statements.length).join()) {
+    warn(q, "statement_labels_irregular", "warning", `Statement labels read ${sLabels.join(", ")}.`);
+  }
+
+  // Answer candidate: explicit line first, then bold formatting. General knowledge is never used.
+  const bold = opts.map((o, i) => (o.evidence.includes("bold") ? i : -1)).filter((i) => i >= 0);
+  if (d.explicitAnswer) {
+    const idx = opts.findIndex((o) => o.label === d.explicitAnswer!.label);
+    if (idx < 0) {
+      warn(q, "explicit_answer_not_an_option", "error", `The answer line names ${d.explicitAnswer.label}, which is not one of the options.`, { paragraphs: [d.explicitAnswer.paragraph] });
+      q.answer = { status: "conflict", label: null, optionIndex: null, basis: null, evidence: `Answer line: ${d.explicitAnswer.label}` };
+    } else if (bold.length && !(bold.length === 1 && bold[0] === idx)) {
+      warn(q, "answer_conflict", "error", `The answer line says ${d.explicitAnswer.label} but bold formatting marks ${bold.map((i) => opts[i].label).join(", ")}.`, { paragraphs: [d.explicitAnswer.paragraph] });
+      q.answer = { status: "conflict", label: null, optionIndex: null, basis: null, evidence: "Answer line and bold formatting disagree" };
+    } else {
+      q.answer = { status: "candidate", label: opts[idx].label, optionIndex: idx, basis: "explicit", evidence: `Answer line at paragraph ${d.explicitAnswer.paragraph}` };
+    }
+  } else if (bold.length === 1) {
+    const o = opts[bold[0]];
+    q.answer = { status: "candidate", label: o.label, optionIndex: bold[0], basis: "formatting", evidence: `Option ${o.label} is the only fully bold option (paragraph ${o.paragraph})` };
+  } else if (bold.length > 1) {
+    q.answer = { status: "multiple", label: null, optionIndex: null, basis: null, evidence: `Bold options: ${bold.map((i) => opts[i].label).join(", ")}` };
+    warn(q, "multiple_answer_candidates", "error", `More than one option is bold (${bold.map((i) => opts[i].label).join(", ")}). Choose the answer manually.`);
+  } else if (opts.length) {
+    warn(q, "missing_answer_candidate", "error", "No option is marked as the answer. Choose the answer manually.");
+    const weak = opts.filter((o) => o.evidence.some((e) => e !== "bold"));
+    if (weak.length) warn(q, "weak_answer_signal", "info", `Other formatting found on ${weak.map((o) => `${o.label} (${o.evidence.join(", ")})`).join("; ")}. It was not used as an answer.`);
+  }
+
+  if (!q.explanation) warn(q, "missing_explanation", "warning", "No explanation follows this question.");
+  return q;
+}
+
+function crossChecks(questions: ExtractedQuestion[], drafts: Draft[]) {
+  const answerText = (q: ExtractedQuestion) => (q.answer.optionIndex !== null ? q.options[q.answer.optionIndex].text : "");
+
+  // Style consistency: most explanations share one paragraph style; outliers are worth a look.
+  const styleOf = (d: Draft) => {
+    const runs = d.explanation.flatMap((e) => e.runs);
+    if (!runs.length) return null;
+    return `${allWith(runs, (r) => r.bold) ? "b" : ""}${allWith(runs, (r) => r.italic) ? "i" : ""}` || "plain";
+  };
+  const styles = drafts.map(styleOf);
+  const tally = new Map<string, number>();
+  for (const s of styles) if (s) tally.set(s, (tally.get(s) ?? 0) + 1);
+  const [common, commonCount] = [...tally].sort((a, b) => b[1] - a[1])[0] ?? [null, 0];
+
+  const byExplanation = new Map<string, ExtractedQuestion[]>();
+  for (const q of questions) {
+    if (!q.explanation) continue;
+    const key = q.explanation.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    byExplanation.set(key, [...(byExplanation.get(key) ?? []), q]);
+  }
+  for (const group of byExplanation.values()) {
+    if (group.length < 2) continue;
+    for (const q of group) {
+      const others = group.filter((o) => o !== q).map((o) => o.sourceNumber ?? o.sequence);
+      warn(q, "explanation_reused", "info", `The same explanation also appears under question ${others.join(", ")}.`, { relatedQuestion: others[0] });
+    }
+  }
+
+  questions.forEach((q, i) => {
+    if (common && styles[i] && styles[i] !== common && commonCount >= 3) {
+      warn(q, "explanation_style_differs", "info", `The explanation is formatted differently from most others in this document. Confirm it belongs to this question.`, { paragraphs: drafts[i].explanation.map((e) => e.paragraph) });
+    }
+    if (!q.explanation) return;
+    const expl = keys(q.explanation);
+    const own = keys(`${q.questionText} ${answerText(q)}`);
+    if (intersects(expl, own)) {
+      const overlap = [...expl].filter((k) => keys(q.questionText).has(k)).length;
+      if (expl.size >= 6 && overlap / expl.size >= 0.8) {
+        warn(q, "explanation_repeats_question", "info", "The explanation largely repeats the question wording.");
+      }
+      return;
+    }
+    // No shared vocabulary: see whether it instead describes another question's answer.
+    let best: ExtractedQuestion | null = null;
+    for (const other of questions) {
+      if (other === q || other.answer.optionIndex === null) continue;
+      const answerKeys = keys(answerText(other));
+      if (!answerKeys.size || ![...answerKeys].every((k) => expl.has(k))) continue;
+      if (!best || Math.abs(other.sequence - q.sequence) < Math.abs(best.sequence - q.sequence)) best = other;
+    }
+    if (best) {
+      const label = best.sourceNumber ?? best.sequence;
+      warn(q, "explanation_mismatch_suspected", "warning", `The explanation does not mention this question's wording or answer, but it matches the answer to question ${label}. It may belong there.`, {
+        relatedQuestion: label,
+        paragraphs: drafts[q.sequence - 1].explanation.map((e) => e.paragraph),
+      });
+      if (!best.explanation) {
+        warn(best, "explanation_possibly_displaced", "warning", `This question has no explanation, and the explanation under question ${q.sourceNumber ?? q.sequence} appears to describe it.`, { relatedQuestion: q.sourceNumber ?? q.sequence });
+      }
+    } else {
+      warn(q, "explanation_low_overlap", "info", "The explanation shares no key words with the question or its answer. Confirm it is relevant.");
+    }
+  });
+}
+
+function numberingChecks(questions: ExtractedQuestion[]) {
+  const seen = new Map<number, number>();
+  let previous: number | null = null;
+  for (const q of questions) {
+    if (q.sourceNumber === null) continue;
+    if (seen.has(q.sourceNumber)) {
+      warn(q, "numbering_duplicate", "warning", `Question number ${q.sourceNumber} is used more than once.`, { relatedQuestion: seen.get(q.sourceNumber) });
+    } else if (previous !== null && q.sourceNumber !== previous + 1) {
+      warn(q, "numbering_gap", "warning", `Numbering jumps from ${previous} to ${q.sourceNumber}.`);
+    }
+    seen.set(q.sourceNumber, q.sequence);
+    previous = q.sourceNumber;
+  }
+}
+
+function statusFor(q: ExtractedQuestion): ReviewStatus {
+  if (q.warnings.some((w) => w.code === "missing_question_text" || w.code === "too_few_options" || w.code === "unsupported_content")) return "blocked";
+  if (q.warnings.some((w) => w.severity !== "info")) return "needs_attention";
+  return "needs_confirmation";
+}
+
+/** Metadata hints from the document heading. Every value still needs confirmation. */
+function suggestPaper(preamble: { paragraph: number; text: string }[]): PaperSuggestion[] {
+  const found = new Map<PaperSuggestion["field"], PaperSuggestion>();
+  const set = (field: PaperSuggestion["field"], value: string, paragraph: number) => {
+    if (!found.has(field)) found.set(field, { field, value, source: "detected", paragraph });
+  };
+  for (const { paragraph, text } of preamble) {
+    const exam = /\b(WASSCE|BECE|NECO|SSCE|GCE|WAEC)\b/i.exec(text);
+    if (exam) set("exam", exam[1].toUpperCase(), paragraph);
+    const year = /\b(19|20)\d{2}\b/.exec(text);
+    if (year) set("year", year[0], paragraph);
+    const session = /\b(May\s*\/\s*June|Nov(?:ember)?\s*\/\s*Dec(?:ember)?|private|school candidates?)\b/i.exec(text);
+    if (session) set("session", session[1], paragraph);
+    const type = /\b(objective(?: test)?|theory|essay|practical)\b/i.exec(text);
+    if (type) set("paper_type", type[1], paragraph);
+    const duration = /\b(\d+\s*(?:hours?|hrs?|minutes?|mins?))\b/i.exec(text);
+    if (duration) set("duration", duration[1], paragraph);
+    if (/instructions?/i.test(text)) set("instructions", text, paragraph);
+    const subject = /^([A-Z][A-Z &,'-]{3,}?)\s+(\d)\s*$/.exec(text.trim());
+    if (subject) {
+      set("subject", subject[1].trim(), paragraph);
+      set("paper_number", subject[2], paragraph);
+    }
+  }
+  const fields: PaperSuggestion["field"][] = ["exam", "year", "session", "subject", "paper_number", "paper_type", "country", "duration", "instructions"];
+  return fields.map((field) => found.get(field) ?? { field, value: null, source: "missing" });
+}

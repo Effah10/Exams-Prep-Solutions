@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { AdminSelect, type AdminSelectOption } from "@/components/admin/content/admin-select";
-import type { QuestionFilters, QuestionSubjectOption, QuestionTopicOption } from "@/lib/content/question-rules";
+import { NO_TOPIC_FILTER, type QuestionFilters, type QuestionSubjectOption, type QuestionTopicOption } from "@/lib/content/question-rules";
 import { cn } from "@/utils/cn";
 import c from "@/components/admin/content/admin-content.module.css";
 import dash from "@/components/admin/admin-dashboard.module.css";
@@ -40,7 +40,8 @@ export function QuestionBankFilters({
     ...subjects.map((subject) => ({ value: subject.id, label: subject.name, tag: subject.isActive ? undefined : inactiveTag })),
   ];
   const topicOptions: AdminSelectOption[] = [
-    { value: "", label: subjectId ? t("allTopics") : t("topicNeedsSubject") },
+    { value: "", label: t("allTopics") },
+    { value: NO_TOPIC_FILTER, label: t("unassigned") },
     ...topics
       .filter((topic) => topic.subjectId === subjectId)
       .map((topic) => ({ value: topic.id, label: topic.name, tag: topic.isActive ? undefined : inactiveTag })),
@@ -83,7 +84,7 @@ export function QuestionBankFilters({
           options={subjectOptions}
           onChange={(value) => {
             setSubjectId(value);
-            setTopicId("");
+            setTopicId((current) => (current === NO_TOPIC_FILTER ? current : ""));
           }}
         />
       </div>
@@ -98,7 +99,6 @@ export function QuestionBankFilters({
           value={topicId}
           options={topicOptions}
           onChange={setTopicId}
-          disabled={!subjectId}
         />
       </div>
       <div>

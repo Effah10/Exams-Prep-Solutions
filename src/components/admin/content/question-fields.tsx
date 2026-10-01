@@ -10,7 +10,9 @@ import { QuestionPreview } from "@/components/admin/content/question-preview";
 import {
   QUESTION_LIMITS,
   optionLetter,
+  parseDifficulty,
   totalMarks,
+  type QuestionDifficultyChoice,
   type QuestionDraft,
   type QuestionFieldErrors,
   type QuestionKind,
@@ -90,12 +92,15 @@ export function QuestionSetupFields({
   subjects,
   topics,
   typeLocked,
+  unreviewedDifficulty = "",
   headingId = "q-setup",
 }: {
   binding: DraftBinding;
   subjects: QuestionSubjectOption[];
   topics: QuestionTopicOption[];
   typeLocked: boolean;
+  /** The saved classification when it has not been reviewed yet. */
+  unreviewedDifficulty?: QuestionDifficultyChoice;
   headingId?: string;
 }) {
   const t = useTranslations("admin.questionBank.editor");
@@ -104,6 +109,14 @@ export function QuestionSetupFields({
   const fieldError = useFieldError(binding.errors);
   const subjectTopics = useMemo(() => topics.filter((topic) => topic.subjectId === draft.subjectId), [topics, draft.subjectId]);
   const search = { label: t("searchList"), noMatches: t("noListMatches") };
+  const confirmable = Boolean(unreviewedDifficulty) && draft.difficulty === unreviewedDifficulty;
+  const difficultyHint = !draft.difficulty
+    ? t("difficultyUnclassifiedHint")
+    : confirmable
+      ? draft.confirmDifficulty
+        ? t("difficultyConfirmedHint")
+        : t("difficultyUnreviewedHint")
+      : undefined;
 
   return (
     <section className={cn(dash.card, dash.panel, styles.sectionCard)} aria-labelledby={headingId}>
@@ -152,8 +165,8 @@ export function QuestionSetupFields({
           id="topicId"
           label={t("labels.topicId")}
           error={fieldError("topicId")}
-          hint={draft.subjectId && subjectTopics.length === 0 ? t("noTopics") : undefined}
-          required
+          hint={draft.subjectId && subjectTopics.length === 0 ? t("noTopics") : t("topicHint")}
+          optional
         >
           {(aria) => (
             <AdminSelect
@@ -176,22 +189,37 @@ export function QuestionSetupFields({
       </div>
 
       <div className={styles.grid3}>
-        <Field id="difficulty" label={t("labels.difficulty")}>
+        <Field id="difficulty" label={t("labels.difficulty")} hint={difficultyHint}>
           {(aria) => (
-            <AdminSelect
-              id="difficulty"
-              labelId="difficulty-label"
-              name="difficulty"
-              allValue={null}
-              value={draft.difficulty}
-              describedBy={aria["aria-describedby"]}
-              onChange={(difficulty) => update({ difficulty: difficulty as QuestionDraft["difficulty"] })}
-              options={[
-                { value: "easy", label: t("difficultyEasy") },
-                { value: "medium", label: t("difficultyMedium") },
-                { value: "hard", label: t("difficultyHard") },
-              ]}
-            />
+            <>
+              <AdminSelect
+                id="difficulty"
+                labelId="difficulty-label"
+                name="difficulty"
+                allValue={null}
+                value={draft.difficulty}
+                describedBy={aria["aria-describedby"]}
+                onChange={(difficulty) => update({ difficulty: parseDifficulty(difficulty), confirmDifficulty: false })}
+                options={[
+                  { value: "", label: t("difficultyUnclassified") },
+                  { value: "easy", label: t("difficultyEasy") },
+                  { value: "medium", label: t("difficultyMedium") },
+                  { value: "hard", label: t("difficultyHard") },
+                ]}
+              />
+              {confirmable ? (
+                <label className={styles.previewToggle}>
+                  <input
+                    type="checkbox"
+                    name="confirmDifficulty"
+                    value="true"
+                    checked={Boolean(draft.confirmDifficulty)}
+                    onChange={(event) => update({ confirmDifficulty: event.target.checked })}
+                  />
+                  {t("difficultyConfirm")}
+                </label>
+              ) : null}
+            </>
           )}
         </Field>
         <Field id="year" label={t("labels.year")} error={fieldError("year")} optional>
@@ -476,7 +504,7 @@ export function QuestionPreviewPanel({ draft, subjects, topics }: { draft: Quest
   const t = useTranslations("admin.questionBank.editor");
   const [showAnswers, setShowAnswers] = useState(true);
   const subjectName = subjects.find((subject) => subject.id === draft.subjectId)?.name ?? "";
-  const topicName = topics.find((topic) => topic.id === draft.topicId)?.name ?? "";
+  const topicName = draft.subjectId && !draft.topicId ? t("noTopic") : (topics.find((topic) => topic.id === draft.topicId)?.name ?? "");
   return (
     <aside className={styles.previewPane} aria-labelledby="q-preview">
       <section className={cn(dash.card, dash.panel, styles.sectionCard)}>

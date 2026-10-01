@@ -1034,3 +1034,126 @@
   border-color: color-mix(in srgb, var(--admin-danger) 40%, var(--admin-border)) !important;
   color: var(--admin-danger) !important;
 }
+
+.createMenu {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.menuWrap {
+  position: relative;
+}
+
+.menuList {
+  position: absolute;
+  right: 0;
+  z-index: 20;
+  display: grid;
+  gap: 0.15rem;
+  min-width: 12rem;
+  margin: 0.35rem 0 0;
+  padding: 0.35rem;
+  list-style: none;
+  border: 1px solid var(--admin-border);
+  border-radius: 0.65rem;
+  background: var(--admin-surface);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--admin-ink) 12%, transparent);
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  border-radius: 0.45rem;
+  padding: 0.45rem 0.55rem;
+  color: var(--admin-ink);
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.menuItem:hover {
+  background: var(--admin-soft);
+}
+
+.paperTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.75rem;
+}
+
+.paperPicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.65rem;
+  margin-bottom: 0.75rem;
+}
+
+.paperSelect {
+  min-width: min(100%, 18rem);
+  flex: 1 1 14rem;
+}
+
+.paperTab {
+  display: inline-flex;
+  min-height: 1.9rem;
+  align-items: center;
+  border: 1px solid var(--admin-border);
+  border-radius: 99rem;
+  padding: 0 0.65rem;
+  font-size: 0.78rem;
+  font-weight: 650;
+  text-decoration: none;
+  color: var(--admin-ink);
+}
+
+.paperTab[data-active] {
+  border-color: color-mix(in srgb, var(--sea-blue) 45%, var(--admin-border));
+  background: var(--admin-soft);
+}
+
+.overviewGrid {
+  display: grid;
+  gap: 0.65rem;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+}
+
+.overviewCard {
+  display: grid;
+  gap: 0.35rem;
+  align-content: start;
+  min-height: 7.5rem;
+  border: 1px solid var(--admin-border);
+  border-radius: 0.75rem;
+  background: var(--admin-surface);
+  padding: 0.75rem 0.85rem;
+}
+
+.overviewAction {
+  align-self: start;
+  margin-top: 0.15rem;
+  color: var(--sea-blue);
+  font-size: 0.84rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.overviewAction:hover {
+  text-decoration: underline;
+}
+
+.overviewTitle {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.overviewCounts {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 0.82rem;
+}

@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  emptyExamPaperDraft,
+  examPaperFilterQuery,
+  examPaperPayload,
+  paperDisplayName,
+  paperTypeChoices,
+  parseExamPaperFilters,
+  validateExamPaper,
+} from "./exam-paper-rules.ts";
+
+const SUBJECT = "21000000-0000-4000-8000-000000000010";
+
+test("exam paper drafts only require a subject to be saved", () => {
+  const draft = emptyExamPaperDraft(SUBJECT);
+  assert.equal(draft.examBody, "WAEC");
+  assert.equal(draft.examination, "WASSCE");
+  assert.equal(draft.durationMinutes, "");
+  assert.equal(draft.paperNumber, "");
+  assert.deepEqual(validateExamPaper(draft), { ok: true });
+  const missing = validateExamPaper(emptyExamPaperDraft());
+  assert.equal(missing.ok, false);
+  if (!missing.ok) assert.equal(missing.errors.subjectId, "subjectRequired");
+});
+
+test("ordinary paper saves keep a stored title and known source total", () => {
+  const payload = examPaperPayload({
+    ...emptyExamPaperDraft(SUBJECT),
+    title: "Stored title",
+    expectedQuestionCount: "50",
+    year: "2022",
+    paperType: "objective",
+  });
+  assert.equal("title" in payload, false);
+  assert.equal("expected_question_count" in payload, false);
+  assert.equal(payload.exam_body, "WAEC");
+  assert.equal(payload.year, "2022");
+  assert.deepEqual(paperTypeChoices(""), ["objective", "theory", "mixed"]);
+  assert.deepEqual(paperTypeChoices("practical"), ["objective", "theory", "mixed", "practical"]);
+});
+
+test("exam paper form validation bounds publication metadata", () => {
+  const draft = {
+    ...emptyExamPaperDraft(SUBJECT),
+    year: "1989",
+    countryCode: "GHA",
+    durationMinutes: "0",
+    expectedQuestionCount: "501",
+  };
+  const result = validateExamPaper(draft);
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.equal(result.errors.year, "yearInvalid");
+    assert.equal(result.errors.countryCode, "countryInvalid");
+    assert.equal(result.errors.durationMinutes, "durationInvalid");
+    assert.equal(result.errors.expectedQuestionCount, "expectedCountInvalid");
+  }
+});
+
+test("exam paper filters are constrained and round-trip to a query", () => {
+  const filters = parseExamPaperFilters({
+    q: "  WASSCE   social ",
+    subject: SUBJECT,
+    status: "published",
+    type: "objective",
+  });
+  assert.deepEqual(filters, { q: "WASSCE social", subjectId: SUBJECT, status: "published", type: "objective" });
+  assert.equal(examPaperFilterQuery(filters).toString(), `q=WASSCE+social&subject=${SUBJECT}&status=published&type=objective`);
+  assert.deepEqual(parseExamPaperFilters({ subject: "bad", status: "withdrawn", type: "essay" }), {
+    q: "",
+    subjectId: "",
+    status: "",
+    type: "",
+  });
+});
+
+test("paper display names use subject, year and paper type", () => {
+  assert.equal(
+    paperDisplayName({ subjectName: "Social Studies", year: 2022, typeLabel: "Objective" }),
+    "Social Studies · 2022 · Objective",
+  );
+  assert.equal(paperDisplayName({ subjectName: "Social Studies" }), "Social Studies");
+  assert.equal(paperDisplayName({}), "Untitled paper");
+});

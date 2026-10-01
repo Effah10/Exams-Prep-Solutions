@@ -396,6 +396,32 @@
 
 /* Layouts */
 
+.subjectHub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem;
+  border-bottom: 1px solid var(--admin-border);
+  padding-bottom: 0.35rem;
+}
+
+.hubLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2rem;
+  border-radius: 0.45rem;
+  padding: 0.35rem 0.65rem;
+  color: var(--admin-muted);
+  font-size: 0.84rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.hubLink:hover {
+  color: var(--admin-ink);
+  background: var(--admin-soft);
+}
+
 .split {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
