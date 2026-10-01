@@ -40,7 +40,8 @@ export default async function AdminImportWorkspacePage({
   ]);
 
   if (batch.examPaperId) {
-    const { data: paper } = await supabase.from("exam_papers").select("subject_id").eq("id", batch.examPaperId).maybeSingle();
+    const { data: paper } = await supabase.from("exam_papers").select("subject_id, title").eq("id", batch.examPaperId).maybeSingle();
+    if (paper?.title && !batch.paperTitle) batch.paperTitle = String(paper.title);
     if (paper?.subject_id) await attachDuplicateMatches(supabase, batch);
   }
 

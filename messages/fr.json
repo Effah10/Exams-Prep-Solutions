@@ -2758,6 +2758,7 @@
       "attachPaper": "Lier l’épreuve",
       "paperHint": "Réutilisez une épreuve brouillon existante lorsque c’est possible.",
       "linkedPaper": "Épreuve liée :",
+      "linkedPaperUntitled": "Épreuve",
       "openPaper": "Ouvrir l’épreuve",
       "paperAttached": "Épreuve liée.",
       "questionList": "Questions extraites",

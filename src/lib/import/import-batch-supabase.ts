@@ -55,6 +55,13 @@ export type ImportBatchRecord = ImportBatchListItem & {
   items: ImportBatchItemRecord[];
 };
 
+function embeddedTitle(value: unknown): string | null {
+  const row = Array.isArray(value) ? value[0] : value;
+  if (!row || typeof row !== "object" || !("title" in row)) return null;
+  const title = String((row as { title?: string }).title ?? "").trim();
+  return title || null;
+}
+
 function mapWorking(raw: unknown): ImportWorking {
   const value = (raw ?? {}) as Partial<ImportWorking>;
   return {
@@ -105,7 +112,7 @@ export async function listImportBatches(supabase: Client): Promise<ImportBatchLi
     sourceFilename: row.source_filename,
     sourceBytes: row.source_bytes,
     examPaperId: row.exam_paper_id,
-    paperTitle: (row.exam_papers as { title?: string } | null)?.title ?? null,
+    paperTitle: embeddedTitle(row.exam_papers),
     summary: (row.summary as Record<string, unknown>) ?? {},
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -142,7 +149,7 @@ export async function loadImportBatch(supabase: Client, batchId: string): Promis
     sourceBytes: batch.source_bytes,
     sourceSha256: batch.source_sha256,
     examPaperId: batch.exam_paper_id,
-    paperTitle: (batch.exam_papers as { title?: string } | null)?.title ?? null,
+    paperTitle: embeddedTitle(batch.exam_papers),
     summary: (batch.summary as Record<string, unknown>) ?? {},
     paperSuggestions: (batch.paper_suggestions as ExtractionResult["paperSuggestions"]) ?? [],
     rejectionCode: batch.rejection_code,

@@ -71,6 +71,8 @@ export function ImportWorkspace({
   const dirtyRef = useRef(false);
   const pendingNavRef = useRef<number | null>(null);
   const saveCurrentRef = useRef<(() => void) | null>(null);
+  /** One workspace write at a time; set synchronously so a double click cannot race the pending re-render. */
+  const writeLockRef = useRef(false);
   const [itemTimestamps, setItemTimestamps] = useState<Record<string, string>>(() =>
     Object.fromEntries(batch.items.map((item) => [item.id, item.updatedAt])),
   );
@@ -102,14 +104,6 @@ export function ImportWorkspace({
   }, [index, items.length]);
 
   const current = items[index]?.item ?? batch.items[0];
-  if (!current) {
-    return (
-      <section className={styles.panel}>
-        <p className={styles.hint}>{t("emptyBatch")}</p>
-        <Link href={listHref} className={common.buttonSecondary}>{t("backToList")}</Link>
-      </section>
-    );
-  }
 
   const stampFor = (itemId: string) => externalTimestamps?.[itemId] ?? itemTimestamps[itemId] ?? batch.items.find((row) => row.id === itemId)?.updatedAt ?? "";
 
@@ -119,6 +113,8 @@ export function ImportWorkspace({
 
   const runItemUpdate = useCallback(
     (formData: FormData, kind: PendingKind, onOk?: () => void) => {
+      if (writeLockRef.current) return;
+      writeLockRef.current = true;
       formData.set("batchId", batch.id);
       setPendingKind(kind);
       startTransition(async () => {
@@ -141,6 +137,7 @@ export function ImportWorkspace({
             }
           }
         } finally {
+          writeLockRef.current = false;
           setPendingKind(null);
         }
       });
@@ -150,6 +147,8 @@ export function ImportWorkspace({
 
   const resolveWarning = useCallback(
     (formData: FormData) => {
+      if (writeLockRef.current) return;
+      writeLockRef.current = true;
       formData.set("batchId", batch.id);
       setPendingKind("resolve");
       startTransition(async () => {
@@ -164,6 +163,7 @@ export function ImportWorkspace({
             router.refresh();
           }
         } finally {
+          writeLockRef.current = false;
           setPendingKind(null);
         }
       });
@@ -171,7 +171,18 @@ export function ImportWorkspace({
     [batch.id, router, t],
   );
 
+  if (!current) {
+    return (
+      <section className={styles.panel}>
+        <p className={styles.hint}>{t("emptyBatch")}</p>
+        <Link href={listHref} className={common.buttonSecondary}>{t("backToList")}</Link>
+      </section>
+    );
+  }
+
   const runSaveDrafts = () => {
+    if (writeLockRef.current) return;
+    writeLockRef.current = true;
     setPendingKind("drafts");
     startTransition(async () => {
       try {
@@ -191,6 +202,7 @@ export function ImportWorkspace({
           router.refresh();
         }
       } finally {
+        writeLockRef.current = false;
         setPendingKind(null);
       }
     });
@@ -202,18 +214,21 @@ export function ImportWorkspace({
     else setIndex(targetIndex);
   };
 
-  const filterChip = (value: ImportUiStatus | "all", count: number) => (
+  const paperName = batch.paperTitle ?? papers.find((paper) => paper.id === batch.examPaperId)?.title ?? null;
+
+  const filterRow = (value: ImportUiStatus | "all", count: number) => (
     <button
       key={value}
       type="button"
-      className={styles.chip}
+      className={styles.filterRow}
       data-active={filter === value || undefined}
       onClick={() => {
         setFilter(value);
         setIndex(0);
       }}
     >
-      {t(`filters.${value}`)} <span className={styles.chipCount}>{count}</span>
+      <span>{t(`filters.${value}`)}</span>
+      <span className={styles.filterCount}>{count}</span>
     </button>
   );
 
@@ -224,7 +239,7 @@ export function ImportWorkspace({
           <PaperAttach batchId={batch.id} papers={papers} onAttached={() => setNotice(t("paperAttached"))} />
         ) : (
           <p className={styles.metaLine}>
-            <span>{t("linkedPaper")} <strong>{batch.paperTitle ?? batch.examPaperId}</strong></span>
+            <span>{t("linkedPaper")} <strong>{paperName ?? t("linkedPaperUntitled")}</strong></span>
             {paperHref ? <Link href={paperHref} className={styles.metaLink}>{t("openPaper")}</Link> : null}
           </p>
         )}
@@ -283,12 +298,12 @@ export function ImportWorkspace({
                 placeholder={t("searchPlaceholder")}
               />
             </label>
-            <div className={styles.filterBar}>
-              {filterChip("all", counts.total)}
-              {filterChip("needs_review", counts.needs)}
-              {filterChip("ready", counts.ready)}
-              {filterChip("saved", counts.saved)}
-              {filterChip("skipped", counts.skipped)}
+            <div className={styles.filterList} role="group" aria-label={t("questionList")}>
+              {filterRow("all", counts.total)}
+              {filterRow("needs_review", counts.needs)}
+              {filterRow("ready", counts.ready)}
+              {filterRow("saved", counts.saved)}
+              {filterRow("skipped", counts.skipped)}
             </div>
           </div>
           <ol className={styles.itemList} aria-label={t("questionList")}>
@@ -358,21 +373,27 @@ export function ImportWorkspace({
         <div className={styles.batchBarActions}>
           <form
             action={async (formData) => {
+              if (writeLockRef.current) return;
+              writeLockRef.current = true;
               setPendingKind("bulk");
-              await bulkConfirmImportAnswersAction(formData);
-              router.refresh();
-              setPendingKind(null);
+              try {
+                await bulkConfirmImportAnswersAction(formData);
+                router.refresh();
+              } finally {
+                writeLockRef.current = false;
+                setPendingKind(null);
+              }
             }}
           >
             <input type="hidden" name="batchId" value={batch.id} />
-            <button type="submit" className={common.buttonSecondary} disabled={pendingKind === "bulk"} aria-busy={pendingKind === "bulk" || undefined}>
+            <button type="submit" className={common.buttonSecondary} disabled={pendingKind !== null} aria-busy={pendingKind === "bulk" || undefined}>
               {pendingKind === "bulk" ? t("bulkConfirming") : t("bulkConfirm")}
             </button>
           </form>
           <button
             type="button"
             className={common.button}
-            disabled={pendingKind === "drafts" || !batch.examPaperId || counts.ready === 0}
+            disabled={pendingKind !== null || !batch.examPaperId || counts.ready === 0}
             aria-busy={pendingKind === "drafts" || undefined}
             onClick={runSaveDrafts}
           >
@@ -436,6 +457,7 @@ function ReviewPanel({
   const [localError, setLocalError] = useState<string | null>(null);
   const status = importUiStatus({ reviewState: item.reviewState, answerConfirmed: item.answerConfirmed });
   const readOnly = item.reviewState === "saved";
+  const busy = pendingKind !== null;
   const dirty = workingSnapshot(working) !== baseline;
 
   useEffect(() => {
@@ -660,7 +682,7 @@ function ReviewPanel({
             <button
               type="button"
               className={styles.chip}
-              disabled={readOnly || pendingKind === "save"}
+              disabled={readOnly || busy}
               data-active={item.duplicateDecision === "new" || undefined}
               onClick={() =>
                 onSave(
@@ -678,7 +700,7 @@ function ReviewPanel({
                   key={match.questionId!}
                   type="button"
                   className={styles.chip}
-                  disabled={readOnly || pendingKind === "save"}
+                  disabled={readOnly || busy}
                   data-active={item.linkedQuestionId === match.questionId || undefined}
                   onClick={() =>
                     onSave(
@@ -721,7 +743,7 @@ function ReviewPanel({
         <button
           type="button"
           className={common.buttonSecondary}
-          disabled={readOnly || pendingKind === "save" || pendingKind === "ready"}
+          disabled={readOnly || busy}
           onClick={() => onSave(buildForm({ reviewState: "excluded", reviewEvent: "excluded" }), "save")}
         >
           {t("skipItem")}
@@ -729,7 +751,7 @@ function ReviewPanel({
         <button
           type="button"
           className={common.buttonSecondary}
-          disabled={readOnly || !dirty || pendingKind === "save" || pendingKind === "ready"}
+          disabled={readOnly || !dirty || busy}
           aria-busy={pendingKind === "save" || undefined}
           data-testid="import-save-changes"
           onClick={saveChanges}
@@ -739,7 +761,7 @@ function ReviewPanel({
         <button
           type="button"
           className={common.button}
-          disabled={readOnly || pendingKind === "save" || pendingKind === "ready"}
+          disabled={readOnly || busy}
           aria-busy={pendingKind === "ready" || undefined}
           data-testid="import-mark-ready"
           onClick={markReady}

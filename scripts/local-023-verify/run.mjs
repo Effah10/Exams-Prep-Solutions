@@ -265,6 +265,69 @@ async function main() {
     null,
   ], ["uuid", "timestamptz", "jsonb", "text", "text", "uuid", "boolean", "text", "text"]);
   check("stale expectedUpdatedAt rejected", !stale.ok);
+  check(
+    "stale update conflict is non-retryable P0001 IMPORT_CONFLICT (not 40001)",
+    stale.code === "P0001" && String(stale.error).includes("IMPORT_CONFLICT"),
+  );
+  const staleResolve = await rpc(db, ID.editor, "admin_resolve_import_item_warning", [
+    itemId,
+    stamp,
+    "manual_fix",
+    null,
+  ], ["uuid", "timestamptz", "text", "text"]);
+  check(
+    "stale warning resolve conflict is P0001 IMPORT_CONFLICT (not 40001)",
+    staleResolve.code === "P0001" && String(staleResolve.error).includes("IMPORT_CONFLICT"),
+  );
+  const retryable = await db.query(
+    `select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and p.prosrc ~ '40001|40P01|serialization_failure|deadlock_detected'`,
+  );
+  check("no public function raises a retryable SQLSTATE", retryable.rows.length === 0);
+  const lockTimeouts = await db.query(
+    `select p.proname, coalesce(p.proconfig, '{}') as config from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and p.proname = any($1)`,
+    [[
+      "admin_reset_import_batch_items",
+      "admin_refresh_import_batch_duplicates",
+      "admin_update_import_batch_item",
+      "admin_resolve_import_item_warning",
+      "admin_bulk_confirm_import_answers",
+      "admin_save_import_batch_item",
+    ]],
+  );
+  check(
+    "row-locking import RPCs carry lock_timeout=5s",
+    lockTimeouts.rows.length === 6 && lockTimeouts.rows.every((row) => row.config.includes("lock_timeout=5s")),
+    JSON.stringify(lockTimeouts.rows),
+  );
+  {
+    const blocker = new pg.Client({ host: "127.0.0.1", port, user: "postgres", password: "postgres", database: "eps_023" });
+    await blocker.connect();
+    await blocker.query("begin");
+    await blocker.query("select 1 from public.import_batch_items where id = $1 for update", [itemId]);
+    const fresh = (await db.query(`select updated_at::text as stamp from public.import_batch_items where id = $1`, [itemId])).rows[0].stamp;
+    const started = Date.now();
+    const blocked = await rpc(db, ID.editor, "admin_update_import_batch_item", [
+      itemId,
+      fresh,
+      JSON.stringify(working),
+      "pending",
+      null,
+      null,
+      false,
+      null,
+      null,
+    ], ["uuid", "timestamptz", "jsonb", "text", "text", "uuid", "boolean", "text", "text"]);
+    const waited = Date.now() - started;
+    await blocker.query("rollback");
+    await blocker.end();
+    check(
+      "update behind a held row lock fails fast with non-retryable 55P03",
+      !blocked.ok && blocked.code === "55P03" && waited < 7000,
+      `${blocked.code} after ${waited}ms`,
+    );
+  }
 
   const forgedDup = await db.query(
     `select to_regprocedure('public.admin_set_import_item_duplicate_matches(uuid,jsonb)') as fn`,

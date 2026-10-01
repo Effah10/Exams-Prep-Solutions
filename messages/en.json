@@ -2770,6 +2770,7 @@
       "attachPaper": "Link paper",
       "paperHint": "Reuse an existing draft paper when possible. The Social Studies 2022 paper should keep its known source total, duration and instructions.",
       "linkedPaper": "Linked paper:",
+      "linkedPaperUntitled": "Exam paper",
       "openPaper": "Open paper",
       "paperAttached": "Paper linked.",
       "questionList": "Extracted questions",

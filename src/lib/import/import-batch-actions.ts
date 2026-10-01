@@ -14,6 +14,7 @@ import {
   loadImportBatch,
 } from "@/lib/import/import-batch-supabase";
 import { downloadImportSource, removeImportSource, safeDocxFilename, sha256Hex, uploadImportSource } from "@/lib/import/import-storage";
+import { isImportConflictError } from "@/lib/import/rpc-errors";
 import { extractDocx } from "@/lib/import/docx";
 import { writeAuditLog } from "@/lib/security/audit";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -164,7 +165,7 @@ export async function resolveImportWarningAction(formData: FormData): Promise<Up
     p_resolution_note: note,
   });
   if (error) {
-    if (error.code === "40001" || error.message?.includes("IMPORT_CONFLICT")) return { error: "conflict" };
+    if (isImportConflictError(error)) return { error: "conflict" };
     return { error: "saveFailed" };
   }
   const batchId = String(formData.get("batchId") ?? "");
@@ -200,7 +201,7 @@ export async function updateImportItemAction(_previous: unknown, formData: FormD
     p_event_ref: eventRef,
   });
   if (error) {
-    if (error.code === "40001" || error.message?.includes("IMPORT_CONFLICT")) return { error: "conflict" };
+    if (isImportConflictError(error)) return { error: "conflict" };
     return { error: "saveFailed" };
   }
   const batchId = String(formData.get("batchId") ?? "");

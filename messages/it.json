@@ -2758,6 +2758,7 @@
       "attachPaper": "Collega prova",
       "paperHint": "Riutilizza una prova bozza esistente quando possibile.",
       "linkedPaper": "Prova collegata:",
+      "linkedPaperUntitled": "Prova d'esame",
       "openPaper": "Apri prova",
       "paperAttached": "Prova collegata.",
       "questionList": "Domande estratte",
