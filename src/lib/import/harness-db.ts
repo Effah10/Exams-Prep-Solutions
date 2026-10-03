@@ -19,18 +19,35 @@ import {
 } from "@/lib/import/batch-rules";
 
 const HARNESS_EDITOR = "23000000-0000-4000-8000-000000000002";
-const require = createRequire(path.join(process.cwd(), "scripts/local-016-ticket-reads-verify/package.json"));
 type PgClient = {
   connect: () => Promise<void>;
   query: (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
   end: () => Promise<void>;
 };
-const pg = require("pg") as {
+type Pg = {
   Client: new (config: { connectionString: string }) => PgClient;
   types: { setTypeParser: (oid: number, parser: (value: string) => string) => void };
 };
-pg.types.setTypeParser(1114, (value) => value);
-pg.types.setTypeParser(1184, (value) => value);
+
+let pg: Pg | null = null;
+
+/** pg lives in the isolated verify scripts, not in the production install. Load it only when a harness query runs. */
+function postgres() {
+  if (pg) return pg;
+  const packageJson = path.join(process.cwd(), "scripts", "local-016-ticket-reads-verify", "package.json");
+  if (!fs.existsSync(packageJson)) {
+    throw new Error("The isolated import harness is not available in this environment.");
+  }
+  const loaded = createRequire(packageJson)("pg") as Pg;
+  loaded.types.setTypeParser(1114, (value) => value);
+  loaded.types.setTypeParser(1184, (value) => value);
+  pg = loaded;
+  return loaded;
+}
+
+function harnessClient() {
+  return new (postgres().Client)({ connectionString: connectionString() });
+}
 
 type Queryable = {
   query: (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
@@ -43,7 +60,7 @@ function connectionString() {
 }
 
 async function withEditor<T>(run: (db: Queryable) => Promise<T>): Promise<T> {
-  const db = new pg.Client({ connectionString: connectionString() });
+  const db = harnessClient();
   await db.connect();
   try {
     await db.query("begin");
@@ -214,7 +231,7 @@ export async function harnessWriteAuditLog(action: {
   metadata?: Record<string, unknown>;
   ipAddress?: string;
 }) {
-  const db = new pg.Client({ connectionString: connectionString() });
+  const db = harnessClient();
   await db.connect();
   try {
     await db.query(
@@ -245,7 +262,7 @@ export function harnessEditor() {
           });
           let stored: Record<string, unknown> | null = null;
           if (args.p_item_id) {
-            const reader = new pg.Client({ connectionString: connectionString() });
+            const reader = harnessClient();
             await reader.connect();
             try {
               const row = await reader.query(
@@ -272,7 +289,7 @@ export function harnessEditor() {
           const failure = error as { message?: string; code?: string };
           let stored: Record<string, unknown> | null = null;
           if (args.p_item_id) {
-            const reader = new pg.Client({ connectionString: connectionString() });
+            const reader = harnessClient();
             await reader.connect();
             try {
               const row = await reader.query(
@@ -315,7 +332,7 @@ function asWorking(raw: unknown): ImportWorking {
 
 /** The subject choices the paper form needs, read from the isolated database. */
 export async function loadHarnessSubjects(): Promise<AdminSubjectRow[]> {
-  const db = new pg.Client({ connectionString: connectionString() });
+  const db = harnessClient();
   await db.connect();
   try {
     const rows = await db.query(
@@ -344,7 +361,7 @@ export async function loadHarnessSubjects(): Promise<AdminSubjectRow[]> {
 
 /** The paper page's data from the isolated database, read by paper id with the same joins as getExamPaper. */
 export async function loadHarnessExamPaper(paperId: string): Promise<ExamPaperRecord | null> {
-  const db = new pg.Client({ connectionString: connectionString() });
+  const db = harnessClient();
   await db.connect();
   try {
     const paper = await db.query(
@@ -419,7 +436,7 @@ export async function loadHarnessExamPaper(paperId: string): Promise<ExamPaperRe
 }
 
 export async function harnessDisposablePaperId() {
-  const db = new pg.Client({ connectionString: connectionString() });
+  const db = harnessClient();
   await db.connect();
   try {
     const rows = process.env.EPS_IMPORT_HARNESS_PAPER
@@ -445,7 +462,7 @@ function harnessStatusInput(item: Record<string, unknown>): ImportStatusInput {
 }
 
 export async function listHarnessBatches(): Promise<ImportBatchListItem[]> {
-  const db = new pg.Client({ connectionString: connectionString() });
+  const db = harnessClient();
   await db.connect();
   try {
     const rows = await db.query(
@@ -492,7 +509,7 @@ export async function listHarnessBatches(): Promise<ImportBatchListItem[]> {
 }
 
 export async function loadHarnessBatch(batchId?: string): Promise<ImportBatchRecord | null> {
-  const db = new pg.Client({ connectionString: connectionString() });
+  const db = harnessClient();
   await db.connect();
   try {
     const batch = await db.query(

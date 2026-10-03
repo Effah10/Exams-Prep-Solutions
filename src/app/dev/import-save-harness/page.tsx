@@ -6,12 +6,12 @@ import { AdminShell } from "@/components/admin/admin-shell";
 import { ImportListView } from "@/components/admin/import/import-views";
 import { adminScopeLabel } from "@/lib/admin/labels";
 import { adminNavGroups } from "@/lib/admin/navigation";
-import { harnessDisposablePaperId, listHarnessBatches } from "@/lib/import/harness-db";
 
 export const dynamic = "force-dynamic";
 
 export default async function ImportSaveHarnessPage({ searchParams }: { searchParams: Promise<{ theme?: string }> }) {
   if (!allowDevFixtures() || !process.env.EPS_IMPORT_HARNESS_URL) notFound();
+  const { harnessDisposablePaperId, listHarnessBatches } = await import("@/lib/import/harness-db");
   const [batches, disposablePaperId, { theme }] = await Promise.all([listHarnessBatches(), harnessDisposablePaperId(), searchParams]);
   const persona = "super" as const;
   const access = adminFixtureAccess(persona);
