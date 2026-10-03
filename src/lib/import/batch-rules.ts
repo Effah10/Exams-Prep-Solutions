@@ -9,6 +9,7 @@ export type ImportBatchStatus = "uploaded" | "extracted" | "failed" | "in_review
 export type ImportReviewState = "pending" | "approved" | "excluded" | "saved";
 export type ImportDuplicateDecision = "new" | "link_existing";
 export type ImportUiStatus = "needs_review" | "ready" | "saved" | "skipped";
+export const IMPORT_UI_STATUSES: readonly ImportUiStatus[] = ["needs_review", "ready", "saved", "skipped"];
 
 export type ImportWorkingOption = { label: string; text: string };
 export type ImportWorking = {
@@ -40,6 +41,7 @@ export type ImportReviewHistoryEntry = {
     | "duplicate_decision"
     | "approved"
     | "excluded"
+    | "restored"
     | "warning_resolved";
   note?: string;
 };
@@ -57,14 +59,43 @@ export function workingFromExtracted(question: ExtractedQuestion): ImportWorking
   };
 }
 
-export function importUiStatus(item: {
+export function itemHeldForReview(history: { kind: string }[], reviewState: ImportReviewState) {
+  return reviewState === "pending" && history.at(-1)?.kind === "held";
+}
+
+export type ImportStatusInput = {
   reviewState: ImportReviewState;
   answerConfirmed: boolean;
-}): ImportUiStatus {
+  warnings: { code: string; severity: string }[];
+  resolvedWarnings: string[];
+  duplicateMatches: unknown[];
+  duplicateDecision: ImportDuplicateDecision | null;
+  linkedQuestionId: string | null;
+  working: { correctOptionLabel: string | null };
+};
+
+/** Mirrors v_ready in public.admin_save_import_item, apart from the linked paper. */
+export function importItemReadyToSave(item: ImportStatusInput) {
+  if (item.reviewState === "saved" || item.reviewState === "excluded") return false;
+  if (!item.answerConfirmed) return false;
+  const resolved = new Set(item.resolvedWarnings);
+  const blocked = item.warnings.some(
+    (warning) =>
+      !resolved.has(warning.code) &&
+      (warning.severity === "error" || (warning.severity === "warning" && isExplanationWarning(warning.code))),
+  );
+  if (blocked) return false;
+  if (item.duplicateMatches.length > 0) {
+    const decided = item.duplicateDecision === "new" || (item.duplicateDecision === "link_existing" && Boolean(item.linkedQuestionId));
+    if (!decided) return false;
+  }
+  return Boolean((item.working.correctOptionLabel ?? "").trim());
+}
+
+export function importUiStatus(item: ImportStatusInput): ImportUiStatus {
   if (item.reviewState === "saved") return "saved";
   if (item.reviewState === "excluded") return "skipped";
-  if (item.reviewState === "approved" && item.answerConfirmed) return "ready";
-  return "needs_review";
+  return importItemReadyToSave(item) ? "ready" : "needs_review";
 }
 
 export function hasBlockingImportWarnings(
@@ -111,12 +142,43 @@ export function isExplanationWarning(code: string) {
   return code === "missing_explanation" || code.startsWith("explanation_");
 }
 
-export function batchProgress(items: { reviewState: ImportReviewState; answerConfirmed: boolean }[]) {
-  const saved = items.filter((item) => item.reviewState === "saved").length;
-  const skipped = items.filter((item) => item.reviewState === "excluded").length;
-  const ready = items.filter((item) => importUiStatus({ reviewState: item.reviewState, answerConfirmed: item.answerConfirmed }) === "ready").length;
-  const needs = items.length - saved - skipped - ready;
-  return { total: items.length, saved, skipped, ready, needs };
+/** Matches public.import_confirmation_text: case and whitespace only. Signs such as + and − stay. */
+export function confirmationText(value: string) {
+  return value.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+/** Question text, options or the selected label changed. Explanation-only edits do not. */
+export function answerContentChanged(before: ImportWorking, after: ImportWorking) {
+  const beforeOptions = [...before.options].sort((a, b) => a.label.localeCompare(b.label));
+  const afterOptions = [...after.options].sort((a, b) => a.label.localeCompare(b.label));
+  const optionsDiffer =
+    beforeOptions.length !== afterOptions.length ||
+    beforeOptions.some((option, index) =>
+      option.label.toUpperCase() !== afterOptions[index]?.label.toUpperCase() ||
+      confirmationText(option.text) !== confirmationText(afterOptions[index]?.text ?? ""),
+    );
+  return (
+    confirmationText(before.questionText) !== confirmationText(after.questionText) ||
+    optionsDiffer ||
+    (before.correctOptionLabel ?? "").trim().toUpperCase() !== (after.correctOptionLabel ?? "").trim().toUpperCase()
+  );
+}
+
+export function importListStatus(
+  stored: ImportBatchStatus,
+  progress: { total: number; saved: number; skipped: number; ready: number; needs: number },
+): ImportBatchStatus {
+  if (stored === "failed" || stored === "abandoned" || stored === "uploaded") return stored;
+  if (progress.total > 0 && progress.needs + progress.ready > 0) return "in_review";
+  if (progress.total > 0 && progress.saved + progress.skipped === progress.total) return "completed";
+  return stored;
+}
+
+/** Every item lands in exactly one of the four categories. */
+export function batchProgress(items: ImportStatusInput[]) {
+  const counts: Record<ImportUiStatus, number> = { needs_review: 0, ready: 0, saved: 0, skipped: 0 };
+  for (const item of items) counts[importUiStatus(item)] += 1;
+  return { total: items.length, needs: counts.needs_review, ready: counts.ready, saved: counts.saved, skipped: counts.skipped };
 }
 
 export function summarizeExtraction(result: ExtractionResult) {

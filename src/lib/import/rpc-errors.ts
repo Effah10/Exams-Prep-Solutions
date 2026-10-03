@@ -8,3 +8,31 @@ export function isImportConflictError(error: RpcErrorLike | null | undefined) {
   if (!error) return false;
   return Boolean(error.message?.includes("IMPORT_CONFLICT")) || error.code === "40001" || error.code === "55P03";
 }
+
+export type ImportSaveError =
+  | "permission"
+  | "invalid"
+  | "conflict"
+  | "saveFailed"
+  | "answer"
+  | "warnings"
+  | "duplicate"
+  | "paperRequired"
+  | "locked"
+  | "protected"
+  | "paperLink";
+
+/** Maps a database exception to a specific recoverable message. Unknown failures stay saveFailed. */
+export function importSaveError(error: RpcErrorLike | null | undefined): ImportSaveError {
+  const message = error?.message ?? "";
+  if (isImportConflictError(error)) return "conflict";
+  if (message.includes("IMPORT_ANSWER_NOT_CONFIRMED")) return "answer";
+  if (message.includes("IMPORT_WARNINGS_UNACKNOWLEDGED") || message.includes("IMPORT_BLOCKING_WARNINGS")) return "warnings";
+  if (message.includes("IMPORT_DUPLICATE_DECISION_REQUIRED") || message.includes("IMPORT_LINK_TARGET")) return "duplicate";
+  if (message.includes("IMPORT_PAPER_REQUIRED")) return "paperRequired";
+  if (message.includes("IMPORT_PAPER_LINK_CONFLICT")) return "paperLink";
+  if (message.includes("IMPORT_ITEM_LOCKED")) return "locked";
+  if (message.includes("IMPORT_QUESTION_PROTECTED")) return "protected";
+  if (message.includes("ADMIN_PERMISSION_DENIED")) return "permission";
+  return "saveFailed";
+}

@@ -115,3 +115,4 @@ comment on table public.contact_enquiries is
 
 comment on function public.consume_contact_enquiry_rate_limit(text, integer, integer) is
   'Durable per-key rate limit for public contact submissions. Service role only.';
+    

@@ -2,10 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  answerContentChanged,
+  batchProgress,
   canApproveItem,
   canBulkConfirmAnswer,
   exactDuplicateKey,
   hasBlockingImportWarnings,
+  importListStatus,
   importUiStatus,
   normalizeImportText,
   workingFromExtracted,
@@ -93,9 +96,70 @@ test("duplicate matches require an explicit decision", () => {
   assert.equal(canApproveItem({ ...base, duplicateDecision: "new" }), true);
 });
 
-test("ui statuses map review states", () => {
-  assert.equal(importUiStatus({ reviewState: "saved", answerConfirmed: true }), "saved");
-  assert.equal(importUiStatus({ reviewState: "excluded", answerConfirmed: false }), "skipped");
-  assert.equal(importUiStatus({ reviewState: "approved", answerConfirmed: true }), "ready");
-  assert.equal(importUiStatus({ reviewState: "pending", answerConfirmed: false }), "needs_review");
+test("explanation edits do not count as answer-content changes", () => {
+  const before = workingFromExtracted(question({}));
+  const explained = { ...before, explanation: "Added later." };
+  assert.equal(answerContentChanged(before, explained), false);
+  assert.equal(answerContentChanged(before, { ...before, questionText: "Changed?" }), true);
+  assert.equal(answerContentChanged(before, { ...before, correctOptionLabel: "A" }), true);
+  assert.equal(
+    answerContentChanged(before, {
+      ...before,
+      options: before.options.map((option) => option.label === "A" ? { ...option, text: "2 + 2" } : option),
+    }),
+    true,
+  );
+  const plus = { ...before, options: before.options.map((option) => option.label === "A" ? { ...option, text: "2 + 2" } : option) };
+  const minus = { ...before, options: before.options.map((option) => option.label === "A" ? { ...option, text: "2 − 2" } : option) };
+  assert.equal(answerContentChanged(plus, minus), true);
+});
+
+test("a batch with items still in review is not shown as completed", () => {
+  assert.equal(importListStatus("completed", { total: 50, saved: 48, skipped: 0, ready: 0, needs: 2 }), "in_review");
+  assert.equal(importListStatus("in_review", { total: 2, saved: 2, skipped: 0, ready: 0, needs: 0 }), "completed");
+  assert.equal(importListStatus("abandoned", { total: 2, saved: 0, skipped: 0, ready: 0, needs: 2 }), "abandoned");
+});
+
+function statusItem(partial: Partial<Parameters<typeof importUiStatus>[0]> = {}): Parameters<typeof importUiStatus>[0] {
+  return {
+    reviewState: "approved",
+    answerConfirmed: true,
+    warnings: [],
+    resolvedWarnings: [],
+    duplicateMatches: [],
+    duplicateDecision: null,
+    linkedQuestionId: null,
+    working: { correctOptionLabel: "B" },
+    ...partial,
+  };
+}
+
+test("ui statuses use the same readiness as the save function", () => {
+  assert.equal(importUiStatus(statusItem({ reviewState: "saved" })), "saved");
+  assert.equal(importUiStatus(statusItem({ reviewState: "excluded" })), "skipped");
+  assert.equal(importUiStatus(statusItem()), "ready");
+  assert.equal(importUiStatus(statusItem({ reviewState: "pending" })), "ready");
+  assert.equal(importUiStatus(statusItem({ answerConfirmed: false })), "needs_review");
+  assert.equal(importUiStatus(statusItem({ working: { correctOptionLabel: " " } })), "needs_review");
+  const explanation = [{ code: "missing_explanation", severity: "warning" }];
+  assert.equal(importUiStatus(statusItem({ warnings: explanation })), "needs_review");
+  assert.equal(importUiStatus(statusItem({ warnings: explanation, resolvedWarnings: ["missing_explanation"] })), "ready");
+  assert.equal(importUiStatus(statusItem({ warnings: [{ code: "style_note", severity: "warning" }] })), "ready");
+  const matches = [{ targetType: "bank_question", questionId: "q1" }];
+  assert.equal(importUiStatus(statusItem({ duplicateMatches: matches })), "needs_review");
+  assert.equal(importUiStatus(statusItem({ duplicateMatches: matches, duplicateDecision: "new" })), "ready");
+  assert.equal(importUiStatus(statusItem({ duplicateMatches: matches, duplicateDecision: "link_existing" })), "needs_review");
+});
+
+test("batch progress counts every item exactly once", () => {
+  const items = [
+    statusItem({ reviewState: "saved" }),
+    statusItem({ reviewState: "excluded" }),
+    statusItem(),
+    statusItem({ answerConfirmed: false }),
+    statusItem({ reviewState: "pending", answerConfirmed: false }),
+  ];
+  const progress = batchProgress(items);
+  assert.deepEqual(progress, { total: 5, needs: 2, ready: 1, saved: 1, skipped: 1 });
+  assert.equal(progress.needs + progress.ready + progress.saved + progress.skipped, progress.total);
 });

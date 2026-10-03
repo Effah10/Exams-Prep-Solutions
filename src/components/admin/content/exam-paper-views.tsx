@@ -186,6 +186,7 @@ export async function ExamPaperDetailView({
   tab = "questions",
   editing = false,
   adding = false,
+  show,
 }: {
   paper: ExamPaperRecord;
   subjects: AdminSubjectRow[];
@@ -207,6 +208,7 @@ export async function ExamPaperDetailView({
   tab?: "questions" | "details";
   editing?: boolean;
   adding?: boolean;
+  show?: "problems";
 }) {
   const t = await getTranslations("admin.examPapers");
   const locale = await getLocale();
@@ -235,10 +237,10 @@ export async function ExamPaperDetailView({
       {!canEdit ? <Banner tone="info">{t("readOnly")}</Banner> : null}
       {canEdit && !canModify ? <Banner tone="info">{t(paper.status === "archived" ? "archivedReadOnly" : "publishedReadOnly")}</Banner> : null}
       <nav className={styles.tabs} aria-label={t("sectionsLabel")}>
-        <Link href={withQuery(currentHref, { tab: "questions", edit: null, add: null })} aria-current={tab === "questions" ? "page" : undefined}>
+        <Link href={withQuery(currentHref, { tab: "questions", edit: null, add: null, show: null })} aria-current={tab === "questions" ? "page" : undefined}>
           {t("questionsTab")} <span className={styles.tabCount}>{paper.readiness.memberCount}</span>
         </Link>
-        <Link href={withQuery(currentHref, { tab: "details", edit: null, add: null })} aria-current={tab === "details" ? "page" : undefined}>{t("detailsTab")}</Link>
+        <Link href={withQuery(currentHref, { tab: "details", edit: null, add: null, show: null })} aria-current={tab === "details" ? "page" : undefined}>{t("detailsTab")}</Link>
       </nav>
       {tab === "details" ? (
         editing && canModify ? (
@@ -264,7 +266,7 @@ export async function ExamPaperDetailView({
               <SummaryItem label={t("fields.paperType")} value={typeLabel ?? t("unspecified")} />
               <SummaryItem label={t("summaryDuration")} value={paper.durationMinutes ? t("timeMinutes", { count: paper.durationMinutes }) : t("unspecified")} />
               <SummaryItem label={t("questionsInPaper")} value={t("questionCount", { count: paper.readiness.memberCount })} />
-              {paper.expectedQuestionCount ? <SummaryItem label={t("knownSourceTotal")} value={String(paper.expectedQuestionCount)} /> : null}
+              <SummaryItem label={t("fields.expectedQuestionCount")} value={paper.expectedQuestionCount ? String(paper.expectedQuestionCount) : t("unspecified")} />
               {paper.session ? <SummaryItem label={t("fields.session")} value={t(`sessions.${paper.session}`)} /> : null}
               {country ? <SummaryItem label={t("fields.country")} value={country} /> : null}
               {paper.paperNumber ? <SummaryItem label={t("fields.paperNumber")} value={paper.paperNumber} /> : null}
@@ -277,7 +279,9 @@ export async function ExamPaperDetailView({
           paperId={paper.id}
           members={paper.members}
           candidates={candidates}
-          attentionQuestionIds={paper.readiness.attentionQuestionIds}
+          problems={paper.publication.problems}
+          showProblemsOnly={show === "problems"}
+          allQuestionsHref={withQuery(currentHref, { tab: "questions", show: null, edit: null, add: null })}
           addAction={addQuestionsAction}
           saveAction={saveMemberAction}
           moveAction={moveMemberAction}

@@ -35,6 +35,7 @@ import {
   type QuestionSubjectOption,
   type QuestionTopicOption,
 } from "@/lib/content/question-rules";
+import { paperDisplayName } from "@/lib/content/exam-paper-rules";
 import type { AdminSubjectRow } from "@/lib/content/manage-rules";
 import type { QuestionBankPaperTab } from "@/lib/content/question-supabase";
 import { cn } from "@/utils/cn";
@@ -128,6 +129,15 @@ export async function QuestionBankOverviewView({
   );
 }
 
+const BANK_PAPER_TYPES = ["objective", "theory", "mixed", "practical"] as const;
+
+/** Same generated name as the exam paper pages, so a paper without a stored title is never shown as "null". */
+function bankPaperTitle(paper: QuestionBankPaperTab, types: (key: (typeof BANK_PAPER_TYPES)[number]) => string, untitled: string) {
+  const typeLabel = paper.paperType && (BANK_PAPER_TYPES as readonly string[]).includes(paper.paperType) ? types(paper.paperType as (typeof BANK_PAPER_TYPES)[number]) : null;
+  if (paper.subjectName || paper.year || typeLabel) return paperDisplayName({ subjectName: paper.subjectName, year: paper.year, typeLabel });
+  return paper.title || untitled;
+}
+
 export async function QuestionBankView({
   page,
   choices,
@@ -144,6 +154,7 @@ export async function QuestionBankView({
   routes: QuestionRoutes;
 }) {
   const t = await getTranslations("admin.questionBank");
+  const paperTypes = await getTranslations("admin.examPapers.types");
   const format = await getFormatter();
   const from = questionFilterQuery({ ...filters, page: page?.page ?? filters.page });
   const filtered = hasActiveFilters(filters);
@@ -173,7 +184,15 @@ export async function QuestionBankView({
       {!canEdit ? <Banner tone="info">{t("viewOnly")}</Banner> : null}
 
       {filters.subjectId && papers && papers.length ? (
-        <QuestionBankPaperNav filters={filters} papers={papers} routes={routes} />
+        <QuestionBankPaperNav
+          filters={filters}
+          allHref={routes.bank(questionFilterQuery({ ...filters, examPaperId: "", page: 1 }))}
+          papers={papers.map((paper) => ({
+            id: paper.id,
+            title: bankPaperTitle(paper, paperTypes, t("untitledPaper")),
+            href: routes.bank(questionFilterQuery({ ...filters, examPaperId: paper.id, page: 1 })),
+          }))}
+        />
       ) : null}
 
       {choices ? (

@@ -49,7 +49,7 @@ export type ExamPaperFormState = {
 };
 
 export type ExamPaperStatusState = {
-  error?: "invalid" | "permission" | "notFound" | "notReady" | "statusFailed";
+  error?: "invalid" | "permission" | "notFound" | "notReady" | "notPublishable" | "statusFailed";
   attempt?: number;
 };
 
@@ -76,6 +76,42 @@ export type ExamPaperReadiness = {
   referenced: boolean;
   attentionQuestionIds: string[];
   deleteBlocker: ExamPaperDeleteBlocker | null;
+};
+
+export const EXAM_PAPER_QUESTION_REASONS = [
+  "subject_mismatch",
+  "inactive_subject",
+  "inactive_topic",
+  "question_type",
+  "archived_question",
+  "missing_explanation",
+  "option_count",
+  "correct_option",
+  "missing_model_answer",
+  "missing_marking_points",
+  "answer_unconfirmed",
+  "unresolved_warnings",
+  "needs_review",
+] as const;
+
+export type ExamPaperQuestionReason = (typeof EXAM_PAPER_QUESTION_REASONS)[number];
+
+export type ExamPaperQuestionProblem = {
+  questionId: string;
+  displayOrder: number;
+  sourceNumber: number | null;
+  reasons: ExamPaperQuestionReason[];
+};
+
+export type ExamPaperPublication = {
+  memberCount: number;
+  expectedQuestionCount: number | null;
+  questionsConfirmed: boolean;
+  missingDetails: string[];
+  paperIssues: string[];
+  draftQuestionIds: string[];
+  problems: ExamPaperQuestionProblem[];
+  publishable: boolean;
 };
 
 export type ExamPaperListItem = {
@@ -115,6 +151,7 @@ export type ExamPaperRecord = ExamPaperListItem & {
   firstPublishedAt: string | null;
   lastPublishedAt: string | null;
   members: ExamPaperMember[];
+  publication: ExamPaperPublication;
 };
 
 export type ExamPaperFilters = {
@@ -232,6 +269,7 @@ export function examPaperPayload(draft: ExamPaperDraft) {
     country_code: draft.countryCode || null,
     duration_minutes: draft.durationMinutes || null,
     instructions: draft.instructions || null,
+    expected_question_count: draft.expectedQuestionCount || null,
   };
 }
 

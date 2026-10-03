@@ -15,10 +15,13 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function AdminImportWorkspacePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ batchId: string }>;
+  searchParams: Promise<{ resume?: string }>;
 }) {
   const { batchId } = await params;
+  const { resume } = await searchParams;
   const supabase = await createSupabaseServerClient();
   const batch = await loadImportBatch(supabase, batchId);
   if (!batch) notFound();
@@ -54,6 +57,7 @@ export default async function AdminImportWorkspacePage({
         papers={(papers ?? []).map((row) => ({ id: row.id as string, title: row.title as string }))}
         topics={(topics ?? []).map((row) => ({ id: row.id as string, name: row.name as string }))}
         paperHref={paperHref}
+        resume={resume === "1"}
       />
     </AdminPermissionGate>
   );

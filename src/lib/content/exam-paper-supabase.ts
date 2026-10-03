@@ -1,13 +1,16 @@
 import "server-only";
 
 import { plainPreview } from "@/lib/content/rich-text";
-import type {
-  ExamPaperFilters,
-  ExamPaperListItem,
-  ExamPaperMember,
-  ExamPaperReadiness,
-  ExamPaperRecord,
-  ExamPaperType,
+import {
+  EXAM_PAPER_QUESTION_REASONS,
+  type ExamPaperFilters,
+  type ExamPaperListItem,
+  type ExamPaperMember,
+  type ExamPaperPublication,
+  type ExamPaperQuestionReason,
+  type ExamPaperReadiness,
+  type ExamPaperRecord,
+  type ExamPaperType,
 } from "@/lib/content/exam-paper-rules";
 import type { QuestionKind, QuestionState } from "@/lib/content/question-rules";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -60,6 +63,37 @@ function parseReadiness(value: unknown): ExamPaperReadiness {
 async function readiness(supabase: Client, id: string) {
   const { data, error } = await supabase.rpc("admin_exam_paper_readiness", { p_paper_id: id });
   return error ? null : parseReadiness(data);
+}
+
+const isReason = (value: string): value is ExamPaperQuestionReason =>
+  (EXAM_PAPER_QUESTION_REASONS as readonly string[]).includes(value);
+
+export function parsePublication(value: unknown): ExamPaperPublication {
+  const row = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  const list = (key: string) => (Array.isArray(row[key]) ? (row[key] as unknown[]).map(String) : []);
+  return {
+    memberCount: Number(row.memberCount) || 0,
+    expectedQuestionCount: row.expectedQuestionCount == null ? null : Number(row.expectedQuestionCount),
+    questionsConfirmed: row.questionsConfirmed === true,
+    missingDetails: list("missingDetails"),
+    paperIssues: list("paperIssues"),
+    draftQuestionIds: list("draftQuestionIds"),
+    problems: (Array.isArray(row.problems) ? row.problems : []).map((entry) => {
+      const problem = (entry ?? {}) as Record<string, unknown>;
+      return {
+        questionId: String(problem.questionId ?? ""),
+        displayOrder: Number(problem.displayOrder) || 0,
+        sourceNumber: problem.sourceNumber == null ? null : Number(problem.sourceNumber),
+        reasons: (Array.isArray(problem.reasons) ? problem.reasons : []).map(String).filter(isReason),
+      };
+    }),
+    publishable: row.publishable === true,
+  };
+}
+
+async function publicationCheck(supabase: Client, id: string) {
+  const { data, error } = await supabase.rpc("admin_exam_paper_publication_check", { p_paper_id: id });
+  return error ? null : parsePublication(data);
 }
 
 function listItem(row: PaperRow, state: ExamPaperReadiness): ExamPaperListItem {
@@ -132,7 +166,7 @@ function memberQuestion(row: MemberRow) {
 
 export async function getExamPaper(id: string): Promise<{ ok: true; data: ExamPaperRecord | null } | { ok: false }> {
   const supabase = await createSupabaseServerClient();
-  const [paper, members, ready] = await Promise.all([
+  const [paper, members, ready, publication] = await Promise.all([
     supabase.from("exam_papers").select(PAPER_SELECT).eq("id", id).maybeSingle(),
     supabase
       .from("exam_paper_questions")
@@ -140,9 +174,10 @@ export async function getExamPaper(id: string): Promise<{ ok: true; data: ExamPa
       .eq("paper_id", id)
       .order("display_order"),
     readiness(supabase, id),
+    publicationCheck(supabase, id),
   ]);
   if (paper.error?.code === "22P02") return { ok: true, data: null };
-  if (paper.error || members.error || ready === null) return { ok: false };
+  if (paper.error || members.error || ready === null || publication === null) return { ok: false };
   if (!paper.data) return { ok: true, data: null };
   const row = paper.data as PaperRow;
   const mapped: ExamPaperMember[] = ((members.data ?? []) as MemberRow[]).map((member) => {
@@ -169,6 +204,7 @@ export async function getExamPaper(id: string): Promise<{ ok: true; data: ExamPa
       firstPublishedAt: row.first_published_at,
       lastPublishedAt: row.last_published_at,
       members: mapped,
+      publication,
     },
   };
 }

@@ -25,7 +25,7 @@ test("exam paper drafts only require a subject to be saved", () => {
   if (!missing.ok) assert.equal(missing.errors.subjectId, "subjectRequired");
 });
 
-test("ordinary paper saves keep a stored title and known source total", () => {
+test("ordinary paper saves keep a stored title and carry the expected count", () => {
   const payload = examPaperPayload({
     ...emptyExamPaperDraft(SUBJECT),
     title: "Stored title",
@@ -34,7 +34,9 @@ test("ordinary paper saves keep a stored title and known source total", () => {
     paperType: "objective",
   });
   assert.equal("title" in payload, false);
-  assert.equal("expected_question_count" in payload, false);
+  assert.equal(payload.expected_question_count, "50");
+  // An editor who clears the field means "no known total", not "match what was uploaded".
+  assert.equal(examPaperPayload({ ...emptyExamPaperDraft(SUBJECT), expectedQuestionCount: "" }).expected_question_count, null);
   assert.equal(payload.exam_body, "WAEC");
   assert.equal(payload.year, "2022");
   assert.deepEqual(paperTypeChoices(""), ["objective", "theory", "mixed"]);

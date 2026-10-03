@@ -1,12 +1,12 @@
 "use client";
 
-import { AlertCircle, Archive, ArrowLeft, Check, ChevronDown, MoreHorizontal, RotateCcw, Save, Trash2, Undo2 } from "lucide-react";
+import { AlertCircle, Archive, ArrowLeft, Check, ChevronDown, FileCheck2, MoreHorizontal, RotateCcw, Save, Trash2, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useActionState, useId, useState, type ReactNode } from "react";
 
 import { AdminSelectField } from "@/components/admin/content/admin-select";
-import { ActionMenu, AdminDialog, type ActionMenuItem } from "@/components/admin/content/exam-paper-ui";
+import { ActionMenu, AdminDialog, DetailsToggle, type ActionMenuItem } from "@/components/admin/content/exam-paper-ui";
 import { displayCountryName } from "@/i18n/display";
 import { COUNTRIES } from "@/lib/constants/countries";
 import {
@@ -83,7 +83,7 @@ export function ExamPaperForm({
     countryOptions.push({ value: paper.countryCode, label: displayCountryName(paper.countryCode, locale) });
   }
   if (paper?.countryCode === "REGIONAL") countryOptions.push({ value: "REGIONAL", label: t("regional") });
-  const moreHasValues = Boolean(paper?.session || paper?.countryCode || paper?.paperNumber || paper?.instructions);
+  const moreHasValues = Boolean(paper?.session || paper?.countryCode || paper?.paperNumber || paper?.instructions || paper?.expectedQuestionCount);
   const [moreOpen, setMoreOpen] = useState(moreHasValues);
 
   return (
@@ -175,6 +175,22 @@ export function ExamPaperForm({
               <input id="paperNumber" name="paperNumber" className={common.input} defaultValue={paper?.paperNumber ?? ""} maxLength={20} aria-invalid={invalid || undefined} aria-describedby={describedBy} />
             )}
           </Field>
+          <Field id="expectedQuestionCount" label={t("fields.expectedQuestionCount")} error={errors.expectedQuestionCount} hint={t("expectedQuestionCountHint")}>
+            {({ invalid, describedBy }) => (
+              <input
+                id="expectedQuestionCount"
+                name="expectedQuestionCount"
+                type="number"
+                min={1}
+                max={500}
+                step={1}
+                className={common.input}
+                defaultValue={paper?.expectedQuestionCount ?? ""}
+                aria-invalid={invalid || undefined}
+                aria-describedby={describedBy}
+              />
+            )}
+          </Field>
           <Field id="instructions" label={t("fields.instructions")} error={errors.instructions} wide>
             {({ invalid, describedBy }) => (
               <textarea id="instructions" name="instructions" className={common.textarea} defaultValue={paper?.instructions ?? ""} maxLength={4000} rows={3} aria-invalid={invalid || undefined} aria-describedby={describedBy} />
@@ -201,18 +217,31 @@ export function BackToPapers({ href }: { href: string }) {
   );
 }
 
-function issueHref(base: string, item: string, questionId?: string) {
+const DETAIL_FIELDS: Record<string, string> = {
+  year: "year",
+  paper_type: "paperType",
+  unsupported_paper_type: "paperType",
+  duration_minutes: "durationMinutes",
+  question_count_mismatch: "expectedQuestionCount",
+};
+
+function detailHref(base: string, item: string) {
   const [path, query = ""] = base.split("?");
   const params = new URLSearchParams(query);
-  const field = item === "year" ? "year" : item === "paper_type" || item === "unsupported_paper_type" ? "paperType" : item === "duration_minutes" ? "durationMinutes" : "";
-  if (field) {
-    params.set("tab", "details");
-    params.set("edit", "1");
-    return `${path}?${params.toString()}#${field}`;
-  }
+  params.set("tab", "details");
+  params.set("edit", "1");
+  params.delete("show");
+  return `${path}?${params.toString()}#${DETAIL_FIELDS[item] ?? "subjectId"}`;
+}
+
+function questionsHref(base: string, show?: "problems") {
+  const [path, query = ""] = base.split("?");
+  const params = new URLSearchParams(query);
   params.set("tab", "questions");
   params.delete("edit");
-  return `${path}?${params.toString()}#${questionId ? `question-${questionId}` : "paper-questions"}`;
+  if (show) params.set("show", show);
+  else params.delete("show");
+  return `${path}?${params.toString()}#paper-questions`;
 }
 
 function StatusFields({ paper, tab, editing, returnQuery }: { paper: ExamPaperRecord; tab: string; editing: boolean; returnQuery?: string }) {
@@ -266,9 +295,41 @@ export function ExamPaperHeader({
   const formId = useId();
   const issuesId = useId();
   const readiness: ExamPaperReadiness = paper.readiness;
-  const blockers = [...readiness.missingDetails, ...readiness.issues.filter((item) => item !== "confirm_questions")];
-  const onlyNoQuestions = blockers.length === 1 && blockers[0] === "no_questions";
-  const needsConfirm = blockers.length === 0 && readiness.issues.includes("confirm_questions");
+  const publication = paper.publication;
+  const checks: { key: string; message: string; href?: string; action?: string }[] = [];
+  for (const field of publication.missingDetails) {
+    checks.push({
+      key: field,
+      message: t(`readiness.${field}` as "readiness.year"),
+      href: detailHref(pageHref, field),
+      action: t("editDetails"),
+    });
+  }
+  for (const issue of publication.paperIssues) {
+    if (issue === "confirm_questions") continue;
+    if (issue === "question_count_mismatch") {
+      checks.push({
+        key: issue,
+        message: t("expectedVsAdded", { expected: publication.expectedQuestionCount ?? 0, count: publication.memberCount }),
+        href: detailHref(pageHref, issue),
+        action: t("editExpectedCount"),
+      });
+    } else if (issue === "no_questions") {
+      checks.push({ key: issue, message: t("readiness.no_questions"), href: questionsHref(pageHref), action: t("addQuestions") });
+    } else {
+      checks.push({ key: issue, message: t(`readiness.${issue}` as "readiness.year") });
+    }
+  }
+  if (publication.problems.length) {
+    checks.push({
+      key: "question_problems",
+      message: t("questionsNeedCorrections", { count: publication.problems.length }),
+      href: questionsHref(pageHref, "problems"),
+      action: t("reviewQuestions"),
+    });
+  }
+  const draftCount = publication.draftQuestionIds.length;
+  const needsConfirm = checks.length === 0 && publication.paperIssues.includes("confirm_questions");
   const history = Boolean(paper.firstPublishedAt || paper.lastPublishedAt);
   const canDelete = canEdit && paper.status === "draft" && readiness.deleteBlocker === null && (!history || publishPermission);
   const deleteHint =
@@ -313,8 +374,7 @@ export function ExamPaperHeader({
     </button>
   );
 
-  const issueCount = onlyNoQuestions ? 0 : blockers.length;
-  const showNotice = canEdit && paper.status === "draft" && blockers.length > 0;
+  const showNotice = canEdit && paper.status === "draft" && (checks.length > 0 || draftCount > 0);
 
   return (
     <header className={styles.head}>
@@ -350,38 +410,31 @@ export function ExamPaperHeader({
         </p>
       ) : null}
       {showNotice ? (
-        <div className={styles.notice} data-alert={statusState.error === "notReady" || undefined}>
+        <div className={styles.notice} data-tone={checks.length ? undefined : "info"} data-alert={statusState.error === "notReady" || statusState.error === "notPublishable" || undefined}>
           <div className={styles.noticeRow}>
-            <AlertCircle aria-hidden="true" size={16} />
-            <span role={statusState.error === "notReady" ? "alert" : undefined}>
-              {issueCount ? t("itemsNeedAttention", { count: issueCount }) : t("addQuestionsToPublish")}
+            {checks.length ? <AlertCircle aria-hidden="true" size={16} /> : <FileCheck2 aria-hidden="true" size={16} />}
+            <span role={statusState.error ? "alert" : undefined}>
+              {checks.length ? t("checksToComplete", { count: checks.length }) : t("draftsAwaitingPublication", { count: draftCount })}
             </span>
-            {issueCount ? (
-              <button type="button" className={styles.linkButton} aria-expanded={issuesOpen} aria-controls={issuesId} onClick={() => setIssuesOpen((open) => !open)}>
-                {issuesOpen ? t("hideIssues") : t("viewIssues")}
-                <ChevronDown aria-hidden="true" size={15} className={styles.chevron} data-open={issuesOpen || undefined} />
-              </button>
+            {checks.length ? (
+              <DetailsToggle
+                open={issuesOpen}
+                controls={issuesId}
+                showLabel={t("showDetails")}
+                hideLabel={t("hideDetails")}
+                onToggle={() => setIssuesOpen((open) => !open)}
+              />
             ) : null}
           </div>
-          {issueCount ? (
+          {checks.length ? (
             <ul id={issuesId} className={styles.issues} hidden={!issuesOpen}>
-              {blockers.map((item) => (
-                <li key={item}>
-                  <a href={issueHref(pageHref, item)}>
-                    {item === "question_count_mismatch"
-                      ? t("sourceTotal", { expected: readiness.expectedQuestionCount ?? 0, count: readiness.memberCount })
-                      : t(`readiness.${item}` as "readiness.year")}
-                  </a>
-                  {item === "ineligible_questions" ? (
-                    <span className={styles.issueRefs}>
-                      {readiness.attentionQuestionIds.map((questionId) => {
-                        const position = paper.members.findIndex((member) => member.questionId === questionId) + 1;
-                        return <a key={questionId} href={issueHref(pageHref, item, questionId)}>{t("questionNumber", { number: position || 1 })}</a>;
-                      })}
-                    </span>
-                  ) : null}
+              {checks.map((check) => (
+                <li key={check.key}>
+                  <span>{check.message}</span>
+                  {check.href ? <a href={check.href}>{check.action}</a> : null}
                 </li>
               ))}
+              {draftCount ? <li><span>{t("draftsAwaitingPublication", { count: draftCount })}</span></li> : null}
             </ul>
           ) : null}
         </div>

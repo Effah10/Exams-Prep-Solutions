@@ -59,6 +59,12 @@ async function rpc(db, userId, fn, args = [], casts = []) {
   return out.ok ? { ok: true, data: out.rows[0].value } : out;
 }
 
+function bulkCount(value) {
+  if (typeof value === "number") return value;
+  if (value && typeof value === "object" && "count" in value) return Number(value.count);
+  return Number(value);
+}
+
 async function replay(db) {
   const storageStub = path.join(root, "scripts", "local-013-grants-verify", "storage_stub.sql");
   for (const file of fs.readdirSync(migrations).filter((n) => n.endsWith(".sql")).sort()) {
@@ -294,11 +300,13 @@ async function main() {
       "admin_resolve_import_item_warning",
       "admin_bulk_confirm_import_answers",
       "admin_save_import_batch_item",
+      "admin_remove_import_item",
+      "admin_remove_import_batch",
     ]],
   );
   check(
     "row-locking import RPCs carry lock_timeout=5s",
-    lockTimeouts.rows.length === 6 && lockTimeouts.rows.every((row) => row.config.includes("lock_timeout=5s")),
+    lockTimeouts.rows.length === 8 && lockTimeouts.rows.every((row) => row.config.includes("lock_timeout=5s")),
     JSON.stringify(lockTimeouts.rows),
   );
   {
@@ -334,6 +342,19 @@ async function main() {
   );
   check("legacy duplicate setter RPC removed", !forgedDup.rows[0]?.fn);
 
+  const editedWorking = { ...working, questionText: "Edited once" };
+  const confirmStamp = (await db.query(`select updated_at::text as stamp from public.import_batch_items where id = $1`, [itemId])).rows[0].stamp;
+  await rpc(db, ID.editor, "admin_update_import_batch_item", [
+    itemId,
+    confirmStamp,
+    JSON.stringify(editedWorking),
+    "approved",
+    null,
+    null,
+    true,
+    "answer_confirmed",
+    null,
+  ], ["uuid", "timestamptz", "jsonb", "text", "text", "uuid", "boolean", "text", "text"]);
   const first = await rpc(db, ID.editor, "admin_save_import_batch_item", [itemId], ["uuid"]);
   check("save import item creates draft question", first.ok && first.data);
   const second = await rpc(db, ID.editor, "admin_save_import_batch_item", [itemId], ["uuid"]);
@@ -599,7 +620,7 @@ async function main() {
   ], ["uuid", "timestamptz", "jsonb", "text", "text", "uuid", "boolean", "text", "text"]);
   check(
     "bulk confirm skips working mismatch",
-    (await rpc(db, ID.editor, "admin_bulk_confirm_import_answers", [ID.batch], ["uuid"])).data === 0,
+    bulkCount((await rpc(db, ID.editor, "admin_bulk_confirm_import_answers", [ID.batch], ["uuid"])).data) === 0,
   );
   const bulkStamp2 = (await db.query(`select updated_at::text as stamp from public.import_batch_items where id = $1`, [bulkId])).rows[0].stamp;
   await rpc(db, ID.editor, "admin_update_import_batch_item", [
@@ -615,7 +636,7 @@ async function main() {
   ], ["uuid", "timestamptz", "jsonb", "text", "text", "uuid", "boolean", "text", "text"]);
   check(
     "bulk confirm approves matching working copy",
-    Number((await rpc(db, ID.editor, "admin_bulk_confirm_import_answers", [ID.batch], ["uuid"])).data) >= 1,
+    bulkCount((await rpc(db, ID.editor, "admin_bulk_confirm_import_answers", [ID.batch], ["uuid"])).data) >= 1,
   );
 
   await rpc(db, ID.editor, "admin_insert_import_batch_items", [
@@ -657,7 +678,7 @@ async function main() {
   ], ["uuid", "timestamptz", "jsonb", "text", "text", "uuid", "boolean", "text", "text"]);
   check(
     "bulk confirm rejects changed question wording",
-    (await rpc(db, ID.editor, "admin_bulk_confirm_import_answers", [ID.batch], ["uuid"])).data === 0,
+    bulkCount((await rpc(db, ID.editor, "admin_bulk_confirm_import_answers", [ID.batch], ["uuid"])).data) === 0,
   );
 
   const mathExtracted = {
@@ -698,7 +719,7 @@ async function main() {
   ], ["uuid", "timestamptz", "jsonb", "text", "text", "uuid", "boolean", "text", "text"]);
   check(
     "bulk confirm preserves meaningful + versus − punctuation",
-    (await rpc(db, ID.editor, "admin_bulk_confirm_import_answers", [ID.batch], ["uuid"])).data === 0,
+    bulkCount((await rpc(db, ID.editor, "admin_bulk_confirm_import_answers", [ID.batch], ["uuid"])).data) === 0,
   );
 
   check(
@@ -723,6 +744,147 @@ async function main() {
   check(
     "editors only see their own batches",
     (await as(db, ID.editorB, `select id from public.import_batches where id = $1`, [ID.batch])).rows?.length === 0,
+  );
+
+  const flowBatch = "23000000-0000-4000-8000-000000000070";
+  const flowItem = "23000000-0000-4000-8000-000000000071";
+  const skipItem = "23000000-0000-4000-8000-000000000072";
+  const linkOnly = "23000000-0000-4000-8000-000000000073";
+  const flowSha = "b".repeat(64);
+  await db.query(
+    `insert into public.import_batches (id, created_by, status, source_filename, source_bytes, source_sha256, exam_paper_id, summary)
+     values ($1, $2, 'in_review', 'flow.docx', 800, $3, $4, '{}'::jsonb)`,
+    [flowBatch, ID.editor, flowSha, ID.paper],
+  );
+  const warn = [{ code: "missing_explanation", severity: "warning", message: "No explanation follows this question." }];
+  await insertItemInternal(db, {
+    id: flowItem,
+    batchId: flowBatch,
+    sequence: 40,
+    sourceNumber: 40,
+    extracted: extractedCandidate(),
+    working: { ...workingJson(), explanation: null },
+    warnings: warn,
+  });
+  await insertItemInternal(db, {
+    id: skipItem,
+    batchId: flowBatch,
+    sequence: 41,
+    sourceNumber: 41,
+    extracted: extractedCandidate(),
+    working: { ...workingJson(), explanation: null, questionText: "Skip me?" },
+    warnings: warn,
+  });
+  await insertItemInternal(db, {
+    id: linkOnly,
+    batchId: flowBatch,
+    sequence: 42,
+    sourceNumber: 42,
+    extracted: extractedCandidate(),
+    working: workingJson(),
+    reviewState: "saved",
+    answerConfirmed: true,
+    warnings: [],
+  });
+  await db.query("begin");
+  await db.query(`select set_config('eps.import_item_internal', '1', true)`);
+  await db.query(
+    `update public.import_batch_items set duplicate_decision = 'link_existing', linked_question_id = $2, saved_question_id = $2, review_state = 'saved' where id = $1`,
+    [linkOnly, ID.existingQ],
+  );
+  await db.query("commit");
+  const stampOf = async (id) => (await db.query(`select updated_at::text as stamp from public.import_batch_items where id = $1`, [id])).rows[0].stamp;
+  const casts = ["uuid", "timestamptz", "jsonb", "text", "text", "uuid", "boolean", "text", "text"];
+  const saveWorking = async (id, working, state, confirmed, event) => rpc(db, ID.editor, "admin_update_import_batch_item", [
+    id, await stampOf(id), JSON.stringify(working), state, null, null, confirmed, event, null,
+  ], casts);
+  const explained = await saveWorking(flowItem, { ...workingJson(), explanation: "First explanation." }, "pending", false, "correction");
+  const reexplained = await saveWorking(flowItem, { ...workingJson(), explanation: "Second explanation." }, "pending", false, "correction");
+  check("explanation can be saved twice with the returned timestamp", explained.ok && reexplained.ok);
+  const confirmedRow = await saveWorking(flowItem, { ...workingJson(), explanation: "Second explanation." }, "pending", true, "answer_confirmed");
+  const afterConfirm = await db.query(`select answer_confirmed, working ->> 'explanation' as explanation from public.import_batch_items where id = $1`, [flowItem]);
+  check("explicit confirmation sticks and keeps the explanation", confirmedRow.ok && afterConfirm.rows[0].answer_confirmed === true && afterConfirm.rows[0].explanation === "Second explanation.");
+  await saveWorking(flowItem, { ...workingJson(), explanation: "Second explanation.", questionText: "Changed?" }, "pending", true, "correction");
+  const cleared = await db.query(`select answer_confirmed from public.import_batch_items where id = $1`, [flowItem]);
+  check("question edit clears confirmation without a confirm event", cleared.rows[0].answer_confirmed === false);
+  await saveWorking(flowItem, { ...workingJson(), explanation: "Second explanation.", questionText: "Changed?" }, "pending", true, "answer_confirmed");
+  const resolved = await rpc(db, ID.editor, "admin_resolve_import_item_warning", [flowItem, await stampOf(flowItem), "missing_explanation", "Added in review"], ["uuid", "timestamptz", "text", "text"]);
+  check("warning-level explanation warning can be resolved", resolved.ok);
+  const ready = await saveWorking(flowItem, { ...workingJson(), explanation: "Second explanation.", questionText: "Changed?" }, "approved", true, "approved");
+  const savedId = await rpc(db, ID.editor, "admin_save_import_batch_item", [flowItem], ["uuid"]);
+  check("confirmed item saves as a draft question", ready.ok && savedId.ok && savedId.data);
+  const skipped = await saveWorking(skipItem, { ...workingJson(), explanation: null, questionText: "Skip me?" }, "excluded", false, "excluded");
+  const restored = await saveWorking(skipItem, { ...workingJson(), explanation: null, questionText: "Skip me?" }, "pending", false, "restored");
+  const skipState = await db.query(`select review_state from public.import_batch_items where id = $1`, [skipItem]);
+  check("skip does not need an answer and restore returns the item to review", skipped.ok && restored.ok && skipState.rows[0].review_state === "pending");
+  const preview = await rpc(db, ID.editor, "admin_preview_import_removal", [flowBatch], ["uuid"]);
+  const previewItems = preview.data?.items ?? [];
+  check(
+    "removal preview deletes the new draft and keeps the linked question",
+    preview.ok
+      && previewItems.some((item) => item.itemId === flowItem && item.disposition === "delete_draft")
+      && previewItems.some((item) => item.itemId === linkOnly && item.reason === "linked_existing"),
+  );
+  const removed = await rpc(db, ID.editor, "admin_remove_import_batch", [flowBatch, true], ["uuid", "boolean"]);
+  const draftGone = await db.query(`select id from public.questions where id = $1`, [savedId.data]);
+  const linkedKept = await db.query(`select id from public.questions where id = $1`, [ID.existingQ]);
+  const abandoned = await db.query(`select status from public.import_batches where id = $1`, [flowBatch]);
+  check(
+    "removing the import deletes only the eligible draft and abandons the batch",
+    removed.ok && draftGone.rows.length === 0 && linkedKept.rows.length === 1 && abandoned.rows[0]?.status === "abandoned",
+    JSON.stringify({ removed, draft: draftGone.rows.length, linked: linkedKept.rows.length, status: abandoned.rows[0]?.status }),
+  );
+  const again = await db.query(
+    `insert into public.import_batches (id, created_by, status, source_filename, source_bytes, source_sha256, summary)
+     values ($1, $2, 'uploaded', 'flow-corrected.docx', 900, $3, '{}'::jsonb) returning id`,
+    ["23000000-0000-4000-8000-000000000074", ID.editor, flowSha],
+  );
+  check("the same file can start a new batch after removal", again.rows.length === 1);
+
+  const usedBatch = "23000000-0000-4000-8000-000000000075";
+  const usedItem = "23000000-0000-4000-8000-000000000076";
+  const usedQuestion = "23000000-0000-4000-8000-000000000077";
+  const usedAttempt = "23000000-0000-4000-8000-000000000078";
+  await db.query(
+    `insert into public.questions (id, subject_id, question_type, question_text, status)
+     values ($1, $2, 'objective', 'Used by an attempt', 'draft')`,
+    [usedQuestion, ID.subject],
+  );
+  await db.query(
+    `insert into public.exam_attempts (id, student_id, subject_id, mode, status)
+     values ($1, $2, $3, 'practice', 'in_progress')`,
+    [usedAttempt, ID.student, ID.subject],
+  );
+  await db.query(
+    `insert into public.attempt_questions (attempt_id, question_id, display_order, question_snapshot, maximum_marks)
+     values ($1, $2, 0, '{"questionText":"Used by an attempt"}'::jsonb, 1)`,
+    [usedAttempt, usedQuestion],
+  );
+  await db.query(
+    `insert into public.import_batches (id, created_by, status, source_filename, source_bytes, source_sha256, exam_paper_id, summary)
+     values ($1, $2, 'in_review', 'used.docx', 400, $3, $4, '{}'::jsonb)`,
+    [usedBatch, ID.editor, "e".repeat(64), ID.paper],
+  );
+  await insertItemInternal(db, {
+    id: usedItem,
+    batchId: usedBatch,
+    sequence: 1,
+    sourceNumber: 1,
+    working: workingJson(),
+    reviewState: "saved",
+    answerConfirmed: true,
+  });
+  await db.query("begin");
+  await db.query(`select set_config('eps.import_item_internal', '1', true)`);
+  await db.query(`update public.import_batch_items set saved_question_id = $2, duplicate_decision = 'new' where id = $1`, [usedItem, usedQuestion]);
+  await db.query("commit");
+  const usedPreview = await rpc(db, ID.editor, "admin_preview_import_removal", [usedBatch], ["uuid"]);
+  const usedRemoved = await rpc(db, ID.editor, "admin_remove_import_batch", [usedBatch, true], ["uuid", "boolean"]);
+  const usedKept = await db.query(`select id from public.questions where id = $1`, [usedQuestion]);
+  check(
+    "a question used in an attempt survives import removal",
+    usedPreview.ok && usedPreview.data.items[0].reason === "used_in_attempt" && usedRemoved.ok && usedKept.rows.length === 1,
+    JSON.stringify({ preview: usedPreview, removed: usedRemoved, kept: usedKept.rows.length }),
   );
 
   check(

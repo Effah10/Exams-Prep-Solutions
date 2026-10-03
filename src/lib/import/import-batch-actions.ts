@@ -5,29 +5,38 @@ import { redirect } from "next/navigation";
 
 import { requireAdminPermission } from "@/lib/admin/access";
 import { adminRoutes } from "@/lib/constants/routes";
-import { canApproveItem, type ImportWorking } from "@/lib/import/batch-rules";
+import { importUiStatus, type ImportWorking } from "@/lib/import/batch-rules";
 import {
   attachDuplicateMatches,
-  buildItemsFromExtraction,
   findOpenImportBatchByHash,
   finalizeExtractedBatch,
   loadImportBatch,
+  mapImportItemRow,
 } from "@/lib/import/import-batch-supabase";
 import { downloadImportSource, removeImportSource, safeDocxFilename, sha256Hex, uploadImportSource } from "@/lib/import/import-storage";
-import { isImportConflictError } from "@/lib/import/rpc-errors";
+import { importSaveError, type ImportSaveError } from "@/lib/import/rpc-errors";
 import { extractDocx } from "@/lib/import/docx";
 import { writeAuditLog } from "@/lib/security/audit";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const importRoot = `${adminRoutes.questions}/import`;
 
+function importHome() {
+  return process.env.NODE_ENV !== "production" && process.env.EPS_IMPORT_HARNESS_URL ? "/dev/import-save-harness" : importRoot;
+}
+
 function importPath(batchId: string, query?: Record<string, string>) {
   const params = new URLSearchParams(query);
   const suffix = params.toString();
-  return suffix ? `${importRoot}/${batchId}?${suffix}` : `${importRoot}/${batchId}`;
+  const root = importHome();
+  return suffix ? `${root}/${batchId}?${suffix}` : `${root}/${batchId}`;
 }
 
-async function editor() {
+async function editor(): Promise<{ supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>; adminId: string } | null> {
+  if (process.env.NODE_ENV !== "production" && process.env.EPS_IMPORT_HARNESS_URL) {
+    const { harnessEditor } = await import("@/lib/import/harness-db");
+    return harnessEditor() as unknown as { supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>; adminId: string };
+  }
   const gate = await requireAdminPermission("content.edit");
   if (!gate.ok) return null;
   const supabase = await createSupabaseServerClient();
@@ -110,7 +119,7 @@ export async function uploadImportDocxAction(_previous: ImportUploadState, formD
 
   const batchId = created.id as string;
   try {
-    const storagePath = await uploadImportSource(batchId, sha256, bytes, filename);
+    const storagePath = await uploadImportSource(batchId, sha256, bytes);
     await finalizeExtractedBatch(session.supabase, { batchId, storagePath, result: extracted.result });
     await writeAuditLog({
       adminId: session.adminId,
@@ -145,9 +154,30 @@ export async function attachImportPaperAction(formData: FormData) {
   redirect(importPath(batchId));
 }
 
+export type ImportItemState = {
+  updatedAt: string;
+  reviewState?: string;
+  answerConfirmed?: boolean;
+  savedQuestionId?: string | null;
+  resolvedWarnings?: string[];
+  explanation?: string | null;
+  held?: boolean;
+};
+
 export type UpdateImportItemResult =
-  | { ok: true; updatedAt: string }
-  | { error: "permission" | "invalid" | "conflict" | "saveFailed" };
+  | ({ ok: true } & ImportItemState)
+  | { error: ImportSaveError };
+
+function acknowledgeCodes(raw: FormData) {
+  const text = String(raw.get("acknowledgeWarnings") ?? "").trim();
+  if (!text) return null;
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    return Array.isArray(parsed) ? parsed.map(String) : null;
+  } catch {
+    return null;
+  }
+}
 
 export async function resolveImportWarningAction(formData: FormData): Promise<UpdateImportItemResult> {
   const session = await editor();
@@ -164,14 +194,56 @@ export async function resolveImportWarningAction(formData: FormData): Promise<Up
     p_warning_code: warningCode,
     p_resolution_note: note,
   });
-  if (error) {
-    if (isImportConflictError(error)) return { error: "conflict" };
-    return { error: "saveFailed" };
-  }
+  if (error) return { error: importSaveError(error) };
   const batchId = String(formData.get("batchId") ?? "");
   revalidatePath(importRoot, "layout");
   if (batchId) revalidatePath(importPath(batchId));
   return { ok: true, updatedAt: data as string };
+}
+
+export async function saveImportItemAction(_previous: unknown, formData: FormData): Promise<UpdateImportItemResult> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  const itemId = String(formData.get("itemId") ?? "");
+  const expectedUpdatedAt = String(formData.get("expectedUpdatedAt") ?? "");
+  if (!itemId || !expectedUpdatedAt) return { error: "invalid" };
+  const working = parseWorking(formData);
+  const duplicateDecision = String(formData.get("duplicateDecision") ?? "") || null;
+  const linkedQuestionId = String(formData.get("linkedQuestionId") ?? "") || null;
+  const { data, error } = await session.supabase.rpc("admin_save_import_item", {
+    p_item_id: itemId,
+    p_expected_updated_at: expectedUpdatedAt,
+    p_working: working,
+    p_answer_confirmed: formData.get("answerConfirmed") === "true",
+    p_acknowledge_warnings: acknowledgeCodes(formData),
+    p_duplicate_decision: duplicateDecision,
+    p_linked_question_id: linkedQuestionId,
+  });
+  if (error) return { error: importSaveError(error) };
+  const state = (data ?? {}) as {
+    updatedAt?: string;
+    reviewState?: string;
+    answerConfirmed?: boolean;
+    savedQuestionId?: string | null;
+    resolvedWarnings?: string[];
+    explanation?: string | null;
+    held?: boolean;
+  };
+  const batchId = String(formData.get("batchId") ?? "");
+  revalidatePath(importRoot, "layout");
+  if (batchId) revalidatePath(importPath(batchId));
+  revalidatePath(adminRoutes.questions, "layout");
+  revalidatePath(adminRoutes.examPapers, "layout");
+  return {
+    ok: true,
+    updatedAt: String(state.updatedAt ?? ""),
+    reviewState: state.reviewState,
+    answerConfirmed: state.answerConfirmed,
+    savedQuestionId: state.savedQuestionId ?? null,
+    resolvedWarnings: state.resolvedWarnings,
+    explanation: state.explanation ?? working.explanation,
+    held: Boolean(state.held),
+  };
 }
 
 export async function updateImportItemAction(_previous: unknown, formData: FormData): Promise<UpdateImportItemResult> {
@@ -199,98 +271,255 @@ export async function updateImportItemAction(_previous: unknown, formData: FormD
     p_answer_confirmed: answerConfirmed,
     p_review_event: reviewEvent,
     p_event_ref: eventRef,
+    p_acknowledge_warnings: acknowledgeCodes(formData),
   });
-  if (error) {
-    if (isImportConflictError(error)) return { error: "conflict" };
-    return { error: "saveFailed" };
-  }
+  if (error) return { error: importSaveError(error) };
   const batchId = String(formData.get("batchId") ?? "");
   revalidatePath(importRoot, "layout");
   if (batchId) revalidatePath(importPath(batchId));
   return { ok: true, updatedAt: data as string };
 }
 
-export async function bulkConfirmImportAnswersAction(formData: FormData) {
+export async function approveAndSaveImportItemAction(_previous: unknown, formData: FormData): Promise<UpdateImportItemResult> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  const itemId = String(formData.get("itemId") ?? "");
+  const expectedUpdatedAt = String(formData.get("expectedUpdatedAt") ?? "");
+  if (!itemId || !expectedUpdatedAt) return { error: "invalid" };
+  const working = parseWorking(formData);
+  const duplicateDecision = String(formData.get("duplicateDecision") ?? "") || null;
+  const linkedQuestionId = String(formData.get("linkedQuestionId") ?? "") || null;
+  const { data, error } = await session.supabase.rpc("admin_approve_and_save_import_item", {
+    p_item_id: itemId,
+    p_expected_updated_at: expectedUpdatedAt,
+    p_working: working,
+    p_answer_confirmed: formData.get("answerConfirmed") === "true",
+    p_acknowledge_warnings: acknowledgeCodes(formData),
+    p_duplicate_decision: duplicateDecision,
+    p_linked_question_id: linkedQuestionId,
+  });
+  if (error) return { error: importSaveError(error) };
+  const state = (data ?? {}) as {
+    updatedAt?: string;
+    reviewState?: string;
+    answerConfirmed?: boolean;
+    savedQuestionId?: string | null;
+    resolvedWarnings?: string[];
+    explanation?: string | null;
+  };
+  const batchId = String(formData.get("batchId") ?? "");
+  revalidatePath(importRoot, "layout");
+  if (batchId) revalidatePath(importPath(batchId));
+  revalidatePath(adminRoutes.questions, "layout");
+  revalidatePath(adminRoutes.examPapers, "layout");
+  return {
+    ok: true,
+    updatedAt: String(state.updatedAt ?? ""),
+    reviewState: state.reviewState,
+    answerConfirmed: state.answerConfirmed,
+    savedQuestionId: state.savedQuestionId ?? null,
+    resolvedWarnings: state.resolvedWarnings,
+    explanation: state.explanation ?? working.explanation,
+  };
+}
+
+export type ImportItemVersion = {
+  id: string;
+  updatedAt: string;
+};
+
+export async function bulkConfirmImportAnswersAction(formData: FormData): Promise<
+  | { error: "permission" | "notFound" | "saveFailed" }
+  | { ok: true; count: number; items: ImportItemVersion[] }
+> {
   const session = await editor();
   if (!session) return { error: "permission" };
   const batchId = String(formData.get("batchId") ?? "");
   const batch = await loadImportBatch(session.supabase, batchId);
   if (!batch) return { error: "notFound" };
-  const { data: count, error } = await session.supabase.rpc("admin_bulk_confirm_import_answers", {
+  const { data, error } = await session.supabase.rpc("admin_bulk_confirm_import_answers", {
     p_batch_id: batchId,
   });
   if (error) return { error: "saveFailed" };
+  const payload = (data ?? {}) as { count?: number; items?: { id?: string; updatedAt?: string }[] } | number;
+  const count = typeof payload === "number" ? payload : Number(payload.count ?? 0);
+  const items = typeof payload === "number"
+    ? []
+    : (payload.items ?? []).flatMap((item) => {
+        const id = String(item.id ?? "");
+        const updatedAt = String(item.updatedAt ?? "");
+        return id && updatedAt ? [{ id, updatedAt }] : [];
+      });
   await writeAuditLog({
     adminId: session.adminId,
     action: "import_bulk_confirm",
     entityType: "import_batches",
     entityId: batchId,
-    metadata: { count: count ?? 0 },
+    metadata: { count },
   });
   revalidatePath(importPath(batchId));
-  return { ok: true, count: count ?? 0 };
+  return { ok: true, count, items };
 }
 
-export type SaveImportDraftsResult =
-  | { error: "permission" | "notFound" | "paperRequired" }
-  | { ok: true; newlySaved: number; failed: number; alreadySaved: number; failedIds: string[] };
-
-export async function saveImportDraftsAction(formData: FormData): Promise<SaveImportDraftsResult> {
+export async function loadImportItemVersionAction(itemId: string): Promise<
+  | { error: "permission" | "notFound" }
+  | {
+      ok: true;
+      updatedAt: string;
+      questionText: string;
+      explanation: string;
+      answerLabel: string;
+      answerConfirmed: boolean;
+      working: ImportWorking;
+    }
+> {
   const session = await editor();
   if (!session) return { error: "permission" };
-  const batchId = String(formData.get("batchId") ?? "");
-  const batch = await loadImportBatch(session.supabase, batchId);
+  const { data, error } = await session.supabase
+    .from("import_batch_items")
+    .select("working, updated_at, answer_confirmed")
+    .eq("id", itemId)
+    .maybeSingle();
+  if (error || !data) return { error: "notFound" };
+  const raw = data.working && typeof data.working === "object" ? data.working as Partial<ImportWorking> : {};
+  const working: ImportWorking = {
+    questionText: String(raw.questionText ?? ""),
+    options: Array.isArray(raw.options) ? raw.options.map((option) => ({
+      label: String(option.label ?? ""),
+      text: String(option.text ?? ""),
+    })) : [],
+    correctOptionLabel: raw.correctOptionLabel ?? null,
+    explanation: raw.explanation ?? null,
+    topicId: raw.topicId ?? null,
+    difficulty: raw.difficulty ?? null,
+    sourceLabel: raw.sourceLabel ?? null,
+  };
+  return {
+    ok: true,
+    updatedAt: String(data.updated_at ?? ""),
+    questionText: working.questionText,
+    explanation: String(working.explanation ?? ""),
+    answerLabel: String(working.correctOptionLabel ?? ""),
+    answerConfirmed: Boolean(data.answer_confirmed),
+    working,
+  };
+}
+
+export type BulkSaveEntry = { itemId: string; expectedUpdatedAt: string };
+
+export type BulkSaveItemResult = {
+  itemId: string;
+  outcome: "saved" | "already_saved" | "needs_review" | "skipped" | "failed";
+  /** The row's version after this call, exactly as PostgreSQL returned it. */
+  updatedAt?: string;
+  reviewState?: string;
+  savedQuestionId?: string | null;
+  error?: ImportSaveError | "busy";
+};
+
+export type BulkSaveResult =
+  | { error: "permission" | "notFound" | "paperRequired" | "invalid" }
+  | { ok: true; results: BulkSaveItemResult[] };
+
+/** A few items per call keeps progress visible without one request per question. */
+const BULK_SAVE_CHUNK_LIMIT = 8;
+
+/**
+ * One at a time, in the order given. Saves lock the batch row and the paper, so parallel calls
+ * would only queue behind each other.
+ */
+async function inOrder<T, R>(values: T[], run: (value: T) => Promise<R>) {
+  const results: R[] = [];
+  for (const value of values) results.push(await run(value));
+  return results;
+}
+
+/**
+ * Saves stored working copies through admin_save_import_item, the same function as the editor's Save.
+ * It never confirms answers or acknowledges warnings: only items that already pass every check are written,
+ * each against the exact version the caller last saw.
+ */
+export async function saveReadyImportItemsAction(batchId: string, entries: BulkSaveEntry[]): Promise<BulkSaveResult> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  if (!batchId || !Array.isArray(entries) || entries.length === 0 || entries.length > BULK_SAVE_CHUNK_LIMIT) return { error: "invalid" };
+  if (entries.some((entry) => !entry?.itemId || !entry.expectedUpdatedAt)) return { error: "invalid" };
+
+  const { data: batch } = await session.supabase.from("import_batches").select("id, exam_paper_id").eq("id", batchId).maybeSingle();
   if (!batch) return { error: "notFound" };
-  if (!batch.examPaperId) return { error: "paperRequired" };
+  if (!batch.exam_paper_id) return { error: "paperRequired" };
 
-  const alreadySaved: string[] = [];
-  const newlySaved: string[] = [];
-  const failed: string[] = [];
-  for (const item of batch.items) {
-    if (!canApproveItem({
-      reviewState: item.reviewState,
-      answerConfirmed: item.answerConfirmed,
-      duplicateDecision: item.duplicateDecision,
-      linkedQuestionId: item.linkedQuestionId,
-      duplicateMatches: item.duplicateMatches,
-      warnings: item.warnings,
-      resolvedWarnings: item.resolvedWarnings,
-      working: item.working,
-    })) continue;
-    if (item.reviewState === "saved") {
-      alreadySaved.push(item.id);
-      continue;
+  const { data: rows, error: rowsError } = await session.supabase
+    .from("import_batch_items")
+    .select("*")
+    .eq("batch_id", batchId)
+    .in("id", entries.map((entry) => entry.itemId));
+  if (rowsError) return { error: "notFound" };
+  const byId = new Map((rows ?? []).map((row) => [String((row as { id: unknown }).id), row as Record<string, unknown>]));
+
+  const results = await inOrder(entries, async (entry): Promise<BulkSaveItemResult> => {
+    const raw = byId.get(entry.itemId);
+    if (!raw) return { itemId: entry.itemId, outcome: "failed", error: "saveFailed" };
+    const item = mapImportItemRow(raw);
+    const status = importUiStatus(item);
+    const current = { itemId: item.id, updatedAt: item.updatedAt, reviewState: item.reviewState, savedQuestionId: item.savedQuestionId };
+    if (status === "saved") return { ...current, outcome: "already_saved" };
+    if (status === "skipped") return { ...current, outcome: "skipped" };
+    if (status === "needs_review") return { ...current, outcome: "needs_review" };
+
+    const { data, error } = await session.supabase.rpc("admin_save_import_item", {
+      p_item_id: item.id,
+      p_expected_updated_at: entry.expectedUpdatedAt,
+      p_working: raw.working,
+      p_answer_confirmed: item.answerConfirmed,
+      p_acknowledge_warnings: null,
+      p_duplicate_decision: item.duplicateDecision,
+      p_linked_question_id: item.linkedQuestionId,
+    });
+    if (error) {
+      return { itemId: item.id, outcome: "failed", error: error.code === "55P03" ? "busy" : importSaveError(error) };
     }
-    const { data, error } = await session.supabase.rpc("admin_save_import_batch_item", { p_item_id: item.id });
-    if (error || !data) failed.push(item.id);
-    else newlySaved.push(item.id);
-  }
+    const state = (data ?? {}) as { updatedAt?: string; reviewState?: string; savedQuestionId?: string | null };
+    return {
+      itemId: item.id,
+      outcome: state.reviewState === "saved" ? "saved" : "needs_review",
+      updatedAt: String(state.updatedAt ?? ""),
+      reviewState: state.reviewState,
+      savedQuestionId: state.savedQuestionId ?? null,
+    };
+  });
 
-  if (newlySaved.length) {
-    const fresh = await loadImportBatch(session.supabase, batchId);
-    const allSettled =
-      fresh &&
-      failed.length === 0 &&
-      fresh.items.every((row) => row.reviewState === "saved" || row.reviewState === "excluded");
-    if (allSettled) {
-      await session.supabase.from("import_batches").update({ status: "completed", completed_at: new Date().toISOString() }).eq("id", batchId);
-    } else {
-      await session.supabase.from("import_batches").update({ status: "in_review" }).eq("id", batchId);
-    }
+  if (results.some((result) => result.outcome === "saved")) {
+    revalidatePath(importRoot, "layout");
+    revalidatePath(importPath(batchId));
+    revalidatePath(adminRoutes.questions, "layout");
+    revalidatePath(adminRoutes.examPapers, "layout");
   }
+  return { ok: true, results };
+}
 
-  revalidatePath(importRoot);
-  revalidatePath(importPath(batchId));
-  revalidatePath(adminRoutes.examPapers, "layout");
-  revalidatePath(adminRoutes.questions, "layout");
-  return { ok: true, newlySaved: newlySaved.length, failed: failed.length, alreadySaved: alreadySaved.length, failedIds: failed };
+export async function recordBulkImportSaveAction(batchId: string, summary: { saved: number; alreadySaved: number; needsReview: number; failed: number }) {
+  const session = await editor();
+  if (!session) return { error: "permission" as const };
+  await writeAuditLog({
+    adminId: session.adminId,
+    action: "import_bulk_save",
+    entityType: "import_batches",
+    entityId: batchId,
+    metadata: {
+      saved: Number(summary.saved) || 0,
+      alreadySaved: Number(summary.alreadySaved) || 0,
+      needsReview: Number(summary.needsReview) || 0,
+      failed: Number(summary.failed) || 0,
+    },
+  });
+  return { ok: true as const };
 }
 
 export async function abandonImportBatchAction(formData: FormData) {
   const session = await editor();
   if (!session) return { error: "permission" };
   const batchId = String(formData.get("batchId") ?? "");
-  const { data: batch } = await session.supabase.from("import_batches").select("storage_path").eq("id", batchId).maybeSingle();
   await session.supabase.from("import_batches").update({ status: "abandoned" }).eq("id", batchId);
   await writeAuditLog({ adminId: session.adminId, action: "import_abandon", entityType: "import_batches", entityId: batchId });
   revalidatePath(importRoot);
@@ -310,4 +539,125 @@ export async function reextractImportBatchAction(formData: FormData) {
   await finalizeExtractedBatch(session.supabase, { batchId, storagePath: batch.storage_path, result: extracted.result });
   revalidatePath(importPath(batchId));
   return { ok: true };
+}
+
+export type ImportRemovalItem = {
+  itemId: string;
+  sourceNumber: number | null;
+  sequence: number;
+  preview: string;
+  questionId: string | null;
+  disposition: "delete_draft" | "remove_item";
+  reason: string | null;
+};
+
+export type ImportRemovalPreview = {
+  filename: string;
+  itemCount: number;
+  items: ImportRemovalItem[];
+};
+
+export type PublishIssue = { code: string; number?: number; expected?: number; actual?: number };
+
+export async function publishImportPaperAction(batchId: string): Promise<{ ok: true; paperId: string } | { error: "permission" | "blocked" | "saveFailed"; issues?: PublishIssue[] }> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  const { data, error } = await session.supabase.rpc("admin_publish_import_paper", { p_batch_id: batchId });
+  if (error) {
+    const message = error.message ?? "";
+    if (message.includes("ADMIN_PUBLISH_PERMISSION_DENIED") || error.code === "42501") return { error: "permission" };
+    const ready = message.includes("PAPER_NOT_READY:") ? message.slice(message.indexOf("PAPER_NOT_READY:") + "PAPER_NOT_READY:".length) : "";
+    if (ready) {
+      try {
+        const parsed = JSON.parse(ready) as { issues?: string[]; missingDetails?: string[] };
+        const codes = [
+          ...(Array.isArray(parsed.missingDetails) ? parsed.missingDetails : []),
+          ...(Array.isArray(parsed.issues) ? parsed.issues : []),
+        ];
+        if (codes.length) return { error: "blocked", issues: codes.map((code) => ({ code })) };
+      } catch {
+        // The readiness payload is advisory. A blocked result is enough when it cannot be parsed.
+      }
+    }
+    return { error: "blocked", issues: [{ code: "not_ready" }] };
+  }
+  const payload = (data ?? {}) as { ok?: boolean; paperId?: string; issues?: PublishIssue[] };
+  if (!payload.ok) return { error: "blocked", issues: Array.isArray(payload.issues) ? payload.issues : [] };
+  revalidatePath(importRoot, "layout");
+  revalidatePath(adminRoutes.questions, "layout");
+  revalidatePath(adminRoutes.examPapers, "layout");
+  return { ok: true, paperId: String(payload.paperId ?? "") };
+}
+
+export async function deleteAbandonedImportAction(batchId: string, deleteDrafts: boolean): Promise<{ ok: true } | { error: "permission" | "storage" | "cleanup" }> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  const { data: batch } = await session.supabase.from("import_batches").select("storage_path, status").eq("id", batchId).maybeSingle();
+  if (!batch || batch.status !== "abandoned") return { error: "cleanup" };
+  const storagePath = (batch.storage_path as string | null) ?? null;
+  if (storagePath) {
+    const removed = await removeImportSource(storagePath);
+    if (!removed.ok) return { error: "storage" };
+  }
+  const { error } = await session.supabase.rpc("admin_delete_abandoned_import", {
+    p_batch_id: batchId,
+    p_delete_drafts: deleteDrafts,
+  });
+  if (error) return { error: "cleanup" };
+  revalidatePath(importRoot, "layout");
+  revalidatePath(adminRoutes.questions, "layout");
+  revalidatePath(adminRoutes.examPapers, "layout");
+  return { ok: true };
+}
+
+export async function previewImportRemovalAction(batchId: string): Promise<{ error: "permission" | "notFound" | "saveFailed" } | { ok: true; preview: ImportRemovalPreview }> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  const { data, error } = await session.supabase.rpc("admin_preview_import_removal", { p_batch_id: batchId });
+  if (error || !data || typeof data !== "object") return { error: "notFound" };
+  const payload = data as { filename?: string; itemCount?: number; items?: ImportRemovalItem[] };
+  return {
+    ok: true,
+    preview: {
+      filename: String(payload.filename ?? ""),
+      itemCount: Number(payload.itemCount ?? 0),
+      items: Array.isArray(payload.items) ? payload.items : [],
+    },
+  };
+}
+
+export async function removeImportItemAction(itemId: string, deleteDraft: boolean) {
+  const session = await editor();
+  if (!session) return { error: "permission" as const };
+  const { error } = await session.supabase.rpc("admin_remove_import_item", {
+    p_item_id: itemId,
+    p_delete_draft: deleteDraft,
+  });
+  if (error) return { error: "saveFailed" as const };
+  revalidatePath(importRoot, "layout");
+  revalidatePath(adminRoutes.questions, "layout");
+  revalidatePath(adminRoutes.examPapers, "layout");
+  return { ok: true as const };
+}
+
+export async function removeImportBatchAction(batchId: string, deleteDrafts: boolean) {
+  const session = await editor();
+  if (!session) return { error: "permission" as const };
+  const { data, error } = await session.supabase.rpc("admin_remove_import_batch", {
+    p_batch_id: batchId,
+    p_delete_drafts: deleteDrafts,
+  });
+  if (error || !data) return { error: "saveFailed" as const };
+  const path = (data as { storagePath?: string | null }).storagePath ?? null;
+  if (path) {
+    try {
+      await removeImportSource(path);
+    } catch {
+      // The import is already abandoned, so a later upload of the same file starts a new review.
+    }
+  }
+  revalidatePath(importHome(), "layout");
+  revalidatePath(adminRoutes.questions, "layout");
+  revalidatePath(adminRoutes.examPapers, "layout");
+  redirect(importHome());
 }

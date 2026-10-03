@@ -16,7 +16,7 @@ import { ExamPaperDetailView, ExamPaperListView, ExamPaperNewView } from "@/comp
 import { adminScopeLabel } from "@/lib/admin/labels";
 import { adminNavGroups } from "@/lib/admin/navigation";
 import { hasAdminPermission } from "@/lib/admin/permissions";
-import { parseExamPaperFilters, type ExamPaperMember, type ExamPaperRecord } from "@/lib/content/exam-paper-rules";
+import { parseExamPaperFilters, type ExamPaperMember, type ExamPaperQuestionProblem, type ExamPaperRecord } from "@/lib/content/exam-paper-rules";
 import type { ExamPaperQuestionCandidate } from "@/lib/content/exam-paper-supabase";
 import type { AdminSubjectRow } from "@/lib/content/manage-rules";
 
@@ -92,12 +92,12 @@ const STEMS: [string, string | null][] = [
   ["Which of the following promotes good interpersonal relationships?", null],
 ];
 
-function fixtureMembers(count: number, attention: number[] = []): ExamPaperMember[] {
+function fixtureMembers(count: number, drafts: number[] | "all" = []): ExamPaperMember[] {
   return STEMS.slice(0, count).map(([text, topic], index) => ({
     questionId: `21000000-0000-4000-8000-${String(1000 + index).padStart(12, "0")}`,
     questionType: "objective",
     questionText: text,
-    questionStatus: attention.includes(index + 1) ? "draft" : "published",
+    questionStatus: drafts === "all" || drafts.includes(index + 1) ? "draft" : "published",
     topicName: topic,
     sourceNumber: index === 17 ? null : index + 1,
     sourceLabel: index === 17 ? null : `${index + 1}.`,
@@ -139,7 +139,32 @@ function fixturePaper(variant: string | undefined): ExamPaperRecord {
       attentionQuestionIds: [],
       deleteBlocker: null,
     },
+    publication: {
+      memberCount: 50,
+      expectedQuestionCount: 50,
+      questionsConfirmed: false,
+      missingDetails: ["duration_minutes"],
+      paperIssues: ["confirm_questions"],
+      draftQuestionIds: [],
+      problems: [],
+      publishable: false,
+    },
     members: [],
+  };
+  const publication = (members: ExamPaperMember[], problems: ExamPaperQuestionProblem[], patch: Partial<ExamPaperRecord["publication"]> = {}) => {
+    const broken = new Set(problems.map((problem) => problem.questionId));
+    const base: ExamPaperRecord["publication"] = {
+      memberCount: members.length,
+      expectedQuestionCount: 50,
+      questionsConfirmed: false,
+      missingDetails: [],
+      paperIssues: ["confirm_questions"],
+      draftQuestionIds: members.filter((member) => member.questionStatus === "draft" && !broken.has(member.questionId)).map((member) => member.questionId),
+      problems,
+      publishable: false,
+      ...patch,
+    };
+    return { ...base, publishable: base.missingDetails.length === 0 && base.paperIssues.every((issue) => issue === "confirm_questions") && problems.length === 0 && members.length > 0 };
   };
   if (variant === "empty") {
     return {
@@ -147,11 +172,18 @@ function fixturePaper(variant: string | undefined): ExamPaperRecord {
       durationMinutes: 60,
       expectedQuestionCount: null,
       readiness: { ...base.readiness, missingDetails: [], issues: ["no_questions"], memberCount: 0, ineligibleCount: 0, expectedQuestionCount: null },
+      publication: publication([], [], { expectedQuestionCount: null, paperIssues: ["no_questions", "confirm_questions"] }),
     };
   }
   if (variant === "ready") {
-    const members = fixtureMembers(50);
-    return { ...base, durationMinutes: 60, members, readiness: { ...base.readiness, missingDetails: [], issues: ["confirm_questions"], ineligibleCount: 0 } };
+    const members = fixtureMembers(50, "all");
+    return {
+      ...base,
+      durationMinutes: 60,
+      members,
+      readiness: { ...base.readiness, missingDetails: [], issues: ["confirm_questions"], ineligibleCount: 0 },
+      publication: publication(members, []),
+    };
   }
   if (variant === "long") {
     const members = fixtureMembers(12);
@@ -162,13 +194,20 @@ function fixturePaper(variant: string | undefined): ExamPaperRecord {
       expectedQuestionCount: 50,
       members,
       readiness: { ...base.readiness, missingDetails: [], issues: ["question_count_mismatch"], memberCount: 12, ineligibleCount: 0 },
+      publication: publication(members, [], { paperIssues: ["question_count_mismatch", "confirm_questions"] }),
     };
   }
-  const members = fixtureMembers(50, [7, 23]);
+  const members = fixtureMembers(50, "all");
+  const problems: ExamPaperQuestionProblem[] = [8, 24, 31].map((position) => ({
+    questionId: members[position - 1].questionId,
+    displayOrder: position,
+    sourceNumber: position,
+    reasons: position === 8 ? ["missing_explanation"] : position === 24 ? ["correct_option", "answer_unconfirmed"] : ["needs_review"],
+  }));
   return {
     ...base,
     members,
-    readiness: { ...base.readiness, attentionQuestionIds: members.filter((member) => member.questionStatus !== "published").map((member) => member.questionId) },
+    publication: publication(members, problems, { missingDetails: ["duration_minutes"] }),
   };
 }
 

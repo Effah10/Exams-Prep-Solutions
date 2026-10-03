@@ -18,7 +18,34 @@ import {
 import { isUuid } from "@/lib/content/question-rules";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
+function harness() {
+  return process.env.NODE_ENV !== "production" && Boolean(process.env.EPS_IMPORT_HARNESS_URL);
+}
+
+/** Where a paper lives. The isolated harness mounts the same views under /dev. */
+function papersHome() {
+  return harness() ? "/dev/import-save-harness/paper" : adminRoutes.examPapers;
+}
+
+type Client = Awaited<ReturnType<typeof createSupabaseServerClient>>;
+
+/** The real client, or the isolated database the harness runs the same RPCs against. */
+async function client(permission: "content.edit" | "content.publish"): Promise<Client | null> {
+  if (harness()) {
+    const { harnessEditor } = await import("@/lib/import/harness-db");
+    return harnessEditor().supabase as unknown as Client;
+  }
+  const gate = await requireAdminPermission(permission);
+  if (!gate.ok) return null;
+  return createSupabaseServerClient();
+}
+
 function refresh(id?: string) {
+  if (harness()) {
+    revalidatePath("/dev/import-save-harness", "layout");
+    if (id) revalidatePath(`${papersHome()}/${id}`);
+    return;
+  }
   revalidatePath(adminRoutes.examPapers, "layout");
   revalidatePath(adminRoutes.questions, "layout");
   revalidatePath(adminRoutes.dashboard);
@@ -36,17 +63,16 @@ function paperError(error: { code?: string; message?: string } | null): ExamPape
 
 export async function saveExamPaperAction(previous: ExamPaperFormState, formData: FormData): Promise<ExamPaperFormState> {
   const attempt = (previous.attempt ?? 0) + 1;
-  const gate = await requireAdminPermission("content.edit");
-  if (!gate.ok) return { error: "permission", attempt };
   const draft = readExamPaperForm(formData);
   if (draft.id && !isUuid(draft.id)) return { error: "notFound", attempt };
   const checked = validateExamPaper(draft);
   if (!checked.ok) return { error: "invalid", fieldErrors: checked.errors, attempt };
-  const supabase = await createSupabaseServerClient();
+  const supabase = await client("content.edit");
+  if (!supabase) return { error: "permission", attempt };
   const { data, error } = await supabase.rpc("admin_save_exam_paper", { payload: examPaperPayload(draft) });
   if (error || typeof data !== "string") return { error: paperError(error), attempt };
   refresh(data);
-  redirect(`${adminRoutes.examPapers}/${data}?${paperQuery(formData, draft.id ? "saved" : "created")}`);
+  redirect(`${papersHome()}/${data}?${paperQuery(formData, draft.id ? "saved" : "created")}`);
 }
 
 function paperQuery(formData: FormData, notice: string) {
@@ -63,23 +89,37 @@ export async function setExamPaperStatusAction(previous: ExamPaperStatusState, f
   const id = formData.get("id");
   const status = formData.get("status");
   if (!isUuid(id) || (status !== "draft" && status !== "published" && status !== "archived")) return { error: "invalid", attempt };
-  const gate = await requireAdminPermission("content.edit");
-  if (!gate.ok) return { error: "permission", attempt };
-  const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.rpc("admin_set_exam_paper_status", {
-    p_paper_id: id,
-    p_status: status,
-    p_confirm_questions: formData.get("confirmQuestions") === "true",
-  });
+  const supabase = await client("content.edit");
+  if (!supabase) return { error: "permission", attempt };
+  // Publishing goes through the shared service so Exam Papers and the Import Centre
+  // apply one set of rules and promote the paper's eligible drafts in the same transaction.
+  const { data, error } =
+    status === "published"
+      ? await supabase.rpc("admin_publish_exam_paper", {
+          p_paper_id: id,
+          p_confirm_questions: formData.get("confirmQuestions") === "true",
+        })
+      : await supabase.rpc("admin_set_exam_paper_status", {
+          p_paper_id: id,
+          p_status: status,
+          p_confirm_questions: formData.get("confirmQuestions") === "true",
+        });
   if (error) {
     if (error.code === "42501") return { error: "permission", attempt };
     if (error.message.includes("PAPER_NOT_READY") || error.code === "23514") return { error: "notReady", attempt };
     if (error.code === "P0002") return { error: "notFound", attempt };
     return { error: "statusFailed", attempt };
   }
+  if (status === "published") {
+    const result = (data ?? {}) as { ok?: boolean; reason?: string };
+    if (!result.ok) {
+      refresh(id);
+      return { error: result.reason === "already_published" ? "statusFailed" : "notPublishable", attempt };
+    }
+  }
   refresh(id);
   const notice = status === "published" ? "published" : status === "archived" ? "archived" : String(formData.get("fromStatus")) === "published" ? "withdrawn" : "restored";
-  redirect(`${adminRoutes.examPapers}/${id}?${paperQuery(formData, notice)}`);
+  redirect(`${papersHome()}/${id}?${paperQuery(formData, notice)}`);
 }
 
 export async function saveExamPaperQuestionAction(
@@ -91,12 +131,12 @@ export async function saveExamPaperQuestionAction(
   const questionId = formData.get("questionId");
   const sourceNumber = typeof formData.get("sourceNumber") === "string" ? String(formData.get("sourceNumber")).trim() : "";
   const displayOrder = typeof formData.get("displayOrder") === "string" ? String(formData.get("displayOrder")).trim() : "";
-  if (!isUuid(paperId) || !isUuid(questionId) || (sourceNumber !== "" && !/^\d+$/.test(sourceNumber)) || (displayOrder !== "" && !/^\d+$/.test(displayOrder))) {
+  const inRange = (value: string) => /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 500;
+  if (!isUuid(paperId) || !isUuid(questionId) || (sourceNumber !== "" && !inRange(sourceNumber)) || (displayOrder !== "" && !inRange(displayOrder))) {
     return { error: "invalid", attempt };
   }
-  const gate = await requireAdminPermission("content.edit");
-  if (!gate.ok) return { error: "permission", attempt };
-  const supabase = await createSupabaseServerClient();
+  const supabase = await client("content.edit");
+  if (!supabase) return { error: "permission", attempt };
   const payload: Record<string, unknown> = {
     paper_id: paperId,
     question_id: questionId,
@@ -126,9 +166,8 @@ export async function removeExamPaperQuestionAction(
   const paperId = formData.get("paperId");
   const questionId = formData.get("questionId");
   if (!isUuid(paperId) || !isUuid(questionId)) return { error: "invalid", attempt };
-  const gate = await requireAdminPermission("content.edit");
-  if (!gate.ok) return { error: "permission", attempt };
-  const supabase = await createSupabaseServerClient();
+  const supabase = await client("content.edit");
+  if (!supabase) return { error: "permission", attempt };
   const { error } = await supabase.rpc("admin_remove_exam_paper_question", { p_paper_id: paperId, p_question_id: questionId });
   if (error) return { error: membershipError(error), attempt };
   refresh(paperId);
@@ -153,9 +192,8 @@ export async function addExamPaperQuestionsAction(
   const paperId = formData.get("paperId");
   const questionIds = formData.getAll("questionId").filter(isUuid);
   if (!isUuid(paperId) || questionIds.length === 0) return { error: "invalid", attempt };
-  const gate = await requireAdminPermission("content.edit");
-  if (!gate.ok) return { error: "permission", attempt };
-  const supabase = await createSupabaseServerClient();
+  const supabase = await client("content.edit");
+  if (!supabase) return { error: "permission", attempt };
   const { error } = await supabase.rpc("admin_add_exam_paper_questions", { p_paper_id: paperId, p_question_ids: questionIds });
   if (error) return { error: membershipError(error), attempt };
   refresh(paperId);
@@ -171,9 +209,8 @@ export async function moveExamPaperQuestionAction(
   const questionId = formData.get("questionId");
   const direction = formData.get("direction");
   if (!isUuid(paperId) || !isUuid(questionId) || (direction !== "up" && direction !== "down")) return { error: "invalid", attempt };
-  const gate = await requireAdminPermission("content.edit");
-  if (!gate.ok) return { error: "permission", attempt };
-  const supabase = await createSupabaseServerClient();
+  const supabase = await client("content.edit");
+  if (!supabase) return { error: "permission", attempt };
   const { error } = await supabase.rpc("admin_move_exam_paper_question", {
     p_paper_id: paperId,
     p_question_id: questionId,
@@ -188,9 +225,8 @@ export async function deleteExamPaperAction(previous: ExamPaperDeleteState, form
   const attempt = (previous.attempt ?? 0) + 1;
   const id = formData.get("id");
   if (!isUuid(id)) return { error: "invalid", attempt };
-  const gate = await requireAdminPermission("content.edit");
-  if (!gate.ok) return { error: "permission", attempt };
-  const supabase = await createSupabaseServerClient();
+  const supabase = await client("content.edit");
+  if (!supabase) return { error: "permission", attempt };
   const { error } = await supabase.rpc("admin_delete_exam_paper", { p_paper_id: id });
   if (error) {
     if (error.code === "42501") return { error: "permission", attempt };

@@ -305,6 +305,16 @@
   border-color: color-mix(in srgb, var(--admin-danger) 35%, var(--admin-border));
 }
 
+.notice[data-tone="info"] {
+  border-color: var(--admin-border);
+  background: var(--admin-surface-muted, transparent);
+  color: var(--admin-muted);
+}
+
+.notice[data-tone="info"] .noticeRow > svg {
+  color: var(--admin-muted);
+}
+
 .noticeRow {
   display: flex;
   flex-wrap: wrap;
@@ -330,17 +340,17 @@
   display: none;
 }
 
+.issues li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.6rem;
+}
+
 .issues a {
   color: var(--admin-ink);
   text-underline-offset: 0.2em;
-}
-
-.issueRefs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.2rem 0.75rem;
-  margin-top: 0.2rem;
-  font-size: 0.82rem;
+  white-space: nowrap;
 }
 
 /* Menus */
@@ -612,6 +622,52 @@
   font-weight: 650;
 }
 
+.draftTag {
+  margin-right: 0.5rem;
+  border: 1px solid var(--admin-border);
+  border-radius: 99rem;
+  color: var(--admin-muted);
+  padding: 0 0.45rem;
+  font-weight: 650;
+}
+
+.memberReasons {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0.3rem 0 0;
+  padding-left: 1.1rem;
+  color: var(--admin-muted);
+  font-size: 0.8rem;
+}
+
+.inlineForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+
+.inlineForm input {
+  width: 6rem;
+}
+
+.inlineForm > p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.filterNotice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  margin: 0 0 0.75rem;
+  color: var(--admin-muted);
+  font-size: 0.84rem;
+}
+
 .memberActions,
 .moveGroup {
   display: flex;
@@ -670,12 +726,6 @@
   color: var(--admin-muted);
   font-size: 0.84rem;
   font-weight: 600;
-}
-
-.sourceGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
 }
 
 .pickerSearch {
@@ -817,8 +867,8 @@
     justify-content: flex-end;
   }
 
-  .sourceGrid {
-    grid-template-columns: 1fr;
+  .inlineForm input {
+    width: 100%;
   }
 
   .dialogFoot .btn {

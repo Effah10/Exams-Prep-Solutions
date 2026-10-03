@@ -10,7 +10,6 @@ mkdirSync(outDir, { recursive: true });
 const base = process.env.SHOT_BASE || "http://localhost:3000";
 const Q = "/dev/admin-content/questions";
 const MATHS = "22222222-2222-4222-8222-222222222222";
-const ENGLISH = "11111111-1111-4111-8111-111111111111";
 const ALGEBRA = "f2000000-0000-4000-8000-000000000005";
 const qid = (n) => `f3000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const results = [];

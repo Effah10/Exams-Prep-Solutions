@@ -5,25 +5,24 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 
 import { AdminSelect } from "@/components/admin/content/admin-select";
-import { questionFilterQuery, type QuestionFilters } from "@/lib/content/question-rules";
-import type { QuestionBankPaperTab } from "@/lib/content/question-supabase";
-import type { QuestionRoutes } from "@/components/admin/content/content-routes";
+import type { QuestionFilters } from "@/lib/content/question-rules";
 import styles from "@/components/admin/content/question-bank.module.css";
 
 const TAB_LIMIT = 6;
 
+export type QuestionBankPaperLink = { id: string; title: string; href: string };
+
 export function QuestionBankPaperNav({
   filters,
   papers,
-  routes,
+  allHref,
 }: {
   filters: QuestionFilters;
-  papers: QuestionBankPaperTab[];
-  routes: QuestionRoutes;
+  papers: QuestionBankPaperLink[];
+  allHref: string;
 }) {
   const t = useTranslations("admin.questionBank");
   const router = useRouter();
-  const allHref = routes.bank(questionFilterQuery({ ...filters, examPaperId: "", page: 1 }));
 
   if (papers.length <= TAB_LIMIT) {
     return (
@@ -34,7 +33,7 @@ export function QuestionBankPaperNav({
         {papers.map((paper) => (
           <Link
             key={paper.id}
-            href={routes.bank(questionFilterQuery({ ...filters, examPaperId: paper.id, page: 1 }))}
+            href={paper.href}
             className={styles.paperTab}
             data-active={filters.examPaperId === paper.id || undefined}
           >
@@ -57,7 +56,7 @@ export function QuestionBankPaperNav({
           labelId="bank-paper-picker-label"
           value={filters.examPaperId || ""}
           onChange={(value) => {
-            router.push(routes.bank(questionFilterQuery({ ...filters, examPaperId: value, page: 1 })));
+            router.push(papers.find((paper) => paper.id === value)?.href ?? allHref);
           }}
           options={[
             { value: "", label: t("paperPickerPlaceholder") },

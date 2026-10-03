@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { isImportConflictError } from "./rpc-errors.ts";
+import { importSaveError, isImportConflictError } from "./rpc-errors.ts";
 
 test("IMPORT_CONFLICT raised as non-retryable P0001 maps to a conflict", () => {
   assert.equal(isImportConflictError({ code: "P0001", message: "IMPORT_CONFLICT" }), true);
@@ -10,6 +10,16 @@ test("IMPORT_CONFLICT raised as non-retryable P0001 maps to a conflict", () => {
 test("legacy 40001 and lock timeouts map to a conflict", () => {
   assert.equal(isImportConflictError({ code: "40001", message: "IMPORT_CONFLICT" }), true);
   assert.equal(isImportConflictError({ code: "55P03", message: "canceling statement due to lock timeout" }), true);
+});
+
+test("save failures name the recoverable cause", () => {
+  assert.equal(importSaveError({ message: "IMPORT_ANSWER_NOT_CONFIRMED" }), "answer");
+  assert.equal(importSaveError({ message: "IMPORT_WARNINGS_UNACKNOWLEDGED" }), "warnings");
+  assert.equal(importSaveError({ message: "IMPORT_DUPLICATE_DECISION_REQUIRED" }), "duplicate");
+  assert.equal(importSaveError({ message: "IMPORT_ITEM_LOCKED" }), "locked");
+  assert.equal(importSaveError({ code: "P0001", message: "IMPORT_CONFLICT" }), "conflict");
+  assert.equal(importSaveError({ code: "23505", message: "IMPORT_PAPER_LINK_CONFLICT" }), "paperLink");
+  assert.equal(importSaveError({ message: "something else" }), "saveFailed");
 });
 
 test("other RPC failures are not conflicts", () => {

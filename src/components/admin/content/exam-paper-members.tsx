@@ -1,12 +1,12 @@
 "use client";
 
-import { ArrowDown, ArrowUp, CheckCircle2, FileUp, ListPlus, MoreHorizontal, PencilLine, Plus, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CheckCircle2, FileUp, Hash, ListPlus, MoreHorizontal, PencilLine, Plus, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useActionState, useId, useState } from "react";
 
 import { ActionMenu, AdminDialog } from "@/components/admin/content/exam-paper-ui";
-import type { ExamPaperMember, ExamPaperMembershipState } from "@/lib/content/exam-paper-rules";
+import type { ExamPaperMember, ExamPaperMembershipState, ExamPaperQuestionProblem } from "@/lib/content/exam-paper-rules";
 import type { ExamPaperQuestionCandidate } from "@/lib/content/exam-paper-supabase";
 import { cn } from "@/utils/cn";
 import common from "@/components/admin/content/admin-content.module.css";
@@ -32,8 +32,9 @@ function QuestionRow({
   paperId,
   member,
   index,
+  position,
   total,
-  needsAttention,
+  problem,
   saveAction,
   moveAction,
   removeAction,
@@ -43,8 +44,9 @@ function QuestionRow({
   paperId: string;
   member: ExamPaperMember;
   index: number;
+  position: number;
   total: number;
-  needsAttention: boolean;
+  problem?: ExamPaperQuestionProblem;
   saveAction: Action;
   moveAction: Action;
   removeAction: Action;
@@ -53,11 +55,20 @@ function QuestionRow({
 }) {
   const t = useTranslations("admin.examPapers");
   const [sourceOpen, setSourceOpen] = useState(false);
+  const [numberOpen, setNumberOpen] = useState(false);
   const [saveState, save, saving] = useActionState(async (previous: ExamPaperMembershipState, formData: FormData) => {
     const result = await saveAction(previous, formData);
     if (!result.error) {
       setSourceOpen(false);
       onNotice(t("sourceSavedNotice"));
+    }
+    return result;
+  }, {});
+  const [numberState, saveNumber, savingNumber] = useActionState(async (previous: ExamPaperMembershipState, formData: FormData) => {
+    const result = await saveAction(previous, formData);
+    if (!result.error) {
+      setNumberOpen(false);
+      onNotice(t("originalNumberSavedNotice"));
     }
     return result;
   }, {});
@@ -69,20 +80,57 @@ function QuestionRow({
   }, {});
   const removeFormId = useId();
   const sourceId = useId();
-  const number = index + 1;
+  const numberId = useId();
+  const number = position;
   const original = member.sourceNumber ? t("originalNumber", { number: member.sourceNumber }) : t("noOriginalNumber");
 
   return (
-    <li id={`question-${member.questionId}`} className={styles.member} data-attention={needsAttention || undefined}>
+    <li id={`question-${member.questionId}`} className={styles.member} data-attention={Boolean(problem) || undefined}>
       <span className={styles.memberOrder} aria-hidden="true">{number}</span>
       <div className={styles.memberBody}>
         <p className={styles.preview}><span className={styles.srOnly}>{t("questionNumber", { number })}: </span>{member.questionText}</p>
         <p className={styles.memberMeta}>
-          {needsAttention ? <span className={styles.attentionTag}>{t("needsAttention")}</span> : null}
+          {problem ? <span className={styles.attentionTag}>{t("needsAttention")}</span> : null}
+          {!problem && member.questionStatus === "draft" ? <span className={styles.draftTag}>{t("statuses.draft")}</span> : null}
           <span>{t(`types.${member.questionType}`)}</span>
           {member.topicName ? <span>{member.topicName}</span> : null}
           <span>{original}</span>
         </p>
+        {problem ? (
+          <ul className={styles.memberReasons}>
+            {problem.reasons.map((reason) => (
+              <li key={reason}>{t(`questionReasons.${reason}` as "questionReasons.needs_review")}</li>
+            ))}
+          </ul>
+        ) : null}
+        {numberOpen && !readOnly ? (
+          <form action={saveNumber} className={styles.inlineForm} aria-busy={savingNumber || undefined}>
+            <IdentityFields paperId={paperId} questionId={member.questionId} />
+            <label htmlFor={numberId} className={common.label}>{t("fields.sourceNumber")}</label>
+            <span className={styles.srOnly} id={`${numberId}-hint`}>{t("originalNumberHint")}</span>
+            <input
+              id={numberId}
+              name="sourceNumber"
+              className={common.input}
+              type="number"
+              min={1}
+              max={500}
+              step={1}
+              defaultValue={member.sourceNumber ?? ""}
+              aria-describedby={`${numberId}-hint`}
+              autoFocus
+            />
+            <button type="submit" className={cn(styles.btn, styles.btnPrimary)} disabled={savingNumber} aria-busy={savingNumber || undefined}>
+              {savingNumber ? t("saving") : t("saveNumber")}
+            </button>
+            <button type="button" className={cn(styles.btn, styles.btnSecondary)} onClick={() => setNumberOpen(false)}>{t("cancel")}</button>
+            {numberState.error ? (
+              <p className={styles.error} role="alert">
+                {numberState.error === "conflict" ? t("memberErrors.duplicateNumber") : t(`memberErrors.${numberState.error}`)}
+              </p>
+            ) : null}
+          </form>
+        ) : null}
         <ErrorText state={moveState} />
         <ErrorText state={removeState} />
       </div>
@@ -121,7 +169,8 @@ function QuestionRow({
             label={t("questionActions", { number })}
             trigger={<MoreHorizontal aria-hidden="true" size={16} />}
             items={[
-              { key: "source", label: t("editSourceDetails"), icon: <PencilLine aria-hidden="true" size={16} />, onSelect: () => setSourceOpen(true) },
+              { key: "number", label: t("editOriginalNumber"), icon: <Hash aria-hidden="true" size={16} />, onSelect: () => setNumberOpen(true) },
+              { key: "source", label: t("editSourceLabel"), icon: <PencilLine aria-hidden="true" size={16} />, onSelect: () => setSourceOpen(true) },
               {
                 key: "remove",
                 label: t("removeFromPaper"),
@@ -135,24 +184,18 @@ function QuestionRow({
           />
         </div>
       ) : null}
-      <AdminDialog open={sourceOpen} title={t("sourceDetailsTitle", { number })} description={t("sourceDetailsHint")} onClose={() => setSourceOpen(false)}>
+      <AdminDialog open={sourceOpen} title={t("sourceLabelTitle", { number })} description={t("sourceLabelHint")} onClose={() => setSourceOpen(false)}>
         <form action={save} className={styles.dialogStack} aria-busy={saving || undefined}>
           <IdentityFields paperId={paperId} questionId={member.questionId} />
-          <div className={styles.sourceGrid}>
-            <label htmlFor={`${sourceId}-label`}>
-              <span className={common.label}>{t("fields.sourceLabel")}</span>
-              <input id={`${sourceId}-label`} name="sourceLabel" className={common.input} defaultValue={member.sourceLabel ?? ""} maxLength={40} />
-            </label>
-            <label htmlFor={`${sourceId}-number`}>
-              <span className={common.label}>{t("fields.sourceNumber")}</span>
-              <input id={`${sourceId}-number`} name="sourceNumber" className={common.input} type="number" min={1} max={500} defaultValue={member.sourceNumber ?? ""} />
-            </label>
-          </div>
+          <label htmlFor={sourceId}>
+            <span className={common.label}>{t("fields.sourceLabel")}</span>
+            <input id={sourceId} name="sourceLabel" className={common.input} defaultValue={member.sourceLabel ?? ""} maxLength={40} />
+          </label>
           <ErrorText state={saveState} />
           <div className={styles.dialogFoot}>
             <button type="button" className={cn(styles.btn, styles.btnSecondary)} onClick={() => setSourceOpen(false)}>{t("cancel")}</button>
             <button type="submit" className={cn(styles.btn, styles.btnPrimary)} disabled={saving} aria-busy={saving || undefined}>
-              {saving ? t("saving") : t("saveSourceDetails")}
+              {saving ? t("saving") : t("save")}
             </button>
           </div>
         </form>
@@ -172,7 +215,9 @@ export function ExamPaperMembers({
   paperId,
   members,
   candidates,
-  attentionQuestionIds,
+  problems,
+  showProblemsOnly,
+  allQuestionsHref,
   addAction,
   saveAction,
   moveAction,
@@ -186,7 +231,9 @@ export function ExamPaperMembers({
   paperId: string;
   members: ExamPaperMember[];
   candidates: ExamPaperQuestionCandidate[];
-  attentionQuestionIds: string[];
+  problems: ExamPaperQuestionProblem[];
+  showProblemsOnly: boolean;
+  allQuestionsHref: string;
   addAction: Action;
   saveAction: Action;
   moveAction: Action;
@@ -215,6 +262,9 @@ export function ExamPaperMembers({
   const linked = new Set(members.map((member) => member.questionId));
   const available = candidates.filter((candidate) => !linked.has(candidate.id));
   const target = searchTarget(pageHref);
+  const problemsById = new Map(problems.map((problem) => [problem.questionId, problem]));
+  const filtering = showProblemsOnly && problems.length > 0;
+  const shown = filtering ? members.filter((member) => problemsById.has(member.questionId)) : members;
 
   const toggle = (id: string, checked: boolean) =>
     setSelected((current) => {
@@ -254,23 +304,33 @@ export function ExamPaperMembers({
           <CheckCircle2 aria-hidden="true" size={16} /> {notice}
         </p>
       ) : null}
+      {filtering ? (
+        <p className={styles.filterNotice}>
+          <span>{t("showingProblems", { count: shown.length })}</span>
+          <Link href={allQuestionsHref}>{t("showAllQuestions")}</Link>
+        </p>
+      ) : null}
       {members.length ? (
         <ol className={styles.memberList}>
-          {members.map((member, index) => (
-            <QuestionRow
-              key={member.questionId}
-              paperId={paperId}
-              member={member}
-              index={index}
-              total={members.length}
-              needsAttention={attentionQuestionIds.includes(member.questionId)}
-              saveAction={saveAction}
-              moveAction={moveAction}
-              removeAction={removeAction}
-              readOnly={readOnly}
-              onNotice={setNotice}
-            />
-          ))}
+          {shown.map((member) => {
+            const index = members.indexOf(member);
+            return (
+              <QuestionRow
+                key={member.questionId}
+                paperId={paperId}
+                member={member}
+                index={index}
+                position={index + 1}
+                total={members.length}
+                problem={problemsById.get(member.questionId)}
+                saveAction={saveAction}
+                moveAction={moveAction}
+                removeAction={removeAction}
+                readOnly={readOnly}
+                onNotice={setNotice}
+              />
+            );
+          })}
         </ol>
       ) : (
         <div className={styles.emptyList}>

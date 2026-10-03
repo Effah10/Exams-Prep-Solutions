@@ -1,10 +1,32 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { Dialog } from "@/components/ui/dialog";
 import { cn } from "@/utils/cn";
 import styles from "@/components/admin/content/exam-paper.module.css";
+
+export function DetailsToggle({
+  open,
+  controls,
+  showLabel,
+  hideLabel,
+  onToggle,
+}: {
+  open: boolean;
+  controls: string;
+  showLabel: string;
+  hideLabel: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button type="button" className={styles.linkButton} aria-expanded={open} aria-controls={controls} onClick={onToggle}>
+      {open ? hideLabel : showLabel}
+      <ChevronDown aria-hidden="true" size={15} className={styles.chevron} data-open={open || undefined} />
+    </button>
+  );
+}
 
 export type ActionMenuItem = {
   key: string;

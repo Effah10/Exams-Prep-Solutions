@@ -162,24 +162,37 @@ async function countMatches(supabase: Client, filters: QuestionFilters) {
   return filtered;
 }
 
-export type QuestionBankPaperTab = { id: string; title: string; year: number | null };
+export type QuestionBankPaperTab = {
+  id: string;
+  /** Stored title. New papers leave it empty and are named from their details instead. */
+  title: string | null;
+  year: number | null;
+  paperType: string | null;
+  subjectName: string | null;
+};
 
 export async function listQuestionBankPaperTabs(subjectId: string): Promise<ManageRead<QuestionBankPaperTab[]>> {
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("exam_papers")
-    .select("id, title, year")
+    .select("id, title, year, paper_type, subjects(name)")
     .eq("subject_id", subjectId)
     .order("year", { ascending: false, nullsFirst: false })
     .order("title");
   if (error) return { ok: false };
   return {
     ok: true,
-    data: (data ?? []).map((row) => ({
-      id: String(row.id),
-      title: String(row.title),
-      year: row.year == null ? null : Number(row.year),
-    })),
+    data: (data ?? []).map((row) => {
+      const subject = Array.isArray(row.subjects) ? row.subjects[0] : row.subjects;
+      const title = typeof row.title === "string" ? row.title.trim() : "";
+      return {
+        id: String(row.id),
+        title: title || null,
+        year: row.year == null ? null : Number(row.year),
+        paperType: row.paper_type ? String(row.paper_type) : null,
+        subjectName: subject && typeof subject === "object" && "name" in subject ? String(subject.name ?? "") || null : null,
+      };
+    }),
   };
 }
 

@@ -5,6 +5,7 @@ const PAPER = "23000000-0000-4000-8000-000000000030";
 const BATCH = "23000000-0000-4000-8000-000000000040";
 const ITEM_A = "23000000-0000-4000-8000-000000000041";
 const ITEM_B = "23000000-0000-4000-8000-000000000042";
+const ITEM_C = "23000000-0000-4000-8000-000000000043";
 
 function extracted(partial: Partial<ExtractedQuestion> = {}): ExtractedQuestion {
   return {
@@ -38,6 +39,10 @@ export const DEV_IMPORT_FIXTURE: ImportBatchRecord = {
   sourceSha256: "b".repeat(64),
   examPaperId: PAPER,
   paperTitle: "Social Studies · 2022 · Objective",
+  paperSubject: "Social Studies",
+  paperYear: 2022,
+  paperType: "objective",
+  progress: null,
   summary: { questions: 2 },
   paperSuggestions: [],
   rejectionCode: null,
@@ -63,15 +68,16 @@ export const DEV_IMPORT_FIXTURE: ImportBatchRecord = {
         difficulty: null,
         sourceLabel: "1.",
       },
-      answerConfirmed: true,
-      warnings: [],
+      answerConfirmed: false,
+      warnings: [{ code: "missing_explanation", severity: "warning", message: "No explanation follows this question." }],
       resolvedWarnings: [],
-      reviewState: "approved",
+      reviewState: "pending",
       duplicateMatches: [],
       duplicateDecision: null,
       linkedQuestionId: null,
       savedQuestionId: null,
       reviewHistory: [],
+      heldForReview: false,
       updatedAt: "2026-09-30T10:00:00.000Z",
     },
     {
@@ -106,7 +112,52 @@ export const DEV_IMPORT_FIXTURE: ImportBatchRecord = {
       linkedQuestionId: null,
       savedQuestionId: null,
       reviewHistory: [],
+      heldForReview: false,
       updatedAt: "2026-09-30T10:00:00.000Z",
+    },
+    {
+      id: ITEM_C,
+      batchId: BATCH,
+      sequence: 40,
+      sourceNumber: 40,
+      extracted: extracted({
+        sequence: 40,
+        sourceNumber: 40,
+        stem: "Which of the following measures is put in place to settle quarrels in the society?",
+        questionText: "Which of the following measures is put in place to settle quarrels in the society?",
+        explanation: null,
+        options: [
+          { label: "A", text: "Litigation", paragraph: 2, evidence: [] },
+          { label: "B", text: "Arbitration", paragraph: 3, evidence: ["bold"] },
+          { label: "C", text: "Instigation", paragraph: 4, evidence: [] },
+          { label: "D", text: "Revolution", paragraph: 5, evidence: [] },
+        ],
+      }),
+      working: {
+        questionText: "Which of the following measures is put in place to settle quarrels in the society?",
+        options: [
+          { label: "A", text: "Litigation" },
+          { label: "B", text: "Arbitration" },
+          { label: "C", text: "Instigation" },
+          { label: "D", text: "Revolution" },
+        ],
+        correctOptionLabel: "B",
+        explanation: "Arbitration settles a dispute by having the parties choose a neutral third person.",
+        topicId: null,
+        difficulty: null,
+        sourceLabel: "40.",
+      },
+      answerConfirmed: true,
+      warnings: [],
+      resolvedWarnings: ["missing_explanation"],
+      reviewState: "saved",
+      duplicateMatches: [],
+      duplicateDecision: "new",
+      linkedQuestionId: null,
+      savedQuestionId: "23000000-0000-4000-8000-000000000050",
+      reviewHistory: [],
+      heldForReview: false,
+      updatedAt: "2026-09-30T10:05:00.000Z",
     },
   ],
 };
