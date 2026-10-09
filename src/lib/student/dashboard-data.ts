@@ -11,7 +11,7 @@ import {
   type StudentCatalogueSource,
 } from "@/lib/student/subjects-catalogue";
 import { loadLatestResumablePractice, loadPracticeAvailability } from "@/lib/student/practice/queries";
-import { studentPracticeResultsHref } from "@/lib/student/practice/links";
+import { recentActivityDestination } from "@/lib/student/activity-links";
 import { loadPinnedSubjectSlugs } from "@/lib/student/subject-pins-queries";
 import { loadStudentSubjectsCatalogue } from "@/lib/student/subjects-data";
 import {
@@ -35,7 +35,7 @@ export type LearningSummary = {
 export type RecentActivityItem = {
   id: string;
   subjectName: string;
-  mode: "practice" | "mock";
+  mode: "practice" | "past_paper" | "mock";
   submittedAt: string;
   percentage: number | null;
   href: string;
@@ -124,7 +124,7 @@ export async function loadRecentActivity(studentId: string): Promise<RecentActiv
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase
       .from("exam_attempts")
-      .select("id, mode, submitted_at, percentage, subjects(name)")
+      .select("id, mode, learning_mode, submitted_at, percentage, subjects(name)")
       .eq("student_id", studentId)
       .in("status", [...COMPLETED_STATUSES])
       .order("submitted_at", { ascending: false })
@@ -146,14 +146,15 @@ export async function loadRecentActivity(studentId: string): Promise<RecentActiv
           ? String((subjectRelation as { name?: string }).name ?? "")
           : "";
 
+      const destination = recentActivityDestination(row.id, row.learning_mode, row.mode);
       return [
         {
           id: row.id,
           subjectName: subjectName || "Subject",
-          mode: row.mode === "mock" ? "mock" : "practice",
+          mode: destination.mode,
           submittedAt: row.submitted_at,
           percentage: typeof row.percentage === "number" ? row.percentage : null,
-          href: studentPracticeResultsHref(row.id),
+          href: destination.href,
         },
       ];
     });

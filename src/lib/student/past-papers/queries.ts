@@ -1,0 +1,41 @@
+import "server-only";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { parsePastPaperSession } from "./parse";
+import type { PastPaperSession, StudentExamPaper, StudentPaper } from "./types";
+export type SubjectPapersResult = {status:"ok"; entitled:boolean; papers:StudentPaper[]}|{status:"unavailable"|"error"};
+
+export async function loadSubjectPapers(subjectId: string): Promise<SubjectPapersResult> {
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("student_subject_papers", { p_subject_id: subjectId });
+    if (error) return { status: error.code === "PGRST202" ? "unavailable" : "error" };
+    const row = (data ?? {}) as Record<string, unknown>;
+    return { status:"ok", entitled: row.entitled === true, papers: (Array.isArray(row.papers) ? row.papers : []).map((value) => {
+      const p=value as Record<string,unknown>; return { id:String(p.id), title:p.title?String(p.title):null, year:p.year==null?null:Number(p.year), paperType:String(p.paperType), paperNumber:p.paperNumber?String(p.paperNumber):null, durationMinutes:p.durationMinutes==null?null:Number(p.durationMinutes), instructions:p.instructions?String(p.instructions):null, questionCount:Number(p.questionCount)||0, startable:p.startable===true, reason:p.reason?String(p.reason):null };
+    }) };
+  } catch { return { status:"error" }; }
+}
+
+export async function loadPastPaperSession(attemptId:string): Promise<{status:"ok";data:PastPaperSession}|{status:"not_found"|"error"}> {
+  try {
+    const supabase=await createSupabaseServerClient();
+    const {data,error}=await supabase.rpc("student_open_learning_attempt",{p_attempt_id:attemptId});
+    if(error) return {status:error.message.includes("NOT_FOUND")?"not_found":"error"};
+    return {status:"ok",data:parsePastPaperSession(data)};
+  } catch { return {status:"error"}; }
+}
+
+export async function loadLatestPastPaper(subjectId:string): Promise<{status:"ok";attemptId:string;state:"in_progress";title:string|null;year:number|null}|{status:"empty"|"error"}> {
+  try {
+    const supabase=await createSupabaseServerClient();
+    const {data,error}=await supabase.rpc("student_latest_past_paper",{p_subject_id:subjectId});
+    if(error) return {status:"error"};
+    if(!data) return {status:"empty"};
+    const row=data as Record<string,unknown>;
+    return {status:"ok",attemptId:String(row.attemptId),state:"in_progress",title:row.title?String(row.title):null,year:row.year==null?null:Number(row.year)};
+  } catch { return {status:"error"}; }
+}
+
+export async function loadExamsCatalogue():Promise<{status:"ok";entitled:boolean;papers:StudentExamPaper[]}|{status:"unavailable"|"error"}>{
+ try{const s=await createSupabaseServerClient();const {data,error}=await s.rpc("student_exams_catalogue");if(error)return{status:error.code==="PGRST202"?"unavailable":"error"};const row=(data??{}) as Record<string,unknown>;const papers=(Array.isArray(row.papers)?row.papers:[]).map(value=>{const p=value as Record<string,unknown>;return{id:String(p.id),title:p.title?String(p.title):null,year:p.year==null?null:Number(p.year),paperType:String(p.paperType),paperNumber:p.paperNumber?String(p.paperNumber):null,durationMinutes:p.durationMinutes==null?null:Number(p.durationMinutes),instructions:null,questionCount:Number(p.questionCount)||0,startable:p.startable===true,reason:p.reason?String(p.reason):null,subjectId:String(p.subjectId),subjectName:String(p.subjectName),subjectSlug:String(p.subjectSlug),resumeAttemptId:p.resumeAttemptId?String(p.resumeAttemptId):null};});return{status:"ok",entitled:row.entitled===true,papers};}catch{return{status:"error"};}
+}

@@ -1,0 +1,100 @@
+import "server-only";
+
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import type { MockDifficulty } from "@/lib/student/learning/rules";
+
+export type StudentPaper = {
+  id: string;
+  title: string | null;
+  year: number | null;
+  paperType: string;
+  paperNumber: string | null;
+  durationMinutes: number | null;
+  instructions: string | null;
+  questionCount: number;
+  startable: boolean;
+  reason: string | null;
+};
+
+export type SubjectPapersResult =
+  | { status: "ok"; entitled: boolean; papers: StudentPaper[] }
+  | { status: "unavailable" }
+  | { status: "error"; code: string };
+
+export type MockPoolCounts = Record<MockDifficulty, number>;
+export type MockOptionsResult =
+  | { status: "ok"; entitled: boolean; counts: MockPoolCounts; years: Record<MockDifficulty, number[]> }
+  | { status: "unavailable" }
+  | { status: "error"; code: string };
+
+function missing(error: { code?: string; message?: string } | null, name: string) {
+  return error?.code === "PGRST202" || new RegExp(name).test(error?.message ?? "");
+}
+
+export async function loadSubjectPapers(subjectId: string): Promise<SubjectPapersResult> {
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("student_subject_papers", { p_subject_id: subjectId });
+    if (error) {
+      if (missing(error, "student_subject_papers")) return { status: "unavailable" };
+      return { status: "error", code: "papers_failed" };
+    }
+    const row = (data ?? {}) as Record<string, unknown>;
+    const papers = Array.isArray(row.papers) ? row.papers : [];
+    return {
+      status: "ok",
+      entitled: row.entitled === true,
+      papers: papers.map((item) => {
+        const paper = item as Record<string, unknown>;
+        return {
+          id: String(paper.id),
+          title: paper.title ? String(paper.title) : null,
+          year: paper.year == null ? null : Number(paper.year),
+          paperType: String(paper.paperType ?? ""),
+          paperNumber: paper.paperNumber ? String(paper.paperNumber) : null,
+          durationMinutes: paper.durationMinutes == null ? null : Number(paper.durationMinutes),
+          instructions: paper.instructions ? String(paper.instructions) : null,
+          questionCount: Number(paper.questionCount) || 0,
+          startable: paper.startable === true,
+          reason: paper.reason ? String(paper.reason) : null,
+        };
+      }),
+    };
+  } catch {
+    return { status: "error", code: "papers_failed" };
+  }
+}
+
+export async function loadMockOptions(subjectId: string): Promise<MockOptionsResult> {
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("student_mock_options", { p_subject_id: subjectId });
+    if (error) {
+      if (missing(error, "student_mock_options")) return { status: "unavailable" };
+      return { status: "error", code: "mock_failed" };
+    }
+    const row = (data ?? {}) as Record<string, unknown>;
+    const counts = (row.counts ?? {}) as Record<string, unknown>;
+    const years = (row.years ?? {}) as Record<string, unknown>;
+    const readYears = (key: MockDifficulty) =>
+      Array.isArray(years[key]) ? (years[key] as unknown[]).map((year) => Number(year)).filter((year) => Number.isFinite(year)) : [];
+    return {
+      status: "ok",
+      entitled: row.entitled === true,
+      counts: {
+        easy: Number(counts.easy) || 0,
+        standard: Number(counts.standard) || 0,
+        challenging: Number(counts.challenging) || 0,
+        mixed: Number(counts.mixed) || 0,
+      },
+      years: {
+        easy: readYears("easy"),
+        standard: readYears("standard"),
+        challenging: readYears("challenging"),
+        mixed: readYears("mixed"),
+      },
+    };
+  } catch {
+    return { status: "error", code: "mock_failed" };
+  }
+}

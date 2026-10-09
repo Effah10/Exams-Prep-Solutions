@@ -6,6 +6,7 @@ import { getTranslations } from "next-intl/server";
 import { StudentSettingsView } from "@/components/student/student-settings-view";
 import { requireStudent } from "@/lib/auth/require-student";
 import { loadCachedStudentAvatarPath } from "@/lib/student/avatar/storage";
+import { loadStudentMobileNav } from "@/lib/student/mobile-nav-queries";
 import { STUDENT_THEME_COOKIE, parseStudentTheme } from "@/lib/student/theme";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -17,7 +18,10 @@ export default async function StudentSettingsPage() {
   const { profile, user } = await requireStudent();
   const store = await cookies();
   const theme = parseStudentTheme(store.get(STUDENT_THEME_COOKIE)?.value);
-  const avatarLookup = await loadCachedStudentAvatarPath(profile.id);
+  const [avatarLookup, mobileNav] = await Promise.all([
+    loadCachedStudentAvatarPath(profile.id),
+    loadStudentMobileNav(profile.id),
+  ]);
   const avatarReady = avatarLookup.status === "ready";
   const avatarPath = avatarReady ? avatarLookup.path : null;
   const avatarUrl = avatarPath ? "/api/student/avatar" : null;
@@ -32,6 +36,7 @@ export default async function StudentSettingsPage() {
         avatarUrl={avatarUrl}
         avatarPath={avatarPath}
         avatarReady={avatarReady}
+        mobileNav={mobileNav}
       />
     </Suspense>
   );

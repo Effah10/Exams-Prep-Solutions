@@ -11,6 +11,8 @@ import { studentRoutes } from "@/lib/constants/routes";
 import { loadStudentSubjectDetail } from "@/lib/student/subjects-data";
 import { loadPinnedSubjectSlugs } from "@/lib/student/subject-pins-queries";
 import { parseSubjectGroup } from "@/lib/student/subjects-filter";
+import { loadLatestResumableMock } from "@/lib/student/mock/queries";
+import { loadLatestPastPaper, loadSubjectPapers } from "@/lib/student/past-papers/queries";
 
 type PageProps = {
   params: Promise<{ slug: string }>;
@@ -50,6 +52,13 @@ export default async function StudentSubjectDetailPage({ params, searchParams }:
   }
 
   let practice: SubjectPracticeState = { state: "unavailable" };
+  const [papers, latestPaper, latestMock] = result.learningSubjectId
+    ? await Promise.all([
+        loadSubjectPapers(result.learningSubjectId),
+        loadLatestPastPaper(result.learningSubjectId),
+        loadLatestResumableMock(user.id, result.learningSubjectId),
+      ])
+    : [{ status: "unavailable" as const }, { status: "empty" as const }, { status: "empty" as const }];
   if (result.learningSubjectId) {
     const [availability, resume] = await Promise.all([
       loadPracticeAvailability(result.learningSubjectId, null),
@@ -68,6 +77,9 @@ export default async function StudentSubjectDetailPage({ params, searchParams }:
     <StudentSubjectDetailView
       result={result}
       practice={practice}
+      papers={papers}
+      latestPaper={latestPaper}
+      latestMock={latestMock}
       pinnedSlugs={pins.status === "ok" ? pins.slugs : []}
       returnQuery={{
         q: query.q,

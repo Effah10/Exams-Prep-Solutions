@@ -21,10 +21,9 @@ import {
   type AdminAccess,
 } from "./permissions.ts";
 
-const migration = fs.readFileSync(
-  path.join(process.cwd(), "supabase", "migrations", "20260927140000_018_admin_team_permissions.sql"),
-  "utf8",
-);
+const migration = ["20260927140000_018_admin_team_permissions.sql", "20261009100000_035_admin_student_access.sql", "20261009200000_039_admin_student_management.sql"]
+  .map((file) => fs.readFileSync(path.join(process.cwd(), "supabase", "migrations", file), "utf8"))
+  .join("\n");
 
 function access(overrides: Partial<AdminAccess>): AdminAccess {
   return {
@@ -42,11 +41,12 @@ function access(overrides: Partial<AdminAccess>): AdminAccess {
 
 test("TypeScript registry matches the migration registry exactly", () => {
   const rows = [...migration.matchAll(/\('([a-z]+\.[a-z_]+)',\s*'\{([^}]*)\}',\s*(true|false),\s*(\d+)\)/g)];
-  const sql = rows.map(([, key, requires, delegable]) => ({
+  const sql = rows.map(([, key, requires, delegable, sortOrder]) => ({
     key,
     requires: requires ? requires.split(",").map((value) => value.trim()) : [],
     delegable: delegable === "true",
-  }));
+    sortOrder: Number(sortOrder),
+  })).sort((a,b)=>a.sortOrder-b.sortOrder);
 
   assert.deepEqual(sql.map((row) => row.key), [...ADMIN_PERMISSIONS]);
   for (const row of sql) {

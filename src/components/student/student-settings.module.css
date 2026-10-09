@@ -687,6 +687,20 @@
   word-break: break-word;
 }
 
+.navChoices {
+  display: grid;
+  gap: 0.65rem;
+  margin-top: 0.75rem;
+}
+
+.navChoices label {
+  display: grid;
+  gap: 0.3rem;
+  color: var(--student-ink);
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+
 .hint {
   margin: 0 0 0.75rem;
   color: var(--student-muted);

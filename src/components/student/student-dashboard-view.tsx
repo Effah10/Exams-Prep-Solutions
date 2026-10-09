@@ -188,7 +188,7 @@ export async function StudentDashboardView({
           <AccessSummaryBlock result={access} />
           <ActivityBlock result={activity} />
           <section
-            className={styles.panel}
+            className={cn(styles.panel, styles.dashboardHelp)}
             aria-labelledby="student-help-heading"
             data-tour="help"
           >
@@ -521,7 +521,7 @@ async function ActivityBlock({ result }: { result: RecentActivityResult }) {
 
   return (
     <section
-      className={styles.panel}
+      className={cn(styles.panel, styles.activityPanel)}
       aria-labelledby="student-activity-heading"
       data-tour="activity"
     >
@@ -539,13 +539,13 @@ async function ActivityBlock({ result }: { result: RecentActivityResult }) {
           </div>
         </div>
       ) : (
-        <ul className={styles.activityList}>
+        <ul className={styles.activityList} tabIndex={0}>
           {result.items.map((item) => (
             <li key={item.id} className={styles.activityItem}>
               <Link href={item.href} className={styles.activityLink}>
                 <p className={styles.activitySubject}>{item.subjectName}</p>
                 <p className={styles.activityMeta}>
-                  {item.mode === "mock" ? t("modeMock") : t("modePractice")}
+                  {item.mode === "mock" ? t("modeMock") : item.mode === "past_paper" ? t("modePastPaper") : t("modePractice")}
                   {" · "}
                   {formatDate(item.submittedAt, locale)}
                   {item.percentage !== null ? ` · ${formatNumber(item.percentage, locale)}%` : ""}

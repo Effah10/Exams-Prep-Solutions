@@ -77,6 +77,7 @@ export async function loadLatestResumablePractice(studentId: string, subjectId?:
       .select("id, subject_id, subjects(name)")
       .eq("student_id", studentId)
       .eq("mode", "practice")
+      .eq("learning_mode", "learn")
       .eq("status", "in_progress");
     if (subjectId) query = query.eq("subject_id", subjectId);
     const { data, error } = await query.order("started_at", { ascending: false }).limit(1).maybeSingle();

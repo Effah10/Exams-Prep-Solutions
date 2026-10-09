@@ -2,13 +2,14 @@
 
 import {
   ChevronDown,
+  CircleHelp,
   LogOut,
+  Menu,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
   Sun,
-  CircleHelp,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -32,6 +33,7 @@ type StudentTopbarProps = {
   theme: StudentTheme;
   sidebarCollapsed: boolean;
   onToggleSidebar: () => void;
+  onOpenMenu: () => void;
   pageTitle: string;
   crumbs?: StudentCrumb[] | null;
 };
@@ -46,10 +48,12 @@ export function StudentTopbar({
   theme,
   sidebarCollapsed,
   onToggleSidebar,
+  onOpenMenu,
   pageTitle,
   crumbs = null,
 }: StudentTopbarProps) {
   const t = useTranslations("student.shell");
+  const tA11y = useTranslations("a11y");
   const [pending, startTransition] = useTransition();
   const router = useRouter();
   const { replayTour } = useStudentOnboarding();
@@ -61,6 +65,16 @@ export function StudentTopbar({
   return (
     <header className={styles.topbar}>
       <div className={styles.topbarLeft}>
+        <button
+          type="button"
+          className={cn(styles.iconButton, styles.iconButtonMobile)}
+          aria-label={tA11y("openMenu")}
+          aria-controls="student-sidebar-drawer"
+          aria-haspopup="dialog"
+          onClick={onOpenMenu}
+        >
+          <Menu aria-hidden="true" size={18} />
+        </button>
         <button
           type="button"
           className={cn(styles.iconButton, styles.iconButtonDesktop)}

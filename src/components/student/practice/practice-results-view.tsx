@@ -24,6 +24,8 @@ type Props = {
   subjectsHref?: string;
   dashboardHref?: string;
   session: PracticeSessionPayload;
+  timingLabel?: string;
+  repeatLabel?: string;
 };
 
 /** Short reviews open the items that need attention; long ones start collapsed. */
@@ -36,6 +38,8 @@ export function PracticeResultsView({
   subjectsHref = studentRoutes.subjects,
   dashboardHref = studentRoutes.dashboard,
   session,
+  timingLabel,
+  repeatLabel,
 }: Props) {
   const t = useTranslations("student.practice");
   const tNav = useTranslations("student.nav");
@@ -68,7 +72,7 @@ export function PracticeResultsView({
         </Link>
         <h1 className={styles.title}>{t("resultsTitle", { subject: subjectName })}</h1>
         <p className={styles.meta}>
-          <span className={styles.badge}>{t("untimed")}</span>
+          <span className={styles.badge}>{timingLabel ?? t("untimed")}</span>
         </p>
       </header>
 
@@ -108,7 +112,7 @@ export function PracticeResultsView({
         <div className={cn(styles.actions, styles.scoreActions)}>
           <Button href={practiseAgainHref}>
             <RotateCcw size={16} aria-hidden="true" />
-            {t("practiseAgain")}
+            {repeatLabel ?? t("practiseAgain")}
           </Button>
           <Button href={subjectHref} variant="secondary">
             {t("backToSubject")}
@@ -156,7 +160,7 @@ export function PracticeResultsView({
                   }}
                 >
                   <summary className={styles.reviewSummary}>
-                    <span className={styles.reviewNumber}>{t("reviewNumber", { number: index + 1 })}</span>
+                    <span className={styles.reviewNumber}>{t("reviewNumber", { number: item.question.sourceNumber ?? index + 1 })}</span>
                     <span className={styles.reviewPreview}>{plainPreview(item.question.questionText, 140)}</span>
                     <span className={styles.reviewStatus} data-tone={tone}>
                       <StatusIcon size={15} aria-hidden="true" />

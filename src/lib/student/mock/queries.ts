@@ -1,0 +1,52 @@
+import "server-only";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { mockAttemptHref } from "./links";
+import { parseMockSession } from "./parse";
+import type { MockCatalogue, MockSession } from "./types";
+
+export async function loadLatestResumableMock(studentId: string, subjectId: string): Promise<
+  | { status: "ok"; attemptId: string; href: string }
+  | { status: "empty" | "error" }
+> {
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase
+      .from("exam_attempts")
+      .select("id")
+      .eq("student_id", studentId)
+      .eq("subject_id", subjectId)
+      .eq("learning_mode", "mock")
+      .eq("status", "in_progress")
+      .order("started_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error || !data) return { status: error ? "error" : "empty" };
+    return { status: "ok", attemptId: data.id, href: mockAttemptHref(data.id) };
+  } catch {
+    return { status: "error" };
+  }
+}
+
+export async function loadMockCatalogue(): Promise<{ status: "ok"; data: MockCatalogue } | { status: "unavailable" | "error" }> {
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("student_mock_catalogue");
+    if (error) return { status: error.code === "PGRST202" ? "unavailable" : "error" };
+    const row = (data ?? {}) as Record<string, unknown>;
+    const subjects = (Array.isArray(row.subjects) ? row.subjects : []).map((value) => {
+      const subject = value as Record<string, unknown>; const pools = (subject.pools ?? {}) as Record<string, unknown>;
+      return { id: String(subject.id), name: String(subject.name), slug: String(subject.slug), resumeAttemptId: subject.resumeAttemptId ? String(subject.resumeAttemptId) : null,
+        pools: { mixed: Number(pools.mixed) || 0, easy: Number(pools.easy) || 0, standard: Number(pools.standard) || 0, challenging: Number(pools.challenging) || 0, sourceYearCount: Number(pools.sourceYearCount) || 0 } };
+    });
+    return { status: "ok", data: { entitled: row.entitled === true, minimumDurationMinutes: Number(row.minimumDurationMinutes) || 5, maximumDurationMinutes: Number(row.maximumDurationMinutes) || 180, maximumQuestionCount: Number(row.maximumQuestionCount) || 100, subjects } };
+  } catch { return { status: "error" }; }
+}
+
+export async function loadMockSession(attemptId: string): Promise<{ status: "ok"; data: MockSession } | { status: "not_found" | "error" }> {
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("student_open_learning_attempt", { p_attempt_id: attemptId });
+    if (error) return { status: error.message.includes("NOT_FOUND") ? "not_found" : "error" };
+    return { status: "ok", data: parseMockSession(data) };
+  } catch { return { status: "error" }; }
+}

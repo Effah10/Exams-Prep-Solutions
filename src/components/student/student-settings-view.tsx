@@ -58,6 +58,8 @@ import {
   isCallingCountry,
   type CallingCountry,
 } from "@/lib/phone/parse";
+import { DEFAULT_MOBILE_NAV, type MobileNavChoice, MOBILE_NAV_CHOICES } from "@/lib/student/mobile-nav";
+import { saveMobileNavAction } from "@/lib/student/mobile-nav-actions";
 import { type StudentTheme } from "@/lib/student/theme";
 import { setStudentThemeAction } from "@/lib/student/theme-actions";
 import type { CandidateType } from "@/types";
@@ -83,6 +85,7 @@ type Props = {
   avatarPath?: string | null;
   /** False when migration 013 / Storage is not available yet. */
   avatarReady?: boolean;
+  mobileNav?: readonly MobileNavChoice[];
 };
 
 type Draft = {
@@ -161,8 +164,10 @@ export function StudentSettingsView({
   avatarUrl,
   avatarPath = null,
   avatarReady = true,
+  mobileNav = DEFAULT_MOBILE_NAV,
 }: Props) {
   const t = useTranslations("student.settings");
+  const tNav = useTranslations("student.nav");
   const tCandidate = useTranslations("student.candidate");
   const tLang = useTranslations("language");
   const locale = useLocale() as AppLocale;
@@ -195,6 +200,9 @@ export function StudentSettingsView({
   const [syncedAvatarUrl, setSyncedAvatarUrl] = useState(avatarUrl);
   const [syncedAvatarPath, setSyncedAvatarPath] = useState(avatarPath);
   const [prefNotice, setPrefNotice] = useState<string | null>(null);
+  const [navSlots, setNavSlots] = useState<MobileNavChoice[]>(() => [...mobileNav]);
+  const [navError, setNavError] = useState<string | null>(null);
+  const [navPending, startNavTransition] = useTransition();
   const [, startHydrateTransition] = useTransition();
 
   // Next soft-nav into a different ?tab= deep link: prefer the new URL over a prior client push.
@@ -741,6 +749,61 @@ export function StudentSettingsView({
                 </button>
               );
             })}
+          </div>
+
+          <h3 className={styles.panelTitle} style={{ marginTop: "1rem" }}>
+            {t("mobileNavTitle")}
+          </h3>
+          <p className={styles.hint}>{t("mobileNavLede")}</p>
+          <div className={styles.navChoices}>
+            {navSlots.map((choice, index) => (
+              <label key={index}>
+                {t("mobileNavSlot", { number: index + 1 })}
+                <Select
+                  value={choice}
+                  aria-label={t("mobileNavSlot", { number: index + 1 })}
+                  onChange={(event) => {
+                    const next = event.target.value as MobileNavChoice;
+                    setNavSlots((current) => {
+                      const copy = [...current];
+                      const other = copy.indexOf(next);
+                      if (other >= 0 && other !== index) copy[other] = copy[index];
+                      copy[index] = next;
+                      return copy;
+                    });
+                    setNavError(null);
+                  }}
+                >
+                  {MOBILE_NAV_CHOICES.map((option) => (
+                    <option key={option} value={option}>
+                      {tNav(option)}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+            ))}
+          </div>
+          {navError ? <p className={styles.hint} role="alert">{navError}</p> : null}
+          <div className={styles.actions}>
+            <button
+              type="button"
+              className={styles.secondaryButton}
+              disabled={navPending}
+              onClick={() => {
+                startNavTransition(async () => {
+                  const result = await saveMobileNavAction(navSlots);
+                  if (!result.ok) {
+                    setNavError(t(result.code === "invalid" ? "mobileNavInvalid" : "mobileNavError"));
+                    return;
+                  }
+                  setNavError(null);
+                  setPrefNotice(t("mobileNavSaved"));
+                  router.refresh();
+                });
+              }}
+            >
+              {navPending ? t("mobileNavSaving") : t("mobileNavSave")}
+            </button>
           </div>
         </section>
       ) : null}

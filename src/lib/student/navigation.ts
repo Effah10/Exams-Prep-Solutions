@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import { studentRoutes } from "../constants/routes.ts";
+import { DEFAULT_MOBILE_NAV, parseMobileNav, type MobileNavChoice } from "./mobile-nav.ts";
 
 export type StudentNavGroup = "workspace" | "account";
 
@@ -20,7 +21,8 @@ export type StudentNavItemId =
   | "dashboard"
   | "subjects"
   | "practice"
-  | "mockExams"
+  | "exams"
+  | "mock"
   | "progress"
   | "aiSupport"
   | "subscription"
@@ -44,7 +46,8 @@ export const STUDENT_NAV_PLAN: readonly StudentNavItem[] = [
   { id: "dashboard", href: studentRoutes.dashboard, group: "workspace", icon: LayoutDashboard, available: true },
   { id: "subjects", href: studentRoutes.subjects, group: "workspace", icon: BookOpen, available: true },
   { id: "practice", href: "/student/practice", group: "workspace", icon: Sparkles, available: false },
-  { id: "mockExams", href: "/student/exams", group: "workspace", icon: ClipboardList, available: false },
+  { id: "exams", href: studentRoutes.exams, group: "workspace", icon: ClipboardList, available: true },
+  { id: "mock", href: studentRoutes.mock, group: "workspace", icon: Brain, available: true },
   { id: "progress", href: "/student/progress", group: "workspace", icon: LineChart, available: false },
   { id: "aiSupport", href: "/student/ai-tutor", group: "workspace", icon: Brain, available: false },
   { id: "subscription", href: studentRoutes.plans, group: "account", icon: CreditCard, available: true },
@@ -52,8 +55,8 @@ export const STUDENT_NAV_PLAN: readonly StudentNavItem[] = [
   { id: "settings", href: studentRoutes.settings, group: "account", icon: Settings, available: true },
 ] as const;
 
-/** Phone bottom destinations (Phase 1). Labels: Home / Subjects / Help / Profile. */
-export type StudentBottomNavItemId = "home" | "subjects" | "help" | "profile";
+/** Phone bottom destinations. Students choose four of these. */
+export type StudentBottomNavItemId = MobileNavChoice;
 
 export type StudentBottomNavItem = {
   id: StudentBottomNavItemId;
@@ -63,32 +66,20 @@ export type StudentBottomNavItem = {
   matchHref: string;
 };
 
-export const STUDENT_BOTTOM_NAV: readonly StudentBottomNavItem[] = [
-  {
-    id: "home",
-    href: studentRoutes.dashboard,
-    matchHref: studentRoutes.dashboard,
-    icon: LayoutDashboard,
-  },
-  {
-    id: "subjects",
-    href: studentRoutes.subjects,
-    matchHref: studentRoutes.subjects,
-    icon: BookOpen,
-  },
-  {
-    id: "help",
-    href: studentRoutes.help,
-    matchHref: studentRoutes.help,
-    icon: HelpCircle,
-  },
-  {
-    id: "profile",
-    href: studentRoutes.settings,
-    matchHref: studentRoutes.settings,
-    icon: UserRound,
-  },
-] as const;
+const BOTTOM_NAV_CATALOG: Record<MobileNavChoice, StudentBottomNavItem> = {
+  home: { id: "home", href: studentRoutes.dashboard, matchHref: studentRoutes.dashboard, icon: LayoutDashboard },
+  subjects: { id: "subjects", href: studentRoutes.subjects, matchHref: studentRoutes.subjects, icon: BookOpen },
+  exams: { id: "exams", href: studentRoutes.exams, matchHref: studentRoutes.exams, icon: ClipboardList },
+  mock: { id: "mock", href: studentRoutes.mock, matchHref: studentRoutes.mock, icon: Brain },
+  help: { id: "help", href: studentRoutes.help, matchHref: studentRoutes.help, icon: HelpCircle },
+  profile: { id: "profile", href: studentRoutes.settings, matchHref: studentRoutes.settings, icon: UserRound },
+};
+
+export function studentBottomNav(choices: readonly string[] = DEFAULT_MOBILE_NAV) {
+  return parseMobileNav(choices).map((id) => BOTTOM_NAV_CATALOG[id]);
+}
+
+export const STUDENT_BOTTOM_NAV: readonly StudentBottomNavItem[] = studentBottomNav();
 
 export function getAvailableStudentNav(group?: StudentNavGroup) {
   return STUDENT_NAV_PLAN.filter((item) => item.available && (group ? item.group === group : true));
@@ -112,6 +103,10 @@ export function isStudentNavActive(pathname: string, href: string) {
 
   if (href === studentRoutes.practice) {
     return pathname === href || pathname.startsWith(`${href}/`);
+  }
+
+  if (href === studentRoutes.exams) {
+    return pathname === href || pathname.startsWith(`${href}/`) || pathname.startsWith("/student/past-papers/");
   }
 
   if (href === studentRoutes.help) {
@@ -145,6 +140,8 @@ export function isStudentNavActive(pathname: string, href: string) {
 export function shouldHideStudentBottomNav(pathname: string) {
   return (
     pathname.startsWith(`${studentRoutes.practice}/`) ||
+    pathname.startsWith(`${studentRoutes.mock}/`) ||
+    pathname.startsWith("/student/past-papers/") ||
     pathname.startsWith("/dev/student-practice/session") ||
     pathname.startsWith("/dev/student-practice/results")
   );

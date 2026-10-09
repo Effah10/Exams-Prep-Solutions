@@ -13,6 +13,7 @@ export type PracticeQuestionSnapshot = {
   /** Null for questions without a topic. */
   topicId: string | null;
   topicName: string | null;
+  sourceNumber?: number | null;
   options: PracticeOption[];
 };
 
@@ -45,12 +46,16 @@ export type PracticeQuestionItem = {
 };
 
 export type PracticeSetupSnapshot = {
-  topicId: string | null;
+  topicId?: string | null;
   requestedCount: number;
   actualCount: number;
   availableCount: number;
   untimed: boolean;
   questionType: "objective";
+  feedbackMode?: "check" | "instant" | "end";
+  difficulty?: "mixed" | "easy" | "standard" | "challenging";
+  durationMinutes?: number | null;
+  sourceYearCount?: number;
 };
 
 export type PracticeSessionPayload = {
@@ -59,6 +64,8 @@ export type PracticeSessionPayload = {
   mode: "practice" | "mock";
   status: "in_progress" | "submitted" | "auto_submitted" | "abandoned";
   startedAt: string;
+  expiresAt?: string | null;
+  serverNow?: string | null;
   submittedAt: string | null;
   practiceSetup: PracticeSetupSnapshot | null;
   objectiveScore: number | null;

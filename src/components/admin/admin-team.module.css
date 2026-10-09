@@ -607,3 +607,32 @@
 :global([data-admin-shell][data-theme="dark"]) .delegate input {
   accent-color: #8eb6ef;
 }
+
+.recordGrid {
+  display: grid;
+  gap: 1rem;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.85rem 1.1rem;
+  margin: 0.85rem 0 0;
+}
+
+.facts div {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.facts dd {
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: 0.92rem;
+  line-height: 1.4;
+}
+
+.recordNote {
+  margin: 0.75rem 0 0;
+}

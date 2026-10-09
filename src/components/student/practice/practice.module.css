@@ -815,10 +815,49 @@
   border-color: color-mix(in srgb, var(--practice-accent) 45%, var(--student-border));
 }
 
+.navBtn[data-state="saved"]::after {
+  content: "";
+  width: 0.28rem;
+  height: 0.28rem;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.navBtn[data-flagged="true"] {
+  border-color: var(--student-gold);
+  background: color-mix(in srgb, var(--student-gold) 28%, var(--student-surface));
+  box-shadow: inset 0 -0.2rem 0 var(--student-gold);
+}
+
 .navBtn[aria-current="true"] {
   border-color: var(--practice-accent);
   background: var(--practice-accent);
   color: var(--practice-on-accent);
+}
+
+.navBtn[aria-current="true"][data-flagged="true"] {
+  box-shadow: inset 0 -0.22rem 0 var(--student-gold);
+  outline: 2px solid var(--student-gold);
+  outline-offset: 1px;
+}
+
+.legendSwatch {
+  width: 0.7rem;
+  height: 0.7rem;
+  border: 1px solid var(--student-border);
+  border-radius: 0.2rem;
+  background: var(--student-surface);
+}
+
+.legendSwatch[data-state="saved"] {
+  border-color: color-mix(in srgb, var(--practice-accent) 45%, var(--student-border));
+}
+
+.legendSwatch[data-flagged="true"] {
+  border-color: var(--student-gold);
+  background: color-mix(in srgb, var(--student-gold) 28%, var(--student-surface));
+  box-shadow: inset 0 -0.15rem 0 var(--student-gold);
 }
 
 .legend {

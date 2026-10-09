@@ -11,7 +11,7 @@ import {
   StudentOnboardingProvider,
 } from "@/components/student/tour/onboarding-provider";
 import { StudentSupportUnreadProvider } from "@/components/student/help/support-unread-provider";
-import { StudentSidebar } from "@/components/student/student-sidebar";
+import { StudentDrawer, StudentSidebar } from "@/components/student/student-sidebar";
 import { StudentTopbar } from "@/components/student/student-topbar";
 import { studentRoutes } from "@/lib/constants/routes";
 import {
@@ -19,6 +19,7 @@ import {
   type StudentAvatarChangeDetail,
 } from "@/lib/student/avatar/client-sync";
 import { shouldHideStudentBottomNav } from "@/lib/student/navigation";
+import type { MobileNavChoice } from "@/lib/student/mobile-nav";
 import type { StudentTheme } from "@/lib/student/theme";
 import type { StudentOnboardingRecord, StudyActionKind } from "@/lib/student/tours/dashboard-tour";
 import { cn } from "@/utils/cn";
@@ -52,6 +53,7 @@ type StudentShellProps = {
   studyActionKind?: StudyActionKind;
   avatarUrl?: string | null;
   unreadTicketCount?: number;
+  bottomNav?: readonly MobileNavChoice[];
   children: ReactNode;
 };
 
@@ -63,14 +65,17 @@ export function StudentShell({
   studyActionKind = "explore",
   avatarUrl = null,
   unreadTicketCount = 0,
+  bottomNav,
   children,
 }: StudentShellProps) {
   const collapsed = useSyncExternalStore(subscribeSidebar, readSidebarCollapsed, () => false);
   const [liveAvatarUrl, setLiveAvatarUrl] = useState(avatarUrl);
   const [syncedServerAvatar, setSyncedServerAvatar] = useState(avatarUrl);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [menuPath, setMenuPath] = useState<string | null>(null);
   const [crumbs, setCrumbs] = useState<StudentCrumb[] | null>(null);
   const pathname = usePathname();
+  const menuOpen = menuPath === pathname;
   const tNav = useTranslations("student.nav");
   const pageTitle = resolvePageTitle(pathname, tNav);
   const resolvedTheme = theme === "dark" ? "dark" : "light";
@@ -143,6 +148,7 @@ export function StudentShell({
               theme={resolvedTheme}
               sidebarCollapsed={collapsed}
               onToggleSidebar={toggleSidebar}
+              onOpenMenu={() => setMenuPath(pathname)}
               pageTitle={pageTitle}
               crumbs={crumbs}
             />
@@ -150,7 +156,13 @@ export function StudentShell({
               <StudentCrumbsContext.Provider value={setCrumbs}>{children}</StudentCrumbsContext.Provider>
             </main>
           </div>
-          {bottomNavVisible ? <StudentBottomNav /> : null}
+          {bottomNavVisible ? <StudentBottomNav choices={bottomNav} /> : null}
+          <StudentDrawer
+            open={menuOpen}
+            fullName={fullName}
+            avatarUrl={liveAvatarUrl}
+            onClose={() => setMenuPath(null)}
+          />
           <StudentOnboardingOverlays />
         </div>
       </StudentSupportUnreadProvider>
@@ -159,6 +171,14 @@ export function StudentShell({
 }
 
 function resolvePageTitle(pathname: string, tNav: ReturnType<typeof useTranslations>) {
+  if (pathname.startsWith(studentRoutes.exams) || pathname.startsWith("/student/past-papers/")) {
+    return tNav("exams");
+  }
+
+  if (pathname.startsWith(studentRoutes.mock)) {
+    return tNav("mock");
+  }
+
   if (pathname.startsWith(studentRoutes.settings) || pathname.startsWith("/dev/student-settings")) {
     return tNav("settings");
   }

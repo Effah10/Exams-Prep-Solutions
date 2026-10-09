@@ -1,0 +1,72 @@
+export const LEARNING_MODES = ["learn", "past_paper", "mock"] as const;
+export type LearningMode = (typeof LEARNING_MODES)[number];
+
+export const MOCK_DIFFICULTIES = ["easy", "standard", "challenging", "mixed"] as const;
+export type MockDifficulty = (typeof MOCK_DIFFICULTIES)[number];
+
+export const MOCK_FEEDBACK = ["instant", "end"] as const;
+export type MockFeedback = (typeof MOCK_FEEDBACK)[number];
+
+/** Custom mock timers the server accepts, in minutes. Past Papers use the paper's own duration. */
+export const MOCK_DURATION_MIN = 5;
+export const MOCK_DURATION_MAX = 180;
+export const MOCK_DURATION_CHOICES = [15, 30, 45, 60, 90, 120] as const;
+
+export type LearningDelivery = {
+  mode: LearningMode;
+  feedbackMode: "check" | "instant" | "end";
+  untimed: boolean;
+};
+
+export function learningDelivery(setup: Record<string, unknown> | null | undefined, examMode: string): LearningDelivery {
+  const raw = setup?.delivery;
+  const mode: LearningMode = raw === "past_paper" || raw === "mock" || raw === "learn"
+    ? raw
+    : examMode === "mock"
+      ? "mock"
+      : "learn";
+  const feedback = setup?.feedbackMode;
+  const feedbackMode = feedback === "instant" || feedback === "end" || feedback === "check"
+    ? feedback
+    : mode === "learn"
+      ? "check"
+      : "end";
+  return {
+    mode,
+    feedbackMode,
+    untimed: setup?.untimed !== false && mode !== "past_paper",
+  };
+}
+
+/** Counts the student can ask for. Never offers more than the pool. */
+export function mockCountChoices(available: number): number[] {
+  if (available < 1) return [];
+  const standard = [5, 10, 15, 20, 30, 40, 50].filter((count) => count <= available);
+  if (available < 5) return [available];
+  if (!standard.includes(available) && available <= 50) return [...standard, available];
+  return standard;
+}
+
+export function mockDurationAllowed(minutes: number | null): boolean {
+  if (minutes === null) return true;
+  return Number.isInteger(minutes) && minutes >= MOCK_DURATION_MIN && minutes <= MOCK_DURATION_MAX;
+}
+
+export function questionLabelNumber(question: { sourceNumber?: number | null }, index: number) {
+  return question.sourceNumber && question.sourceNumber > 0 ? question.sourceNumber : index + 1;
+}
+
+/** Remaining time from the server deadline and a monotonic clock captured at load. */
+export function remainingMs(input: {
+  expiresAt: string | null;
+  serverNow: string | null;
+  loadedAtPerf: number;
+  nowPerf: number;
+}) {
+  if (!input.expiresAt || !input.serverNow) return null;
+  const expires = Date.parse(input.expiresAt);
+  const server = Date.parse(input.serverNow);
+  if (!Number.isFinite(expires) || !Number.isFinite(server)) return null;
+  const elapsed = Math.max(0, input.nowPerf - input.loadedAtPerf);
+  return Math.max(0, expires - server - elapsed);
+}

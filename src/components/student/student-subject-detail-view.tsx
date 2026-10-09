@@ -20,6 +20,11 @@ import type { StudentSubjectDetailResult } from "@/lib/student/subjects-data";
 import { displayCountryName, formatNumber } from "@/i18n/display";
 import { cn } from "@/utils/cn";
 import styles from "@/components/student/student-subjects.module.css";
+import type { SubjectPapersResult } from "@/lib/student/past-papers/queries";
+import { StartPaperButton } from "@/components/student/past-papers/start-paper-button";
+import { pastPaperAttemptHref } from "@/lib/student/past-papers/links";
+import type { loadLatestPastPaper } from "@/lib/student/past-papers/queries";
+import type { loadLatestResumableMock } from "@/lib/student/mock/queries";
 
 /**
  * unavailable: no learning subject. empty: no eligible objective questions. error: the practice
@@ -36,6 +41,9 @@ type Props = {
   returnQuery?: { q?: string; group?: SubjectGroupFilter };
   pinnedSlugs?: string[];
   practice: SubjectPracticeState;
+  papers?: SubjectPapersResult;
+  latestPaper?: Awaited<ReturnType<typeof loadLatestPastPaper>>;
+  latestMock?: Awaited<ReturnType<typeof loadLatestResumableMock>>;
 };
 
 export async function StudentSubjectDetailView({
@@ -43,6 +51,9 @@ export async function StudentSubjectDetailView({
   returnQuery,
   pinnedSlugs = [],
   practice,
+  papers = { status: "unavailable" },
+  latestPaper = { status: "empty" },
+  latestMock = { status: "empty" },
 }: Props) {
   const t = await getTranslations("student.subjects");
   const tCatalog = await getTranslations("public.subjects.catalog");
@@ -107,7 +118,6 @@ export async function StudentSubjectDetailView({
             {label}
           </h1>
           <p className={styles.heroFocus}>{focus}</p>
-          <p className={styles.ledeSupport}>{t("ledeSupport")}</p>
         </div>
         <SubjectDetailPin
           slug={subject.slug}
@@ -120,13 +130,70 @@ export async function StudentSubjectDetailView({
       <div className={styles.detailLayout}>
         <section className={cn(styles.section, styles.detailRail)} aria-labelledby="student-subject-practice">
           <h2 id="student-subject-practice" className={styles.sectionTitle}>
-            {t("practiceTitle")}
+            {t("continueTitle")}
           </h2>
-          <SubjectPracticePanel practice={practice} setupHref={studentPracticeSetupHref(subject.slug)} />
+          <div className={styles.practiceBody}>
+            <SubjectPracticePanel practice={practice} setupHref={studentPracticeSetupHref(subject.slug)} />
+            {latestPaper.status === "ok" ? (
+              <div className={styles.practiceBody}>
+                <p className={styles.practiceLead}>{t("pastPapersTitle")}</p>
+                <p className={styles.practiceNote}>{latestPaper.title ?? t("paperResumeBody")}</p>
+                <Button href={pastPaperAttemptHref(latestPaper.attemptId)}>
+                  {t("paperResumeYear", { year: latestPaper.year ?? latestPaper.title ?? t("pastPapersTitle") })}
+                </Button>
+              </div>
+            ) : null}
+            {latestMock.status === "ok" ? (
+              <div className={styles.practiceBody}>
+                <p className={styles.practiceLead}>{t("mockTitle")}</p>
+                <p className={styles.practiceNote}>{t("mockResumeBody")}</p>
+                <Button href={latestMock.href}>{t("mockResumeNamed", { subject: label })}</Button>
+              </div>
+            ) : null}
+          </div>
         </section>
 
         <div className={styles.detailMain}>
-          <section className={styles.section} aria-labelledby="student-subject-summary">
+          <nav className={styles.modeGrid} aria-label={t("modeNavigation")}>
+            <div className={styles.modeCard}>
+              <strong>{t("learnTitle")}</strong>
+              <span>{t("learnDescription")}</span>
+              <Button href={practice.state !== "unavailable" && practice.resumeHref ? practice.resumeHref : studentPracticeSetupHref(subject.slug)} variant="secondary">
+                {practice.state !== "unavailable" && practice.resumeHref ? t("learnActionContinue") : t("learnActionStart")}
+              </Button>
+            </div>
+            <div className={styles.modeCard}>
+              <strong>{t("pastPapersTitle")}</strong>
+              <span>{t("pastPapersDescriptionShort")}</span>
+              <Button href={`${studentRoutes.exams}?subject=${subject.slug}`} variant="secondary">{t("examsAction")}</Button>
+              {latestPaper.status === "ok" ? (
+                <Button href={pastPaperAttemptHref(latestPaper.attemptId)}>
+                  {t("paperResumeYear", { year: latestPaper.year ?? latestPaper.title ?? t("pastPapersTitle") })}
+                </Button>
+              ) : null}
+            </div>
+            <div className={styles.modeCard}>
+              <strong>{t("mockTitle")}</strong>
+              <span>{t("mockDescription")}</span>
+              <Button href={`${studentRoutes.mock}?subject=${subject.slug}`} variant="secondary">{t("mockAction")}</Button>
+              {latestMock.status === "ok" ? (
+                <Button href={latestMock.href}>{t("mockResumeNamed", { subject: label })}</Button>
+              ) : null}
+            </div>
+          </nav>
+          <section className={styles.section} aria-labelledby="past-papers">
+            <h2 id="past-papers" className={styles.sectionTitle}>{t("pastPapersTitle")}</h2>
+            <p className={styles.practiceNote}>{t("pastPapersDescription")}</p>
+            {papers.status === "error" ? <p className={styles.practiceNote}>{t("papersError")}</p> : papers.status !== "ok" ? <p className={styles.practiceNote}>{t("papersUnavailable")}</p> : papers.papers.length === 0 ? <p className={styles.practiceNote}>{t("papersEmpty")}</p> : (
+              <ul className={styles.topicList}>{papers.papers.map((paper) => (
+                <li key={paper.id} className={styles.topicRow}>
+                  <div className={styles.topicInfo}><p className={styles.topicName}>{paper.title ?? `${paper.year ?? ""} ${paper.paperNumber ?? ""}`}</p><p className={styles.topicMeta}>{t("paperMeta", { year: paper.year ?? "—", count: paper.questionCount, duration: paper.durationMinutes ?? "—" })}</p>{paper.instructions ? <p className={styles.practiceNote}>{paper.instructions}</p> : null}</div>
+                  {paper.startable && papers.entitled && paper.durationMinutes ? <StartPaperButton paperId={paper.id} label={t("startPaper")} duration={paper.durationMinutes} instructions={paper.instructions} /> : <span className={styles.practiceNote}>{papers.entitled ? t("paperUnavailable") : t("practiceAccessTitle")}</span>}
+                </li>
+              ))}</ul>
+            )}
+          </section>
+          <section id="learn" className={styles.section} aria-labelledby="student-subject-summary">
             <h2 id="student-subject-summary" className={styles.sectionTitle}>
               {t("contentSummary")}
             </h2>
@@ -149,15 +216,11 @@ export async function StudentSubjectDetailView({
             )}
           </section>
 
-          <section className={styles.section} aria-labelledby="student-subject-topics">
+          {topics.length > 0 && (subjectCounts?.topicCount ?? 0) > 0 ? <section className={styles.section} aria-labelledby="student-subject-topics">
             <h2 id="student-subject-topics" className={styles.sectionTitle}>
               {t("topicsTitle")}
             </h2>
-            {!subject.hasLearningSubject ? (
-              <p className={styles.practiceNote}>{t("topicsCatalogueOnly")}</p>
-            ) : topics.length === 0 ? (
-              <p className={styles.practiceNote}>{t("topicsEmpty")}</p>
-            ) : (
+            {(
               <ul className={styles.topicList}>
                 {topics.map((topic) => {
                   const counts = topicCountById.get(topic.id);
@@ -187,7 +250,7 @@ export async function StudentSubjectDetailView({
                 })}
               </ul>
             )}
-          </section>
+          </section>:null}
         </div>
       </div>
     </div>

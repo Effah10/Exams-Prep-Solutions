@@ -1361,7 +1361,32 @@
 @media (min-width: 1024px) {
   .grid {
     grid-template-columns: minmax(0, 2fr) minmax(15rem, 1fr);
-    align-items: start;
+    align-items: stretch;
+  }
+
+  .sectionLedeSupport {
+    display: none;
+  }
+
+  .sideStack {
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100%;
+  }
+
+  .activityPanel {
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+  }
+
+  .activityList {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .dashboardHelp {
+    display: none;
   }
 }
 
@@ -1893,6 +1918,12 @@
   margin: 0.7rem 0 0;
   padding: 0;
   list-style: none;
+}
+
+.activityList:focus-visible {
+  outline: 2px solid var(--student-focus);
+  outline-offset: 3px;
+  border-radius: 0.5rem;
 }
 
 .activityItem {

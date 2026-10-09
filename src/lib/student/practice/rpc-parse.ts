@@ -61,6 +61,8 @@ export function parsePracticeSession(raw: unknown): PracticeSessionPayload {
     mode: data.mode === "mock" ? "mock" : "practice",
     status: data.status as PracticeSessionPayload["status"],
     startedAt: String(data.startedAt),
+    expiresAt: data.expiresAt ? String(data.expiresAt) : null,
+    serverNow: data.serverNow ? String(data.serverNow) : null,
     submittedAt: data.submittedAt ? String(data.submittedAt) : null,
     practiceSetup: setup
       ? {
@@ -70,6 +72,10 @@ export function parsePracticeSession(raw: unknown): PracticeSessionPayload {
           availableCount: Number(setup.availableCount) || 0,
           untimed: Boolean(setup.untimed),
           questionType: "objective",
+          feedbackMode: setup.feedbackMode === "instant" ? "instant" : setup.feedbackMode === "end" ? "end" : "check",
+          difficulty: (["mixed", "easy", "standard", "challenging"] as const).find((value) => value === setup.difficulty),
+          durationMinutes: setup.durationMinutes == null ? null : Number(setup.durationMinutes),
+          sourceYearCount: Number(setup.sourceYearCount) || 0,
         }
       : null,
     objectiveScore: typeof data.objectiveScore === "number" ? data.objectiveScore : null,
@@ -91,6 +97,7 @@ export function parsePracticeSession(raw: unknown): PracticeSessionPayload {
               questionText: String(question.questionText ?? ""),
               topicId: question.topicId ? String(question.topicId) : null,
               topicName: question.topicId && question.topicName ? String(question.topicName) : null,
+              sourceNumber: question.sourceNumber == null ? null : Number(question.sourceNumber),
               options: options.map((opt) => {
                 const o = opt as Record<string, unknown>;
                 return {
@@ -133,6 +140,7 @@ export function parsePracticeSession(raw: unknown): PracticeSessionPayload {
               questionText: String(question.questionText ?? ""),
               topicId: question.topicId ? String(question.topicId) : null,
               topicName: question.topicId && question.topicName ? String(question.topicName) : null,
+              sourceNumber: question.sourceNumber == null ? null : Number(question.sourceNumber),
               options: options.map((opt) => {
                 const o = opt as Record<string, unknown>;
                 return {

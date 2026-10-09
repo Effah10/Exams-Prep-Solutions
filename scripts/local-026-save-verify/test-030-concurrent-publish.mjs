@@ -21,6 +21,7 @@ const PAPER = id(860);
 const BATCH = id(861);
 const Q1 = id(862);
 const Q2 = id(863);
+const Q3 = id(866);
 const ITEM1 = id(864);
 const ITEM2 = id(865);
 
@@ -54,7 +55,7 @@ async function statuses(db) {
   const paper = await db.query(`select status from public.exam_papers where id = $1::uuid`, [PAPER]);
   const questions = await db.query(
     `select id::text as id, status, explanation from public.questions where id = any($1::uuid[]) order by id`,
-    [[Q1, Q2]],
+    [[Q1, Q2, Q3]],
   );
   const items = await db.query(
     `select id::text as id, answer_confirmed, review_state from public.import_batch_items where id = any($1::uuid[]) order by id`,
@@ -71,7 +72,7 @@ async function seed(db) {
   await db.query(`delete from public.import_batches where id = $1::uuid`, [BATCH]);
   await db.query(`delete from public.exam_paper_questions where paper_id = $1::uuid`, [PAPER]);
   await db.query(`delete from public.exam_papers where id = $1::uuid`, [PAPER]);
-  await db.query(`delete from public.questions where id = any($1::uuid[])`, [[Q1, Q2]]);
+  await db.query(`delete from public.questions where id = any($1::uuid[])`, [[Q1, Q2, Q3]]);
 
   await db.query(
     `insert into public.exam_papers (
@@ -83,6 +84,7 @@ async function seed(db) {
   for (const [questionId, text] of [
     [Q1, "Concurrent question 1"],
     [Q2, "Concurrent question 2"],
+    [Q3, "Concurrent membership question"],
   ]) {
     await db.query(
       `insert into public.questions (id, subject_id, question_type, question_text, explanation, status)
@@ -176,6 +178,36 @@ try {
   const ready = (await asEditor(db, `select public.admin_exam_paper_publication_check($1::uuid) as value`, [PAPER])).rows[0].value;
   check("seed is publishable before the race", ready.publishable === true, JSON.stringify({ drafts: ready.draftQuestionIds.length, problems: ready.problems }));
 
+  let membershipError;
+  try {
+    await race({
+      lock: (holder) => holder.query(`select id from public.questions where id = $1::uuid for update`, [Q2]),
+      edit: async (holder) => {
+        await holder.query(`select id from public.exam_papers where id = $1::uuid for update`, [PAPER]);
+        await holder.query(
+          `insert into public.exam_paper_questions (paper_id, question_id, source_number, source_label, display_order, added_by)
+           values ($1, $2, 3, '3.', 3, $3)`,
+          [PAPER, Q3, EDITOR],
+        );
+      },
+    });
+  } catch (error) {
+    membershipError = error;
+  }
+  const afterMembershipConflict = await statuses(db);
+  check(
+    "membership change returns a recoverable non-retryable publication conflict",
+    membershipError?.code === "P0001" && membershipError?.message?.includes("PAPER_CHANGED_DURING_PUBLISH"),
+    JSON.stringify({ code: membershipError?.code, message: membershipError?.message }),
+  );
+  check(
+    "membership conflict leaves paper and question statuses unchanged",
+    afterMembershipConflict.paper === "draft" && afterMembershipConflict.questions.every((row) => row.status === "draft"),
+    JSON.stringify(afterMembershipConflict),
+  );
+  assertDraft("membership conflict", afterMembershipConflict);
+  await db.query(`delete from public.exam_paper_questions where paper_id = $1::uuid and question_id = $2::uuid`, [PAPER, Q3]);
+
   const emptied = await race({
     lock: (holder) => holder.query(`select id from public.questions where id = $1::uuid for update`, [Q2]),
     edit: (holder) => holder.query(`update public.questions set explanation = null where id = $1::uuid`, [Q2]),
@@ -216,7 +248,17 @@ try {
 
   const published = (await asEditor(db, `select public.admin_publish_exam_paper($1::uuid, false) as value`, [PAPER])).rows[0].value;
   const afterOk = await statuses(db);
-  check("a paper with valid, confirmed drafts still publishes after the races", published.ok === true && afterOk.paper === "published" && afterOk.questions.every((row) => row.status === "published"), JSON.stringify({ published, afterOk }));
+  const publishedMembers = afterOk.questions.filter((row) => row.id === Q1 || row.id === Q2);
+  const unlinkedControl = afterOk.questions.find((row) => row.id === Q3);
+  check(
+    "a paper with valid, confirmed drafts still publishes after the races",
+    published.ok === true
+      && afterOk.paper === "published"
+      && publishedMembers.length === 2
+      && publishedMembers.every((row) => row.status === "published")
+      && unlinkedControl?.status === "draft",
+    JSON.stringify({ published, afterOk }),
+  );
 } finally {
   await db.end();
 }

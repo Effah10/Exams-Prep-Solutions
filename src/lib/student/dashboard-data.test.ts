@@ -4,6 +4,7 @@ import test from "node:test";
 import { studentFirstName, studentInitials } from "./profile-display.ts";
 import { getAvailableStudentNav } from "./navigation.ts";
 import { nextStudentTheme, parseStudentTheme } from "./theme.ts";
+import { recentActivityDestination } from "./activity-links.ts";
 import { summarizePercentages } from "./learning-math.ts";
 
 test("student display helpers prefer real names and initials", () => {
@@ -22,17 +23,18 @@ test("only available student nav items are exposed", () => {
   assert.ok(items.some((item) => item.id === "settings"));
   assert.ok(items.some((item) => item.id === "subscription" && item.href === "/student/plans"));
   assert.ok(!items.some((item) => item.id === "practice"));
-  assert.ok(!items.some((item) => item.id === "mockExams"));
+  assert.ok(items.some((item) => item.id === "exams" && item.href === "/student/exams"));
+  assert.ok(items.some((item) => item.id === "mock" && item.href === "/student/mock"));
 });
 
-test("bottom nav covers home subjects help profile with nested matching", async () => {
+test("bottom nav covers home exams mock profile with nested matching", async () => {
   const { STUDENT_BOTTOM_NAV, isStudentNavActive, shouldHideStudentBottomNav } = await import(
     "./navigation.ts"
   );
   assert.equal(STUDENT_BOTTOM_NAV.length, 4);
   assert.deepEqual(
     STUDENT_BOTTOM_NAV.map((item) => item.id),
-    ["home", "subjects", "help", "profile"],
+    ["home", "exams", "mock", "profile"],
   );
   assert.equal(isStudentNavActive("/student/dashboard", "/student/dashboard"), true);
   assert.equal(isStudentNavActive("/student/subjects/math", "/student/subjects"), true);
@@ -49,6 +51,25 @@ test("theme defaults to light and ignores legacy system preference", () => {
   assert.equal(parseStudentTheme("light"), "light");
   assert.equal(nextStudentTheme("light"), "dark");
   assert.equal(nextStudentTheme("dark"), "light");
+});
+
+test("completed activity opens the results route for its delivery mode", () => {
+  assert.deepEqual(recentActivityDestination("learn-1", "learn", "practice"), {
+    mode: "practice",
+    href: "/student/practice/learn-1/results",
+  });
+  assert.deepEqual(recentActivityDestination("paper-1", "past_paper", "practice"), {
+    mode: "past_paper",
+    href: "/student/past-papers/paper-1/results",
+  });
+  assert.deepEqual(recentActivityDestination("mock-1", "mock", "mock"), {
+    mode: "mock",
+    href: "/student/mock/mock-1/results",
+  });
+  assert.deepEqual(recentActivityDestination("legacy-1", null, "practice"), {
+    mode: "practice",
+    href: "/student/practice/legacy-1/results",
+  });
 });
 
 test("average score uses an em-dash case when no percentages exist", () => {

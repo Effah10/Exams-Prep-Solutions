@@ -1,0 +1,173 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+
+import { requireStudent } from "@/lib/auth/require-student";
+import { studentPracticeAttemptHref } from "@/lib/student/practice/links";
+import { mapRpcError, parseCheckResult, parsePracticeSession, poolTooSmallCount } from "@/lib/student/practice/rpc-parse";
+import type { PracticeFeedback, PracticeSelectionSnapshot, PracticeSessionPayload } from "@/lib/student/practice/types";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import type { MockDifficulty, MockFeedback } from "@/lib/student/learning/rules";
+
+export type LearningActionResult =
+  | { status: "ok"; data: PracticeSessionPayload; href?: string }
+  | { status: "error"; code: string; available?: number };
+
+function missingFunction(error: { code?: string; message?: string } | null, name: string) {
+  return error?.code === "PGRST202" || new RegExp(name).test(error?.message ?? "");
+}
+
+export async function startPastPaperAction(input: {
+  paperId: string;
+  clientRequestId: string;
+}): Promise<LearningActionResult> {
+  await requireStudent();
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("student_start_past_paper", {
+      p_paper_id: input.paperId,
+      p_client_request_id: input.clientRequestId,
+    });
+    if (error) {
+      return { status: "error", code: missingFunction(error, "student_start_past_paper") ? "unavailable" : mapRpcError(error.message) };
+    }
+    const session = parsePracticeSession(data);
+    revalidatePath("/student/dashboard");
+    return { status: "ok", data: session, href: studentPracticeAttemptHref(session.attemptId) };
+  } catch {
+    return { status: "error", code: "start_failed" };
+  }
+}
+
+export async function startMockAction(input: {
+  subjectId: string;
+  requestedCount: number;
+  difficulty: MockDifficulty;
+  feedback: MockFeedback;
+  durationMinutes: number | null;
+  clientRequestId: string;
+}): Promise<LearningActionResult> {
+  await requireStudent();
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("student_start_mock", {
+      p_subject_id: input.subjectId,
+      p_requested_count: input.requestedCount,
+      p_difficulty: input.difficulty,
+      p_feedback: input.feedback,
+      p_duration_minutes: input.durationMinutes,
+      p_client_request_id: input.clientRequestId,
+    });
+    if (error) {
+      return {
+        status: "error",
+        code: missingFunction(error, "student_start_mock") ? "unavailable" : mapRpcError(error.message),
+        available: poolTooSmallCount(error.message ?? "") ?? undefined,
+      };
+    }
+    const session = parsePracticeSession(data);
+    revalidatePath("/student/dashboard");
+    return { status: "ok", data: session, href: studentPracticeAttemptHref(session.attemptId) };
+  } catch {
+    return { status: "error", code: "start_failed" };
+  }
+}
+
+export async function saveLearningAnswerAction(input: {
+  attemptId: string;
+  attemptQuestionId: string;
+  selectedOptionId: string;
+  selectionRevision: number;
+}): Promise<
+  | { status: "ok"; selection: PracticeSelectionSnapshot; selectionRevision: number; ignoredStale: boolean }
+  | { status: "error"; code: string }
+> {
+  await requireStudent();
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("student_learning_save_answer", {
+      p_attempt_id: input.attemptId,
+      p_attempt_question_id: input.attemptQuestionId,
+      p_selected_option_id: input.selectedOptionId,
+      p_selection_revision: input.selectionRevision,
+    });
+    if (error) return { status: "error", code: mapRpcError(error.message) };
+    const row = (data ?? {}) as Record<string, unknown>;
+    const selection = row.selection && typeof row.selection === "object"
+      ? {
+          optionId: String((row.selection as Record<string, unknown>).optionId ?? ""),
+          label: String((row.selection as Record<string, unknown>).label ?? ""),
+          text: String((row.selection as Record<string, unknown>).text ?? ""),
+        }
+      : null;
+    return {
+      status: "ok",
+      selection,
+      selectionRevision: Number(row.selectionRevision) || input.selectionRevision,
+      ignoredStale: row.ignoredStale === true,
+    };
+  } catch {
+    return { status: "error", code: "save_failed" };
+  }
+}
+
+export async function lockLearningAnswerAction(input: {
+  attemptId: string;
+  attemptQuestionId: string;
+  selectedOptionId: string;
+}): Promise<
+  | { status: "ok"; selection: PracticeSelectionSnapshot; feedback: PracticeFeedback; alreadyChecked: boolean }
+  | { status: "error"; code: string }
+> {
+  await requireStudent();
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("student_learning_lock_answer", {
+      p_attempt_id: input.attemptId,
+      p_attempt_question_id: input.attemptQuestionId,
+      p_selected_option_id: input.selectedOptionId,
+    });
+    if (error) return { status: "error", code: mapRpcError(error.message) };
+    const result = parseCheckResult(data);
+    if (!result.feedback) return { status: "error", code: "check_failed" };
+    return { status: "ok", selection: result.selection, feedback: result.feedback, alreadyChecked: result.alreadyChecked };
+  } catch {
+    return { status: "error", code: "check_failed" };
+  }
+}
+
+export async function flagLearningQuestionAction(input: {
+  attemptId: string;
+  attemptQuestionId: string;
+  flagged: boolean;
+}): Promise<{ status: "ok"; flagged: boolean } | { status: "error"; code: string }> {
+  await requireStudent();
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("student_learning_flag", {
+      p_attempt_id: input.attemptId,
+      p_attempt_question_id: input.attemptQuestionId,
+      p_flagged: input.flagged,
+    });
+    if (error) return { status: "error", code: mapRpcError(error.message) };
+    return { status: "ok", flagged: (data as { flagged?: boolean } | null)?.flagged === true };
+  } catch {
+    return { status: "error", code: "flag_failed" };
+  }
+}
+
+export async function submitLearningAttemptAction(input: {
+  attemptId: string;
+}): Promise<LearningActionResult> {
+  await requireStudent();
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("student_learning_submit", { p_attempt_id: input.attemptId });
+    if (error) return { status: "error", code: mapRpcError(error.message) };
+    const session = parsePracticeSession(data);
+    revalidatePath("/student/dashboard");
+    return { status: "ok", data: session, href: `/student/practice/${session.attemptId}/results` };
+  } catch {
+    return { status: "error", code: "submit_failed" };
+  }
+}

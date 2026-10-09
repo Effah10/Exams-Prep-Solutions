@@ -5,9 +5,10 @@ import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 
 import { useStudentSupportUnread } from "@/components/student/help/support-unread-provider";
+import type { MobileNavChoice } from "@/lib/student/mobile-nav";
 import {
   isStudentNavActive,
-  STUDENT_BOTTOM_NAV,
+  studentBottomNav,
 } from "@/lib/student/navigation";
 import { cn } from "@/utils/cn";
 import styles from "@/components/student/student-portal.module.css";
@@ -16,17 +17,18 @@ import styles from "@/components/student/student-portal.module.css";
  * Phone primary destinations. Desktop sidebar stays the primary nav at ≥1024px.
  * Reuses the shared unread support count — no extra polling.
  */
-export function StudentBottomNav() {
+export function StudentBottomNav({ choices }: { choices?: readonly MobileNavChoice[] }) {
   const pathname = usePathname();
   const tNav = useTranslations("student.nav");
   const tA11y = useTranslations("a11y");
   const tHelp = useTranslations("student.help");
   const unread = useStudentSupportUnread();
+  const items = studentBottomNav(choices);
 
   return (
     <nav className={styles.bottomNav} aria-label={tA11y("mobileNav")}>
       <ul className={styles.bottomNavList}>
-        {STUDENT_BOTTOM_NAV.map((item) => {
+        {items.map((item) => {
           const Icon = item.icon;
           const active = isStudentNavActive(pathname, item.matchHref);
           const label = tNav(item.id);
