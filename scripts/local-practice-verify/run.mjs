@@ -479,11 +479,120 @@ async function verify(db, db2) {
   assert("a paper edit that commits while start waits is re-read into one consistent snapshot", editedSnapshot.ok && editedSnapshot.data.paper.title === "Edited while start waited" && editedSnapshot.data.questions.length === 2, editedSnapshot.error);
   await db3.end();
 
-  await verifyStudentManagement(db);
+  await verifyStudentProgress(db);
+  await verifyStudentManagement(db, db2);
+}
+
+// --- 041: progress uses frozen snapshots and does not read answer keys
+async function verifyStudentProgress(db) {
+  const student = "f6666666-6666-4666-8666-666666666666";
+  const other = "f6666666-6666-4666-8666-666666666667";
+  await db.query(`insert into auth.users (id, email) values ($1, 'progress.student@example.test'), ($2, 'progress.other@example.test')`, [student, other]);
+  await db.query(`update public.profiles set role = 'student', is_active = true where id in ($1, $2)`, [student, other]);
+
+  const add = async (attempt) => {
+    await db.query(
+      `insert into public.exam_attempts (id, student_id, subject_id, mode, learning_mode, exam_paper_id, practice_setup, status, started_at, submitted_at, percentage)
+       values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, coalesce($9::timestamptz, now()) - interval '1 hour', $9, $10)`,
+      [attempt.id, attempt.student, ID.maths, attempt.mode, attempt.learning, attempt.paper ?? null, JSON.stringify(attempt.setup), attempt.status, attempt.submitted ?? null, attempt.percentage ?? null],
+    );
+    for (const [index, question] of attempt.questions.entries()) {
+      const answerId = crypto.randomUUID();
+      await db.query(
+        `insert into public.attempt_questions (id, attempt_id, question_id, display_order, question_snapshot, maximum_marks)
+         values ($1, $2, $3, $4, $5::jsonb, 1)`,
+        [answerId, attempt.id, question.questionId, index, JSON.stringify({ questionId: question.questionId, topicId: question.topicId, topicName: question.topicName, questionText: "VISIBLE-QUESTION" })],
+      );
+      if (question.unanswered) continue;
+      await db.query(
+        `insert into public.attempt_answers (attempt_question_id, student_id, is_correct, answered_at, checked_at)
+         values ($1, $2, $3, now(), $4)`,
+        [answerId, attempt.student, question.correct ?? null, question.checked ? new Date().toISOString() : null],
+      );
+    }
+  };
+
+  await add({
+    id: "11111111-1111-4111-8111-111111111101", student, mode: "practice", learning: "learn", status: "submitted", submitted: "2026-10-01T10:00:00Z", percentage: 50,
+    setup: { delivery: "learn", feedbackMode: "check" },
+    questions: [
+      { questionId: q(2), topicId: ID.algebra, topicName: "Algebra (verify)", correct: true },
+      { questionId: q(3), topicId: null, topicName: null, correct: false },
+      { questionId: q(4), unanswered: true },
+      { questionId: q(8), topicId: ID.geometry, topicName: "Geometry (verify)", correct: false },
+      { questionId: q(5), topicId: ID.geometry, topicName: "Geometry (verify)", correct: false },
+    ],
+  });
+  await add({
+    id: "11111111-1111-4111-8111-111111111102", student, mode: "practice", learning: "past_paper", paper: ID.paper, status: "submitted", submitted: "2026-10-02T10:00:00Z", percentage: 100,
+    setup: { delivery: "past_paper", feedbackMode: "end" },
+    questions: [
+      { questionId: q(2), topicId: ID.algebra, topicName: "Algebra (verify)", correct: true },
+      { questionId: q(3), unanswered: true },
+    ],
+  });
+  await add({
+    id: "11111111-1111-4111-8111-111111111103", student, mode: "mock", learning: "mock", status: "in_progress",
+    setup: { delivery: "mock", feedbackMode: "instant" },
+    questions: [
+      { questionId: q(2), topicId: ID.algebra, topicName: "Algebra (verify)", correct: true, checked: true },
+      { questionId: q(3), topicId: ID.algebra, topicName: "Algebra (verify)", correct: null },
+    ],
+  });
+  await add({
+    id: "11111111-1111-4111-8111-111111111104", student, mode: "mock", learning: "mock", status: "auto_submitted", submitted: "2026-10-03T10:00:00Z", percentage: 0,
+    setup: { delivery: "mock", feedbackMode: "end" },
+    questions: [
+      { questionId: q(2), topicId: ID.algebra, topicName: "Algebra (verify)", correct: false },
+      { questionId: q(3), topicId: ID.algebra, topicName: "Algebra (verify)", correct: false },
+      { questionId: q(4), topicId: ID.algebra, topicName: "Algebra (verify)", correct: false },
+    ],
+  });
+  await add({
+    id: "11111111-1111-4111-8111-111111111105", student: other, mode: "practice", learning: "learn", status: "submitted", submitted: "2026-10-04T10:00:00Z", percentage: 100,
+    setup: { delivery: "learn", feedbackMode: "check" },
+    questions: [{ questionId: q(2), topicId: ID.algebra, topicName: "Other student", correct: true }],
+  });
+
+  await db.query(`update public.topics set name = 'Algebra renamed' where id = $1`, [ID.algebra]);
+  await db.query(`update public.questions set topic_id = $2 where id = $1`, [q(2), ID.geometry]);
+
+  const summary = await rpc(db, student, "student_progress_summary", []);
+  const otherSummary = await rpc(db, other, "student_progress_summary", []);
+  const forbidden = await rpc(db, ID.inactive, "student_progress_summary", []);
+  const anonymous = await rpc(db, null, "student_progress_summary", []);
+  const history = await rpc(db, student, "student_progress_history", ["all", null, 1, 0]);
+  const instantOnly = await rpc(db, student, "student_progress_history", ["mock_instant", null, 10, 0]);
+  const endOnly = await rpc(db, student, "student_progress_history", ["mock_end", null, 10, 0]);
+  const badMode = await rpc(db, student, "student_progress_history", ["refresh", null, 10, 0]);
+  const text = JSON.stringify(summary.data ?? {});
+  const weak = summary.data?.weakTopics ?? [];
+  const limited = summary.data?.limitedTopics ?? [];
+  assert(
+    "progress counts scored answers, keeps unanswered separate, and does not follow a later topic edit",
+    summary.ok && summary.data.completed.learn === 1 && summary.data.completed.pastPaper === 1 && summary.data.completed.mockInstant === 0 && summary.data.completed.mockEnd === 1 &&
+      summary.data.scoredAnswers === 9 && summary.data.correctAnswers === 3 && summary.data.unanswered === 2 && Number(summary.data.accuracy) === 33.3 &&
+      summary.data.assessment.scored === 4 && summary.data.assessment.correct === 1 && Number(summary.data.assessment.accuracy) === 25 &&
+      summary.data.subjects.length === 1 && summary.data.subjects[0].scored === 9 &&
+      summary.data.subjects[0].assessmentScored === 4 && summary.data.subjects[0].assessmentCorrect === 1 && Number(summary.data.subjects[0].assessmentAccuracy) === 25 &&
+      weak.length === 1 && weak[0].topicId === ID.algebra && weak[0].topicName === "Algebra (verify)" && weak[0].scored === 6 && weak[0].practiseAvailable === true &&
+      limited.length === 1 && limited[0].topicId === ID.geometry && limited[0].scored === 2 &&
+      !text.includes("VISIBLE-QUESTION") && !text.includes("correctOptionId"),
+    JSON.stringify({ summary, weak, limited }),
+  );
+  assert(
+    "progress history is paged, separates mock feedback, and stays inside the signed-in student",
+    history.ok && history.data.total === 3 && history.data.items.length === 1 && history.data.items[0].learningMode === "mock" && history.data.items[0].feedbackMode === "end" &&
+      instantOnly.ok && instantOnly.data.total === 0 && endOnly.ok && endOnly.data.total === 1 &&
+      otherSummary.ok && otherSummary.data.scoredAnswers === 1 && otherSummary.data.completed.learn === 1 &&
+      !forbidden.ok && forbidden.code === "42501" && !anonymous.ok && anonymous.code === "42501" &&
+      !badMode.ok && badMode.code === "22023",
+    JSON.stringify({ history, instantOnly, endOnly, otherSummary, forbidden, anonymous, badMode }),
+  );
 }
 
 // --- 039: student directory filters, profile edits, account status and guarded deletion
-async function verifyStudentManagement(db) {
+async function verifyStudentManagement(db, db2) {
   const viewer = "e1111111-1111-4111-8111-111111111113";
   const spare = "f5555555-5555-4555-8555-555555555555";
   await db.query(`insert into auth.users (id, email) values ($1, 'viewer-admin@example.test'), ($2, 'Spare.Student@example.test')`, [viewer, spare]);
@@ -657,27 +766,271 @@ async function verifyStudentManagement(db) {
     JSON.stringify({ blockedStart: blockedStart.error, keptHistory, statusAudit }),
   );
 
-  const deleteActive = await rpc(db, ID.editor, "admin_delete_student", [spare, "spare.student@example.test", "Delete verification"]);
+  const opA = "f0000000-0000-4000-8000-000000000001";
+  const opB = "f0000000-0000-4000-8000-000000000002";
+  const opC = "f0000000-0000-4000-8000-000000000003";
+  const opD = "f0000000-0000-4000-8000-000000000004";
+  const deleteActive = await rpc(db, ID.editor, "admin_prepare_student_deletion", [spare, "spare.student@example.test", "Delete verification", opA]);
   await rpc(db, ID.editor, "admin_set_student_active", [spare, false, "Prepare deletion verification"]);
-  const wrongEmail = await rpc(db, ID.editor, "admin_delete_student", [spare, "someone@example.test", "Delete verification"]);
+  const wrongEmail = await rpc(db, ID.editor, "admin_prepare_student_deletion", [spare, "someone@example.test", "Delete verification", opA]);
   await rpc(db, ID.editor, "admin_set_student_active", [ID.noPlan, false, "Prepare history deletion check"]);
-  const withHistory = await rpc(db, ID.editor, "admin_delete_student", [ID.noPlan, "student-c@example.test", "Delete verification"]);
-  const historyKept = (await db.query(`select (select count(*)::int from public.subscriptions where student_id=$1) subs, exists(select 1 from public.profiles where id=$1) profile`, [ID.noPlan])).rows[0];
+  const withHistory = await rpc(db, ID.editor, "admin_prepare_student_deletion", [ID.noPlan, "student-c@example.test", "Delete verification", opA]);
+  const historyKept = (await db.query(`select (select count(*)::int from public.subscriptions where student_id=$1) subs, exists(select 1 from public.profiles where id=$1) profile, (select count(*)::int from public.admin_audit_logs where entity_id=$1 and action like 'student.account.delete%') audits`, [ID.noPlan])).rows[0];
   assert(
     "deletion refuses active accounts, mismatched confirmation and accounts with history (nothing removed)",
     !deleteActive.ok && deleteActive.error.includes("STUDENT_DELETE_ACTIVE") && !wrongEmail.ok && wrongEmail.error.includes("STUDENT_DELETE_CONFIRMATION") &&
-      !withHistory.ok && withHistory.error.includes("STUDENT_DELETE_HAS_HISTORY") && historyKept.subs > 0 && historyKept.profile === true,
+      !withHistory.ok && withHistory.error.includes("STUDENT_DELETE_HAS_HISTORY") && historyKept.subs > 0 && historyKept.profile === true && historyKept.audits === 0,
     JSON.stringify({ deleteActive: deleteActive.error, wrongEmail: wrongEmail.error, withHistory: withHistory.error }),
   );
 
-  await db.query(`insert into public.student_onboarding (user_id, mobile_nav) values ($1, $2) on conflict (user_id) do nothing`, [spare, ["home", "exams", "mock", "profile"]]);
-  const deleted = await rpc(db, ID.editor, "admin_delete_student", [spare, "SPARE.student@example.test", "Delete verification complete"]);
-  const gone = (await db.query(`select exists(select 1 from auth.users where id=$1) auth_user, exists(select 1 from public.profiles where id=$1) profile, exists(select 1 from public.student_onboarding where user_id=$1) prefs`, [spare])).rows[0];
-  const deleteAudit = (await db.query(`select admin_id, metadata from public.admin_audit_logs where action='student.account.delete' and entity_id=$1`, [spare])).rows;
+  await db.query(
+    `insert into public.import_batches (created_by, source_filename, source_bytes, source_sha256)
+     values ($1, 'probe.docx', 128, repeat('ab', 32))`,
+    [spare],
+  );
+  const blockedByImport = await rpc(db, ID.editor, "admin_prepare_student_deletion", [spare, "spare.student@example.test", "Delete verification", opA]);
+  const importKept = (await db.query(
+    `select exists(select 1 from public.import_batches where created_by=$1) batch, exists(select 1 from auth.users where id=$1) auth_user`,
+    [spare],
+  )).rows[0];
   assert(
-    "super admin deletes an inactive student without history; profile and preferences go, the audit entry stays",
-    deleted.ok && !gone.auth_user && !gone.profile && !gone.prefs && deleteAudit.length === 1 && deleteAudit[0].admin_id === ID.editor && deleteAudit[0].metadata.reason === "Delete verification complete",
-    JSON.stringify({ deleted, gone, deleteAudit }),
+    "a shared import batch blocks deletion without being reported as history, and the batch stays",
+    !blockedByImport.ok && blockedByImport.error.includes("STUDENT_DELETE_BLOCKED") && !blockedByImport.error.includes("STUDENT_DELETE_HAS_HISTORY") && importKept.batch === true && importKept.auth_user === true,
+    JSON.stringify({ blockedByImport, importKept }),
+  );
+  await db.query(`delete from public.import_batches where created_by = $1`, [spare]);
+
+  const avatarPath = `${spare}/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.webp`;
+  await db.query(`insert into storage.buckets (id, name, public) values ('student-avatars', 'student-avatars', false) on conflict (id) do nothing`);
+  await db.query(`insert into storage.objects (bucket_id, name, owner) values ('student-avatars', $2, $1)`, [spare, avatarPath]);
+  await db.query(`update public.profiles set avatar_path = $2 where id = $1`, [spare, avatarPath]);
+  await db.query(`insert into public.student_onboarding (user_id, mobile_nav) values ($1, $2) on conflict (user_id) do nothing`, [spare, ["home", "exams", "mock", "profile"]]);
+
+  const retired = await rpc(db, ID.editor, "admin_delete_student", [spare, "SPARE.student@example.test", "Delete verification complete"]);
+  await db.query("begin");
+  await db.query(`select set_config('request.jwt.claim.sub', $1, true)`, [ID.editor]);
+  await db.query(`select set_config('request.jwt.claim.role', 'authenticated', true)`);
+  await db.query(`set local role authenticated`);
+  const preparedRows = await db.query(
+    `select public.admin_prepare_student_deletion($1, $2, $3, $4) as r`,
+    [spare, "SPARE.student@example.test", "Delete verification complete", opA],
+  );
+  let competingSettled = false;
+  const competingPrepare = rpc(db2, ID.editor, "admin_prepare_student_deletion", [spare, "spare.student@example.test", "Competing deletion request", opB])
+    .finally(() => { competingSettled = true; });
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  const competingWaited = !competingSettled;
+  await db.query("commit");
+  const prepared = { ok: true, data: preparedRows.rows[0].r };
+  const competing = await competingPrepare;
+  const blockedReactivation = await rpc(db2, ID.editor, "admin_set_student_active", [spare, true, "Concurrent deletion reactivation"]);
+  const pendingAfterRace = (await db.query(
+    `select r.status, r.operation_id, r.attempt_no, p.is_active
+     from public.admin_student_deletion_requests r join public.profiles p on p.id=r.student_id where r.student_id=$1`,
+    [spare],
+  )).rows[0];
+  assert(
+    "simultaneous deletion requests issue one Auth lease and pending still blocks reactivation",
+    competingWaited && prepared.data.ownsAuth === true && competing.ok && competing.data.ownsAuth === false &&
+      competing.data.attempt === 1 && !blockedReactivation.ok && blockedReactivation.error.includes("STUDENT_DELETE_PENDING") &&
+      pendingAfterRace.status === "pending" && pendingAfterRace.operation_id === opA && pendingAfterRace.is_active === false,
+    JSON.stringify({ competingWaited, prepared, competing, blockedReactivation, pendingAfterRace }),
+  );
+
+  const blockedPromotion = await as(
+    db,
+    ID.editor,
+    `insert into public.admin_memberships(user_id, level, status, permissions, created_by) values ($1, 'super_admin', 'active', '{}', $2)`,
+    [spare, ID.editor],
+    "service_role",
+  );
+  const blockedHistory = await as(
+    db,
+    ID.editor,
+    `insert into public.subscriptions(student_id, plan_id, status, source, starts_at, expires_at)
+     values ($1, $2, 'active', 'admin', now(), now() + interval '1 day')`,
+    [spare, ID.trialPlan],
+    "service_role",
+  );
+  const blockedAuditHistory = await as(
+    db,
+    ID.editor,
+    `insert into public.admin_audit_logs(admin_id, action, entity_type, entity_id) values ($1, 'probe', 'profiles', $1)`,
+    [spare],
+    "service_role",
+  );
+  assert(
+    "pending deletion blocks promotion and new protected or shared history",
+    !blockedPromotion.ok && blockedPromotion.error.includes("STUDENT_DELETE_PENDING") &&
+      !blockedHistory.ok && blockedHistory.error.includes("STUDENT_DELETE_PENDING") &&
+      !blockedAuditHistory.ok && blockedAuditHistory.error.includes("STUDENT_DELETE_PENDING"),
+    JSON.stringify({ blockedPromotion, blockedHistory, blockedAuditHistory }),
+  );
+
+  const preparedAgain = await rpc(db, ID.editor, "admin_prepare_student_deletion", [spare, "spare.student@example.test", "A later reason must not replace the first", opA]);
+  const finishTooSoon = await rpc(db, ID.editor, "admin_finish_student_deletion", [spare, "spare.student@example.test", opA, 1]);
+  const viewerFinish = await rpc(db, viewer, "admin_finish_student_deletion", [spare, "spare.student@example.test", opA, 1]);
+  const held = (await db.query(
+    `select exists(select 1 from auth.users where id=$1) auth_user,
+            exists(select 1 from storage.objects where name=$2) avatar_file,
+            (select count(*)::int from public.admin_audit_logs where entity_id=$1 and action='student.account.delete.prepared') prepared_audits,
+            (select count(*)::int from public.admin_audit_logs where entity_id=$1 and action='student.account.delete') completion_audits`,
+    [spare, avatarPath],
+  )).rows[0];
+  assert(
+    "preparation checks the account and writes one audit, without deleting the Auth user or the storage file",
+    !retired.ok && retired.error.includes("STUDENT_DELETE_REQUIRES_AUTH_ADMIN") && prepared.ok && prepared.data.avatarPath === avatarPath &&
+      preparedAgain.ok && preparedAgain.data.ownsAuth === false && !finishTooSoon.ok && finishTooSoon.error.includes("STUDENT_DELETE_STILL_PRESENT") &&
+      !viewerFinish.ok && viewerFinish.code === "42501" && held.auth_user === true && held.avatar_file === true &&
+      held.prepared_audits === 1 && held.completion_audits === 0,
+    JSON.stringify({ retired, prepared, preparedAgain, finishTooSoon, viewerFinish, held }),
+  );
+
+  const authFailure = { code: "auth_delete_failed", message: "Database error deleting user", details: "HTTP 500", hint: null };
+  const cancelled = await rpc(db, ID.editor, "admin_cancel_student_deletion", [spare, "spare.student@example.test", opA, 1, authFailure]);
+  const cancelledAgain = await rpc(db, ID.editor, "admin_cancel_student_deletion", [spare, "spare.student@example.test", opA, 1, authFailure]);
+  const cancellationState = (await db.query(
+    `select status, attempt_no, operation_id, last_failure from public.admin_student_deletion_requests where student_id=$1`,
+    [spare],
+  )).rows[0];
+  const reactivateAfterFailure = await rpc(db, ID.editor, "admin_set_student_active", [spare, true, "Recovery after Auth failure"]);
+  const deactivateForRetry = await rpc(db, ID.editor, "admin_set_student_active", [spare, false, "Retry deletion after recovery"]);
+  await db.query("begin");
+  await db.query(`select set_config('request.jwt.claim.sub', $1, true)`, [ID.editor]);
+  await db.query(`select set_config('request.jwt.claim.role', 'authenticated', true)`);
+  await db.query(`set local role authenticated`);
+  const preparedRetryRows = await db.query(
+    `select public.admin_prepare_student_deletion($1, $2, $3, $4) as r`,
+    [spare, "spare.student@example.test", "Delete verification retry", opC],
+  );
+  let retryReactivationSettled = false;
+  const retryReactivation = rpc(db2, ID.editor, "admin_set_student_active", [spare, true, "Reactivation racing newer attempt"])
+    .finally(() => { retryReactivationSettled = true; });
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  const retryReactivationWaited = !retryReactivationSettled;
+  await db.query("commit");
+  const preparedRetry = { ok: true, data: preparedRetryRows.rows[0].r };
+  const blockedRetryReactivation = await retryReactivation;
+  const staleOldCancellation = await rpc(db, ID.editor, "admin_cancel_student_deletion", [spare, "spare.student@example.test", opA, 1, authFailure]);
+  const cancellationAudits = Number((await db.query(
+    `select count(*)::int n from public.admin_audit_logs where entity_id=$1 and action='student.account.delete.cancelled'`,
+    [spare],
+  )).rows[0].n);
+  assert(
+    "an Auth failure can release pending state safely, preserves its diagnostic, and permits an audited retry",
+    cancelled.ok && cancelled.data.changed === true && cancelledAgain.ok && cancelledAgain.data.changed === false &&
+      cancellationState.status === "cancelled" && cancellationState.attempt_no === 1 &&
+      cancellationState.last_failure.message === authFailure.message && cancellationAudits === 1 &&
+      reactivateAfterFailure.ok && deactivateForRetry.ok && preparedRetry.ok && preparedRetry.data.attempt === 2 && preparedRetry.data.ownsAuth === true &&
+      retryReactivationWaited && !blockedRetryReactivation.ok && blockedRetryReactivation.error.includes("STUDENT_DELETE_PENDING") &&
+      !staleOldCancellation.ok && staleOldCancellation.error.includes("STUDENT_DELETE_STALE_OPERATION"),
+    JSON.stringify({ cancelled, cancelledAgain, cancellationState, cancellationAudits, reactivateAfterFailure, deactivateForRetry, preparedRetry, retryReactivationWaited, blockedRetryReactivation, staleOldCancellation }),
+  );
+
+  const timeoutFailure = { code: "network_timeout", message: "connection timed out after request send", details: null, hint: "reconcile" };
+  const markedUncertain = await rpc(db, ID.editor, "admin_mark_student_deletion_uncertain", [spare, "spare.student@example.test", opC, 2, timeoutFailure]);
+  const uncertainReactivation = await rpc(db, ID.editor, "admin_set_student_active", [spare, true, "Must remain blocked after timeout"]);
+  const uncertainState = (await db.query(
+    `select status, operation_id, attempt_no, last_failure from public.admin_student_deletion_requests where student_id=$1`,
+    [spare],
+  )).rows[0];
+  assert(
+    "an ambiguous timeout is recorded without releasing pending protection",
+    markedUncertain.ok && markedUncertain.data.changed === true && uncertainState.status === "pending" &&
+      uncertainState.operation_id === opC && uncertainState.attempt_no === 2 && uncertainState.last_failure.code === "network_timeout" &&
+      !uncertainReactivation.ok && uncertainReactivation.error.includes("STUDENT_DELETE_PENDING"),
+    JSON.stringify({ markedUncertain, uncertainState, uncertainReactivation }),
+  );
+
+  const deletionLock = (await db.query(
+    `select pg_catalog.hashtextextended('eps-student-delete:' || $1::text, 42) k`,
+    [spare],
+  )).rows[0].k;
+  await db.query(`select pg_catalog.pg_advisory_lock($1)`, [deletionLock]);
+  const prepareStarted = Date.now();
+  let prepareTimeout;
+  try {
+    prepareTimeout = await rpc(db2, ID.editor, "admin_prepare_student_deletion", [spare, "spare.student@example.test", "Bounded prepare lock wait", opD]);
+  } finally {
+    await db.query(`select pg_catalog.pg_advisory_unlock($1)`, [deletionLock]);
+  }
+  const prepareWaitMs = Date.now() - prepareStarted;
+  await db.query(`select pg_catalog.pg_advisory_lock($1)`, [deletionLock]);
+  const finishStarted = Date.now();
+  let finishTimeout;
+  try {
+    finishTimeout = await rpc(db2, ID.editor, "admin_finish_student_deletion", [spare, "spare.student@example.test", opC, 2]);
+  } finally {
+    await db.query(`select pg_catalog.pg_advisory_unlock($1)`, [deletionLock]);
+  }
+  const finishWaitMs = Date.now() - finishStarted;
+  assert(
+    "prepare and finish bound advisory-lock waits to about three seconds",
+    !prepareTimeout.ok && prepareTimeout.code === "55P03" && prepareWaitMs >= 2500 && prepareWaitMs < 7000 &&
+      !finishTimeout.ok && finishTimeout.code === "55P03" && finishWaitMs >= 2500 && finishWaitMs < 7000,
+    JSON.stringify({ prepareTimeout, prepareWaitMs, finishTimeout, finishWaitMs }),
+  );
+
+  await db.query(`delete from auth.users where id = $1`, [spare]);
+  await db.query(`
+    create function public.verify_fail_delete_completion_audit() returns trigger
+    language plpgsql as $$
+    begin
+      if new.action = 'student.account.delete' then
+        raise exception 'VERIFY_COMPLETION_AUDIT_FAILURE' using errcode = 'P0001';
+      end if;
+      return new;
+    end;
+    $$;
+    create trigger verify_fail_delete_completion_audit
+      before insert on public.admin_audit_logs
+      for each row execute function public.verify_fail_delete_completion_audit();
+  `);
+  const failedFinish = await rpc(db, ID.editor, "admin_finish_student_deletion", [spare, "spare.student@example.test", opC, 2]);
+  const afterFailedFinish = (await db.query(
+    `select status, completed_at, (select count(*)::int from public.admin_audit_logs where entity_id=$1 and action='student.account.delete') completion_audits
+     from public.admin_student_deletion_requests where student_id=$1`,
+    [spare],
+  )).rows[0];
+  await db.query(`drop trigger verify_fail_delete_completion_audit on public.admin_audit_logs`);
+  await db.query(`drop function public.verify_fail_delete_completion_audit()`);
+  assert(
+    "an audit failure after Auth deletion rolls back finish and leaves the durable request retryable",
+    !failedFinish.ok && failedFinish.error.includes("VERIFY_COMPLETION_AUDIT_FAILURE") &&
+      afterFailedFinish.status === "pending" && afterFailedFinish.completed_at === null && afterFailedFinish.completion_audits === 0,
+    JSON.stringify({ failedFinish, afterFailedFinish }),
+  );
+
+  const reconciliation = await rpc(db, ID.editor, "admin_prepare_student_deletion", [spare, "spare.student@example.test", "Completion reconciliation", opD]);
+  const staleAfterReconciliation = await rpc(db, ID.editor, "admin_cancel_student_deletion", [spare, "spare.student@example.test", opC, 2, authFailure]);
+  const wrongFinish = await rpc(db, ID.editor, "admin_finish_student_deletion", [spare, "someone@example.test", opD, 2]);
+  const finished = await rpc(db, ID.editor, "admin_finish_student_deletion", [spare, "Spare.Student@example.test", opD, 2]);
+  const finishedAgain = await rpc(db, ID.editor, "admin_finish_student_deletion", [spare, "spare.student@example.test", opD, 2]);
+  const gone = (await db.query(
+    `select exists(select 1 from auth.users where id=$1) auth_user,
+            exists(select 1 from public.profiles where id=$1) profile,
+            exists(select 1 from public.student_onboarding where user_id=$1) prefs,
+            exists(select 1 from storage.objects where name=$2) avatar_file`,
+    [spare, avatarPath],
+  )).rows[0];
+  const deleteAudit = (await db.query(
+    `select admin_id, metadata from public.admin_audit_logs where action='student.account.delete' and entity_id=$1`,
+    [spare],
+  )).rows;
+  const finalRequest = (await db.query(
+    `select status, attempt_no, operation_id, completed_at from public.admin_student_deletion_requests where student_id=$1`,
+    [spare],
+  )).rows[0];
+  assert(
+    "completion auditing succeeds once after retry and duplicate finish is idempotent",
+    reconciliation.ok && reconciliation.data.phase === "finishing" && reconciliation.data.ownsAuth === false &&
+      !staleAfterReconciliation.ok && staleAfterReconciliation.error.includes("STUDENT_DELETE_STALE_OPERATION") &&
+      !wrongFinish.ok && wrongFinish.error.includes("STUDENT_DELETE_CONFIRMATION") && finished.ok && finished.data.recorded === true &&
+      finishedAgain.ok && finishedAgain.data.recorded === false && !gone.auth_user && !gone.profile && !gone.prefs &&
+      gone.avatar_file === true && deleteAudit.length === 1 && deleteAudit[0].admin_id === ID.editor &&
+      deleteAudit[0].metadata.reason === "Delete verification retry" && deleteAudit[0].metadata.email === "Spare.Student@example.test" &&
+      finalRequest.status === "completed" && finalRequest.attempt_no === 2 && finalRequest.operation_id === opD && finalRequest.completed_at !== null,
+    JSON.stringify({ reconciliation, staleAfterReconciliation, wrongFinish, finished, finishedAgain, gone, deleteAudit, finalRequest }),
   );
 }
 

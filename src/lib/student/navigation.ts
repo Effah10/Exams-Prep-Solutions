@@ -48,7 +48,7 @@ export const STUDENT_NAV_PLAN: readonly StudentNavItem[] = [
   { id: "practice", href: "/student/practice", group: "workspace", icon: Sparkles, available: false },
   { id: "exams", href: studentRoutes.exams, group: "workspace", icon: ClipboardList, available: true },
   { id: "mock", href: studentRoutes.mock, group: "workspace", icon: Brain, available: true },
-  { id: "progress", href: "/student/progress", group: "workspace", icon: LineChart, available: false },
+  { id: "progress", href: studentRoutes.progress, group: "workspace", icon: LineChart, available: true },
   { id: "aiSupport", href: "/student/ai-tutor", group: "workspace", icon: Brain, available: false },
   { id: "subscription", href: studentRoutes.plans, group: "account", icon: CreditCard, available: true },
   { id: "help", href: studentRoutes.help, group: "account", icon: HelpCircle, available: true },
@@ -107,6 +107,10 @@ export function isStudentNavActive(pathname: string, href: string) {
 
   if (href === studentRoutes.exams) {
     return pathname === href || pathname.startsWith(`${href}/`) || pathname.startsWith("/student/past-papers/");
+  }
+
+  if (href === studentRoutes.progress) {
+    return pathname === href || pathname.startsWith(`${href}/`) || pathname.startsWith("/dev/student-progress");
   }
 
   if (href === studentRoutes.help) {

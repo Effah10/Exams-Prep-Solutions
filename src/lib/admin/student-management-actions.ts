@@ -4,24 +4,17 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { getAdminContext, requireAdminPermission } from "@/lib/admin/access";
+import { runStudentDeletion, type StudentDeletionResult } from "@/lib/admin/student-deletion";
+import { mapStudentManagementError, type StudentManagementError } from "@/lib/admin/student-management-errors";
 import { isCountryCode } from "@/lib/constants/countries";
 import { adminRoutes } from "@/lib/constants/routes";
 import { parseRegisterPhone } from "@/lib/phone/parse";
-import { STUDENT_AVATAR_BUCKET, isOwnedAvatarPath } from "@/lib/student/avatar/constants";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { CANDIDATE_TYPES } from "@/types";
 
-export type StudentManagementError =
-  | "forbidden"
-  | "invalid"
-  | "phone"
-  | "school"
-  | "not_found"
-  | "still_active"
-  | "confirmation"
-  | "has_history"
-  | "failed";
+export type { StudentManagementError } from "@/lib/admin/student-management-errors";
+export type { StudentDeletionResult } from "@/lib/admin/student-deletion";
 export type StudentManagementResult = { ok: true; changed: boolean } | { ok: false; error: StudentManagementError };
 
 const reason = z.string().trim().min(5).max(500);
@@ -41,14 +34,7 @@ const statusInput = z.object({ studentId: z.string().uuid(), active: z.boolean()
 const deleteInput = z.object({ studentId: z.string().uuid(), confirmEmail: z.string().trim().min(3).max(320), reason });
 
 function mapError(error: { code?: string | null; message: string }): StudentManagementError {
-  const m = error.message;
-  if (error.code === "42501" || m.includes("ADMIN_FORBIDDEN")) return "forbidden";
-  if (error.code === "P0002" || m.includes("ADMIN_STUDENT_NOT_FOUND")) return "not_found";
-  if (m.includes("STUDENT_DELETE_ACTIVE")) return "still_active";
-  if (m.includes("STUDENT_DELETE_CONFIRMATION")) return "confirmation";
-  if (m.includes("STUDENT_DELETE_HAS_HISTORY") || error.code === "23503") return "has_history";
-  if (error.code === "22023" || m.includes("ADMIN_BAD_REQUEST")) return "invalid";
-  return "failed";
+  return mapStudentManagementError(error);
 }
 
 function revalidateStudent(studentId: string) {
@@ -109,30 +95,72 @@ export async function setStudentActiveAction(input: z.input<typeof statusInput>)
   return { ok: true, changed: (data as { changed?: unknown } | null)?.changed === true };
 }
 
-export async function deleteStudentAction(input: z.input<typeof deleteInput>): Promise<StudentManagementResult> {
+export async function deleteStudentAction(input: z.input<typeof deleteInput>): Promise<StudentDeletionResult> {
   const context = await getAdminContext();
   if (context.state !== "ok" || context.access.status !== "active" || context.access.level !== "super_admin") {
-    return { ok: false, error: "forbidden" };
+    return { ok: false, error: "forbidden", diagnostic: null };
   }
   const parsed = deleteInput.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "invalid" };
+  if (!parsed.success) return { ok: false, error: "invalid", diagnostic: null };
 
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase.rpc("admin_delete_student", {
-    p_student_id: parsed.data.studentId,
-    p_confirm_email: parsed.data.confirmEmail,
-    p_reason: parsed.data.reason,
+  const admin = createSupabaseAdminClient();
+  const operationId = crypto.randomUUID();
+  const result = await runStudentDeletion({
+    studentId: parsed.data.studentId,
+    admin,
+    operationId,
+    prepare: async () => {
+      const { data, error } = await supabase.rpc("admin_prepare_student_deletion", {
+        p_student_id: parsed.data.studentId,
+        p_confirm_email: parsed.data.confirmEmail,
+        p_reason: parsed.data.reason,
+        p_operation_id: operationId,
+      });
+      return { data, error };
+    },
+    recover: async (attempt, diagnostic) => {
+      const { data, error } = await supabase.rpc("admin_cancel_student_deletion", {
+        p_student_id: parsed.data.studentId,
+        p_confirm_email: parsed.data.confirmEmail,
+        p_operation_id: operationId,
+        p_attempt_no: attempt,
+        p_failure: diagnostic,
+      });
+      return { data, error };
+    },
+    markUncertain: async (attempt, diagnostic) => {
+      const { data, error } = await supabase.rpc("admin_mark_student_deletion_uncertain", {
+        p_student_id: parsed.data.studentId,
+        p_confirm_email: parsed.data.confirmEmail,
+        p_operation_id: operationId,
+        p_attempt_no: attempt,
+        p_failure: diagnostic,
+      });
+      return { data, error };
+    },
+    finish: async (attempt) => {
+      const { data, error } = await supabase.rpc("admin_finish_student_deletion", {
+        p_student_id: parsed.data.studentId,
+        p_confirm_email: parsed.data.confirmEmail,
+        p_operation_id: operationId,
+        p_attempt_no: attempt,
+      });
+      return { data, error };
+    },
   });
-  if (error) return { ok: false, error: mapError(error) };
-
-  const avatarPath = (data as { avatarPath?: unknown } | null)?.avatarPath;
-  if (typeof avatarPath === "string" && isOwnedAvatarPath(parsed.data.studentId, avatarPath)) {
-    try {
-      await createSupabaseAdminClient().storage.from(STUDENT_AVATAR_BUCKET).remove([avatarPath]);
-    } catch {
-      // The account is already gone; an orphaned private image is harmless and can be swept later.
-    }
+  if (!result.ok) {
+    console.error("student deletion stopped", {
+      diagnostic: result.diagnostic,
+      recovery: result.recovery,
+      recoveryDiagnostic: result.recoveryDiagnostic,
+    });
+    return result;
   }
-  revalidatePath(adminRoutes.students);
-  return { ok: true, changed: true };
+  if (result.storageCleanup === "failed") {
+    console.error("student avatar removal failed", { message: result.storageMessage });
+    return result;
+  }
+  revalidateStudent(parsed.data.studentId);
+  return result;
 }

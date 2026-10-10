@@ -1,6 +1,12 @@
 # Project progress notes
 
-Last updated: 2026-09-29
+Last updated: 2026-10-10
+
+## Deferred: student deletion blocked by an audit-log reference
+
+Recorded 2026-10-10. Not investigated and not fixed in the progress work.
+
+Peter Jackson (`pejay2474@gmail.com`, student `472cc400-9a6f-4d0d-ad9e-d7b3e16150dc`) stays inactive. A local `npm run dev` session on port 3000, using `.env.local`, called `deleteStudentAction` for that student. The action stopped with `STUDENT_DELETE_BLOCKED admin_audit_logs` and code `P0001`. The dialog showed that same text. That exception is raised by `admin_prepare_student_deletion` in migration 040, so the database this local app called has that function. Nothing in this note shows a `supabase_migrations.schema_migrations` row for 040, a Vercel production deploy of this build, or a completed deletion. Keep the audit records. Do not change the deletion flow and do not rerun 040 for this item.
 
 ## Question papers and document import (2026-09-29): review plus prototype, nothing live
 

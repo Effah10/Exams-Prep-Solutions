@@ -200,5 +200,9 @@ function resolvePageTitle(pathname: string, tNav: ReturnType<typeof useTranslati
     return tNav("subscription");
   }
 
+  if (pathname.startsWith(studentRoutes.progress) || pathname.startsWith("/dev/student-progress")) {
+    return tNav("progress");
+  }
+
   return tNav("dashboard");
 }

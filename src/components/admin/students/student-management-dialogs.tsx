@@ -50,6 +50,14 @@ function useManageError() {
   return (error: StudentManagementError) => t(error);
 }
 
+function diagnosticText(
+  diagnostic: { message: string; details: string | null; hint: string | null; code: string | null } | null,
+) {
+  if (!diagnostic) return null;
+  const parts = [diagnostic.message, diagnostic.details, diagnostic.hint, diagnostic.code].filter((part): part is string => Boolean(part));
+  return parts.length > 0 ? parts.join(" — ") : null;
+}
+
 function Identity({ student }: { student: ManagedStudent }) {
   return (
     <div className={styles.identity}>
@@ -310,6 +318,8 @@ export function DeleteStudentDialog({
   const [reason, setReason] = useState("");
   const [understood, setUnderstood] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [detail, setDetail] = useState<string | null>(null);
+  const [storageWarning, setStorageWarning] = useState(false);
   const [pending, start] = useTransition();
 
   const history = blockers
@@ -320,10 +330,23 @@ export function DeleteStudentDialog({
 
   const submit = () => {
     setError(null);
+    setDetail(null);
     start(async () => {
       const result = await deleteStudentAction({ studentId: student.id, confirmEmail: email, reason });
       if (!result.ok) {
+        setStorageWarning(false);
         setError(errorText(result.error));
+        const showServiceText = result.error === "failed" || result.error === "blocked" || result.error === "audit_pending";
+        const original = showServiceText ? diagnosticText(result.diagnostic) : null;
+        const recovery = result.recovery === "pending" && result.error !== "deletion_pending"
+          ? [errorText("deletion_pending"), diagnosticText(result.recoveryDiagnostic ?? null)].filter(Boolean).join(" ")
+          : null;
+        setDetail([original, recovery].filter(Boolean).join("\n\n") || null);
+        return;
+      }
+      if (result.storageCleanup === "failed") {
+        setStorageWarning(true);
+        setDetail(result.storageMessage);
         return;
       }
       onDeleted();
@@ -384,9 +407,19 @@ export function DeleteStudentDialog({
         ) : (
           <p className={team.note}>{t("deleteArchiveAdvice")}</p>
         )}
+        {storageWarning ? (
+          <p className={cn(team.status, team.statusError)} role="status">
+            {t("avatarCleanup")}
+          </p>
+        ) : null}
         {error ? (
           <p className={cn(team.status, team.statusError)} role="alert">
             {error}
+          </p>
+        ) : null}
+        {detail ? (
+          <p className={team.note} role="status">
+            {detail}
           </p>
         ) : null}
         <div className={styles.dialogActions}>
@@ -395,7 +428,7 @@ export function DeleteStudentDialog({
           </button>
           {!blocked ? (
             <button className={team.danger} type="button" disabled={pending || !matches || !understood || reason.trim().length < 5} onClick={submit}>
-              {pending ? t("deleting") : t("deleteConfirm")}
+              {pending ? t("deleting") : storageWarning ? t("retryAvatar") : t("deleteConfirm")}
             </button>
           ) : null}
         </div>
