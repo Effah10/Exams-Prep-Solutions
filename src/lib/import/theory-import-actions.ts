@@ -1,0 +1,465 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+
+import { requireAdminPermission } from "@/lib/admin/access";
+import { adminRoutes } from "@/lib/constants/routes";
+import { applyTheoryReadiness, mapImportItemRow, type ImportSectionRecord } from "@/lib/import/import-batch-supabase";
+import { importSaveError, type ImportSaveError } from "@/lib/import/rpc-errors";
+import { pendingSuggestionKeys, theoryDisplayStatus, theoryReviewBlocked } from "@/lib/import/theory-review-status";
+import { correctionTree, storedMark, type TheoryContentTree, type TheoryRubricPoint } from "@/lib/import/theory-stage";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+
+const importRoot = `${adminRoutes.questions}/import`;
+
+async function editor() {
+  if (process.env.NODE_ENV !== "production" && process.env.EPS_IMPORT_HARNESS_URL) {
+    const { harnessEditor } = await import("@/lib/import/harness-db");
+    return harnessEditor() as unknown as { supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>; adminId: string };
+  }
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return null;
+  const supabase = await createSupabaseServerClient();
+  return { supabase, adminId: gate.auth.profile.id };
+}
+
+function batchPath(batchId: string) {
+  const root = process.env.NODE_ENV !== "production" && process.env.EPS_IMPORT_HARNESS_URL ? "/dev/import-save-harness" : importRoot;
+  return `${root}/${batchId}`;
+}
+
+async function itemStamp(supabase: NonNullable<Awaited<ReturnType<typeof editor>>>["supabase"], itemId: string) {
+  const { data } = await supabase.from("import_batch_items").select("updated_at, review_state, saved_question_id").eq("id", itemId).maybeSingle();
+  return {
+    updatedAt: data?.updated_at ? String(data.updated_at) : "",
+    reviewState: data?.review_state ? String(data.review_state) : undefined,
+    savedQuestionId: data?.saved_question_id ? String(data.saved_question_id) : null,
+  };
+}
+
+export type TheoryActionResult =
+  | { ok: true; updatedAt: string; savedQuestionId?: string | null; reviewState?: string }
+  | { error: ImportSaveError };
+
+async function theoryCall(
+  itemId: string,
+  run: (supabase: NonNullable<Awaited<ReturnType<typeof editor>>>["supabase"]) => PromiseLike<{ error: { message?: string | null; code?: string | null } | null }>,
+): Promise<TheoryActionResult> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  const { error } = await run(session.supabase);
+  if (error) return { error: importSaveError(error) };
+  revalidatePath(importRoot, "layout");
+  return { ok: true, ...(await itemStamp(session.supabase, itemId)) };
+}
+
+export async function correctTheoryImportItemAction(itemId: string, expectedUpdatedAt: string, tree: TheoryContentTree): Promise<TheoryActionResult> {
+  if (!itemId || !expectedUpdatedAt || !tree?.prompt?.trim()) return { error: "invalid" };
+  return theoryCall(itemId, (supabase) => supabase.rpc("admin_correct_theory_import_item", {
+    p_item_id: itemId,
+    p_expected_updated_at: expectedUpdatedAt,
+    p_working: correctionTree(tree),
+  }));
+}
+
+export async function approveTheoryImportItemAction(itemId: string, expectedUpdatedAt: string): Promise<TheoryActionResult> {
+  if (!itemId || !expectedUpdatedAt) return { error: "invalid" };
+  return theoryCall(itemId, (supabase) => supabase.rpc("admin_approve_theory_import_item", {
+    p_item_id: itemId,
+    p_expected_updated_at: expectedUpdatedAt,
+  }));
+}
+
+export async function approveTheorySuggestionAction(itemId: string, expectedUpdatedAt: string, stableKey: string): Promise<TheoryActionResult> {
+  if (!itemId || !expectedUpdatedAt || !stableKey.trim()) return { error: "invalid" };
+  return theoryCall(itemId, (supabase) => supabase.rpc("admin_approve_theory_suggestion", {
+    p_item_id: itemId,
+    p_expected_updated_at: expectedUpdatedAt,
+    p_stable_key: stableKey,
+  }));
+}
+
+export async function setTheoryImportRubricAction(itemId: string, expectedUpdatedAt: string, rubric: TheoryRubricPoint[]): Promise<TheoryActionResult> {
+  if (!itemId || !expectedUpdatedAt || !Array.isArray(rubric)) return { error: "invalid" };
+  return theoryCall(itemId, (supabase) => supabase.rpc("admin_set_theory_import_rubric", {
+    p_item_id: itemId,
+    p_expected_updated_at: expectedUpdatedAt,
+    p_rubric: rubric.map((point) => ({
+      partKey: point.partKey || null,
+      pointText: point.pointText,
+      marks: point.marks,
+    })),
+  }));
+}
+
+export async function saveTheoryImportItemAction(itemId: string, expectedUpdatedAt: string): Promise<TheoryActionResult> {
+  if (!itemId || !expectedUpdatedAt) return { error: "invalid" };
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  const { data, error } = await session.supabase.rpc("admin_save_theory_import_item", {
+    p_item_id: itemId,
+    p_expected_updated_at: expectedUpdatedAt,
+  });
+  if (error) return { error: importSaveError(error) };
+  await applyExplicitPaperMarks(session, itemId);
+  revalidatePath(importRoot, "layout");
+  const stamp = await itemStamp(session.supabase, itemId);
+  return { ok: true, ...stamp, savedQuestionId: data ? String(data) : stamp.savedQuestionId, reviewState: stamp.reviewState ?? "saved" };
+}
+
+export async function linkImportSectionPaperAction(sectionId: string, paperId: string): Promise<TheoryActionResult> {
+  const session = await editor();
+  if (!session || !sectionId || !paperId) return { error: "permission" };
+  const { data: section } = await session.supabase.from("import_batch_sections").select("id, batch_id, kind").eq("id", sectionId).maybeSingle();
+  if (!section) return { error: "invalid" };
+  const { error } = await session.supabase.rpc("admin_link_import_section_paper", { p_section_id: sectionId, p_paper_id: paperId });
+  if (error) return { error: importSaveError(error) };
+  if (section.kind === "objective") {
+    const { data: batch } = await session.supabase.from("import_batches").select("exam_paper_id").eq("id", section.batch_id).maybeSingle();
+    if (batch && !batch.exam_paper_id) {
+      await session.supabase.from("import_batches").update({ exam_paper_id: paperId }).eq("id", section.batch_id);
+    }
+  }
+  revalidatePath(batchPath(String(section.batch_id)));
+  return { ok: true, updatedAt: new Date().toISOString() };
+}
+
+export async function createImportSectionPaperAction(input: {
+  sectionId: string;
+  subjectId: string;
+  year: string;
+  paperNumber: string;
+  examBody: string;
+}): Promise<TheoryActionResult & { paperId?: string }> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  const year = input.year.trim();
+  if (!input.sectionId || !input.subjectId || !/^\d{4}$/.test(year)) return { error: "invalid" };
+  const { data: section } = await session.supabase.from("import_batch_sections").select("id, batch_id, kind").eq("id", input.sectionId).maybeSingle();
+  if (!section || (section.kind !== "objective" && section.kind !== "theory")) return { error: "invalid" };
+  const paperNumber = input.paperNumber.trim();
+  const { data: existing } = await session.supabase
+    .from("exam_papers")
+    .select("id, title, status, paper_number")
+    .eq("subject_id", input.subjectId)
+    .eq("paper_type", section.kind)
+    .eq("year", Number(year));
+  const duplicate = (existing ?? []).find((paper) => String(paper.paper_number ?? "") === paperNumber);
+  if (duplicate) return { error: "duplicatePaper", paperId: String(duplicate.id) };
+  const { data: created, error } = await session.supabase.rpc("admin_save_exam_paper", {
+    payload: {
+      subject_id: input.subjectId,
+      year: Number(year),
+      paper_number: paperNumber || null,
+      paper_type: section.kind,
+      exam_body: input.examBody.trim() || null,
+      duration_minutes: null,
+      instructions: null,
+      expected_question_count: null,
+      country_code: null,
+      session: null,
+    },
+  });
+  if (error || !created) return { error: error ? importSaveError(error) : "saveFailed" };
+  const linked = await linkImportSectionPaperAction(input.sectionId, String(created));
+  if ("error" in linked) return linked;
+  return { ok: true, updatedAt: linked.updatedAt, paperId: String(created) };
+}
+
+export async function prepareImportPaperAction(input: {
+  subjectId: string;
+  year: string;
+  paperType: "objective" | "theory";
+  paperNumber: string;
+}): Promise<TheoryActionResult & { paperId?: string }> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  const year = input.year.trim();
+  if (!input.subjectId || (input.paperType !== "objective" && input.paperType !== "theory") || !/^\d{4}$/.test(year)) return { error: "invalid" };
+  const paperNumber = input.paperNumber.trim();
+  const { data: existing } = await session.supabase
+    .from("exam_papers")
+    .select("id, paper_number")
+    .eq("subject_id", input.subjectId)
+    .eq("paper_type", input.paperType)
+    .eq("year", Number(year));
+  const duplicate = (existing ?? []).find((paper) => String(paper.paper_number ?? "") === paperNumber);
+  if (duplicate) return { error: "duplicatePaper", paperId: String(duplicate.id) };
+  const { data: created, error } = await session.supabase.rpc("admin_save_exam_paper", {
+    payload: {
+      subject_id: input.subjectId,
+      year: Number(year),
+      paper_number: paperNumber || null,
+      paper_type: input.paperType,
+      exam_body: null,
+      duration_minutes: null,
+      instructions: null,
+      expected_question_count: null,
+      country_code: null,
+      session: null,
+    },
+  });
+  if (error || !created) return { error: error ? importSaveError(error) : "saveFailed" };
+  return { ok: true, updatedAt: new Date().toISOString(), paperId: String(created) };
+}
+
+/** Item approval is the database gate before the first bank write. Save performs it, then the existing save RPC. */
+async function approveAndSaveTheoryItem(
+  session: NonNullable<Awaited<ReturnType<typeof editor>>>,
+  itemId: string,
+  reviewState: string,
+  expectedUpdatedAt: string,
+) {
+  let stamp = expectedUpdatedAt;
+  if (reviewState !== "approved" && reviewState !== "saved") {
+    const { data, error } = await session.supabase.rpc("admin_approve_theory_import_item", {
+      p_item_id: itemId,
+      p_expected_updated_at: stamp,
+    });
+    if (error) return { error: importSaveError(error) };
+    stamp = data ? String(data) : (await itemStamp(session.supabase, itemId)).updatedAt;
+  }
+  const { data, error } = await session.supabase.rpc("admin_save_theory_import_item", {
+    p_item_id: itemId,
+    p_expected_updated_at: stamp,
+  });
+  if (error) return { error: importSaveError(error) };
+  await applyExplicitPaperMarks(session, itemId);
+  const saved = await itemStamp(session.supabase, itemId);
+  return {
+    ok: true as const,
+    updatedAt: saved.updatedAt,
+    reviewState: saved.reviewState ?? "saved",
+    savedQuestionId: data ? String(data) : saved.savedQuestionId,
+  };
+}
+
+export async function saveReadyTheoryItemsAction(batchId: string, entries: { itemId: string; expectedUpdatedAt: string }[]) {
+  const session = await editor();
+  if (!session) return { error: "permission" as const };
+  if (!batchId || !Array.isArray(entries) || entries.length === 0 || entries.length > 8) return { error: "invalid" as const };
+  if (entries.some((entry) => !entry?.itemId || !entry.expectedUpdatedAt)) return { error: "invalid" as const };
+  const { data: rows, error: rowsError } = await session.supabase.from("import_batch_items").select("*").eq("batch_id", batchId).in("id", entries.map((entry) => entry.itemId));
+  if (rowsError) return { error: "notFound" as const };
+  const sectionIds = [...new Set((rows ?? []).map((row) => (row as { section_id?: string | null }).section_id).filter((id): id is string => Boolean(id)))];
+  const { data: sectionRows } = sectionIds.length
+    ? await session.supabase.from("import_batch_sections").select("id, batch_id, kind, ordinal, source_label, source_title, detected, exam_paper_id").in("id", sectionIds)
+    : { data: [] };
+  const sections = (sectionRows ?? []).map((section) => ({
+    id: String(section.id),
+    batchId: String(section.batch_id),
+    kind: section.kind === "theory" ? "theory" as const : "objective" as const,
+    ordinal: Number(section.ordinal),
+    sourceLabel: null,
+    sourceTitle: null,
+    detected: { subject: null, year: null, paperNumber: null, examBody: null, paperType: null, sharedPrompts: [], durationMinutes: null, marks: null, selectionRule: null },
+    examPaperId: section.exam_paper_id ? String(section.exam_paper_id) : null,
+    paperTitle: null,
+  })) satisfies ImportSectionRecord[];
+  const byId = new Map((rows ?? []).map((row) => [String((row as { id: unknown }).id), applyTheoryReadiness([mapImportItemRow(row as Record<string, unknown>)], sections)[0]!]));
+  const results = [];
+  for (const entry of entries) {
+    const item = byId.get(entry.itemId);
+    if (!item || item.itemKind !== "theory") {
+      results.push({ itemId: entry.itemId, outcome: "failed" as const, error: "saveFailed" as const });
+      continue;
+    }
+    const sectionPaperId = item.sectionId ? sections.find((section) => section.id === item.sectionId)?.examPaperId ?? null : null;
+    const display = theoryDisplayStatus({
+      reviewState: item.reviewState,
+      warnings: item.warnings,
+      resolvedWarnings: item.resolvedWarnings,
+      sectionPaperId,
+      theory: item.theory,
+      theoryExtracted: item.theoryExtracted,
+    });
+    if (display === "saved") {
+      results.push({ itemId: item.id, outcome: "already_saved" as const, updatedAt: item.updatedAt, reviewState: item.reviewState, savedQuestionId: item.savedQuestionId });
+      continue;
+    }
+    if (display !== "ready") {
+      results.push({ itemId: item.id, outcome: "needs_review" as const, updatedAt: item.updatedAt, reviewState: item.reviewState, savedQuestionId: item.savedQuestionId });
+      continue;
+    }
+    const saved = await approveAndSaveTheoryItem(session, item.id, item.reviewState, entry.expectedUpdatedAt);
+    if ("error" in saved) {
+      results.push({ itemId: item.id, outcome: "failed" as const, error: saved.error });
+      continue;
+    }
+    results.push({ itemId: item.id, outcome: "saved" as const, updatedAt: saved.updatedAt, reviewState: saved.reviewState, savedQuestionId: saved.savedQuestionId });
+  }
+  revalidatePath(batchPath(batchId));
+  return { ok: true as const, results };
+}
+
+export type TheoryBulkSkipReason = "blocked" | "permission" | "conflict" | "notPending" | "notReady" | "paper" | "saveFailed" | "unsaved";
+
+export type TheoryBulkSkip = { itemId: string; sourceNumber: number | null; reason: TheoryBulkSkipReason };
+
+export type TheoryBulkResult =
+  | { error: ImportSaveError | "notFound" }
+  | { ok: true; completed: number; completedIds: string[]; approvedSuggestions: { itemId: string; key: string }[]; skipped: TheoryBulkSkip[] };
+
+/** Copies an explicit question total onto the paper membership. Unknown marks stay null and never block the import save. */
+async function applyExplicitPaperMarks(session: NonNullable<Awaited<ReturnType<typeof editor>>>, itemId: string) {
+  try {
+    const { data: item, error } = await session.supabase
+      .from("import_batch_items")
+      .select("saved_question_id, section_id, working")
+      .eq("id", itemId)
+      .maybeSingle();
+    if (error || !item?.saved_question_id || !item.section_id) {
+      if (error) console.error("theory marks lookup", error.code, error.message);
+      return;
+    }
+    const total = storedMark((item.working as { totalMarks?: unknown } | null)?.totalMarks);
+    const { data: section, error: sectionError } = await session.supabase
+      .from("import_batch_sections")
+      .select("exam_paper_id")
+      .eq("id", item.section_id)
+      .maybeSingle();
+    if (sectionError) {
+      console.error("theory marks section", sectionError.code, sectionError.message);
+      return;
+    }
+    const paperId = section?.exam_paper_id ? String(section.exam_paper_id) : "";
+    if (!paperId) return;
+    const { data: member, error: memberError } = await session.supabase
+      .from("exam_paper_questions")
+      .select("source_number, source_label, display_order, section, marks")
+      .eq("paper_id", paperId)
+      .eq("question_id", item.saved_question_id)
+      .maybeSingle();
+    if (memberError || !member) {
+      if (memberError) console.error("theory marks membership", memberError.code, memberError.message);
+      return;
+    }
+    const current = member.marks == null ? null : storedMark(member.marks);
+    if (current === total) return;
+    const { error: saveError } = await session.supabase.rpc("admin_save_exam_paper_question", {
+      payload: {
+        paper_id: paperId,
+        question_id: item.saved_question_id,
+        source_number: member.source_number,
+        source_label: member.source_label,
+        display_order: member.display_order,
+        section: member.section,
+        marks: total,
+      },
+    });
+    if (saveError) console.error("theory marks save", saveError.code, saveError.message);
+    else revalidatePath(`${adminRoutes.examPapers}/${paperId}`);
+  } catch (error) {
+    console.error("theory marks", error instanceof Error ? error.message : "failed");
+  }
+}
+
+function bulkReason(error: ImportSaveError): TheoryBulkSkipReason {
+  if (error === "permission") return "permission";
+  if (error === "conflict") return "conflict";
+  if (error === "paperRequired") return "paper";
+  if (error === "scope" || error === "warnings") return "blocked";
+  if (error === "notApproved") return "notReady";
+  return "saveFailed";
+}
+
+/** Runs the existing per-item approval and save RPCs. Eligibility is read from the database on each call. */
+export async function bulkReviewTheoryAction(
+  batchId: string,
+  itemIds: string[],
+  mode: "suggestions" | "items" | "save",
+): Promise<TheoryBulkResult> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  const ids = [...new Set(itemIds)].filter((id) => id.trim());
+  if (!batchId || !ids.length || ids.length > 40 || (mode !== "suggestions" && mode !== "items" && mode !== "save")) return { error: "invalid" };
+  const { data: rows, error: rowsError } = await session.supabase.from("import_batch_items").select("*").eq("batch_id", batchId).in("id", ids);
+  if (rowsError) return { error: "notFound" };
+  const sectionIds = [...new Set((rows ?? []).map((row) => (row as { section_id?: string | null }).section_id).filter((id): id is string => Boolean(id)))];
+  const { data: sectionRows } = sectionIds.length
+    ? await session.supabase.from("import_batch_sections").select("id, exam_paper_id").in("id", sectionIds)
+    : { data: [] };
+  const papers = new Map((sectionRows ?? []).map((section) => [String(section.id), section.exam_paper_id ? String(section.exam_paper_id) : null]));
+  const skipped: TheoryBulkSkip[] = [];
+  const completedIds: string[] = [];
+  const approvedSuggestions: { itemId: string; key: string }[] = [];
+  let completed = 0;
+  for (const id of ids) {
+    const row = (rows ?? []).find((entry) => String((entry as { id: unknown }).id) === id) as Record<string, unknown> | undefined;
+    if (!row) {
+      skipped.push({ itemId: id, sourceNumber: null, reason: "notReady" });
+      continue;
+    }
+    const item = applyTheoryReadiness([mapImportItemRow(row)], [])[0]!;
+    const sourceNumber = item.sourceNumber;
+    const paperId = item.sectionId ? papers.get(item.sectionId) ?? null : null;
+    if (item.itemKind !== "theory" || !item.theory || !item.theoryExtracted) {
+      skipped.push({ itemId: id, sourceNumber, reason: "notReady" });
+      continue;
+    }
+    const blocked = theoryReviewBlocked(item.warnings, item.resolvedWarnings);
+    if (blocked) {
+      skipped.push({ itemId: id, sourceNumber, reason: "blocked" });
+      continue;
+    }
+    if (mode === "suggestions") {
+      const keys = pendingSuggestionKeys(item.theoryExtracted, item.theory);
+      let stamp = item.updatedAt;
+      let failed = false;
+      for (const key of keys) {
+        const { data, error } = await session.supabase.rpc("admin_approve_theory_suggestion", {
+          p_item_id: item.id,
+          p_expected_updated_at: stamp,
+          p_stable_key: key,
+        });
+        if (error) {
+          skipped.push({ itemId: id, sourceNumber, reason: bulkReason(importSaveError(error)) });
+          failed = true;
+          break;
+        }
+        completed += 1;
+        approvedSuggestions.push({ itemId: id, key });
+        stamp = data ? String(data) : (await itemStamp(session.supabase, item.id)).updatedAt;
+      }
+      if (!failed && keys.length) completedIds.push(id);
+      continue;
+    }
+    if (mode === "items") {
+      if (item.reviewState === "approved" || item.reviewState === "saved") continue;
+      if (item.reviewState !== "pending") {
+        skipped.push({ itemId: id, sourceNumber, reason: "notPending" });
+        continue;
+      }
+      const { error } = await session.supabase.rpc("admin_approve_theory_import_item", {
+        p_item_id: item.id,
+        p_expected_updated_at: item.updatedAt,
+      });
+      if (error) skipped.push({ itemId: id, sourceNumber, reason: bulkReason(importSaveError(error)) });
+      else {
+        completed += 1;
+        completedIds.push(id);
+      }
+      continue;
+    }
+    const display = theoryDisplayStatus({
+      reviewState: item.reviewState,
+      warnings: item.warnings,
+      resolvedWarnings: item.resolvedWarnings,
+      sectionPaperId: paperId,
+      theory: item.theory,
+      theoryExtracted: item.theoryExtracted,
+    });
+    if (display !== "ready" && display !== "saved") {
+      skipped.push({ itemId: id, sourceNumber, reason: display === "needs_review" && !paperId ? "paper" : "notReady" });
+      continue;
+    }
+    const saved = await approveAndSaveTheoryItem(session, item.id, item.reviewState, item.updatedAt);
+    if ("error" in saved) skipped.push({ itemId: id, sourceNumber, reason: bulkReason(saved.error ?? "saveFailed") });
+    else {
+      completed += 1;
+      completedIds.push(id);
+    }
+  }
+  revalidatePath(batchPath(batchId));
+  return { ok: true, completed, completedIds, approvedSuggestions, skipped };
+}

@@ -40,7 +40,11 @@ export async function uploadImportSource(batchId: string, sha256: string, bytes:
     contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     upsert: false,
   });
-  if (error) throw new Error(error.message);
+  if (error) {
+    const failure = new Error(error.message);
+    if (error.name) failure.name = error.name;
+    throw failure;
+  }
   return objectPath;
 }
 

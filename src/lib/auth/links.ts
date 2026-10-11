@@ -8,7 +8,9 @@ export const AUTH_ERROR_CODES = [
   "auth",
   "pkce",
   "rate_limit",
+  "email_delivery",
   "config",
+  "connection",
 ] as const;
 export const AUTH_NOTICE_CODES = ["confirmed", "link_used"] as const;
 
@@ -48,8 +50,12 @@ export function normalizeAuthError(
       return "pkce";
     case "rate_limit":
       return "rate_limit";
+    case "email_delivery":
+      return "email_delivery";
     case "config":
       return "config";
+    case "connection":
+      return "connection";
     case "unconfirmed":
     case "credentials":
     case "invalid":
@@ -87,8 +93,12 @@ export function authErrorMessage(code?: AuthErrorCode) {
       return "This email link must be opened on the same device and browser. Request a new link if it still does not work.";
     case "rate_limit":
       return "Too many attempts. Please wait a moment and try again.";
+    case "email_delivery":
+      return "Email delivery is not available for this address yet. Contact support if you need help accessing your account.";
     case "config":
       return "Sign-in could not be completed. Contact support if this continues.";
+    case "connection":
+      return "We could not connect just now. Check your connection and try again.";
     case "expired":
     case "invalid":
     case "auth":
@@ -109,7 +119,9 @@ export function authNoticeMessage(code?: AuthNoticeCode | AuthErrorCode) {
       return "This email link has already been used or has expired. If your account is confirmed, log in below.";
     case "pkce":
     case "rate_limit":
+    case "email_delivery":
     case "config":
+    case "connection":
       return authErrorMessage(code);
     default:
       return undefined;

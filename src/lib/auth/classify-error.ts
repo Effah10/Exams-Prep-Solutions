@@ -2,6 +2,7 @@ export const AUTH_FAILURE_KINDS = [
   "expired",
   "pkce",
   "rate_limit",
+  "email_delivery",
   "config",
   "credentials",
   "unconfirmed",
@@ -51,11 +52,27 @@ export function classifyAuthFailure(error?: {
   }
 
   if (
+    code === "email_address_not_authorized" ||
+    code === "email_provider_disabled" ||
+    blob.includes("error sending confirmation email") ||
+    blob.includes("error sending recovery email") ||
+    blob.includes("email delivery") ||
+    blob.includes("smtp")
+  ) {
+    return "email_delivery";
+  }
+
+  if (code === "email_address_invalid") {
+    return "invalid";
+  }
+
+  if (
     blob.includes("redirect_uri") ||
     blob.includes("redirect url") ||
     blob.includes("not allowed") ||
     blob.includes("invalid redirect") ||
-    blob.includes("unsupported redirect")
+    blob.includes("unsupported redirect") ||
+    code === "signup_disabled"
   ) {
     return "config";
   }
@@ -80,7 +97,8 @@ export function classifyAuthFailure(error?: {
     blob.includes("failed to fetch") ||
     blob.includes("network") ||
     blob.includes("fetch failed") ||
-    blob.includes("load failed")
+    blob.includes("load failed") ||
+    code === "auth_request_failed"
   ) {
     return "connection";
   }
@@ -98,6 +116,8 @@ export function authFailureUserMessage(kind: AuthFailureKind) {
       return "This email link must be opened on the same device and browser. Request a new link if it still does not work.";
     case "rate_limit":
       return "Too many attempts. Please wait a moment and try again.";
+    case "email_delivery":
+      return "Confirmation email delivery is not available for this address yet. Contact support if you need help accessing your account.";
     case "config":
       return "Sign-in could not be completed. Contact support if this continues.";
     case "expired":

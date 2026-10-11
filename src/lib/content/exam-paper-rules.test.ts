@@ -8,6 +8,7 @@ import {
   paperDisplayName,
   paperTypeChoices,
   parseExamPaperFilters,
+  theoryActionableReasons,
   validateExamPaper,
 } from "./exam-paper-rules.ts";
 
@@ -76,6 +77,11 @@ test("exam paper filters are constrained and round-trip to a query", () => {
     status: "",
     type: "",
   });
+});
+
+test("theory publication setup is separate from a question that still needs review", () => {
+  assert.deepEqual(theoryActionableReasons(["missing_model_answer", "missing_marking_points", "answer_unconfirmed"]), []);
+  assert.deepEqual(theoryActionableReasons(["missing_model_answer", "unresolved_warnings"]), ["unresolved_warnings"]);
 });
 
 test("paper display names use subject, year and paper type", () => {

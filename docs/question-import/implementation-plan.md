@@ -137,7 +137,7 @@ The optional template (already recognised by the extractor) can be promoted to "
 - PDF text layer;
 - OCR;
 - images, equations and tables inside questions;
-- theory import;
+- production theory import screens (the local extractor and migration 042 storage are complete; the review UI remains deferred);
 - AI suggestions, always labelled as suggestions.
 - Source-number cleanup during import review: source text with a leading number must be flagged for human review when the interface also displays an original question number. Preserve the source verbatim; do not strip a leading number automatically.
 
@@ -163,3 +163,67 @@ See `extraction-prototype.md`.
 **Still open:**
 1. **Published questions from an incomplete paper:** should they appear in general practice? Proposed: yes, while Past Papers waits for the complete paper.
 2. **Source file retention:** proposed deletion 30 days after upload, or as soon as the batch is completed or abandoned.
+
+## Theory import foundation (prototype complete, 10 October 2026)
+
+No migration or screen was added. The local-only work adds a section-aware entry point over the existing
+DOCX reader, a structured theory extractor, explicit `letter = explanation` objective support, an ignored
+report command and synthetic regression coverage. The production `extractDocx` and Import Centre remain
+on their existing objective contract.
+
+Verified locally:
+
+- 2022 theory sample: 10 main questions, Sections A/B/C, 24 part nodes, 22 suggested-answer associations,
+  no unsupported content and no parser boundary warning.
+- 2025 mixed sample: 50 objective questions/200 options/50 answer candidates, then 10 theory questions,
+  14 part nodes and 19 suggested-answer associations. One question needs review for two related warnings:
+  a part-like answer heading and the confirmed individual/nation scope discrepancy.
+- No duration, marks, selection rule or answer-all instruction was inferred from either document.
+- Synthetic coverage includes mixed boundaries, explicit answer/explanation lines, numbering continuation
+  and restart, nested parts, numbered solution lists, ambiguous/missing answers, unsupported tables,
+  conflicting answer evidence and legacy objective behavior.
+
+## Theory import storage (local migration 042, 10 October 2026)
+
+`supabase/migrations/20261010220000_042_theory_import_storage.sql` is additive and has not been applied
+to the hosted database. It does not replace objective import, save, publication or student functions,
+and it does not edit migration 041 or restore archived 032.
+
+The migration adds batch sections in source order, nested `theory_question_parts` with stable keys and
+original labels, and `theory_suggested_solutions` with an immutable extracted copy, an editable working
+copy, and explicit approval. Approved rubric points stay in `theory_marking_points` and require marks.
+A suggested answer is not copied into `questions.model_answer` or into a rubric. Duration, part marks,
+paper marks and `exam_papers.question_selection_rule` stay null when the source did not supply them.
+
+The same unapplied file now rejects forged staging approvals and rubrics, binds each suggestion approval
+to the suggestion text and the full ancestor prompt chain, and keeps the original approver and time across
+an unchanged revision and the first bank save. Rubric approval stores the approver, time and reviewed
+points plus their prompt context; Save copies those values. Correction stays in staging, and Save writes
+the question, parts, suggestions and rubric in one transaction. Saves update draft questions only, after
+locking the question and then the paper. Saved sections cannot be relinked. Trees deeper than eight parts
+and invalid root suggestions are rejected. Legacy objective RPCs cannot update or delete theory rows.
+Objective correction, repeated correction, save, removal and reset still succeed.
+
+`node scripts/local-042-theory-import-verify/run.mjs` passed 53/53 on disposable Postgres with synthetic
+rows. No client document was read.
+
+### Import Centre review (11 October 2026, local only)
+
+The existing Import Centre now stages and reviews objective, theory and mixed documents through the 042
+RPCs. Objective-only documents stay on the previous save and publication path. Theory items show the
+extracted tree beside working edits, require explicit suggestion and rubric approval, and save through
+`admin_save_theory_import_item`. No migration after 042 was added. Student theory sessions, marking
+queues and AI scoring were not started. Stop here for owner review.
+
+### Still open for theory
+
+1. Whether an approved suggestion may later be promoted to `questions.model_answer`. Approval currently
+   records provenance only.
+2. The 2025 question 1 individual/nation discrepancy. The source and warning stay unchanged.
+3. Duration, marks and question-selection rules for these papers. They remain unknown.
+4. The two earlier open decisions: practice visibility of questions from an incomplete paper, and source
+   file retention.
+5. Theory rows have no remove or reset RPC. The objective versions refuse them.
+6. A rubric whose approval was cleared can still be saved, with the bank points left unapproved.
+7. Papers created without an exam body and country are not covered by `exam_papers_identity_idx`.
+   Import Centre refuses that duplicate in the create action before insert.

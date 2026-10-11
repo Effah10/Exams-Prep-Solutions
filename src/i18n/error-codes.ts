@@ -23,6 +23,7 @@ const ERROR_CODES = [
   "credentials",
   "pkce",
   "rate_limit",
+  "email_delivery",
   "config",
   "expired",
   "connection",

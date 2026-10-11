@@ -12,17 +12,19 @@ import paperStyles from "@/components/admin/content/exam-paper.module.css";
 import { ActionMenu } from "@/components/admin/content/exam-paper-ui";
 import styles from "@/components/admin/import/import.module.css";
 import { ImportRemovalButton, ImportRemovalDialog } from "@/components/admin/import/import-removal";
+import { ImportSections } from "@/components/admin/import/import-sections";
+import { TheoryReview } from "@/components/admin/import/import-theory-review";
 import { adminRoutes } from "@/lib/constants/routes";
 import {
   answerContentChanged,
-  batchProgress,
   confirmationText,
+  hasBlockingImportWarnings,
   importUiStatus,
   isExplanationWarning,
   type ImportUiStatus,
   type ImportWorking,
 } from "@/lib/import/batch-rules";
-import type { ImportBatchItemRecord, ImportBatchRecord } from "@/lib/import/import-batch-supabase";
+import type { ImportBatchItemRecord, ImportBatchRecord, ImportPaperOption, ImportSubjectOption } from "@/lib/import/import-batch-supabase";
 import {
   attachImportPaperAction,
   bulkConfirmImportAnswersAction,
@@ -37,17 +39,22 @@ import {
   type UpdateImportItemResult,
 } from "@/lib/import/import-batch-actions";
 import { compareImportStamps } from "@/lib/import/import-stamp";
+import { bulkReviewTheoryAction, saveReadyTheoryItemsAction, type TheoryBulkSkip } from "@/lib/import/theory-import-actions";
+import { theoryDisplayStatus, theorySuggestionRevision } from "@/lib/import/theory-review-status";
+import type { TheoryApproval } from "@/lib/import/theory-stage";
 import { cn } from "@/utils/cn";
+
+type ImportListFilter = ImportUiStatus | "blocked" | "all";
 
 type UpdateImportItemFn = (
   previous: unknown,
   formData: FormData,
 ) => Promise<UpdateImportItemResult>;
 
-type PaperOption = { id: string; title: string };
+type PaperOption = ImportPaperOption;
 type TopicOption = { id: string; name: string };
 
-type PendingKind = "save" | "skip" | "resolve" | "bulk" | "bulkSave" | "publish" | null;
+type PendingKind = "save" | "skip" | "resolve" | "bulk" | "bulkSave" | "theoryBulk" | "publish" | null;
 
 /** Items per Server Function call. Calls are dispatched one at a time, so this also sets the progress step. */
 const BULK_SAVE_CHUNK = 4;
@@ -58,6 +65,24 @@ type SavedOverride = { updatedAt: string; reviewState: ImportBatchItemRecord["re
 
 const ITEM_ISSUE_CODES = ["needs_review", "unconfirmed", "explanation", "not_publishable"] as const;
 type IssueGroupKey = "unsaved_ready" | (typeof ITEM_ISSUE_CODES)[number];
+
+function itemPreview(item: ImportBatchItemRecord) {
+  if (item.itemKind !== "theory") return item.working.questionText;
+  const prompt = item.theory?.prompt?.trim() || "";
+  const label = item.theory?.sourceLabel?.trim() || "";
+  if (prompt && prompt !== label) return prompt;
+  return firstTheoryPrompt(item.theory?.parts ?? []) || prompt || item.working.questionText;
+}
+
+function firstTheoryPrompt(parts: NonNullable<ImportBatchItemRecord["theory"]>["parts"]): string {
+  for (const part of parts) {
+    const text = part.prompt.trim();
+    if (text && text !== part.label) return text;
+    const nested = firstTheoryPrompt(part.parts);
+    if (nested) return nested;
+  }
+  return "";
+}
 
 function itemNumber(item: Pick<ImportBatchItemRecord, "sourceNumber" | "sequence">) {
   return item.sourceNumber ?? item.sequence;
@@ -75,6 +100,7 @@ function workingSnapshot(working: ImportWorking) {
 export function ImportWorkspace({
   batch,
   papers,
+  subjects = [],
   topics,
   listHref,
   paperHref,
@@ -86,6 +112,7 @@ export function ImportWorkspace({
 }: {
   batch: ImportBatchRecord;
   papers: PaperOption[];
+  subjects?: ImportSubjectOption[];
   topics: TopicOption[];
   listHref: string;
   paperHref?: string;
@@ -97,7 +124,7 @@ export function ImportWorkspace({
 }) {
   const t = useTranslations("admin.import");
   const router = useRouter();
-  const [filter, setFilter] = useState<ImportUiStatus | "all">("all");
+  const [filter, setFilter] = useState<ImportListFilter>("all");
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -109,6 +136,10 @@ export function ImportWorkspace({
   const [bulkReport, setBulkReport] = useState<BulkReport | null>(null);
   const [overrides, setOverrides] = useState<Record<string, SavedOverride>>({});
   const [removeOpen, setRemoveOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [editorDirty, setEditorDirty] = useState(false);
+  const [approvalPatches, setApprovalPatches] = useState<Record<string, Record<string, TheoryApproval>>>({});
+  const [theoryBulk, setTheoryBulk] = useState<{ mode: "suggestions" | "items" | "save"; completed: number; skipped: TheoryBulkSkip[] } | null>(null);
   const summaryRef = useRef<HTMLElement>(null);
   const focusSummaryRef = useRef(false);
   const dirtyRef = useRef(false);
@@ -146,23 +177,53 @@ export function ImportWorkspace({
       batch.items.map((item) => {
         const override = overrides[item.id];
         const order = override ? compareImportStamps(override.updatedAt, item.updatedAt) : null;
-        const effective = override && order != null && order > 0
+        let effective = override && order != null && order > 0
           ? { ...item, reviewState: override.reviewState, savedQuestionId: override.savedQuestionId, updatedAt: override.updatedAt, heldForReview: false }
           : item;
-        return { item: effective, status: importUiStatus(effective) };
+        const patch = approvalPatches[effective.id];
+        if (patch && effective.theory) {
+          const approvals = { ...effective.theory.approvals };
+          for (const [key, value] of Object.entries(patch)) {
+            const server = effective.theory.approvals[key];
+            if (server?.by) continue;
+            approvals[key] = value;
+          }
+          effective = { ...effective, theory: { ...effective.theory, approvals } };
+        }
+        const status = effective.itemKind === "theory"
+          ? theoryDisplayStatus({
+            reviewState: effective.reviewState,
+            warnings: effective.warnings,
+            resolvedWarnings: effective.resolvedWarnings,
+            sectionPaperId: batch.sections.find((section) => section.id === effective.sectionId)?.examPaperId ?? null,
+            theory: effective.theory,
+            theoryExtracted: effective.theoryExtracted,
+          })
+          : importUiStatus(effective);
+        return { item: effective, status, display: status };
       }),
-    [batch.items, overrides],
+    [approvalPatches, batch.items, batch.sections, overrides],
   );
 
-  const counts = useMemo(() => batchProgress(allItems.map((entry) => entry.item)), [allItems]);
+  const counts = useMemo(() => {
+    const tally = { total: allItems.length, needs: 0, ready: 0, saved: 0, skipped: 0, blocked: 0 };
+    for (const entry of allItems) {
+      if (entry.status === "needs_review") tally.needs += 1;
+      else if (entry.status === "ready") tally.ready += 1;
+      else if (entry.status === "saved") tally.saved += 1;
+      else if (entry.status === "blocked") tally.blocked += 1;
+      else tally.skipped += 1;
+    }
+    return tally;
+  }, [allItems]);
 
   const listFor = useCallback(
-    (nextFilter: ImportUiStatus | "all", nextSearch: string) => {
+    (nextFilter: ImportListFilter, nextSearch: string) => {
       const needle = nextSearch.trim().toLowerCase();
       return allItems.filter((entry) => {
         if (nextFilter !== "all" && entry.status !== nextFilter) return false;
         if (!needle) return true;
-        return entry.item.working.questionText.toLowerCase().includes(needle) || String(itemNumber(entry.item)).includes(needle);
+        return itemPreview(entry.item).toLowerCase().includes(needle) || String(itemNumber(entry.item)).includes(needle);
       });
     },
     [allItems],
@@ -246,14 +307,13 @@ export function ImportWorkspace({
   const [queuedBulk, setQueuedBulk] = useState<{ onlyIds: string[] | null } | null>(null);
 
   const runBulkSave = (onlyIds: string[] | null) => {
-    if (writeLockRef.current || !batch.examPaperId) return;
+    if (writeLockRef.current) return;
     const targets = readyItems.filter((item) => !onlyIds || onlyIds.includes(item.id));
+    const objectiveTargets = targets.filter((item) => item.itemKind !== "theory");
+    const theoryTargets = targets.filter((item) => item.itemKind === "theory");
+    if (!targets.length || (objectiveTargets.length > 0 && !batch.examPaperId && theoryTargets.length === 0)) return;
     const savedBefore = counts.saved;
     const needsBefore = counts.needs;
-    if (targets.length === 0) {
-      setBulkReport({ saved: 0, alreadySaved: savedBefore, needsReview: needsBefore, failed: [] });
-      return;
-    }
     writeLockRef.current = true;
     setPendingKind("bulkSave");
     setBulkReport(null);
@@ -263,52 +323,65 @@ export function ImportWorkspace({
     startTransition(async () => {
       const results: BulkSaveItemResult[] = [];
       try {
-        for (let start = 0; start < targets.length; start += BULK_SAVE_CHUNK) {
-          const chunk = targets.slice(start, start + BULK_SAVE_CHUNK).map((item) => ({ itemId: item.id, expectedUpdatedAt: stampFor(item.id) }));
-          let outcome: Awaited<ReturnType<typeof saveReadyImportItemsAction>> | null = null;
-          try {
-            outcome = await saveReadyImportItemsAction(batch.id, chunk);
-          } catch {
-            outcome = null;
-          }
-          if (!outcome || "error" in outcome) {
-            const reason = outcome && "error" in outcome ? outcome.error : null;
-            const error: BulkSaveItemResult["error"] = reason === "permission" || reason === "paperRequired" ? reason : "saveFailed";
-            const rest: BulkSaveItemResult[] = targets.slice(start).map((item) => ({ itemId: item.id, outcome: "failed", error }));
-            if (error === "permission" || error === "paperRequired") {
-              results.push(...rest);
-              break;
-            }
-            results.push(...rest.slice(0, chunk.length));
-          } else {
-            const saved: Record<string, SavedOverride> = {};
-            for (const result of outcome.results) {
-              results.push(result);
-              // Only a version this call wrote may replace the editor's; others could hide another tab's edit.
-              if (result.outcome === "saved" && result.updatedAt) {
-                mergeStamp(result.itemId, result.updatedAt);
-                saved[result.itemId] = { updatedAt: result.updatedAt, reviewState: "saved", savedQuestionId: result.savedQuestionId ?? null };
-              }
-            }
-            if (Object.keys(saved).length) setOverrides((previous) => ({ ...previous, ...saved }));
-          }
-          setBulkProgress({ done: Math.min(start + BULK_SAVE_CHUNK, targets.length), total: targets.length });
+        const groups = [
+          { kind: "objective" as const, items: batch.examPaperId ? objectiveTargets : [] },
+          { kind: "theory" as const, items: theoryTargets },
+        ];
+        if (!batch.examPaperId) {
+          results.push(...objectiveTargets.map((item) => ({ itemId: item.id, outcome: "failed" as const, error: "paperRequired" as const })));
         }
-      } finally {
-        const saved = results.filter((result) => result.outcome === "saved").length;
+        let done = batch.examPaperId ? 0 : objectiveTargets.length;
+        let stop = false;
+        for (const group of groups) {
+          if (stop) break;
+          for (let start = 0; start < group.items.length; start += BULK_SAVE_CHUNK) {
+            const slice = group.items.slice(start, start + BULK_SAVE_CHUNK);
+            const chunk = slice.map((item) => ({ itemId: item.id, expectedUpdatedAt: stampFor(item.id) }));
+            let outcome: Awaited<ReturnType<typeof saveReadyImportItemsAction>> | null = null;
+            try {
+              outcome = group.kind === "theory"
+                ? await saveReadyTheoryItemsAction(batch.id, chunk)
+                : await saveReadyImportItemsAction(batch.id, chunk);
+            } catch {
+              outcome = null;
+            }
+            if (!outcome || "error" in outcome) {
+              const reason = outcome && "error" in outcome ? outcome.error : null;
+              const error: BulkSaveItemResult["error"] = reason === "permission" || reason === "paperRequired" ? reason : "saveFailed";
+              const rest: BulkSaveItemResult[] = group.items.slice(start).map((item) => ({ itemId: item.id, outcome: "failed", error }));
+              results.push(...(error === "permission" || error === "paperRequired" ? rest : rest.slice(0, chunk.length)));
+              if (error === "permission" || error === "paperRequired") stop = true;
+              if (stop) break;
+            } else {
+              const saved: Record<string, SavedOverride> = {};
+              for (const result of outcome.results) {
+                results.push(result);
+                if (result.outcome === "saved" && result.updatedAt) {
+                  mergeStamp(result.itemId, result.updatedAt);
+                  saved[result.itemId] = { updatedAt: result.updatedAt, reviewState: "saved", savedQuestionId: result.savedQuestionId ?? null };
+                }
+              }
+              if (Object.keys(saved).length) setOverrides((previous) => ({ ...previous, ...saved }));
+            }
+            done += slice.length;
+            setBulkProgress({ done: Math.min(done, targets.length), total: targets.length });
+          }
+        }
+        const savedCount = results.filter((result) => result.outcome === "saved").length;
         const already = results.filter((result) => result.outcome === "already_saved").length;
         const held = results.filter((result) => result.outcome === "needs_review").length;
         const failed = results
           .filter((result) => result.outcome === "failed")
           .map((result) => ({ itemId: result.itemId, number: numbers.get(result.itemId) ?? 0, error: result.error ?? "saveFailed" }));
-        const report = { saved, alreadySaved: savedBefore + already, needsReview: needsBefore + held, failed };
+        const report = { saved: savedCount, alreadySaved: savedBefore + already, needsReview: needsBefore + held, failed };
         setBulkReport(report);
         setBulkProgress(null);
-        if (saved > 0) setPublishIssues(null);
+        if (savedCount > 0) setPublishIssues(null);
+        router.refresh();
+        void recordBulkImportSaveAction(batch.id, { saved: savedCount, alreadySaved: report.alreadySaved, needsReview: report.needsReview, failed: failed.length });
+      } finally {
         writeLockRef.current = false;
         setPendingKind(null);
-        router.refresh();
-        void recordBulkImportSaveAction(batch.id, { saved, alreadySaved: report.alreadySaved, needsReview: report.needsReview, failed: failed.length });
       }
     });
   };
@@ -386,10 +459,15 @@ export function ImportWorkspace({
     else setSelectedId(targetId);
   };
 
-  const changeList = (nextFilter: ImportUiStatus | "all", nextSearch: string) => {
+  const changeList = (nextFilter: ImportListFilter, nextSearch: string) => {
+    if (nextFilter !== filter) setSelectedIds([]);
+    else if (nextSearch !== search) {
+      const visible = new Set(listFor(nextFilter, nextSearch).map((entry) => entry.item.id));
+      setSelectedIds((previous) => previous.filter((id) => visible.has(id)));
+    }
     setFilter(nextFilter);
     setSearch(nextSearch);
-    if (dirtyRef.current) {
+    if (editorDirty) {
       setSelectedId(current?.id ?? null);
       return;
     }
@@ -431,8 +509,19 @@ export function ImportWorkspace({
   const membership = batch.paperMembership ?? null;
   const missingFromPaper = membership ? Math.max(0, membership.savedTotal - membership.savedOnPaper) : 0;
   const busy = pendingKind !== null;
+  const hasTheory = allItems.some((entry) => entry.item.itemKind === "theory");
+  const hasObjective = allItems.some((entry) => entry.item.itemKind !== "theory");
+  const theoryOnly = hasTheory && !hasObjective;
+  const warningBlocked = allItems.some((entry) => {
+    const item = entry.item;
+    if (item.itemKind === "theory") {
+      return item.warnings.some((warning) => !item.resolvedWarnings.includes(warning.code) && (warning.severity === "error" || String(warning.code) === "prompt_answer_scope_mismatch"));
+    }
+    return hasBlockingImportWarnings(item.warnings, item.resolvedWarnings);
+  });
+  const stageStatus = warningBlocked && counts.needs > 0 ? "blocked" : counts.needs > 0 ? "needs" : counts.ready > 0 ? "ready" : counts.saved > 0 ? "saved" : "needs";
 
-  const filterRow = (value: ImportUiStatus | "all", count: number) => (
+  const filterRow = (value: ImportListFilter, count: number) => (
     <button
       key={value}
       type="button"
@@ -447,8 +536,94 @@ export function ImportWorkspace({
     </button>
   );
 
+  const visibleTheory = items.filter((entry) => entry.item.itemKind === "theory");
+  const selectedTheory = visibleTheory.filter((entry) => selectedIds.includes(entry.item.id));
+  const allVisibleSelected = visibleTheory.length > 0 && visibleTheory.every((entry) => selectedIds.includes(entry.item.id));
+  const toggleSelected = (itemId: string) => {
+    setSelectedIds((previous) => previous.includes(itemId) ? previous.filter((id) => id !== itemId) : [...previous, itemId]);
+  };
+  const runTheoryBulk = (mode: "suggestions" | "items" | "save") => {
+    if (writeLockRef.current || !selectedTheory.length) return;
+    const dirtyId = dirtyRef.current ? current?.id ?? null : null;
+    const localSkips: TheoryBulkSkip[] = dirtyId && selectedIds.includes(dirtyId)
+      ? [{ itemId: dirtyId, sourceNumber: current?.sourceNumber ?? null, reason: "unsaved" }]
+      : [];
+    const ids = selectedTheory.map((entry) => entry.item.id).filter((id) => id !== dirtyId);
+    if (!ids.length) {
+      setTheoryBulk({ mode, completed: 0, skipped: localSkips });
+      return;
+    }
+    writeLockRef.current = true;
+    setPendingKind("theoryBulk");
+    startTransition(async () => {
+      try {
+        const result = await bulkReviewTheoryAction(batch.id, ids, mode);
+        if ("error" in result) {
+          setNotice(t(`errors.${result.error}` as "errors.permission"));
+          return;
+        }
+        setTheoryBulk({ mode, completed: result.completed, skipped: [...result.skipped, ...localSkips] });
+        if (mode === "suggestions") {
+          setApprovalPatches((previous) => {
+            const next = { ...previous };
+            for (const approval of result.approvedSuggestions) {
+              const item = allItems.find((entry) => entry.item.id === approval.itemId)?.item;
+              if (!item?.theory) continue;
+              next[approval.itemId] = {
+                ...(next[approval.itemId] ?? {}),
+                [approval.key]: { by: "", at: "", revision: theorySuggestionRevision(item.theory, approval.key) },
+              };
+            }
+            return next;
+          });
+        } else {
+          setOverrides((previous) => {
+            const next = { ...previous };
+            for (const id of result.completedIds) {
+              const item = allItems.find((entry) => entry.item.id === id)?.item;
+              if (!item) continue;
+              next[id] = {
+                updatedAt: new Date().toISOString(),
+                reviewState: mode === "save" ? "saved" : "approved",
+                savedQuestionId: item.savedQuestionId,
+              };
+            }
+            return next;
+          });
+        }
+        router.refresh();
+      } finally {
+        writeLockRef.current = false;
+        setPendingKind(null);
+      }
+    });
+  };
+
+  const questionFilters = (
+    <>
+      <label className={styles.filterSearch}>
+        <span className="sr-only">{t("searchQuestions")}</span>
+        <input
+          type="search"
+          className={common.input}
+          value={search}
+          onChange={(event) => changeList(filter, event.currentTarget.value)}
+          placeholder={t("searchPlaceholder")}
+        />
+      </label>
+      <div className={theoryOnly ? styles.theoryChipRow : styles.filterChips} role="group" aria-label={t("statusFilters")}>
+        {filterRow("all", counts.total)}
+        {filterRow("needs_review", counts.needs)}
+        {filterRow("ready", counts.ready)}
+        {filterRow("saved", counts.saved)}
+        {hasTheory ? filterRow("blocked", counts.blocked) : null}
+        {filterRow("skipped", counts.skipped)}
+      </div>
+    </>
+  );
+
   return (
-    <div className={styles.workspaceShell}>
+    <div className={styles.workspaceShell} data-theory={theoryOnly || undefined}>
       {resume ? <p className={cn(common.banner, common.bannerInfo)} data-testid="import-resume-notice" role="status">{t("resumeNotice")}</p> : null}
       <header className={styles.batchHeader}>
         <div className={styles.batchTitle}>
@@ -456,7 +631,7 @@ export function ImportWorkspace({
           <p className={styles.batchMetaLine}>
             <span data-testid="import-paper-name">{paperName ?? t("noPaper")}</span>
             <span aria-hidden="true">·</span>
-            <span data-testid="import-progress">{t("listCounts", counts)}</span>
+            <span data-testid="import-progress">{t(hasTheory ? "listCountsTheory" : "listCounts", counts)}</span>
           </p>
           {membership && missingFromPaper > 0 ? (
             <p className={styles.membershipWarning} role="status" data-testid="import-membership-warning">
@@ -470,36 +645,40 @@ export function ImportWorkspace({
               {membership ? t("openPaperCount", { count: membership.paperTotal }) : t("openPaper")}
             </Link>
           ) : null}
+          {hasObjective ? (
+            <button
+              type="button"
+              className={cn(paperStyles.btn, paperStyles.btnSecondary)}
+              disabled={busy}
+              aria-busy={pendingKind === "bulk" || undefined}
+              data-testid="import-bulk-confirm"
+              onClick={runBulkConfirm}
+            >
+              {pendingKind === "bulk" ? t("bulkConfirming") : t("bulkConfirm")}
+            </button>
+          ) : null}
           <button
             type="button"
             className={cn(paperStyles.btn, paperStyles.btnSecondary)}
-            disabled={busy}
-            aria-busy={pendingKind === "bulk" || undefined}
-            data-testid="import-bulk-confirm"
-            onClick={runBulkConfirm}
-          >
-            {pendingKind === "bulk" ? t("bulkConfirming") : t("bulkConfirm")}
-          </button>
-          <button
-            type="button"
-            className={cn(paperStyles.btn, paperStyles.btnSecondary)}
-            disabled={busy || !batch.examPaperId || readyItems.length === 0}
+            disabled={busy || readyItems.length === 0 || (readyItems.some((item) => item.itemKind !== "theory") && !batch.examPaperId)}
             aria-busy={pendingKind === "bulkSave" || undefined}
             data-testid="import-save-all"
             onClick={() => requestBulkSave(null)}
           >
             <Save aria-hidden="true" size={16} /> {t("saveAllReady", { count: readyItems.length })}
           </button>
-          <button
-            type="button"
-            className={cn(paperStyles.btn, paperStyles.btnPrimary)}
-            disabled={busy || !batch.examPaperId}
-            aria-busy={pendingKind === "publish" || undefined}
-            data-testid="import-publish"
-            onClick={runPublish}
-          >
-            {pendingKind === "publish" ? t("publishingPaper") : t("publishPaper")}
-          </button>
+          {hasObjective ? (
+            <button
+              type="button"
+              className={cn(paperStyles.btn, paperStyles.btnPrimary)}
+              disabled={busy || !batch.examPaperId}
+              aria-busy={pendingKind === "publish" || undefined}
+              data-testid="import-publish"
+              onClick={runPublish}
+            >
+              {pendingKind === "publish" ? t("publishingPaper") : t("publishPaper")}
+            </button>
+          ) : null}
           <ActionMenu
             label={t("moreActions")}
             trigger={<><MoreHorizontal aria-hidden="true" size={16} /> {t("moreActions")}</>}
@@ -507,8 +686,23 @@ export function ImportWorkspace({
           />
         </div>
       </header>
+      {theoryOnly ? null : <p className={styles.hint}>{t("saveDraftNote")}</p>}
+      {theoryOnly ? null : <p className={styles.hint} data-testid="import-stage-status">{t(`stageStatus.${stageStatus}`)}</p>}
+      {theoryOnly ? null : <p className={styles.hint}>{hasTheory ? t("publishNoteMixed") : t("publishNote")}</p>}
       <ImportRemovalDialog batchId={batch.id} open={removeOpen} onClose={() => setRemoveOpen(false)} />
-      {!batch.examPaperId ? (
+      {batch.sections.length ? (
+        <ImportSections
+          sections={batch.sections}
+          items={batch.items}
+          papers={papers}
+          subjects={subjects}
+          onChanged={(error) => {
+            setNotice(error ? t(`errors.${error}` as "errors.saveFailed") : t("paperAttached"));
+            router.refresh();
+          }}
+        />
+      ) : null}
+      {!batch.examPaperId && batch.items.some((item) => item.itemKind !== "theory") ? (
         <PaperAttach batchId={batch.id} papers={papers} onAttached={() => setNotice(t("paperAttached"))} />
       ) : null}
 
@@ -550,25 +744,7 @@ export function ImportWorkspace({
         />
       ) : null}
 
-      <div className={styles.filterBar}>
-        <label className={styles.filterSearch}>
-          <span className="sr-only">{t("searchQuestions")}</span>
-          <input
-            type="search"
-            className={common.input}
-            value={search}
-            onChange={(event) => changeList(filter, event.currentTarget.value)}
-            placeholder={t("searchPlaceholder")}
-          />
-        </label>
-        <div className={styles.filterChips} role="group" aria-label={t("statusFilters")}>
-          {filterRow("all", counts.total)}
-          {filterRow("needs_review", counts.needs)}
-          {filterRow("ready", counts.ready)}
-          {filterRow("saved", counts.saved)}
-          {filterRow("skipped", counts.skipped)}
-        </div>
-      </div>
+      {theoryOnly ? null : <div className={styles.filterBar}>{questionFilters}</div>}
 
       {notice ? <p className={cn(common.banner, common.bannerInfo)} role="status" data-testid="import-notice">{notice}</p> : null}
 
@@ -632,18 +808,69 @@ export function ImportWorkspace({
           options={[
             ...(current && position < 0 ? [selectedEntry!] : []),
             ...items,
-          ].map(({ item, status }) => ({
+          ].map(({ item, status, display }) => ({
             value: item.id,
-            label: t("mobilePickerOption", { number: itemNumber(item), status: t(`statuses.${status}`) }),
+            label: t("mobilePickerOption", { number: itemNumber(item), status: t(`statuses.${item.itemKind === "theory" ? display : status}`) }),
           }))}
         />
       </div>
 
       <div className={styles.layout}>
         <aside className={styles.sidebar}>
+          {theoryOnly ? <div className={styles.sidebarTools}>{questionFilters}</div> : null}
+          {hasTheory ? (
+            <div className={styles.theorySelect}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={allVisibleSelected}
+                  onChange={() => {
+                    const visible = visibleTheory.map((entry) => entry.item.id);
+                    setSelectedIds(allVisibleSelected ? [] : visible);
+                  }}
+                />
+                {t("selectVisible")}
+              </label>
+            </div>
+          ) : null}
+          {selectedIds.length ? (
+            <div className={styles.theoryBulk}>
+              <p>{t("selectedCount", { count: selectedTheory.length })}</p>
+              <div>
+                <button type="button" className={paperStyles.btn} disabled={busy || !selectedTheory.length} onClick={() => runTheoryBulk("suggestions")}>{t("bulkApproveSuggestions")}</button>
+                <button type="button" className={paperStyles.btn} disabled={busy || !selectedTheory.length} onClick={() => runTheoryBulk("save")}>{t("bulkSaveEligible")}</button>
+                <button type="button" className={paperStyles.btn} onClick={() => setSelectedIds([])}>{t("clearSelection")}</button>
+              </div>
+              {theoryBulk ? (
+                <p role="status">
+                  {t(theoryBulk.mode === "save" ? "bulkSavedResult" : "bulkApprovedResult", { completed: theoryBulk.completed, skipped: theoryBulk.skipped.length })}
+                </p>
+              ) : null}
+              {theoryBulk?.skipped.length ? (
+                <ul>
+                  {theoryBulk.skipped.map((skip) => (
+                    <li key={`${skip.itemId}-${skip.reason}`}>
+                      {t("bulkSkipLine", { number: skip.sourceNumber ?? "–", reason: t(`bulkSkip.${skip.reason}`) })}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
           <ol className={styles.itemList} aria-label={t("questionList")}>
-            {items.map(({ item, status }) => (
-              <li key={item.id}>
+            {items.map(({ item, status, display }) => {
+              const badge = item.itemKind === "theory" ? display : status;
+              return (
+              <li key={item.id} className={item.itemKind === "theory" ? styles.itemRow : undefined}>
+                {item.itemKind === "theory" ? (
+                  <input
+                    type="checkbox"
+                    className={styles.itemCheck}
+                    checked={selectedIds.includes(item.id)}
+                    aria-label={t("selectQuestion", { number: itemNumber(item) })}
+                    onChange={() => toggleSelected(item.id)}
+                  />
+                ) : null}
                 <button
                   type="button"
                   className={styles.itemButton}
@@ -654,18 +881,54 @@ export function ImportWorkspace({
                 >
                   <span className={styles.itemHead}>
                     <span className={styles.itemNumber}>Q{itemNumber(item)}</span>
-                    <span className={styles.statusTag} data-status={status}>{t(`statuses.${status}`)}</span>
+                    <span className={styles.statusTag} data-status={badge} data-kind={item.itemKind === "theory" ? "theory" : undefined}>{t(`statuses.${badge}`)}</span>
                   </span>
-                  <span className={styles.itemPreview}>{item.working.questionText}</span>
+                  <span className={styles.itemPreview}>{itemPreview(item)}</span>
+                  {hasTheory && hasObjective ? <span className={styles.changesTag}>{t(item.itemKind === "theory" ? "sectionKinds.theory" : "sectionKinds.objective")}</span> : null}
                   {status === "needs_review" && item.heldForReview ? <span className={styles.changesTag}>{t("changesSavedTag")}</span> : null}
                 </button>
               </li>
-            ))}
+              );
+            })}
           </ol>
         </aside>
 
         <div className={styles.editorPane}>
-          {current ? <ReviewPanel
+          {current?.itemKind === "theory" ? (
+            <TheoryReview
+              key={current.id}
+              item={current}
+              reviewerNames={batch.reviewerNames}
+              sectionLinked={Boolean(batch.sections.find((section) => section.id === current.sectionId)?.examPaperId)}
+              getUpdatedAt={() => stampFor(current.id)}
+              adoptVersion={(updatedAt) => mergeStamp(current.id, updatedAt)}
+              onSaved={(result) => {
+                mergeStamp(current.id, result.updatedAt);
+                if (result.reviewState === "saved" || result.reviewState === "approved") {
+                  setOverrides((previous) => ({
+                    ...previous,
+                    [current.id]: {
+                      updatedAt: result.updatedAt,
+                      reviewState: result.reviewState === "saved" ? "saved" : "approved",
+                      savedQuestionId: result.savedQuestionId ?? current.savedQuestionId,
+                    },
+                  }));
+                }
+                router.refresh();
+              }}
+              onSuggestionApproved={(stableKey, revision) => {
+                setApprovalPatches((previous) => ({
+                  ...previous,
+                  [current.id]: { ...(previous[current.id] ?? {}), [stableKey]: { by: "", at: "", revision } },
+                }));
+              }}
+              onContinue={() => { if (nextId) requestNavigate(nextId); }}
+              onDirtyChange={(dirty) => { dirtyRef.current = dirty; setEditorDirty(dirty); }}
+              registerSave={(fn) => { saveCurrentRef.current = fn; }}
+            />
+          ) : current ? <>
+            <p className={styles.kindBadge}>{t("objectiveReviewLabel")}</p>
+            <ReviewPanel
             key={current.id}
             batchId={batch.id}
             item={current}
@@ -682,15 +945,16 @@ export function ImportWorkspace({
             onNext={() => requestNavigate(nextId)}
             onDirtyChange={(dirty) => {
               dirtyRef.current = dirty;
+              setEditorDirty(dirty);
             }}
             registerSave={(fn) => {
               saveCurrentRef.current = fn;
             }}
             t={t}
-          /> : <p className={styles.hint}>{t("emptyFilter")}</p>}
+          />
+          </> : <p className={styles.hint}>{t("emptyFilter")}</p>}
         </div>
       </div>
-
     </div>
   );
 }
@@ -766,7 +1030,7 @@ function BulkReportPanel({
 
 type PublishSummaryProps = {
   issues: PublishIssue[];
-  entries: { item: ImportBatchItemRecord; status: ImportUiStatus }[];
+  entries: { item: ImportBatchItemRecord; status: ImportUiStatus | "blocked" }[];
   busy: boolean;
   readyCount: number;
   canSave: boolean;
@@ -939,6 +1203,7 @@ function ReviewPanel({
   useEffect(() => {
     dirtyNow.current = dirty;
     onDirtyChange(dirty);
+    return () => onDirtyChange(false);
   }, [dirty, onDirtyChange]);
 
   useEffect(() => {

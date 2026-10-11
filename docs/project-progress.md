@@ -2,6 +2,10 @@
 
 Last updated: 2026-10-10
 
+## UI standard for browsing filters
+
+Recorded 2026-10-10. Browsing filters apply automatically, use the shared controls, keep filter and page state in the URL, and update only the relevant results. They must not show the full-screen branded loader or remount the shell. Long metric explanations belong in an accessible disclosure that starts closed. New pages follow the existing tokens and the accepted dashboard, Exams and Mock screens. Edit forms still use an explicit Save action. The same rule is in `docs/codex-handover.md`.
+
 ## Deferred: student deletion blocked by an audit-log reference
 
 Recorded 2026-10-10. Not investigated and not fixed in the progress work.
@@ -14,6 +18,7 @@ Peter Jackson (`pejay2474@gmail.com`, student `472cc400-9a6f-4d0d-ad9e-d7b3e1615
 | --- | --- |
 | Sample inspection (WASSCE 2022 Social Studies Paper 1) | **Completed.** `docs/question-import/wassce-2022-sample-inspection.md`: 50 objective questions with 4 options each and one bold option each. Question 28 has Roman-numeral statements. Question 40 has no explanation. The explanation under Question 41 appears to belong to Question 40 (flagged, not moved). |
 | DOCX extraction prototype | **Completed, local only.** `src/lib/import/docx` plus `scripts/local-docx-extract` (output git-ignored). 11 synthetic tests. On the sample: 50 items, 48 needing confirmation, 2 needing attention, 0 blocked. No dependency, route, storage or database use. |
+| Theory extraction foundation | **Completed as a local prototype only (2026-10-10).** Reuses the validated DOCX reader, separates Objective/Theory ranges, preserves nested parts and suggested answers, and leaves production Import Centre actions objective-only. Real local results: 2022 = 10 theory questions/24 part nodes/22 answer associations; 2025 = 50 objective plus 10 theory/14 part nodes/19 answer associations. The 2025 individual/nation discrepancy is flagged, not changed. No migration or screen. |
 | Architecture and compatibility proposal | **Completed (proposal).** `docs/question-import/architecture-proposal.md` |
 | Optional topics, Unclassified difficulty, publication timestamps | **Phase 1 done locally, not applied live.** Migration `20260929120000_020_optional_topics_difficulty_publication.sql` (needs 011, 018 and 019 first). Runbook: `docs/020-optional-topics-runbook.md`. Isolated embedded Postgres: new harness 65/65, practice 47/47 (also with `--skip-018`), 018 harness 141/141. `npm test`, `tsc`, lint, `i18n:check` and the build pass. Browser checks ran on development fixtures only. Not yet run against Supabase. |
 | Exam papers and membership | **021 is applied. The simpler admin workflow is local only.** Migration `20260930120000_022_simplify_exam_papers.sql` and `docs/022-simplify-exam-papers-runbook.md`. Questions remain master records. Do not edit or rerun 021. |

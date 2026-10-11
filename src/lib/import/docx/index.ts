@@ -1,9 +1,11 @@
 import { extractQuestions, type ExtractOptions, type ExtractionResult } from "./extract.ts";
+import { extractPaperSections, type PaperExtractionResult } from "./paper.ts";
 import { readBlocks } from "./wordml.ts";
 import { DEFAULT_ZIP_LIMITS, readZip, ZipError, type ZipLimits } from "./zip.ts";
 import { XmlError } from "./xml.ts";
 
 export type DocxExtraction = { status: "ok"; result: ExtractionResult } | { status: "rejected"; code: string; message: string };
+export type PaperDocxExtraction = { status: "ok"; result: PaperExtractionResult } | { status: "rejected"; code: string; message: string };
 
 export const MAX_DOCX_BYTES = 10 * 1024 * 1024;
 
@@ -12,14 +14,24 @@ export const MAX_DOCX_BYTES = 10 * 1024 * 1024;
  * no external services. Malformed or unsafe packages are rejected with a reason, never partially read.
  */
 export function extractDocx(input: Uint8Array, options: ExtractOptions & { limits?: ZipLimits } = {}): DocxExtraction {
+  const read = readDocxBlocks(input, options.limits);
+  return read.status === "rejected" ? read : { status: "ok", result: extractQuestions(read.blocks, options) };
+}
+
+/** Local prototype for mixed/objective/theory section extraction. It uses the production reader and limits. */
+export function extractPaperDocx(input: Uint8Array, options: { limits?: ZipLimits } = {}): PaperDocxExtraction {
+  const read = readDocxBlocks(input, options.limits);
+  return read.status === "rejected" ? read : { status: "ok", result: extractPaperSections(read.blocks) };
+}
+
+function readDocxBlocks(input: Uint8Array, limits?: ZipLimits): { status: "ok"; blocks: ReturnType<typeof readBlocks> } | { status: "rejected"; code: string; message: string } {
   if (input.byteLength > MAX_DOCX_BYTES) return { status: "rejected", code: "file_too_large", message: "The document is larger than 10 MB." };
   try {
-    const zip = readZip(input, options.limits ?? DEFAULT_ZIP_LIMITS);
+    const zip = readZip(input, limits ?? DEFAULT_ZIP_LIMITS);
     const document = zip.text("word/document.xml");
     if (!document) return { status: "rejected", code: "not_docx", message: "The package has no Word document part." };
     if (zip.has("word/vbaProject.bin")) return { status: "rejected", code: "macro_document", message: "Macro-enabled documents are not accepted." };
-    const blocks = readBlocks({ document, styles: zip.text("word/styles.xml"), numbering: zip.text("word/numbering.xml") });
-    return { status: "ok", result: extractQuestions(blocks, options) };
+    return { status: "ok", blocks: readBlocks({ document, styles: zip.text("word/styles.xml"), numbering: zip.text("word/numbering.xml") }) };
   } catch (error) {
     if (error instanceof ZipError) return { status: "rejected", code: error.code, message: error.message };
     if (error instanceof XmlError) return { status: "rejected", code: "malformed_xml", message: error.message };
@@ -28,3 +40,5 @@ export function extractDocx(input: Uint8Array, options: ExtractOptions & { limit
 }
 
 export type { ExtractionResult, ExtractedQuestion, ExtractionWarning } from "./extract.ts";
+export type { PaperExtractionResult, PaperSection } from "./paper.ts";
+export type { ExtractedTheoryQuestion, TheoryExtractionResult, TheoryPart, TheoryWarning } from "./theory.ts";

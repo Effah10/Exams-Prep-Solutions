@@ -12,6 +12,7 @@ import { COUNTRIES } from "@/lib/constants/countries";
 import {
   EXAM_PAPER_SESSIONS,
   paperTypeChoices,
+  theoryActionableReasons,
   type ExamPaperDeleteState,
   type ExamPaperDraft,
   type ExamPaperFormState,
@@ -320,16 +321,22 @@ export function ExamPaperHeader({
       checks.push({ key: issue, message: t(`readiness.${issue}` as "readiness.year") });
     }
   }
+  const theoryPaper = paper.paperType === "theory";
   if (publication.problems.length) {
-    checks.push({
-      key: "question_problems",
-      message: t("questionsNeedCorrections", { count: publication.problems.length }),
-      href: questionsHref(pageHref, "problems"),
-      action: t("reviewQuestions"),
-    });
+    const actionable = theoryPaper
+      ? publication.problems.filter((problem) => theoryActionableReasons(problem.reasons).length > 0)
+      : publication.problems;
+    if (actionable.length) {
+      checks.push({
+        key: "question_problems",
+        message: t("questionsNeedCorrections", { count: actionable.length }),
+        href: questionsHref(pageHref, "problems"),
+        action: t("reviewQuestions"),
+      });
+    }
   }
-  const draftCount = publication.draftQuestionIds.length;
-  const needsConfirm = checks.length === 0 && publication.paperIssues.includes("confirm_questions");
+  const draftCount = theoryPaper ? 0 : publication.draftQuestionIds.length;
+  const needsConfirm = !theoryPaper && checks.length === 0 && publication.paperIssues.includes("confirm_questions");
   const history = Boolean(paper.firstPublishedAt || paper.lastPublishedAt);
   const canDelete = canEdit && paper.status === "draft" && readiness.deleteBlocker === null && (!history || publishPermission);
   const deleteHint =
@@ -389,7 +396,12 @@ export function ExamPaperHeader({
             <form id={formId} action={statusForm} hidden>
               <StatusFields paper={paper} tab={tab} editing={editing} returnQuery={returnQuery} />
             </form>
-            {paper.status === "draft" ? publishButton : null}
+            {paper.status === "draft" && theoryPaper ? (
+              <span className={styles.theoryPublishNote}>
+                <button type="button" className={cn(styles.btn, styles.btnSecondary)} disabled>{t("theoryPublishUnavailable")}</button>
+                <span>{t("theoryPublishHint")}</span>
+              </span>
+            ) : paper.status === "draft" ? publishButton : null}
             {paper.status === "published" ? (
               <button type="submit" form={formId} name="status" value="draft" className={cn(styles.btn, styles.btnSecondary)} disabled={!publishPermission || statusPending}>
                 <Undo2 aria-hidden="true" size={16} /> {t("withdraw")}

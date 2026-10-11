@@ -291,6 +291,7 @@ export async function ExamPaperDetailView({
           pageHref={currentHref}
           importHref={canModify ? `${adminRoutes.questionImport}?paper=${paper.id}` : undefined}
           startAdding={adding}
+          theoryPaper={paper.paperType === "theory"}
         />
       )}
     </div>

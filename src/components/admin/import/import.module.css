@@ -871,8 +871,23 @@
     gap: 0.45rem;
   }
 
+  .workspaceShell[data-theory] .navMobile {
+    display: none;
+  }
+
   .itemList {
     display: none;
+  }
+
+  .workspaceShell[data-theory] .itemList {
+    display: grid;
+    max-height: 14rem;
+    overflow-y: auto;
+  }
+
+  .workspaceShell[data-theory] .sidebar {
+    position: static;
+    max-height: none;
   }
 
   .batchActions {
@@ -884,4 +899,462 @@
     flex-basis: 100%;
     line-height: 1.3;
   }
+}
+
+.sectionList,
+.sectionCard,
+.theoryBlock,
+.theoryPart {
+  display: grid;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.sectionList {
+  margin-bottom: 0.15rem;
+}
+
+.sectionHeading {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.sectionCard,
+.theoryPart {
+  border: 1px solid var(--admin-border);
+  border-radius: 0.75rem;
+  padding: 0.75rem;
+}
+
+.sectionCardHead,
+.sectionActions,
+.rubricRow,
+.detectedList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+}
+
+.detectedList {
+  margin: 0;
+}
+
+.detectedList div {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.detectedList dt {
+  color: var(--admin-muted);
+}
+
+.detectedList dd,
+.originalText {
+  margin: 0;
+}
+
+.detectedList dd[data-unknown] {
+  color: var(--admin-muted);
+  font-weight: 500;
+}
+
+.originalText {
+  white-space: pre-wrap;
+  color: var(--admin-muted);
+  font: inherit;
+}
+
+.sectionLink {
+  display: flex;
+  flex: 1 1 12rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.sectionLink select {
+  width: 100%;
+  min-width: 0;
+}
+
+.createPaper,
+.theoryBlock label {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 12rem;
+}
+
+.createPaper {
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+}
+
+.rubricRow input,
+.rubricRow select,
+.theoryBlock textarea,
+.sectionLink select,
+.createPaper input,
+.createPaper select {
+  width: 100%;
+  min-width: 0;
+}
+
+.unapproved {
+  margin: 0;
+  color: var(--admin-danger, #9a3412);
+}
+
+.approved {
+  margin: 0;
+}
+
+.journey {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid var(--admin-border);
+  border-radius: 999px;
+  padding: 0.2rem 0.55rem;
+  color: var(--admin-muted);
+  font-size: 0.78rem;
+}
+
+.steps li span {
+  display: inline-grid;
+  place-items: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 999px;
+  background: var(--admin-border);
+  color: inherit;
+  font-size: 0.72rem;
+}
+
+.steps li[data-current] {
+  color: var(--admin-text, inherit);
+  border-color: var(--admin-accent, #1d4ed8);
+  font-weight: 650;
+}
+
+.steps li[data-done] {
+  color: var(--admin-text, inherit);
+}
+
+.kindBadge {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+
+.help {
+  font-size: 0.84rem;
+}
+
+.help summary {
+  cursor: pointer;
+}
+
+.help ol,
+.help ul {
+  margin: 0.45rem 0 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.optionRow,
+.optionForm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: end;
+}
+
+.optionForm {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+}
+
+.optionForm button,
+.textButton {
+  justify-self: start;
+}
+
+.textButton {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+}
+
+.sectionHeading {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.warningLine {
+  margin: 0;
+  color: var(--admin-danger, #9a3412);
+}
+
+.workspaceShell[data-theory] .statusTag[data-status="ready"] {
+  background: color-mix(in srgb, var(--sea-blue) 14%, var(--admin-surface));
+  color: var(--sea-blue);
+}
+
+.workspaceShell[data-theory] .statusTag[data-status="saved"],
+.statusTag[data-kind="theory"][data-status="saved"] {
+  background: var(--admin-green-soft);
+  color: var(--admin-green);
+}
+
+.statusTag[data-kind="theory"][data-status="ready"] {
+  background: color-mix(in srgb, var(--sea-blue) 14%, var(--admin-surface));
+  color: var(--sea-blue);
+}
+
+.statusTag[data-status="blocked"] {
+  background: var(--admin-danger-soft);
+  color: var(--admin-danger);
+}
+
+.statusTag[data-phrase] {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.itemRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.35rem;
+}
+
+.itemRow .itemButton {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.itemCheck {
+  margin-top: 0.55rem;
+  flex: 0 0 auto;
+}
+
+.theorySelect {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-bottom: 0.4rem;
+  font-size: 0.75rem;
+}
+
+.theorySelect label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.theoryBulk {
+  display: grid;
+  gap: 0.35rem;
+  margin-bottom: 0.5rem;
+  font-size: 0.75rem;
+}
+
+.theoryBulk div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.theoryBulk button {
+  min-height: 0;
+  width: auto;
+  border: 1px solid var(--admin-border);
+  border-radius: 999px;
+  background: var(--admin-surface);
+  padding: 0.22rem 0.5rem;
+  font-size: 0.68rem;
+  line-height: 1.2;
+}
+
+.theoryBulk ul {
+  margin: 0;
+  padding-left: 1rem;
+}
+
+.theoryDraftNote {
+  color: var(--admin-muted);
+  font-size: 0.75rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.sidebarTools .filterSearch {
+  flex: none;
+  width: 100%;
+  min-width: 0;
+}
+
+.theoryChipRow {
+  display: flex;
+  gap: 0.35rem;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.theoryChipRow .filterRow {
+  width: auto;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  padding: 0.28rem 0.55rem;
+}
+
+.theoryReview {
+  display: grid;
+  gap: 0.65rem;
+  width: 100%;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.theoryCard {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 0;
+  border: 1px solid var(--admin-border);
+  border-radius: 0.75rem;
+  padding: 0.65rem 0.75rem;
+  background: var(--admin-surface);
+}
+
+.theoryPart {
+  gap: 0.45rem;
+}
+
+.theoryCard h3,
+.theoryPart h3 {
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.theoryCardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.theoryFields {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.theoryFields textarea,
+.theoryCard textarea,
+.theoryPart textarea {
+  width: 100%;
+  min-width: 0;
+}
+
+.fieldLabel {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.theoryOriginal {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--admin-muted);
+  background: var(--admin-soft);
+  border-radius: 0.45rem;
+  padding: 0.45rem 0.55rem;
+  font: inherit;
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+
+.theoryTree {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.theoryPart[data-depth="1"],
+.theoryPart[data-depth="2"],
+.theoryPart[data-depth="3"] {
+  margin-inline-start: 0.85rem;
+}
+
+.theoryNote,
+.theoryMeta,
+.theoryActionNote,
+.theoryWarn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.theoryWarn {
+  color: var(--admin-text, inherit);
+}
+
+.markRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.markRow span {
+  min-width: 0;
+}
+
+.markRow input {
+  width: 5.5rem;
+  flex: 0 0 auto;
+}
+
+.theoryActions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0 0.15rem;
+  border-top: 1px solid var(--admin-border);
+  background: var(--admin-surface);
+}
+
+.theoryActionNote {
+  flex: 1 1 100%;
 }

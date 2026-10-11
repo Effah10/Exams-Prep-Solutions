@@ -47,6 +47,8 @@ export const DEV_IMPORT_FIXTURE: ImportBatchRecord = {
   paperSuggestions: [],
   rejectionCode: null,
   rejectionMessage: null,
+  sections: [],
+  reviewerNames: {},
   createdAt: "2026-09-30T10:00:00.000Z",
   updatedAt: "2026-09-30T10:00:00.000Z",
   items: [
@@ -78,6 +80,11 @@ export const DEV_IMPORT_FIXTURE: ImportBatchRecord = {
       savedQuestionId: null,
       reviewHistory: [],
       heldForReview: false,
+      itemKind: null,
+      sectionId: null,
+      theory: null,
+      theoryExtracted: null,
+      theoryCanSave: false,
       updatedAt: "2026-09-30T10:00:00.000Z",
     },
     {
@@ -113,6 +120,11 @@ export const DEV_IMPORT_FIXTURE: ImportBatchRecord = {
       savedQuestionId: null,
       reviewHistory: [],
       heldForReview: false,
+      itemKind: null,
+      sectionId: null,
+      theory: null,
+      theoryExtracted: null,
+      theoryCanSave: false,
       updatedAt: "2026-09-30T10:00:00.000Z",
     },
     {
@@ -157,10 +169,15 @@ export const DEV_IMPORT_FIXTURE: ImportBatchRecord = {
       savedQuestionId: "23000000-0000-4000-8000-000000000050",
       reviewHistory: [],
       heldForReview: false,
+      itemKind: null,
+      sectionId: null,
+      theory: null,
+      theoryExtracted: null,
+      theoryCanSave: false,
       updatedAt: "2026-09-30T10:05:00.000Z",
     },
   ],
 };
 
-export const DEV_IMPORT_PAPERS = [{ id: PAPER, title: "Social Studies · 2022 · Objective" }];
+export const DEV_IMPORT_PAPERS = [{ id: PAPER, title: "Social Studies · 2022 · Objective", paperType: "objective", subjectId: null, year: 2022, paperNumber: "2" }];
 export const DEV_IMPORT_TOPICS = [{ id: "23000000-0000-4000-8000-000000000020", name: "Governance" }];

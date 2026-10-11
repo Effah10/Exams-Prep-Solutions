@@ -12,12 +12,50 @@ import { adminRoutes } from "@/lib/constants/routes";
 import {
   deleteAbandonedImportAction,
   previewImportRemovalAction,
+  removeFailedImportAction,
   removeImportBatchAction,
   removeImportItemAction,
   type ImportRemovalPreview,
 } from "@/lib/import/import-batch-actions";
 
 const REASONS = ["linked_existing", "not_draft", "used_in_attempt", "other_paper", "other_import", "exam_linked", "paper_published", "paper_archived", "missing"] as const;
+
+export function RemoveFailedImportButton({ batchId }: { batchId: string }) {
+  const t = useTranslations("admin.import");
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  const confirm = () => {
+    startTransition(async () => {
+      const result = await removeFailedImportAction(batchId);
+      if ("error" in result) {
+        setError(result.error === "storage" ? t("deleteStorageError") : t("deleteCleanupError"));
+        return;
+      }
+      setOpen(false);
+      router.refresh();
+    });
+  };
+
+  return (
+    <>
+      <button type="button" className={common.buttonSecondary} data-testid="import-remove-failed" onClick={() => { setError(null); setOpen(true); }}>{t("removeFailed")}</button>
+      {open ? (
+        <div className={styles.dialog} role="dialog" aria-labelledby="import-failed-title">
+          <p id="import-failed-title">{t("removeFailedTitle")}</p>
+          <p className={styles.hint}>{t("removeFailedBody")}</p>
+          {error ? <p className={styles.error} role="alert">{error}</p> : null}
+          <div className={styles.dialogActions}>
+            <button type="button" className={common.buttonSecondary} onClick={() => setOpen(false)}>{t("removeCancel")}</button>
+            <button type="button" className={common.button} disabled={pending} onClick={confirm}>{pending ? t("removeWorking") : t("removeFailedConfirm")}</button>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}
 
 export function DeleteAbandonedImportButton({ batchId }: { batchId: string }) {
   const t = useTranslations("admin.import");

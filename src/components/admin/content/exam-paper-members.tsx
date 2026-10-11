@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { useActionState, useId, useState } from "react";
 
 import { ActionMenu, AdminDialog } from "@/components/admin/content/exam-paper-ui";
-import type { ExamPaperMember, ExamPaperMembershipState, ExamPaperQuestionProblem } from "@/lib/content/exam-paper-rules";
+import { theoryActionableReasons, type ExamPaperMember, type ExamPaperMembershipState, type ExamPaperQuestionProblem } from "@/lib/content/exam-paper-rules";
 import type { ExamPaperQuestionCandidate } from "@/lib/content/exam-paper-supabase";
 import { cn } from "@/utils/cn";
 import common from "@/components/admin/content/admin-content.module.css";
@@ -35,6 +35,7 @@ function QuestionRow({
   position,
   total,
   problem,
+  theoryPaper,
   saveAction,
   moveAction,
   removeAction,
@@ -47,6 +48,7 @@ function QuestionRow({
   position: number;
   total: number;
   problem?: ExamPaperQuestionProblem;
+  theoryPaper: boolean;
   saveAction: Action;
   moveAction: Action;
   removeAction: Action;
@@ -83,24 +85,38 @@ function QuestionRow({
   const numberId = useId();
   const number = position;
   const original = member.sourceNumber ? t("originalNumber", { number: member.sourceNumber }) : t("noOriginalNumber");
+  const theoryQuestion = theoryPaper && member.questionType === "theory";
+  const actionableReasons = theoryQuestion && problem ? theoryActionableReasons(problem.reasons) : problem?.reasons ?? [];
+  const attention = actionableReasons.length > 0;
+  const missingModel = theoryQuestion && (problem?.reasons.includes("missing_model_answer") ?? false);
+  const missingRubric = theoryQuestion && (problem?.reasons.includes("missing_marking_points") ?? false);
+  const marksUnknown = theoryQuestion && member.marks == null;
+  const showSetup = theoryQuestion && (missingModel || missingRubric || marksUnknown);
 
   return (
-    <li id={`question-${member.questionId}`} className={styles.member} data-attention={Boolean(problem) || undefined}>
+    <li id={`question-${member.questionId}`} className={styles.member} data-attention={attention || undefined}>
       <span className={styles.memberOrder} aria-hidden="true">{number}</span>
       <div className={styles.memberBody}>
         <p className={styles.preview}><span className={styles.srOnly}>{t("questionNumber", { number })}: </span>{member.questionText}</p>
         <p className={styles.memberMeta}>
-          {problem ? <span className={styles.attentionTag}>{t("needsAttention")}</span> : null}
-          {!problem && member.questionStatus === "draft" ? <span className={styles.draftTag}>{t("statuses.draft")}</span> : null}
+          {attention ? <span className={styles.attentionTag}>{t("needsAttention")}</span> : null}
+          {!attention && member.questionStatus === "draft" ? <span className={styles.draftTag}>{t("statuses.draft")}</span> : null}
           <span>{t(`types.${member.questionType}`)}</span>
           {member.topicName ? <span>{member.topicName}</span> : null}
           <span>{original}</span>
         </p>
-        {problem ? (
+        {attention ? (
           <ul className={styles.memberReasons}>
-            {problem.reasons.map((reason) => (
+            {actionableReasons.map((reason) => (
               <li key={reason}>{t(`questionReasons.${reason}` as "questionReasons.needs_review")}</li>
             ))}
+          </ul>
+        ) : null}
+        {showSetup ? (
+          <ul className={styles.setupFacts}>
+            <li>{t("setupModelAnswer", { state: missingModel ? t("notConfigured") : t("configured") })}</li>
+            <li>{t("setupRubric", { state: missingRubric ? t("notConfigured") : t("configured") })}</li>
+            <li>{t("setupMarks", { state: marksUnknown ? t("marksUnknown") : String(member.marks) })}</li>
           </ul>
         ) : null}
         {numberOpen && !readOnly ? (
@@ -227,6 +243,7 @@ export function ExamPaperMembers({
   pageHref,
   importHref,
   startAdding,
+  theoryPaper = false,
 }: {
   paperId: string;
   members: ExamPaperMember[];
@@ -243,6 +260,7 @@ export function ExamPaperMembers({
   pageHref: string;
   importHref?: string;
   startAdding?: boolean;
+  theoryPaper?: boolean;
 }) {
   const t = useTranslations("admin.examPapers");
   const [pickerOpen, setPickerOpen] = useState(Boolean(startAdding) && !readOnly);
@@ -262,9 +280,13 @@ export function ExamPaperMembers({
   const linked = new Set(members.map((member) => member.questionId));
   const available = candidates.filter((candidate) => !linked.has(candidate.id));
   const target = searchTarget(pageHref);
+  const visibleProblems = theoryPaper
+    ? problems.filter((problem) => theoryActionableReasons(problem.reasons).length > 0)
+    : problems;
   const problemsById = new Map(problems.map((problem) => [problem.questionId, problem]));
-  const filtering = showProblemsOnly && problems.length > 0;
-  const shown = filtering ? members.filter((member) => problemsById.has(member.questionId)) : members;
+  const filtering = showProblemsOnly && visibleProblems.length > 0;
+  const visibleIds = new Set(visibleProblems.map((problem) => problem.questionId));
+  const shown = filtering ? members.filter((member) => visibleIds.has(member.questionId)) : members;
 
   const toggle = (id: string, checked: boolean) =>
     setSelected((current) => {
@@ -323,6 +345,7 @@ export function ExamPaperMembers({
                 position={index + 1}
                 total={members.length}
                 problem={problemsById.get(member.questionId)}
+                theoryPaper={theoryPaper}
                 saveAction={saveAction}
                 moveAction={moveAction}
                 removeAction={removeAction}

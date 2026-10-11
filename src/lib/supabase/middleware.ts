@@ -46,9 +46,15 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  let user = null;
+  try {
+    const result = await supabase.auth.getUser();
+    user = result.data.user;
+  } catch {
+    // Treat an unavailable Auth service as anonymous for routing. Public auth
+    // forms must remain usable; their actions show the recoverable connection
+    // status instead of replacing the page with an error boundary.
+  }
 
   const recoveryIntent = parseRecoveryIntent(request.cookies.get(RECOVERY_INTENT_COOKIE)?.value);
   const recoveryPath = recoverySessionRedirect(pathname, Boolean(recoveryIntent && user));

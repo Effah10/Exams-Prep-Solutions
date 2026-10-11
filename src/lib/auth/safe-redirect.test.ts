@@ -7,6 +7,7 @@ import {
   getSafeRedirectPath,
   isAdminLoginPath,
 } from "./safe-redirect.ts";
+import { normalizeAuthError, withAuthError } from "./links.ts";
 
 test("rejects open redirects", () => {
   assert.equal(getSafeRedirectPath("https://evil.example", "/student/dashboard"), "/student/dashboard");
@@ -57,4 +58,9 @@ test("never sends students to admin paths", () => {
   assert.equal(getPostAuthPath("student"), "/student/dashboard");
   assert.equal(getPostAuthPath("student", "/admin/dashboard"), "/student/dashboard");
   assert.equal(getPostAuthPath("student", "/student/settings"), "/student/settings");
+});
+
+test("auth callback transport failures stay on a safe local login URL", () => {
+  assert.equal(normalizeAuthError("connection"), "connection");
+  assert.equal(withAuthError("/login", "connection"), "/login?error=connection");
 });

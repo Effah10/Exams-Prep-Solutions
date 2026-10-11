@@ -7,8 +7,14 @@ import { AdminShell } from "@/components/admin/admin-shell";
 import { adminScopeLabel } from "@/lib/admin/labels";
 import { adminNavGroups } from "@/lib/admin/navigation";
 
-export default async function DevAdminImportPage() {
+export default async function DevAdminImportPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ layout?: string }>;
+}) {
   if (!allowDevFixtures()) notFound();
+  const params = await searchParams;
+  const layout = params.layout === "theory" ? "theory" : "objective";
 
   const persona = "super" as const;
   const access = adminFixtureAccess(persona);
@@ -22,7 +28,7 @@ export default async function DevAdminImportPage() {
       theme="light"
       navGroups={adminNavGroups(access)}
     >
-      <DevImportClient />
+      <DevImportClient layout={layout} />
     </AdminShell>
   );
 }

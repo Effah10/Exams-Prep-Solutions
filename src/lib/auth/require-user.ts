@@ -4,6 +4,8 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 
 import { withAuthError } from "@/lib/auth/links";
+import { captureAuthRequest } from "@/lib/auth/auth-request";
+import { logAuthEvent } from "@/lib/auth/diagnostics";
 import { resolveAppProfile, type AuthProfile } from "@/lib/auth/profile";
 import { redirectIfRecoverySession } from "@/lib/auth/recovery-intent";
 import { getPostAuthPath } from "@/lib/auth/safe-redirect";
@@ -22,15 +24,23 @@ export type AuthenticatedUser = {
  */
 export const getOptionalAuth = cache(async (): Promise<AuthenticatedUser | null> => {
   const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const currentUser = await captureAuthRequest(() => supabase.auth.getUser());
+  if (!currentUser.ok) {
+    logAuthEvent("session_lookup_failed", { code: currentUser.error.code });
+    return null;
+  }
+  const { user } = currentUser.value.data;
 
   if (!user) {
     return null;
   }
 
-  const lookup = await resolveAppProfile(supabase, user);
+  const profileLookup = await captureAuthRequest(() => resolveAppProfile(supabase, user));
+  if (!profileLookup.ok) {
+    logAuthEvent("session_profile_failed", { code: profileLookup.error.code });
+    return null;
+  }
+  const lookup = profileLookup.value;
 
   if (lookup.status !== "found") {
     return null;

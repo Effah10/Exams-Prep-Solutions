@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { authFailureUserMessage, classifyAuthFailure } from "./classify-error.ts";
+import { captureAuthRequest } from "./auth-request.ts";
 
 test("classifies expired tokens separately from PKCE and rate limits", () => {
   assert.equal(classifyAuthFailure({ code: "otp_expired", message: "Email link is invalid or has expired" }), "expired");
@@ -23,4 +24,28 @@ test("does not reuse the expired copy for PKCE or configuration errors", () => {
   assert.notEqual(authFailureUserMessage("config"), expired);
   assert.notEqual(authFailureUserMessage("rate_limit"), expired);
   assert.notEqual(authFailureUserMessage("connection"), expired);
+});
+
+test("classifies restricted Supabase email delivery separately from form and credential errors", () => {
+  assert.equal(
+    classifyAuthFailure({ code: "email_address_not_authorized", message: "Email address not authorized" }),
+    "email_delivery",
+  );
+  assert.equal(classifyAuthFailure({ code: "email_provider_disabled" }), "email_delivery");
+  assert.equal(classifyAuthFailure({ code: "signup_disabled" }), "config");
+  assert.equal(classifyAuthFailure({ code: "email_address_invalid" }), "invalid");
+  assert.match(authFailureUserMessage("email_delivery"), /email/i);
+});
+
+test("a rejected Auth transport request becomes a recoverable connection result", async () => {
+  const result = await captureAuthRequest(async () => {
+    throw new TypeError("fetch failed");
+  });
+
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.equal(result.error.code, "auth_request_failed");
+    assert.equal(classifyAuthFailure(result.error), "connection");
+    assert.match(result.error.message, /fetch failed/i);
+  }
 });

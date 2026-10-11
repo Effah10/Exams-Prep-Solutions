@@ -631,6 +631,25 @@
   font-weight: 650;
 }
 
+.setupFacts {
+  display: grid;
+  gap: 0.1rem;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--admin-muted);
+  font-size: 0.78rem;
+}
+
+.theoryPublishNote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--admin-muted);
+  font-size: 0.78rem;
+}
+
 .memberReasons {
   display: grid;
   gap: 0.15rem;

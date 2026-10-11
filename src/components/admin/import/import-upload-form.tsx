@@ -20,8 +20,8 @@ export function ImportUploadForm({
   return (
     <form action={formAction} className={styles.uploadBox}>
       {examPaperId ? <input type="hidden" name="examPaperId" value={examPaperId} /> : null}
-      <p className={styles.hint}>{t("uploadRules")}</p>
-      <p className={styles.hint}>{t("unsupportedFormats")}</p>
+      <h2 className={styles.sectionHeading}>{t("uploadHeading")}</h2>
+      <p className={styles.hint}>{t("formatHint")}</p>
       <label>
         <span className={common.label}>{t("fileLabel")}</span>
         <input type="file" name="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required className={common.input} />

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { deflateRawSync } from "node:zlib";
 
-import { extractDocx } from "./index.ts";
+import { extractDocx, extractPaperDocx } from "./index.ts";
 import { runsToRich } from "./extract.ts";
 
 // ---------------------------------------------------------------- Synthetic DOCX builder
@@ -301,6 +301,128 @@ test("optional template lines give an explicit answer, explanation and metadata"
   assert.deepEqual(q1.metadata, { topic: "Numbers", difficulty: "Standard" });
   assert.equal(q2.answer.status, "conflict");
   assert.ok(codes(q2).includes("answer_conflict"));
+});
+
+test("explicit letter-equals lines provide both the objective answer and explanation", () => {
+  const body = [
+    p("1. Explicit answer stem"),
+    p("A. one"),
+    p("B. two"),
+    p("C. three"),
+    p("D. four"),
+    p({ t: "B = Two is the supported answer.", b: true, i: true }),
+  ].join("");
+  const [question] = extract(docx(body)).questions;
+  assert.equal(question.answer.label, "B");
+  assert.equal(question.answer.basis, "explicit");
+  assert.equal(question.explanation, "Two is the supported answer.");
+});
+
+test("mixed papers keep objective and theory sections separate with nested parts and numbered solutions", () => {
+  const numbering = numberingXml(
+    [
+      { id: 1, levels: [["decimal", "%1."]] },
+      { id: 2, levels: [["lowerLetter", "%1."]] },
+      { id: 3, levels: [["decimal", "%1."]] },
+      { id: 4, levels: [["decimal", "%1."]] },
+      { id: 5, levels: [["lowerRoman", "(%1)"]] },
+    ],
+    [
+      { id: 10, abstract: 1 },
+      { id: 11, abstract: 2 },
+      { id: 20, abstract: 3 },
+      { id: 21, abstract: 4 },
+      { id: 22, abstract: 5 },
+    ],
+  );
+  const body = [
+    p({ t: "WASSCE 2032", b: true }),
+    p({ t: "SOCIAL STUDIES", b: true }),
+    p({ t: "OBJECTIVE TEST", b: true }),
+    p("Objective stem", [10, 0]),
+    p("one", [11, 0]),
+    p("two", [11, 0]),
+    p("three", [11, 0]),
+    p("four", [11, 0]),
+    p("B = Supported explanation."),
+    p({ t: "THEORY", b: true }),
+    p({ t: "SECTION A", b: true }),
+    p({ t: "CIVIC LIFE", b: true }),
+    p("Use examples where needed."),
+    p("(a) Explain the first idea.", [20, 0]),
+    p({ t: "Suggested first answer", b: true }),
+    p("Numbered answer point one", [21, 0]),
+    p("Numbered answer point two", [21, 0]),
+    p("(b) State another idea."),
+    p({ t: "Suggested second answer", b: true }),
+    p("Answer detail."),
+    p("(a) Outline features of the following:", [20, 0]),
+    p("First kind", [22, 0]),
+    p({ t: "First kind answer", b: true }),
+    p("First detail."),
+    p("Second kind", [22, 0]),
+    p({ t: "Second kind answer", b: true }),
+    p("Second detail."),
+    p("Mention one final effect.", [20, 0]),
+    p({ t: "a. Effects on the nation", b: true }),
+    p("Final detail."),
+  ].join("");
+
+  const out = extractPaperDocx(docx(body, numbering));
+  assert.equal(out.status, "ok");
+  const result = (out as Extract<typeof out, { status: "ok" }>).result;
+  assert.deepEqual(result.summary, { objectiveQuestions: 1, theoryQuestions: 3, sectionKinds: ["objective", "theory"] });
+  const objective = result.sections[0];
+  assert.equal(objective.kind, "objective");
+  if (objective.kind === "objective") {
+    assert.equal(objective.extraction.questions[0].answer.label, "B");
+    assert.equal(objective.extraction.questions[0].explanation, "Supported explanation.");
+  }
+  const theory = result.sections[1];
+  assert.equal(theory.kind, "theory");
+  if (theory.kind === "theory") {
+    assert.equal(theory.extraction.sections[0].sharedPrompts[0].text, "Use examples where needed.");
+    assert.deepEqual(theory.extraction.questions.map((question) => question.sourceNumber), [1, 2, 3]);
+    assert.equal(theory.extraction.questions[0].parts.length, 2);
+    assert.equal(theory.extraction.questions[0].parts[0].suggestedAnswer?.blocks.filter((block) => block.kind === "list_item").length, 2, "numbered solution points remain answer content");
+    assert.deepEqual(theory.extraction.questions[1].parts[0].parts.map((part) => part.label), ["i", "ii"]);
+    assert.ok(theory.extraction.questions[2].warnings.some((warning) => warning.code === "ambiguous_boundary"));
+  }
+});
+
+test("the paper prototype leaves existing objective-only extraction behavior intact", () => {
+  const body = [p("1. Stem"), p("A. one"), p({ t: "B. two", b: true }), p("C. three"), p("D. four"), p("Why two.")].join("");
+  const legacy = extractDocx(docx(body));
+  const paper = extractPaperDocx(docx(body));
+  assert.equal(legacy.status, "ok");
+  assert.equal(paper.status, "ok");
+  if (legacy.status === "ok" && paper.status === "ok") {
+    assert.equal(paper.result.sections[0].kind, "objective");
+    assert.deepEqual(paper.result.sections[0].extraction, legacy.result);
+    assert.equal(paper.result.warnings[0].code, "section_boundary_ambiguous");
+  }
+});
+
+test("theory extraction flags missing answer boundaries and unsupported content without dropping it", () => {
+  const numbering = numberingXml([{ id: 8, levels: [["decimal", "%1."]] }], [{ id: 80, abstract: 8 }]);
+  const body = [
+    p({ t: "THEORY", b: true }),
+    p("A prompt with no answer", [80, 0]),
+    p("A second prompt", [80, 0]),
+    '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Marking content in a table</w:t></w:r></w:p></w:tc></w:tr></w:tbl>',
+  ].join("");
+  const out = extractPaperDocx(docx(body, numbering));
+  assert.equal(out.status, "ok");
+  if (out.status === "ok") {
+    const section = out.result.sections[0];
+    assert.equal(section.kind, "theory");
+    if (section.kind === "theory") {
+      assert.ok(section.extraction.questions[0].warnings.some((warning) => warning.code === "missing_suggested_answer"));
+      assert.ok(section.extraction.questions[1].warnings.some((warning) => warning.code === "unsupported_content"));
+      assert.equal(section.extraction.questions[1].suggestedAnswer?.heading?.text, "Marking content in a table");
+      assert.equal(section.extraction.questions[1].reviewStatus, "blocked");
+    }
+  }
 });
 
 test("an explanation that describes a neighbouring answer is flagged on both questions", () => {

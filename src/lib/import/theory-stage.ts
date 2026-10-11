@@ -1,0 +1,437 @@
+import { workingFromExtracted } from "./batch-rules.ts";
+import type { PaperSuggestion } from "./docx/extract.ts";
+import type { PaperExtractionResult, PaperSection } from "./docx/paper.ts";
+import type { ExtractedTheoryQuestion, SuggestedAnswer, TheoryPart } from "./docx/theory.ts";
+
+/** Content the staging RPC accepts. Approvals and rubric are never sent here. */
+export type TheorySuggestionContent = { blocks: { text: string }[] };
+
+export type TheoryContentPart = {
+  stableKey: string;
+  label: string;
+  prompt: string;
+  order: number;
+  /** Explicit part marks. Null means unknown. Never inferred. */
+  marks: number | null;
+  parts: TheoryContentPart[];
+  suggestion?: TheorySuggestionContent;
+};
+
+export type TheoryContentTree = {
+  prompt: string;
+  sourceLabel: string | null;
+  /** Explicit question total. Null or omitted means unknown. Never inferred. */
+  totalMarks?: number | null;
+  parts: TheoryContentPart[];
+  suggestion?: TheorySuggestionContent;
+};
+
+export type TheoryApproval = { by: string; at: string; revision: string };
+
+export type TheoryRubricPoint = { partKey: string; pointText: string; marks: number };
+
+export type TheoryWorkingTree = TheoryContentTree & {
+  approvals: Record<string, TheoryApproval>;
+  rubric: TheoryRubricPoint[];
+  rubricApproval: TheoryApproval | null;
+};
+
+export type TheoryDetected = {
+  subject: string | null;
+  year: string | null;
+  paperNumber: string | null;
+  examBody: string | null;
+  paperType: string | null;
+  sharedPrompts: string[];
+  durationMinutes: null;
+  marks: null;
+  selectionRule: null;
+};
+
+export type TheoryStageSection = {
+  kind: "objective" | "theory";
+  ordinal: number;
+  sourceLabel: string | null;
+  sourceTitle: string | null;
+  detected: TheoryDetected;
+};
+
+export type TheoryStageItem = {
+  sequence: number;
+  sourceNumber: number | null;
+  sectionOrdinal: number;
+  extracted: TheoryContentTree;
+  warnings: { code: string; severity: string; message?: string }[];
+};
+
+export type PaperImportPlan = {
+  sections: TheoryStageSection[];
+  theoryItems: TheoryStageItem[];
+  objectiveItems: ReturnType<typeof objectiveStageItem>[];
+  summary: { objectiveQuestions: number; theoryQuestions: number };
+  paperSuggestions: PaperSuggestion[];
+  format: PaperExtractionResult["format"];
+};
+
+const LABEL_KEY = /^[a-z0-9][a-z0-9_-]{0,40}$/;
+
+export function paperHasTheorySection(result: PaperExtractionResult) {
+  return result.sections.some((section) => section.kind === "theory");
+}
+
+/** Duration, marks and selection rules stay unknown even when a document mentions them. */
+export function detectedMetadata(suggestions: PaperSuggestion[], sharedPrompts: string[] = []): TheoryDetected {
+  const detected = (field: PaperSuggestion["field"]) => {
+    const match = suggestions.find((suggestion) => suggestion.field === field && suggestion.source === "detected" && suggestion.value?.trim());
+    return match?.value?.trim() || null;
+  };
+  return {
+    subject: detected("subject"),
+    year: detected("year"),
+    paperNumber: detected("paper_number"),
+    examBody: detected("exam"),
+    paperType: detected("paper_type"),
+    sharedPrompts: sharedPrompts.map((prompt) => prompt.trim()).filter(Boolean),
+    durationMinutes: null,
+    marks: null,
+    selectionRule: null,
+  };
+}
+
+export function theoryTreeFromQuestion(question: ExtractedTheoryQuestion): TheoryContentTree {
+  const suggestion = suggestionContent(question.suggestedAnswer);
+  const tree: TheoryContentTree = {
+    prompt: presentPrompt(question.prompt, question.sourceLabel ?? ""),
+    sourceLabel: question.sourceLabel,
+    totalMarks: null,
+    parts: question.parts.map((part, index) => contentPart(part, null, index)),
+  };
+  if (suggestion) tree.suggestion = suggestion;
+  return tree;
+}
+
+export function buildPaperImportPlan(result: PaperExtractionResult): PaperImportPlan {
+  if (!paperHasTheorySection(result)) {
+    throw new Error("theory_section_required");
+  }
+  let sequence = 1;
+  const sections: TheoryStageSection[] = [];
+  const theoryItems: TheoryStageItem[] = [];
+  const objectiveItems: PaperImportPlan["objectiveItems"] = [];
+  const suggestions: PaperSuggestion[] = [];
+
+  result.sections.forEach((section, index) => {
+    const ordinal = index + 1;
+    const shared = section.kind === "theory" ? section.extraction.sharedPrompts.map((block) => block.text) : [];
+    sections.push({
+      kind: section.kind,
+      ordinal,
+      sourceLabel: clip(section.heading?.text ?? (section.kind === "theory" ? "Theory" : "Objective"), 40),
+      sourceTitle: clip(sectionTitle(section), 180),
+      detected: detectedMetadata(section.kind === "theory" ? section.extraction.paperSuggestions : section.extraction.paperSuggestions, shared),
+    });
+    suggestions.push(...(section.kind === "theory" ? section.extraction.paperSuggestions : section.extraction.paperSuggestions));
+    if (section.kind === "objective") {
+      for (const question of section.extraction.questions) {
+        objectiveItems.push(objectiveStageItem(question, sequence));
+        sequence += 1;
+      }
+      return;
+    }
+    for (const question of section.extraction.questions) {
+      theoryItems.push({
+        sequence,
+        sourceNumber: question.sourceNumber,
+        sectionOrdinal: ordinal,
+        extracted: theoryTreeFromQuestion(question),
+        warnings: [
+          ...question.warnings.map((warning) => ({ code: warning.code, severity: warning.severity, message: warning.message })),
+          ...missingPromptWarnings(question),
+        ],
+      });
+      sequence += 1;
+    }
+  });
+
+  return {
+    sections,
+    theoryItems,
+    objectiveItems,
+    summary: {
+      objectiveQuestions: objectiveItems.length,
+      theoryQuestions: theoryItems.length,
+    },
+    paperSuggestions: suggestions,
+    format: result.format,
+  };
+}
+
+export function theoryItemCanSave(item: {
+  reviewState: string;
+  warnings: { code: string; severity: string }[];
+  resolvedWarnings: string[];
+  sectionPaperId: string | null;
+}) {
+  if (item.reviewState !== "approved") return false;
+  if (!item.sectionPaperId) return false;
+  const resolved = new Set(item.resolvedWarnings);
+  return !item.warnings.some(
+    (warning) => !resolved.has(warning.code) && (warning.severity === "error" || warning.code === "prompt_answer_scope_mismatch"),
+  );
+}
+
+export function parseTheoryWorking(raw: unknown): TheoryWorkingTree {
+  const content = parseTheoryContent(raw);
+  const value = asRecord(raw);
+  return {
+    ...content,
+    approvals: parseApprovals(value.approvals),
+    rubric: parseRubric(value.rubric),
+    rubricApproval: parseApproval(value.rubricApproval),
+  };
+}
+
+/** Blank is unknown. A stored mark is a positive number with at most two decimal places, up to 9999.99. */
+export function draftMark(text: string): { state: "empty" } | { state: "invalid" } | { state: "value"; marks: number } {
+  const trimmed = text.trim();
+  if (!trimmed) return { state: "empty" };
+  if (!/^\d{1,4}(\.\d{1,2})?$/.test(trimmed)) return { state: "invalid" };
+  const marks = Number(trimmed);
+  if (!Number.isFinite(marks) || marks <= 0 || marks > 9999.99) return { state: "invalid" };
+  return { state: "value", marks };
+}
+
+/** Reads an explicit mark. Missing or invalid values stay unknown. */
+export function storedMark(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const parsed = draftMark(String(value));
+    return parsed.state === "value" ? parsed.marks : null;
+  }
+  if (typeof value === "string") {
+    const parsed = draftMark(value);
+    return parsed.state === "value" ? parsed.marks : null;
+  }
+  return null;
+}
+
+export function setPartMarks(parts: TheoryContentPart[], stableKey: string, marks: number | null): TheoryContentPart[] {
+  return parts.map((part) => {
+    if (part.stableKey === stableKey) return { ...part, marks };
+    if (!part.parts.length) return part;
+    return { ...part, parts: setPartMarks(part.parts, stableKey, marks) };
+  });
+}
+
+/** Sum of explicit part marks without counting both a parent and its marked children. */
+export function partMarkRollup(parts: TheoryContentPart[]): number | null {
+  let sum = 0;
+  let any = false;
+  for (const part of parts) {
+    const child = partMarkRollup(part.parts);
+    if (child != null) {
+      sum += child;
+      any = true;
+    } else if (part.marks != null) {
+      sum += part.marks;
+      any = true;
+    }
+  }
+  return any ? Math.round(sum * 100) / 100 : null;
+}
+
+export function marksConflict(total: number | null | undefined, parts: TheoryContentPart[]) {
+  if (total == null) return null;
+  const partSum = partMarkRollup(parts);
+  if (partSum == null || partSum === total) return null;
+  return { partSum, total };
+}
+
+export function correctionTree(tree: TheoryContentTree): TheoryContentTree {
+  const suggestion = tree.suggestion ? { blocks: tree.suggestion.blocks.map((block) => ({ text: block.text })) } : undefined;
+  const next: TheoryContentTree = {
+    prompt: tree.prompt,
+    sourceLabel: tree.sourceLabel,
+    totalMarks: storedMark(tree.totalMarks),
+    parts: tree.parts.map(copyPart),
+  };
+  if (suggestion && suggestion.blocks.length) next.suggestion = suggestion;
+  return next;
+}
+
+export function theoryPromptText(tree: TheoryContentTree | null | undefined) {
+  return tree?.prompt?.trim() ?? "";
+}
+
+function objectiveStageItem(question: Parameters<typeof workingFromExtracted>[0], sequence: number) {
+  return {
+    sequence,
+    source_number: question.sourceNumber,
+    extracted: question,
+    working: workingFromExtracted(question),
+    answer_candidate: question.answer,
+    warnings: question.warnings,
+  };
+}
+
+function contentPart(part: TheoryPart, parentKey: string | null, index: number): TheoryContentPart {
+  const label = part.label.trim();
+  const keyLabel = label.toLowerCase();
+  if (!LABEL_KEY.test(keyLabel)) throw new Error(`theory_label:${label}`);
+  const stableKey = parentKey ? `${parentKey}/${keyLabel}` : keyLabel;
+  const suggestion = suggestionContent(part.suggestedAnswer);
+  const node: TheoryContentPart = {
+    stableKey,
+    label,
+    prompt: presentPrompt(part.prompt, label),
+    order: index + 1,
+    marks: null,
+    parts: part.parts.map((child, childIndex) => contentPart(child, stableKey, childIndex)),
+  };
+  if (suggestion) node.suggestion = suggestion;
+  return node;
+}
+
+function suggestionContent(answer: SuggestedAnswer | null): TheorySuggestionContent | undefined {
+  if (!answer) return undefined;
+  const blocks: { text: string }[] = [];
+  const heading = answer.heading?.text?.trim();
+  if (heading) blocks.push({ text: heading });
+  for (const block of answer.blocks) {
+    const text = block.text.trim();
+    if (text) blocks.push({ text });
+  }
+  return blocks.length ? { blocks } : undefined;
+}
+
+/**
+ * A part-only question has no stem, and a parent part can hold only a nested marker.
+ * The database still requires a prompt, so the visible source label is kept and the item is warned.
+ */
+function presentPrompt(value: string, fallback: string) {
+  const prompt = value.replace(/\s+/g, " ").trim();
+  if (prompt) return prompt;
+  const label = fallback.replace(/\s+/g, " ").trim();
+  if (!label) throw new Error("theory_empty_prompt");
+  return label;
+}
+
+function missingPromptWarnings(question: ExtractedTheoryQuestion) {
+  const warnings: { code: string; severity: "warning"; message: string }[] = [];
+  if (!question.prompt.trim()) {
+    warnings.push({
+      code: "missing_stem",
+      severity: "warning",
+      message: "No stem was extracted above the parts. Review each part before saving.",
+    });
+  }
+  const walk = (parts: TheoryPart[], parent: string) => {
+    for (const part of parts) {
+      const key = parent ? `${parent}/${part.label}` : part.label;
+      if (!part.prompt.trim()) {
+        warnings.push({
+          code: `missing_part_prompt_${key.replace(/[^a-z0-9]+/gi, "_")}`,
+          severity: "warning",
+          message: `Part ${key} has no text of its own. Review its subparts before saving.`,
+        });
+      }
+      walk(part.parts, key);
+    }
+  };
+  walk(question.parts, "");
+  return warnings;
+}
+
+function sectionTitle(section: PaperSection) {
+  if (section.kind === "theory") {
+    return section.extraction.sections.find((part) => part.title)?.title ?? section.heading?.text ?? null;
+  }
+  return section.heading?.text ?? null;
+}
+
+function clip(value: string | null, max: number) {
+  const text = value?.trim() ?? "";
+  if (!text) return null;
+  return text.length > max ? text.slice(0, max).trim() : text;
+}
+
+function copyPart(part: TheoryContentPart): TheoryContentPart {
+  const suggestion = part.suggestion ? { blocks: part.suggestion.blocks.map((block) => ({ text: block.text })) } : undefined;
+  const next: TheoryContentPart = {
+    stableKey: part.stableKey,
+    label: part.label,
+    prompt: part.prompt,
+    order: part.order,
+    marks: storedMark(part.marks),
+    parts: part.parts.map(copyPart),
+  };
+  if (suggestion && suggestion.blocks.length) next.suggestion = suggestion;
+  return next;
+}
+
+function parseTheoryContent(raw: unknown): TheoryContentTree {
+  const value = asRecord(raw);
+  const suggestion = parseSuggestion(value.suggestion);
+  const tree: TheoryContentTree = {
+    prompt: typeof value.prompt === "string" ? value.prompt : "",
+    sourceLabel: typeof value.sourceLabel === "string" ? value.sourceLabel : null,
+    totalMarks: storedMark(value.totalMarks),
+    parts: Array.isArray(value.parts) ? value.parts.map(parsePart) : [],
+  };
+  if (suggestion) tree.suggestion = suggestion;
+  return tree;
+}
+
+function parsePart(raw: unknown): TheoryContentPart {
+  const value = asRecord(raw);
+  const suggestion = parseSuggestion(value.suggestion);
+  const part: TheoryContentPart = {
+    stableKey: typeof value.stableKey === "string" ? value.stableKey : "",
+    label: typeof value.label === "string" ? value.label : "",
+    prompt: typeof value.prompt === "string" ? value.prompt : "",
+    order: Number(value.order) || 0,
+    marks: storedMark(value.marks),
+    parts: Array.isArray(value.parts) ? value.parts.map(parsePart) : [],
+  };
+  if (suggestion) part.suggestion = suggestion;
+  return part;
+}
+
+function parseSuggestion(raw: unknown): TheorySuggestionContent | undefined {
+  const value = asRecord(raw);
+  if (!Array.isArray(value.blocks)) return undefined;
+  const blocks = value.blocks
+    .map((block) => ({ text: typeof asRecord(block).text === "string" ? String(asRecord(block).text) : "" }))
+    .filter((block) => block.text.trim());
+  return blocks.length ? { blocks } : undefined;
+}
+
+function parseApprovals(raw: unknown) {
+  const value = asRecord(raw);
+  const approvals: Record<string, TheoryApproval> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    const approval = parseApproval(entry);
+    if (approval) approvals[key] = approval;
+  }
+  return approvals;
+}
+
+function parseRubric(raw: unknown): TheoryRubricPoint[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry) => {
+    const point = asRecord(entry);
+    const pointText = typeof point.pointText === "string" ? point.pointText : "";
+    const marks = Number(point.marks);
+    if (!pointText.trim() || !Number.isFinite(marks)) return [];
+    return [{ partKey: point.partKey == null ? "" : String(point.partKey), pointText, marks }];
+  });
+}
+
+function parseApproval(raw: unknown): TheoryApproval | null {
+  const value = asRecord(raw);
+  if (typeof value.by !== "string" || typeof value.at !== "string" || typeof value.revision !== "string") return null;
+  return { by: value.by, at: value.at, revision: value.revision };
+}
+
+function asRecord(raw: unknown): Record<string, unknown> {
+  return raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+}

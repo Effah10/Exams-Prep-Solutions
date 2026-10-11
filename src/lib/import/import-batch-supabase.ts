@@ -15,6 +15,15 @@ import {
   workingFromExtracted,
 } from "@/lib/import/batch-rules";
 import type { ExtractionResult, ExtractedQuestion } from "@/lib/import/docx/extract";
+import type { PaperExtractionResult } from "@/lib/import/docx/paper";
+import {
+  buildPaperImportPlan,
+  parseTheoryWorking,
+  theoryItemCanSave,
+  theoryPromptText,
+  type TheoryDetected,
+  type TheoryWorkingTree,
+} from "@/lib/import/theory-stage";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 type Client = Awaited<ReturnType<typeof createSupabaseServerClient>>;
@@ -32,6 +41,7 @@ export type ImportBatchListItem = {
   /** Item counts. Null only when the list could not load items. */
   progress: ReturnType<typeof batchProgress> | null;
   summary: Record<string, unknown>;
+  rejectionCode: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -54,7 +64,35 @@ export type ImportBatchItemRecord = {
   reviewHistory: ImportReviewHistoryEntry[];
   heldForReview: boolean;
   updatedAt: string;
+  itemKind: "objective" | "theory" | null;
+  sectionId: string | null;
+  theory: TheoryWorkingTree | null;
+  theoryExtracted: TheoryWorkingTree | null;
+  theoryCanSave: boolean;
 };
+
+export type ImportSectionRecord = {
+  id: string;
+  batchId: string;
+  kind: "objective" | "theory";
+  ordinal: number;
+  sourceLabel: string | null;
+  sourceTitle: string | null;
+  detected: TheoryDetected;
+  examPaperId: string | null;
+  paperTitle: string | null;
+};
+
+export type ImportPaperOption = {
+  id: string;
+  title: string;
+  paperType: string | null;
+  subjectId: string | null;
+  year: number | null;
+  paperNumber: string | null;
+};
+
+export type ImportSubjectOption = { id: string; name: string };
 
 export type ImportPaperMembership = {
   /** Every question on the linked paper. */
@@ -71,6 +109,8 @@ export type ImportBatchRecord = ImportBatchListItem & {
   rejectionCode: string | null;
   rejectionMessage: string | null;
   items: ImportBatchItemRecord[];
+  sections: ImportSectionRecord[];
+  reviewerNames: Record<string, string>;
 };
 
 type PaperFact = {
@@ -124,13 +164,18 @@ function mapWorking(raw: unknown): ImportWorking {
 }
 
 export function mapImportItemRow(row: Record<string, unknown>): ImportBatchItemRecord {
+  const itemKind = row.item_kind === "theory" || row.item_kind === "objective" ? row.item_kind : null;
+  const theory = itemKind === "theory" ? parseTheoryWorking(row.working) : null;
+  const theoryExtracted = itemKind === "theory" ? parseTheoryWorking(row.extracted) : null;
+  const working = mapWorking(row.working);
+  if (theory) working.questionText = theoryPromptText(theory);
   return {
     id: String(row.id),
     batchId: String(row.batch_id),
     sequence: Number(row.sequence),
     sourceNumber: row.source_number == null ? null : Number(row.source_number),
-    extracted: row.extracted as ExtractedQuestion,
-    working: mapWorking(row.working),
+    extracted: (itemKind === "theory" ? {} : row.extracted) as ExtractedQuestion,
+    working,
     answerConfirmed: Boolean(row.answer_confirmed),
     warnings: (row.warnings as ExtractedQuestion["warnings"]) ?? [],
     resolvedWarnings: Array.isArray(row.resolved_warnings) ? row.resolved_warnings.map(String) : [],
@@ -142,20 +187,56 @@ export function mapImportItemRow(row: Record<string, unknown>): ImportBatchItemR
     reviewHistory: (row.review_history as ImportReviewHistoryEntry[]) ?? [],
     heldForReview: itemHeldForReview((row.review_history as { kind: string }[]) ?? [], row.review_state as ImportReviewState),
     updatedAt: String(row.updated_at),
+    itemKind,
+    sectionId: row.section_id ? String(row.section_id) : null,
+    theory,
+    theoryExtracted,
+    theoryCanSave: false,
   };
 }
 
-function statusInput(row: Record<string, unknown>): ImportStatusInput {
+export function applyTheoryReadiness(items: ImportBatchItemRecord[], sections: ImportSectionRecord[]) {
+  const papers = new Map(sections.map((section) => [section.id, section.examPaperId]));
+  return items.map((item) => {
+    if (item.itemKind !== "theory") return item;
+    return {
+      ...item,
+      theoryCanSave: theoryItemCanSave({
+        reviewState: item.reviewState,
+        warnings: item.warnings,
+        resolvedWarnings: item.resolvedWarnings,
+        sectionPaperId: item.sectionId ? papers.get(item.sectionId) ?? null : null,
+      }),
+    };
+  });
+}
+
+function statusInput(row: Record<string, unknown>, sectionPaperId: string | null): ImportStatusInput {
+  const itemKind = row.item_kind === "theory" || row.item_kind === "objective" ? row.item_kind : null;
+  const warnings = Array.isArray(row.warnings) ? (row.warnings as ImportStatusInput["warnings"]) : [];
+  const resolvedWarnings = Array.isArray(row.resolved_warnings) ? row.resolved_warnings.map(String) : [];
   return {
     reviewState: row.review_state as ImportReviewState,
     answerConfirmed: Boolean(row.answer_confirmed),
-    warnings: Array.isArray(row.warnings) ? (row.warnings as ImportStatusInput["warnings"]) : [],
-    resolvedWarnings: Array.isArray(row.resolved_warnings) ? row.resolved_warnings.map(String) : [],
+    warnings,
+    resolvedWarnings,
     duplicateMatches: Array.isArray(row.duplicate_matches) ? row.duplicate_matches : [],
     duplicateDecision: (row.duplicate_decision as ImportDuplicateDecision | null) ?? null,
     linkedQuestionId: row.linked_question_id ? String(row.linked_question_id) : null,
     working: { correctOptionLabel: row.correct_option_label == null ? null : String(row.correct_option_label) },
+    itemKind,
+    theoryCanSave: itemKind === "theory" && theoryItemCanSave({
+      reviewState: String(row.review_state ?? ""),
+      warnings,
+      resolvedWarnings,
+      sectionPaperId,
+    }),
   };
+}
+
+function schemaMissing(error: { code?: string | null; message?: string | null } | null) {
+  if (!error) return false;
+  return error.code === "42P01" || error.code === "42703" || /import_batch_sections|item_kind|section_id/.test(error.message ?? "");
 }
 
 /** Saved import questions that really are members of the linked paper, read by paper id. */
@@ -179,26 +260,35 @@ export async function loadImportPaperMembership(
 export async function listImportBatches(supabase: Client): Promise<ImportBatchListItem[] | null> {
   const { data, error } = await supabase
     .from("import_batches")
-    .select("id, status, source_filename, source_bytes, exam_paper_id, summary, created_at, updated_at")
+    .select("id, status, source_filename, source_bytes, exam_paper_id, summary, rejection_code, created_at, updated_at")
     .order("created_at", { ascending: false })
     .limit(50);
   if (error) return null;
   const rows = data ?? [];
   const ids = rows.map((row) => row.id);
-  const [papers, itemRows] = await Promise.all([
-    loadPaperFacts(supabase, rows.map((row) => row.exam_paper_id).filter((id): id is string => Boolean(id))),
-    ids.length
-      ? supabase
-          .from("import_batch_items")
-          .select("batch_id, review_state, answer_confirmed, warnings, resolved_warnings, duplicate_matches, duplicate_decision, linked_question_id, correct_option_label:working->>correctOptionLabel")
-          .in("batch_id", ids)
-      : Promise.resolve({ data: [] as Record<string, unknown>[] }),
-  ]);
+  const papers = await loadPaperFacts(supabase, rows.map((row) => row.exam_paper_id).filter((id): id is string => Boolean(id)));
+  const itemSelect = "batch_id, review_state, answer_confirmed, warnings, resolved_warnings, duplicate_matches, duplicate_decision, linked_question_id, item_kind, section_id, correct_option_label:working->>correctOptionLabel";
+  const legacySelect = "batch_id, review_state, answer_confirmed, warnings, resolved_warnings, duplicate_matches, duplicate_decision, linked_question_id, correct_option_label:working->>correctOptionLabel";
+  let itemRows = ids.length
+    ? await supabase.from("import_batch_items").select(itemSelect).in("batch_id", ids)
+    : { data: [] as Record<string, unknown>[], error: null };
+  if (itemRows.error && schemaMissing(itemRows.error)) {
+    itemRows = ids.length
+      ? await supabase.from("import_batch_items").select(legacySelect).in("batch_id", ids)
+      : { data: [] as Record<string, unknown>[], error: null };
+  }
+  if (itemRows.error) return null;
+  const sectionRows = ids.length
+    ? await supabase.from("import_batch_sections").select("id, exam_paper_id").in("batch_id", ids)
+    : { data: [] as { id: string; exam_paper_id: string | null }[], error: null };
+  if (sectionRows.error && !schemaMissing(sectionRows.error)) return null;
+  const sectionPapers = new Map((sectionRows.data ?? []).map((section) => [String(section.id), section.exam_paper_id]));
   const grouped = new Map<string, ImportStatusInput[]>();
   for (const item of (itemRows.data ?? []) as Record<string, unknown>[]) {
     const batchId = String(item.batch_id);
     const list = grouped.get(batchId) ?? [];
-    list.push(statusInput(item));
+    const sectionId = item.section_id ? String(item.section_id) : "";
+    list.push(statusInput(item, sectionId ? sectionPapers.get(sectionId) ?? null : null));
     grouped.set(batchId, list);
   }
   return rows.map((row) => {
@@ -216,6 +306,7 @@ export async function listImportBatches(supabase: Client): Promise<ImportBatchLi
       paperType: paper?.paperType ?? null,
       progress: items.length ? batchProgress(items) : batchProgress([]),
       summary: (row.summary as Record<string, unknown>) ?? {},
+      rejectionCode: row.rejection_code ? String(row.rejection_code) : null,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
@@ -232,6 +323,44 @@ export async function findOpenImportBatchByHash(supabase: Client, sha256: string
   return data ? { id: data.id as string, status: data.status as ImportBatchStatus } : null;
 }
 
+function detectedRecord(raw: unknown): TheoryDetected {
+  const value = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const text = (key: string) => (typeof value[key] === "string" && value[key].trim() ? value[key].trim() : null);
+  return {
+    subject: text("subject"),
+    year: text("year"),
+    paperNumber: text("paperNumber"),
+    examBody: text("examBody"),
+    paperType: text("paperType"),
+    sharedPrompts: Array.isArray(value.sharedPrompts) ? value.sharedPrompts.map(String).filter((prompt) => prompt.trim()) : [],
+    durationMinutes: null,
+    marks: null,
+    selectionRule: null,
+  };
+}
+
+function reviewerIds(items: ImportBatchItemRecord[]) {
+  const ids = new Set<string>();
+  for (const item of items) {
+    if (!item.theory) continue;
+    for (const approval of Object.values(item.theory.approvals)) if (approval?.by) ids.add(approval.by);
+    if (item.theory.rubricApproval?.by) ids.add(item.theory.rubricApproval.by);
+  }
+  return [...ids];
+}
+
+async function loadReviewerNames(supabase: Client, ids: string[]) {
+  const unique = [...new Set(ids.filter(Boolean))];
+  const names: Record<string, string> = {};
+  if (!unique.length) return names;
+  const { data } = await supabase.from("profiles").select("id, full_name").in("id", unique);
+  for (const row of data ?? []) {
+    const name = String(row.full_name ?? "").trim();
+    if (name) names[String(row.id)] = name;
+  }
+  return names;
+}
+
 export async function loadImportBatch(supabase: Client, batchId: string): Promise<ImportBatchRecord | null> {
   const { data: batch, error } = await supabase
     .from("import_batches")
@@ -245,10 +374,33 @@ export async function loadImportBatch(supabase: Client, batchId: string): Promis
     .eq("batch_id", batchId)
     .order("sequence", { ascending: true });
   if (itemsError) return null;
-  const mapped = (items ?? []).map((row) => mapImportItemRow(row as Record<string, unknown>));
-  const [facts, paperMembership] = await Promise.all([
-    batch.exam_paper_id ? loadPaperFacts(supabase, [batch.exam_paper_id]) : Promise.resolve(new Map<string, PaperFact>()),
+  const sectionResult = await supabase
+    .from("import_batch_sections")
+    .select("id, batch_id, kind, ordinal, source_label, source_title, detected, exam_paper_id")
+    .eq("batch_id", batchId)
+    .order("ordinal", { ascending: true });
+  if (sectionResult.error && !schemaMissing(sectionResult.error)) return null;
+  const sectionRows = sectionResult.error ? [] : (sectionResult.data ?? []);
+  const paperIds = [batch.exam_paper_id, ...sectionRows.map((section) => section.exam_paper_id)].filter((id): id is string => Boolean(id));
+  const facts = await loadPaperFacts(supabase, paperIds);
+  const sections = sectionRows.map((section) => {
+    const paperId = section.exam_paper_id ? String(section.exam_paper_id) : null;
+    return {
+      id: String(section.id),
+      batchId: String(section.batch_id),
+      kind: section.kind === "theory" ? "theory" as const : "objective" as const,
+      ordinal: Number(section.ordinal),
+      sourceLabel: section.source_label ? String(section.source_label) : null,
+      sourceTitle: section.source_title ? String(section.source_title) : null,
+      detected: detectedRecord(section.detected),
+      examPaperId: paperId,
+      paperTitle: paperId ? facts.get(paperId)?.title ?? null : null,
+    };
+  });
+  const mapped = applyTheoryReadiness((items ?? []).map((row) => mapImportItemRow(row as Record<string, unknown>)), sections);
+  const [paperMembership, reviewerNames] = await Promise.all([
     loadImportPaperMembership(supabase, batch.exam_paper_id, mapped),
+    loadReviewerNames(supabase, reviewerIds(mapped)),
   ]);
   const paper = batch.exam_paper_id ? facts.get(batch.exam_paper_id) : undefined;
   return {
@@ -271,6 +423,8 @@ export async function loadImportBatch(supabase: Client, batchId: string): Promis
     createdAt: batch.created_at,
     updatedAt: batch.updated_at,
     items: mapped,
+    sections,
+    reviewerNames,
   };
 }
 
@@ -280,9 +434,7 @@ export async function attachDuplicateMatches(supabase: Client, batch: ImportBatc
   });
   if (error) return;
   const refreshed = await loadImportBatch(supabase, batch.id);
-  if (refreshed) {
-    batch.items = refreshed.items;
-  }
+  if (refreshed) batch.items = refreshed.items;
 }
 
 export function buildItemsFromExtraction(result: ExtractionResult) {
@@ -326,6 +478,54 @@ export async function finalizeExtractedBatch(
       extractor_version: EXTRACTOR_VERSION,
       format: input.result.format,
       paper_suggestions: input.result.paperSuggestions,
+      summary,
+      extracted_at: new Date().toISOString(),
+      rejection_code: null,
+      rejection_message: null,
+    })
+    .eq("id", input.batchId);
+  if (error) throw new Error("import_batch_update_failed");
+}
+
+export async function finalizePaperBatch(
+  supabase: Client,
+  input: {
+    batchId: string;
+    result: PaperExtractionResult;
+    storagePath: string;
+  },
+) {
+  const plan = buildPaperImportPlan(input.result);
+  const staged = await supabase.rpc("admin_stage_theory_import", {
+    p_batch_id: input.batchId,
+    p_sections: plan.sections,
+    p_items: plan.theoryItems,
+  });
+  if (staged.error) throw new Error(staged.error.message);
+  if (plan.objectiveItems.length) {
+    const { error: itemsError } = await supabase.rpc("admin_insert_import_batch_items", {
+      p_batch_id: input.batchId,
+      p_items: plan.objectiveItems,
+    });
+    if (itemsError) throw new Error("import_items_create_failed");
+  }
+  const objective = input.result.sections.find((section) => section.kind === "objective");
+  const summary = {
+    paragraphs: objective?.kind === "objective" ? objective.extraction.summary.paragraphs : 0,
+    questions: plan.summary.objectiveQuestions + plan.summary.theoryQuestions,
+    objectiveQuestions: plan.summary.objectiveQuestions,
+    theoryQuestions: plan.summary.theoryQuestions,
+    options: objective?.kind === "objective" ? objective.extraction.summary.options : 0,
+    extractorVersion: EXTRACTOR_VERSION,
+  };
+  const { error } = await supabase
+    .from("import_batches")
+    .update({
+      status: "in_review",
+      storage_path: input.storagePath,
+      extractor_version: EXTRACTOR_VERSION,
+      format: plan.format,
+      paper_suggestions: plan.paperSuggestions,
       summary,
       extracted_at: new Date().toISOString(),
       rejection_code: null,

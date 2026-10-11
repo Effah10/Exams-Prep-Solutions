@@ -8,10 +8,10 @@ import type { ExamPaperRecord } from "@/lib/content/exam-paper-rules";
 import { parsePublication } from "@/lib/content/exam-paper-supabase";
 import type { AdminSubjectRow } from "@/lib/content/manage-rules";
 import { plainPreview } from "@/lib/content/rich-text";
-import type { ImportBatchListItem, ImportBatchRecord } from "@/lib/import/import-batch-supabase";
+import { theoryItemCanSave } from "@/lib/import/theory-stage";
+import { applyTheoryReadiness, mapImportItemRow, type ImportBatchListItem, type ImportBatchRecord, type ImportSectionRecord } from "@/lib/import/import-batch-supabase";
 import {
   batchProgress,
-  itemHeldForReview,
   type ImportBatchStatus,
   type ImportReviewState,
   type ImportStatusInput,
@@ -317,19 +317,6 @@ export function harnessEditor() {
   };
 }
 
-function asWorking(raw: unknown): ImportWorking {
-  const value = (raw ?? {}) as Partial<ImportWorking>;
-  return {
-    questionText: String(value.questionText ?? ""),
-    options: Array.isArray(value.options) ? value.options.map((option) => ({ label: String(option.label ?? ""), text: String(option.text ?? "") })) : [],
-    correctOptionLabel: value.correctOptionLabel ?? null,
-    explanation: value.explanation ?? null,
-    topicId: value.topicId ?? null,
-    difficulty: value.difficulty ?? null,
-    sourceLabel: value.sourceLabel ?? null,
-  };
-}
-
 /** The subject choices the paper form needs, read from the isolated database. */
 export async function loadHarnessSubjects(): Promise<AdminSubjectRow[]> {
   const db = harnessClient();
@@ -448,16 +435,26 @@ export async function harnessDisposablePaperId() {
   }
 }
 
-function harnessStatusInput(item: Record<string, unknown>): ImportStatusInput {
+function harnessStatusInput(item: Record<string, unknown>, sectionPaperId: string | null): ImportStatusInput {
+  const itemKind = item.item_kind === "theory" || item.item_kind === "objective" ? item.item_kind : null;
+  const warnings = Array.isArray(item.warnings) ? (item.warnings as ImportStatusInput["warnings"]) : [];
+  const resolvedWarnings = Array.isArray(item.resolved_warnings) ? item.resolved_warnings.map(String) : [];
   return {
     reviewState: item.review_state as ImportReviewState,
     answerConfirmed: Boolean(item.answer_confirmed),
-    warnings: Array.isArray(item.warnings) ? (item.warnings as ImportStatusInput["warnings"]) : [],
-    resolvedWarnings: Array.isArray(item.resolved_warnings) ? item.resolved_warnings.map(String) : [],
+    warnings,
+    resolvedWarnings,
     duplicateMatches: Array.isArray(item.duplicate_matches) ? item.duplicate_matches : [],
     duplicateDecision: (item.duplicate_decision as ImportStatusInput["duplicateDecision"]) ?? null,
     linkedQuestionId: item.linked_question_id ? String(item.linked_question_id) : null,
     working: { correctOptionLabel: (item.working as { correctOptionLabel?: string | null } | null)?.correctOptionLabel ?? null },
+    itemKind,
+    theoryCanSave: itemKind === "theory" && theoryItemCanSave({
+      reviewState: String(item.review_state ?? ""),
+      warnings,
+      resolvedWarnings,
+      sectionPaperId,
+    }),
   };
 }
 
@@ -466,7 +463,7 @@ export async function listHarnessBatches(): Promise<ImportBatchListItem[]> {
   await db.connect();
   try {
     const rows = await db.query(
-      `select b.id, b.status, b.source_filename, b.source_bytes, b.exam_paper_id, b.summary, b.created_at, b.updated_at,
+      `select b.id, b.status, b.source_filename, b.source_bytes, b.exam_paper_id, b.summary, b.rejection_code, b.created_at, b.updated_at,
               p.title as paper_title, p.year as paper_year, p.paper_type, s.name as subject_name
        from public.import_batches b
        left join public.exam_papers p on p.id = b.exam_paper_id
@@ -477,15 +474,22 @@ export async function listHarnessBatches(): Promise<ImportBatchListItem[]> {
     );
     const items = await db.query(
       `select batch_id, review_state, answer_confirmed, warnings, resolved_warnings, duplicate_matches,
-              duplicate_decision, linked_question_id, working
+              duplicate_decision, linked_question_id, item_kind, section_id::text, working
        from public.import_batch_items i
        where i.batch_id in (select id from public.import_batches where created_by = $1)`,
       [HARNESS_EDITOR],
     );
+    const sections = await db.query(
+      `select id::text, exam_paper_id::text from public.import_batch_sections
+       where batch_id in (select id from public.import_batches where created_by = $1)`,
+      [HARNESS_EDITOR],
+    );
+    const sectionPapers = new Map(sections.rows.map((section) => [String(section.id), section.exam_paper_id ? String(section.exam_paper_id) : null]));
     const grouped = new Map<string, ImportStatusInput[]>();
     for (const item of items.rows) {
       const list = grouped.get(String(item.batch_id)) ?? [];
-      list.push(harnessStatusInput(item));
+      const sectionId = item.section_id ? String(item.section_id) : "";
+      list.push(harnessStatusInput(item, sectionId ? sectionPapers.get(sectionId) ?? null : null));
       grouped.set(String(item.batch_id), list);
     }
     return rows.rows.map((row) => ({
@@ -500,6 +504,7 @@ export async function listHarnessBatches(): Promise<ImportBatchListItem[]> {
       paperType: row.paper_type ? String(row.paper_type) : null,
       progress: batchProgress(grouped.get(String(row.id)) ?? []),
       summary: (row.summary ?? {}) as Record<string, unknown>,
+      rejectionCode: row.rejection_code ? String(row.rejection_code) : null,
       createdAt: String(row.created_at),
       updatedAt: String(row.updated_at),
     }));
@@ -530,28 +535,44 @@ export async function loadHarnessBatch(batchId?: string): Promise<ImportBatchRec
       `select * from public.import_batch_items where batch_id = $1 order by sequence`,
       [row.id],
     );
-    const mapped = items.rows.map((item: Record<string, unknown>) => ({
-      id: String(item.id),
-      batchId: String(item.batch_id),
-      sequence: Number(item.sequence),
-      sourceNumber: item.source_number == null ? null : Number(item.source_number),
-      extracted: item.extracted,
-      working: asWorking(item.working),
-      answerConfirmed: Boolean(item.answer_confirmed),
-      warnings: item.warnings ?? [],
-      resolvedWarnings: Array.isArray(item.resolved_warnings) ? item.resolved_warnings.map(String) : [],
-      reviewState: item.review_state,
-      duplicateMatches: item.duplicate_matches ?? [],
-      duplicateDecision: item.duplicate_decision,
-      linkedQuestionId: item.linked_question_id ? String(item.linked_question_id) : null,
-      savedQuestionId: item.saved_question_id ? String(item.saved_question_id) : null,
-      reviewHistory: Array.isArray(item.review_history) ? item.review_history : [],
-      heldForReview: itemHeldForReview(
-        Array.isArray(item.review_history) ? (item.review_history as { kind: string }[]) : [],
-        item.review_state as ImportReviewState,
-      ),
-      updatedAt: String(item.updated_at),
-    })) as ImportBatchRecord["items"];
+    const sectionRows = await db.query(
+      `select id::text, batch_id::text, kind, ordinal, source_label, source_title, detected, exam_paper_id::text
+       from public.import_batch_sections where batch_id = $1 order by ordinal`,
+      [row.id],
+    );
+    const sections: ImportSectionRecord[] = sectionRows.rows.map((section) => ({
+      id: String(section.id),
+      batchId: String(section.batch_id),
+      kind: section.kind === "theory" ? "theory" : "objective",
+      ordinal: Number(section.ordinal),
+      sourceLabel: section.source_label ? String(section.source_label) : null,
+      sourceTitle: section.source_title ? String(section.source_title) : null,
+      detected: {
+        ...(section.detected && typeof section.detected === "object" ? section.detected as ImportSectionRecord["detected"] : {}),
+        subject: section.detected && typeof section.detected === "object" && "subject" in section.detected ? String((section.detected as { subject?: string }).subject ?? "") || null : null,
+        year: section.detected && typeof section.detected === "object" && "year" in section.detected ? String((section.detected as { year?: string }).year ?? "") || null : null,
+        paperNumber: section.detected && typeof section.detected === "object" && "paperNumber" in section.detected ? String((section.detected as { paperNumber?: string }).paperNumber ?? "") || null : null,
+        examBody: section.detected && typeof section.detected === "object" && "examBody" in section.detected ? String((section.detected as { examBody?: string }).examBody ?? "") || null : null,
+        paperType: section.detected && typeof section.detected === "object" && "paperType" in section.detected ? String((section.detected as { paperType?: string }).paperType ?? "") || null : null,
+        sharedPrompts: section.detected && typeof section.detected === "object" && Array.isArray((section.detected as { sharedPrompts?: unknown }).sharedPrompts)
+          ? ((section.detected as { sharedPrompts: unknown[] }).sharedPrompts.map((prompt) => String(prompt)).filter(Boolean))
+          : [],
+        durationMinutes: null,
+        marks: null,
+        selectionRule: null,
+      },
+      examPaperId: section.exam_paper_id ? String(section.exam_paper_id) : null,
+      paperTitle: null,
+    }));
+    const mapped = applyTheoryReadiness(items.rows.map((item) => mapImportItemRow(item)), sections);
+    const paperIds = sections.map((section) => section.examPaperId).filter((id): id is string => Boolean(id));
+    if (paperIds.length) {
+      const titles = await db.query(`select id::text, coalesce(title, '') as title from public.exam_papers where id = any($1::uuid[])`, [paperIds]);
+      const byId = new Map(titles.rows.map((paper) => [String(paper.id), String(paper.title || "")]));
+      for (const section of sections) {
+        if (section.examPaperId) section.paperTitle = byId.get(section.examPaperId) || null;
+      }
+    }
     let paperMembership: ImportBatchRecord["paperMembership"] = null;
     if (row.exam_paper_id) {
       const members = await db.query(`select question_id::text as question_id from public.exam_paper_questions where paper_id = $1`, [row.exam_paper_id]);
@@ -583,7 +604,30 @@ export async function loadHarnessBatch(batchId?: string): Promise<ImportBatchRec
       createdAt: new Date(String(row.created_at)).toISOString(),
       updatedAt: new Date(String(row.updated_at)).toISOString(),
       items: mapped,
+      sections,
+      reviewerNames: {},
     };
+  } finally {
+    await db.end();
+  }
+}
+
+export async function loadHarnessDraftPapers() {
+  const db = harnessClient();
+  await db.connect();
+  try {
+    const rows = await db.query(
+      `select id::text, coalesce(title, '') as title, paper_type, subject_id::text, year, paper_number
+       from public.exam_papers where status = 'draft' order by updated_at desc limit 100`,
+    );
+    return rows.rows.map((row) => ({
+      id: String(row.id),
+      title: String(row.title || "Exam paper"),
+      paperType: row.paper_type ? String(row.paper_type) : null,
+      subjectId: row.subject_id ? String(row.subject_id) : null,
+      year: row.year == null ? null : Number(row.year),
+      paperNumber: row.paper_number ? String(row.paper_number) : null,
+    }));
   } finally {
     await db.end();
   }

@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { StudentProgressView } from "@/components/student/progress/student-progress-view";
+import { parseProgressMode, parseProgressPage } from "@/lib/student/progress/links";
 import { StudentShell } from "@/components/student/student-shell";
 import { emptyOnboardingRecord } from "@/lib/student/tours/dashboard-tour";
 import type { ProgressHistory, ProgressSummary } from "@/lib/student/progress/parse";
@@ -59,7 +60,7 @@ const HISTORY: ProgressHistory = {
 export default async function StudentProgressFixture({
   searchParams,
 }: {
-  searchParams: Promise<{ empty?: string; theme?: string }>;
+  searchParams: Promise<{ empty?: string; theme?: string; mode?: string; subject?: string; page?: string }>;
 }) {
   if (process.env.NODE_ENV === "production" && process.env.EPS_ALLOW_DEV_FIXTURES !== "1") notFound();
   const params = await searchParams;
@@ -69,7 +70,7 @@ export default async function StudentProgressFixture({
     : SUMMARY;
   return (
     <StudentShell fullName="Ama Mensah" userId="fixture-student" theme={params.theme === "dark" ? "dark" : "light"} onboarding={{ ...emptyOnboardingRecord("fixture-student"), invitationSeenAt: "2026-01-01T00:00:00.000Z", tourDismissedAt: "2026-01-01T00:00:00.000Z" }} studyActionKind="explore">
-      <StudentProgressView status="ok" summary={summary} history={empty ? { total: 0, limit: 10, offset: 0, items: [] } : HISTORY} mode="all" subject="" page={1} />
+      <StudentProgressView status="ok" summary={summary} history={empty ? { total: 0, limit: 10, offset: 0, items: [] } : HISTORY} mode={parseProgressMode(params.mode)} subject={params.subject ?? ""} page={parseProgressPage(params.page)} fixture />
     </StudentShell>
   );
 }

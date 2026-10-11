@@ -111,8 +111,11 @@ function filterPairs(filters: QuestionFilters): [string, string][] {
 }
 
 async function paperMemberIds(supabase: Client, examPaperId: string) {
-  const { data, error } = await supabase.from("exam_paper_questions").select("question_id").eq("exam_paper_id", examPaperId);
-  if (error) return { ok: false as const };
+  const { data, error } = await supabase.from("exam_paper_questions").select("question_id").eq("paper_id", examPaperId);
+  if (error) {
+    console.error("question bank paper filter", error.code, error.message);
+    return { ok: false as const };
+  }
   return { ok: true as const, ids: (data ?? []).map((row) => String(row.question_id)) };
 }
 
@@ -203,14 +206,14 @@ function mapBankRow(row: BankRow): QuestionBankItem {
     status: row.status,
     difficulty: row.difficulty,
     difficultyReviewed: Boolean(row.difficulty && row.difficulty_reviewed_at),
-    preview: plainPreview(row.question_text),
+    preview: plainPreview(row.question_text || ""),
     subjectId: row.subject_id,
     subjectName: relationName(row.subjects),
     topicId: row.topic_id,
     topicName: row.topic_id ? relationName(row.topics) : null,
     year: row.year,
-    optionCount: Number(row.question_options?.[0]?.count ?? 0) || 0,
-    totalMarks: totalMarks(row.theory_marking_points ?? []),
+    optionCount: Number((Array.isArray(row.question_options) ? row.question_options[0]?.count : null) ?? 0) || 0,
+    totalMarks: totalMarks(Array.isArray(row.theory_marking_points) ? row.theory_marking_points : []),
     updatedAt: row.updated_at,
   };
 }
@@ -223,11 +226,17 @@ export async function listQuestionBank(filters: QuestionFilters): Promise<Manage
 
   if (result.error?.code === "PGRST103") {
     const head = await countMatches(supabase, filters);
-    if (head.error) return { ok: false };
+    if (head.error) {
+      if ("message" in head.error) console.error("question bank count", head.error.code, head.error.message);
+      return { ok: false };
+    }
     page = Math.max(1, Math.ceil((head.count ?? 0) / QUESTION_PAGE_SIZE));
     result = await fetchPage(supabase, filters, page);
   }
-  if (result.error) return { ok: false };
+  if (result.error) {
+    if ("message" in result.error) console.error("question bank", result.error.code, result.error.message);
+    return { ok: false };
+  }
 
   const total = result.count ?? 0;
   return {
@@ -271,7 +280,10 @@ type RecordRow = {
 export async function getQuestionRecord(id: string): Promise<ManageRead<QuestionEditorRecord | null>> {
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.from("questions").select(RECORD_SELECT).eq("id", id).maybeSingle();
-  if (error) return error.code === "22P02" ? { ok: true, data: null } : { ok: false };
+  if (error) {
+    if (error.code !== "22P02") console.error("question record", error.code, error.message);
+    return error.code === "22P02" ? { ok: true, data: null } : { ok: false };
+  }
   if (!data) return { ok: true, data: null };
 
   const row = data as RecordRow;
@@ -314,7 +326,10 @@ export async function listQuestionChoices(): Promise<ManageRead<{ subjects: Ques
     supabase.from("subjects").select("id, name, is_active").order("display_order").order("name"),
     supabase.from("topics").select("id, subject_id, name, is_active").order("display_order").order("name"),
   ]);
-  if (subjects.error || topics.error) return { ok: false };
+  if (subjects.error || topics.error) {
+    console.error("question bank choices", subjects.error?.code, subjects.error?.message, topics.error?.code, topics.error?.message);
+    return { ok: false };
+  }
   return {
     ok: true,
     data: {

@@ -673,8 +673,26 @@ async function verify(db, db2) {
 
   // --- Students and registration --------------------------------------------------------
   await db.query(`insert into auth.users (id, email, raw_user_meta_data) values ('90000000-0000-4000-8000-000000000009', 'fresh@example.test', '{"role":"admin","full_name":"Fresh"}')`);
-  const fresh = (await db.query(`select role from public.profiles where id = '90000000-0000-4000-8000-000000000009'`)).rows[0];
-  assert("registration still creates students even with role metadata", fresh?.role === "student");
+  const freshId = "90000000-0000-4000-8000-000000000009";
+  const fresh = (await db.query(`select role, full_name, is_active from public.profiles where id = $1`, [freshId])).rows[0];
+  assert(
+    "registration creates an active student profile and ignores privileged metadata",
+    fresh?.role === "student" && fresh?.full_name === "Fresh" && fresh?.is_active === true,
+    JSON.stringify(fresh),
+  );
+  const onboardingBefore = await run(db, freshId, `select user_id from public.student_onboarding`);
+  const onboardingWrite = await run(
+    db,
+    freshId,
+    `insert into public.student_onboarding (user_id) values ($1) returning user_id, dashboard_tour_version`,
+    [freshId],
+  );
+  assert(
+    "onboarding starts as an application fallback and the student can persist the first row",
+    onboardingBefore.ok && onboardingBefore.value.length === 0 && onboardingWrite.ok &&
+      onboardingWrite.value[0]?.user_id === freshId && onboardingWrite.value[0]?.dashboard_tour_version === "dashboard-v1",
+    JSON.stringify({ onboardingBefore, onboardingWrite }),
+  );
   assert("student has no admin permission", (await scalar(db, ID.student1, `select public.admin_has_permission('support.view')`)) === false);
   expectError("student cannot open team directory", await run(db, ID.student1, `select * from public.admin_team_directory()`), "not_authorized");
   expectError("student cannot read dashboard summary", await run(db, ID.student1, `select public.admin_dashboard_summary()`), "not_authorized");

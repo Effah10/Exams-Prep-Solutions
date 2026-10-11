@@ -72,6 +72,8 @@ export type ImportStatusInput = {
   duplicateDecision: ImportDuplicateDecision | null;
   linkedQuestionId: string | null;
   working: { correctOptionLabel: string | null };
+  itemKind?: "objective" | "theory" | null;
+  theoryCanSave?: boolean;
 };
 
 /** Mirrors v_ready in public.admin_save_import_item, apart from the linked paper. */
@@ -95,6 +97,7 @@ export function importItemReadyToSave(item: ImportStatusInput) {
 export function importUiStatus(item: ImportStatusInput): ImportUiStatus {
   if (item.reviewState === "saved") return "saved";
   if (item.reviewState === "excluded") return "skipped";
+  if (item.itemKind === "theory") return item.theoryCanSave ? "ready" : "needs_review";
   return importItemReadyToSave(item) ? "ready" : "needs_review";
 }
 
@@ -172,6 +175,27 @@ export function importListStatus(
   if (progress.total > 0 && progress.needs + progress.ready > 0) return "in_review";
   if (progress.total > 0 && progress.saved + progress.skipped === progress.total) return "completed";
   return stored;
+}
+
+export type ImportJourneyStep = 1 | 2 | 3 | 4 | 5;
+export type ImportJourneyBlock = "paper" | "review" | "save" | "theoryPublish" | "publish";
+
+/** Which guided step is current, and what still blocks the admin. */
+export function importJourney(input: {
+  paperLinked: boolean;
+  total: number;
+  needs: number;
+  ready: number;
+  saved: number;
+  theoryOnly: boolean;
+}): { step: ImportJourneyStep; block: ImportJourneyBlock | null } {
+  if (!input.paperLinked) return { step: 1, block: "paper" };
+  if (input.needs > 0) return { step: 3, block: "review" };
+  if (input.ready > 0) return { step: 4, block: "save" };
+  if (input.total > 0 && input.saved === input.total && input.theoryOnly) return { step: 5, block: "theoryPublish" };
+  if (input.total > 0 && input.saved === input.total) return { step: 5, block: "publish" };
+  if (input.total === 0) return { step: 2, block: null };
+  return { step: 3, block: "review" };
 }
 
 /** Every item lands in exactly one of the four categories. */

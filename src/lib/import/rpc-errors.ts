@@ -20,7 +20,11 @@ export type ImportSaveError =
   | "paperRequired"
   | "locked"
   | "protected"
-  | "paperLink";
+  | "paperLink"
+  | "notApproved"
+  | "scope"
+  | "marks"
+  | "duplicatePaper";
 
 /** Maps a database exception to a specific recoverable message. Unknown failures stay saveFailed. */
 export function importSaveError(error: RpcErrorLike | null | undefined): ImportSaveError {
@@ -34,5 +38,9 @@ export function importSaveError(error: RpcErrorLike | null | undefined): ImportS
   if (message.includes("IMPORT_ITEM_LOCKED")) return "locked";
   if (message.includes("IMPORT_QUESTION_PROTECTED")) return "protected";
   if (message.includes("ADMIN_PERMISSION_DENIED")) return "permission";
+  if (message.includes("THEORY_ITEM_NOT_APPROVED")) return "notApproved";
+  if (message.includes("THEORY_SCOPE_UNRESOLVED")) return "scope";
+  if (message.includes("THEORY_RUBRIC_MARKS_REQUIRED") || message.includes("THEORY_MARKS_INVALID")) return "marks";
+  if (message.includes("PAPER_DUPLICATE")) return "duplicatePaper";
   return "saveFailed";
 }

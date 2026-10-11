@@ -108,6 +108,8 @@ These files were confirmed present during the audit; they were not visually re-o
 
 Design rules derived from the code: preserve navy/blue/green identity, compact action hierarchy, roughly 44px minimum interactive targets, 16px mobile inputs, visible focus, responsive desktop/mobile shells, dark-mode variables, and EN/FR/IT coverage. Use the desktop content area but keep long reading/form text constrained. Avoid nested decorative cards, repeated notices, oversized primary actions, and tall wrapping filter blocks on mobile.
 
+Browsing filters apply as soon as the choice changes. Use the shared select, chips and buttons, keep the filter and page in the URL, and refresh only the results that the filter governs. Do not replace the page with the full-screen branded loader, and do not remount the student shell, for that update. Long metric explanations belong in one accessible disclosure that starts closed. New pages follow the existing tokens and the accepted dashboard, Exams and Mock screens. Edit forms still use an explicit Save action.
+
 ## Migrations and remote uncertainty
 
 Active local migration files are present in order from the four unnumbered foundation timestamps (001–004 by documentation convention) through 031, followed by forward migration 033. Number 032 is deliberately reserved because the reverted file's remote status is unknown:
@@ -324,3 +326,205 @@ select
 ```
 
 All values must be `true`. Then perform the student walkthrough only against the intended non-production project: verify the project identifier first, start a short-duration published objective paper, confirm original numbering and the frozen duration, reload/resume after answer and flag changes, inspect network/RPC payloads for absent keys/explanations before submission, submit twice, and repeat across expiry on desktop, mobile and dark mode. Do not deploy the application before 034 is applied.
+
+## Authentication slice (10 October 2026)
+
+### Confirmed cause and local corrections
+
+The reported generic registration failure was reproducible in the application error mapper: Supabase Auth error `email_address_not_authorized` was classified as `unknown`, producing the unexplained generic “try again” copy. That error is consistent with Supabase's restricted built-in email sender when custom SMTP is not connected. The hosted response itself was deliberately not called, so the exact hosted provider response remains owner-verifiable rather than inferred as proven.
+
+Authentication settings, confirmation requirements, subscription access, accounts and migrations were not changed. Resend remains disconnected and no custom domain is assumed to exist.
+
+The local fix:
+
+- classifies restricted/disabled email delivery separately from invalid form data, wrong credentials, unconfirmed email, rate limits, redirect configuration and connection failures;
+- shows a clear EN/FR/IT email-delivery status inside the existing registration or recovery form;
+- converts rejected Supabase transport promises into recoverable form results instead of allowing a Server Action error boundary to replace the page;
+- applies the same recovery to login, signup, recovery requests, password updates, profile/session checks and email-link completion;
+- sends callback transport failures to a safe local login/recovery URL;
+- treats an unavailable Auth service as anonymous in the proxy and optional-session resolver, keeping public auth forms renderable while protected routes still fail closed;
+- preserves the explicit-Continue email callback, so link-prefetch protection is unchanged.
+
+No resend-confirmation feature or SMTP bypass was added. “Resend” in the remaining configuration work refers to the external email provider, not a mocked or application-generated delivery path.
+
+### Registration, profile and onboarding contract
+
+An isolated embedded-PostgreSQL replay inserted a disposable `auth.users` row with malicious `role = admin` metadata. The existing trigger created an active `student` profile, preserved the safe full name and ignored the privileged role. The account initially had no `student_onboarding` row, matching the application design: the shell uses an empty onboarding fallback and the authenticated student persists the first row when onboarding state is recorded. The test then inserted that first row through the authenticated RLS role and confirmed `dashboard-v1` defaults.
+
+The old 018 harness also reported one unrelated stale function-allowlist failure because it replays later migrations and its allowlist predates the newer admin RPCs. The two focused registration/onboarding assertions passed. Its Windows wrapper later hung during PostgreSQL shutdown; no listener remained, its disposable data directory was removed, and the temporary embedded-Postgres dependency workaround was restored.
+
+### Verification evidence and limits
+
+- Auth-focused unit tests: 44 total, 42 passed and 2 intentional live-integration skips. Coverage includes restricted email delivery, thrown transport failures, unconfirmed email, wrong credentials, inactive/missing profiles, student/admin portal isolation, staged-cookie discard, safe return URLs, callback/recovery intent and prefetch-safe completion.
+- Full unit suite: 331 total, 329 passed, 2 intentional live Auth/email skips, 0 failed.
+- TypeScript, ESLint, translation parity (3,256 keys in EN/FR/IT), and `git diff --check`: passed.
+- Production build: passed in a disposable workspace/build directory so the owner's already-running development server and its `.next` directory were not touched. All 31 static-generation steps completed.
+- Real application browser smoke against a deliberately unavailable loopback Auth target: login, registration and password recovery stayed inside their forms, displayed the connection status, re-enabled submit, and produced no browser page errors. Callback failure returned to `/login?error=connection`; `/student/dashboard` returned to `/login?next=/student/dashboard`; an external `next` URL was discarded.
+- Actual Supabase credential/session/email integration was not run. Docker is unavailable, checked-in local Auth configuration disables signup, and `.env.local` targets hosted Supabase. The hosted target was not contacted. Therefore confirmed-account login, real cookie refresh across reload, provider logout, real confirmation/recovery tokens and delivery are still manual hosted checks—not fixture or mock successes.
+
+### Manual checklist for the current hosted URL
+
+First confirm that the intended origin is still `https://exams-prep-solutions.vercel.app`, that `NEXT_PUBLIC_APP_URL` and Supabase Site URL match it exactly, and that `/auth/callback` plus the origin wildcard are allowed redirects. Use only dedicated test accounts whose state is known; do not delete, recreate or auto-confirm existing client accounts.
+
+1. Register a new permitted test email. Confirm that a successful request opens `/register/check-email`; if the provider returns a restricted-delivery error, confirm the form explains email delivery rather than showing generic “try again”.
+2. Confirm the email once through the explicit callback Continue button. Verify the resulting profile is an active student and that onboarding begins from its empty/default state.
+3. Log in with an existing confirmed active student, refresh a protected page twice, follow an internal `next` link, then log out. Confirm the protected page returns to `/login` afterward.
+4. Try the same confirmed student on `/admin/login` and an administrator on `/login`; confirm neither wrong-portal attempt commits the new session. Verify legitimate administrator login lands on an allowed admin destination.
+5. Check wrong password, an unconfirmed test account and an inactive test account separately. Expected messages are credentials, email confirmation required and inactive account respectively.
+6. Request password recovery, open the fresh link without pre-consuming it, press Continue, change the password, and confirm the recovery session cannot open student/admin pages and is locally signed out afterward.
+7. Repeat one confirmation/recovery link after use and one expired link. Confirm neither loops or spins indefinitely and both provide the appropriate login/new-link route.
+8. Test `next=https://example.invalid`, `//example.invalid`, `/admin/login` and a valid same-role protected path. Only the valid same-role path may survive.
+
+### Resend and domain work to complete later
+
+After a domain is purchased, verify that domain in Resend, create a restricted production API key, and connect it only through Supabase Auth SMTP settings: host `smtp.resend.com`, port `465`, username `resend`, the Resend key as password, and a verified-domain sender such as `Exam Prep Solutions <noreply@your-domain>`. Do not add the Resend key to the Next.js application.
+
+Then recheck Supabase Site URL/redirect allowlists, install the existing confirmation and recovery templates from `docs/architecture/authentication.md` (prefer the documented `token_hash` callback form for cross-device use), and test delivery, spam placement, rate limits, expiry and one-time use with isolated addresses. Until that is complete, genuine signup confirmation and password-recovery email delivery remain unverified.
+
+## Theory import foundation (10 October 2026)
+
+This is a local prototype only. It adds no migration, route, production action or screen and does not
+change the accepted Import Centre workflow. Migration 041 was treated as applied; no applied migration
+was edited and archived 032 was not restored.
+
+### Implementation and compatibility
+
+- `src/lib/import/docx/paper.ts` detects explicit Objective/Theory boundaries and routes each range.
+- `src/lib/import/docx/theory.ts` stages main questions, sections, nested parts, suggested-answer blocks,
+  source paragraphs, warnings and unsupported content separately.
+- `src/lib/import/docx/index.ts` exposes the prototype as `extractPaperDocx`; the existing production
+  `extractDocx` signature/result remain objective-only.
+- `src/lib/import/docx/extract.ts` additionally recognises explicit objective lines in the form
+  `B = explanation`. Bold-option conflicts still require review.
+- `scripts/local-docx-extract/run-paper-prototype.ts` writes JSON and a hierarchy report only to the
+  existing git-ignored `scripts/local-docx-extract/out/` directory. The two client files and their
+  extracted text remain outside git and were not changed or sent to a service.
+
+The parser resolves Word numbering through the document's numbering definitions, levels and restart
+overrides. Main-question list families are detected structurally; sample numbering IDs are not hardcoded.
+Numbered solution points stay within suggested answers. Tables, images and equations are surfaced as
+unsupported review content rather than discarded.
+
+### Real-document evidence
+
+- 2022 theory document: 219 Word body blocks; 10 main theory questions; Sections A/B/C; 24 part nodes;
+  22 suggested-answer associations; 0 unsupported items; all 10 require normal confirmation and none is
+  blocked. Nested `(a)/(b)` and `(i)/(ii)` structures remain associated with their answers.
+- 2025 mixed document: the Objective boundary contains 351 blocks, 50 questions, 200 options, 50 explicit
+  answer candidates and no missing explanation. The Theory boundary contains 203 blocks, 10 main
+  questions, 14 part nodes and 19 suggested-answer associations; 9 require normal confirmation and 1
+  needs attention. No unsupported item was found.
+- The one attention item is 2025 theory question 1. Its part-like answer heading is kept as answer content,
+  and the prompt's individual scope versus the answer heading's nation scope is explicitly flagged. The
+  source was not corrected.
+- Neither document supplies explicit marks, overall duration or question-selection/answer-all rules. They
+  remain unknown. Section headings were not treated as topics.
+
+Focused synthetic tests pass 15/15 for mixed boundaries, explicit answer/explanation lines, Word numbering
+and restarts, nested parts, numbered solution lists, ambiguous and missing answers, unsupported tables,
+conflicting answer signals and unchanged legacy objective extraction. The full unit suite passed with 335
+tests (333 pass, 2 intentional live-service skips), and TypeScript, ESLint and `git diff --check` passed.
+No database/browser check is relevant because this slice has no schema or UI.
+
+### Storage slice
+
+The schema and isolated harness described above are now in the following section. The Import Centre review
+for theory and mixed documents is in the section after the storage limits.
+
+Full rationale, workflow and unknown client decisions are in
+`docs/question-import/architecture-proposal.md` section 12 and
+`docs/question-import/implementation-plan.md`.
+
+## Theory import storage (10 October 2026)
+
+Local additive migration only: `supabase/migrations/20261010220000_042_theory_import_storage.sql`.
+It is the next file after 041. Applied migrations were not edited and archived 032 was not restored.
+No remote SQL, commit, push or deployment was run.
+
+The migration adds `import_batch_sections` in source order so an objective paper and a theory paper can
+be linked independently. Nested parts live in `theory_question_parts` with a stable key and the original
+label. Suggested answers live in `theory_suggested_solutions`: the extracted copy cannot be overwritten,
+the working copy can, and approval is explicit. Rubric rows remain `theory_marking_points`, require a
+positive mark, and are not created from a suggestion. `questions.model_answer` is left null. Unknown
+duration, part marks, paper marks and `question_selection_rule` stay null.
+
+Repeated staging and saving reuse the same item, question and part ids. Direct item updates still cannot
+change `extracted`. Students cannot read or write suggestions. Objective import RPCs are unchanged.
+Their item updates and deletes are refused when the row is a theory item, so they cannot approve it,
+resolve its warning, or turn it into an objective bank question. Objective correction, a second
+correction after another item has been saved, save, removal and reset still work on objective rows.
+
+Hardening before rollout, still in the same unapplied file:
+
+- Staging drops client `approvals`, `rubric`, `rubricApproval` and suggestion `approved` flags. Suggestion
+  approval is written only by `admin_approve_theory_suggestion`, as `{ by, at, revision }`. The revision is
+  the suggestion text plus the prompt of that part and every ancestor prompt. Editing a parent prompt drops
+  descendant approvals and leaves an unrelated branch untouched. The original approver and time are kept
+  when the revision is unchanged, including an approval made before the first bank save. Save copies those
+  values. Working text is never stored as the extracted copy.
+- Rubric approval is `{ by, at, revision }` on the working copy, written by `admin_set_theory_import_rubric`.
+  The revision is the ordered points plus the prompt context of each point. Save copies that approver and
+  time. A prompt or point change requires a new approval. A suggestion-only edit does not.
+- Root suggestions use the same block validation as part suggestions. A tree deeper than eight parts
+  raises `THEORY_TREE_TOO_DEEP` instead of being stored without its deepest parts.
+- Save locks an existing question before the paper, and both must still be drafts. Published and archived
+  questions and papers are refused. Once a section has a saved item, its paper cannot be changed. Save
+  checks section ownership, theory kind, paper type and subject again.
+- Correction updates the staging copy only. Question text, parts, suggestions and rubric reach the bank
+  together in the Save transaction. A failed save leaves the previous bank row unchanged.
+- There is no theory remove or reset RPC yet, so those legacy calls fail for theory rows.
+
+Isolated proof: `node scripts/local-042-theory-import-verify/run.mjs` — 53/53 on disposable Postgres,
+synthetic fixtures only. `npx tsc --noEmit` and `npm run lint` passed. The full unit suite was not
+repeated because this slice adds no TypeScript production code.
+
+Remaining limits: an unapproved rubric can still be saved, with the points left unapproved until the
+rubric operation is repeated. Correcting a published or archived question updates the staging copy only;
+the bank row stays until the question is draft again. Approval identity was proved for the batch owner,
+because a second admin cannot approve that batch. There is still no theory remove or reset RPC.
+
+Outstanding decisions: whether an approved suggestion may become a model answer; the 2025
+individual/nation correction; and the unknown duration, marks and selection rules. Those values were not
+inferred.
+
+## Theory and mixed Import Centre (11 October 2026)
+
+The existing Import Centre now reviews objective, theory and mixed DOCX batches. There is no separate
+theory import screen. Upload uses `extractPaperDocx`. A document with no theory section still follows
+the objective `finalizeExtractedBatch` path. A theory or mixed document stages sections with
+`admin_stage_theory_import`, then inserts objective items with the existing item RPC.
+
+Each detected section shows its kind, detected subject, year and paper number, and always shows duration,
+marks and selection as unknown. Linking an existing draft paper is explicit. Creating a paper is offered
+only while the section has no saved item, requires a subject and a four-digit year, and refuses a second
+paper with the same subject, type, year and paper number before insert. That application check is the
+duplicate guard when exam body and country are empty, because the database identity index does not cover
+those nulls. Created papers do not receive duration, instructions, expected count, country or session.
+
+Theory review keeps the extracted prompt beside the working prompt, including nested part labels.
+Suggested answers stay unapproved until `admin_approve_theory_suggestion`. Rubric points are entered and
+approved only through `admin_set_theory_import_rubric`. Save item, Save and continue, and Bulk Save call
+`admin_save_theory_import_item`. Staging corrections stay in staging until that save. Publication is still
+the separate objective action. No migration after 042 was required.
+
+Verified on disposable Postgres (`scripts/local-043-theory-import-ui`, port 3011) in the real review UI:
+objective-only review is unchanged, theory nested parts survive refresh, originals stay separate from
+working text, an unapproved item is refused, repeated save keeps one question, mixed batches show both
+reviewers in one progress view, and create-paper refuses the existing Social Studies theory paper.
+`scripts/local-042-theory-import-verify/run.mjs` passed 53/53. Unit tests, typecheck, lint, localisation
+and the production build were run for this slice. Student theory answering, delivery, marking and AI
+scoring were not built.
+
+Still open: no theory remove or reset RPC; a cleared rubric can still be saved unapproved; a
+`prompt_answer_scope_mismatch` warning cannot be resolved and blocks save; an approved suggestion is not
+a model answer, so imported theory drafts stay unpublished; objective rows in a mixed batch are not
+stamped with `section_id`.
+
+A real theory DOCX was stored, then staging threw `theory_empty_prompt` because questions 2–10 have no
+stem and one parent part only holds nested markers. That exception was shown as a secure-storage failure
+and left a failed batch with no questions. Staging now keeps the source label for a missing stem or
+parent prompt and records a review warning. The private `question-imports` bucket is unchanged. Upload
+stores the file before creating a batch, and a failed stage removes that shell without deleting saved
+bank questions. The permanent five-step guide is a Tutorial dialog on Import questions only. A missing
+`admin_stage_theory_import` is still logged and shown as theory storage unavailable until migration 042
+is applied. Theory publishing stays unavailable.

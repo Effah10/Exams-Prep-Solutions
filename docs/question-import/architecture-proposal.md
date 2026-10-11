@@ -365,3 +365,104 @@ Questions under an **inactive** topic stay excluded everywhere, as today.
 - **Auto-creating topics or leaving the "pick any topic" requirement in place for imports.** This would invent classification the source doesn't contain.
 - **Copying questions per paper.** This would break the single master bank and duplicate edits.
 - **Keeping difficulty `NOT NULL` with a placeholder value.** It is indistinguishable from real data.
+
+## 12. Theory import foundation (prototype, 10 October 2026)
+
+This section supersedes the earlier statement that theory import is wholly deferred. Only a pure local
+prototype and this design exist. There is no theory migration, production action or new screen.
+
+### Verified extraction contract
+
+`extractPaperDocx` reuses the existing ZIP/XML validation and Word block reader. It detects explicit
+Objective and Theory headings, sends the objective range through the unchanged objective extractor,
+and sends the theory range through a theory-specific segmenter. The existing `extractDocx` entry point
+and production Import Centre remain objective-only.
+
+The theory output keeps these concepts separate:
+
+- main questions, their original Word number and their source paragraph range;
+- section labels/titles and shared prompts, without treating a section as a syllabus topic;
+- lettered parts and nested Roman-numbered parts;
+- suggested-answer headings and content blocks associated with a question or part;
+- resolved list labels for answer points, which remain answer content rather than questions;
+- unsupported tables, images and equations, plus boundary/scope warnings for review.
+
+Rich text uses the existing run conversion, so paragraph order, partial bold/italic emphasis and
+meaningful punctuation survive. Word list labels come from numbering definitions, levels and restart
+overrides; no sample numbering ID is encoded. An explicit objective line such as `B = explanation`
+now provides both an answer candidate and its explanation. A disagreement with bold-option evidence
+continues to be a blocking review conflict.
+
+Real-file results are recorded as counts and associations only; source text and generated JSON/Markdown
+remain in the git-ignored local output directory. The 2022 file produced 10 main theory questions,
+Sections A/B/C, 24 part nodes and 22 suggested-answer associations. The mixed 2025 file produced 50
+objective questions with 200 options and 50 explicit answer candidates, followed by 10 main theory
+questions, 14 part nodes and 19 suggested-answer associations. Neither file contains a detected table,
+image or equation. The 2025 question 1 prompt/answer-heading scope discrepancy is preserved and flagged;
+it is not corrected by the extractor.
+
+### Import Centre extension
+
+Keep one workflow: **Upload → confirm detected paper sections → review → Save / Save all valid drafts →
+publish separately**.
+
+- A mixed upload remains one batch, but each detected section gets its own confirmed target paper.
+  The admin must link an existing compatible paper or explicitly create a draft; matching subject/year
+  never silently creates or duplicates a paper.
+- The immutable `extracted` JSON keeps the source tree, paragraph locations, formatting evidence and
+  warnings. The separate `working` JSON holds reviewer corrections. The source DOCX is never edited.
+- The theory review uses a compact tree for main question → part → nested part. Existing shared inputs,
+  dropdowns, warnings and Save actions remain. Topic stays optional.
+- A reviewer corrects a boundary with explicit operations such as **Treat as prompt**, **Treat as
+  suggested answer**, **Move under part**, **Split**, or **Merge with previous**. These operations update
+  only `working`, retain `extracted`, and are auditable. Ambiguous items cannot be bulk-saved.
+- One main Save action saves one reviewed main question and its parts atomically. Save all processes only
+  valid drafts and retains the current exact-version, repeat-save, duplicate and paper-order guarantees.
+- Publishing remains the existing separate, permission-checked transaction. This work must not rebuild
+  objective save or publication.
+
+The current `import_batches.exam_paper_id` supports one paper only. A later additive migration should use
+a batch-section table (batch, kind, ordinal, confirmed paper ID and detected metadata) and attach each
+staged item to a section. Do not overload one paper as `mixed`, because objective and theory papers need
+independent identity, readiness and publication.
+
+### Minimum backward-compatible data model
+
+Existing theory storage is useful but insufficient:
+
+- `questions.question_text` and `model_answer` hold one flat prompt/answer;
+- `theory_marking_points` is an approved rubric shape because every point requires explicit marks;
+- `exam_paper_questions.section` and nullable `marks` already preserve paper membership metadata;
+- `attempt_answers.theory_answer` is one legacy free-text answer.
+
+The minimum later additive model is:
+
+1. `theory_question_parts`: `question_id`, nullable `parent_part_id`, stable part key, source label,
+   prompt, display order and nullable explicit marks. Root text remains on `questions` for compatibility.
+2. `theory_suggested_solutions`: question plus optional part, ordered solution content and provenance.
+   Imported suggestions enter as unapproved source material. They are never silently copied into a
+   marking rubric or exposed to students.
+3. Add an optional part reference and approval metadata to `theory_marking_points`; keep its positive
+   `marks` requirement. It remains the approved marking rubric, not a container for unmarked suggestions.
+4. For a future student theory journey, add per-part response rows rather than encoding structured
+   responses into the legacy `attempt_answers.theory_answer` text column.
+
+The three concepts stay distinct: a **suggested solution** is source reference material; an **approved
+marking rubric** has explicit marks and approval; a **student response/awarded score** belongs only to an
+attempt. No marks are inferred from requested point counts.
+
+Future attempts must snapshot the full prompt/part tree, section, original numbering, paper instructions,
+selection rules and marks as they existed at start. Approved solutions and rubrics go into a separate
+answer-key snapshot with the same secrecy boundary used by objective attempts, and are returned only
+when the selected future mode permits. Historical attempts never reread edited live content.
+
+### Known unknowns requiring client confirmation
+
+- The samples provide no explicit marks, overall duration, or rules about which questions/sections a
+  student must answer. Those values remain NULL/unconfirmed and block paper publication where required.
+- Confirm whether the supplied suggested answers are reference material only or may be promoted, after
+  review, to approved model solutions. They cannot become marked rubrics without explicit marks.
+- Confirm the intended correction for the 2025 question 1 individual/nation discrepancy. Until then the
+  source and warning remain unchanged.
+
+Manual marking queues, AI marking, student theory sessions and theory scores remain outside this slice.

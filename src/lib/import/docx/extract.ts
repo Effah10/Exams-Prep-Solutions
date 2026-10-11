@@ -118,7 +118,7 @@ type Role =
   | { kind: "question"; number: number | null; label: string | null; runs: Run[]; typed: boolean }
   | { kind: "option"; label: string; runs: Run[] }
   | { kind: "statement"; label: string; runs: Run[] }
-  | { kind: "answer_line"; label: string }
+  | { kind: "answer_line"; label: string; explanationRuns: Run[] }
   | { kind: "explanation_label"; runs: Run[] }
   | { kind: "meta"; key: "topic" | "difficulty"; value: string }
   | { kind: "text"; runs: Run[] }
@@ -128,6 +128,7 @@ const TYPED_QUESTION = /^\s*(?:Q(?:uestion)?\s*)?(\d{1,3})\s*[.)]\s+/i;
 const TYPED_OPTION = /^\s*\(?([A-Ha-h])[.)]\s+/;
 const TYPED_STATEMENT = /^\s*\(?(i{1,3}|iv|vi{0,3}|ix|x|I{1,3}|IV|VI{0,3}|IX|X)[.)]\s+/;
 const ANSWER_LINE = /^\s*(?:correct\s+)?answer\s*[:\-–]\s*\(?([A-Ha-h])\)?\s*\.?\s*$/i;
+const ANSWER_WITH_EXPLANATION = /^\s*([A-Ha-h])\s*=\s*(.+?)\s*$/;
 const EXPLANATION_LABEL = /^\s*explanation\s*[:\-–]\s*/i;
 const META_LINE = /^\s*(topic|difficulty)\s*[:\-–]\s*(.+?)\s*$/i;
 
@@ -164,7 +165,15 @@ function classify(p: Paragraph): Role {
   }
 
   const answer = ANSWER_LINE.exec(text);
-  if (answer) return { kind: "answer_line", label: answer[1].toUpperCase() };
+  if (answer) return { kind: "answer_line", label: answer[1].toUpperCase(), explanationRuns: [] };
+  const answerWithExplanation = ANSWER_WITH_EXPLANATION.exec(text);
+  if (answerWithExplanation) {
+    return {
+      kind: "answer_line",
+      label: answerWithExplanation[1].toUpperCase(),
+      explanationRuns: dropChars(p.runs, text.indexOf("=") + 1),
+    };
+  }
   const meta = META_LINE.exec(text);
   if (meta) return { kind: "meta", key: meta[1].toLowerCase() as "topic" | "difficulty", value: meta[2] };
   const expl = EXPLANATION_LABEL.exec(text);
@@ -348,6 +357,7 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
       case "answer_line":
         current.explicitAnswer = { label: role.label, paragraph: block.index };
         current.phase = "after";
+        if (hasContent(plain(role.explanationRuns))) current.explanation.push({ runs: role.explanationRuns, paragraph: block.index });
         break;
       case "meta":
         current.metadata[role.key] = role.value;

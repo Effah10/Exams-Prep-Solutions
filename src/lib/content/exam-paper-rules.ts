@@ -96,6 +96,13 @@ export const EXAM_PAPER_QUESTION_REASONS = [
 
 export type ExamPaperQuestionReason = (typeof EXAM_PAPER_QUESTION_REASONS)[number];
 
+/** Publication setup for theory questions. These are not import-review failures. */
+export const THEORY_PUBLICATION_SETUP_REASONS = ["missing_model_answer", "missing_marking_points", "answer_unconfirmed"] as const;
+
+export function theoryActionableReasons(reasons: readonly string[]) {
+  return reasons.filter((reason) => !(THEORY_PUBLICATION_SETUP_REASONS as readonly string[]).includes(reason));
+}
+
 export type ExamPaperQuestionProblem = {
   questionId: string;
   displayOrder: number;

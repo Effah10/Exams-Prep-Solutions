@@ -166,6 +166,38 @@ function fixturePaper(variant: string | undefined): ExamPaperRecord {
     };
     return { ...base, publishable: base.missingDetails.length === 0 && base.paperIssues.every((issue) => issue === "confirm_questions") && problems.length === 0 && members.length > 0 };
   };
+  if (variant === "theory") {
+    const members: ExamPaperMember[] = [1, 2, 3].map((number) => ({
+      questionId: `21000000-0000-4000-8000-${String(3000 + number).padStart(12, "0")}`,
+      questionType: "theory" as const,
+      questionText: number === 1 ? "Discuss five ways by which an individual can promote the development of his or her capabilities." : "Explain the concept national identity.",
+      questionStatus: "draft" as const,
+      topicName: null,
+      sourceNumber: number,
+      sourceLabel: `${number}.`,
+      displayOrder: number,
+      section: null,
+      marks: number === 1 ? 10 : null,
+    }));
+    const problems: ExamPaperQuestionProblem[] = members.map((member) => ({
+      questionId: member.questionId,
+      displayOrder: member.displayOrder,
+      sourceNumber: member.sourceNumber,
+      reasons: ["missing_model_answer", "missing_marking_points", "answer_unconfirmed"],
+    }));
+    return {
+      ...base,
+      title: "Social Studies · 2022 · Theory",
+      paperType: "theory" as const,
+      paperNumber: "2",
+      durationMinutes: 90,
+      instructions: null,
+      expectedQuestionCount: 10,
+      members,
+      readiness: { ...base.readiness, missingDetails: [], issues: [], memberCount: 3, ineligibleCount: 0, expectedQuestionCount: 10 },
+      publication: publication(members, problems, { expectedQuestionCount: 10, paperIssues: [], missingDetails: [] }),
+    };
+  }
   if (variant === "empty") {
     return {
       ...base,

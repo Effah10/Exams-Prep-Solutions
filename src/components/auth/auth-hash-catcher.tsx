@@ -96,6 +96,12 @@ export function AuthHashCatcher() {
         }
 
         router.replace(authRoutes.continue);
+      })
+      .catch(() => {
+        window.history.replaceState(null, "", pathname);
+        router.replace(
+          isRecovery ? recoveryErrorPath("connection", portal) : withAuthError(authRoutes.login, "connection"),
+        );
       });
   }, [router]);
 

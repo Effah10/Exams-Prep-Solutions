@@ -17,7 +17,7 @@ export default async function ImportSaveHarnessBatchPage({
   searchParams: Promise<{ resume?: string; theme?: string }>;
 }) {
   if (!allowDevFixtures() || !process.env.EPS_IMPORT_HARNESS_URL) notFound();
-  const { harnessEditor, loadHarnessBatch } = await import("@/lib/import/harness-db");
+  const { harnessEditor, loadHarnessBatch, loadHarnessDraftPapers, loadHarnessSubjects } = await import("@/lib/import/harness-db");
   const { batchId } = await params;
   const { resume, theme } = await searchParams;
   const batch = await loadHarnessBatch(batchId);
@@ -31,7 +31,7 @@ export default async function ImportSaveHarnessBatchPage({
   const persona = "super" as const;
   const access = adminFixtureAccess(persona);
   const t = await getTranslations("admin.levels");
-  const papers = batch.examPaperId ? [{ id: batch.examPaperId, title: batch.paperTitle ?? "Paper" }] : [];
+  const [papers, subjects] = await Promise.all([loadHarnessDraftPapers(), loadHarnessSubjects()]);
 
   return (
     <AdminShell
@@ -44,6 +44,7 @@ export default async function ImportSaveHarnessBatchPage({
       <ImportWorkspaceView
         batch={batch}
         papers={papers}
+        subjects={subjects.map((subject) => ({ id: subject.id, name: subject.name }))}
         topics={[]}
         listHref="/dev/import-save-harness"
         paperHref={batch.examPaperId ? `/dev/import-save-harness/paper/${batch.examPaperId}` : undefined}
