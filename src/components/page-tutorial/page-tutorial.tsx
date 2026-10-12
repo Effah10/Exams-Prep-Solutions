@@ -16,6 +16,7 @@ export function PageTutorial({
   notes,
   notesTitle,
   closeLabel,
+  compact = false,
 }: {
   label: string;
   title: string;
@@ -24,6 +25,7 @@ export function PageTutorial({
   notes?: PageTutorialNote[];
   notesTitle?: string;
   closeLabel: string;
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const titleId = useId();
@@ -49,9 +51,17 @@ export function PageTutorial({
 
   return (
     <>
-      <button ref={triggerRef} type="button" className={styles.trigger} onClick={() => setOpen(true)}>
-        <CircleHelp aria-hidden="true" size={16} />
-        {label}
+      <button
+        ref={triggerRef}
+        type="button"
+        className={compact ? styles.triggerIcon : styles.trigger}
+        aria-label={label}
+        title={label}
+        data-testid="page-tutorial"
+        onClick={() => setOpen(true)}
+      >
+        <CircleHelp aria-hidden="true" size={compact ? 18 : 16} />
+        {compact ? <span className={styles.srOnly}>{label}</span> : label}
       </button>
       {open ? (
         <div className={styles.root}>
@@ -70,28 +80,30 @@ export function PageTutorial({
                 <X aria-hidden="true" size={16} />
               </button>
             </div>
-            <p className={styles.intro}>{introduction}</p>
-            <ol className={styles.steps}>
-              {steps.map((step) => (
-                <li key={step.title}>
-                  <strong>{step.title}</strong>
-                  <span>{step.body}</span>
-                </li>
-              ))}
-            </ol>
-            {notes?.length ? (
-              <section className={styles.notes}>
-                {notesTitle ? <h3>{notesTitle}</h3> : null}
-                <dl>
-                  {notes.map((note) => (
-                    <div key={note.term}>
-                      <dt>{note.term}</dt>
-                      <dd>{note.body}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </section>
-            ) : null}
+            <div className={styles.panelBody}>
+              <p className={styles.intro}>{introduction}</p>
+              <ol className={styles.steps}>
+                {steps.map((step) => (
+                  <li key={step.title}>
+                    <strong>{step.title}</strong>
+                    <span>{step.body}</span>
+                  </li>
+                ))}
+              </ol>
+              {notes?.length ? (
+                <section className={styles.notes}>
+                  {notesTitle ? <h3>{notesTitle}</h3> : null}
+                  <dl>
+                    {notes.map((note) => (
+                      <div key={note.term}>
+                        <dt>{note.term}</dt>
+                        <dd>{note.body}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
+              ) : null}
+            </div>
           </div>
         </div>
       ) : null}

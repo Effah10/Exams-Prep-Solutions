@@ -46,14 +46,86 @@
   gap: 0.65rem;
 }
 
+.pageIntro {
+  display: flex;
+  align-items: flex-start;
+}
+
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 0.7rem;
+}
+
 .row {
   display: grid;
-  grid-template-columns: minmax(12rem, 1.4fr) minmax(8rem, 1fr) auto minmax(8rem, auto) auto;
+  grid-template-columns: minmax(0, 1.6fr) auto minmax(7rem, auto) auto;
   gap: 0.75rem;
   align-items: center;
   border: 1px solid var(--admin-border);
   border-radius: 0.75rem;
   padding: 0.75rem 0.9rem;
+}
+
+.rowMain {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.rowMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.65rem;
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 0.8rem;
+}
+
+.rowMeta span:not(:last-child)::after {
+  content: "·";
+  margin-left: 0.65rem;
+  color: var(--admin-border);
+}
+
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+
+.listBadge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.15rem 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: var(--admin-soft);
+  color: var(--admin-ink);
+  white-space: nowrap;
+}
+
+.listBadge[data-status="in_review"] {
+  background: var(--admin-amber-soft);
+  color: var(--admin-amber);
+}
+
+.listBadge[data-status="completed"] {
+  background: var(--admin-green-soft);
+  color: var(--admin-green);
+}
+
+.listBadge[data-status="failed"] {
+  background: var(--admin-danger-soft);
+  color: var(--admin-danger);
+}
+
+.listBadge[data-status="removed"] {
+  color: var(--admin-muted);
 }
 
 .workspaceShell {
@@ -1260,6 +1332,55 @@
   justify-content: space-between;
   gap: 0.5rem;
   min-width: 0;
+}
+
+.approvalLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem 0.55rem;
+  min-width: 0;
+}
+
+.approvalLine .theoryMeta {
+  margin: 0;
+}
+
+.theoryNote[data-compact] {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.deleteSummary {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0;
+}
+
+.deleteSummary p {
+  margin: 0;
+}
+
+.choiceStack {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.choiceStack button {
+  display: grid;
+  justify-items: start;
+  gap: 0.15rem;
+  height: auto;
+  text-align: start;
+  white-space: normal;
+}
+
+.choiceHelp {
+  color: var(--admin-muted);
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.35;
 }
 
 .theoryFields {

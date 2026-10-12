@@ -86,6 +86,7 @@ function QuestionRow({
   const number = position;
   const original = member.sourceNumber ? t("originalNumber", { number: member.sourceNumber }) : t("noOriginalNumber");
   const theoryQuestion = theoryPaper && member.questionType === "theory";
+  const questionCode = t("questionCode", { number: member.sourceNumber ?? number });
   const actionableReasons = theoryQuestion && problem ? theoryActionableReasons(problem.reasons) : problem?.reasons ?? [];
   const attention = actionableReasons.length > 0;
   const missingModel = theoryQuestion && (problem?.reasons.includes("missing_model_answer") ?? false);
@@ -102,8 +103,10 @@ function QuestionRow({
           {attention ? <span className={styles.attentionTag}>{t("needsAttention")}</span> : null}
           {!attention && member.questionStatus === "draft" ? <span className={styles.draftTag}>{t("statuses.draft")}</span> : null}
           <span>{t(`types.${member.questionType}`)}</span>
+          {theoryQuestion ? <span>{questionCode}</span> : null}
+          {theoryQuestion && member.marks != null ? <span>{t("marksMeta", { marks: member.marks })}</span> : null}
           {member.topicName ? <span>{member.topicName}</span> : null}
-          <span>{original}</span>
+          {theoryQuestion ? null : <span>{original}</span>}
         </p>
         {attention ? (
           <ul className={styles.memberReasons}>
@@ -113,10 +116,10 @@ function QuestionRow({
           </ul>
         ) : null}
         {showSetup ? (
-          <ul className={styles.setupFacts}>
-            <li>{t("setupModelAnswer", { state: missingModel ? t("notConfigured") : t("configured") })}</li>
-            <li>{t("setupRubric", { state: missingRubric ? t("notConfigured") : t("configured") })}</li>
-            <li>{t("setupMarks", { state: marksUnknown ? t("marksUnknown") : String(member.marks) })}</li>
+          <ul className={styles.setupChips}>
+            {missingModel ? <li>{t("noModelAnswer")}</li> : null}
+            {missingRubric ? <li>{t("noMarkingGuide")}</li> : null}
+            {marksUnknown ? <li>{t("noMarks")}</li> : null}
           </ul>
         ) : null}
         {numberOpen && !readOnly ? (
@@ -160,7 +163,7 @@ function QuestionRow({
               value="up"
               className={styles.iconButton}
               disabled={index === 0 || moving}
-              aria-label={t("moveUpNamed", { number })}
+              aria-label={t("moveUp")}
               title={t("moveUp")}
             >
               <ArrowUp aria-hidden="true" size={16} />
@@ -171,7 +174,7 @@ function QuestionRow({
               value="down"
               className={styles.iconButton}
               disabled={index === total - 1 || moving}
-              aria-label={t("moveDownNamed", { number })}
+              aria-label={t("moveDown")}
               title={t("moveDown")}
             >
               <ArrowDown aria-hidden="true" size={16} />

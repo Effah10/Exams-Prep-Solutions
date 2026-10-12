@@ -98,7 +98,7 @@ withRubric.rubric = [
   { partKey: "", pointText: "Names a real duty", marks: 2 },
   { partKey: "", pointText: "Explains how it helps the community", marks: 3 },
 ];
-const blocked = tree("Compare two leadership styles.", "5.", [], "A leader gives orders.");
+const blocked = tree("Discuss one individual contribution.", "5.", [], "A nation contributed.");
 const ready = tree("Give two reasons for keeping a clean environment.", "6.", [], "Health and shared public space.");
 ready.approvals.root = { by: "reviewer", at: "2026-10-11T09:40:00.000Z", revision: theorySuggestionRevision(ready, "root") };
 const saved = tree("State one benefit of vocational training.", "7.", [], "It improves employability.");
@@ -115,6 +115,7 @@ export const DEV_THEORY_IMPORT_FIXTURE: ImportBatchRecord = {
   paperSubject: "Social Studies",
   paperYear: 2022,
   paperType: "theory",
+  documentKind: "theory",
   progress: null,
   summary: { questions: 7 },
   paperSuggestions: [],
@@ -144,6 +145,7 @@ export const DEV_THEORY_IMPORT_FIXTURE: ImportBatchRecord = {
       },
       examPaperId: null,
       paperTitle: null,
+      linkedPaper: null,
     },
     {
       id: SAVED_SECTION,
@@ -165,6 +167,17 @@ export const DEV_THEORY_IMPORT_FIXTURE: ImportBatchRecord = {
       },
       examPaperId: PAPER,
       paperTitle: "Social Studies theory draft",
+      linkedPaper: {
+        id: PAPER,
+        title: "Social Studies theory draft",
+        subject: "Social Studies",
+        year: 2022,
+        paperType: "theory",
+        paperNumber: null,
+        durationMinutes: 90,
+        expectedQuestionCount: 10,
+        questionCount: 10,
+      },
     },
   ],
   items: [
@@ -184,7 +197,7 @@ export const DEV_THEORY_IMPORT_FIXTURE: ImportBatchRecord = {
       sectionId: SECTION,
       theory: blocked,
       theoryExtracted: blocked,
-      warnings: [{ code: "prompt_answer_scope_mismatch", severity: "error", message: "The suggested answer does not cover the requested comparison." }] as unknown as ImportBatchRecord["items"][number]["warnings"],
+      warnings: [{ code: "prompt_answer_scope_mismatch", severity: "warning", message: "The prompt and suggested-answer heading use different scopes (individual versus nation). Preserve the source and confirm the association." }] as unknown as ImportBatchRecord["items"][number]["warnings"],
     }),
     item(6, ready.prompt, { sectionId: SAVED_SECTION, theory: ready, theoryExtracted: ready, reviewState: "approved", theoryCanSave: true }),
     item(7, saved.prompt, {

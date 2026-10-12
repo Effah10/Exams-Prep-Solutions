@@ -25,6 +25,11 @@ import {
   type ImportWorking,
 } from "@/lib/import/batch-rules";
 import type { ImportBatchItemRecord, ImportBatchRecord, ImportPaperOption, ImportSubjectOption } from "@/lib/import/import-batch-supabase";
+
+function linkedPaperId(batch: ImportBatchRecord, item: ImportBatchItemRecord) {
+  if (item.sectionId) return batch.sections.find((section) => section.id === item.sectionId)?.examPaperId ?? null;
+  return batch.examPaperId;
+}
 import {
   attachImportPaperAction,
   bulkConfirmImportAnswersAction,
@@ -310,8 +315,9 @@ export function ImportWorkspace({
     if (writeLockRef.current) return;
     const targets = readyItems.filter((item) => !onlyIds || onlyIds.includes(item.id));
     const objectiveTargets = targets.filter((item) => item.itemKind !== "theory");
+    const objectiveLinked = objectiveTargets.filter((item) => linkedPaperId(batch, item));
     const theoryTargets = targets.filter((item) => item.itemKind === "theory");
-    if (!targets.length || (objectiveTargets.length > 0 && !batch.examPaperId && theoryTargets.length === 0)) return;
+    if (!targets.length || (objectiveLinked.length === 0 && theoryTargets.length === 0)) return;
     const savedBefore = counts.saved;
     const needsBefore = counts.needs;
     writeLockRef.current = true;
@@ -324,13 +330,14 @@ export function ImportWorkspace({
       const results: BulkSaveItemResult[] = [];
       try {
         const groups = [
-          { kind: "objective" as const, items: batch.examPaperId ? objectiveTargets : [] },
+          { kind: "objective" as const, items: objectiveLinked },
           { kind: "theory" as const, items: theoryTargets },
         ];
-        if (!batch.examPaperId) {
-          results.push(...objectiveTargets.map((item) => ({ itemId: item.id, outcome: "failed" as const, error: "paperRequired" as const })));
+        const objectiveUnlinked = objectiveTargets.filter((item) => !linkedPaperId(batch, item));
+        if (objectiveUnlinked.length) {
+          results.push(...objectiveUnlinked.map((item) => ({ itemId: item.id, outcome: "failed" as const, error: "paperRequired" as const })));
         }
-        let done = batch.examPaperId ? 0 : objectiveTargets.length;
+        let done = objectiveUnlinked.length;
         let stop = false;
         for (const group of groups) {
           if (stop) break;
@@ -660,7 +667,7 @@ export function ImportWorkspace({
           <button
             type="button"
             className={cn(paperStyles.btn, paperStyles.btnSecondary)}
-            disabled={busy || readyItems.length === 0 || (readyItems.some((item) => item.itemKind !== "theory") && !batch.examPaperId)}
+            disabled={busy || readyItems.length === 0 || readyItems.every((item) => item.itemKind !== "theory" && !linkedPaperId(batch, item))}
             aria-busy={pendingKind === "bulkSave" || undefined}
             data-testid="import-save-all"
             onClick={() => requestBulkSave(null)}
@@ -702,7 +709,7 @@ export function ImportWorkspace({
           }}
         />
       ) : null}
-      {!batch.examPaperId && batch.items.some((item) => item.itemKind !== "theory") ? (
+      {!batch.sections.length && !batch.examPaperId && batch.items.some((item) => item.itemKind !== "theory") ? (
         <PaperAttach batchId={batch.id} papers={papers} onAttached={() => setNotice(t("paperAttached"))} />
       ) : null}
 
@@ -897,6 +904,7 @@ export function ImportWorkspace({
           {current?.itemKind === "theory" ? (
             <TheoryReview
               key={current.id}
+              batchId={batch.id}
               item={current}
               reviewerNames={batch.reviewerNames}
               sectionLinked={Boolean(batch.sections.find((section) => section.id === current.sectionId)?.examPaperId)}

@@ -12,6 +12,7 @@ import { theoryItemCanSave } from "@/lib/import/theory-stage";
 import { applyTheoryReadiness, mapImportItemRow, type ImportBatchListItem, type ImportBatchRecord, type ImportSectionRecord } from "@/lib/import/import-batch-supabase";
 import {
   batchProgress,
+  importDocumentKind,
   type ImportBatchStatus,
   type ImportReviewState,
   type ImportStatusInput,
@@ -486,11 +487,17 @@ export async function listHarnessBatches(): Promise<ImportBatchListItem[]> {
     );
     const sectionPapers = new Map(sections.rows.map((section) => [String(section.id), section.exam_paper_id ? String(section.exam_paper_id) : null]));
     const grouped = new Map<string, ImportStatusInput[]>();
+    const kinds = new Map<string, string[]>();
     for (const item of items.rows) {
       const list = grouped.get(String(item.batch_id)) ?? [];
       const sectionId = item.section_id ? String(item.section_id) : "";
       list.push(harnessStatusInput(item, sectionId ? sectionPapers.get(sectionId) ?? null : null));
       grouped.set(String(item.batch_id), list);
+      if (item.item_kind === "objective" || item.item_kind === "theory") {
+        const kindList = kinds.get(String(item.batch_id)) ?? [];
+        kindList.push(String(item.item_kind));
+        kinds.set(String(item.batch_id), kindList);
+      }
     }
     return rows.rows.map((row) => ({
       id: String(row.id),
@@ -502,6 +509,7 @@ export async function listHarnessBatches(): Promise<ImportBatchListItem[]> {
       paperSubject: row.subject_name ? String(row.subject_name) : null,
       paperYear: row.paper_year == null ? null : Number(row.paper_year),
       paperType: row.paper_type ? String(row.paper_type) : null,
+      documentKind: importDocumentKind(kinds.get(String(row.id)) ?? [], row.paper_type ? String(row.paper_type) : null),
       progress: batchProgress(grouped.get(String(row.id)) ?? []),
       summary: (row.summary ?? {}) as Record<string, unknown>,
       rejectionCode: row.rejection_code ? String(row.rejection_code) : null,
@@ -563,6 +571,7 @@ export async function loadHarnessBatch(batchId?: string): Promise<ImportBatchRec
       },
       examPaperId: section.exam_paper_id ? String(section.exam_paper_id) : null,
       paperTitle: null,
+      linkedPaper: null,
     }));
     const mapped = applyTheoryReadiness(items.rows.map((item) => mapImportItemRow(item)), sections);
     const paperIds = sections.map((section) => section.examPaperId).filter((id): id is string => Boolean(id));
@@ -596,6 +605,7 @@ export async function loadHarnessBatch(batchId?: string): Promise<ImportBatchRec
       paperSubject: row.subject_name ? String(row.subject_name) : null,
       paperYear: row.paper_year == null ? null : Number(row.paper_year),
       paperType: row.paper_type ? String(row.paper_type) : null,
+      documentKind: importDocumentKind(mapped.map((item) => item.itemKind), row.paper_type ? String(row.paper_type) : null),
       progress: batchProgress(mapped),
       summary: (row.summary ?? {}) as Record<string, unknown>,
       paperSuggestions: [],

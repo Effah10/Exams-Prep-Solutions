@@ -1,9 +1,12 @@
 "use client";
 
+import { MoreHorizontal } from "lucide-react";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 
 import common from "@/components/admin/content/admin-content.module.css";
+import { ActionMenu } from "@/components/admin/content/exam-paper-ui";
+import { ImportItemRemovalDialog } from "@/components/admin/import/import-removal";
 import styles from "@/components/admin/import/import.module.css";
 import type { ImportReviewState } from "@/lib/import/batch-rules";
 import type { ImportBatchItemRecord } from "@/lib/import/import-batch-supabase";
@@ -12,6 +15,8 @@ import {
   approveTheoryImportItemAction,
   approveTheorySuggestionAction,
   correctTheoryImportItemAction,
+  recordTheoryScopeCorrectionAction,
+  resetTheoryImportItemAction,
   saveTheoryImportItemAction,
   setTheoryImportRubricAction,
 } from "@/lib/import/theory-import-actions";
@@ -21,6 +26,8 @@ import {
   draftMark,
   marksConflict,
   setPartMarks,
+  theoryScopeMismatch,
+  theoryScopeText,
   type TheoryApproval,
   type TheoryContentPart,
   type TheoryContentTree,
@@ -30,6 +37,7 @@ import {
 } from "@/lib/import/theory-stage";
 
 export function TheoryReview({
+  batchId,
   item,
   reviewerNames,
   sectionLinked,
@@ -41,6 +49,7 @@ export function TheoryReview({
   onDirtyChange,
   onSuggestionApproved,
 }: {
+  batchId: string;
   item: ImportBatchItemRecord;
   reviewerNames: Record<string, string>;
   sectionLinked: boolean;
@@ -60,6 +69,8 @@ export function TheoryReview({
   const [totalText, setTotalText] = useState(() => markText(stored?.totalMarks));
   const [partText, setPartText] = useState<Record<string, string>>(() => Object.fromEntries(flattenParts(stored?.parts ?? []).map((part) => [part.stableKey, markText(part.marks)])));
   const [error, setError] = useState<string | null>(null);
+  const [restoreOpen, setRestoreOpen] = useState(false);
+  const [removeOpen, setRemoveOpen] = useState(false);
   const [granted, setGranted] = useState<Record<string, TheoryApproval>>({});
   const [grantedRubric, setGrantedRubric] = useState<TheoryApproval | null>(null);
   const [pending, startTransition] = useTransition();
@@ -171,6 +182,10 @@ export function TheoryReview({
   const unresolved = item.warnings.filter((warning) => !item.resolvedWarnings.includes(warning.code));
   const blocking = unresolved.filter((warning) => warning.severity === "error" || String(warning.code) === "prompt_answer_scope_mismatch");
   const generalWarnings = unresolved.filter((warning) => !blocking.includes(warning) && !warning.code.startsWith("missing_part_prompt_"));
+  const scopeOpen = item.warnings.some((warning) => String(warning.code) === "prompt_answer_scope_mismatch" && !item.resolvedWarnings.includes(warning.code));
+  const scopeConflict = theoryScopeMismatch(tree);
+  const scopeChanged = extracted ? theoryScopeText(tree) !== theoryScopeText(extracted) : false;
+  const savedToBank = item.reviewState === "saved" || Boolean(item.savedQuestionId);
   const saveDisabled = pending || scopeBlocked || !sectionLinked || invalidMarks;
   const suggestionsOpen = pendingSuggestionKeys(extracted, reviewedWorking()).length > 0;
   const saveReason = invalidMarks ? t("marksInvalid") : scopeBlocked ? t("errors.scope") : !sectionLinked ? t("errors.paperRequired") : suggestionsOpen ? t("suggestionReviewRequired") : "";
@@ -302,7 +317,7 @@ export function TheoryReview({
           {rubricHasPoints ? <ApprovalBadge approval={rubricShown} approvedLabel={t("statusApproved")} unapprovedLabel={t("statusUnapproved")} /> : null}
         </header>
         {rubricShown?.by ? <ApprovalMeta approval={rubricShown} reviewerNames={reviewerNames} /> : null}
-        {rubric.length ? null : <p className={styles.theoryNote}>{t("noRubricProvided")}</p>}
+        {rubric.length ? null : <p className={styles.theoryNote} data-compact="true">{t("noRubricProvided")}</p>}
         {rubric.map((point, index) => (
           <div key={`${point.partKey}-${index}`} className={styles.rubricRow}>
             <select
@@ -356,6 +371,42 @@ export function TheoryReview({
           ) : null}
         </div>
       </section>
+      {scopeOpen ? (
+        <section className={styles.theoryCard} data-testid="theory-scope-review">
+          <header className={styles.theoryCardHead}>
+            <h3>{t("scopeReviewTitle")}</h3>
+          </header>
+          <p className={styles.hint}>{t("scopeReviewHelp")}</p>
+          {scopeConflict ? <p className={styles.theoryWarn} role="status">{t("scopeStillConflicts")}</p> : null}
+          {!scopeConflict && !scopeChanged ? <p className={styles.theoryNote}>{t("scopeUnchanged")}</p> : null}
+          <div className={styles.sectionActions}>
+            <button
+              type="button"
+              className={common.buttonSecondary}
+              disabled={pending || scopeConflict || !scopeChanged}
+              data-testid="theory-scope-correction"
+              onClick={() => {
+                setError(null);
+                startTransition(async () => {
+                  const staged = dirty ? await stageEdits() : { ok: true as const, updatedAt: getUpdatedAt(), reviewState: item.reviewState };
+                  if ("error" in staged) {
+                    fail(staged.error);
+                    return;
+                  }
+                  const recorded = await recordTheoryScopeCorrectionAction(item.id, staged.updatedAt);
+                  if ("error" in recorded) {
+                    fail(recorded.error);
+                    return;
+                  }
+                  onSaved({ updatedAt: recorded.updatedAt, reviewState: staged.reviewState });
+                });
+              }}
+            >
+              {t("scopeCorrection")}
+            </button>
+          </div>
+        </section>
+      ) : null}
       {error ? <p className={styles.error} role="alert">{error}</p> : null}
       <div className={styles.theoryActions}>
         <button type="button" className={common.button} disabled={saveDisabled} title={saveDisabled ? saveReason : undefined} data-testid="theory-save-continue" onClick={() => save(true)}>
@@ -364,8 +415,67 @@ export function TheoryReview({
         <button type="button" className={common.buttonSecondary} disabled={saveDisabled} title={saveDisabled ? saveReason : undefined} data-testid="theory-save" onClick={() => save(false)}>
           {t("saveItem")}
         </button>
+        <ActionMenu
+          label={t("moreActions")}
+          trigger={<><MoreHorizontal aria-hidden="true" size={16} /> {t("moreActions")}</>}
+          items={[
+            {
+              key: "restore",
+              label: t("restoreExtracted"),
+              hint: savedToBank ? t("resetTheorySaved") : t("restoreExtractedHelp"),
+              disabled: pending || savedToBank,
+              onSelect: () => setRestoreOpen(true),
+            },
+            {
+              key: "remove",
+              label: t("removeFromImport"),
+              hint: t("removeFromImportHelp"),
+              tone: "danger",
+              disabled: pending,
+              onSelect: () => setRemoveOpen(true),
+            },
+          ]}
+        />
         {saveReason ? <p className={styles.theoryActionNote}>{saveReason}</p> : null}
       </div>
+      {restoreOpen ? (
+        <div className={styles.dialog} role="dialog" aria-labelledby="theory-restore-title">
+          <p id="theory-restore-title">{t("restoreExtracted")}</p>
+          <p className={styles.hint}>{t("restoreExtractedConfirm")}</p>
+          <div className={styles.dialogActions}>
+            <button type="button" className={common.buttonSecondary} onClick={() => setRestoreOpen(false)}>{t("removeCancel")}</button>
+            <button
+              type="button"
+              className={common.button}
+              disabled={pending}
+              data-testid="theory-reset"
+              onClick={() => {
+                setError(null);
+                startTransition(async () => {
+                  const result = await resetTheoryImportItemAction(item.id, getUpdatedAt());
+                  if ("error" in result) {
+                    fail(result.error);
+                    return;
+                  }
+                  if (extracted) {
+                    setTree(correctionTree(extracted));
+                    setPartText(Object.fromEntries(flattenParts(extracted.parts).map((part) => [part.stableKey, markText(part.marks)])));
+                  }
+                  setRubric([]);
+                  setGranted({});
+                  setGrantedRubric(null);
+                  setTotalText(markText(extracted?.totalMarks));
+                  setRestoreOpen(false);
+                  onSaved({ updatedAt: result.updatedAt, reviewState: "pending", savedQuestionId: null });
+                });
+              }}
+            >
+              {t("restoreExtractedAction")}
+            </button>
+          </div>
+        </div>
+      ) : null}
+      <ImportItemRemovalDialog batchId={batchId} itemId={item.id} open={removeOpen} onClose={() => setRemoveOpen(false)} />
     </div>
   );
 }
@@ -519,9 +629,11 @@ function SuggestionFields({
     <section className={styles.theoryCard} data-testid={`theory-suggestion-${label}`}>
       <header className={styles.theoryCardHead}>
         <h3>{t("suggestionExtracted")}</h3>
-        <ApprovalBadge approval={approval} approvedLabel={t("statusApproved")} unapprovedLabel={t("suggestionReviewRequired")} phrase />
+        <div className={styles.approvalLine}>
+          <ApprovalBadge approval={approval} approvedLabel={t("statusApproved")} unapprovedLabel={t("suggestionReviewRequired")} phrase />
+          {approval?.by ? <ApprovalMeta approval={approval} reviewerNames={reviewerNames} /> : null}
+        </div>
       </header>
-      {approval?.by ? <ApprovalMeta approval={approval} reviewerNames={reviewerNames} /> : null}
       {extractedText && extractedText !== workingText ? <pre className={styles.theoryOriginal}>{extractedText}</pre> : null}
       <div className={styles.theoryFields}>
         {(value?.blocks ?? []).map((block, index) => (

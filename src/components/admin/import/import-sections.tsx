@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 
 import common from "@/components/admin/content/admin-content.module.css";
 import styles from "@/components/admin/import/import.module.css";
-import type { ImportBatchItemRecord, ImportPaperOption, ImportSectionRecord, ImportSubjectOption } from "@/lib/import/import-batch-supabase";
+import { adminRoutes } from "@/lib/constants/routes";
+import type { ImportBatchItemRecord, ImportLinkedPaper, ImportPaperOption, ImportSectionRecord, ImportSubjectOption } from "@/lib/import/import-batch-supabase";
 import { createImportSectionPaperAction, linkImportSectionPaperAction } from "@/lib/import/theory-import-actions";
 import type { ImportSaveError } from "@/lib/import/rpc-errors";
 
@@ -47,12 +49,17 @@ function SectionCard({
   onChanged: (error?: ImportSaveError) => void;
 }) {
   const t = useTranslations("admin.import");
+  const papersT = useTranslations("admin.examPapers");
   const [paperId, setPaperId] = useState("");
   const [creating, setCreating] = useState(false);
   const [pending, startTransition] = useTransition();
   const locked = items.some((item) => item.sectionId === section.id && (item.reviewState === "saved" || item.savedQuestionId));
   const compatible = papers.filter((paper) => paper.paperType === section.kind);
   const detected = section.detected;
+  const linked = section.linkedPaper;
+  const typeLabel = papersT(`types.${section.kind}`);
+  const linkedType = linked ? paperTypeName(papersT, linked.paperType, typeLabel) : typeLabel;
+  const linkedLabel = linked ? [linked.subject, linked.year, linkedType].filter(Boolean).join(" · ") : "";
 
   const link = () => {
     if (!paperId || locked) return;
@@ -68,20 +75,26 @@ function SectionCard({
         <strong>{section.sourceTitle || section.sourceLabel || t(`sectionKinds.${section.kind}`)}</strong>
         <span className={styles.statusTag}>{t(`sectionKinds.${section.kind}`)}</span>
       </header>
-      <dl className={styles.detectedList}>
-        <div><dt>{t("detectedSubject")}</dt><dd data-unknown={detected.subject ? undefined : true}>{detected.subject || t("unknownValue")}</dd></div>
-        <div><dt>{t("detectedYear")}</dt><dd data-unknown={detected.year ? undefined : true}>{detected.year || t("unknownValue")}</dd></div>
-        <div><dt>{t("detectedPaperType")}</dt><dd>{t(`sectionKinds.${section.kind}`)}</dd></div>
-        <div><dt>{t("detectedPaperNumber")}</dt><dd data-unknown={detected.paperNumber ? undefined : true}>{detected.paperNumber || t("unknownValue")}</dd></div>
-        <div><dt>{t("detectedDuration")}</dt><dd data-unknown="true">{t("unknownValue")}</dd></div>
-        <div><dt>{t("detectedMarks")}</dt><dd data-unknown="true">{t("unknownValue")}</dd></div>
-        <div><dt>{t("detectedSelection")}</dt><dd data-unknown="true">{t("unknownValue")}</dd></div>
-      </dl>
+      {linked ? (
+        <SectionPaperSummary paper={linked} typeLabel={typeLabel} />
+      ) : (
+        <dl className={styles.detectedList} data-testid={`import-section-detected-${section.ordinal}`}>
+          <div><dt>{papersT("fields.subject")}</dt><dd>{detected.subject || t("notSet")}</dd></div>
+          <div><dt>{papersT("fields.year")}</dt><dd>{detected.year || t("notSet")}</dd></div>
+          <div><dt>{papersT("fields.paperType")}</dt><dd>{typeLabel}</dd></div>
+          <div><dt>{papersT("fields.paperNumber")}</dt><dd>{detected.paperNumber || t("notSet")}</dd></div>
+        </dl>
+      )}
       {detected.sharedPrompts.length ? <p className={styles.hint}>{detected.sharedPrompts.join(" ")}</p> : null}
       <p className={styles.hint} data-testid={`import-section-paper-${section.ordinal}`}>
-        {section.examPaperId ? t("sectionLinked", { paper: section.paperTitle || t("linkedPaperUntitled") }) : t("sectionUnlinked")}
+        {linked ? t("linkedTo", { label: linkedLabel }) : t("sectionUnlinked")}
       </p>
-      {locked ? <p className={styles.hint}>{t("sectionLocked")}</p> : (
+      {linked ? (
+        <Link href={`${adminRoutes.examPapers}/${linked.id}`} className={styles.metaLink} data-testid={`import-view-paper-${section.ordinal}`}>
+          {t("viewPaperDetails")}
+        </Link>
+      ) : null}
+      {locked ? null : (
         <div className={styles.sectionActions}>
           <label className={styles.sectionLink}>
             <span className="sr-only">{t("linkExistingPaper")}</span>
@@ -100,6 +113,33 @@ function SectionCard({
         <CreatePaper section={section} subjects={subjects} pending={pending} onChanged={onChanged} />
       ) : null}
     </article>
+  );
+}
+
+const PAPER_TYPES = ["objective", "theory", "mixed", "practical"] as const;
+
+function paperTypeName(
+  t: ReturnType<typeof useTranslations<"admin.examPapers">>,
+  value: string | null,
+  fallback: string,
+) {
+  return value && (PAPER_TYPES as readonly string[]).includes(value) ? t(`types.${value as (typeof PAPER_TYPES)[number]}`) : fallback;
+}
+
+function SectionPaperSummary({ paper, typeLabel }: { paper: ImportLinkedPaper; typeLabel: string }) {
+  const t = useTranslations("admin.import");
+  const papersT = useTranslations("admin.examPapers");
+  const shownType = paperTypeName(papersT, paper.paperType, typeLabel);
+  return (
+    <dl className={styles.detectedList} data-testid="import-linked-paper">
+      <div><dt>{papersT("fields.subject")}</dt><dd>{paper.subject || t("notSet")}</dd></div>
+      <div><dt>{papersT("fields.year")}</dt><dd>{paper.year ? String(paper.year) : t("notSet")}</dd></div>
+      <div><dt>{papersT("fields.paperType")}</dt><dd>{shownType}</dd></div>
+      <div><dt>{papersT("summaryDuration")}</dt><dd>{paper.durationMinutes ? papersT("timeMinutes", { count: paper.durationMinutes }) : t("notSet")}</dd></div>
+      <div><dt>{papersT("questionsInPaper")}</dt><dd>{paper.questionCount == null ? t("notSet") : papersT("questionCount", { count: paper.questionCount })}</dd></div>
+      <div><dt>{papersT("fields.expectedQuestionCount")}</dt><dd>{paper.expectedQuestionCount ? String(paper.expectedQuestionCount) : t("notSet")}</dd></div>
+      <div><dt>{papersT("fields.paperNumber")}</dt><dd>{paper.paperNumber || t("notSet")}</dd></div>
+    </dl>
   );
 }
 

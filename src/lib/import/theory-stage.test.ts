@@ -14,6 +14,8 @@ import {
   parseTheoryWorking,
   partMarkRollup,
   theoryItemCanSave,
+  theoryScopeMismatch,
+  theoryScopeText,
   theoryTreeFromQuestion,
 } from "./theory-stage.ts";
 
@@ -156,6 +158,61 @@ test("detected duration is recorded as unknown", () => {
   const detected = detectedMetadata([{ field: "duration", value: "45", source: "detected" }, { field: "year", value: "2024", source: "detected" }]);
   assert.equal(detected.year, "2024");
   assert.equal(detected.durationMinutes, null);
+});
+
+test("scope mismatch follows the individual and nation headings and ignores marks", () => {
+  const conflict = {
+    prompt: "Discuss one individual contribution.",
+    sourceLabel: "1",
+    totalMarks: null,
+    parts: [],
+    suggestion: { blocks: [{ text: "A nation contributed." }] },
+  };
+  assert.equal(theoryScopeMismatch(conflict), true);
+  assert.equal(theoryScopeMismatch({ ...conflict, prompt: "Discuss one national contribution." }), false);
+  assert.equal(theoryScopeMismatch({ ...conflict, suggestion: { blocks: [{ text: "An individual contributed." }] } }), false);
+  assert.equal(theoryScopeText(conflict) !== theoryScopeText({ ...conflict, totalMarks: 10 }), false);
+});
+
+test("mixed objective items keep the section they were detected in", () => {
+  const plan = buildPaperImportPlan({
+    ...mixedPaper(),
+    sections: [
+      {
+        kind: "objective",
+        heading: { text: "OBJECTIVE TEST", paragraph: 1 },
+        extraction: {
+          ...objectiveResult(),
+          questions: [{
+            sequence: 1,
+            sourceNumber: 4,
+            sourceLabel: "4.",
+            numbering: "typed",
+            stem: "Which practice promotes unity?",
+            statements: [],
+            questionText: "Which practice promotes unity?",
+            options: [
+              { label: "A", text: "Conflict", paragraph: 2, evidence: [] },
+              { label: "B", text: "Tolerance", paragraph: 3, evidence: [] },
+            ],
+            answer: { status: "candidate", label: "B", optionIndex: 1, basis: "explicit", evidence: "B" },
+            explanation: null,
+            metadata: {},
+            paragraphs: { question: 1, all: [1] },
+            unsupported: [],
+            warnings: [],
+            reviewStatus: "needs_confirmation",
+          }],
+        },
+      },
+      mixedPaper().sections[1]!,
+    ],
+    summary: { objectiveQuestions: 1, theoryQuestions: 1, sectionKinds: ["objective", "theory"] },
+  });
+  assert.equal(plan.objectiveItems[0]?.sectionOrdinal, 1);
+  assert.equal(plan.objectiveItems[0]?.sequence, 1);
+  assert.equal(plan.theoryItems[0]?.sectionOrdinal, 2);
+  assert.equal(plan.theoryItems[0]?.sequence, 2);
 });
 
 test("theory items stay in review until the item is approved, the paper is linked and scope warnings are clear", () => {

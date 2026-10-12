@@ -631,14 +631,23 @@
   font-weight: 650;
 }
 
-.setupFacts {
-  display: grid;
-  gap: 0.1rem;
+.setupFacts,
+.setupChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
   margin: 0.35rem 0 0;
   padding: 0;
   list-style: none;
+}
+
+.setupChips li {
+  border-radius: 999px;
+  background: var(--admin-soft);
   color: var(--admin-muted);
-  font-size: 0.78rem;
+  padding: 0.08rem 0.45rem;
+  font-size: 0.75rem;
+  font-weight: 650;
 }
 
 .theoryPublishNote {

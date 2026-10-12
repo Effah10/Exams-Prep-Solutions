@@ -8,6 +8,9 @@ import {
   canBulkConfirmAnswer,
   exactDuplicateKey,
   hasBlockingImportWarnings,
+  importDocumentKind,
+  importListBadge,
+  importListProgress,
   importListStatus,
   importUiStatus,
   normalizeImportText,
@@ -118,6 +121,21 @@ test("a batch with items still in review is not shown as completed", () => {
   assert.equal(importListStatus("completed", { total: 50, saved: 48, skipped: 0, ready: 0, needs: 2 }), "in_review");
   assert.equal(importListStatus("in_review", { total: 2, saved: 2, skipped: 0, ready: 0, needs: 0 }), "completed");
   assert.equal(importListStatus("abandoned", { total: 2, saved: 0, skipped: 0, ready: 0, needs: 2 }), "abandoned");
+});
+
+test("import list badges, document kind and progress stay short", () => {
+  assert.equal(importListBadge("in_review"), "in_review");
+  assert.equal(importListBadge("uploaded"), "in_review");
+  assert.equal(importListBadge("completed"), "completed");
+  assert.equal(importListBadge("failed"), "failed");
+  assert.equal(importListBadge("abandoned"), "removed");
+  assert.equal(importDocumentKind(["objective", "theory"], "theory"), "mixed");
+  assert.equal(importDocumentKind(["theory"], null), "theory");
+  assert.equal(importDocumentKind([], "objective"), "objective");
+  assert.equal(importDocumentKind([], null), null);
+  assert.equal(importListProgress({ total: 10, saved: 6, skipped: 0, ready: 0, needs: 4 }), "needs");
+  assert.equal(importListProgress({ total: 10, saved: 10, skipped: 0, ready: 0, needs: 0 }), "saved");
+  assert.equal(importListProgress({ total: 0, saved: 0, skipped: 0, ready: 0, needs: 0 }), "none");
 });
 
 function statusItem(partial: Partial<Parameters<typeof importUiStatus>[0]> = {}): Parameters<typeof importUiStatus>[0] {

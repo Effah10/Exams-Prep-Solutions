@@ -215,15 +215,20 @@ extracted tree beside working edits, require explicit suggestion and rubric appr
 `admin_save_theory_import_item`. No migration after 042 was added. Student theory sessions, marking
 queues and AI scoring were not started. Stop here for owner review.
 
+### Publication contract for approved suggestions
+
+An approved suggestion is a reviewed copy of source material in `theory_suggested_solutions`.
+It is not `questions.model_answer`. Import save leaves `questions.model_answer` null.
+A future theory publication step must not copy an approved suggestion into `questions.model_answer`
+unless that step is a separate, explicit decision. This pass does not publish theory papers,
+start student theory answering, or build a marking queue.
+
 ### Still open for theory
 
-1. Whether an approved suggestion may later be promoted to `questions.model_answer`. Approval currently
-   records provenance only.
-2. The 2025 question 1 individual/nation discrepancy. The source and warning stay unchanged.
-3. Duration, marks and question-selection rules for these papers. They remain unknown.
-4. The two earlier open decisions: practice visibility of questions from an incomplete paper, and source
+1. Duration and question-selection rules for these papers. They remain unknown. Explicit marks are
+   entered by an admin and are not inferred.
+2. The two earlier open decisions: practice visibility of questions from an incomplete paper, and source
    file retention.
-5. Theory rows have no remove or reset RPC. The objective versions refuse them.
-6. A rubric whose approval was cleared can still be saved, with the bank points left unapproved.
-7. Papers created without an exam body and country are not covered by `exam_papers_identity_idx`.
-   Import Centre refuses that duplicate in the create action before insert.
+3. A rubric whose approval was cleared can still be saved, with the bank points left unapproved.
+4. Papers that already share an incomplete identity are left in place. New writes with the same
+   subject, type, year, paper number and normalised exam body, examination, session and country are refused.

@@ -133,7 +133,7 @@ export function buildPaperImportPlan(result: PaperExtractionResult): PaperImport
     suggestions.push(...(section.kind === "theory" ? section.extraction.paperSuggestions : section.extraction.paperSuggestions));
     if (section.kind === "objective") {
       for (const question of section.extraction.questions) {
-        objectiveItems.push(objectiveStageItem(question, sequence));
+        objectiveItems.push(objectiveStageItem(question, sequence, ordinal));
         sequence += 1;
       }
       return;
@@ -262,15 +262,43 @@ export function theoryPromptText(tree: TheoryContentTree | null | undefined) {
   return tree?.prompt?.trim() ?? "";
 }
 
-function objectiveStageItem(question: Parameters<typeof workingFromExtracted>[0], sequence: number) {
+function objectiveStageItem(question: Parameters<typeof workingFromExtracted>[0], sequence: number, sectionOrdinal: number) {
   return {
     sequence,
     source_number: question.sourceNumber,
+    sectionOrdinal,
     extracted: question,
     working: workingFromExtracted(question),
     answer_candidate: question.answer,
     warnings: question.warnings,
   };
+}
+
+const SCOPE_WORD = (text: string, word: "individual" | "nation") => new RegExp(`\\b${word}\\b`, "i").test(text);
+
+function collectScopeText(tree: TheoryContentTree | null | undefined) {
+  const prompts: string[] = [];
+  const headings: string[] = [];
+  const walk = (node: { prompt?: string; suggestion?: TheorySuggestionContent; parts?: TheoryContentPart[] }) => {
+    prompts.push(node.prompt ?? "");
+    const heading = node.suggestion?.blocks[0]?.text ?? "";
+    if (heading) headings.push(heading);
+    for (const part of node.parts ?? []) walk(part);
+  };
+  if (tree) walk(tree);
+  return { prompts: prompts.join("\n"), headings: headings.join("\n"), combined: [...prompts, ...headings].join("\n") };
+}
+
+/** True when a prompt and a suggested-answer heading use opposite individual/nation scopes. */
+export function theoryScopeMismatch(tree: TheoryContentTree | null | undefined) {
+  const { prompts, headings } = collectScopeText(tree);
+  return (SCOPE_WORD(prompts, "individual") && SCOPE_WORD(headings, "nation"))
+    || (SCOPE_WORD(prompts, "nation") && SCOPE_WORD(headings, "individual"));
+}
+
+/** Prompt and heading text the scope correction compares. Marks and rubric are ignored. */
+export function theoryScopeText(tree: TheoryContentTree | null | undefined) {
+  return collectScopeText(tree).combined;
 }
 
 function contentPart(part: TheoryPart, parentKey: string | null, index: number): TheoryContentPart {

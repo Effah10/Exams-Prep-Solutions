@@ -96,7 +96,7 @@ export async function saveTheoryImportItemAction(itemId: string, expectedUpdated
   if (!itemId || !expectedUpdatedAt) return { error: "invalid" };
   const session = await editor();
   if (!session) return { error: "permission" };
-  const { data, error } = await session.supabase.rpc("admin_save_theory_import_item", {
+  const { data, error } = await session.supabase.rpc("admin_commit_theory_import_item", {
     p_item_id: itemId,
     p_expected_updated_at: expectedUpdatedAt,
   });
@@ -105,6 +105,30 @@ export async function saveTheoryImportItemAction(itemId: string, expectedUpdated
   revalidatePath(importRoot, "layout");
   const stamp = await itemStamp(session.supabase, itemId);
   return { ok: true, ...stamp, savedQuestionId: data ? String(data) : stamp.savedQuestionId, reviewState: stamp.reviewState ?? "saved" };
+}
+
+export async function resetTheoryImportItemAction(itemId: string, expectedUpdatedAt: string): Promise<TheoryActionResult> {
+  const session = await editor();
+  if (!session || !itemId || !expectedUpdatedAt) return { error: "permission" };
+  const { data, error } = await session.supabase.rpc("admin_reset_theory_import_item", {
+    p_item_id: itemId,
+    p_expected_updated_at: expectedUpdatedAt,
+  });
+  if (error) return { error: importSaveError(error) };
+  revalidatePath(importRoot, "layout");
+  return { ok: true, updatedAt: data ? String(data) : "", reviewState: "pending", savedQuestionId: null };
+}
+
+export async function recordTheoryScopeCorrectionAction(itemId: string, expectedUpdatedAt: string): Promise<TheoryActionResult> {
+  const session = await editor();
+  if (!session || !itemId || !expectedUpdatedAt) return { error: "permission" };
+  const { data, error } = await session.supabase.rpc("admin_record_theory_scope_correction", {
+    p_item_id: itemId,
+    p_expected_updated_at: expectedUpdatedAt,
+  });
+  if (error) return { error: importSaveError(error) };
+  revalidatePath(importRoot, "layout");
+  return { ok: true, updatedAt: data ? String(data) : "" };
 }
 
 export async function linkImportSectionPaperAction(sectionId: string, paperId: string): Promise<TheoryActionResult> {
@@ -219,7 +243,7 @@ async function approveAndSaveTheoryItem(
     if (error) return { error: importSaveError(error) };
     stamp = data ? String(data) : (await itemStamp(session.supabase, itemId)).updatedAt;
   }
-  const { data, error } = await session.supabase.rpc("admin_save_theory_import_item", {
+  const { data, error } = await session.supabase.rpc("admin_commit_theory_import_item", {
     p_item_id: itemId,
     p_expected_updated_at: stamp,
   });
@@ -255,6 +279,7 @@ export async function saveReadyTheoryItemsAction(batchId: string, entries: { ite
     detected: { subject: null, year: null, paperNumber: null, examBody: null, paperType: null, sharedPrompts: [], durationMinutes: null, marks: null, selectionRule: null },
     examPaperId: section.exam_paper_id ? String(section.exam_paper_id) : null,
     paperTitle: null,
+    linkedPaper: null,
   })) satisfies ImportSectionRecord[];
   const byId = new Map((rows ?? []).map((row) => [String((row as { id: unknown }).id), applyTheoryReadiness([mapImportItemRow(row as Record<string, unknown>)], sections)[0]!]));
   const results = [];

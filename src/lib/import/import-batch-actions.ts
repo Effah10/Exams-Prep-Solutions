@@ -745,10 +745,16 @@ export async function previewImportRemovalAction(batchId: string): Promise<{ err
 export async function removeImportItemAction(itemId: string, deleteDraft: boolean) {
   const session = await editor();
   if (!session) return { error: "permission" as const };
-  const { error } = await session.supabase.rpc("admin_remove_import_item", {
-    p_item_id: itemId,
-    p_delete_draft: deleteDraft,
-  });
+  const { data: row } = await session.supabase.from("import_batch_items").select("item_kind").eq("id", itemId).maybeSingle();
+  const { error } = row?.item_kind === "theory"
+    ? await session.supabase.rpc("admin_remove_theory_import_item", {
+      p_item_id: itemId,
+      p_delete_draft: deleteDraft,
+    })
+    : await session.supabase.rpc("admin_remove_import_item", {
+      p_item_id: itemId,
+      p_delete_draft: deleteDraft,
+    });
   if (error) return { error: "saveFailed" as const };
   revalidatePath(importRoot, "layout");
   revalidatePath(adminRoutes.questions, "layout");

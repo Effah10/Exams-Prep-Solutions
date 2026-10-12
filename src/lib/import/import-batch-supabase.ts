@@ -4,7 +4,9 @@ import type { QuestionDifficulty } from "@/lib/content/question-rules";
 import {
   EXTRACTOR_VERSION,
   batchProgress,
+  importDocumentKind,
   itemHeldForReview,
+  type ImportDocumentKind,
   type ImportStatusInput,
   type ImportBatchStatus,
   type ImportDuplicateDecision,
@@ -38,6 +40,7 @@ export type ImportBatchListItem = {
   paperSubject: string | null;
   paperYear: number | null;
   paperType: string | null;
+  documentKind: ImportDocumentKind | null;
   /** Item counts. Null only when the list could not load items. */
   progress: ReturnType<typeof batchProgress> | null;
   summary: Record<string, unknown>;
@@ -81,6 +84,19 @@ export type ImportSectionRecord = {
   detected: TheoryDetected;
   examPaperId: string | null;
   paperTitle: string | null;
+  linkedPaper: ImportLinkedPaper | null;
+};
+
+export type ImportLinkedPaper = {
+  id: string;
+  title: string | null;
+  subject: string | null;
+  year: number | null;
+  paperType: string | null;
+  paperNumber: string | null;
+  durationMinutes: number | null;
+  expectedQuestionCount: number | null;
+  questionCount: number | null;
 };
 
 export type ImportPaperOption = {
@@ -118,6 +134,10 @@ type PaperFact = {
   subject: string | null;
   year: number | null;
   paperType: string | null;
+  paperNumber: string | null;
+  durationMinutes: number | null;
+  expectedQuestionCount: number | null;
+  questionCount: number | null;
 };
 
 function subjectName(value: unknown): string | null {
@@ -133,18 +153,39 @@ async function loadPaperFacts(supabase: Client, ids: string[]) {
   if (!unique.length) return facts;
   const { data } = await supabase
     .from("exam_papers")
-    .select("id, title, year, paper_type, subjects(name)")
+    .select("id, title, year, paper_type, paper_number, duration_minutes, expected_question_count, subjects(name)")
     .in("id", unique);
+  const { data: members, error: membersError } = await supabase
+    .from("exam_paper_questions")
+    .select("paper_id")
+    .in("paper_id", unique);
+  const counts = new Map<string, number>();
+  if (!membersError) {
+    for (const member of members ?? []) {
+      const paperId = String(member.paper_id);
+      counts.set(paperId, (counts.get(paperId) ?? 0) + 1);
+    }
+  }
   for (const row of data ?? []) {
     const title = String(row.title ?? "").trim();
-    facts.set(String(row.id), {
+    const id = String(row.id);
+    facts.set(id, {
       title: title || null,
       subject: subjectName(row.subjects),
       year: row.year == null ? null : Number(row.year),
       paperType: row.paper_type ? String(row.paper_type) : null,
+      paperNumber: row.paper_number ? String(row.paper_number).trim() || null : null,
+      durationMinutes: row.duration_minutes == null ? null : Number(row.duration_minutes),
+      expectedQuestionCount: row.expected_question_count == null ? null : Number(row.expected_question_count),
+      questionCount: membersError ? null : counts.get(id) ?? 0,
     });
   }
   return facts;
+}
+
+function linkedPaper(id: string, fact: PaperFact | undefined): ImportLinkedPaper | null {
+  if (!fact) return null;
+  return { id, ...fact };
 }
 
 function mapWorking(raw: unknown): ImportWorking {
@@ -266,7 +307,6 @@ export async function listImportBatches(supabase: Client): Promise<ImportBatchLi
   if (error) return null;
   const rows = data ?? [];
   const ids = rows.map((row) => row.id);
-  const papers = await loadPaperFacts(supabase, rows.map((row) => row.exam_paper_id).filter((id): id is string => Boolean(id)));
   const itemSelect = "batch_id, review_state, answer_confirmed, warnings, resolved_warnings, duplicate_matches, duplicate_decision, linked_question_id, item_kind, section_id, correct_option_label:working->>correctOptionLabel";
   const legacySelect = "batch_id, review_state, answer_confirmed, warnings, resolved_warnings, duplicate_matches, duplicate_decision, linked_question_id, correct_option_label:working->>correctOptionLabel";
   let itemRows = ids.length
@@ -279,20 +319,36 @@ export async function listImportBatches(supabase: Client): Promise<ImportBatchLi
   }
   if (itemRows.error) return null;
   const sectionRows = ids.length
-    ? await supabase.from("import_batch_sections").select("id, exam_paper_id").in("batch_id", ids)
-    : { data: [] as { id: string; exam_paper_id: string | null }[], error: null };
+    ? await supabase.from("import_batch_sections").select("id, batch_id, exam_paper_id").in("batch_id", ids)
+    : { data: [] as { id: string; batch_id: string; exam_paper_id: string | null }[], error: null };
   if (sectionRows.error && !schemaMissing(sectionRows.error)) return null;
   const sectionPapers = new Map((sectionRows.data ?? []).map((section) => [String(section.id), section.exam_paper_id]));
+  const fallbackPaper = new Map<string, string>();
+  for (const section of sectionRows.data ?? []) {
+    const batchId = String(section.batch_id);
+    if (section.exam_paper_id && !fallbackPaper.has(batchId)) fallbackPaper.set(batchId, String(section.exam_paper_id));
+  }
+  const papers = await loadPaperFacts(supabase, [
+    ...rows.map((row) => row.exam_paper_id),
+    ...(sectionRows.data ?? []).map((section) => section.exam_paper_id),
+  ].filter((id): id is string => Boolean(id)));
   const grouped = new Map<string, ImportStatusInput[]>();
+  const kinds = new Map<string, string[]>();
   for (const item of (itemRows.data ?? []) as Record<string, unknown>[]) {
     const batchId = String(item.batch_id);
     const list = grouped.get(batchId) ?? [];
     const sectionId = item.section_id ? String(item.section_id) : "";
     list.push(statusInput(item, sectionId ? sectionPapers.get(sectionId) ?? null : null));
     grouped.set(batchId, list);
+    if (item.item_kind === "objective" || item.item_kind === "theory") {
+      const kindList = kinds.get(batchId) ?? [];
+      kindList.push(item.item_kind);
+      kinds.set(batchId, kindList);
+    }
   }
   return rows.map((row) => {
-    const paper = row.exam_paper_id ? papers.get(row.exam_paper_id) : undefined;
+    const paperId = row.exam_paper_id ?? fallbackPaper.get(row.id) ?? null;
+    const paper = paperId ? papers.get(paperId) : undefined;
     const items = grouped.get(row.id) ?? [];
     return {
       id: row.id,
@@ -304,6 +360,7 @@ export async function listImportBatches(supabase: Client): Promise<ImportBatchLi
       paperSubject: paper?.subject ?? null,
       paperYear: paper?.year ?? null,
       paperType: paper?.paperType ?? null,
+      documentKind: importDocumentKind(kinds.get(row.id) ?? [], paper?.paperType ?? null),
       progress: items.length ? batchProgress(items) : batchProgress([]),
       summary: (row.summary as Record<string, unknown>) ?? {},
       rejectionCode: row.rejection_code ? String(row.rejection_code) : null,
@@ -395,6 +452,7 @@ export async function loadImportBatch(supabase: Client, batchId: string): Promis
       detected: detectedRecord(section.detected),
       examPaperId: paperId,
       paperTitle: paperId ? facts.get(paperId)?.title ?? null : null,
+      linkedPaper: paperId ? linkedPaper(paperId, facts.get(paperId)) : null,
     };
   });
   const mapped = applyTheoryReadiness((items ?? []).map((row) => mapImportItemRow(row as Record<string, unknown>)), sections);
@@ -415,6 +473,7 @@ export async function loadImportBatch(supabase: Client, batchId: string): Promis
     paperSubject: paper?.subject ?? null,
     paperYear: paper?.year ?? null,
     paperType: paper?.paperType ?? null,
+    documentKind: importDocumentKind(mapped.map((item) => item.itemKind), paper?.paperType ?? null),
     progress: batchProgress(mapped),
     summary: (batch.summary as Record<string, unknown>) ?? {},
     paperSuggestions: (batch.paper_suggestions as ExtractionResult["paperSuggestions"]) ?? [],
@@ -508,6 +567,21 @@ export async function finalizePaperBatch(
       p_items: plan.objectiveItems,
     });
     if (itemsError) throw new Error("import_items_create_failed");
+    const bySection = new Map<number, number[]>();
+    for (const item of plan.objectiveItems) {
+      const ordinal = item.sectionOrdinal;
+      const sequences = bySection.get(ordinal) ?? [];
+      sequences.push(item.sequence);
+      bySection.set(ordinal, sequences);
+    }
+    for (const [ordinal, sequences] of bySection) {
+      const attached = await supabase.rpc("admin_attach_objective_import_section", {
+        p_batch_id: input.batchId,
+        p_ordinal: ordinal,
+        p_sequences: sequences,
+      });
+      if (attached.error) throw new Error(attached.error.message);
+    }
   }
   const objective = input.result.sections.find((section) => section.kind === "objective");
   const summary = {

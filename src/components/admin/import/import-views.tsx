@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 
+import { ArrowLeft } from "lucide-react";
 import { Banner, PageHead } from "@/components/admin/content/content-parts";
-import { DeleteAbandonedImportButton, RemoveFailedImportButton } from "@/components/admin/import/import-removal";
+import { ImportListMenu } from "@/components/admin/import/import-removal";
 import { ImportUploadForm } from "@/components/admin/import/import-upload-form";
 import { PageTutorial } from "@/components/page-tutorial/page-tutorial";
 import { ImportWorkspace } from "@/components/admin/import/import-workspace";
@@ -11,8 +12,9 @@ import dash from "@/components/admin/admin-dashboard.module.css";
 import styles from "@/components/admin/import/import.module.css";
 import { adminRoutes } from "@/lib/constants/routes";
 import type { ImportBatchListItem, ImportBatchRecord, ImportPaperOption, ImportSubjectOption } from "@/lib/import/import-batch-supabase";
+import type { ImportRemovalPreview } from "@/lib/import/import-batch-actions";
 import { uploadImportDocxAction } from "@/lib/import/import-batch-actions";
-import { importListStatus } from "@/lib/import/batch-rules";
+import { importListBadge, importListProgress, importListStatus } from "@/lib/import/batch-rules";
 import { paperDisplayName } from "@/lib/content/exam-paper-rules";
 
 const PAPER_TYPES = ["objective", "theory", "mixed", "practical"] as const;
@@ -51,6 +53,8 @@ export async function ImportListView({
   examPaperId,
   importHref = `${adminRoutes.questions}/import`,
   backHref = adminRoutes.questions,
+  removalPreviews,
+  allowRemovalCommit = true,
 }: {
   batches: ImportBatchListItem[] | null;
   canEdit: boolean;
@@ -59,9 +63,11 @@ export async function ImportListView({
   subjects?: ImportSubjectOption[];
   importHref?: string;
   backHref?: string;
+  removalPreviews?: Record<string, ImportRemovalPreview>;
+  allowRemovalCommit?: boolean;
 }) {
   const t = await getTranslations("admin.import");
-  const typeLabels = new Map(await Promise.all((batches ?? []).map(async (batch) => [batch.id, await paperTypeLabel(batch.paperType)] as const)));
+  const papersT = await getTranslations("admin.examPapers");
   const tutorialSteps = [
     { title: t("tutorial.steps.prepareTitle"), body: t("tutorial.steps.prepareBody") },
     { title: t("tutorial.steps.uploadTitle"), body: t("tutorial.steps.uploadBody") },
@@ -79,22 +85,28 @@ export async function ImportListView({
   ];
   return (
     <div className={`${dash.dashboard} ${styles.page}`}>
-      <PageHead
-        title={t("title")}
-        subtitle={t("subtitle")}
-        back={{ href: backHref, label: t("backToQuestions") }}
-        actions={(
-          <PageTutorial
-            label={t("tutorial.label")}
-            title={t("tutorial.title")}
-            introduction={t("tutorial.introduction")}
-            closeLabel={t("tutorial.close")}
-            notesTitle={t("tutorial.notesTitle")}
-            steps={tutorialSteps}
-            notes={tutorialNotes}
-          />
-        )}
-      />
+      <Link href={backHref} className={common.backLink}>
+        <ArrowLeft aria-hidden="true" size={15} />
+        {t("backToQuestions")}
+      </Link>
+      <header className={styles.pageIntro}>
+        <div>
+          <div className={styles.titleRow}>
+            <h1 className={dash.dashTitle}>{t("title")}</h1>
+            <PageTutorial
+              compact
+              label={t("tutorial.label")}
+              title={t("tutorial.title")}
+              introduction={t("tutorial.introduction")}
+              closeLabel={t("tutorial.close")}
+              notesTitle={t("tutorial.notesTitle")}
+              steps={tutorialSteps}
+              notes={tutorialNotes}
+            />
+          </div>
+          <p className={dash.subtitle}>{t("subtitle")}</p>
+        </div>
+      </header>
       {!canEdit ? <Banner tone="info">{t("viewOnly")}</Banner> : null}
       {canEdit ? <ImportUploadForm action={uploadImportDocxAction} examPaperId={examPaperId} /> : null}
       {!batches ? (
@@ -104,24 +116,37 @@ export async function ImportListView({
           {batches.map((batch) => {
             const progress = batch.progress ?? { total: 0, saved: 0, skipped: 0, ready: 0, needs: 0 };
             const status = importListStatus(batch.status, progress);
+            const badge = importListBadge(status);
+            const progressKind = importListProgress(progress);
             const emptyFailure = status === "failed" && progress.total === 0;
             const rejectionKey = batch.rejectionCode && batch.rejectionCode in REJECTION_KEYS ? REJECTION_KEYS[batch.rejectionCode as keyof typeof REJECTION_KEYS] : null;
+            const typeLabel = batch.documentKind ? papersT(`types.${batch.documentKind}`) : t("notSet");
+            const openLabel = status === "completed" || status === "failed" || status === "abandoned" ? t("openImport") : t("resume");
             return (
               <article key={batch.id} className={styles.row} data-testid="import-list-row">
-                <div>
+                <div className={styles.rowMain}>
                   <Link href={`${importHref}/${batch.id}`} className={common.nameLink}>{batch.sourceFilename}</Link>
+                  <p className={styles.rowMeta}>
+                    <span>{batch.paperSubject || t("notSet")}</span>
+                    <span>{batch.paperYear ? String(batch.paperYear) : t("notSet")}</span>
+                    <span>{typeLabel}</span>
+                  </p>
                   {emptyFailure ? <p className={styles.hint}>{rejectionKey ? t(`errors.${rejectionKey}`) : t("failedEmpty")}</p> : null}
                 </div>
-                <span>{linkedPaperLabel(batch, typeLabels.get(batch.id) ?? null, t("noPaper"), t("linkedPaperUnknown"))}</span>
-                <span>{t(`batchStatuses.${status}`)}</span>
-                <span className={styles.hint} data-testid="import-list-counts">{t("listCounts", progress)}</span>
-                {status === "abandoned" ? (
-                  <DeleteAbandonedImportButton batchId={batch.id} />
-                ) : emptyFailure ? (
-                  <RemoveFailedImportButton batchId={batch.id} />
-                ) : (
-                  <Link href={`${importHref}/${batch.id}`} className={common.buttonSecondary}>{t("resume")}</Link>
-                )}
+                <span className={styles.listBadge} data-status={badge} data-testid="import-list-badge">{t(`listBadges.${badge}`)}</span>
+                <span className={styles.hint} data-testid="import-list-counts">
+                  {progressKind === "none" ? "—" : t(`listProgress.${progressKind}`, { count: progress[progressKind] })}
+                </span>
+                <div className={styles.rowActions}>
+                  <Link href={`${importHref}/${batch.id}`} className={common.buttonSecondary}>{openLabel}</Link>
+                  <ImportListMenu
+                    batchId={batch.id}
+                    removed={status === "abandoned"}
+                    canEdit={canEdit}
+                    staticPreview={removalPreviews?.[batch.id] ?? null}
+                    allowCommit={allowRemovalCommit !== false}
+                  />
+                </div>
               </article>
             );
           })}

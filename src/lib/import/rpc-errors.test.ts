@@ -21,6 +21,10 @@ test("save failures name the recoverable cause", () => {
   assert.equal(importSaveError({ code: "23505", message: "IMPORT_PAPER_LINK_CONFLICT" }), "paperLink");
   assert.equal(importSaveError({ message: "THEORY_ITEM_NOT_APPROVED" }), "notApproved");
   assert.equal(importSaveError({ message: "THEORY_SCOPE_UNRESOLVED" }), "scope");
+  assert.equal(importSaveError({ message: "THEORY_SCOPE_STILL_PRESENT" }), "scope");
+  assert.equal(importSaveError({ message: "THEORY_SCOPE_UNCHANGED" }), "scope");
+  assert.equal(importSaveError({ message: "THEORY_RESET_SAVED" }), "locked");
+  assert.equal(importSaveError({ message: "PAPER_IDENTITY_DUPLICATE" }), "duplicatePaper");
   assert.equal(importSaveError({ message: "THEORY_RUBRIC_MARKS_REQUIRED" }), "marks");
   assert.equal(importSaveError({ message: "something else" }), "saveFailed");
 });

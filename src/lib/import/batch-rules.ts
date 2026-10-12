@@ -177,6 +177,42 @@ export function importListStatus(
   return stored;
 }
 
+export type ImportListBadge = "in_review" | "completed" | "failed" | "removed";
+export type ImportDocumentKind = "objective" | "theory" | "mixed";
+
+/** Short list badge. Early and in-progress batches share In review. */
+export function importListBadge(status: ImportBatchStatus): ImportListBadge {
+  if (status === "abandoned") return "removed";
+  if (status === "failed") return "failed";
+  if (status === "completed") return "completed";
+  return "in_review";
+}
+
+/** Objective, theory, or both. A linked paper type is only a fallback when no items were staged. */
+export function importDocumentKind(
+  kinds: ReadonlyArray<string | null | undefined>,
+  paperType: string | null,
+): ImportDocumentKind | null {
+  const present = new Set(kinds.filter((kind) => kind === "objective" || kind === "theory"));
+  if (present.has("objective") && present.has("theory")) return "mixed";
+  if (present.has("theory")) return "theory";
+  if (present.has("objective")) return "objective";
+  if (paperType === "objective" || paperType === "theory" || paperType === "mixed") return paperType;
+  return null;
+}
+
+export type ImportListProgress = "needs" | "ready" | "saved" | "skipped" | "none";
+
+/** One progress phrase for the list. Review work comes before a saved count. */
+export function importListProgress(progress: { total: number; saved: number; skipped: number; ready: number; needs: number }): ImportListProgress {
+  if (progress.total === 0) return "none";
+  if (progress.needs > 0) return "needs";
+  if (progress.ready > 0) return "ready";
+  if (progress.saved > 0) return "saved";
+  if (progress.skipped > 0) return "skipped";
+  return "none";
+}
+
 export type ImportJourneyStep = 1 | 2 | 3 | 4 | 5;
 export type ImportJourneyBlock = "paper" | "review" | "save" | "theoryPublish" | "publish";
 
