@@ -8,7 +8,7 @@ import type { ExamPaperRecord } from "@/lib/content/exam-paper-rules";
 import { parsePublication } from "@/lib/content/exam-paper-supabase";
 import type { AdminSubjectRow } from "@/lib/content/manage-rules";
 import { plainPreview } from "@/lib/content/rich-text";
-import { theoryItemCanSave } from "@/lib/import/theory-stage";
+import { overlayCanonicalPaperMarks, theoryItemCanSave } from "@/lib/import/theory-stage";
 import { applyTheoryReadiness, mapImportItemRow, type ImportBatchListItem, type ImportBatchRecord, type ImportSectionRecord } from "@/lib/import/import-batch-supabase";
 import {
   batchProgress,
@@ -390,6 +390,8 @@ export async function loadHarnessExamPaper(paperId: string): Promise<ExamPaperRe
       updatedAt: String(row.updated_at),
       durationMinutes: row.duration_minutes == null ? null : Number(row.duration_minutes),
       instructions: (row.instructions as string | null) ?? null,
+      questionSelectionRule: row.question_selection_rule == null ? null : String(row.question_selection_rule),
+      questionSelectionConfig: row.question_selection_config && typeof row.question_selection_config === "object" ? row.question_selection_config as ExamPaperRecord["questionSelectionConfig"] : null,
       firstPublishedAt: row.first_published_at == null ? null : String(row.first_published_at),
       lastPublishedAt: row.last_published_at == null ? null : String(row.last_published_at),
       readiness: {
@@ -573,7 +575,7 @@ export async function loadHarnessBatch(batchId?: string): Promise<ImportBatchRec
       paperTitle: null,
       linkedPaper: null,
     }));
-    const mapped = applyTheoryReadiness(items.rows.map((item) => mapImportItemRow(item)), sections);
+    let mapped = applyTheoryReadiness(items.rows.map((item) => mapImportItemRow(item)), sections);
     const paperIds = sections.map((section) => section.examPaperId).filter((id): id is string => Boolean(id));
     if (paperIds.length) {
       const titles = await db.query(`select id::text, coalesce(title, '') as title from public.exam_papers where id = any($1::uuid[])`, [paperIds]);
@@ -592,6 +594,15 @@ export async function loadHarnessBatch(batchId?: string): Promise<ImportBatchRec
         savedOnPaper: saved.filter((item) => ids.has(item.savedQuestionId!)).length,
         savedTotal: saved.length,
       };
+    }
+    const markPaperIds = [...new Set([...(row.exam_paper_id ? [String(row.exam_paper_id)] : []), ...paperIds])];
+    if (markPaperIds.length) {
+      const markRows = await db.query(
+        `select paper_id::text, question_id::text, marks from public.exam_paper_questions where paper_id = any($1::uuid[])`,
+        [markPaperIds],
+      );
+      const marks = new Map(markRows.rows.map((member) => [`${member.paper_id}:${member.question_id}`, member.marks == null ? null : Number(member.marks)]));
+      mapped = overlayCanonicalPaperMarks(mapped, sections, marks);
     }
     return {
       paperMembership,

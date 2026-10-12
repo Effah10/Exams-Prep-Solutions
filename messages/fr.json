@@ -1151,7 +1151,7 @@
       "forbiddenBody": "Connectez-vous avec un compte élève actif pour voir vos progrès."
     },
     "exams": {
-      "title":"Examens","description":"Entraînez-vous avec des épreuves historiques publiées, dans leur ordre d’origine et avec leur durée officielle.","filters":"Filtres d’examen","subject":"Matière","year":"Année","allSubjects":"Toutes les matières","allYears":"Toutes les années","clear":"Effacer les filtres","errorTitle":"Impossible de charger les examens","errorBody":"Actualisez puis réessayez.","unavailableTitle":"Mise à jour de la base requise","unavailableBody":"Le catalogue Examens sera disponible après la migration.","accessTitle":"Accès requis","accessBody":"Choisissez un forfait avant de commencer. Les épreuves publiées restent visibles.","viewPlans":"Voir les forfaits","emptyTitle":"Aucune épreuve correspondante","emptyBody":"Effacez un filtre ou revenez lorsque d’autres épreuves seront publiées.","fallbackTitle":"Épreuve {year}","meta":"{year} · {count} questions · {duration} minutes","resume":"Reprendre l’examen","start":"Commencer l’examen","notReady":"Indisponible","accessRequired":"Accès requis","mobileHint":"Sur mobile, les examens restent accessibles depuis chaque matière.","browseSubjects":"Voir les matières"
+      "title":"Examens","description":"Entraînez-vous avec des épreuves historiques publiées, dans leur ordre d’origine et avec leur durée officielle.","filters":"Filtres d’examen","subject":"Matière","year":"Année","allSubjects":"Toutes les matières","allYears":"Toutes les années","clear":"Effacer les filtres","errorTitle":"Impossible de charger les examens","errorBody":"Actualisez puis réessayez.","unavailableTitle":"Mise à jour de la base requise","unavailableBody":"Le catalogue Examens sera disponible après la migration.","accessTitle":"Accès requis","accessBody":"Choisissez un forfait avant de commencer. Les épreuves publiées restent visibles.","viewPlans":"Voir les forfaits","emptyTitle":"Aucune épreuve correspondante","emptyBody":"Effacez un filtre ou revenez lorsque d’autres épreuves seront publiées.","fallbackTitle":"Épreuve {year}","meta":"{year} · {count} questions · {duration} minutes","resume":"Reprendre l’examen","start":"Commencer l’examen","notReady":"Indisponible","accessRequired":"Accès requis","mobileHint":"Sur mobile, les examens restent accessibles depuis chaque matière.","browseSubjects":"Voir les matières","types":{"objective":"Objectif","theory":"Théorie"}
     },
     "mock": {
       "title":"Examen blanc","description":"Créez un test objectif unique pour une matière, avec le retour et la durée de votre choix.","errorTitle":"Impossible de charger l’examen blanc","errorBody":"Actualisez puis réessayez.","unavailableTitle":"Mise à jour de la base requise","unavailableBody":"L’examen blanc sera disponible après sa migration.","accessTitle":"Accès requis","accessBody":"Une formule active est requise pour commencer ou reprendre.","viewPlans":"Voir les formules","emptyTitle":"Aucune question disponible","emptyBody":"Des questions objectives publiées sont nécessaires.","resumeTitle":"Examen blanc non terminé","resumeBody":"Continuez votre examen de {subject} avec les mêmes questions et réglages.","resume":"Reprendre","subject":"Matière","difficulty":"Difficulté","questionCount":"Nombre de questions","questions":"{count} questions","noneAvailable":"Aucune disponible","feedback":"Retour","timing":"Chronométrage","duration":"Durée en minutes","durationHelp":"Choisissez entre {min} et {max} minutes.","instantHelp":"Activer une réponse la soumet et la verrouille. Le passage suivant reste manuel.","endHelp":"Les choix sont enregistrés et modifiables jusqu’à l’envoi.","oneYear":"Une seule année source est disponible pour ce groupe.","balancedYears":"Les questions sont réparties sur {count} années lorsque possible.","noYear":"Aucune année source n’est disponible pour ce groupe.","poolMixed":"{count} en Mixte","poolReviewed":"{count} classées","start":"Commencer","starting":"Démarrage…","tryAnother":"Nouvel examen blanc","difficultyOptions":{"mixed":"Mixte","easy":"Facile","standard":"Standard","challenging":"Difficile"},"feedbackOptions":{"instant":"Retour immédiat","end":"Résultats à la fin"},"timingOptions":{"untimed":"Sans limite","timed":"Minuteur personnalisé"},"errors":{"pool":"Choisissez un nombre disponible.","insufficient":"Le groupe ne contient plus que {count} questions. Choisissez un nombre inférieur ou une autre difficulté.","start":"Impossible de démarrer. Actualisez puis réessayez."},
@@ -1568,13 +1568,13 @@
       "starting": "Démarrage…",
       "begin": "Commencer",
       "cancel": "Annuler",
-      "back": "Retour à {subject}", "fallbackTitle": "Ancien sujet {year}", "badge": "Ancien sujet", "remaining": "Temps restant : {time}",
+      "back": "Retour à {subject}", "fallbackTitle": "Ancien sujet {year}", "badge": "Ancien sujet", "theoryBadge": "Théorie", "selectionAnswerAll": "Répondre à toutes les questions", "selectionAnswerAllCount": "Répondez aux {count} questions.", "selectionAnswerAny": "Répondez à {count} questions sur {total}.", "selectionRequiredOne": "La question {numbers} est obligatoire. Répondez à la question {numbers} et à {additional, plural, one {# autre question} other {# autres questions}}.", "selectionRequiredMany": "Les questions {numbers} sont obligatoires. Répondez aux questions {numbers}, plus {additional, plural, one {# autre question} other {# autres questions}}.", "selectQuestion": "Sélectionner pour l’envoi", "selectedQuestion": "Sélectionnée pour l’envoi", "requiredQuestion": "Obligatoire", "notSelected": "Cette question n’est pas sélectionnée pour l’envoi.", "notSelectedKept": "Cette question n’est pas sélectionnée pour l’envoi. Votre réponse est conservée si vous la sélectionnez de nouveau.", "selectionLimit": "Vous pouvez sélectionner {count} questions. Désélectionnez-en une avant d’en choisir une autre.", "selectionShort": "Sélectionnez {target} questions avant l’envoi. {selected} sont sélectionnées.", "selectionProgress": "{selected} sur {target} sélectionnées", "notSubmitted": "Non sélectionnée pour l’envoi", "saveSaved": "Enregistré", "saveFailed": "Enregistrement impossible", "answerLabel": "Votre réponse pour {part}", "marksMeta": "{marks} points", "theorySubmitDescription": "Vous avez répondu à {answered} et laissé {unanswered} sans réponse. Après l’envoi, ces réponses ne pourront plus être modifiées.", "theoryCounts": "{answered} répondues · {unanswered} sans réponse", "awaitingTitle": "En attente d’évaluation", "awaitingBody": "Vos réponses sont enregistrées. Elles ne sont pas encore notées.", "submittedState": "Envoyée", "autoSubmitted": "Envoyée à la fin du temps", "submittedOn": "Envoyée le {when}", "paperLine": "{year} · {duration} min · {count} questions", "noResponse": "Aucune réponse saisie", "remaining": "Temps restant : {time}",
       "progress": "Question {current} sur {total}", "questionLabel": "Question {number}", "flag": "Marquer à revoir", "flagged": "À revoir", "saving": "Enregistrement…",
       "previous": "Précédent", "next": "Suivant", "counts": "{answered} répondues · {unanswered} sans réponse · {flagged} marquées", "navigator": "Questions", "legendUnanswered": "Sans réponse", "legendAnswered": "Répondue", "legendFlagged": "Marquée",
-      "navLabel": "Question {number}{answered}{flagged}", "answeredSuffix": ", répondue", "flaggedSuffix": ", marquée", "submit": "Remettre le sujet", "leave": "Quitter et reprendre plus tard",
+      "navLabel": "Question {number}{answered}{flagged}", "answeredSuffix": ", répondue", "unselectedSuffix": ", non sélectionnée", "requiredSuffix": ", obligatoire", "flaggedSuffix": ", marquée", "submit": "Remettre le sujet", "leave": "Quitter et reprendre plus tard",
       "submitTitle": "Remettre ce sujet ?", "submitDescription": "Les réponses enregistrées seront notées et ne pourront plus être modifiées.", "submitting": "Remise…", "keepWorking": "Continuer",
       "subjectFallback": "Matière", "backToPapers": "Retour aux anciens sujets",
-      "errors": { "start": "Impossible de démarrer ce sujet. Réessayez.", "load": "Impossible de charger cet ancien sujet.", "resultsLoad": "Impossible de charger ces résultats.", "empty": "Ce sujet ne contient aucune question.", "closed": "Ce sujet est fermé.", "save": "Impossible d’enregistrer votre réponse. Réessayez.", "flag": "Impossible d’enregistrer la marque.", "submit": "Impossible de remettre le sujet. Réessayez." }
+      "errors": { "start": "Impossible de démarrer ce sujet. Réessayez.", "load": "Impossible de charger cet ancien sujet.", "resultsLoad": "Impossible de charger ces résultats.", "empty": "Ce sujet ne contient aucune question.", "closed": "Ce sujet est fermé.", "save": "Impossible d’enregistrer votre réponse. Réessayez.", "flag": "Impossible d’enregistrer la marque.", "submit": "Impossible de remettre le sujet. Réessayez.", "selection": "Impossible d’enregistrer la sélection. Réessayez." }
     },
     "practice": {
       "setupTitle": "Entraînement · {subject}",
@@ -2610,6 +2610,30 @@
       "publishConfirmBody": "Confirmez que toutes les questions prévues ont été ajoutées.",
       "publishConfirmAction": "Confirmer et publier",
       "unspecified": "Non précisé",
+      "selectionRuleHint": "Obligatoire avant de publier une épreuve théorique. Rien n’est supposé.",
+      "selectionRules": {
+        "unset": "Non défini",
+        "answer_all": "Répondre à toutes les questions",
+        "answer_any": "Répondre à un nombre",
+        "required_plus_any": "Questions obligatoires + choix supplémentaires"
+      },
+      "rulePreview": {
+        "empty": "Ajoutez des questions à cette épreuve avant de choisir combien les étudiants doivent en traiter.",
+        "unset": "Aucune règle de sélection. Rien n’est supposé.",
+        "invalid": "Cette règle ne correspond pas aux questions actuellement dans l’épreuve.",
+        "all": "Les étudiants doivent répondre aux {total} questions.",
+        "any": "Les étudiants doivent répondre à {count} questions sur {total}.",
+        "requiredOne": "Les étudiants doivent répondre à la question {numbers} et à {additional, plural, one {# autre question} other {# autres questions}}.",
+        "requiredMany": "Les étudiants doivent répondre aux questions {numbers}, plus {additional, plural, one {# autre question} other {# autres questions}}."
+      },
+      "ruleFields": {
+        "any": "Les étudiants doivent répondre à <count></count> questions sur {total}.",
+        "required": "Questions obligatoires",
+        "additional": "Plus <count></count> parmi les {remaining} questions restantes.",
+        "countLabel": "Nombre de questions à traiter",
+        "additionalLabel": "Nombre de questions supplémentaires",
+        "removed": "N’est plus dans cette épreuve"
+      },
       "regional": "Régional",
       "questionsTab": "Questions",
       "detailsTab": "Détails de l’épreuve",
@@ -2668,6 +2692,19 @@
       "noModelAnswer": "Pas de réponse modèle",
       "noMarkingGuide": "Pas de guide de correction",
       "noMarks": "Pas de points",
+      "setMarks": "Définir les points",
+      "setMarksTitle": "Définir les points",
+      "setMarksHint": "Ceci définit le total de la question pour cette épreuve.",
+      "marksValue": "Points",
+      "applySelected": "Appliquer à {count, plural, one {# question sélectionnée} other {# questions sélectionnées}}",
+      "applyAll": "Appliquer aux {count} questions",
+      "overwriteMarks": "{count, plural, one {# question a déjà des points. Les remplacer ?} other {# questions ont déjà des points. Les remplacer ?}}",
+      "replaceMarks": "Remplacer les points",
+      "marksSaved": "Points mis à jour.",
+      "selectAllQuestions": "Tout sélectionner",
+      "clearSelection": "Effacer la sélection",
+      "selectedQuestions": "{count, plural, one {# sélectionnée} other {# sélectionnées}}",
+      "selectQuestion": "Sélectionner la question {number}",
       "withdraw": "Retirer l’épreuve",
       "archive": "Archiver l’épreuve",
       "restoreDraft": "Restaurer en brouillon",
@@ -2695,7 +2732,8 @@
         "sourceLabel": "Libellé d’origine",
         "sourceNumber": "Numéro d’origine",
         "order": "Ordre d’affichage",
-        "expectedQuestionCount": "Nombre de questions attendu"
+        "expectedQuestionCount": "Nombre de questions attendu",
+        "questionSelectionRule": "Règle de sélection des questions"
       },
       "placeholders": {
         "subject": "Choisir une matière",
@@ -2762,7 +2800,10 @@
         "typeMismatch": "Le type de question n’est pas compatible.",
         "conflict": "Cette question, ce numéro ou cet ordre est déjà utilisé.",
         "saveFailed": "La question n’a pas pu être mise à jour.",
-        "duplicateNumber": "Une autre question de cette épreuve utilise déjà ce numéro d'origine."
+        "duplicateNumber": "Une autre question de cette épreuve utilise déjà ce numéro d'origine.",
+        "overwrite": "Certaines questions ont déjà des points.",
+        "marksInvalid": "Saisissez un total supérieur à 0, jusqu’à 9999,99.",
+        "notOnPaper": "Choisissez des questions qui appartiennent à cette épreuve."
       },
       "fieldErrors": {
         "subjectRequired": "Choisissez une matière.",
@@ -2776,7 +2817,8 @@
         "countryInvalid": "Choisissez un pays.",
         "durationInvalid": "Saisissez de 1 à 1 440 minutes.",
         "instructionsTooLong": "Utilisez 4 000 caractères maximum.",
-        "expectedCountInvalid": "Saisissez de 1 à 500 questions."
+        "expectedCountInvalid": "Saisissez de 1 à 500 questions.",
+        "selectionRuleInvalid": "Cette règle de sélection ne correspond pas aux questions de l’épreuve."
       },
       "readiness": {
         "exam_body": "Ajoutez l’organisme d’examen.",
@@ -2788,6 +2830,15 @@
         "duration_minutes": "Ajoutez le temps imparti.",
         "instructions": "Ajoutez des consignes personnalisées.",
         "expected_question_count": "Le total source connu est absent.",
+        "question_selection_rule": "Définissez la règle de sélection des questions avant de publier.",
+        "unsupported_selection_rule": "Cette règle de sélection ne peut pas encore être utilisée.",
+        "selection_config_invalid": "Les paramètres de la règle de sélection sont incomplets.",
+        "selection_count_invalid": "Le nombre à traiter doit être au moins 1 et ne pas dépasser les questions de l’épreuve.",
+        "selection_required_missing": "Une question obligatoire n’est plus dans cette épreuve.",
+        "selection_required_duplicate": "Une question est marquée obligatoire plus d’une fois.",
+        "selection_additional_invalid": "Le nombre de questions supplémentaires ne correspond pas aux questions restantes.",
+        "selection_total_exceeds": "Les questions obligatoires plus les choix supplémentaires dépassent l’épreuve.",
+        "unusable_prompt": "Une question doit avoir un énoncé utilisable avant la publication.",
         "unsupported_paper_type": "Les épreuves pratiques ne peuvent pas encore être publiées.",
         "question_count_mismatch": "Le nombre de questions ne correspond pas au total source.",
         "no_questions": "Ajoutez des questions depuis la banque.",
@@ -2825,6 +2876,7 @@
         "missing_marking_points": "Ajoutez les points de notation.",
         "answer_unconfirmed": "La réponse n'a pas été confirmée.",
         "unresolved_warnings": "Résolvez les avertissements d'importation.",
+        "unusable_prompt": "Ajoutez un énoncé utilisable pour chaque réponse.",
         "needs_review": "Cette question importée attend encore une relecture."
       },
       "saveNumber": "Enregistrer",

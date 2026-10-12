@@ -26,6 +26,11 @@ export type ExamPaperDraft = {
   durationMinutes: string;
   instructions: string;
   expectedQuestionCount: string;
+  questionSelectionRule: "" | "answer_all" | "answer_any" | "required_plus_any";
+  selectionCount: string;
+  selectionAdditional: string;
+  requiredQuestionIds: string[];
+  paperQuestionIds: string[];
 };
 
 export type ExamPaperField =
@@ -40,7 +45,8 @@ export type ExamPaperField =
   | "countryInvalid"
   | "durationInvalid"
   | "instructionsTooLong"
-  | "expectedCountInvalid";
+  | "expectedCountInvalid"
+  | "selectionRuleInvalid";
 
 export type ExamPaperFormState = {
   error?: "invalid" | "permission" | "duplicate" | "notFound" | "archived" | "incompatible" | "saveFailed";
@@ -59,7 +65,8 @@ export type ExamPaperDeleteState = {
 };
 
 export type ExamPaperMembershipState = {
-  error?: "invalid" | "permission" | "notFound" | "archived" | "subjectMismatch" | "typeMismatch" | "conflict" | "saveFailed";
+  error?: "invalid" | "permission" | "notFound" | "archived" | "subjectMismatch" | "typeMismatch" | "conflict" | "saveFailed" | "overwrite" | "marksInvalid" | "notOnPaper";
+  existingCount?: number;
   attempt?: number;
 };
 
@@ -92,6 +99,7 @@ export const EXAM_PAPER_QUESTION_REASONS = [
   "answer_unconfirmed",
   "unresolved_warnings",
   "needs_review",
+  "unusable_prompt",
 ] as const;
 
 export type ExamPaperQuestionReason = (typeof EXAM_PAPER_QUESTION_REASONS)[number];
@@ -150,11 +158,15 @@ export type ExamPaperMember = {
   displayOrder: number;
   section: string | null;
   marks: number | null;
+  hasModelAnswer?: boolean;
+  hasMarkingGuide?: boolean;
 };
 
 export type ExamPaperRecord = ExamPaperListItem & {
   durationMinutes: number | null;
   instructions: string | null;
+  questionSelectionRule: string | null;
+  questionSelectionConfig: { count?: number | null; requiredQuestionIds?: string[]; additionalCount?: number | null } | null;
   firstPublishedAt: string | null;
   lastPublishedAt: string | null;
   members: ExamPaperMember[];
@@ -210,7 +222,40 @@ export function emptyExamPaperDraft(subjectId = ""): ExamPaperDraft {
     durationMinutes: "",
     instructions: "",
     expectedQuestionCount: "",
+    questionSelectionRule: "",
+    selectionCount: "",
+    selectionAdditional: "",
+    requiredQuestionIds: [],
+    paperQuestionIds: [],
   };
+}
+
+const SELECTION_RULES = ["answer_all", "answer_any", "required_plus_any"] as const;
+
+function selectionRule(value: string) {
+  return (SELECTION_RULES as readonly string[]).includes(value) ? value as ExamPaperDraft["questionSelectionRule"] : "";
+}
+
+export function selectionRuleIssues(draft: Pick<ExamPaperDraft, "questionSelectionRule" | "selectionCount" | "selectionAdditional" | "requiredQuestionIds" | "paperQuestionIds">) {
+  const issues: string[] = [];
+  const members = draft.paperQuestionIds;
+  if (!draft.questionSelectionRule || draft.questionSelectionRule === "answer_all") return issues;
+  if (draft.questionSelectionRule === "answer_any") {
+    const count = Number(draft.selectionCount);
+    if (!/^\d+$/.test(draft.selectionCount) || count < 1 || count > members.length) issues.push("selection_count_invalid");
+    return issues;
+  }
+  const required = draft.requiredQuestionIds;
+  const unique = new Set(required);
+  if (required.length < 1 || required.some((id) => !members.includes(id))) issues.push("selection_required_missing");
+  if (unique.size !== required.length) issues.push("selection_required_duplicate");
+  const additional = Number(draft.selectionAdditional);
+  const onPaper = [...unique].filter((id) => members.includes(id)).length;
+  if (!/^\d+$/.test(draft.selectionAdditional) || additional < 1 || additional > Math.max(members.length - onPaper, 0)) {
+    issues.push("selection_additional_invalid");
+  }
+  if (required.length + (Number.isInteger(additional) ? additional : 0) > members.length) issues.push("selection_total_exceeds");
+  return issues;
 }
 
 function text(formData: FormData, key: string) {
@@ -236,6 +281,11 @@ export function readExamPaperForm(formData: FormData): ExamPaperDraft {
     durationMinutes: text(formData, "durationMinutes"),
     instructions: text(formData, "instructions"),
     expectedQuestionCount: text(formData, "expectedQuestionCount"),
+    questionSelectionRule: selectionRule(text(formData, "questionSelectionRule")),
+    selectionCount: text(formData, "selectionCount"),
+    selectionAdditional: text(formData, "selectionAdditional"),
+    requiredQuestionIds: formData.getAll("requiredQuestionId").map(String),
+    paperQuestionIds: formData.getAll("paperQuestionId").map(String),
   };
 }
 
@@ -260,6 +310,7 @@ export function validateExamPaper(draft: ExamPaperDraft) {
   if (!integer(draft.durationMinutes, 1, 1440)) errors.durationMinutes = "durationInvalid";
   if (draft.instructions.length > 4000) errors.instructions = "instructionsTooLong";
   if (!integer(draft.expectedQuestionCount, 1, 500)) errors.expectedQuestionCount = "expectedCountInvalid";
+  if (draft.questionSelectionRule && selectionRuleIssues(draft).length) errors.questionSelectionRule = "selectionRuleInvalid";
   return Object.keys(errors).length ? { ok: false as const, errors } : { ok: true as const };
 }
 
@@ -277,6 +328,12 @@ export function examPaperPayload(draft: ExamPaperDraft) {
     duration_minutes: draft.durationMinutes || null,
     instructions: draft.instructions || null,
     expected_question_count: draft.expectedQuestionCount || null,
+    question_selection_rule: draft.questionSelectionRule || null,
+    question_selection_config: draft.questionSelectionRule === "answer_any"
+      ? { count: Number(draft.selectionCount) }
+      : draft.questionSelectionRule === "required_plus_any"
+        ? { requiredQuestionIds: draft.requiredQuestionIds, additionalCount: Number(draft.selectionAdditional) }
+        : null,
   };
 }
 
@@ -299,6 +356,11 @@ export function draftFromExamPaper(record: ExamPaperRecord): ExamPaperDraft {
     durationMinutes: record.durationMinutes ? String(record.durationMinutes) : "",
     instructions: record.instructions ?? "",
     expectedQuestionCount: record.expectedQuestionCount ? String(record.expectedQuestionCount) : "",
+    questionSelectionRule: selectionRule(record.questionSelectionRule ?? ""),
+    selectionCount: record.questionSelectionConfig?.count ? String(record.questionSelectionConfig.count) : "",
+    selectionAdditional: record.questionSelectionConfig?.additionalCount ? String(record.questionSelectionConfig.additionalCount) : "",
+    requiredQuestionIds: record.questionSelectionConfig?.requiredQuestionIds ?? [],
+    paperQuestionIds: record.members.map((member) => member.questionId),
   };
 }
 

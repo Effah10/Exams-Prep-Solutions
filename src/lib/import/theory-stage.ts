@@ -201,6 +201,28 @@ export function draftMark(text: string): { state: "empty" } | { state: "invalid"
   return { state: "value", marks };
 }
 
+/** Saved import items display the paper membership mark. Unsaved items keep the staging total. */
+export function overlayCanonicalPaperMarks<T extends {
+  reviewState: string;
+  savedQuestionId: string | null;
+  sectionId: string | null;
+  theory: { totalMarks?: number | null } | null;
+}>(
+  items: T[],
+  sections: { id: string; examPaperId: string | null }[],
+  marks: ReadonlyMap<string, number | null>,
+): T[] {
+  const paperBySection = new Map(sections.map((section) => [section.id, section.examPaperId]));
+  return items.map((item) => {
+    if (item.reviewState !== "saved" || !item.theory || !item.savedQuestionId || !item.sectionId) return item;
+    const paperId = paperBySection.get(item.sectionId);
+    if (!paperId) return item;
+    const key = `${paperId}:${item.savedQuestionId}`;
+    if (!marks.has(key)) return item;
+    return { ...item, theory: { ...item.theory, totalMarks: marks.get(key) ?? null } };
+  });
+}
+
 /** Reads an explicit mark. Missing or invalid values stay unknown. */
 export function storedMark(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) {

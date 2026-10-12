@@ -26,6 +26,10 @@ export async function fixtureMovePaperQuestion(previous: ExamPaperMembershipStat
   return { ...previous, attempt: (previous.attempt ?? 0) + 1 };
 }
 
+export async function fixtureSetPaperMarks(previous: ExamPaperMembershipState): Promise<ExamPaperMembershipState> {
+  return { ...previous, attempt: (previous.attempt ?? 0) + 1 };
+}
+
 export async function fixtureDeletePaper(previous: ExamPaperDeleteState): Promise<ExamPaperDeleteState> {
   return { ...previous, attempt: (previous.attempt ?? 0) + 1 };
 }

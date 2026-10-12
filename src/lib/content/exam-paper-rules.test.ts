@@ -84,6 +84,34 @@ test("theory publication setup is separate from a question that still needs revi
   assert.deepEqual(theoryActionableReasons(["missing_model_answer", "unresolved_warnings"]), ["unresolved_warnings"]);
 });
 
+test("selection rules stay structured and reject impossible counts", () => {
+  const ids = ["21000000-0000-4000-8000-000000000011", "21000000-0000-4000-8000-000000000012"];
+  const invalid = validateExamPaper({
+    ...emptyExamPaperDraft(SUBJECT),
+    questionSelectionRule: "answer_any",
+    selectionCount: "0",
+    paperQuestionIds: ids,
+  });
+  assert.equal(invalid.ok, false);
+  if (!invalid.ok) assert.equal(invalid.errors.questionSelectionRule, "selectionRuleInvalid");
+  const payload = examPaperPayload({
+    ...emptyExamPaperDraft(SUBJECT),
+    questionSelectionRule: "answer_any",
+    selectionCount: "1",
+    paperQuestionIds: ids,
+  });
+  assert.equal(payload.question_selection_rule, "answer_any");
+  assert.deepEqual(payload.question_selection_config, { count: 1 });
+  const required = examPaperPayload({
+    ...emptyExamPaperDraft(SUBJECT),
+    questionSelectionRule: "required_plus_any",
+    selectionAdditional: "1",
+    requiredQuestionIds: [ids[0]],
+    paperQuestionIds: ids,
+  });
+  assert.deepEqual(required.question_selection_config, { requiredQuestionIds: [ids[0]], additionalCount: 1 });
+});
+
 test("paper display names use subject, year and paper type", () => {
   assert.equal(
     paperDisplayName({ subjectName: "Social Studies", year: 2022, typeLabel: "Objective" }),

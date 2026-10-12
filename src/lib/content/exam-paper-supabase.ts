@@ -20,7 +20,7 @@ type Named = { name: string } | { name: string }[] | null;
 const nameOf = (value: Named) => (Array.isArray(value) ? value[0]?.name : value?.name) ?? "";
 
 const PAPER_SELECT =
-  "id, subject_id, title, exam_body, examination, year, paper_number, paper_type, session, country_code, duration_minutes, instructions, expected_question_count, status, first_published_at, last_published_at, updated_at, subjects(name)";
+  "id, subject_id, title, exam_body, examination, year, paper_number, paper_type, session, country_code, duration_minutes, instructions, expected_question_count, question_selection_rule, question_selection_config, status, first_published_at, last_published_at, updated_at, subjects(name)";
 
 type PaperRow = {
   id: string;
@@ -36,6 +36,8 @@ type PaperRow = {
   duration_minutes: number | null;
   instructions: string | null;
   expected_question_count: number | null;
+  question_selection_rule: string | null;
+  question_selection_config: { count?: number | null; requiredQuestionIds?: string[]; additionalCount?: number | null } | null;
   status: QuestionState;
   first_published_at: string | null;
   last_published_at: string | null;
@@ -146,16 +148,20 @@ type MemberRow = {
     | {
         question_type: QuestionKind;
         question_text: string;
+        model_answer: string | null;
         status: QuestionState;
         topic_id: string | null;
         topics: Named;
+        theory_marking_points: { id: string }[] | null;
       }
     | {
         question_type: QuestionKind;
         question_text: string;
+        model_answer: string | null;
         status: QuestionState;
         topic_id: string | null;
         topics: Named;
+        theory_marking_points: { id: string }[] | null;
       }[]
     | null;
 };
@@ -170,7 +176,7 @@ export async function getExamPaper(id: string): Promise<{ ok: true; data: ExamPa
     supabase.from("exam_papers").select(PAPER_SELECT).eq("id", id).maybeSingle(),
     supabase
       .from("exam_paper_questions")
-      .select("question_id, source_number, source_label, display_order, section, marks, questions(question_type, question_text, status, topic_id, topics(name))")
+      .select("question_id, source_number, source_label, display_order, section, marks, questions(question_type, question_text, model_answer, status, topic_id, topics(name), theory_marking_points(id))")
       .eq("paper_id", id)
       .order("display_order"),
     readiness(supabase, id),
@@ -193,6 +199,8 @@ export async function getExamPaper(id: string): Promise<{ ok: true; data: ExamPa
       displayOrder: member.display_order,
       section: member.section,
       marks: member.marks === null ? null : Number(member.marks),
+      hasModelAnswer: Boolean(question.model_answer?.trim()),
+      hasMarkingGuide: (question.theory_marking_points?.length ?? 0) > 0,
     };
   });
   return {
@@ -201,6 +209,8 @@ export async function getExamPaper(id: string): Promise<{ ok: true; data: ExamPa
       ...listItem(row, ready),
       durationMinutes: row.duration_minutes,
       instructions: row.instructions,
+      questionSelectionRule: row.question_selection_rule,
+      questionSelectionConfig: row.question_selection_config,
       firstPublishedAt: row.first_published_at,
       lastPublishedAt: row.last_published_at,
       members: mapped,

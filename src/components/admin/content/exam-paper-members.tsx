@@ -40,6 +40,10 @@ function QuestionRow({
   moveAction,
   removeAction,
   readOnly,
+  selectable,
+  chosen,
+  onToggle,
+  onSetMarks,
   onNotice,
 }: {
   paperId: string;
@@ -53,6 +57,10 @@ function QuestionRow({
   moveAction: Action;
   removeAction: Action;
   readOnly: boolean;
+  selectable: boolean;
+  chosen: boolean;
+  onToggle: (questionId: string, checked: boolean) => void;
+  onSetMarks: (questionId: string) => void;
   onNotice: (message: string) => void;
 }) {
   const t = useTranslations("admin.examPapers");
@@ -89,14 +97,23 @@ function QuestionRow({
   const questionCode = t("questionCode", { number: member.sourceNumber ?? number });
   const actionableReasons = theoryQuestion && problem ? theoryActionableReasons(problem.reasons) : problem?.reasons ?? [];
   const attention = actionableReasons.length > 0;
-  const missingModel = theoryQuestion && (problem?.reasons.includes("missing_model_answer") ?? false);
-  const missingRubric = theoryQuestion && (problem?.reasons.includes("missing_marking_points") ?? false);
-  const marksUnknown = theoryQuestion && member.marks == null;
-  const showSetup = theoryQuestion && (missingModel || missingRubric || marksUnknown);
+  const missingModel = theoryQuestion && member.hasModelAnswer === false;
+  const missingRubric = theoryQuestion && member.hasMarkingGuide === false;
+  const showSetup = theoryQuestion && (missingModel || missingRubric);
 
   return (
-    <li id={`question-${member.questionId}`} className={styles.member} data-attention={attention || undefined}>
-      <span className={styles.memberOrder} aria-hidden="true">{number}</span>
+    <li id={`question-${member.questionId}`} className={styles.member} data-attention={attention || undefined} data-selectable={selectable || undefined}>
+      <span className={styles.memberOrder}>
+        {selectable ? (
+          <input
+            type="checkbox"
+            checked={chosen}
+            onChange={(event) => onToggle(member.questionId, event.currentTarget.checked)}
+            aria-label={t("selectQuestion", { number: member.sourceNumber ?? number })}
+          />
+        ) : null}
+        <span aria-hidden="true">{number}</span>
+      </span>
       <div className={styles.memberBody}>
         <p className={styles.preview}><span className={styles.srOnly}>{t("questionNumber", { number })}: </span>{member.questionText}</p>
         <p className={styles.memberMeta}>
@@ -104,7 +121,7 @@ function QuestionRow({
           {!attention && member.questionStatus === "draft" ? <span className={styles.draftTag}>{t("statuses.draft")}</span> : null}
           <span>{t(`types.${member.questionType}`)}</span>
           {theoryQuestion ? <span>{questionCode}</span> : null}
-          {theoryQuestion && member.marks != null ? <span>{t("marksMeta", { marks: member.marks })}</span> : null}
+          {theoryQuestion ? <span>{member.marks != null ? t("marksMeta", { marks: member.marks }) : t("noMarks")}</span> : null}
           {member.topicName ? <span>{member.topicName}</span> : null}
           {theoryQuestion ? null : <span>{original}</span>}
         </p>
@@ -119,7 +136,6 @@ function QuestionRow({
           <ul className={styles.setupChips}>
             {missingModel ? <li>{t("noModelAnswer")}</li> : null}
             {missingRubric ? <li>{t("noMarkingGuide")}</li> : null}
-            {marksUnknown ? <li>{t("noMarks")}</li> : null}
           </ul>
         ) : null}
         {numberOpen && !readOnly ? (
@@ -188,6 +204,7 @@ function QuestionRow({
             label={t("questionActions", { number })}
             trigger={<MoreHorizontal aria-hidden="true" size={16} />}
             items={[
+              ...(theoryQuestion ? [{ key: "marks", label: t("setMarks"), onSelect: () => onSetMarks(member.questionId) }] : []),
               { key: "number", label: t("editOriginalNumber"), icon: <Hash aria-hidden="true" size={16} />, onSelect: () => setNumberOpen(true) },
               { key: "source", label: t("editSourceLabel"), icon: <PencilLine aria-hidden="true" size={16} />, onSelect: () => setSourceOpen(true) },
               {
@@ -241,6 +258,7 @@ export function ExamPaperMembers({
   saveAction,
   moveAction,
   removeAction,
+  marksAction,
   readOnly,
   questionQuery,
   pageHref,
@@ -258,6 +276,7 @@ export function ExamPaperMembers({
   saveAction: Action;
   moveAction: Action;
   removeAction: Action;
+  marksAction: Action;
   readOnly: boolean;
   questionQuery?: string;
   pageHref: string;
@@ -268,7 +287,22 @@ export function ExamPaperMembers({
   const t = useTranslations("admin.examPapers");
   const [pickerOpen, setPickerOpen] = useState(Boolean(startAdding) && !readOnly);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set());
+  const [marksTarget, setMarksTarget] = useState<string[] | null>(null);
+  const [marksValue, setMarksValue] = useState("");
+  const [applyAll, setApplyAll] = useState(false);
+  const [confirmOverwrite, setConfirmOverwrite] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [markState, saveMarks, savingMarks] = useActionState(async (previous: ExamPaperMembershipState, formData: FormData) => {
+    const result = await marksAction(previous, formData);
+    if (result.error === "overwrite") setConfirmOverwrite(true);
+    if (!result.error) {
+      setMarksTarget(null);
+      setChosen(new Set());
+      setNotice(t("marksSaved"));
+    }
+    return result;
+  }, {});
   const [addState, add, adding] = useActionState(async (previous: ExamPaperMembershipState, formData: FormData) => {
     const count = formData.getAll("questionId").length;
     const result = await addAction(previous, formData);
@@ -304,6 +338,26 @@ export function ExamPaperMembers({
     setPickerOpen(true);
   };
 
+  const toggleChosen = (id: string, checked: boolean) =>
+    setChosen((current) => {
+      const next = new Set(current);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
+  const openMarks = (ids: string[], all = false) => {
+    setMarksValue("");
+    setApplyAll(all);
+    setConfirmOverwrite(false);
+    setMarksTarget(ids);
+  };
+
+  const markTargets = applyAll || !marksTarget ? members : members.filter((member) => marksTarget.includes(member.questionId));
+  const existingMarks = markTargets.filter((member) => member.marks != null).length;
+  const marksValid = /^\d{1,4}(\.\d{1,2})?$/.test(marksValue.trim()) && Number(marksValue) > 0;
+  const allChosen = shown.length > 0 && shown.every((member) => chosen.has(member.questionId));
+
   return (
     <section id="paper-questions" className={styles.panel} aria-labelledby="paper-questions-title">
       <div className={styles.panelHead}>
@@ -335,6 +389,25 @@ export function ExamPaperMembers({
           <Link href={allQuestionsHref}>{t("showAllQuestions")}</Link>
         </p>
       ) : null}
+      {theoryPaper && !readOnly && members.length ? (
+        <div className={styles.bulkBar}>
+          <label>
+            <input
+              type="checkbox"
+              checked={allChosen}
+              onChange={(event) => setChosen(event.currentTarget.checked ? new Set(shown.map((member) => member.questionId)) : new Set())}
+            />
+            {t("selectAllQuestions")}
+          </label>
+          {chosen.size > 0 ? (
+            <>
+              <span>{t("selectedQuestions", { count: chosen.size })}</span>
+              <button type="button" className={cn(styles.btn, styles.btnSecondary)} onClick={() => openMarks([...chosen])}>{t("setMarks")}</button>
+              <button type="button" className={cn(styles.btn, styles.btnSecondary)} onClick={() => setChosen(new Set())}>{t("clearSelection")}</button>
+            </>
+          ) : null}
+        </div>
+      ) : null}
       {members.length ? (
         <ol className={styles.memberList}>
           {shown.map((member) => {
@@ -353,6 +426,10 @@ export function ExamPaperMembers({
                 moveAction={moveAction}
                 removeAction={removeAction}
                 readOnly={readOnly}
+                selectable={theoryPaper && !readOnly}
+                chosen={chosen.has(member.questionId)}
+                onToggle={toggleChosen}
+                onSetMarks={(questionId) => openMarks([questionId])}
                 onNotice={setNotice}
               />
             );
@@ -415,6 +492,43 @@ export function ExamPaperMembers({
             <button type="submit" className={cn(styles.btn, styles.btnPrimary)} disabled={selected.size === 0 || adding} aria-busy={adding || undefined}>
               {adding ? t("saving") : t("addSelected")}
             </button>
+          </div>
+        </form>
+      </AdminDialog>
+      <AdminDialog open={marksTarget != null} title={t("setMarksTitle")} description={t("setMarksHint")} onClose={() => setMarksTarget(null)}>
+        <form action={saveMarks} className={styles.dialogStack} aria-busy={savingMarks || undefined}>
+          <input type="hidden" name="paperId" value={paperId} />
+          <input type="hidden" name="marks" value={marksValue} />
+          <input type="hidden" name="all" value={applyAll ? "1" : ""} />
+          <input type="hidden" name="confirmOverwrite" value={confirmOverwrite || markState.error === "overwrite" ? "1" : ""} />
+          {applyAll ? null : marksTarget?.map((id) => <input key={id} type="hidden" name="questionId" value={id} />)}
+          <label>
+            <span className={common.label}>{t("marksValue")}</span>
+            <input className={common.input} inputMode="decimal" value={marksValue} onChange={(event) => { setMarksValue(event.target.value); setConfirmOverwrite(false); }} autoFocus />
+          </label>
+          <fieldset className={styles.ruleChoices}>
+            <label className={styles.ruleChip}>
+              <input type="radio" name="marksScope" checked={!applyAll} onChange={() => { setApplyAll(false); setConfirmOverwrite(false); }} />
+              {t("applySelected", { count: marksTarget?.length ?? 0 })}
+            </label>
+            <label className={styles.ruleChip}>
+              <input type="radio" name="marksScope" checked={applyAll} onChange={() => { setApplyAll(true); setConfirmOverwrite(false); }} />
+              {t("applyAll", { count: members.length })}
+            </label>
+          </fieldset>
+          {confirmOverwrite || markState.error === "overwrite" ? (
+            <p className={styles.error} role="alert" data-testid="marks-overwrite">{t("overwriteMarks", { count: markState.existingCount ?? existingMarks })}</p>
+          ) : null}
+          {markState.error && markState.error !== "overwrite" ? <ErrorText state={markState} /> : null}
+          <div className={styles.dialogFoot}>
+            <button type="button" className={cn(styles.btn, styles.btnSecondary)} onClick={() => setMarksTarget(null)}>{t("cancel")}</button>
+            {existingMarks > 0 && !confirmOverwrite && markState.error !== "overwrite" ? (
+              <button type="button" className={cn(styles.btn, styles.btnPrimary)} disabled={!marksValid} onClick={() => setConfirmOverwrite(true)}>{t("setMarks")}</button>
+            ) : (
+              <button type="submit" className={cn(styles.btn, styles.btnPrimary)} disabled={!marksValid || savingMarks} aria-busy={savingMarks || undefined}>
+                {savingMarks ? t("saving") : confirmOverwrite || markState.error === "overwrite" ? t("replaceMarks") : t("setMarks")}
+              </button>
+            )}
           </div>
         </form>
       </AdminDialog>

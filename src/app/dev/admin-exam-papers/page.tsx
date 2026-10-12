@@ -10,6 +10,7 @@ import {
   fixtureRemovePaperQuestion,
   fixtureSavePaper,
   fixtureSavePaperQuestion,
+  fixtureSetPaperMarks,
 } from "@/app/dev/admin-exam-papers/actions";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { ExamPaperDetailView, ExamPaperListView, ExamPaperNewView } from "@/components/admin/content/exam-paper-views";
@@ -122,6 +123,8 @@ function fixturePaper(variant: string | undefined): ExamPaperRecord {
     countryCode: "GH",
     durationMinutes: null,
     instructions: "Answer all 50 questions. Each question is followed by four options lettered A to D.",
+    questionSelectionRule: null,
+    questionSelectionConfig: null,
     expectedQuestionCount: 50,
     status: "draft",
     firstPublishedAt: null,
@@ -177,13 +180,9 @@ function fixturePaper(variant: string | undefined): ExamPaperRecord {
       sourceLabel: `${number}.`,
       displayOrder: number,
       section: null,
+      hasModelAnswer: false,
+      hasMarkingGuide: false,
       marks: number === 1 ? 10 : null,
-    }));
-    const problems: ExamPaperQuestionProblem[] = members.map((member) => ({
-      questionId: member.questionId,
-      displayOrder: member.displayOrder,
-      sourceNumber: member.sourceNumber,
-      reasons: ["missing_model_answer", "missing_marking_points", "answer_unconfirmed"],
     }));
     return {
       ...base,
@@ -195,7 +194,7 @@ function fixturePaper(variant: string | undefined): ExamPaperRecord {
       expectedQuestionCount: 10,
       members,
       readiness: { ...base.readiness, missingDetails: [], issues: [], memberCount: 3, ineligibleCount: 0, expectedQuestionCount: 10 },
-      publication: publication(members, problems, { expectedQuestionCount: 10, paperIssues: [], missingDetails: [] }),
+      publication: publication(members, [], { expectedQuestionCount: 10, paperIssues: ["question_count_mismatch"], missingDetails: ["question_selection_rule"] }),
     };
   }
   if (variant === "empty") {
@@ -307,6 +306,7 @@ export default async function AdminExamPapersFixture({
       saveMemberAction={fixtureSavePaperQuestion}
       moveMemberAction={fixtureMovePaperQuestion}
       removeMemberAction={fixtureRemovePaperQuestion}
+      marksAction={fixtureSetPaperMarks}
       deleteAction={fixtureDeletePaper}
       listHref={listHref}
       pageHref={pageHref}

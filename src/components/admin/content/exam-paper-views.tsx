@@ -165,6 +165,25 @@ function SummaryItem({ label, value, wide }: { label: string; value: string; wid
   return <div className={wide ? styles.wide : undefined}><dt>{label}</dt><dd>{value}</dd></div>;
 }
 
+function selectionSummary(paper: ExamPaperRecord, translate: (key: string, values?: Record<string, string | number>) => string, locale: string) {
+  const total = paper.members.length;
+  const config = paper.questionSelectionConfig;
+  const issues = paper.questionSelectionRule
+    ? paper.readiness.issues.some((issue) => issue.startsWith("selection_") || issue === "unsupported_selection_rule")
+    : false;
+  if (!paper.questionSelectionRule) return translate("selectionRules.unset");
+  if (issues) return translate("rulePreview.invalid");
+  if (paper.questionSelectionRule === "answer_all") return translate("rulePreview.all", { total });
+  if (paper.questionSelectionRule === "answer_any") return translate("rulePreview.any", { count: config?.count ?? 0, total });
+  const ids = config?.requiredQuestionIds ?? [];
+  const numbers = paper.members.filter((member) => ids.includes(member.questionId)).map((member) => String(member.sourceNumber ?? "?"));
+  const list = numbers.length ? new Intl.ListFormat(locale, { type: "conjunction" }).format(numbers) : "";
+  return translate(numbers.length > 1 ? "rulePreview.requiredMany" : "rulePreview.requiredOne", {
+    numbers: list,
+    additional: config?.additionalCount ?? 0,
+  });
+}
+
 export async function ExamPaperDetailView({
   paper,
   subjects,
@@ -178,6 +197,7 @@ export async function ExamPaperDetailView({
   saveMemberAction,
   moveMemberAction,
   removeMemberAction,
+  marksAction,
   deleteAction,
   listHref = adminRoutes.examPapers,
   pageHref,
@@ -200,6 +220,7 @@ export async function ExamPaperDetailView({
   saveMemberAction: MemberAction;
   moveMemberAction: MemberAction;
   removeMemberAction: MemberAction;
+  marksAction: MemberAction;
   deleteAction: DeleteAction;
   listHref?: string;
   pageHref?: string;
@@ -248,7 +269,7 @@ export async function ExamPaperDetailView({
             <div className={styles.panelHead}>
               <h2 id="paper-details-title">{t("editDetails")}</h2>
             </div>
-            <ExamPaperForm action={saveAction} paper={draftFromExamPaper(paper)} subjects={subjects} cancelHref={withQuery(currentHref, { tab: "details", edit: null })} returnQuery={returnQuery} editing />
+            <ExamPaperForm action={saveAction} paper={draftFromExamPaper(paper)} questions={paper.members.map((member) => ({ questionId: member.questionId, sourceNumber: member.sourceNumber }))} subjects={subjects} cancelHref={withQuery(currentHref, { tab: "details", edit: null })} returnQuery={returnQuery} editing />
           </section>
         ) : (
           <section className={styles.panel} aria-labelledby="paper-details-title">
@@ -267,6 +288,12 @@ export async function ExamPaperDetailView({
               <SummaryItem label={t("summaryDuration")} value={paper.durationMinutes ? t("timeMinutes", { count: paper.durationMinutes }) : t("unspecified")} />
               <SummaryItem label={t("questionsInPaper")} value={t("questionCount", { count: paper.readiness.memberCount })} />
               <SummaryItem label={t("fields.expectedQuestionCount")} value={paper.expectedQuestionCount ? String(paper.expectedQuestionCount) : t("unspecified")} />
+              {paper.paperType === "theory" ? (
+                <SummaryItem
+                  label={t("fields.questionSelectionRule")}
+                  value={selectionSummary(paper, (key, values) => t(key as "selectionRules.unset", values as never), locale)}
+                />
+              ) : null}
               {paper.session ? <SummaryItem label={t("fields.session")} value={t(`sessions.${paper.session}`)} /> : null}
               {country ? <SummaryItem label={t("fields.country")} value={country} /> : null}
               {paper.paperNumber ? <SummaryItem label={t("fields.paperNumber")} value={paper.paperNumber} /> : null}
@@ -286,6 +313,7 @@ export async function ExamPaperDetailView({
           saveAction={saveMemberAction}
           moveAction={moveMemberAction}
           removeAction={removeMemberAction}
+          marksAction={marksAction}
           readOnly={!canModify}
           questionQuery={questionQuery}
           pageHref={currentHref}

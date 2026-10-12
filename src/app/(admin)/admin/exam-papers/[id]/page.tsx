@@ -15,6 +15,7 @@ import {
   removeExamPaperQuestionAction,
   saveExamPaperAction,
   saveExamPaperQuestionAction,
+  setExamPaperMarksAction,
   setExamPaperStatusAction,
 } from "@/lib/content/exam-paper-actions";
 import { getExamPaper, listExamPaperQuestionCandidates } from "@/lib/content/exam-paper-supabase";
@@ -70,6 +71,7 @@ export default async function ExamPaperDetailPage({
       saveMemberAction={saveExamPaperQuestionAction}
       moveMemberAction={moveExamPaperQuestionAction}
       removeMemberAction={removeExamPaperQuestionAction}
+      marksAction={setExamPaperMarksAction}
       deleteAction={deleteExamPaperAction}
       pageHref={`${adminRoutes.examPapers}/${id}${from ? `?from=${encodeURIComponent(from)}` : ""}`}
       tab={query.tab === "details" ? "details" : "questions"}

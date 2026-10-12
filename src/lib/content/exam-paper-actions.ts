@@ -58,6 +58,7 @@ function paperError(error: { code?: string; message?: string } | null): ExamPape
   if (error?.message?.includes("PAPER_NOT_FOUND") || error?.code === "P0002") return "notFound";
   if (error?.message?.includes("PAPER_ARCHIVED") || error?.code === "55000") return "archived";
   if (error?.message?.includes("INCOMPATIBLE") || error?.code === "23514") return "incompatible";
+  if (error?.message?.includes("THEORY_SELECTION_INVALID") || error?.message?.includes("THEORY_SELECTION_RULE_UNSUPPORTED")) return "invalid";
   return "saveFailed";
 }
 
@@ -70,6 +71,9 @@ export async function saveExamPaperAction(previous: ExamPaperFormState, formData
   const supabase = await client("content.edit");
   if (!supabase) return { error: "permission", attempt };
   const { data, error } = await supabase.rpc("admin_save_exam_paper", { payload: examPaperPayload(draft) });
+  if (error?.message?.includes("THEORY_SELECTION_INVALID") || error?.message?.includes("THEORY_SELECTION_RULE_UNSUPPORTED")) {
+    return { error: "invalid", fieldErrors: { questionSelectionRule: "selectionRuleInvalid" }, attempt };
+  }
   if (error || typeof data !== "string") return { error: paperError(error), attempt };
   refresh(data);
   redirect(`${papersHome()}/${data}?${paperQuery(formData, draft.id ? "saved" : "created")}`);
@@ -154,6 +158,40 @@ export async function saveExamPaperQuestionAction(
     if (error.code === "P0002") return { error: "notFound", attempt };
     return { error: "saveFailed", attempt };
   }
+  refresh(paperId);
+  return { attempt };
+}
+
+export async function setExamPaperMarksAction(
+  previous: ExamPaperMembershipState,
+  formData: FormData,
+): Promise<ExamPaperMembershipState> {
+  const attempt = (previous.attempt ?? 0) + 1;
+  const paperId = formData.get("paperId");
+  const all = formData.get("all") === "1";
+  const confirm = formData.get("confirmOverwrite") === "1";
+  const marksText = String(formData.get("marks") ?? "").trim();
+  const questionIds = formData.getAll("questionId").filter(isUuid);
+  if (!isUuid(paperId) || !/^\d{1,4}(\.\d{1,2})?$/.test(marksText)) return { error: "marksInvalid", attempt };
+  const marks = Number(marksText);
+  if (!(marks > 0) || marks > 9999.99) return { error: "marksInvalid", attempt };
+  if (!all && questionIds.length === 0) return { error: "invalid", attempt };
+  const supabase = await client("content.edit");
+  if (!supabase) return { error: "permission", attempt };
+  const { data, error } = await supabase.rpc("admin_set_exam_paper_question_marks", {
+    p_paper_id: paperId,
+    p_question_ids: questionIds,
+    p_all: all,
+    p_marks: marks,
+    p_confirm_overwrite: confirm,
+  });
+  if (error) {
+    if (error.message.includes("PAPER_MARKS_INVALID")) return { error: "marksInvalid", attempt };
+    if (error.message.includes("QUESTION_NOT_ON_PAPER")) return { error: "notOnPaper", attempt };
+    return { error: membershipError(error), attempt };
+  }
+  const row = (data ?? {}) as { needsOverwrite?: boolean; existingCount?: number };
+  if (row.needsOverwrite) return { error: "overwrite", existingCount: Number(row.existingCount) || 0, attempt };
   refresh(paperId);
   return { attempt };
 }

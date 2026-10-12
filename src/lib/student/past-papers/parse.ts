@@ -1,15 +1,130 @@
 import { parsePracticeSession } from "../practice/rpc-parse.ts";
-import type { PastPaperSession } from "./types.ts";
+import {
+  isTheoryPastPaper,
+  type AnyPastPaperSession,
+  type PastPaperSession,
+  type TheoryAnswerNode,
+  type TheoryPastPaperQuestion,
+  type TheoryPastPaperSession,
+  type TheoryResponseMap,
+} from "./types.ts";
 
-export function parsePastPaperSession(raw: unknown): PastPaperSession {
+function numberOrNull(value: unknown) {
+  if (value == null || value === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function parseNodes(raw: unknown): TheoryAnswerNode[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const node = item as Record<string, unknown>;
+    const key = node.key == null ? "" : String(node.key);
+    return [{
+      key,
+      parentKey: node.parentKey == null ? null : String(node.parentKey),
+      label: node.label == null ? null : String(node.label),
+      prompt: String(node.prompt ?? ""),
+      marks: numberOrNull(node.marks),
+      answerable: node.answerable === true,
+      depth: Number(node.depth) || 0,
+      displayOrder: Number(node.displayOrder) || 0,
+    }];
+  });
+}
+
+function parseResponses(raw: unknown): TheoryResponseMap {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  return Object.fromEntries(Object.entries(raw as Record<string, unknown>).flatMap(([key, value]) => {
+    if (!value || typeof value !== "object") return [];
+    const row = value as Record<string, unknown>;
+    return [[key, { text: String(row.text ?? ""), revision: Number(row.revision) || 0 }]];
+  }));
+}
+
+function parseSelectionConfig(value: unknown): TheoryPastPaperSession["paper"]["questionSelectionConfig"] {
+  if (!value || typeof value !== "object") return null;
+  const row = value as Record<string, unknown>;
+  return {
+    count: numberOrNull(row.count),
+    additionalCount: numberOrNull(row.additionalCount),
+    questionCount: numberOrNull(row.questionCount),
+    requiredQuestionIds: Array.isArray(row.requiredQuestionIds) ? row.requiredQuestionIds.map(String) : [],
+  };
+}
+
+function parseTheoryPastPaper(raw: Record<string, unknown>): TheoryPastPaperSession {
+  const paper = raw.paper as Record<string, unknown>;
+  const questions = Array.isArray(raw.questions) ? raw.questions : [];
+  const counts = raw.counts as Record<string, unknown> | null;
+  return {
+    attemptId: String(raw.attemptId),
+    subjectId: String(raw.subjectId),
+    mode: "practice",
+    learningMode: "past_paper",
+    delivery: "theory",
+    status: raw.status as TheoryPastPaperSession["status"],
+    startedAt: String(raw.startedAt),
+    expiresAt: raw.expiresAt ? String(raw.expiresAt) : null,
+    serverNow: raw.serverNow ? String(raw.serverNow) : null,
+    submittedAt: raw.submittedAt ? String(raw.submittedAt) : null,
+    paper: {
+      paperId: String(paper.paperId),
+      title: paper.title ? String(paper.title) : null,
+      year: Number(paper.year),
+      paperType: "theory",
+      durationMinutes: Number(paper.durationMinutes),
+      instructions: paper.instructions ? String(paper.instructions) : null,
+      questionCount: Number(paper.questionCount),
+      questionSelectionRule: paper.questionSelectionRule ? String(paper.questionSelectionRule) : null,
+      questionSelectionConfig: parseSelectionConfig(paper.questionSelectionConfig),
+      expectedQuestionCount: numberOrNull(paper.expectedQuestionCount),
+    },
+    objectiveScore: null,
+    maximumScore: null,
+    percentage: null,
+    questions: questions.map((item) => {
+      const row = item as Record<string, unknown>;
+      const question = (row.question ?? {}) as Record<string, unknown>;
+      const parsed: TheoryPastPaperQuestion = {
+        attemptQuestionId: String(row.attemptQuestionId),
+        displayOrder: Number(row.displayOrder) || 0,
+        flagged: row.flagged === true,
+        included: row.included !== false,
+        required: row.required === true,
+        responses: parseResponses(row.responses),
+        question: {
+          questionId: String(question.questionId ?? ""),
+          version: Number(question.version) || 1,
+          questionType: "theory",
+          questionText: String(question.questionText ?? ""),
+          sourceNumber: numberOrNull(question.sourceNumber),
+          marks: numberOrNull(question.marks),
+          nodes: parseNodes(question.nodes),
+        },
+      };
+      return parsed;
+    }),
+    counts: {
+      answered: Number(counts?.answered) || 0,
+      unanswered: Number(counts?.unanswered) || 0,
+    },
+  };
+}
+
+export function parsePastPaperSession(raw: unknown): AnyPastPaperSession {
   const row = (raw ?? {}) as Record<string, unknown>;
-  const base = parsePracticeSession(raw);
   if (row.learningMode !== "past_paper" || !row.paper || typeof row.paper !== "object") throw new Error("INCOMPATIBLE_PAST_PAPER");
   const paper = row.paper as Record<string, unknown>;
-  return {
+  const setup = row.practiceSetup as Record<string, unknown> | null;
+  if (paper.paperType === "theory" || setup?.questionType === "theory") return parseTheoryPastPaper(row);
+  const base = parsePracticeSession(raw);
+  const session: PastPaperSession = {
     ...base,
     mode: "practice",
     learningMode: "past_paper",
+    delivery: "objective",
     expiresAt: row.expiresAt ? String(row.expiresAt) : null,
     serverNow: row.serverNow ? String(row.serverNow) : null,
     paper: {
@@ -22,9 +137,12 @@ export function parsePastPaperSession(raw: unknown): PastPaperSession {
       flagged: Boolean(((Array.isArray(row.questions) ? row.questions[index] : {}) as Record<string, unknown>).flagged),
     })),
   };
+  return session;
 }
 
 export function remainingPastPaperMs(expiresAt: string | null, serverNow: string | null, elapsedMs: number) {
   if (!expiresAt || !serverNow) return null;
   return Math.max(0, Date.parse(expiresAt) - Date.parse(serverNow) - Math.max(0, elapsedMs));
 }
+
+export { isTheoryPastPaper };

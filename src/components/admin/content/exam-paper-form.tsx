@@ -5,13 +5,14 @@ import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useActionState, useId, useState, type ReactNode } from "react";
 
-import { AdminSelectField } from "@/components/admin/content/admin-select";
+import { AdminSelect, AdminSelectField } from "@/components/admin/content/admin-select";
 import { ActionMenu, AdminDialog, DetailsToggle, type ActionMenuItem } from "@/components/admin/content/exam-paper-ui";
 import { displayCountryName } from "@/i18n/display";
 import { COUNTRIES } from "@/lib/constants/countries";
 import {
   EXAM_PAPER_SESSIONS,
   paperTypeChoices,
+  selectionRuleIssues,
   theoryActionableReasons,
   type ExamPaperDeleteState,
   type ExamPaperDraft,
@@ -59,6 +60,146 @@ function Field({
   );
 }
 
+function SelectionRuleBuilder({
+  paper,
+  questions,
+  error,
+}: {
+  paper: ExamPaperDraft;
+  questions: { questionId: string; sourceNumber: number | null }[];
+  error?: string;
+}) {
+  const t = useTranslations("admin.examPapers");
+  const locale = useLocale();
+  const [rule, setRule] = useState(paper.questionSelectionRule);
+  const [count, setCount] = useState(paper.selectionCount);
+  const [additional, setAdditional] = useState(paper.selectionAdditional);
+  const [required, setRequired] = useState(paper.requiredQuestionIds);
+  const total = questions.length;
+  const remaining = Math.max(total - required.length, 0);
+  const numbers = questions.filter((question) => required.includes(question.questionId)).map((question) => String(question.sourceNumber ?? "?"));
+  const list = numbers.length ? new Intl.ListFormat(locale, { type: "conjunction" }).format(numbers) : "";
+  const issues = selectionRuleIssues({
+    questionSelectionRule: rule,
+    selectionCount: count,
+    selectionAdditional: additional,
+    requiredQuestionIds: required,
+    paperQuestionIds: questions.map((question) => question.questionId),
+  });
+  const preview = !total
+    ? t("rulePreview.empty")
+    : issues.length
+      ? t("rulePreview.invalid")
+      : rule === "answer_all"
+        ? t("rulePreview.all", { total })
+        : rule === "answer_any"
+          ? t("rulePreview.any", { count: Number(count) || 0, total })
+          : rule === "required_plus_any"
+            ? t(numbers.length > 1 ? "rulePreview.requiredMany" : "rulePreview.requiredOne", { numbers: list, additional: Number(additional) || 0, remaining })
+            : t("rulePreview.unset");
+
+  const errorId = error ? "questionSelectionRule-error" : undefined;
+
+  return (
+    <fieldset className={cn(styles.ruleBuilder, styles.wide)}>
+      <legend id="questionSelectionRule-label" className={common.label}>{t("fields.questionSelectionRule")}</legend>
+      <p id="questionSelectionRule-hint" className={styles.hint}>{t("selectionRuleHint")}</p>
+      {questions.map((question) => <input key={question.questionId} type="hidden" name="paperQuestionId" value={question.questionId} />)}
+      <AdminSelect
+        id="questionSelectionRule"
+        labelId="questionSelectionRule-label"
+        name="questionSelectionRule"
+        value={rule}
+        invalid={Boolean(error)}
+        describedBy={errorId ?? "questionSelectionRule-hint"}
+        onChange={(value) => setRule(value as ExamPaperDraft["questionSelectionRule"])}
+        options={[
+          { value: "", label: t("selectionRules.unset") },
+          { value: "answer_all", label: t("selectionRules.answer_all") },
+          { value: "answer_any", label: t("selectionRules.answer_any") },
+          { value: "required_plus_any", label: t("selectionRules.required_plus_any") },
+        ]}
+      />
+      {rule === "answer_any" ? (
+        <p className={styles.ruleSentence}>
+          {t.rich("ruleFields.any", {
+            count: () => (
+              <CountBox name="selectionCount" value={count} max={total || 1} label={t("ruleFields.countLabel")} onChange={setCount} />
+            ),
+            total,
+          })}
+        </p>
+      ) : null}
+      {rule === "required_plus_any" ? (
+        <div className={styles.ruleChoices}>
+          <p className={styles.ruleLine}>{t("ruleFields.required")}</p>
+          <div className={styles.ruleChips}>
+            {required.filter((id) => !questions.some((question) => question.questionId === id)).map((id) => (
+              <label key={id} className={styles.ruleChip} data-selected="true">
+                <input type="checkbox" name="requiredQuestionId" value={id} checked onChange={() => setRequired((current) => current.filter((item) => item !== id))} />
+                {t("ruleFields.removed")}
+              </label>
+            ))}
+            {questions.map((question) => {
+              const selected = required.includes(question.questionId);
+              return (
+                <label key={question.questionId} className={styles.ruleChip} data-selected={selected || undefined}>
+                  <input
+                    type="checkbox"
+                    name="requiredQuestionId"
+                    value={question.questionId}
+                    checked={selected}
+                    onChange={() => setRequired((current) => selected ? current.filter((id) => id !== question.questionId) : [...current, question.questionId])}
+                  />
+                  {t("questionNumber", { number: question.sourceNumber ?? "?" })}
+                </label>
+              );
+            })}
+          </div>
+          <p className={styles.ruleSentence}>
+            {t.rich("ruleFields.additional", {
+              count: () => (
+                <CountBox name="selectionAdditional" value={additional} max={Math.max(remaining, 1)} label={t("ruleFields.additionalLabel")} onChange={setAdditional} />
+              ),
+              remaining,
+            })}
+          </p>
+        </div>
+      ) : null}
+      <p className={issues.length ? common.fieldError : styles.rulePreview}>{preview}</p>
+      {error ? <p id={errorId} className={common.fieldError}>{t("fieldErrors.selectionRuleInvalid")}</p> : null}
+    </fieldset>
+  );
+}
+
+function CountBox({
+  name,
+  value,
+  max,
+  label,
+  onChange,
+}: {
+  name: string;
+  value: string;
+  max: number;
+  label: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <input
+      name={name}
+      className={styles.ruleNumber}
+      type="number"
+      min={1}
+      max={max}
+      inputMode="numeric"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      aria-label={label}
+    />
+  );
+}
+
 export function ExamPaperForm({
   action,
   paper,
@@ -66,6 +207,7 @@ export function ExamPaperForm({
   cancelHref,
   returnQuery,
   editing,
+  questions = [],
 }: {
   action: SaveAction;
   paper?: ExamPaperDraft;
@@ -73,6 +215,7 @@ export function ExamPaperForm({
   cancelHref: string;
   returnQuery?: string;
   editing?: boolean;
+  questions?: { questionId: string; sourceNumber: number | null }[];
 }) {
   const t = useTranslations("admin.examPapers");
   const locale = useLocale();
@@ -136,11 +279,14 @@ export function ExamPaperForm({
             />
           )}
         </Field>
-        <Field id="durationMinutes" label={t("fields.duration")} error={errors.durationMinutes}>
+          <Field id="durationMinutes" label={t("fields.duration")} error={errors.durationMinutes}>
           {({ invalid, describedBy }) => (
             <input id="durationMinutes" name="durationMinutes" type="number" min={1} max={1440} className={common.input} defaultValue={paper?.durationMinutes ?? ""} aria-invalid={invalid || undefined} aria-describedby={describedBy} />
           )}
         </Field>
+        {paper?.paperType === "theory" ? (
+          <SelectionRuleBuilder paper={paper} questions={questions} error={errors.questionSelectionRule} />
+        ) : null}
       </div>
       <details className={styles.more} open={moreOpen} onToggle={(event) => setMoreOpen(event.currentTarget.open)}>
         <summary>{t("moreOptions")} <ChevronDown aria-hidden="true" size={16} /></summary>
@@ -288,7 +434,7 @@ export function ExamPaperHeader({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [statusState, statusForm, statusPending] = useActionState(async (previous: ExamPaperStatusState, formData: FormData) => {
     const result = await statusAction(previous, formData);
-    if (result.error === "notReady") setIssuesOpen(true);
+    if (result.error === "notReady" || result.error === "notPublishable") setIssuesOpen(true);
     if (result.error) setConfirmOpen(false);
     return result;
   }, {});
@@ -335,7 +481,7 @@ export function ExamPaperHeader({
       });
     }
   }
-  const draftCount = theoryPaper ? 0 : publication.draftQuestionIds.length;
+  const draftCount = publication.draftQuestionIds.length;
   const needsConfirm = !theoryPaper && checks.length === 0 && publication.paperIssues.includes("confirm_questions");
   const history = Boolean(paper.firstPublishedAt || paper.lastPublishedAt);
   const canDelete = canEdit && paper.status === "draft" && readiness.deleteBlocker === null && (!history || publishPermission);
@@ -396,12 +542,7 @@ export function ExamPaperHeader({
             <form id={formId} action={statusForm} hidden>
               <StatusFields paper={paper} tab={tab} editing={editing} returnQuery={returnQuery} />
             </form>
-            {paper.status === "draft" && theoryPaper ? (
-              <span className={styles.theoryPublishNote}>
-                <button type="button" className={cn(styles.btn, styles.btnSecondary)} disabled>{t("theoryPublishUnavailable")}</button>
-                <span>{t("theoryPublishHint")}</span>
-              </span>
-            ) : paper.status === "draft" ? publishButton : null}
+            {paper.status === "draft" ? publishButton : null}
             {paper.status === "published" ? (
               <button type="submit" form={formId} name="status" value="draft" className={cn(styles.btn, styles.btnSecondary)} disabled={!publishPermission || statusPending}>
                 <Undo2 aria-hidden="true" size={16} /> {t("withdraw")}

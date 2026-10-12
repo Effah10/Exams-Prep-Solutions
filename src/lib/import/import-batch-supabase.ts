@@ -20,7 +20,9 @@ import type { ExtractionResult, ExtractedQuestion } from "@/lib/import/docx/extr
 import type { PaperExtractionResult } from "@/lib/import/docx/paper";
 import {
   buildPaperImportPlan,
+  overlayCanonicalPaperMarks,
   parseTheoryWorking,
+  storedMark,
   theoryItemCanSave,
   theoryPromptText,
   type TheoryDetected,
@@ -280,6 +282,19 @@ function schemaMissing(error: { code?: string | null; message?: string | null } 
   return error.code === "42P01" || error.code === "42703" || /import_batch_sections|item_kind|section_id/.test(error.message ?? "");
 }
 
+async function loadCanonicalPaperMarks(supabase: Pick<Client, "from">, paperIds: string[]) {
+  const marks = new Map<string, number | null>();
+  if (!paperIds.length) return marks;
+  const { data, error } = await supabase.from("exam_paper_questions").select("paper_id, question_id, marks").in("paper_id", paperIds);
+  if (error || !data) return marks;
+  for (const row of data) {
+    const paperId = String((row as { paper_id: unknown }).paper_id);
+    const questionId = String((row as { question_id: unknown }).question_id);
+    marks.set(`${paperId}:${questionId}`, storedMark((row as { marks: unknown }).marks));
+  }
+  return marks;
+}
+
 /** Saved import questions that really are members of the linked paper, read by paper id. */
 export async function loadImportPaperMembership(
   supabase: Pick<Client, "from">,
@@ -455,7 +470,11 @@ export async function loadImportBatch(supabase: Client, batchId: string): Promis
       linkedPaper: paperId ? linkedPaper(paperId, facts.get(paperId)) : null,
     };
   });
-  const mapped = applyTheoryReadiness((items ?? []).map((row) => mapImportItemRow(row as Record<string, unknown>)), sections);
+  const mapped = overlayCanonicalPaperMarks(
+    applyTheoryReadiness((items ?? []).map((row) => mapImportItemRow(row as Record<string, unknown>)), sections),
+    sections,
+    await loadCanonicalPaperMarks(supabase, paperIds),
+  );
   const [paperMembership, reviewerNames] = await Promise.all([
     loadImportPaperMembership(supabase, batch.exam_paper_id, mapped),
     loadReviewerNames(supabase, reviewerIds(mapped)),

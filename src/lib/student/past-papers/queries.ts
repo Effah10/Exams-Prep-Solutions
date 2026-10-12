@@ -1,7 +1,7 @@
 import "server-only";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { parsePastPaperSession } from "./parse";
-import type { PastPaperSession, StudentExamPaper, StudentPaper } from "./types";
+import type { AnyPastPaperSession, StudentExamPaper, StudentPaper } from "./types";
 export type SubjectPapersResult = {status:"ok"; entitled:boolean; papers:StudentPaper[]}|{status:"unavailable"|"error"};
 
 export async function loadSubjectPapers(subjectId: string): Promise<SubjectPapersResult> {
@@ -16,7 +16,7 @@ export async function loadSubjectPapers(subjectId: string): Promise<SubjectPaper
   } catch { return { status:"error" }; }
 }
 
-export async function loadPastPaperSession(attemptId:string): Promise<{status:"ok";data:PastPaperSession}|{status:"not_found"|"error"}> {
+export async function loadPastPaperSession(attemptId:string): Promise<{status:"ok";data:AnyPastPaperSession}|{status:"not_found"|"error"}> {
   try {
     const supabase=await createSupabaseServerClient();
     const {data,error}=await supabase.rpc("student_open_learning_attempt",{p_attempt_id:attemptId});

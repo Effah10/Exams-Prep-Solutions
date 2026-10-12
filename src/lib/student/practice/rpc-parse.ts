@@ -1,7 +1,12 @@
 import type { PracticeFeedback, PracticeSelectionSnapshot, PracticeSessionPayload } from "./types.ts";
 
 export function mapRpcError(message: string): string {
-  if (message.includes("PRACTICE_ANSWER_LOCKED")) return "answer_locked";
+  if (message.includes("THEORY_SELECTION_INCOMPLETE")) return "selection_incomplete";
+  if (message.includes("THEORY_SELECTION_LIMIT")) return "selection_limit";
+  if (message.includes("THEORY_SELECTION_REQUIRED")) return "selection_required";
+  if (message.includes("THEORY_SELECTION_LOCKED")) return "selection_locked";
+  if (message.includes("THEORY_RESPONSE_NODE")) return "invalid_question";
+  if (message.includes("THEORY_RESPONSE_IMMUTABLE")) return "readonly";
   if (message.includes("PRACTICE_NOT_ENTITLED")) return "not_entitled";
   if (message.includes("PRACTICE_FORBIDDEN")) return "forbidden";
   if (message.includes("PRACTICE_NOT_FOUND")) return "not_found";

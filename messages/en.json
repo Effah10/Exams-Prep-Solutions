@@ -1151,7 +1151,7 @@
       "forbiddenBody": "Sign in with an active student account to view your progress."
     },
     "exams": {
-      "title":"Exams","description":"Practise with published historical Past Papers using their original question order and official duration.","filters":"Exam filters","subject":"Subject","year":"Year","allSubjects":"All subjects","allYears":"All years","clear":"Clear filters","errorTitle":"Exams could not be loaded","errorBody":"Refresh and try again.","unavailableTitle":"Database update required","unavailableBody":"The Exams catalogue is not available until its migration is applied.","accessTitle":"Access required","accessBody":"Choose a plan before starting an exam. Published papers remain visible.","viewPlans":"View plans","emptyTitle":"No Past Papers match","emptyBody":"Clear a filter or check again when more papers are published.","fallbackTitle":"Past Paper {year}","meta":"{year} · {count} questions · {duration} minutes","resume":"Resume exam","start":"Start exam","notReady":"Unavailable","accessRequired":"Access required","mobileHint":"On mobile, Exams also remain reachable from each subject.","browseSubjects":"Browse subjects"
+      "title":"Exams","description":"Practise with published historical Past Papers using their original question order and official duration.","filters":"Exam filters","subject":"Subject","year":"Year","allSubjects":"All subjects","allYears":"All years","clear":"Clear filters","errorTitle":"Exams could not be loaded","errorBody":"Refresh and try again.","unavailableTitle":"Database update required","unavailableBody":"The Exams catalogue is not available until its migration is applied.","accessTitle":"Access required","accessBody":"Choose a plan before starting an exam. Published papers remain visible.","viewPlans":"View plans","emptyTitle":"No Past Papers match","emptyBody":"Clear a filter or check again when more papers are published.","fallbackTitle":"Past Paper {year}","meta":"{year} · {count} questions · {duration} minutes","resume":"Resume exam","start":"Start exam","notReady":"Unavailable","accessRequired":"Access required","mobileHint":"On mobile, Exams also remain reachable from each subject.","browseSubjects":"Browse subjects","types":{"objective":"Objective","theory":"Theory"}
     },
     "mock": {
       "title":"Mock","description":"Build a unique objective test for one subject, with your choice of feedback and timing.","errorTitle":"Mock could not be loaded","errorBody":"Refresh and try again.","unavailableTitle":"Database update required","unavailableBody":"Mock becomes available after its migration is applied.","accessTitle":"Access required","accessBody":"An active plan is required to start or resume a Mock.","viewPlans":"View plans","emptyTitle":"No Mock questions yet","emptyBody":"Published objective questions are needed before a Mock can be generated.","resumeTitle":"Unfinished Mock","resumeBody":"Continue your {subject} Mock with the same saved questions and settings.","resume":"Resume Mock","subject":"Subject","difficulty":"Difficulty","questionCount":"Number of questions","questions":"{count} questions","noneAvailable":"None available","feedback":"Feedback","timing":"Timing","duration":"Duration in minutes","durationHelp":"Choose {min}–{max} minutes.","instantHelp":"Activating an answer submits and locks it. Next remains manual.","endHelp":"Selections autosave and stay editable until you submit.","oneYear":"Only one source year is available for this pool.","balancedYears":"Questions are balanced across {count} source years where possible.","noYear":"Source-year metadata is not available for this pool.","poolMixed":"{count} in Mixed","poolReviewed":"{count} reviewed","start":"Start Mock","starting":"Starting…","tryAnother":"Try another Mock","difficultyOptions":{"mixed":"Mixed","easy":"Easy","standard":"Standard","challenging":"Challenging"},"feedbackOptions":{"instant":"Instant feedback","end":"Results at the end"},"timingOptions":{"untimed":"Untimed","timed":"Custom timer"},"errors":{"pool":"Choose an available question count.","insufficient":"The pool changed and now has {count} eligible questions. Choose a smaller count or another difficulty.","start":"The Mock could not be started. Refresh and try again."},
@@ -1747,13 +1747,13 @@
       "starting": "Starting…",
       "begin": "Start paper",
       "cancel": "Cancel",
-      "back": "Back to {subject}", "fallbackTitle": "{year} Past Paper", "badge": "Past Paper", "remaining": "Time remaining: {time}",
+      "back": "Back to {subject}", "fallbackTitle": "{year} Past Paper", "badge": "Past Paper", "theoryBadge": "Theory", "selectionAnswerAll": "Answer all questions", "selectionAnswerAllCount": "Answer all {count} questions.", "selectionAnswerAny": "Answer any {count} of the {total} questions.", "selectionRequiredOne": "Question {numbers} is compulsory. Answer Question {numbers} and any other {additional, plural, one {# question} other {# questions}}.", "selectionRequiredMany": "Questions {numbers} are compulsory. Answer Questions {numbers}, plus any other {additional, plural, one {# question} other {# questions}}.", "selectQuestion": "Select for submission", "selectedQuestion": "Selected for submission", "requiredQuestion": "Required", "notSelected": "This question is not selected for submission.", "notSelectedKept": "This question is not selected for submission. Your answer is kept if you select it again.", "selectionLimit": "You can select {count} questions. Deselect one before choosing another.", "selectionShort": "Select {target} questions before submitting. {selected} are selected.", "selectionProgress": "{selected} of {target} selected", "notSubmitted": "Not selected for submission", "saveSaved": "Saved", "saveFailed": "Could not save", "answerLabel": "Your answer for {part}", "marksMeta": "{marks} marks", "theorySubmitDescription": "You have answered {answered} and left {unanswered} unanswered. After you submit, these answers cannot be changed.", "theoryCounts": "{answered} answered · {unanswered} unanswered", "awaitingTitle": "Awaiting assessment", "awaitingBody": "Your answers are saved. They have not been marked.", "submittedState": "Submitted", "autoSubmitted": "Submitted when the time ended", "submittedOn": "Submitted {when}", "paperLine": "{year} · {duration} min · {count} questions", "noResponse": "No answer entered", "remaining": "Time remaining: {time}",
       "progress": "Question {current} of {total}", "questionLabel": "Question {number}", "flag": "Flag for review", "flagged": "Flagged", "saving": "Saving…",
       "previous": "Previous", "next": "Next", "counts": "{answered} answered · {unanswered} unanswered · {flagged} flagged", "navigator": "Questions", "legendUnanswered": "Not answered", "legendAnswered": "Answered", "legendFlagged": "Flagged",
-      "navLabel": "Question {number}{answered}{flagged}", "answeredSuffix": ", answered", "flaggedSuffix": ", flagged", "submit": "Submit paper", "leave": "Leave and resume later",
+      "navLabel": "Question {number}{answered}{flagged}", "answeredSuffix": ", answered", "unselectedSuffix": ", not selected", "requiredSuffix": ", required", "flaggedSuffix": ", flagged", "submit": "Submit paper", "leave": "Leave and resume later",
       "submitTitle": "Submit this paper?", "submitDescription": "Saved answers will be marked and cannot be changed.", "submitting": "Submitting…", "keepWorking": "Keep working",
       "subjectFallback": "Subject", "backToPapers": "Back to Past Papers",
-      "errors": { "start": "This paper could not be started. Try again.", "load": "This Past Paper could not be loaded.", "resultsLoad": "These results could not be loaded.", "empty": "This paper has no questions.", "closed": "This paper has closed.", "save": "Your answer could not be saved. Try again.", "flag": "The flag could not be saved.", "submit": "The paper could not be submitted. Try again." }
+      "errors": { "start": "This paper could not be started. Try again.", "load": "This Past Paper could not be loaded.", "resultsLoad": "These results could not be loaded.", "empty": "This paper has no questions.", "closed": "This paper has closed.", "save": "Your answer could not be saved. Try again.", "flag": "The flag could not be saved.", "submit": "The paper could not be submitted. Try again.", "selection": "The selection could not be saved. Try again." }
     },
     "practice": {
       "setupTitle": "Practice · {subject}",
@@ -2688,6 +2688,30 @@
       "publishConfirmBody": "Confirm that all intended questions have been added.",
       "publishConfirmAction": "Confirm and publish",
       "unspecified": "Unspecified",
+      "selectionRuleHint": "Required before a theory paper can be published. Nothing is assumed.",
+      "selectionRules": {
+        "unset": "Not set",
+        "answer_all": "Answer all questions",
+        "answer_any": "Answer any number",
+        "required_plus_any": "Required questions + additional choices"
+      },
+      "rulePreview": {
+        "empty": "Add questions to this paper before choosing how many students answer.",
+        "unset": "No selection rule is set. Nothing is assumed.",
+        "invalid": "This rule does not fit the questions currently on the paper.",
+        "all": "Students must answer all {total} questions.",
+        "any": "Students must answer any {count} of the {total} questions.",
+        "requiredOne": "Students must answer Question {numbers} and any other {additional, plural, one {# question} other {# questions}}.",
+        "requiredMany": "Students must answer Questions {numbers}, plus any other {additional, plural, one {# question} other {# questions}}."
+      },
+      "ruleFields": {
+        "any": "Students must answer <count></count> of {total} questions.",
+        "required": "Required questions",
+        "additional": "Plus any <count></count> of the remaining {remaining} questions.",
+        "countLabel": "Number of questions to answer",
+        "additionalLabel": "Number of additional questions",
+        "removed": "No longer on this paper"
+      },
       "regional": "Regional",
       "questionsTab": "Questions",
       "detailsTab": "Paper details",
@@ -2746,6 +2770,19 @@
       "noModelAnswer": "No model answer",
       "noMarkingGuide": "No marking guide",
       "noMarks": "No marks",
+      "setMarks": "Set marks",
+      "setMarksTitle": "Set marks",
+      "setMarksHint": "This sets the whole-question mark on this paper.",
+      "marksValue": "Marks",
+      "applySelected": "Apply to {count, plural, one {# selected question} other {# selected questions}}",
+      "applyAll": "Apply to all {count} questions",
+      "overwriteMarks": "{count, plural, one {# question already has marks. Replace them?} other {# questions already have marks. Replace them?}}",
+      "replaceMarks": "Replace marks",
+      "marksSaved": "Marks updated.",
+      "selectAllQuestions": "Select all",
+      "clearSelection": "Clear selection",
+      "selectedQuestions": "{count, plural, one {# selected} other {# selected}}",
+      "selectQuestion": "Select question {number}",
       "withdraw": "Withdraw paper",
       "archive": "Archive paper",
       "restoreDraft": "Restore as draft",
@@ -2773,7 +2810,8 @@
         "sourceLabel": "Original label",
         "sourceNumber": "Original number",
         "order": "Display order",
-        "expectedQuestionCount": "Expected number of questions"
+        "expectedQuestionCount": "Expected number of questions",
+        "questionSelectionRule": "Question-selection rule"
       },
       "placeholders": {
         "subject": "Choose a subject",
@@ -2840,7 +2878,10 @@
         "typeMismatch": "The question type is not compatible with this paper.",
         "conflict": "That question, original number or display order is already in use.",
         "saveFailed": "The question could not be updated.",
-        "duplicateNumber": "Another question in this paper already uses that original number."
+        "duplicateNumber": "Another question in this paper already uses that original number.",
+        "overwrite": "Some questions already have marks.",
+        "marksInvalid": "Enter a mark greater than 0, up to 9999.99.",
+        "notOnPaper": "Choose questions that belong to this paper."
       },
       "fieldErrors": {
         "subjectRequired": "Choose a subject.",
@@ -2854,7 +2895,8 @@
         "countryInvalid": "Choose a country.",
         "durationInvalid": "Enter 1–1440 minutes.",
         "instructionsTooLong": "Use 4,000 characters or fewer.",
-        "expectedCountInvalid": "Enter 1–500 questions."
+        "expectedCountInvalid": "Enter 1–500 questions.",
+        "selectionRuleInvalid": "This selection rule does not fit the questions on the paper."
       },
       "readiness": {
         "exam_body": "Add the examination body.",
@@ -2866,6 +2908,15 @@
         "duration_minutes": "Add the time allowed.",
         "instructions": "Add custom instructions.",
         "expected_question_count": "The known source total is missing.",
+        "question_selection_rule": "Set the question-selection rule before publishing.",
+        "unsupported_selection_rule": "This question-selection rule cannot be delivered yet.",
+        "selection_config_invalid": "The selection rule settings are incomplete.",
+        "selection_count_invalid": "The number to answer must be at least 1 and no more than the questions on the paper.",
+        "selection_required_missing": "A required question is no longer on this paper.",
+        "selection_required_duplicate": "A question is marked required more than once.",
+        "selection_additional_invalid": "The number of additional questions does not fit the questions that remain.",
+        "selection_total_exceeds": "Required questions plus additional choices exceed the paper.",
+        "unusable_prompt": "A question needs a usable prompt before publishing.",
         "unsupported_paper_type": "Practical papers cannot be published yet.",
         "question_count_mismatch": "The number of questions does not match the source total.",
         "no_questions": "Add questions from the question bank.",
@@ -2903,6 +2954,7 @@
         "missing_marking_points": "Add the marking points.",
         "answer_unconfirmed": "The answer has not been confirmed.",
         "unresolved_warnings": "Resolve the import warnings.",
+        "unusable_prompt": "Add a usable prompt for every answer.",
         "needs_review": "This imported question is still awaiting review."
       },
       "saveNumber": "Save",

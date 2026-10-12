@@ -11,7 +11,7 @@ export type StudentExamPaper = StudentPaper & {
 };
 
 export type PastPaperSession = {
-  attemptId: string; subjectId: string; learningMode: "past_paper"; status: "in_progress" | "submitted" | "auto_submitted" | "abandoned";
+  attemptId: string; subjectId: string; learningMode: "past_paper"; delivery: "objective"; status: "in_progress" | "submitted" | "auto_submitted" | "abandoned";
   mode: "practice"; practiceSetup: PracticeSetupSnapshot | null;
   startedAt: string; expiresAt: string | null; serverNow: string | null; submittedAt: string | null;
   paper: { paperId: string; title: string | null; year: number; paperType: string; durationMinutes: number; instructions: string | null; questionCount: number };
@@ -20,10 +20,108 @@ export type PastPaperSession = {
   review?: PracticeReviewItem[]; counts?: { correct: number; incorrect: number; unanswered: number };
 };
 
+export type TheoryAnswerNode = {
+  key: string;
+  parentKey: string | null;
+  label: string | null;
+  prompt: string;
+  marks: number | null;
+  answerable: boolean;
+  depth: number;
+  displayOrder: number;
+};
+
+export type TheoryResponseMap = Record<string, { text: string; revision: number }>;
+
+export type TheoryPastPaperQuestion = {
+  attemptQuestionId: string;
+  displayOrder: number;
+  flagged: boolean;
+  included?: boolean;
+  required?: boolean;
+  responses: TheoryResponseMap;
+  question: {
+    questionId: string;
+    version: number;
+    questionType: "theory";
+    questionText: string;
+    sourceNumber: number | null;
+    marks: number | null;
+    nodes: TheoryAnswerNode[];
+  };
+};
+
+export type TheoryPastPaperSession = {
+  attemptId: string;
+  subjectId: string;
+  learningMode: "past_paper";
+  delivery: "theory";
+  status: PastPaperSession["status"];
+  mode: "practice";
+  startedAt: string;
+  expiresAt: string | null;
+  serverNow: string | null;
+  submittedAt: string | null;
+  paper: PastPaperSession["paper"] & {
+    paperType: "theory";
+    questionSelectionRule: string | null;
+    questionSelectionConfig: {
+      count?: number | null;
+      requiredQuestionIds?: string[];
+      additionalCount?: number | null;
+      questionCount?: number | null;
+    } | null;
+    expectedQuestionCount: number | null;
+  };
+  objectiveScore: null;
+  maximumScore: null;
+  percentage: null;
+  questions: TheoryPastPaperQuestion[];
+  counts: { answered: number; unanswered: number };
+};
+
+export type AnyPastPaperSession = PastPaperSession | TheoryPastPaperSession;
+
+export function isTheoryPastPaper(session: AnyPastPaperSession): session is TheoryPastPaperSession {
+  return session.delivery === "theory";
+}
+
 export function pastPaperCounts(questions: PastPaperSession["questions"]) {
   return questions.reduce((counts, item) => ({
     answered: counts.answered + (item.selection ? 1 : 0),
     unanswered: counts.unanswered + (item.selection ? 0 : 1),
     flagged: counts.flagged + (item.flagged ? 1 : 0),
   }), { answered: 0, unanswered: 0, flagged: 0 });
+}
+
+export function theoryQuestionAnswered(question: TheoryPastPaperQuestion) {
+  const nodes = question.question.nodes.filter((node) => node.answerable);
+  return nodes.length > 0 && nodes.every((node) => Boolean(question.responses[node.key]?.text.trim()));
+}
+
+export function theoryQuestionIncluded(question: TheoryPastPaperQuestion) {
+  return question.included !== false;
+}
+
+export function theorySelectionTarget(paper: TheoryPastPaperSession["paper"], questionCount: number) {
+  const config = paper.questionSelectionConfig;
+  if (paper.questionSelectionRule === "answer_any") return config?.count ?? 0;
+  if (paper.questionSelectionRule === "required_plus_any") {
+    return (config?.requiredQuestionIds?.length ?? 0) + (config?.additionalCount ?? 0);
+  }
+  return questionCount;
+}
+
+export function theoryPastPaperCounts(questions: TheoryPastPaperQuestion[]) {
+  return questions.reduce((counts, question) => {
+    const flagged = counts.flagged + (question.flagged ? 1 : 0);
+    if (!theoryQuestionIncluded(question)) return { ...counts, flagged };
+    const answered = theoryQuestionAnswered(question);
+    return {
+      answered: counts.answered + (answered ? 1 : 0),
+      unanswered: counts.unanswered + (answered ? 0 : 1),
+      flagged,
+      selected: counts.selected + 1,
+    };
+  }, { answered: 0, unanswered: 0, flagged: 0, selected: 0 });
 }

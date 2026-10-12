@@ -5,6 +5,8 @@ import { listPublicSubjects } from "@/lib/content/queries";
 import { loadPastPaperSession } from "@/lib/student/past-papers/queries";
 import { pastPaperResultsHref } from "@/lib/student/past-papers/links";
 import { PastPaperSessionView } from "@/components/student/past-papers/past-paper-session-view";
+import { TheoryPastPaperSessionView } from "@/components/student/past-papers/theory-past-paper-session-view";
+import { isTheoryPastPaper } from "@/lib/student/past-papers/types";
 import { studentRoutes } from "@/lib/constants/routes";
 import { studentSubjectDetailHref } from "@/lib/student/subjects-links";
 
@@ -16,5 +18,8 @@ export default async function PastPaperPage({params}:{params:Promise<{attemptId:
   if(result.status!=="ok") return <p role="alert">{t("errors.load")}</p>;
   if(result.data.status!=="in_progress") redirect(pastPaperResultsHref(attemptId));
   const subject=subjects.find(item=>item.id===result.data.subjectId);
-  return <PastPaperSessionView initialSession={result.data} subjectName={subject?.name??t("subjectFallback")} subjectHref={subject?studentSubjectDetailHref(subject.slug):studentRoutes.subjects}/>;
+  const subjectHref=subject?studentSubjectDetailHref(subject.slug):studentRoutes.subjects;
+  const subjectName=subject?.name??t("subjectFallback");
+  if(isTheoryPastPaper(result.data)) return <TheoryPastPaperSessionView initialSession={result.data} subjectName={subjectName} subjectHref={subjectHref}/>;
+  return <PastPaperSessionView initialSession={result.data} subjectName={subjectName} subjectHref={subjectHref}/>;
 }

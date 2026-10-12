@@ -13,6 +13,7 @@ import {
   removeExamPaperQuestionAction,
   saveExamPaperAction,
   saveExamPaperQuestionAction,
+  setExamPaperMarksAction,
   setExamPaperStatusAction,
 } from "@/lib/content/exam-paper-actions";
 
@@ -55,6 +56,7 @@ export default async function ImportHarnessPaperPage({
         saveMemberAction={saveExamPaperQuestionAction}
         moveMemberAction={moveExamPaperQuestionAction}
         removeMemberAction={removeExamPaperQuestionAction}
+        marksAction={setExamPaperMarksAction}
         deleteAction={fixtureDeletePaper}
         listHref="/dev/import-save-harness"
         pageHref={pageHref}

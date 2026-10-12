@@ -10,6 +10,7 @@ import {
   detectedMetadata,
   draftMark,
   marksConflict,
+  overlayCanonicalPaperMarks,
   paperHasTheorySection,
   parseTheoryWorking,
   partMarkRollup,
@@ -237,6 +238,12 @@ test("explicit theory marks are kept and never inferred from parts or points", (
     parts: [{ stableKey: "a", label: "a", prompt: "Part a", order: 1, marks: 4, parts: [{ stableKey: "a/i", label: "i", prompt: "Nested", order: 1, parts: [] }] }],
   });
   assert.equal(stored.totalMarks, 10);
+  const saved = { reviewState: "saved", savedQuestionId: "q1", sectionId: "s1", theory: { totalMarks: 4 } };
+  const pending = { reviewState: "pending", savedQuestionId: null, sectionId: "s1", theory: { totalMarks: 4 } };
+  const overlaid = overlayCanonicalPaperMarks([saved, pending], [{ id: "s1", examPaperId: "paper" }], new Map([["paper:q1", 10]]));
+  assert.equal(overlaid[0]?.theory?.totalMarks, 10);
+  assert.equal(overlaid[1]?.theory?.totalMarks, 4);
+  assert.equal(saved.theory.totalMarks, 4);
   assert.equal(stored.parts[0]?.marks, 4);
   assert.equal(stored.parts[0]?.parts[0]?.marks, null);
   assert.equal(draftMark("").state, "empty");

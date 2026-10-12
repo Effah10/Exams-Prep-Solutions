@@ -1,0 +1,452 @@
+"use client";
+
+import { ArrowLeft, ArrowRight, Flag } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useLocale, useTranslations } from "next-intl";
+
+import { RichContent } from "@/components/content/rich-content";
+import { Dialog } from "@/components/ui/dialog";
+import { flagPastPaperQuestionAction, saveTheoryResponseAction, setTheorySelectionAction, submitPastPaperAction } from "@/lib/student/past-papers/actions";
+import { pastPaperResultsHref } from "@/lib/student/past-papers/links";
+import { remainingPastPaperMs } from "@/lib/student/past-papers/parse";
+import {
+  isTheoryPastPaper,
+  theoryPastPaperCounts,
+  theoryQuestionAnswered,
+  theoryQuestionIncluded,
+  theorySelectionTarget,
+  type TheoryAnswerNode,
+  type TheoryPastPaperQuestion,
+  type TheoryPastPaperSession,
+  type TheoryResponseMap,
+} from "@/lib/student/past-papers/types";
+import { cn } from "@/utils/cn";
+
+import styles from "@/components/student/practice/practice.module.css";
+
+const SAVE_DELAY_MS = 700;
+
+function storeKey(attemptId: string) {
+  return `eps-theory-fixture:${attemptId}`;
+}
+
+function indexKey(attemptId: string) {
+  return `eps-theory-index:${attemptId}`;
+}
+
+function includedKey(attemptId: string) {
+  return `eps-theory-included:${attemptId}`;
+}
+
+function responseText(responses: TheoryResponseMap, key: string) {
+  return responses[key]?.text ?? "";
+}
+
+function childrenOf(nodes: TheoryAnswerNode[], parentKey: string | null) {
+  return nodes
+    .filter((node) => node.parentKey === parentKey)
+    .sort((left, right) => left.displayOrder - right.displayOrder || left.key.localeCompare(right.key));
+}
+
+function restoredSession(initialSession: TheoryPastPaperSession, fixtureMode: boolean) {
+  if (!fixtureMode) return initialSession;
+  const stored = window.sessionStorage.getItem(storeKey(initialSession.attemptId));
+  const includedRaw = window.sessionStorage.getItem(includedKey(initialSession.attemptId));
+  const responses = stored ? JSON.parse(stored) as Record<string, TheoryResponseMap> : null;
+  const included = includedRaw ? JSON.parse(includedRaw) as Record<string, boolean> : null;
+  if (!responses && !included) return initialSession;
+  return {
+    ...initialSession,
+    questions: initialSession.questions.map((question) => ({
+      ...question,
+      responses: responses?.[question.attemptQuestionId] ?? question.responses,
+      included: included && question.attemptQuestionId in included ? included[question.attemptQuestionId] : question.included,
+    })),
+  };
+}
+
+function restoredIndex(attemptId: string, questionCount: number) {
+  const storedIndex = Number(window.sessionStorage.getItem(indexKey(attemptId)));
+  return Number.isInteger(storedIndex) && storedIndex >= 0 && storedIndex < questionCount ? storedIndex : 0;
+}
+
+export function TheoryPastPaperSessionView(props: {
+  initialSession: TheoryPastPaperSession;
+  subjectName: string;
+  subjectHref: string;
+  fixtureMode?: boolean;
+}) {
+  const t = useTranslations("student.pastPapers");
+  const [boot, setBoot] = useState<{ session: TheoryPastPaperSession; index: number } | null>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const session = restoredSession(props.initialSession, props.fixtureMode === true);
+      setBoot({ session, index: restoredIndex(session.attemptId, session.questions.length) });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [props.fixtureMode, props.initialSession]);
+
+  if (!boot) return <p role="status">{t("errors.load")}</p>;
+  return <TheoryPastPaperSessionBody {...props} initialSession={boot.session} initialIndex={boot.index} />;
+}
+
+function TheoryPastPaperSessionBody({
+  initialSession,
+  initialIndex,
+  subjectName,
+  subjectHref,
+  fixtureMode = false,
+}: {
+  initialSession: TheoryPastPaperSession;
+  initialIndex: number;
+  subjectName: string;
+  subjectHref: string;
+  fixtureMode?: boolean;
+}) {
+  const t = useTranslations("student.pastPapers");
+  const locale = useLocale();
+  const router = useRouter();
+  const [session, setSession] = useState(initialSession);
+  const [index, setIndex] = useState(initialIndex);
+  const [confirm, setConfirm] = useState(false);
+  const [error, setError] = useState("");
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+  const [finishing, startFinish] = useTransition();
+  const loadedAt = useRef(0);
+  const revisions = useRef(new Map<string, number>());
+  const timers = useRef(new Map<string, number>());
+  const pending = useRef(new Map<string, { questionId: string; nodeKey: string; text: string; revision: number }>());
+  const persistRef = useRef<(questionId: string, nodeKey: string, text: string, revision: number) => Promise<void>>(async () => {});
+  const [remaining, setRemaining] = useState(() => remainingPastPaperMs(session.expiresAt, session.serverNow, 0));
+  const counts = useMemo(() => theoryPastPaperCounts(session.questions), [session.questions]);
+  const current = session.questions[index];
+  const selectionTarget = theorySelectionTarget(session.paper, session.questions.length);
+  const choosesQuestions = session.paper.questionSelectionRule === "answer_any" || session.paper.questionSelectionRule === "required_plus_any";
+  const selectionReady = !choosesQuestions || counts.selected === selectionTarget;
+  const requiredNumbers = session.questions
+    .filter((question) => question.required)
+    .map((question, position) => String(question.question.sourceNumber ?? position + 1));
+  const requiredList = requiredNumbers.length ? new Intl.ListFormat(locale, { type: "conjunction" }).format(requiredNumbers) : "";
+  const ruleText = session.paper.questionSelectionRule === "answer_any"
+    ? t("selectionAnswerAny", { count: selectionTarget, total: session.questions.length })
+    : session.paper.questionSelectionRule === "required_plus_any"
+      ? t(requiredNumbers.length > 1 ? "selectionRequiredMany" : "selectionRequiredOne", {
+          numbers: requiredList,
+          additional: session.paper.questionSelectionConfig?.additionalCount ?? 0,
+        })
+      : t("selectionAnswerAllCount", { count: session.questions.length });
+
+  function chooseQuestion(question: TheoryPastPaperQuestion, selected: boolean) {
+    if (!choosesQuestions || question.required) return;
+    if (selected && !theoryQuestionIncluded(question) && counts.selected >= selectionTarget) {
+      setError(t("selectionLimit", { count: selectionTarget }));
+      return;
+    }
+    setError("");
+    const questions = session.questions.map((item) => item.attemptQuestionId === question.attemptQuestionId ? { ...item, included: selected } : item);
+    setSession({ ...session, questions });
+    if (fixtureMode) {
+      window.sessionStorage.setItem(includedKey(session.attemptId), JSON.stringify(Object.fromEntries(questions.map((item) => [item.attemptQuestionId, item.included !== false]))));
+      return;
+    }
+    void setTheorySelectionAction({ attemptId: session.attemptId, attemptQuestionId: question.attemptQuestionId, selected }).then((result) => {
+      if (result.status === "closed" && isTheoryPastPaper(result.data)) {
+        router.push(result.href);
+        return;
+      }
+      if (result.status === "error") {
+        setSession((latest) => ({
+          ...latest,
+          questions: latest.questions.map((item) => item.attemptQuestionId === question.attemptQuestionId ? { ...item, included: !selected } : item),
+        }));
+        setError(result.code === "selection_limit" ? t("selectionLimit", { count: selectionTarget }) : t("errors.selection"));
+      }
+    });
+  }
+
+  useEffect(() => {
+    loadedAt.current = performance.now();
+    const timer = window.setInterval(() => {
+      const next = remainingPastPaperMs(session.expiresAt, session.serverNow, performance.now() - loadedAt.current);
+      setRemaining(next);
+      if (next === 0 && !fixtureMode) router.refresh();
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [fixtureMode, router, session.expiresAt, session.serverNow]);
+
+  useEffect(() => {
+    if (!fixtureMode && session.status !== "in_progress") router.replace(pastPaperResultsHref(session.attemptId));
+  }, [fixtureMode, router, session]);
+
+  useEffect(() => {
+    window.sessionStorage.setItem(indexKey(session.attemptId), String(index));
+  }, [index, session.attemptId]);
+
+  async function persist(questionId: string, nodeKey: string, text: string, revision: number) {
+    const token = `${questionId}:${nodeKey}`;
+    pending.current.delete(token);
+    if (fixtureMode) {
+      setSession((prev) => {
+        const next = {
+          ...prev,
+          questions: prev.questions.map((question) => question.attemptQuestionId === questionId
+            ? { ...question, responses: { ...question.responses, [nodeKey]: { text, revision } } }
+            : question),
+        };
+        const snapshot = Object.fromEntries(next.questions.map((question) => [question.attemptQuestionId, question.responses]));
+        window.sessionStorage.setItem(storeKey(prev.attemptId), JSON.stringify(snapshot));
+        return next;
+      });
+      setSaveState("saved");
+      return;
+    }
+    const result = await saveTheoryResponseAction({
+      attemptId: session.attemptId,
+      attemptQuestionId: questionId,
+      nodeKey,
+      text,
+      revision,
+    });
+    if (result.status === "closed") {
+      setSession(result.data.delivery === "theory" ? result.data : session);
+      router.replace(result.href);
+      return;
+    }
+    if (result.status === "error") {
+      setSaveState("failed");
+      setError(t("saveFailed"));
+      return;
+    }
+    revisions.current.set(token, Math.max(revisions.current.get(token) ?? 0, result.revision));
+    if (result.ignoredStale) {
+      setSession((prev) => ({
+        ...prev,
+        questions: prev.questions.map((question) => question.attemptQuestionId === questionId
+          ? { ...question, responses: { ...question.responses, [nodeKey]: { text: result.text, revision: result.revision } } }
+          : question),
+      }));
+    }
+    setSaveState("saved");
+  }
+
+  useEffect(() => {
+    persistRef.current = persist;
+  });
+
+  function flush() {
+    for (const timer of timers.current.values()) window.clearTimeout(timer);
+    timers.current.clear();
+    const writes = [...pending.current.values()];
+    pending.current.clear();
+    for (const write of writes) void persist(write.questionId, write.nodeKey, write.text, write.revision);
+  }
+
+  useEffect(() => () => {
+    for (const timer of timers.current.values()) window.clearTimeout(timer);
+    timers.current.clear();
+    for (const write of pending.current.values()) void persistRef.current(write.questionId, write.nodeKey, write.text, write.revision);
+    pending.current.clear();
+  }, []);
+
+  if (!current) return <p role="status">{t("errors.load")}</p>;
+
+  function schedule(question: TheoryPastPaperQuestion, nodeKey: string, text: string) {
+    const token = `${question.attemptQuestionId}:${nodeKey}`;
+    const revision = (revisions.current.get(token) ?? question.responses[nodeKey]?.revision ?? 0) + 1;
+    revisions.current.set(token, revision);
+    setError("");
+    setSaveState("saving");
+    setSession((prev) => ({
+      ...prev,
+      questions: prev.questions.map((item) => item.attemptQuestionId === question.attemptQuestionId
+        ? { ...item, responses: { ...item.responses, [nodeKey]: { text, revision } } }
+        : item),
+    }));
+    const existing = timers.current.get(token);
+    if (existing) window.clearTimeout(existing);
+    pending.current.set(token, { questionId: question.attemptQuestionId, nodeKey, text, revision });
+    timers.current.set(token, window.setTimeout(() => {
+      timers.current.delete(token);
+      const latest = pending.current.get(token);
+      if (latest) void persist(latest.questionId, latest.nodeKey, latest.text, latest.revision);
+    }, SAVE_DELAY_MS));
+  }
+
+  function move(next: number) {
+    flush();
+    setIndex(next);
+  }
+
+  async function toggleFlag() {
+    const flagged = !current.flagged;
+    setSession((prev) => ({
+      ...prev,
+      questions: prev.questions.map((question) => question.attemptQuestionId === current.attemptQuestionId ? { ...question, flagged } : question),
+    }));
+    if (fixtureMode) return;
+    const result = await flagPastPaperQuestionAction({
+      attemptId: session.attemptId,
+      attemptQuestionId: current.attemptQuestionId,
+      flagged,
+    });
+    if (result.status === "closed") {
+      if (result.data.delivery === "theory") setSession(result.data);
+      router.replace(result.href);
+      return;
+    }
+    if (result.status === "error") setError(t("errors.flag"));
+  }
+
+  function finish() {
+    flush();
+    if (!selectionReady) {
+      setError(t("selectionShort", { selected: counts.selected, target: selectionTarget }));
+      return;
+    }
+    startFinish(async () => {
+      if (fixtureMode) {
+        const snapshot = Object.fromEntries(session.questions.map((question) => [question.attemptQuestionId, question.responses]));
+        window.sessionStorage.setItem(storeKey(session.attemptId), JSON.stringify(snapshot));
+        router.push(`/dev/student-theory/results?answered=${counts.answered}&unanswered=${counts.unanswered}`);
+        return;
+      }
+      const result = await submitPastPaperAction(session.attemptId);
+      if (result.status === "ok") router.push(result.href);
+      else {
+        setConfirm(false);
+        setError(result.code === "selection_incomplete" ? t("selectionShort", { selected: counts.selected, target: selectionTarget }) : t("errors.submit"));
+      }
+    });
+  }
+
+  const minutes = remaining == null ? "—" : `${Math.floor(remaining / 60000)}:${String(Math.floor((remaining % 60000) / 1000)).padStart(2, "0")}`;
+  const saveLabel = saveState === "saving" ? t("saving") : saveState === "saved" ? t("saveSaved") : saveState === "failed" ? t("saveFailed") : "";
+  const roots = childrenOf(current.question.nodes, null);
+
+  function renderNode(node: TheoryAnswerNode) {
+    const nested = childrenOf(current.question.nodes, node.key);
+    const label = [node.label, node.marks != null ? t("marksMeta", { marks: node.marks }) : ""].filter(Boolean).join(" · ");
+    return (
+      <div key={node.key || "question"} className={styles.theoryPart} data-depth={node.depth > 1 ? node.depth : undefined}>
+        {label ? <p className={styles.theoryLabel}>{label}</p> : null}
+        {node.prompt && node.key ? <RichContent source={node.prompt} className={styles.theoryPrompt} /> : null}
+        {node.answerable ? (
+          <textarea
+            className={styles.theoryInput}
+            data-testid="theory-response"
+            aria-label={t("answerLabel", { part: node.label || t("questionLabel", { number: current.question.sourceNumber ?? index + 1 }) })}
+            value={responseText(current.responses, node.key)}
+            onChange={(event) => schedule(current, node.key, event.target.value)}
+          />
+        ) : null}
+        {nested.map(renderNode)}
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.page}>
+      <header className={styles.pageHead}>
+        <Link href={subjectHref} className={styles.backLink}><ArrowLeft size={14} />{t("back", { subject: subjectName })}</Link>
+        <h1 className={styles.title}>{session.paper.title ?? t("fallbackTitle", { year: session.paper.year })}</h1>
+        <p className={styles.meta}>
+          <span className={styles.badge}>{t("theoryBadge")}</span>
+          <span aria-live="polite">{t("remaining", { time: minutes })}</span>
+          <span data-testid="theory-rule">{ruleText}</span>
+        </p>
+      </header>
+      <div className={styles.layout}>
+        <main className={styles.main}>
+          <section className={cn(styles.panel, styles.questionPanel)}>
+            <div className={styles.questionHead}>
+              <h2 className={styles.questionNumber}>{t("progress", { current: current.question.sourceNumber ?? index + 1, total: session.questions.length })}</h2>
+              <p className={styles.saveStatus} data-state={saveState} data-testid="theory-save-status" role="status">{saveLabel}</p>
+              <button type="button" className={styles.secondary} aria-pressed={current.flagged} onClick={toggleFlag}>
+                <Flag size={15} fill={current.flagged ? "currentColor" : "none"} />{current.flagged ? t("flagged") : t("flag")}
+              </button>
+            </div>
+            <div className={styles.reading}>
+              <RichContent source={current.question.questionText} className={styles.questionText} />
+              {current.question.marks != null ? <p className={styles.hint}>{t("marksMeta", { marks: current.question.marks })}</p> : null}
+              {choosesQuestions ? (
+                <p className={styles.theorySelection}>
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    data-testid="theory-select"
+                    aria-pressed={theoryQuestionIncluded(current)}
+                    disabled={current.required}
+                    onClick={() => chooseQuestion(current, !theoryQuestionIncluded(current))}
+                  >
+                    {current.required ? t("requiredQuestion") : theoryQuestionIncluded(current) ? t("selectedQuestion") : t("selectQuestion")}
+                  </button>
+                  {current.included === false ? (
+                    <span data-testid="theory-not-selected">{Object.values(current.responses).some((response) => response.text.trim()) ? t("notSelectedKept") : t("notSelected")}</span>
+                  ) : null}
+                </p>
+              ) : null}
+              <div className={styles.theoryTree}>{roots.map(renderNode)}</div>
+              {error ? <p className={styles.error} role="alert">{error}</p> : null}
+            </div>
+            <div className={styles.questionFoot}>
+              <button className={styles.secondary} type="button" disabled={index === 0} onClick={() => move(index - 1)}><ArrowLeft size={16} />{t("previous")}</button>
+              <button className={styles.primary} type="button" disabled={index === session.questions.length - 1} onClick={() => move(index + 1)}>{t("next")}<ArrowRight size={16} /></button>
+            </div>
+          </section>
+        </main>
+        <aside className={styles.rail}>
+          <section className={styles.panel}>
+            <div className={styles.railSection}>
+              <p className={styles.progressLine}>{t("counts", counts)}</p>
+              {choosesQuestions ? <p className={styles.progressLine}>{t("selectionProgress", { selected: counts.selected, target: selectionTarget })}</p> : null}
+            </div>
+            <nav className={styles.railSection} aria-label={t("navigator")}>
+              <ol className={styles.navGrid}>
+                {session.questions.map((question, position) => {
+                  const answered = theoryQuestionAnswered(question);
+                  const included = theoryQuestionIncluded(question);
+                  return (
+                    <li key={question.attemptQuestionId}>
+                      <button
+                        className={styles.navBtn}
+                        type="button"
+                        data-testid="theory-nav"
+                        data-state={included ? (answered ? "saved" : "unanswered") : "unselected"}
+                        data-required={question.required ? "true" : "false"}
+                        data-flagged={question.flagged ? "true" : "false"}
+                        aria-current={position === index ? "true" : undefined}
+                        aria-label={t("navLabel", {
+                          number: question.question.sourceNumber ?? position + 1,
+                          answered: included ? (answered ? t("answeredSuffix") : "") : t("unselectedSuffix"),
+                          flagged: `${question.required ? t("requiredSuffix") : ""}${question.flagged ? t("flaggedSuffix") : ""}`,
+                        })}
+                        onClick={() => move(position)}
+                      >
+                        {question.question.sourceNumber ?? position + 1}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            </nav>
+            <div className={styles.railSection}>
+              <button className={cn(styles.primary, styles.block)} type="button" data-testid="theory-submit" onClick={() => { flush(); if (!selectionReady) { setError(t("selectionShort", { selected: counts.selected, target: selectionTarget })); return; } setConfirm(true); }}>{t("submit")}</button>
+              <Link href={subjectHref} className={cn(styles.secondary, styles.block)}>{t("leave")}</Link>
+            </div>
+          </section>
+        </aside>
+      </div>
+      <Dialog open={confirm} onClose={() => setConfirm(false)} title={t("submitTitle")} description={t("theorySubmitDescription", counts)}>
+        <p>{t("theoryCounts", counts)}</p>
+        {choosesQuestions ? <p>{t("selectionProgress", { selected: counts.selected, target: selectionTarget })}</p> : null}
+        <div className={styles.actions}>
+          <button className={styles.finish} type="button" disabled={finishing} onClick={finish}>{finishing ? t("submitting") : t("submit")}</button>
+          <button className={styles.secondary} type="button" disabled={finishing} onClick={() => setConfirm(false)}>{t("keepWorking")}</button>
+        </div>
+      </Dialog>
+    </div>
+  );
+}
