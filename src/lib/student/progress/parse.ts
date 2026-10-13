@@ -11,12 +11,26 @@ export type ProgressSubject = {
   assessmentScored: number;
   assessmentCorrect: number;
   assessmentAccuracy: number | null;
+  theoryAssessed: number;
+  theoryAwaiting: number;
+  theoryAwarded: number;
+  theoryMaximum: number;
+  theoryPercentage: number | null;
 };
 
 export type ProgressAssessment = {
   scored: number;
   correct: number;
   accuracy: number | null;
+};
+
+/** Finalised theory marks only; submissions awaiting assessment are counted but never scored. */
+export type ProgressTheory = {
+  assessed: number;
+  awaiting: number;
+  awarded: number;
+  maximum: number;
+  percentage: number | null;
 };
 
 export type ProgressTopic = {
@@ -33,12 +47,13 @@ export type ProgressTopic = {
 export type ProgressSummary = {
   minimumEvidence: number;
   weakAccuracyBelow: number;
-  completed: { learn: number; pastPaper: number; mockInstant: number; mockEnd: number };
+  completed: { learn: number; pastPaper: number; mockInstant: number; mockEnd: number; theoryAssessed: number };
   scoredAnswers: number;
   correctAnswers: number;
   unanswered: number;
   accuracy: number | null;
   assessment: ProgressAssessment;
+  theory: ProgressTheory;
   subjects: ProgressSubject[];
   weakTopics: ProgressTopic[];
   limitedTopics: ProgressTopic[];
@@ -53,6 +68,8 @@ export type ProgressHistoryItem = {
   feedbackMode: "instant" | "end" | null;
   submittedAt: string;
   percentage: number | null;
+  theory: boolean;
+  awaitingAssessment: boolean;
   href: string;
 };
 
@@ -92,7 +109,17 @@ function subject(value: unknown): ProgressSubject | null {
     assessmentScored: integer(row.assessmentScored),
     assessmentCorrect: integer(row.assessmentCorrect),
     assessmentAccuracy: accuracy(row.assessmentAccuracy),
+    theoryAssessed: integer(row.theoryAssessed),
+    theoryAwaiting: integer(row.theoryAwaiting),
+    theoryAwarded: marks(row.theoryAwarded),
+    theoryMaximum: marks(row.theoryMaximum),
+    theoryPercentage: accuracy(row.theoryPercentage),
   };
+}
+
+function marks(value: unknown) {
+  const number = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(number) ? Math.max(0, number) : 0;
 }
 
 function assessment(value: unknown): ProgressAssessment {
@@ -101,6 +128,17 @@ function assessment(value: unknown): ProgressAssessment {
     scored: integer(row?.scored),
     correct: integer(row?.correct),
     accuracy: accuracy(row?.accuracy),
+  };
+}
+
+function theory(value: unknown): ProgressTheory {
+  const row = record(value);
+  return {
+    assessed: integer(row?.assessed),
+    awaiting: integer(row?.awaiting),
+    awarded: marks(row?.awarded),
+    maximum: marks(row?.maximum),
+    percentage: accuracy(row?.percentage),
   };
 }
 
@@ -132,12 +170,14 @@ export function parseProgressSummary(data: unknown): ProgressSummary | null {
       pastPaper: integer(completed.pastPaper),
       mockInstant: integer(completed.mockInstant),
       mockEnd: integer(completed.mockEnd),
+      theoryAssessed: integer(completed.theoryAssessed),
     },
     scoredAnswers: integer(row.scoredAnswers),
     correctAnswers: integer(row.correctAnswers),
     unanswered: integer(row.unanswered),
     accuracy: accuracy(row.accuracy),
     assessment: assessment(row.assessment),
+    theory: theory(row.theory),
     subjects: Array.isArray(row.subjects) ? row.subjects.flatMap((item) => {
       const parsed = subject(item);
       return parsed ? [parsed] : [];
@@ -169,6 +209,8 @@ export function parseProgressHistory(data: unknown): ProgressHistory | null {
       feedbackMode: feedback,
       submittedAt: typeof item.submittedAt === "string" ? item.submittedAt : "",
       percentage: accuracy(item.percentage),
+      theory: item.questionType === "theory",
+      awaitingAssessment: item.questionType === "theory" && item.assessmentStatus !== "marked",
       href: progressResultsHref(item.learningMode, item.id),
     }];
   });

@@ -1214,6 +1214,75 @@
   line-height: 1.55;
 }
 
+.assessed {
+  display: grid;
+  gap: 0.35rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid color-mix(in srgb, var(--practice-right) 35%, var(--student-border));
+  border-radius: var(--student-radius, 0.8rem);
+  background: color-mix(in srgb, var(--practice-right) 9%, var(--student-surface));
+}
+
+.assessed h2 {
+  margin: 0;
+  color: var(--practice-right);
+  font-size: 1.05rem;
+}
+
+.assessed p {
+  margin: 0;
+}
+
+.assessedScore {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.75rem;
+  color: var(--student-ink);
+  font-size: 1.35rem;
+  font-weight: 800;
+}
+
+.assessedScore span {
+  color: var(--practice-heading);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.responseHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+}
+
+.resultMarks {
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: var(--student-soft);
+  color: var(--practice-heading);
+  font-size: 0.85rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.partResult {
+  margin: 0.2rem 0 0;
+  color: var(--student-muted);
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
+.markerComment {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.65rem 0.8rem;
+  border-left: 3px solid var(--practice-accent);
+  border-radius: 0.4rem;
+  background: var(--student-soft);
+}
+
 @media (max-width: 639px) {
   .stats {
     gap: 0.4rem;

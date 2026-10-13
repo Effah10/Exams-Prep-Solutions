@@ -32,6 +32,7 @@ function ResultsInner() {
   const answered = Number(params.get("answered") ?? 1);
   const unanswered = Number(params.get("unanswered") ?? 1);
   const auto = params.get("state") === "auto";
+  const marked = params.get("state") === "marked";
   const saved = useSyncExternalStore(() => () => {}, storedResponses, () => null);
   const session: TheoryPastPaperSession = {
     attemptId: "fixture-theory",
@@ -60,12 +61,16 @@ function ResultsInner() {
     maximumScore: null,
     percentage: null,
     counts: { answered, unanswered },
+    assessment: marked
+      ? { status: "marked", awarded: 14, maximum: 20, percentage: 70, assessedAt: "2026-10-13T09:15:00.000Z" }
+      : { status: "awaiting" },
     questions: [
       {
         attemptQuestionId: "q1",
         displayOrder: 0,
         flagged: false,
         responses: saved?.q1 ?? { "": { text: answered > 0 ? "Time management, reading, education, healthy living and practice." : "", revision: 1 } },
+        result: marked ? { awarded: 7, maximum: 10, marks: { "": 7 }, comment: "Good range of points. Explain each one with an example to gain full marks." } : null,
         question: {
           questionId: "question-1",
           version: 1,
@@ -80,7 +85,8 @@ function ResultsInner() {
         attemptQuestionId: "q2",
         displayOrder: 1,
         flagged: false,
-        responses: saved?.q2 ?? (unanswered > 0 ? {} : { "a/i": { text: "Shared values.", revision: 1 }, "a/ii": { text: "A national festival.", revision: 1 }, b: { text: "Obey the law and pay tax.", revision: 1 } }),
+        result: marked ? { awarded: 7, maximum: 10, marks: { "a/i": 2, "a/ii": 1, b: 4 }, comment: null } : null,
+        responses: saved?.q2 ?? (unanswered > 0 && !marked ? {} : { "a/i": { text: "Shared values.", revision: 1 }, "a/ii": { text: "A national festival.", revision: 1 }, b: { text: "Obey the law and pay tax.", revision: 1 } }),
         question: {
           questionId: "question-2",
           version: 1,
@@ -92,7 +98,7 @@ function ResultsInner() {
             { key: "a", parentKey: null, label: "a", prompt: "Explain these features.", marks: null, answerable: false, depth: 1, displayOrder: 1 },
             { key: "a/i", parentKey: "a", label: "i", prompt: "State one feature of national identity.", marks: 2, answerable: true, depth: 2, displayOrder: 1 },
             { key: "a/ii", parentKey: "a", label: "ii", prompt: "Give one example.", marks: 2, answerable: true, depth: 2, displayOrder: 2 },
-            { key: "b", parentKey: null, label: "b", prompt: "State two duties of a citizen.", marks: null, answerable: true, depth: 1, displayOrder: 2 },
+            { key: "b", parentKey: null, label: "b", prompt: "State two duties of a citizen.", marks: marked ? 6 : null, answerable: true, depth: 1, displayOrder: 2 },
           ],
         },
       },

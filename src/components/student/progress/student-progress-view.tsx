@@ -61,8 +61,10 @@ async function ProgressBody({
     );
   }
 
-  const completedTotal = summary.completed.learn + summary.completed.pastPaper + summary.completed.mockInstant + summary.completed.mockEnd;
+  const pastPaperTotal = summary.completed.pastPaper + summary.completed.theoryAssessed;
+  const completedTotal = summary.completed.learn + pastPaperTotal + summary.completed.mockInstant + summary.completed.mockEnd;
   const assessmentValue = summary.assessment.accuracy === null ? t("none") : t("percent", { value: formatNumber(summary.assessment.accuracy, locale) });
+  const percent = (value: number | null) => (value === null ? t("none") : t("percent", { value: formatNumber(value, locale) }));
 
   return (
     <div className={styles.page}>
@@ -74,6 +76,7 @@ async function ProgressBody({
           <ul>
             <li>{t("aboutScored")}</li>
             <li>{t("aboutAssessment")}</li>
+            <li>{t("aboutTheory")}</li>
             <li>{t("aboutUnanswered")}</li>
             <li>{t("aboutModes")}</li>
             <li>{t("aboutWeak", { minimum: summary.minimumEvidence, weak: summary.weakAccuracyBelow })}</li>
@@ -90,7 +93,7 @@ async function ProgressBody({
 
       <section className={styles.modes} aria-label={t("modesLabel")}>
         <p><span>{t("modeLearn")}</span><strong>{formatNumber(summary.completed.learn, locale)}</strong></p>
-        <p><span>{t("modePast")}</span><strong>{formatNumber(summary.completed.pastPaper, locale)}</strong></p>
+        <p><span>{t("modePast")}</span><strong>{formatNumber(pastPaperTotal, locale)}</strong></p>
         <p><span>{t("modeMockInstant")}</span><strong>{formatNumber(summary.completed.mockInstant, locale)}</strong></p>
         <p><span>{t("modeMockEnd")}</span><strong>{formatNumber(summary.completed.mockEnd, locale)}</strong></p>
       </section>
@@ -104,6 +107,12 @@ async function ProgressBody({
               ? t("assessmentEmpty")
               : t("assessmentSummary", { correct: summary.assessment.correct, scored: summary.assessment.scored, value: assessmentValue })}
           </p>
+          {summary.theory.assessed > 0 ? (
+            <p className={styles.meta}>
+              {t("theorySummary", { awarded: formatNumber(summary.theory.awarded, locale), maximum: formatNumber(summary.theory.maximum, locale), value: percent(summary.theory.percentage), count: summary.theory.assessed })}
+            </p>
+          ) : null}
+          {summary.theory.awaiting > 0 ? <p className={styles.note}>{t("theoryAwaiting", { count: summary.theory.awaiting })}</p> : null}
           {summary.subjects.length === 0 ? <p className={styles.note}>{t("subjectsEmpty")}</p> : summary.subjects.map((item) => {
             const assessed = item.assessmentScored > 0;
             const value = item.assessmentAccuracy === null ? t("none") : t("percent", { value: formatNumber(item.assessmentAccuracy, locale) });
@@ -115,7 +124,13 @@ async function ProgressBody({
                     <div className={styles.bar} style={{ width: `${Math.max(0, Math.min(100, item.assessmentAccuracy ?? 0))}%` }} />
                   </div>
                 ) : null}
-                <p className={styles.meta}>{assessed ? t("subjectMeta", { correct: item.assessmentCorrect, scored: item.assessmentScored, value }) : t("subjectNoAssessment")}</p>
+                {assessed || item.theoryAssessed === 0 ? (
+                  <p className={styles.meta}>{assessed ? t("subjectMeta", { correct: item.assessmentCorrect, scored: item.assessmentScored, value }) : t("subjectNoAssessment")}</p>
+                ) : null}
+                {item.theoryAssessed > 0 ? (
+                  <p className={styles.meta}>{t("subjectTheory", { awarded: formatNumber(item.theoryAwarded, locale), maximum: formatNumber(item.theoryMaximum, locale), value: percent(item.theoryPercentage) })}</p>
+                ) : null}
+                {item.theoryAwaiting > 0 ? <p className={styles.note}>{t("subjectTheoryAwaiting", { count: item.theoryAwaiting })}</p> : null}
                 <p className={styles.note}>{t("subjectLearning", { scored: item.scored, unanswered: item.unanswered })}</p>
               </div>
             );

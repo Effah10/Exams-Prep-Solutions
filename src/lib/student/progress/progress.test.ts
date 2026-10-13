@@ -73,3 +73,35 @@ test("progress parsing keeps modes, unanswered counts and topic buckets apart", 
   assert.equal(JSON.stringify(history).includes("correctOptionId"), false);
   assert.equal(JSON.stringify(history).includes("questionText"), false);
 });
+
+test("progress parsing keeps finalised theory marks apart and shows unmarked theory as awaiting", () => {
+  const summary = parseProgressSummary({
+    completed: { learn: 0, pastPaper: 1, mockInstant: 0, mockEnd: 0, theoryAssessed: 1 },
+    assessment: { scored: 4, correct: 2, accuracy: 50 },
+    theory: { assessed: 1, awaiting: 2, awarded: "42.5", maximum: 60, percentage: 70.8 },
+    subjects: [{ id: "s", name: "Social Studies", slug: "social", theoryAssessed: 1, theoryAwaiting: 2, theoryAwarded: 42.5, theoryMaximum: 60, theoryPercentage: 70.8 }],
+  });
+  assert.equal(summary?.completed.pastPaper, 1);
+  assert.equal(summary?.completed.theoryAssessed, 1);
+  assert.deepEqual(summary?.theory, { assessed: 1, awaiting: 2, awarded: 42.5, maximum: 60, percentage: 70.8 });
+  assert.equal(summary?.assessment.accuracy, 50);
+  assert.equal(summary?.subjects[0]?.theoryAwarded, 42.5);
+  assert.equal(summary?.subjects[0]?.assessmentAccuracy, null);
+
+  const legacy = parseProgressSummary({ completed: { learn: 1, pastPaper: 0, mockInstant: 0, mockEnd: 0 } });
+  assert.deepEqual(legacy?.theory, { assessed: 0, awaiting: 0, awarded: 0, maximum: 0, percentage: null });
+
+  const history = parseProgressHistory({
+    total: 3,
+    items: [
+      { id: "t1", learningMode: "past_paper", questionType: "theory", assessmentStatus: "awaiting", percentage: null },
+      { id: "t2", learningMode: "past_paper", questionType: "theory", assessmentStatus: "marked", percentage: 70 },
+      { id: "o1", learningMode: "past_paper", questionType: "objective", assessmentStatus: null, percentage: 80 },
+    ],
+  });
+  assert.deepEqual(history?.items.map((item) => [item.theory, item.awaitingAssessment, item.percentage]), [
+    [true, true, null],
+    [true, false, 70],
+    [false, false, 80],
+  ]);
+});

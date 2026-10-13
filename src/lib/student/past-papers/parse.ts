@@ -4,8 +4,10 @@ import {
   type AnyPastPaperSession,
   type PastPaperSession,
   type TheoryAnswerNode,
+  type TheoryAssessmentResult,
   type TheoryPastPaperQuestion,
   type TheoryPastPaperSession,
+  type TheoryQuestionResult,
   type TheoryResponseMap,
 } from "./types.ts";
 
@@ -15,7 +17,7 @@ function numberOrNull(value: unknown) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function parseNodes(raw: unknown): TheoryAnswerNode[] {
+export function parseNodes(raw: unknown): TheoryAnswerNode[] {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((item) => {
     if (!item || typeof item !== "object") return [];
@@ -41,6 +43,37 @@ function parseResponses(raw: unknown): TheoryResponseMap {
     const row = value as Record<string, unknown>;
     return [[key, { text: String(row.text ?? ""), revision: Number(row.revision) || 0 }]];
   }));
+}
+
+function parseMarkMap(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  return Object.fromEntries(Object.entries(raw as Record<string, unknown>).flatMap(([key, value]) => {
+    const parsed = numberOrNull(value);
+    return parsed === null ? [] : [[key, parsed]];
+  }));
+}
+
+function parseQuestionResult(raw: unknown): TheoryQuestionResult | null {
+  if (!raw || typeof raw !== "object") return null;
+  const row = raw as Record<string, unknown>;
+  return {
+    awarded: numberOrNull(row.awarded) ?? 0,
+    maximum: numberOrNull(row.maximum),
+    marks: parseMarkMap(row.marks),
+    comment: typeof row.comment === "string" && row.comment.trim() ? row.comment : null,
+  };
+}
+
+export function parseTheoryAssessmentResult(raw: unknown): TheoryAssessmentResult | null {
+  if (!raw || typeof raw !== "object") return null;
+  const row = raw as Record<string, unknown>;
+  if (row.status === "awaiting") return { status: "awaiting" };
+  if (row.status !== "marked") return null;
+  const awarded = numberOrNull(row.awarded);
+  const maximum = numberOrNull(row.maximum);
+  const percentage = numberOrNull(row.percentage);
+  if (awarded === null || maximum === null || maximum <= 0 || percentage === null) return null;
+  return { status: "marked", awarded, maximum, percentage, assessedAt: row.assessedAt ? String(row.assessedAt) : null };
 }
 
 function parseSelectionConfig(value: unknown): TheoryPastPaperSession["paper"]["questionSelectionConfig"] {
@@ -94,6 +127,7 @@ function parseTheoryPastPaper(raw: Record<string, unknown>): TheoryPastPaperSess
         included: row.included !== false,
         required: row.required === true,
         responses: parseResponses(row.responses),
+        result: parseQuestionResult(row.assessment),
         question: {
           questionId: String(question.questionId ?? ""),
           version: Number(question.version) || 1,
@@ -110,6 +144,7 @@ function parseTheoryPastPaper(raw: Record<string, unknown>): TheoryPastPaperSess
       answered: Number(counts?.answered) || 0,
       unanswered: Number(counts?.unanswered) || 0,
     },
+    assessment: parseTheoryAssessmentResult(raw.assessment),
   };
 }
 

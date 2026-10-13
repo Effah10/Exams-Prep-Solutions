@@ -33,6 +33,18 @@ export type TheoryAnswerNode = {
 
 export type TheoryResponseMap = Record<string, { text: string; revision: number }>;
 
+/** Present only after a marker finalises the assessment. */
+export type TheoryQuestionResult = {
+  awarded: number;
+  maximum: number | null;
+  marks: Record<string, number>;
+  comment: string | null;
+};
+
+export type TheoryAssessmentResult =
+  | { status: "awaiting" }
+  | { status: "marked"; awarded: number; maximum: number; percentage: number; assessedAt: string | null };
+
 export type TheoryPastPaperQuestion = {
   attemptQuestionId: string;
   displayOrder: number;
@@ -40,6 +52,7 @@ export type TheoryPastPaperQuestion = {
   included?: boolean;
   required?: boolean;
   responses: TheoryResponseMap;
+  result?: TheoryQuestionResult | null;
   question: {
     questionId: string;
     version: number;
@@ -78,6 +91,7 @@ export type TheoryPastPaperSession = {
   percentage: null;
   questions: TheoryPastPaperQuestion[];
   counts: { answered: number; unanswered: number };
+  assessment?: TheoryAssessmentResult | null;
 };
 
 export type AnyPastPaperSession = PastPaperSession | TheoryPastPaperSession;

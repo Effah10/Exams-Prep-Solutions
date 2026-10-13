@@ -1115,6 +1115,13 @@
       "subjectBar": "{subject}: {value} of assessment answers correct",
       "subjectMeta": "{correct} of {scored} · {value}",
       "subjectNoAssessment": "No assessment yet.",
+      "aboutTheory": "Theory Past Papers count only after a marker finalises them. They are reported as marks, separately from objective answers.",
+      "theorySummary": "Theory: {awarded} of {maximum} marks · {value} ({count, plural, one {# paper} other {# papers}} assessed)",
+      "theoryAwaiting": "{count, plural, one {# theory paper is} other {# theory papers are}} awaiting assessment and not counted yet.",
+      "subjectTheory": "Theory: {awarded} of {maximum} marks · {value}",
+      "subjectTheoryAwaiting": "{count, plural, one {# theory paper} other {# theory papers}} awaiting assessment",
+      "historyTheory": "Theory Past Paper",
+      "awaitingAssessment": "Awaiting assessment",
       "subjectLearning": "{scored} scored · {unanswered} unanswered",
       "weakTitle": "Topics to improve",
       "weakHint": "At least {minimum} scored answers, below {weak}%.",
@@ -1753,6 +1760,15 @@
       "navLabel": "Question {number}{answered}{flagged}", "answeredSuffix": ", answered", "unselectedSuffix": ", not selected", "requiredSuffix": ", required", "flaggedSuffix": ", flagged", "submit": "Submit paper", "leave": "Leave and resume later",
       "submitTitle": "Submit this paper?", "submitDescription": "Saved answers will be marked and cannot be changed.", "submitting": "Submitting…", "keepWorking": "Keep working",
       "subjectFallback": "Subject", "backToPapers": "Back to Past Papers",
+      "assessed": {
+        "title": "Assessed",
+        "score": "{awarded} out of {maximum} marks",
+        "percentage": "{percentage}%",
+        "markedOn": "Marked {when}",
+        "questionMarks": "{awarded} / {maximum} marks",
+        "partMarks": "Marks: {awarded} / {maximum}",
+        "comment": "Marker's comment"
+      },
       "errors": { "start": "This paper could not be started. Try again.", "load": "This Past Paper could not be loaded.", "resultsLoad": "These results could not be loaded.", "empty": "This paper has no questions.", "closed": "This paper has closed.", "save": "Your answer could not be saved. Try again.", "flag": "The flag could not be saved.", "submit": "The paper could not be submitted. Try again.", "selection": "The selection could not be saved. Try again." }
     },
     "practice": {
@@ -1924,6 +1940,7 @@
       "examPapers": "Exam papers",
       "exams": "Exams",
       "students": "Students",
+      "theoryMarking": "Theory marking",
       "subscriptions": "Subscriptions",
       "payments": "Payments",
       "reports": "Reports",
@@ -2395,6 +2412,135 @@
         }
       }
     },
+    "theoryMarking": {
+      "title": "Theory marking",
+      "detailTitle": "Mark theory paper",
+      "subtitle": "Review submitted theory Past Papers and record marks. Students only see results after you finalise.",
+      "countsLabel": "Marking status totals",
+      "status": {
+        "awaiting": "Awaiting assessment",
+        "in_progress": "In progress",
+        "marked": "Marked"
+      },
+      "filters": {
+        "label": "Filter submissions",
+        "allSubjects": "All subjects",
+        "allPapers": "All papers",
+        "allStatuses": "All statuses",
+        "apply": "Apply",
+        "clear": "Clear filters"
+      },
+      "subject": "Subject",
+      "paper": "Paper",
+      "statusLabel": "Status",
+      "student": "Student",
+      "submitted": "Submitted",
+      "selectedCount": "{count, plural, one {# question selected} other {# questions selected}}",
+      "answers": "Answers",
+      "autoSubmitted": "Auto-submitted when time ran out",
+      "answeredSplit": "{answered} answered · {unanswered} unanswered",
+      "openFor": "Open theory paper for {name}",
+      "view": "View",
+      "mark": "Mark",
+      "resultShort": "{awarded} / {maximum} ({percentage}%)",
+      "untitledPaper": "Untitled paper",
+      "loadError": "Theory submissions could not be loaded. Refresh the page or try again shortly.",
+      "detailLoadError": "This submission could not be loaded. Refresh the page or try again shortly.",
+      "empty": "No submissions match these filters.",
+      "emptyAll": "No theory Past Papers have been submitted yet.",
+      "results": "{count, plural, one {# submission} other {# submissions}}",
+      "pagination": {
+        "label": "Submission pages",
+        "previous": "Previous",
+        "next": "Next",
+        "page": "Page {page} of {count}",
+        "status": "Page {page} of {count}"
+      },
+      "backToQueue": "Back to theory marking",
+      "markTitle": "Theory paper: {name}",
+      "finalResult": "Awarded {awarded} out of {maximum} marks ({percentage}%)",
+      "assessedBy": "Finalised by {name} · {when}",
+      "assessedOn": "Finalised {when}",
+      "conflictBody": "Someone else changed these marks. Refresh to load the latest version before continuing.",
+      "refresh": "Refresh",
+      "summaryTitle": "Submission",
+      "timeUsed": "Time used",
+      "minutes": "{minutes, plural, one {# minute} other {# minutes}}",
+      "selectionRule": "Selection rule",
+      "rule": {
+        "all": "Answer all questions",
+        "any": "Answer any {count}",
+        "required": "{required} compulsory + any {additional}"
+      },
+      "issue": {
+        "selection_incomplete": "This submission does not meet the paper's selection rule, so it cannot be finalised.",
+        "nothing_selected": "No questions were selected for marking.",
+        "marks_not_configured": "Marks are not configured for this question.",
+        "part_marks_conflict": "Part marks do not add up to the question marks.",
+        "not_reviewed": "Not every mark has been entered.",
+        "above_maximum": "A mark is above the maximum.",
+        "unknown": "Something needs attention before finalising."
+      },
+      "issueForQuestion": "Question {number}: {message}",
+      "questionNumber": "Question {number}",
+      "marksNotConfigured": "Marks not configured",
+      "marksShort": "{marks, plural, one {# mark} other {# marks}}",
+      "reviewed": "Reviewed",
+      "notReviewed": "Not reviewed",
+      "unconfiguredBody": "This question had no marks when the student took the paper. It cannot be marked or finalised until the gap is resolved. Current paper marks are not applied to past attempts.",
+      "conflictMarksBody": "The parts add up to {parts} marks but the question is worth {question}. Finalising is blocked until this is resolved.",
+      "contentChanged": "This question was edited in the Question Bank after the student sat the paper. The prompt below is the version the student saw; the marking guide shows current content.",
+      "partLabel": "({label})",
+      "studentResponse": "Student response",
+      "noResponse": "No response",
+      "marksAwarded": "Marks awarded",
+      "marksForPart": "Marks for ({label})",
+      "outOf": "out of {maximum}",
+      "markError": {
+        "invalid": "Enter a number with up to two decimal places.",
+        "negative": "Marks cannot be negative.",
+        "above": "Marks cannot be more than {maximum}."
+      },
+      "commentLabel": "Comment for the student (optional)",
+      "commentHint": "Only shown to the student after you finalise. {count}/{max}",
+      "guideTitle": "Marking guide ({count, plural, one {# point} other {# points}})",
+      "guideNote": "Visible to markers only. Shows the current Question Bank guide.",
+      "panelLabel": "Marking progress",
+      "runningTotal": "Running total",
+      "totalValue": "{awarded} of {maximum}",
+      "reviewedCount": "{reviewed} of {total} questions reviewed",
+      "save": {
+        "pending": "Unsaved changes…",
+        "saving": "Saving…",
+        "saved": "All changes saved",
+        "savedAt": "Saved at {time}",
+        "failed": "Could not save. Check your marks and try again.",
+        "conflict": "Not saved: these marks changed elsewhere."
+      },
+      "saveProgress": "Save progress",
+      "finalise": "Finalise marks",
+      "blocker": {
+        "invalid": "Fix the highlighted marks.",
+        "review": "{count, plural, one {# question still needs marks.} other {# questions still need marks.}}",
+        "marks": "{count, plural, one {# question has a marks problem.} other {# questions have a marks problem.}}",
+        "selection": "The submission does not meet the selection rule.",
+        "unsaved": "Save your latest changes."
+      },
+      "draftPrivate": "Draft marks and comments are private until you finalise.",
+      "finaliseError": {
+        "incomplete": "Marks could not be finalised yet:",
+        "conflict": "These marks changed elsewhere. Refresh before finalising.",
+        "forbidden": "You do not have permission to finalise marks.",
+        "unknown": "Marks could not be finalised. Try again shortly."
+      },
+      "confirmTitle": "Finalise marks?",
+      "confirmDescription": "The student will see their marks and comments. Finalised marks cannot be edited.",
+      "confirmTotal": "Awarded {awarded} out of {maximum} marks",
+      "confirmPercentage": "{percentage}% overall",
+      "keepMarking": "Keep marking",
+      "confirmFinalise": "Finalise",
+      "finalising": "Finalising…"
+    },
     "team": {
       "title": "Team & permissions",
       "subtitleSuper": "Every administrator account across TabTech and client teams. Each person signs in with their own account.",
@@ -2531,6 +2677,12 @@
           "manage": {
             "label": "Manage student accounts",
             "hint": "Edit student profiles and mark accounts inactive or active again. Every change is audited."
+          }
+        },
+        "assessments": {
+          "mark": {
+            "label": "Mark theory papers",
+            "hint": "Review submitted theory Past Papers, save draft marks and finalise results students can see. Every finalisation is audited."
           }
         },
         "subscriptions": {

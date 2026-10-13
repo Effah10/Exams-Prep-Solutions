@@ -11,7 +11,7 @@ import { studentRoutes } from "@/lib/constants/routes";
 import { studentSubjectDetailHref } from "@/lib/student/subjects-links";
 
 export default async function PastPaperPage({params}:{params:Promise<{attemptId:string}>}) {
-  await requireStudent();
+  const {profile}=await requireStudent();
   const {attemptId}=await params;
   const [result,subjects,t]=await Promise.all([loadPastPaperSession(attemptId),listPublicSubjects(),getTranslations("student.pastPapers")]);
   if(result.status==="not_found") notFound();
@@ -20,6 +20,6 @@ export default async function PastPaperPage({params}:{params:Promise<{attemptId:
   const subject=subjects.find(item=>item.id===result.data.subjectId);
   const subjectHref=subject?studentSubjectDetailHref(subject.slug):studentRoutes.subjects;
   const subjectName=subject?.name??t("subjectFallback");
-  if(isTheoryPastPaper(result.data)) return <TheoryPastPaperSessionView initialSession={result.data} subjectName={subjectName} subjectHref={subjectHref}/>;
-  return <PastPaperSessionView initialSession={result.data} subjectName={subjectName} subjectHref={subjectHref}/>;
+  if(isTheoryPastPaper(result.data)) return <TheoryPastPaperSessionView initialSession={result.data} subjectName={subjectName} subjectHref={subjectHref} watermarkName={profile.fullName}/>;
+  return <PastPaperSessionView initialSession={result.data} subjectName={subjectName} subjectHref={subjectHref} watermarkName={profile.fullName}/>;
 }

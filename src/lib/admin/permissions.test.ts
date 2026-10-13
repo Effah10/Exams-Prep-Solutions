@@ -21,7 +21,7 @@ import {
   type AdminAccess,
 } from "./permissions.ts";
 
-const migration = ["20260927140000_018_admin_team_permissions.sql", "20261009100000_035_admin_student_access.sql", "20261009200000_039_admin_student_management.sql"]
+const migration = ["20260927140000_018_admin_team_permissions.sql", "20261009100000_035_admin_student_access.sql", "20261009200000_039_admin_student_management.sql", "20261013145922_theory_assessment_marking.sql"]
   .map((file) => fs.readFileSync(path.join(process.cwd(), "supabase", "migrations", file), "utf8"))
   .join("\n");
 

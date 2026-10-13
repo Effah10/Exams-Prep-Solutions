@@ -1115,6 +1115,13 @@
       "subjectBar": "{subject}: {value} delle risposte di valutazione sono corrette",
       "subjectMeta": "{correct} su {scored} · {value}",
       "subjectNoAssessment": "Nessuna valutazione per ora.",
+      "aboutTheory": "Le prove scritte contano solo dopo la finalizzazione da parte di un correttore. Sono riportate in punti, separatamente dalle risposte oggettive.",
+      "theorySummary": "Prove scritte: {awarded} punti su {maximum} · {value} ({count, plural, one {# prova corretta} other {# prove corrette}})",
+      "theoryAwaiting": "{count, plural, one {# prova scritta è in attesa} other {# prove scritte sono in attesa}} di correzione e non {count, plural, one {conta} other {contano}} ancora.",
+      "subjectTheory": "Prove scritte: {awarded} punti su {maximum} · {value}",
+      "subjectTheoryAwaiting": "{count, plural, one {# prova scritta} other {# prove scritte}} in attesa di correzione",
+      "historyTheory": "Prova passata scritta",
+      "awaitingAssessment": "In attesa di correzione",
       "subjectLearning": "{scored} valutate · {unanswered} senza risposta",
       "weakTitle": "Argomenti da migliorare",
       "weakHint": "Almeno {minimum} risposte valutate, sotto il {weak}%.",
@@ -1574,6 +1581,15 @@
       "navLabel": "Domanda {number}{answered}{flagged}", "answeredSuffix": ", risposta", "unselectedSuffix": ", non selezionata", "requiredSuffix": ", obbligatoria", "flaggedSuffix": ", segnata", "submit": "Consegna prova", "leave": "Esci e riprendi più tardi",
       "submitTitle": "Consegnare questa prova?", "submitDescription": "Le risposte salvate saranno valutate e non potranno essere modificate.", "submitting": "Consegna…", "keepWorking": "Continua",
       "subjectFallback": "Materia", "backToPapers": "Torna alle prove passate",
+      "assessed": {
+        "title": "Corretto",
+        "score": "{awarded} punti su {maximum}",
+        "percentage": "{percentage}%",
+        "markedOn": "Corretto il {when}",
+        "questionMarks": "{awarded} / {maximum} punti",
+        "partMarks": "Punti: {awarded} / {maximum}",
+        "comment": "Commento del correttore"
+      },
       "errors": { "start": "Impossibile avviare questa prova. Riprova.", "load": "Impossibile caricare questa prova passata.", "resultsLoad": "Impossibile caricare questi risultati.", "empty": "Questa prova non contiene domande.", "closed": "Questa prova è chiusa.", "save": "Impossibile salvare la risposta. Riprova.", "flag": "Impossibile salvare il contrassegno.", "submit": "Impossibile consegnare la prova. Riprova.", "selection": "Impossibile salvare la selezione. Riprova." }
     },
     "practice": {
@@ -1924,6 +1940,7 @@
       "examPapers": "Prove d’esame",
       "exams": "Esami",
       "students": "Studenti",
+      "theoryMarking": "Correzione scritti",
       "subscriptions": "Abbonamenti",
       "payments": "Pagamenti",
       "reports": "Report",
@@ -2317,6 +2334,135 @@
         }
       }
     },
+    "theoryMarking": {
+      "title": "Correzione prove scritte",
+      "detailTitle": "Correggi prova scritta",
+      "subtitle": "Esamina le prove scritte inviate e registra i punteggi. Gli studenti vedono i risultati solo dopo la finalizzazione.",
+      "countsLabel": "Totali per stato di correzione",
+      "status": {
+        "awaiting": "In attesa di correzione",
+        "in_progress": "In corso",
+        "marked": "Corretto"
+      },
+      "filters": {
+        "label": "Filtra invii",
+        "allSubjects": "Tutte le materie",
+        "allPapers": "Tutte le prove",
+        "allStatuses": "Tutti gli stati",
+        "apply": "Applica",
+        "clear": "Cancella filtri"
+      },
+      "subject": "Materia",
+      "paper": "Prova",
+      "statusLabel": "Stato",
+      "student": "Studente",
+      "submitted": "Inviato",
+      "selectedCount": "{count, plural, one {# domanda selezionata} other {# domande selezionate}}",
+      "answers": "Risposte",
+      "autoSubmitted": "Inviato automaticamente allo scadere del tempo",
+      "answeredSplit": "{answered} con risposta · {unanswered} senza risposta",
+      "openFor": "Apri la prova scritta di {name}",
+      "view": "Visualizza",
+      "mark": "Correggi",
+      "resultShort": "{awarded} / {maximum} ({percentage}%)",
+      "untitledPaper": "Prova senza titolo",
+      "loadError": "Impossibile caricare gli invii. Aggiorna la pagina o riprova tra poco.",
+      "detailLoadError": "Impossibile caricare questo invio. Aggiorna la pagina o riprova tra poco.",
+      "empty": "Nessun invio corrisponde a questi filtri.",
+      "emptyAll": "Non è ancora stata inviata nessuna prova scritta.",
+      "results": "{count, plural, one {# invio} other {# invii}}",
+      "pagination": {
+        "label": "Pagine degli invii",
+        "previous": "Precedente",
+        "next": "Successiva",
+        "page": "Pagina {page} di {count}",
+        "status": "Pagina {page} di {count}"
+      },
+      "backToQueue": "Torna alla correzione",
+      "markTitle": "Prova scritta: {name}",
+      "finalResult": "Assegnati {awarded} punti su {maximum} ({percentage}%)",
+      "assessedBy": "Finalizzato da {name} · {when}",
+      "assessedOn": "Finalizzato il {when}",
+      "conflictBody": "Qualcun altro ha modificato questi punteggi. Aggiorna per caricare la versione più recente prima di continuare.",
+      "refresh": "Aggiorna",
+      "summaryTitle": "Invio",
+      "timeUsed": "Tempo impiegato",
+      "minutes": "{minutes, plural, one {# minuto} other {# minuti}}",
+      "selectionRule": "Regola di selezione",
+      "rule": {
+        "all": "Rispondi a tutte le domande",
+        "any": "Rispondi a {count} a scelta",
+        "required": "{required} obbligatorie + {additional} a scelta"
+      },
+      "issue": {
+        "selection_incomplete": "Questo invio non rispetta la regola di selezione della prova, quindi non può essere finalizzato.",
+        "nothing_selected": "Nessuna domanda è stata selezionata per la correzione.",
+        "marks_not_configured": "I punti non sono configurati per questa domanda.",
+        "part_marks_conflict": "La somma dei punti delle parti non corrisponde ai punti della domanda.",
+        "not_reviewed": "Non tutti i punteggi sono stati inseriti.",
+        "above_maximum": "Un punteggio supera il massimo.",
+        "unknown": "Qualcosa richiede attenzione prima della finalizzazione."
+      },
+      "issueForQuestion": "Domanda {number}: {message}",
+      "questionNumber": "Domanda {number}",
+      "marksNotConfigured": "Punti non configurati",
+      "marksShort": "{marks, plural, one {# punto} other {# punti}}",
+      "reviewed": "Corretta",
+      "notReviewed": "Da correggere",
+      "unconfiguredBody": "Questa domanda non aveva punti quando lo studente ha svolto la prova. Non può essere corretta né finalizzata finché la lacuna non viene risolta. I punti attuali non vengono applicati ai tentativi passati.",
+      "conflictMarksBody": "Le parti sommano {parts} punti ma la domanda vale {question}. La finalizzazione è bloccata finché non viene risolto.",
+      "contentChanged": "Questa domanda è stata modificata nella banca domande dopo lo svolgimento della prova. Il testo qui sotto è la versione vista dallo studente; la guida alla correzione mostra il contenuto attuale.",
+      "partLabel": "({label})",
+      "studentResponse": "Risposta dello studente",
+      "noResponse": "Nessuna risposta",
+      "marksAwarded": "Punti assegnati",
+      "marksForPart": "Punti per ({label})",
+      "outOf": "su {maximum}",
+      "markError": {
+        "invalid": "Inserisci un numero con al massimo due decimali.",
+        "negative": "I punti non possono essere negativi.",
+        "above": "I punti non possono superare {maximum}."
+      },
+      "commentLabel": "Commento per lo studente (facoltativo)",
+      "commentHint": "Visibile allo studente solo dopo la finalizzazione. {count}/{max}",
+      "guideTitle": "Guida alla correzione ({count, plural, one {# punto} other {# punti}})",
+      "guideNote": "Visibile solo ai correttori. Mostra la guida attuale della banca domande.",
+      "panelLabel": "Avanzamento della correzione",
+      "runningTotal": "Totale parziale",
+      "totalValue": "{awarded} su {maximum}",
+      "reviewedCount": "{reviewed} domande corrette su {total}",
+      "save": {
+        "pending": "Modifiche non salvate…",
+        "saving": "Salvataggio…",
+        "saved": "Tutte le modifiche sono salvate",
+        "savedAt": "Salvato alle {time}",
+        "failed": "Impossibile salvare. Controlla i punteggi e riprova.",
+        "conflict": "Non salvato: questi punteggi sono stati modificati altrove."
+      },
+      "saveProgress": "Salva avanzamento",
+      "finalise": "Finalizza punteggi",
+      "blocker": {
+        "invalid": "Correggi i punteggi evidenziati.",
+        "review": "{count, plural, one {# domanda richiede ancora punti.} other {# domande richiedono ancora punti.}}",
+        "marks": "{count, plural, one {# domanda ha un problema di punti.} other {# domande hanno un problema di punti.}}",
+        "selection": "L'invio non rispetta la regola di selezione.",
+        "unsaved": "Salva le ultime modifiche."
+      },
+      "draftPrivate": "Punteggi e commenti in bozza restano privati fino alla finalizzazione.",
+      "finaliseError": {
+        "incomplete": "Non è ancora possibile finalizzare i punteggi:",
+        "conflict": "Questi punteggi sono stati modificati altrove. Aggiorna prima di finalizzare.",
+        "forbidden": "Non hai l'autorizzazione per finalizzare i punteggi.",
+        "unknown": "Impossibile finalizzare i punteggi. Riprova tra poco."
+      },
+      "confirmTitle": "Finalizzare i punteggi?",
+      "confirmDescription": "Lo studente vedrà punteggi e commenti. I punteggi finalizzati non possono essere modificati.",
+      "confirmTotal": "Assegnati {awarded} punti su {maximum}",
+      "confirmPercentage": "{percentage}% complessivo",
+      "keepMarking": "Continua a correggere",
+      "confirmFinalise": "Finalizza",
+      "finalising": "Finalizzazione…"
+    },
     "team": {
       "title": "Team e permessi",
       "subtitleSuper": "Tutti gli account amministratore di TabTech e dei team clienti. Ogni persona accede con il proprio account.",
@@ -2453,6 +2599,12 @@
           "manage": {
             "label": "Gestire gli account studenti",
             "hint": "Modificare i profili e disattivare o riattivare gli account. Ogni modifica è tracciata."
+          }
+        },
+        "assessments": {
+          "mark": {
+            "label": "Correggere le prove scritte",
+            "hint": "Esaminare le prove scritte inviate, salvare punteggi in bozza e finalizzare i risultati visibili agli studenti. Ogni finalizzazione viene registrata."
           }
         },
         "subscriptions": {

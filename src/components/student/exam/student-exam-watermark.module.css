@@ -1,0 +1,60 @@
+/* The question card: isolation keeps the layer inside the card's own stacking context, so it never rises above the shell, rail or dialogs. */
+.host {
+  position: relative;
+  isolation: isolate;
+}
+
+/*
+ * Sits over the card content because options and answer boxes have solid surfaces that would hide anything underneath.
+ * It never takes the pointer, so every control stays usable.
+ */
+.watermark {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  border-radius: inherit;
+  background-color: var(--student-ink, #12233f);
+  opacity: 0.1;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  /*
+   * Two whole names, staggered upper-left and lower-right so they never overlap on a short card.
+   * Percentage positions keep each copy inside the card; the width cap keeps long names from colliding.
+   */
+  -webkit-mask-image: var(--exam-watermark-tight-image), var(--exam-watermark-tight-image);
+  mask-image: var(--exam-watermark-tight-image), var(--exam-watermark-tight-image);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: 22% 16%, 78% 84%;
+  mask-position: 22% 16%, 78% 84%;
+  -webkit-mask-size: min(calc(var(--exam-watermark-width) * 0.82), 56%) auto;
+  mask-size: min(calc(var(--exam-watermark-width) * 0.82), 56%) auto;
+}
+
+:global([data-student-shell="true"][data-theme="dark"]) .watermark {
+  opacity: 0.12;
+}
+
+@media (max-width: 639px) {
+  .watermark {
+    opacity: 0.09;
+    /* A single centred column of whole names: no sideways repeats, nothing clipped at the card edges. */
+    -webkit-mask-image: var(--exam-watermark-image);
+    mask-image: var(--exam-watermark-image);
+    -webkit-mask-repeat: no-repeat space;
+    mask-repeat: no-repeat space;
+    -webkit-mask-position: center;
+    mask-position: center;
+    -webkit-mask-size: min(calc(var(--exam-watermark-width) * 0.72), 84%) auto;
+    mask-size: min(calc(var(--exam-watermark-width) * 0.72), 84%) auto;
+  }
+}
+
+@media print {
+  .watermark {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}

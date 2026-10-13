@@ -1,0 +1,201 @@
+"use client";
+
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import Link from "next/link";
+import { useFormatter, useTranslations } from "next-intl";
+
+import { AdminSelectField, type AdminSelectOption } from "@/components/admin/content/admin-select";
+import { studentPageWindow } from "@/lib/admin/student-directory";
+import { theoryMarkingQuery, type TheoryMarkingFilters, type TheoryMarkingStatus, type TheoryQueue, type TheoryQueueItem } from "@/lib/admin/theory-marking";
+import { cn } from "@/utils/cn";
+import team from "@/components/admin/admin-team.module.css";
+import directory from "@/components/admin/students/admin-students.module.css";
+import styles from "@/components/admin/theory-marking/theory-marking.module.css";
+
+const STATUS_TONE: Record<TheoryMarkingStatus, AdminSelectOption["tone"]> = { awaiting: "amber", in_progress: "blue", marked: "green" };
+
+export function TheoryMarkingQueue({ queue, filters, basePath }: { queue: TheoryQueue | null; filters: TheoryMarkingFilters; basePath: string }) {
+  const t = useTranslations("admin.theoryMarking");
+  const f = useFormatter();
+  const filtered = Boolean(filters.subject || filters.paper || filters.status);
+  const subjects = queue?.subjects ?? [];
+  const papers = (queue?.papers ?? []).filter((paper) => !filters.subject || paper.subjectId === filters.subject);
+  const paperName = (title: string | null, year: number | null) => [title, year].filter(Boolean).join(" · ") || t("untitledPaper");
+
+  const subjectOptions: AdminSelectOption[] = [{ value: "", label: t("filters.allSubjects") }, ...subjects.map((item) => ({ value: item.id, label: item.name }))];
+  const paperOptions: AdminSelectOption[] = [{ value: "", label: t("filters.allPapers") }, ...papers.map((item) => ({ value: item.id, label: paperName(item.title, item.year) }))];
+  const statusOptions: AdminSelectOption[] = [
+    { value: "", label: t("filters.allStatuses") },
+    ...(["awaiting", "in_progress", "marked"] as const).map((value) => ({ value, label: t(`status.${value}`), tone: STATUS_TONE[value] })),
+  ];
+  const pageHref = (page: number) => `${basePath}${theoryMarkingQuery(filters, page)}`;
+  const href = (item: TheoryQueueItem) => `${basePath}/${item.attemptId}`;
+  const when = (value: string | null) => (value ? f.dateTime(new Date(value), { dateStyle: "medium", timeStyle: "short" }) : "—");
+
+  const badge = (item: TheoryQueueItem) => (
+    <span className={cn(team.badge, styles.statusBadge)} data-status={item.markingStatus}>
+      {t(`status.${item.markingStatus}`)}
+    </span>
+  );
+  const result = (item: TheoryQueueItem) =>
+    item.markingStatus === "marked" && item.awardedTotal !== null && item.maximumTotal !== null
+      ? t("resultShort", { awarded: f.number(item.awardedTotal), maximum: f.number(item.maximumTotal), percentage: f.number(item.percentage ?? 0) })
+      : null;
+
+  return (
+    <div className={team.page}>
+      <header className={team.head}>
+        <div>
+          <h1 className={team.title}>{t("title")}</h1>
+          <p className={team.subtitle}>{t("subtitle")}</p>
+        </div>
+      </header>
+
+      {queue ? (
+        <ul className={styles.counts} aria-label={t("countsLabel")}>
+          {(["awaiting", "in_progress", "marked"] as const).map((status) => (
+            <li key={status}>
+              <Link
+                href={`${basePath}${theoryMarkingQuery({ ...filters, status: filters.status === status ? "" : status }, 1)}`}
+                className={styles.countCard}
+                data-status={status}
+                aria-current={filters.status === status ? "true" : undefined}
+              >
+                <span className={styles.countValue}>{f.number(queue.counts[status])}</span>
+                <span className={styles.countLabel}>{t(`status.${status}`)}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      <form method="get" action={basePath} className={cn(team.card, styles.toolbar)} aria-label={t("filters.label")}>
+        <div>
+          <label id="marking-subject-label" className={team.filterLabel} htmlFor="marking-subject">{t("subject")}</label>
+          <AdminSelectField id="marking-subject" labelId="marking-subject-label" name="subject" defaultValue={filters.subject} options={subjectOptions} />
+        </div>
+        <div>
+          <label id="marking-paper-label" className={team.filterLabel} htmlFor="marking-paper">{t("paper")}</label>
+          <AdminSelectField id="marking-paper" labelId="marking-paper-label" name="paper" defaultValue={filters.paper} options={paperOptions} />
+        </div>
+        <div>
+          <label id="marking-status-label" className={team.filterLabel} htmlFor="marking-status">{t("statusLabel")}</label>
+          <AdminSelectField id="marking-status" labelId="marking-status-label" name="status" defaultValue={filters.status} options={statusOptions} />
+        </div>
+        <div className={directory.toolbarActions}>
+          <button className={team.primary} type="submit">{t("filters.apply")}</button>
+          {filtered ? <Link className={team.ghost} href={basePath}>{t("filters.clear")}</Link> : null}
+        </div>
+      </form>
+
+      {!queue ? (
+        <p className={cn(team.status, team.statusError)} role="alert">{t("loadError")}</p>
+      ) : queue.items.length === 0 ? (
+        <section className={team.card}>
+          <p className={team.empty}>{filtered ? t("empty") : t("emptyAll")}</p>
+        </section>
+      ) : (
+        <>
+          <p className={directory.resultMeta} aria-live="polite">{t("results", { count: queue.total })}</p>
+          <section className={cn(team.card, team.desktopOnly, directory.tableWrap)}>
+            <table className={team.table}>
+              <thead>
+                <tr>
+                  <th>{t("student")}</th>
+                  <th>{t("subject")}</th>
+                  <th>{t("paper")}</th>
+                  <th>{t("submitted")}</th>
+                  <th>{t("answers")}</th>
+                  <th>{t("statusLabel")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {queue.items.map((item) => (
+                  <tr key={item.attemptId}>
+                    <td>
+                      <Link className={directory.nameLink} href={href(item)}>{item.studentName}</Link>
+                    </td>
+                    <td className={directory.cellMuted}>{item.subjectName}</td>
+                    <td className={styles.paperCell}>{paperName(item.paperTitle, item.paperYear)}</td>
+                    <td className={directory.cellMuted}>
+                      <time dateTime={item.submittedAt ?? undefined}>{when(item.submittedAt)}</time>
+                      {item.autoSubmitted ? <span className={styles.subtle}>{t("autoSubmitted")}</span> : null}
+                    </td>
+                    <td className={directory.cellMuted}>
+                      <span className={styles.cellStrong}>{t("selectedCount", { count: item.selected })}</span>
+                      <span className={styles.subtle}>{t("answeredSplit", { answered: item.answered, unanswered: item.unanswered })}</span>
+                    </td>
+                    <td>
+                      <div className={styles.statusCell}>
+                        {badge(item)}
+                        {result(item) ? <span className={styles.subtle}>{result(item)}</span> : null}
+                        <Link className={styles.rowAction} href={href(item)} aria-label={t("openFor", { name: item.studentName })}>
+                          {item.markingStatus === "marked" ? t("view") : t("mark")}
+                          <ChevronRight aria-hidden="true" size={14} />
+                        </Link>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+          <section className={cn(team.card, team.mobileOnly)}>
+            <ul className={directory.mobileCards}>
+              {queue.items.map((item) => (
+                <li key={item.attemptId}>
+                  <Link className={directory.mobileCard} href={href(item)} aria-label={t("openFor", { name: item.studentName })}>
+                    <div className={styles.mobileHead}>
+                      <p className={team.personName}>{item.studentName}</p>
+                      {badge(item)}
+                    </div>
+                    <dl className={directory.mobileFacts}>
+                      <div><dt>{t("subject")}</dt><dd>{item.subjectName}</dd></div>
+                      <div><dt>{t("paper")}</dt><dd>{paperName(item.paperTitle, item.paperYear)}</dd></div>
+                      <div><dt>{t("submitted")}</dt><dd>{when(item.submittedAt)}</dd></div>
+                      <div><dt>{t("answers")}</dt><dd>{t("selectedCount", { count: item.selected })} · {t("answeredSplit", { answered: item.answered, unanswered: item.unanswered })}</dd></div>
+                    </dl>
+                    {result(item) ? <p className={styles.subtle}>{result(item)}</p> : null}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+          {queue.pageCount > 1 ? (
+            <nav className={directory.pager} aria-label={t("pagination.label")}>
+              {queue.page > 1 ? (
+                <Link className={team.secondary} href={pageHref(queue.page - 1)} rel="prev"><ChevronLeft aria-hidden="true" size={16} />{t("pagination.previous")}</Link>
+              ) : (
+                <span className={cn(team.secondary, directory.pagerDisabled)} aria-disabled="true"><ChevronLeft aria-hidden="true" size={16} />{t("pagination.previous")}</span>
+              )}
+              <ol className={directory.pagerPages}>
+                {studentPageWindow(queue.page, queue.pageCount).map((n, i) =>
+                  n === null ? (
+                    <li key={`gap-${i}`} className={directory.pagerGap} aria-hidden="true">…</li>
+                  ) : (
+                    <li key={n}>
+                      <Link
+                        className={cn(directory.pagerPage, n === queue.page && directory.pagerCurrent)}
+                        href={pageHref(n)}
+                        aria-current={n === queue.page ? "page" : undefined}
+                        aria-label={t("pagination.page", { page: n, count: queue.pageCount })}
+                      >
+                        {n}
+                      </Link>
+                    </li>
+                  ),
+                )}
+              </ol>
+              <span className={directory.pagerStatus}>{t("pagination.status", { page: queue.page, count: queue.pageCount })}</span>
+              {queue.page < queue.pageCount ? (
+                <Link className={team.secondary} href={pageHref(queue.page + 1)} rel="next">{t("pagination.next")}<ChevronRight aria-hidden="true" size={16} /></Link>
+              ) : (
+                <span className={cn(team.secondary, directory.pagerDisabled)} aria-disabled="true">{t("pagination.next")}<ChevronRight aria-hidden="true" size={16} /></span>
+              )}
+            </nav>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}

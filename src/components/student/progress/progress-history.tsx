@@ -149,9 +149,13 @@ export function ProgressHistory({
           {rows.items.map((item) => (
             <li key={item.id} className={styles.attempt}>
               <h3>{item.subjectName}</h3>
-              <p className={styles.meta}>{t(progressModeLabelKey(item.learningMode, item.feedbackMode))}</p>
+              <p className={styles.meta}>{item.theory ? t("historyTheory") : t(progressModeLabelKey(item.learningMode, item.feedbackMode))}</p>
               <p className={styles.meta}>{item.submittedAt ? formatDate(item.submittedAt, locale) : t("none")}</p>
-              <p className={styles.score}>{item.percentage === null ? t("none") : t("percent", { value: formatNumber(item.percentage, locale) })}</p>
+              <p className={styles.score}>
+                {item.awaitingAssessment
+                  ? t("awaitingAssessment")
+                  : item.percentage === null ? t("none") : t("percent", { value: formatNumber(item.percentage, locale) })}
+              </p>
               <Button href={item.href} variant="secondary" className={styles.results}>{t("results")}</Button>
             </li>
           ))}

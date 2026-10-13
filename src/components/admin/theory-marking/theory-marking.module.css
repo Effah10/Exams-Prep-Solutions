@@ -1,0 +1,492 @@
+.statusBadge[data-status="awaiting"] {
+  background: var(--admin-amber-soft);
+  color: var(--admin-amber);
+}
+
+.statusBadge[data-status="in_progress"] {
+  background: var(--admin-soft);
+  color: var(--admin-navy-soft);
+}
+
+.statusBadge[data-status="marked"] {
+  background: var(--admin-green-soft);
+  color: var(--admin-green);
+}
+
+.subtle {
+  display: block;
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.counts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.countCard {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-height: 4.5rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--admin-border);
+  border-left-width: 4px;
+  border-radius: var(--admin-radius);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow);
+  color: var(--admin-ink);
+  text-decoration: none;
+}
+
+.countCard[data-status="awaiting"] {
+  border-left-color: var(--admin-amber);
+}
+
+.countCard[data-status="in_progress"] {
+  border-left-color: var(--admin-navy-soft);
+}
+
+.countCard[data-status="marked"] {
+  border-left-color: var(--admin-green);
+}
+
+.countCard:hover,
+.countCard[aria-current="true"] {
+  background: var(--admin-soft);
+}
+
+.countCard:focus-visible {
+  outline: 3px solid var(--admin-focus);
+  outline-offset: 2px;
+}
+
+.countValue {
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.countLabel {
+  color: var(--admin-muted);
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.toolbar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: 0.85rem;
+  align-items: end;
+  padding: 0.9rem 1rem;
+}
+
+.paperCell {
+  min-width: 9rem;
+  color: var(--admin-ink);
+}
+
+.cellStrong {
+  display: block;
+  color: var(--admin-ink);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.statusCell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
+}
+
+.rowAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  min-height: 1.75rem;
+  border-radius: 0.4rem;
+  color: var(--admin-navy-soft);
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.rowAction:hover {
+  text-decoration: underline;
+}
+
+.rowAction:focus-visible {
+  outline: 3px solid var(--admin-focus);
+  outline-offset: 2px;
+}
+
+.mobileHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.finalBanner {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.9rem 1.1rem;
+  border-color: var(--admin-green);
+  background: var(--admin-green-soft);
+  color: var(--admin-green);
+}
+
+.finalTitle {
+  margin: 0 0 0.15rem;
+  color: var(--admin-ink);
+  font-weight: 750;
+}
+
+.conflict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.conflict > span {
+  flex: 1 1 16rem;
+}
+
+.question {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1.05rem 1.15rem;
+  scroll-margin-top: calc(var(--admin-topbar-height, 3.75rem) + 1rem);
+}
+
+.questionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.questionTitle {
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: 1.05rem;
+  font-weight: 750;
+}
+
+.questionMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.maxBadge {
+  background: var(--admin-soft);
+  color: var(--admin-navy-soft);
+}
+
+.warnBadge {
+  background: var(--admin-danger-soft);
+  color: var(--admin-danger);
+}
+
+.reviewState {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--admin-muted);
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.reviewState[data-reviewed="true"] {
+  color: var(--admin-green);
+}
+
+.warning,
+.note {
+  margin: 0;
+  padding: 0.65rem 0.8rem;
+  border-radius: 0.6rem;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.warning {
+  background: var(--admin-danger-soft);
+  color: var(--admin-danger);
+}
+
+.note {
+  background: var(--admin-amber-soft);
+  color: var(--admin-amber);
+}
+
+.prompt {
+  color: var(--admin-ink);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.tree {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.part {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.part[data-depth] {
+  padding-left: 0.9rem;
+  border-left: 2px solid var(--admin-border);
+}
+
+.partLabel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--admin-ink);
+  font-weight: 750;
+}
+
+.partMarks {
+  color: var(--admin-muted);
+  font-size: 0.78rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.response {
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--admin-border);
+  border-radius: 0.6rem;
+  background: var(--admin-soft);
+}
+
+.responseHeading {
+  margin: 0 0 0.3rem;
+  color: var(--admin-muted);
+  font-size: 0.72rem;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.responseText {
+  margin: 0;
+  color: var(--admin-ink);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.noResponse {
+  margin: 0;
+  color: var(--admin-muted);
+  font-style: italic;
+}
+
+.markField,
+.commentField {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.markLabel {
+  color: var(--admin-ink);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.markInputRow {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.markInput,
+.comment {
+  border: 1px solid var(--admin-border);
+  border-radius: 0.55rem;
+  background: var(--admin-surface);
+  color: var(--admin-ink);
+  font: inherit;
+}
+
+.markInput {
+  width: 6rem;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.6rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.comment {
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.55rem 0.7rem;
+  resize: vertical;
+}
+
+.markInput:focus-visible,
+.comment:focus-visible {
+  outline: 3px solid var(--admin-focus);
+  outline-offset: 1px;
+}
+
+.markInput[aria-invalid="true"] {
+  border-color: var(--admin-danger);
+}
+
+.markInput:disabled,
+.comment:disabled {
+  background: var(--admin-soft);
+  color: var(--admin-muted);
+  cursor: not-allowed;
+}
+
+.markMax {
+  color: var(--admin-muted);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.fieldError {
+  margin: 0;
+  color: var(--admin-danger);
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.guide {
+  padding: 0.7rem 0.85rem;
+  border: 1px dashed var(--admin-border);
+  border-radius: 0.6rem;
+}
+
+.guide summary {
+  color: var(--admin-navy-soft);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.guide ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0.5rem 0 0;
+  padding-left: 1.1rem;
+  color: var(--admin-ink);
+  line-height: 1.5;
+}
+
+.guide li span + span {
+  margin-left: 0.4rem;
+}
+
+.guidePart {
+  font-weight: 700;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.totalLabel {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 0.78rem;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.total {
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: 1.6rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.saveStatus {
+  min-height: 1.2rem;
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 0.82rem;
+}
+
+.saveStatus[data-state="saved"] {
+  color: var(--admin-green);
+}
+
+.saveStatus[data-state="failed"],
+.saveStatus[data-state="conflict"] {
+  color: var(--admin-danger);
+}
+
+.blockers {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding-left: 1.1rem;
+  color: var(--admin-muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.confirmTotal {
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+@media (max-width: 900px) {
+  .toolbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .counts {
+    gap: 0.5rem;
+  }
+
+  .countCard {
+    min-height: 0;
+    padding: 0.65rem 0.7rem;
+  }
+
+  .countValue {
+    font-size: 1.25rem;
+  }
+
+  .part[data-depth] {
+    padding-left: 0.6rem;
+  }
+}

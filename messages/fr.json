@@ -1115,6 +1115,13 @@
       "subjectBar": "{subject} : {value} des réponses d’évaluation sont justes",
       "subjectMeta": "{correct} sur {scored} · {value}",
       "subjectNoAssessment": "Pas encore d’évaluation.",
+      "aboutTheory": "Les épreuves écrites ne comptent qu’après leur finalisation par un correcteur. Elles sont présentées en points, séparément des réponses objectives.",
+      "theorySummary": "Épreuves écrites : {awarded} points sur {maximum} · {value} ({count, plural, one {# épreuve corrigée} other {# épreuves corrigées}})",
+      "theoryAwaiting": "{count, plural, one {# épreuve écrite attend} other {# épreuves écrites attendent}} une correction et ne {count, plural, one {compte} other {comptent}} pas encore.",
+      "subjectTheory": "Épreuves écrites : {awarded} points sur {maximum} · {value}",
+      "subjectTheoryAwaiting": "{count, plural, one {# épreuve écrite} other {# épreuves écrites}} en attente de correction",
+      "historyTheory": "Ancien sujet écrit",
+      "awaitingAssessment": "En attente de correction",
       "subjectLearning": "{scored} notées · {unanswered} sans réponse",
       "weakTitle": "Thèmes à améliorer",
       "weakHint": "Au moins {minimum} réponses notées, et moins de {weak} %.",
@@ -1574,6 +1581,15 @@
       "navLabel": "Question {number}{answered}{flagged}", "answeredSuffix": ", répondue", "unselectedSuffix": ", non sélectionnée", "requiredSuffix": ", obligatoire", "flaggedSuffix": ", marquée", "submit": "Remettre le sujet", "leave": "Quitter et reprendre plus tard",
       "submitTitle": "Remettre ce sujet ?", "submitDescription": "Les réponses enregistrées seront notées et ne pourront plus être modifiées.", "submitting": "Remise…", "keepWorking": "Continuer",
       "subjectFallback": "Matière", "backToPapers": "Retour aux anciens sujets",
+      "assessed": {
+        "title": "Corrigé",
+        "score": "{awarded} points sur {maximum}",
+        "percentage": "{percentage} %",
+        "markedOn": "Corrigé le {when}",
+        "questionMarks": "{awarded} / {maximum} points",
+        "partMarks": "Points : {awarded} / {maximum}",
+        "comment": "Commentaire du correcteur"
+      },
       "errors": { "start": "Impossible de démarrer ce sujet. Réessayez.", "load": "Impossible de charger cet ancien sujet.", "resultsLoad": "Impossible de charger ces résultats.", "empty": "Ce sujet ne contient aucune question.", "closed": "Ce sujet est fermé.", "save": "Impossible d’enregistrer votre réponse. Réessayez.", "flag": "Impossible d’enregistrer la marque.", "submit": "Impossible de remettre le sujet. Réessayez.", "selection": "Impossible d’enregistrer la sélection. Réessayez." }
     },
     "practice": {
@@ -1924,6 +1940,7 @@
       "examPapers": "Épreuves d’examen",
       "exams": "Examens",
       "students": "Élèves",
+      "theoryMarking": "Correction écrite",
       "subscriptions": "Abonnements",
       "payments": "Paiements",
       "reports": "Rapports",
@@ -2317,6 +2334,135 @@
         }
       }
     },
+    "theoryMarking": {
+      "title": "Correction des épreuves écrites",
+      "detailTitle": "Corriger l'épreuve écrite",
+      "subtitle": "Examinez les épreuves écrites soumises et saisissez les notes. Les élèves ne voient les résultats qu'après la finalisation.",
+      "countsLabel": "Totaux par statut de correction",
+      "status": {
+        "awaiting": "En attente de correction",
+        "in_progress": "En cours",
+        "marked": "Corrigé"
+      },
+      "filters": {
+        "label": "Filtrer les soumissions",
+        "allSubjects": "Toutes les matières",
+        "allPapers": "Toutes les épreuves",
+        "allStatuses": "Tous les statuts",
+        "apply": "Appliquer",
+        "clear": "Effacer les filtres"
+      },
+      "subject": "Matière",
+      "paper": "Épreuve",
+      "statusLabel": "Statut",
+      "student": "Élève",
+      "submitted": "Soumis",
+      "selectedCount": "{count, plural, one {# question sélectionnée} other {# questions sélectionnées}}",
+      "answers": "Réponses",
+      "autoSubmitted": "Soumis automatiquement à la fin du temps",
+      "answeredSplit": "{answered} avec réponse · {unanswered} sans réponse",
+      "openFor": "Ouvrir l'épreuve écrite de {name}",
+      "view": "Voir",
+      "mark": "Corriger",
+      "resultShort": "{awarded} / {maximum} ({percentage} %)",
+      "untitledPaper": "Épreuve sans titre",
+      "loadError": "Impossible de charger les soumissions. Actualisez la page ou réessayez bientôt.",
+      "detailLoadError": "Impossible de charger cette soumission. Actualisez la page ou réessayez bientôt.",
+      "empty": "Aucune soumission ne correspond à ces filtres.",
+      "emptyAll": "Aucune épreuve écrite n'a encore été soumise.",
+      "results": "{count, plural, one {# soumission} other {# soumissions}}",
+      "pagination": {
+        "label": "Pages des soumissions",
+        "previous": "Précédent",
+        "next": "Suivant",
+        "page": "Page {page} sur {count}",
+        "status": "Page {page} sur {count}"
+      },
+      "backToQueue": "Retour à la correction",
+      "markTitle": "Épreuve écrite : {name}",
+      "finalResult": "{awarded} points sur {maximum} attribués ({percentage} %)",
+      "assessedBy": "Finalisé par {name} · {when}",
+      "assessedOn": "Finalisé le {when}",
+      "conflictBody": "Quelqu'un d'autre a modifié ces notes. Actualisez pour charger la dernière version avant de continuer.",
+      "refresh": "Actualiser",
+      "summaryTitle": "Soumission",
+      "timeUsed": "Temps utilisé",
+      "minutes": "{minutes, plural, one {# minute} other {# minutes}}",
+      "selectionRule": "Règle de sélection",
+      "rule": {
+        "all": "Répondre à toutes les questions",
+        "any": "Répondre à {count} au choix",
+        "required": "{required} obligatoire(s) + {additional} au choix"
+      },
+      "issue": {
+        "selection_incomplete": "Cette soumission ne respecte pas la règle de sélection de l'épreuve et ne peut pas être finalisée.",
+        "nothing_selected": "Aucune question n'a été sélectionnée pour la correction.",
+        "marks_not_configured": "Les points ne sont pas configurés pour cette question.",
+        "part_marks_conflict": "La somme des points des parties ne correspond pas aux points de la question.",
+        "not_reviewed": "Toutes les notes n'ont pas été saisies.",
+        "above_maximum": "Une note dépasse le maximum.",
+        "unknown": "Un point doit être réglé avant la finalisation."
+      },
+      "issueForQuestion": "Question {number} : {message}",
+      "questionNumber": "Question {number}",
+      "marksNotConfigured": "Points non configurés",
+      "marksShort": "{marks, plural, one {# point} other {# points}}",
+      "reviewed": "Corrigée",
+      "notReviewed": "Non corrigée",
+      "unconfiguredBody": "Cette question n'avait pas de points lorsque l'élève a passé l'épreuve. Elle ne peut être ni corrigée ni finalisée tant que ce manque n'est pas résolu. Les points actuels ne sont pas appliqués aux tentatives passées.",
+      "conflictMarksBody": "Les parties totalisent {parts} points alors que la question en vaut {question}. La finalisation est bloquée jusqu'à résolution.",
+      "contentChanged": "Cette question a été modifiée dans la banque de questions après le passage de l'épreuve. L'énoncé ci-dessous est celui vu par l'élève ; le guide de correction affiche le contenu actuel.",
+      "partLabel": "({label})",
+      "studentResponse": "Réponse de l'élève",
+      "noResponse": "Pas de réponse",
+      "marksAwarded": "Points attribués",
+      "marksForPart": "Points pour ({label})",
+      "outOf": "sur {maximum}",
+      "markError": {
+        "invalid": "Saisissez un nombre avec au plus deux décimales.",
+        "negative": "Les points ne peuvent pas être négatifs.",
+        "above": "Les points ne peuvent pas dépasser {maximum}."
+      },
+      "commentLabel": "Commentaire pour l'élève (facultatif)",
+      "commentHint": "Visible par l'élève uniquement après la finalisation. {count}/{max}",
+      "guideTitle": "Guide de correction ({count, plural, one {# élément} other {# éléments}})",
+      "guideNote": "Visible uniquement par les correcteurs. Affiche le guide actuel de la banque de questions.",
+      "panelLabel": "Progression de la correction",
+      "runningTotal": "Total en cours",
+      "totalValue": "{awarded} sur {maximum}",
+      "reviewedCount": "{reviewed} question(s) corrigée(s) sur {total}",
+      "save": {
+        "pending": "Modifications non enregistrées…",
+        "saving": "Enregistrement…",
+        "saved": "Toutes les modifications sont enregistrées",
+        "savedAt": "Enregistré à {time}",
+        "failed": "Enregistrement impossible. Vérifiez vos notes et réessayez.",
+        "conflict": "Non enregistré : ces notes ont été modifiées ailleurs."
+      },
+      "saveProgress": "Enregistrer la progression",
+      "finalise": "Finaliser les notes",
+      "blocker": {
+        "invalid": "Corrigez les notes signalées.",
+        "review": "{count, plural, one {# question attend encore des points.} other {# questions attendent encore des points.}}",
+        "marks": "{count, plural, one {# question présente un problème de points.} other {# questions présentent un problème de points.}}",
+        "selection": "La soumission ne respecte pas la règle de sélection.",
+        "unsaved": "Enregistrez vos dernières modifications."
+      },
+      "draftPrivate": "Les notes et commentaires en brouillon restent privés jusqu'à la finalisation.",
+      "finaliseError": {
+        "incomplete": "Les notes ne peuvent pas encore être finalisées :",
+        "conflict": "Ces notes ont été modifiées ailleurs. Actualisez avant de finaliser.",
+        "forbidden": "Vous n'avez pas l'autorisation de finaliser les notes.",
+        "unknown": "Les notes n'ont pas pu être finalisées. Réessayez bientôt."
+      },
+      "confirmTitle": "Finaliser les notes ?",
+      "confirmDescription": "L'élève verra ses notes et commentaires. Les notes finalisées ne peuvent plus être modifiées.",
+      "confirmTotal": "{awarded} points sur {maximum} attribués",
+      "confirmPercentage": "{percentage} % au total",
+      "keepMarking": "Continuer la correction",
+      "confirmFinalise": "Finaliser",
+      "finalising": "Finalisation…"
+    },
     "team": {
       "title": "Équipe et autorisations",
       "subtitleSuper": "Tous les comptes administrateurs de TabTech et des équipes clientes. Chaque personne se connecte avec son propre compte.",
@@ -2453,6 +2599,12 @@
           "manage": {
             "label": "Gérer les comptes élèves",
             "hint": "Modifier les profils et désactiver ou réactiver les comptes. Chaque modification est auditée."
+          }
+        },
+        "assessments": {
+          "mark": {
+            "label": "Corriger les épreuves écrites",
+            "hint": "Examiner les épreuves écrites soumises, enregistrer des notes en brouillon et finaliser les résultats visibles par les élèves. Chaque finalisation est auditée."
           }
         },
         "subscriptions": {

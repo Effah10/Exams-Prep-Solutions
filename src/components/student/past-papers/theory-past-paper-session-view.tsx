@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { RichContent } from "@/components/content/rich-content";
+import { StudentExamWatermark, studentExamWatermarkHost } from "@/components/student/exam/student-exam-watermark";
 import { Dialog } from "@/components/ui/dialog";
 import { flagPastPaperQuestionAction, saveTheoryResponseAction, setTheorySelectionAction, submitPastPaperAction } from "@/lib/student/past-papers/actions";
 import { pastPaperResultsHref } from "@/lib/student/past-papers/links";
@@ -77,6 +78,7 @@ export function TheoryPastPaperSessionView(props: {
   subjectName: string;
   subjectHref: string;
   fixtureMode?: boolean;
+  watermarkName?: string;
 }) {
   const t = useTranslations("student.pastPapers");
   const [boot, setBoot] = useState<{ session: TheoryPastPaperSession; index: number } | null>(null);
@@ -99,12 +101,14 @@ function TheoryPastPaperSessionBody({
   subjectName,
   subjectHref,
   fixtureMode = false,
+  watermarkName,
 }: {
   initialSession: TheoryPastPaperSession;
   initialIndex: number;
   subjectName: string;
   subjectHref: string;
   fixtureMode?: boolean;
+  watermarkName?: string;
 }) {
   const t = useTranslations("student.pastPapers");
   const locale = useLocale();
@@ -360,7 +364,8 @@ function TheoryPastPaperSessionBody({
       </header>
       <div className={styles.layout}>
         <main className={styles.main}>
-          <section className={cn(styles.panel, styles.questionPanel)}>
+          <section className={cn(styles.panel, styles.questionPanel, watermarkName && studentExamWatermarkHost)}>
+            {watermarkName ? <StudentExamWatermark name={watermarkName} /> : null}
             <div className={styles.questionHead}>
               <h2 className={styles.questionNumber}>{t("progress", { current: current.question.sourceNumber ?? index + 1, total: session.questions.length })}</h2>
               <p className={styles.saveStatus} data-state={saveState} data-testid="theory-save-status" role="status">{saveLabel}</p>

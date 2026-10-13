@@ -125,7 +125,7 @@ function TheoryFixture() {
   };
   return (
     <StudentShell fullName="Ama Mensah" userId="fixture-theory" theme="light" onboarding={onboarding}>
-      <TheoryPastPaperSessionView initialSession={fixtureSession(rule)} subjectName="Social Studies" subjectHref="/dev/student-exams" fixtureMode />
+      <TheoryPastPaperSessionView initialSession={fixtureSession(rule)} subjectName="Social Studies" subjectHref="/dev/student-exams" fixtureMode watermarkName="Ama Mensah" />
     </StudentShell>
   );
 }

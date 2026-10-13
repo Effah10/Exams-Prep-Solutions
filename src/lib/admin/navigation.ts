@@ -4,7 +4,7 @@ import { canManageTeam, hasAdminPermission, type AdminAccess, type AdminPermissi
 export const ADMIN_NAV_GROUPS = ["overview", "learning", "people", "operations", "system"] as const;
 export type AdminNavGroup = (typeof ADMIN_NAV_GROUPS)[number];
 
-export type AdminNavItemId = "dashboard" | "subjects" | "questions" | "examPapers" | "students" | "team" | "support" | "audit";
+export type AdminNavItemId = "dashboard" | "subjects" | "questions" | "examPapers" | "students" | "theoryMarking" | "team" | "support" | "audit";
 
 export type AdminNavItem = {
   id: AdminNavItemId;
@@ -21,6 +21,7 @@ export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
   { id: "questions", href: adminRoutes.questions, group: "learning", requires: "content.view" },
   { id: "examPapers", href: adminRoutes.examPapers, group: "learning", requires: "content.view" },
   { id: "students", href: adminRoutes.students, group: "people", requires: "students.view" },
+  { id: "theoryMarking", href: adminRoutes.theoryMarking, group: "people", requires: "assessments.mark" },
   { id: "team", href: adminRoutes.team, group: "people", requires: "team" },
   { id: "support", href: adminRoutes.support, group: "operations", requires: "support.view" },
   { id: "audit", href: adminRoutes.audit, group: "system", requires: "audit.view" },
@@ -54,6 +55,7 @@ const ADMIN_ROUTE_RULES: readonly { pattern: RegExp; requires: AdminRouteRequire
   { pattern: new RegExp(`^/admin/exam-papers(/${ROUTE_ID})?$`), requires: "content.view" },
   { pattern: new RegExp(`^/admin/(subjects|topics|questions)(/${ROUTE_ID})?$`), requires: "content.view" },
   { pattern: new RegExp(`^/admin/students(/${ROUTE_ID})?$`), requires: "students.view" },
+  { pattern: new RegExp(`^/admin/theory-marking(/${ROUTE_ID})?$`), requires: "assessments.mark" },
   { pattern: new RegExp(`^/admin/support(/tickets/${ROUTE_ID})?$`), requires: "support.view" },
   { pattern: /^\/admin\/team$/, requires: "team" },
   { pattern: /^\/admin\/audit$/, requires: "audit.view" },
