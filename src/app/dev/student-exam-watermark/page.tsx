@@ -10,7 +10,7 @@ import { emptyOnboardingRecord } from "@/lib/student/tours/dashboard-tour";
 
 /**
  * Visual fixture for the exam watermark on objective Past Paper and Mock sessions.
- * No database: answer clicks show locally, then the server action reports the attempt as unavailable.
+ * No database: answer clicks show locally, then the answer endpoint rejects the fixture attempt and the card offers a retry.
  * ?view=past|mock  ?name=…  ?theme=dark
  */
 export default async function StudentExamWatermarkFixture({

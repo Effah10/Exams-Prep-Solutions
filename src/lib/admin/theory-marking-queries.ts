@@ -8,6 +8,7 @@ import {
   type TheoryMarkingFilters,
   type TheoryQueue,
 } from "@/lib/admin/theory-marking";
+import { parseTheoryAiRuns, type TheoryAiRun } from "@/lib/admin/theory-ai-marking";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export async function loadTheoryMarkingQueue(filters: TheoryMarkingFilters): Promise<TheoryQueue | null> {
@@ -24,6 +25,21 @@ export async function loadTheoryMarkingQueue(filters: TheoryMarkingFilters): Pro
     return parseTheoryQueue(data, filters.page);
   } catch {
     return null;
+  }
+}
+
+/** Latest AI suggestion per question. Missing suggestions never block manual marking. */
+export async function loadTheoryAiRuns(attemptId: string): Promise<Record<string, TheoryAiRun>> {
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("admin_theory_ai_runs", { p_attempt_id: attemptId });
+    if (error) {
+      if (!error.message.includes("ASSESSMENT_")) console.error("[theory-ai] runs", error.code, error.message);
+      return {};
+    }
+    return parseTheoryAiRuns(data);
+  } catch {
+    return {};
   }
 }
 

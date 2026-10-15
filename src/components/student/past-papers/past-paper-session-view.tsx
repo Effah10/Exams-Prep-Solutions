@@ -1,37 +1,161 @@
 ﻿"use client";
-import { ArrowLeft, ArrowRight, Flag } from "lucide-react";
+import { ArrowLeft, Flag, Info } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useTranslations } from "next-intl";
 import { Dialog } from "@/components/ui/dialog";
-import { RichContent, RichInline } from "@/components/content/rich-content";
-import { StudentExamWatermark, studentExamWatermarkHost } from "@/components/student/exam/student-exam-watermark";
-import { flagPastPaperQuestionAction, savePastPaperAnswerAction, submitPastPaperAction } from "@/lib/student/past-papers/actions";
+import {
+  AnswerSaveStatus,
+  ObjectiveQuestionCard,
+  ObjectiveSessionPager,
+  SessionSaveStatus,
+  objectiveOriginalNumber,
+  useAnswerSaves,
+  useQuestionPaging,
+  type QuestionCardOption,
+} from "@/components/student/objective/objective-session";
+import { flagPastPaperQuestionAction, submitPastPaperAction } from "@/lib/student/past-papers/actions";
 import { pastPaperCounts, type PastPaperSession } from "@/lib/student/past-papers/types";
 import { pastPaperResultsHref } from "@/lib/student/past-papers/links";
 import { remainingPastPaperMs } from "@/lib/student/past-papers/parse";
+import { requestObjectiveSave } from "@/lib/student/practice/objective-answer-client";
+import type { ObjectiveAnswerClosed } from "@/lib/student/practice/objective-answer-request";
 import styles from "@/components/student/practice/practice.module.css";
 import { cn } from "@/utils/cn";
-import { useTranslations } from "next-intl";
+
+type Question = PastPaperSession["questions"][number];
 
 export function PastPaperSessionView({initialSession,subjectName,subjectHref,watermarkName}:{initialSession:PastPaperSession;subjectName:string;subjectHref:string;watermarkName?:string}) {
-  const t=useTranslations("student.pastPapers"); const router=useRouter(); const [session,setSession]=useState(initialSession); const [index,setIndex]=useState(()=>Math.max(0,initialSession.questions.findIndex(q=>!q.selection)));
-  const [confirm,setConfirm]=useState(false); const [error,setError]=useState(""); const [saving,setSaving]=useState<string|null>(null); const [finishing,startFinish]=useTransition();
-  const loadedAt=useRef(0); const revisions=useRef(new Map(initialSession.questions.map(q=>[q.attemptQuestionId,q.selectionRevision??0]))); const [remaining,setRemaining]=useState(()=>remainingPastPaperMs(session.expiresAt,session.serverNow,0));
-  const current=session.questions[index]; const counts=useMemo(()=>pastPaperCounts(session.questions),[session.questions]);
-  useEffect(()=>{loadedAt.current=performance.now();const timer=setInterval(()=>{const next=remainingPastPaperMs(session.expiresAt,session.serverNow,performance.now()-loadedAt.current);setRemaining(next);if(next===0)router.refresh();},1000);return()=>clearInterval(timer);},[router,session.expiresAt,session.serverNow]);
-  useEffect(()=>{if(session.status!=="in_progress")router.replace(pastPaperResultsHref(session.attemptId));},[router,session]);
-  if(!current)return <p role="alert">{t("errors.empty")}</p>;
-  const select=async(optionId:string)=>{const id=current.attemptQuestionId;const revision=(revisions.current.get(id)??0)+1;revisions.current.set(id,revision);const option=current.question.options.find(o=>o.id===optionId);if(!option)return;setSaving(id);setError("");setSession(prev=>({...prev,questions:prev.questions.map(q=>q.attemptQuestionId===id?{...q,selection:{optionId:option.id,label:option.label,text:option.text},selectionRevision:revision}:q)}));const result=await savePastPaperAnswerAction({attemptId:session.attemptId,attemptQuestionId:id,selectedOptionId:optionId,selectionRevision:revision});setSaving(null);if(result.status==="closed"){if(result.data.delivery==="objective")setSession(result.data);router.replace(result.href);return;}if(result.status==="error"){setError(result.code==="rpc_failed"?t("errors.closed"):t("errors.save"));router.refresh();return;}revisions.current.set(id,Math.max(revisions.current.get(id)??0,result.selectionRevision));if(result.ignoredStale)setSession(prev=>({...prev,questions:prev.questions.map(q=>q.attemptQuestionId===id?{...q,selection:result.selection,selectionRevision:result.selectionRevision}:q)}));};
-  const toggleFlag=async()=>{const id=current.attemptQuestionId;const flagged=!current.flagged;setSession(prev=>({...prev,questions:prev.questions.map(q=>q.attemptQuestionId===id?{...q,flagged}:q)}));const result=await flagPastPaperQuestionAction({attemptId:session.attemptId,attemptQuestionId:id,flagged});if(result.status==="closed"){if(result.data.delivery==="objective")setSession(result.data);router.replace(result.href);return;}if(result.status==="error"){setError(t("errors.flag"));router.refresh();}};
-  const finish=()=>startFinish(async()=>{const result=await submitPastPaperAction(session.attemptId);if(result.status==="ok")router.push(result.href);else{setConfirm(false);setError(t("errors.submit"));router.refresh();}});
-  const minutes=remaining==null?"—":`${Math.floor(remaining/60000)}:${String(Math.floor((remaining%60000)/1000)).padStart(2,"0")}`;
+  const t = useTranslations("student.pastPapers");
+  const tSession = useTranslations("student.objectiveSession");
+  const router = useRouter();
+  const [session, setSession] = useState(initialSession);
+  const total = session.questions.length;
+  const paging = useQuestionPaging(total, initialSession.questions.findIndex((q) => !q.selection));
+  const [confirm, setConfirm] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [flagError, setFlagError] = useState<string | null>(null);
+  const [finishing, startFinish] = useTransition();
+  const loadedAt = useRef(0);
+  const [remaining, setRemaining] = useState(() => remainingPastPaperMs(session.expiresAt, session.serverNow, 0));
+  const expired = remaining === 0;
+  const counts = useMemo(() => pastPaperCounts(session.questions), [session.questions]);
+
+  const updateQuestion = useCallback((id: string, patch: Partial<Question>) => {
+    setSession((prev) => ({ ...prev, questions: prev.questions.map((q) => (q.attemptQuestionId === id ? { ...q, ...patch } : q)) }));
+  }, []);
+
+  const closeWith = useCallback((result: ObjectiveAnswerClosed) => {
+    if ("delivery" in result.data && result.data.delivery === "objective") setSession(result.data);
+    router.replace(result.href);
+  }, [router]);
+
+  const saves = useAnswerSaves<ObjectiveAnswerClosed>({
+    initialRevisions: initialSession.questions.map((q) => [q.attemptQuestionId, q.selectionRevision ?? 0] as const),
+    send: ({ attemptQuestionId, optionId, revision }) =>
+      requestObjectiveSave({ kind: "past_paper", attemptId: session.attemptId, attemptQuestionId, selectedOptionId: optionId, selectionRevision: revision }),
+    onAdopt: (id, selection, revision) => updateQuestion(id, { selection, selectionRevision: revision }),
+    onClosed: closeWith,
+  });
+
+  useEffect(() => {
+    loadedAt.current = performance.now();
+    const timer = setInterval(() => {
+      const next = remainingPastPaperMs(session.expiresAt, session.serverNow, performance.now() - loadedAt.current);
+      setRemaining(next);
+      if (next === 0) router.refresh();
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [router, session.expiresAt, session.serverNow]);
+  useEffect(() => {
+    if (session.status !== "in_progress") router.replace(pastPaperResultsHref(session.attemptId));
+  }, [router, session]);
+
+  if (total === 0) return <p role="alert">{t("errors.empty")}</p>;
+
+  const select = (question: Question, option: QuestionCardOption) => {
+    if (expired) return;
+    const revision = saves.queue.select(question.attemptQuestionId, option.id);
+    if (revision === null) return;
+    updateQuestion(question.attemptQuestionId, { selection: { optionId: option.id, label: option.label, text: option.text }, selectionRevision: revision });
+  };
+
+  const toggleFlag = async (question: Question) => {
+    const id = question.attemptQuestionId;
+    const flagged = !question.flagged;
+    setFlagError(null);
+    updateQuestion(id, { flagged });
+    const result = await flagPastPaperQuestionAction({ attemptId: session.attemptId, attemptQuestionId: id, flagged });
+    if (result.status === "closed") {
+      if (result.data.delivery === "objective") setSession(result.data);
+      router.replace(result.href);
+      return;
+    }
+    if (result.status === "error") {
+      updateQuestion(id, { flagged: !flagged });
+      setFlagError(id);
+    }
+  };
+
+  const finish = () => startFinish(async () => {
+    setSubmitError("");
+    const saved = await saves.queue.flush({ retryFailed: true });
+    if (saved.closed) return;
+    if (saved.failed.length > 0) {
+      setConfirm(false);
+      setSubmitError(tSession("unsavedBeforeSubmit", { count: saved.failed.length }));
+      return;
+    }
+    const result = await submitPastPaperAction(session.attemptId);
+    if (result.status === "ok") router.push(result.href);
+    else {
+      setConfirm(false);
+      setSubmitError(t("errors.submit"));
+      router.refresh();
+    }
+  });
+
+  const minutes = remaining == null ? "—" : `${Math.floor(remaining / 60000)}:${String(Math.floor((remaining % 60000) / 1000)).padStart(2, "0")}`;
+  const navNumber = (question: Question, index: number) => question.question.sourceNumber ?? index + 1;
+
   return <div className={styles.page}>
     <header className={styles.pageHead}><Link href={subjectHref} className={styles.backLink}><ArrowLeft size={14}/>{t("back",{subject:subjectName})}</Link><h1 className={styles.title}>{session.paper.title??t("fallbackTitle",{year:session.paper.year})}</h1><p className={styles.meta}><span className={styles.badge}>{t("badge")}</span><span aria-live="polite">{t("remaining",{time:minutes})}</span></p></header>
-    <div className={styles.layout}><main className={styles.main}><section className={cn(styles.panel,styles.questionPanel,watermarkName&&studentExamWatermarkHost)}>{watermarkName?<StudentExamWatermark name={watermarkName}/>:null}<div className={styles.questionHead}><h2 className={styles.questionNumber}>{t("progress",{current:current.question.sourceNumber??index+1,total:session.questions.length})}</h2><button type="button" className={styles.secondary} aria-pressed={current.flagged} onClick={toggleFlag}><Flag size={15} fill={current.flagged?"currentColor":"none"}/>{current.flagged?t("flagged"):t("flag")}</button></div><div className={styles.reading}><RichContent source={current.question.questionText} className={styles.questionText}/><div className={styles.options} role="radiogroup" aria-label={t("questionLabel",{number:current.question.sourceNumber??index+1})}>{current.question.options.map(option=><button key={option.id} type="button" role="radio" aria-checked={current.selection?.optionId===option.id} className={styles.option} data-state={current.selection?.optionId===option.id?"selected":"idle"} disabled={saving===current.attemptQuestionId} onClick={()=>select(option.id)}><span className={styles.optionLabel}>{option.label}</span><RichInline source={option.text}/></button>)}</div>{saving===current.attemptQuestionId?<p className={styles.hint} role="status">{t("saving")}</p>:null}{error?<p className={styles.error} role="alert">{error}</p>:null}</div><div className={styles.questionFoot}><button className={styles.secondary} disabled={index===0} onClick={()=>setIndex(index-1)}><ArrowLeft size={16}/>{t("previous")}</button><button className={styles.primary} disabled={index===session.questions.length-1} onClick={()=>setIndex(index+1)}>{t("next")}<ArrowRight size={16}/></button></div></section></main>
-      <aside className={styles.rail}><section className={styles.panel}><div className={styles.railSection}><p className={styles.progressLine}>{t("counts",counts)}</p></div><nav className={styles.railSection} aria-label={t("navigator")}><ol className={styles.navGrid}>{session.questions.map((q,i)=><li key={q.attemptQuestionId}><button className={styles.navBtn} data-state={q.selection?"saved":"unanswered"} data-flagged={q.flagged?"true":"false"} aria-current={i===index?"true":undefined} aria-label={t("navLabel",{number:q.question.sourceNumber??i+1,answered:q.selection?t("answeredSuffix"):"",flagged:q.flagged?t("flaggedSuffix"):""})} onClick={()=>setIndex(i)}>{q.question.sourceNumber??i+1}</button></li>)}</ol><ul className={styles.legend}><li><span className={styles.legendSwatch} data-state="unanswered"/>{t("legendUnanswered")}</li><li><span className={styles.legendSwatch} data-state="saved"/>{t("legendAnswered")}</li><li><span className={styles.legendSwatch} data-flagged="true"/>{t("legendFlagged")}</li></ul></nav><div className={styles.railSection}><button className={cn(styles.primary,styles.block)} onClick={()=>setConfirm(true)}>{t("submit")}</button><Link href={subjectHref} className={cn(styles.secondary,styles.block)}>{t("leave")}</Link></div></section></aside>
+    <div className={styles.layout}>
+      <main className={cn(styles.main, styles.sessionMain)}>
+        {expired ? <p className={styles.notice} data-tone="info" role="status"><Info size={17} aria-hidden="true"/><span>{tSession("timeUp")}</span></p> : null}
+        {paging.pair.map((questionIndex) => {
+          const question = session.questions[questionIndex];
+          const position = questionIndex + 1;
+          const original = objectiveOriginalNumber(question.question.sourceNumber, position);
+          const selected = question.selection?.optionId ?? null;
+          return <ObjectiveQuestionCard
+            key={question.attemptQuestionId}
+            headingId={paging.headingId(questionIndex)}
+            heading={t("progress", { current: position, total })}
+            originalNumberLabel={original == null ? null : tSession("originalNumber", { number: original })}
+            active={questionIndex === paging.index}
+            watermarkName={watermarkName}
+            headExtra={<button type="button" className={styles.secondary} aria-pressed={question.flagged} onClick={() => toggleFlag(question)}><Flag size={15} fill={question.flagged ? "currentColor" : "none"}/>{question.flagged ? t("flagged") : t("flag")}</button>}
+            questionText={question.question.questionText}
+            groupLabel={t("questionLabel", { number: position })}
+            options={question.question.options}
+            optionState={(optionId) => (selected === optionId ? "selected" : "idle")}
+            checkedOptionId={selected}
+            disabled={expired}
+            onSelect={(option) => select(question, option)}
+            onActivate={() => paging.setIndex(questionIndex)}
+          >
+            <AnswerSaveStatus state={saves.states[question.attemptQuestionId]} onRetry={() => saves.queue.retry(question.attemptQuestionId)} />
+            {flagError === question.attemptQuestionId ? <p className={styles.error} role="alert">{t("errors.flag")}</p> : null}
+          </ObjectiveQuestionCard>;
+        })}
+        <ObjectiveSessionPager canPrevious={paging.canStep(-1)} canNext={paging.canStep(1)} onPrevious={() => paging.step(-1)} onNext={() => paging.step(1)} previousLabel={t("previous")} nextLabel={t("next")}>
+          <SessionSaveStatus queue={saves.queue} states={saves.states} />
+        </ObjectiveSessionPager>
+      </main>
+      <aside className={styles.rail}><section className={styles.panel}><div className={styles.railSection}><p className={styles.progressLine}>{t("counts",counts)}</p></div><nav className={styles.railSection} aria-label={t("navigator")}><ol className={styles.navGrid}>{session.questions.map((q,i)=><li key={q.attemptQuestionId}><button type="button" className={styles.navBtn} data-state={q.selection?"saved":"unanswered"} data-flagged={q.flagged?"true":"false"} aria-current={i===paging.index?"true":undefined} aria-label={t("navLabel",{number:navNumber(q,i),answered:q.selection?t("answeredSuffix"):"",flagged:q.flagged?t("flaggedSuffix"):""})} onClick={()=>paging.open(i)}>{navNumber(q,i)}</button></li>)}</ol><ul className={styles.legend}><li><span className={styles.legendSwatch} data-state="unanswered"/>{t("legendUnanswered")}</li><li><span className={styles.legendSwatch} data-state="saved"/>{t("legendAnswered")}</li><li><span className={styles.legendSwatch} data-flagged="true"/>{t("legendFlagged")}</li></ul></nav><div className={styles.railSection}><button type="button" className={cn(styles.primary,styles.block)} onClick={()=>setConfirm(true)}>{t("submit")}</button>{submitError?<p className={styles.error} role="alert">{submitError}</p>:null}<Link href={subjectHref} className={cn(styles.secondary,styles.block)}>{t("leave")}</Link></div></section></aside>
     </div>
-    <Dialog open={confirm} onClose={()=>setConfirm(false)} title={t("submitTitle")} description={t("submitDescription")}><p>{t("counts",counts)}</p><div className={styles.actions}><button className={styles.finish} disabled={finishing} onClick={finish}>{finishing?t("submitting"):t("submit")}</button><button className={styles.secondary} disabled={finishing} onClick={()=>setConfirm(false)}>{t("keepWorking")}</button></div></Dialog>
+    <Dialog open={confirm} onClose={()=>setConfirm(false)} title={t("submitTitle")} description={t("submitDescription")}><p>{t("counts",counts)}</p><div className={styles.actions}><button type="button" className={styles.finish} disabled={finishing} onClick={finish}>{finishing?(saves.saving?tSession("savingBeforeSubmit"):t("submitting")):t("submit")}</button><button type="button" className={styles.secondary} disabled={finishing} onClick={()=>setConfirm(false)}>{t("keepWorking")}</button></div></Dialog>
   </div>;
 }
-

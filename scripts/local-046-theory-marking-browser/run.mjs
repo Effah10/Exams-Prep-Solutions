@@ -38,19 +38,20 @@ async function open(context, url) {
 
 async function watermarkFacts(page) {
   return page.evaluate(() => {
-    const layer = document.querySelector('[data-testid="exam-watermark"]');
+    const visible = (node) => node.getClientRects().length > 0;
+    const layers = [...document.querySelectorAll('[data-testid="exam-watermark"]')].filter(visible);
+    const layer = layers[0];
     if (!layer) return null;
     const style = getComputedStyle(layer);
-    const host = layer.parentElement;
-    const layerBox = layer.getBoundingClientRect();
-    const hostBox = host.getBoundingClientRect();
     const rail = document.querySelector("aside");
     const railBox = rail?.getBoundingClientRect();
-    const overlapsRail = Boolean(railBox && railBox.width > 0 && layerBox.left < railBox.right && layerBox.right > railBox.left && layerBox.top < railBox.bottom && layerBox.bottom > railBox.top);
+    const overlaps = (box) => Boolean(railBox && railBox.width > 0 && box.left < railBox.right && box.right > railBox.left && box.top < railBox.bottom && box.bottom > railBox.top);
+    const questionCards = [...document.querySelectorAll("main > section")].filter((card) => visible(card) && card.querySelector('[role="radiogroup"], textarea'));
     return {
-      inQuestionPanel: host.tagName === "SECTION" && host.parentElement?.tagName === "MAIN",
-      count: document.querySelectorAll('[data-testid="exam-watermark"]').length,
-      overlapsRail,
+      inQuestionPanel: layers.every((item) => item.parentElement.tagName === "SECTION" && item.parentElement.parentElement?.tagName === "MAIN"),
+      count: layers.length,
+      questionCards: questionCards.length,
+      overlapsRail: layers.some((item) => overlaps(item.getBoundingClientRect())),
       name: layer.getAttribute("data-watermark-name"),
       ariaHidden: layer.getAttribute("aria-hidden"),
       pointerEvents: style.pointerEvents,
@@ -58,7 +59,12 @@ async function watermarkFacts(page) {
       opacity: Number(style.opacity),
       mask: (style.maskImage || style.webkitMaskImage || "").startsWith("url("),
       text: layer.textContent,
-      coversHost: Math.abs(layerBox.height - host.clientHeight) < 2 && Math.abs(layerBox.width - host.clientWidth) < 2 && layerBox.top >= hostBox.top && layerBox.bottom <= hostBox.bottom,
+      coversHost: layers.every((item) => {
+        const box = item.getBoundingClientRect();
+        const card = item.parentElement;
+        const cardBox = card.getBoundingClientRect();
+        return Math.abs(box.height - card.clientHeight) < 2 && Math.abs(box.width - card.clientWidth) < 2 && box.top >= cardBox.top && box.bottom <= cardBox.bottom;
+      }),
       overflowX: document.documentElement.scrollWidth > window.innerWidth + 1,
     };
   });
@@ -94,7 +100,7 @@ async function watermarkChecks(browser) {
         facts && facts.ariaHidden === "true" && facts.pointerEvents === "none" && facts.userSelect === "none" && facts.text === "" && facts.mask,
         JSON.stringify(facts),
       );
-      check(`${where}: one watermark, inside the question card only, clear of the navigator`, facts && facts.count === 1 && facts.inQuestionPanel && facts.coversHost && !facts.overlapsRail, JSON.stringify(facts));
+      check(`${where}: one watermark per visible question card, inside the card only, clear of the navigator`, facts && facts.count >= 1 && facts.count === facts.questionCards && facts.inQuestionPanel && facts.coversHost && !facts.overlapsRail, JSON.stringify(facts));
       check(`${where}: watermark is subtle (opacity 0.08–0.12) with no horizontal overflow`, facts && facts.opacity >= 0.08 && facts.opacity <= 0.12 && !facts.overflowX, JSON.stringify(facts));
       check(`${where}: answer control receives the pointer`, (await hitIs(page, screen.control)) === "target");
       const flag = page.locator('button:has-text("Flag")').first();

@@ -196,7 +196,7 @@ export type TheoryAssessmentDetail = {
   questions: MarkingQuestion[];
 };
 
-function parseScheme(raw: unknown): MarkScheme {
+export function parseScheme(raw: unknown): MarkScheme {
   const row = record(raw);
   const mode = row?.mode === "parts" || row?.mode === "whole" || row?.mode === "conflict" ? row.mode : "unconfigured";
   const targets = (Array.isArray(row?.targets) ? row.targets : []).flatMap((value) => {

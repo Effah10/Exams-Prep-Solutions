@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 
 import common from "@/components/admin/content/admin-content.module.css";
-import { ActionMenu } from "@/components/admin/content/exam-paper-ui";
+import { ActionMenu, ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
 import { ImportItemRemovalDialog } from "@/components/admin/import/import-removal";
 import styles from "@/components/admin/import/import.module.css";
 import type { ImportReviewState } from "@/lib/import/batch-rules";
@@ -70,6 +70,7 @@ export function TheoryReview({
   const [partText, setPartText] = useState<Record<string, string>>(() => Object.fromEntries(flattenParts(stored?.parts ?? []).map((part) => [part.stableKey, markText(part.marks)])));
   const [error, setError] = useState<string | null>(null);
   const [restoreOpen, setRestoreOpen] = useState(false);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
   const [removeOpen, setRemoveOpen] = useState(false);
   const [granted, setGranted] = useState<Record<string, TheoryApproval>>({});
   const [grantedRubric, setGrantedRubric] = useState<TheoryApproval | null>(null);
@@ -424,7 +425,10 @@ export function TheoryReview({
               label: t("restoreExtracted"),
               hint: savedToBank ? t("resetTheorySaved") : t("restoreExtractedHelp"),
               disabled: pending || savedToBank,
-              onSelect: () => setRestoreOpen(true),
+              onSelect: () => {
+                setRestoreError(null);
+                setRestoreOpen(true);
+              },
             },
             {
               key: "remove",
@@ -438,43 +442,38 @@ export function TheoryReview({
         />
         {saveReason ? <p className={styles.theoryActionNote}>{saveReason}</p> : null}
       </div>
-      {restoreOpen ? (
-        <div className={styles.dialog} role="dialog" aria-labelledby="theory-restore-title">
-          <p id="theory-restore-title">{t("restoreExtracted")}</p>
-          <p className={styles.hint}>{t("restoreExtractedConfirm")}</p>
-          <div className={styles.dialogActions}>
-            <button type="button" className={common.buttonSecondary} onClick={() => setRestoreOpen(false)}>{t("removeCancel")}</button>
-            <button
-              type="button"
-              className={common.button}
-              disabled={pending}
-              data-testid="theory-reset"
-              onClick={() => {
-                setError(null);
-                startTransition(async () => {
-                  const result = await resetTheoryImportItemAction(item.id, getUpdatedAt());
-                  if ("error" in result) {
-                    fail(result.error);
-                    return;
-                  }
-                  if (extracted) {
-                    setTree(correctionTree(extracted));
-                    setPartText(Object.fromEntries(flattenParts(extracted.parts).map((part) => [part.stableKey, markText(part.marks)])));
-                  }
-                  setRubric([]);
-                  setGranted({});
-                  setGrantedRubric(null);
-                  setTotalText(markText(extracted?.totalMarks));
-                  setRestoreOpen(false);
-                  onSaved({ updatedAt: result.updatedAt, reviewState: "pending", savedQuestionId: null });
-                });
-              }}
-            >
-              {t("restoreExtractedAction")}
-            </button>
-          </div>
-        </div>
-      ) : null}
+      <ConfirmDialog
+        open={restoreOpen}
+        title={t("restoreExtracted")}
+        description={t("restoreExtractedConfirm")}
+        cancelLabel={t("removeCancel")}
+        confirmLabel={t("restoreExtractedAction")}
+        pending={pending}
+        error={restoreError}
+        confirmTestId="theory-reset"
+        onCancel={() => setRestoreOpen(false)}
+        onConfirm={() => {
+          setError(null);
+          setRestoreError(null);
+          startTransition(async () => {
+            const result = await resetTheoryImportItemAction(item.id, getUpdatedAt());
+            if ("error" in result) {
+              setRestoreError(t(`errors.${result.error}` as "errors.saveFailed"));
+              return;
+            }
+            if (extracted) {
+              setTree(correctionTree(extracted));
+              setPartText(Object.fromEntries(flattenParts(extracted.parts).map((part) => [part.stableKey, markText(part.marks)])));
+            }
+            setRubric([]);
+            setGranted({});
+            setGrantedRubric(null);
+            setTotalText(markText(extracted?.totalMarks));
+            setRestoreOpen(false);
+            onSaved({ updatedAt: result.updatedAt, reviewState: "pending", savedQuestionId: null });
+          });
+        }}
+      />
       <ImportItemRemovalDialog batchId={batchId} itemId={item.id} open={removeOpen} onClose={() => setRemoveOpen(false)} />
     </div>
   );

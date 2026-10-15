@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 
 import { QUESTION_ID_SLOT } from "@/components/admin/content/content-routes";
+import { ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
 import { QuestionContentFields, QuestionPreviewPanel, QuestionSetupFields, type DraftBinding } from "@/components/admin/content/question-fields";
 import { useUnsavedChanges } from "@/components/admin/content/use-unsaved-changes";
 import {
@@ -81,7 +82,8 @@ export function QuestionBatchWorkspace({
   const selected = entries[selectedIndex];
   const readiness = useMemo(() => new Map(entries.map((entry) => [entry.key, entryReadiness(entry, shared, topics)])), [entries, shared, topics]);
   const pendingWork = entries.some((entry) => !isEntryEmpty(entry, shared.questionType) && (!entry.id || entry.changed));
-  useUnsavedChanges(pendingWork && !running, te("unsavedWarning"));
+  const leaveDialog = useUnsavedChanges(pendingWork && !running, te("unsavedWarning"));
+  const [removing, setRemoving] = useState<string | null>(null);
 
   const patchEntry = (key: string, patch: (entry: BatchEntry) => Partial<BatchEntry>) =>
     setEntries((current) => current.map((entry) => (entry.key === key ? { ...entry, ...patch(entry) } : entry)));
@@ -118,15 +120,20 @@ export function QuestionBatchWorkspace({
     requestAnimationFrame(() => document.getElementById("questionText")?.focus());
   };
 
-  const removeEntry = (key: string) => {
+  const removeEntry = (key: string, confirmed = false) => {
     const entry = entries.find((row) => row.key === key);
     if (!entry || entry.id || entries.length === 1) return;
-    if (!isEntryEmpty(entry, shared.questionType) && !window.confirm(t("removeConfirm"))) return;
+    if (!confirmed && !isEntryEmpty(entry, shared.questionType)) {
+      setRemoving(key);
+      return;
+    }
     const index = entries.indexOf(entry);
     const rest = entries.filter((row) => row.key !== key);
     setEntries(rest);
     if (key === selectedKey) setSelectedKey(rest[Math.min(index, rest.length - 1)].key);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-entry-key="${rest[Math.min(index, rest.length - 1)].key}"]`)?.focus());
   };
+  const removingNumber = removing ? entries.findIndex((entry) => entry.key === removing) + 1 : 0;
 
   const run = async (intent: QuestionIntent) => {
     if (running) return;
@@ -264,6 +271,7 @@ export function QuestionBatchWorkspace({
                   <button
                     type="button"
                     className={styles.batchEntryButton}
+                    data-entry-key={entry.key}
                     aria-current={entry.key === selected?.key ? "true" : undefined}
                     onClick={() => {
                       setSelectedKey(entry.key);
@@ -358,6 +366,22 @@ export function QuestionBatchWorkspace({
         </div>
       </div>
       <p className={styles.previewNote}>{canPublish ? t("publishNote") : te("publishNeedsPermission")}</p>
+      <ConfirmDialog
+        open={removing !== null}
+        title={t("removeEntry", { number: removingNumber })}
+        description={t("removeConfirm")}
+        cancelLabel={te("cancel")}
+        confirmLabel={t("removeEntryConfirm")}
+        tone="danger"
+        onCancel={() => setRemoving(null)}
+        onConfirm={() => {
+          const key = removing;
+          setRemoving(null);
+          if (key) removeEntry(key, true);
+        }}
+        testId="batch-remove-dialog"
+      />
+      {leaveDialog}
     </div>
   );
 }

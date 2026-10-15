@@ -1,23 +1,32 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, Circle, Info, Lock, X, XCircle } from "lucide-react";
+import { Check, CheckCircle2, Circle, Info, Lock, X, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 
-import { checkObjectiveAnswerAction, saveObjectiveAnswerAction, submitObjectivePracticeAction } from "@/lib/student/practice/actions";
+import { submitObjectivePracticeAction } from "@/lib/student/practice/actions";
 import { checkFixtureAnswerAction, submitFixturePracticeAction } from "@/lib/student/practice/fixture-actions";
 import { studentPracticeResultsHref } from "@/lib/student/practice/links";
+import { requestObjectiveCheck, requestObjectiveSave } from "@/lib/student/practice/objective-answer-client";
 import {
   resumeIndex,
   tallyCheckedAnswers,
   type PracticeFeedback,
+  type PracticeQuestionItem,
   type PracticeSelectionSnapshot,
   type PracticeSessionPayload,
 } from "@/lib/student/practice/types";
 import { studentRoutes } from "@/lib/constants/routes";
-import { RichContent, RichInline } from "@/components/content/rich-content";
+import { RichContent } from "@/components/content/rich-content";
+import {
+  ObjectiveQuestionCard,
+  ObjectiveSessionPager,
+  objectiveOriginalNumber,
+  useAnswerChecks,
+  useQuestionPaging,
+} from "@/components/student/objective/objective-session";
 import { StudentBreadcrumb } from "@/components/student/student-breadcrumb";
 import { cn } from "@/utils/cn";
 import styles from "@/components/student/practice/practice.module.css";
@@ -47,28 +56,31 @@ export function PracticeSessionView({
 }: Props) {
   const t = useTranslations("student.practice");
   const tNav = useTranslations("student.nav");
+  const tSession = useTranslations("student.objectiveSession");
   const router = useRouter();
   const [session, setSession] = useState(initialSession);
-  const [index, setIndex] = useState(() => resumeIndex(initialSession.questions));
+  const total = session.questions.length;
+  const paging = useQuestionPaging(total, resumeIndex(initialSession.questions));
   const [picks, setPicks] = useState<Record<string, string>>({});
-  const [error, setError] = useState<{ code: string; attemptQuestionId: string | null } | null>(null);
+  const [finishError, setFinishError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   /** Answer checking is unavailable, so answers are saved and marked when the practice is finished. */
   const [savedOnly, setSavedOnly] = useState(false);
-  const [checking, startCheck] = useTransition();
   const [finishing, startFinish] = useTransition();
-  const inFlight = useRef<string | null>(null);
-  const feedbackRef = useRef<HTMLDivElement>(null);
-  const questionRef = useRef<HTMLElement>(null);
+  const checks = useAnswerChecks();
+  const activeIndex = useRef(paging.index);
   const confirmRef = useRef<HTMLDivElement>(null);
   const failedOnce = useRef(false);
   const focusFeedbackFor = useRef<string | null>(null);
 
   const resumed = useMemo(() => initialSession.questions.some((item) => item.feedback), [initialSession]);
   const tally = useMemo(() => tallyCheckedAnswers(session.questions), [session.questions]);
-  const current = session.questions[index];
-  const total = session.questions.length;
+  const current = session.questions[paging.index];
   const multiple = total > 1;
+
+  useEffect(() => {
+    activeIndex.current = paging.index;
+  }, [paging.index]);
 
   useEffect(() => {
     if (session.status === "submitted" || session.status === "auto_submitted") {
@@ -78,13 +90,13 @@ export function PracticeSessionView({
 
   useEffect(() => {
     const target = focusFeedbackFor.current;
-    const node = feedbackRef.current;
-    if (target && session.questions[index]?.attemptQuestionId === target && node) {
+    const node = target ? document.getElementById(`feedback-${target}`) : null;
+    if (node) {
       focusFeedbackFor.current = null;
       node.focus({ preventScroll: true });
       node.scrollIntoView({ block: "nearest" });
     }
-  }, [session.questions, index]);
+  }, [session.questions]);
 
   useEffect(() => {
     if (confirmOpen) confirmRef.current?.focus();
@@ -100,34 +112,29 @@ export function PracticeSessionView({
     );
   }
 
-  const feedback = current.feedback ?? null;
-  const picked = feedback ? (current.selection?.optionId ?? null) : (picks[current.attemptQuestionId] ?? current.selection?.optionId ?? null);
-  const savedPick = !feedback && current.selection?.optionId === picked && picked !== null;
   const answeredCount = session.questions.filter((row) => row.feedback || row.selection).length;
   const doneCount = savedOnly ? answeredCount : tally.checked;
-  const isLast = index >= total - 1;
-  const currentError = error && (error.attemptQuestionId === null || error.attemptQuestionId === current.attemptQuestionId) ? error.code : null;
 
   const persistFixture = (next: PracticeSessionPayload) => {
     sessionStorage.setItem(`eps-fixture-practice:${next.attemptId}`, JSON.stringify(next));
   };
 
-  const goTo = (next: number) => {
-    setIndex(Math.max(0, Math.min(total - 1, next)));
-    setError(null);
-    requestAnimationFrame(() => {
-      const panel = questionRef.current;
-      if (panel && panel.getBoundingClientRect().top < 0) panel.scrollIntoView({ block: "start" });
+  const applyRow = (attemptQuestionId: string, patch: Partial<PracticeQuestionItem>) => {
+    setSession((prev) => {
+      const next = { ...prev, questions: prev.questions.map((row) => (row.attemptQuestionId === attemptQuestionId ? { ...row, ...patch } : row)) };
+      if (fixtureMode) persistFixture(next);
+      return next;
     });
   };
 
-  const check = () => {
-    const attemptQuestionId = current.attemptQuestionId;
-    const optionId = picked;
-    if (!optionId || feedback || inFlight.current) return;
-    inFlight.current = attemptQuestionId;
-    setError(null);
-    startCheck(async () => {
+  const pickedFor = (row: PracticeQuestionItem) => (row.feedback ? (row.selection?.optionId ?? null) : (picks[row.attemptQuestionId] ?? row.selection?.optionId ?? null));
+
+  const check = (row: PracticeQuestionItem, rowIndex: number) => {
+    const attemptQuestionId = row.attemptQuestionId;
+    const optionId = pickedFor(row);
+    if (!optionId || row.feedback) return;
+    const option = row.question.options.find((item) => item.id === optionId);
+    checks.run(attemptQuestionId, async () => {
       let outcome: CheckOutcome;
       if (fixtureMode) {
         const search = new URLSearchParams(window.location.search);
@@ -135,72 +142,51 @@ export function PracticeSessionView({
         failedOnce.current = failedOnce.current || failFirst;
         const result = search.has("noCheck")
           ? ({ status: "error", code: "check_unavailable" } as const)
-          : await checkFixtureAnswerAction({ questionId: current.question.questionId, optionId, failFirst });
-        const option = current.question.options.find((item) => item.id === optionId);
+          : await checkFixtureAnswerAction({ questionId: row.question.questionId, optionId, failFirst });
         outcome =
           result.status === "ok" && option
             ? { status: "ok", selection: { optionId: option.id, label: option.label, text: option.text }, feedback: result.feedback }
             : { status: "error", code: result.status === "error" ? result.code : "check_failed" };
+      } else if (savedOnly) {
+        outcome = { status: "error", code: "check_unavailable" };
       } else {
-        outcome = savedOnly
-          ? { status: "error", code: "check_unavailable" }
-          : await checkObjectiveAnswerAction({ attemptId: session.attemptId, attemptQuestionId, selectedOptionId: optionId });
+        const result = await requestObjectiveCheck({ kind: "learn", attemptId: session.attemptId, attemptQuestionId, selectedOptionId: optionId });
+        outcome = result.status === "ok" ? result : { status: "error", code: result.status === "error" ? result.code : "readonly" };
       }
 
       if (outcome.status !== "ok" && outcome.code === "check_unavailable") {
         // Answer checking (migration 019) is not installed: store the choice so finishing still marks it.
-        const revision = (current.selectionRevision ?? 0) + 1;
-        const option = current.question.options.find((item) => item.id === optionId);
+        const revision = (row.selectionRevision ?? 0) + 1;
         const saved = fixtureMode
           ? option
             ? ({ status: "ok", selection: { optionId: option.id, label: option.label, text: option.text }, selectionRevision: revision } as const)
             : ({ status: "error", code: "invalid_option" } as const)
-          : await saveObjectiveAnswerAction({ attemptId: session.attemptId, attemptQuestionId, selectedOptionId: optionId, selectionRevision: revision });
-        inFlight.current = null;
+          : await requestObjectiveSave({ kind: "learn", attemptId: session.attemptId, attemptQuestionId, selectedOptionId: optionId, selectionRevision: revision });
         setSavedOnly(true);
         if (saved.status !== "ok") {
-          setError({ code: saved.code === "readonly" ? "readonly" : "save_failed", attemptQuestionId });
-          if (saved.code === "readonly") router.refresh();
-          return;
+          const code = saved.status === "error" && saved.code === "readonly" ? "readonly" : "save_failed";
+          if (code === "readonly") router.refresh();
+          return { status: "error", code };
         }
-        setSession((prev) => {
-          const next = {
-            ...prev,
-            questions: prev.questions.map((row) =>
-              row.attemptQuestionId === attemptQuestionId ? { ...row, selection: saved.selection, selectionRevision: saved.selectionRevision } : row,
-            ),
-          };
-          if (fixtureMode) persistFixture(next);
-          return next;
-        });
-        if (!isLast) goTo(index + 1);
-        return;
+        applyRow(attemptQuestionId, { selection: saved.selection, selectionRevision: saved.selectionRevision });
+        if (rowIndex === activeIndex.current && rowIndex < total - 1) paging.setIndex(rowIndex + 1);
+        return { status: "ok" };
       }
-      inFlight.current = null;
 
       if (outcome.status !== "ok") {
-        setError({ code: outcome.code, attemptQuestionId });
         if (outcome.code === "readonly") router.refresh();
-        return;
+        return outcome;
       }
-      const { selection, feedback: result } = outcome;
-      setSession((prev) => {
-        const next = {
-          ...prev,
-          questions: prev.questions.map((row) =>
-            row.attemptQuestionId === attemptQuestionId ? { ...row, selection, feedback: result, checkedAt: new Date().toISOString() } : row,
-          ),
-        };
-        if (fixtureMode) persistFixture(next);
-        return next;
-      });
-      focusFeedbackFor.current = attemptQuestionId;
+      applyRow(attemptQuestionId, { selection: outcome.selection, feedback: outcome.feedback, checkedAt: new Date().toISOString() });
+      if (rowIndex === activeIndex.current) focusFeedbackFor.current = attemptQuestionId;
+      return { status: "ok" };
     });
   };
 
   const finish = () => {
-    setError(null);
+    setFinishError(null);
     startFinish(async () => {
+      await checks.flush();
       if (fixtureMode) {
         const result = await submitFixturePracticeAction(session, savedOnly);
         persistFixture(result);
@@ -209,7 +195,7 @@ export function PracticeSessionView({
       }
       const result = await submitObjectivePracticeAction({ attemptId: session.attemptId });
       if (result.status !== "ok" || !result.href) {
-        setError({ code: result.status === "error" ? result.code : "submit_failed", attemptQuestionId: null });
+        setFinishError(result.status === "error" ? result.code : "submit_failed");
         setConfirmOpen(false);
         return;
       }
@@ -225,24 +211,6 @@ export function PracticeSessionView({
     }
     finish();
   };
-
-  const optionState = (optionId: string) => {
-    if (!feedback) return picked === optionId ? "selected" : "idle";
-    if (optionId === feedback.correctOptionId) return "correct";
-    if (optionId === picked) return "incorrect";
-    return "muted";
-  };
-
-  const primaryAction = !feedback ? (
-    <button type="button" className={styles.primary} disabled={!picked || checking} aria-busy={checking} onClick={check}>
-      {checking ? (savedOnly ? t("saveSaving") : t("checking")) : savedOnly ? t("saveAnswer") : currentError === "check_failed" ? t("retryCheck") : t("check")}
-    </button>
-  ) : !isLast ? (
-    <button type="button" className={styles.primary} onClick={() => goTo(index + 1)}>
-      {t("nextQuestion")}
-      <ArrowRight size={16} aria-hidden="true" />
-    </button>
-  ) : null;
 
   return (
     <div className={styles.page}>
@@ -274,126 +242,132 @@ export function PracticeSessionView({
       ) : null}
 
       <div className={styles.layout}>
-        <div className={styles.main}>
-          <section ref={questionRef} className={cn(styles.panel, styles.questionPanel)} aria-labelledby="practice-question-heading">
-            <div className={styles.questionHead}>
-              <h2 className={styles.questionNumber} id="practice-question-heading">
-                {t("progress", { current: index + 1, total })}
-              </h2>
-              {current.question.topicName ? <span className={styles.topicTag}>{current.question.topicName}</span> : null}
-            </div>
-
-            <div className={styles.reading}>
-              <RichContent source={current.question.questionText} className={styles.questionText} />
-
-              <div className={styles.options} role="radiogroup" aria-labelledby="practice-question-heading" aria-disabled={feedback ? true : undefined}>
-                {current.question.options.map((option) => {
-                  const state = optionState(option.id);
-                  return (
-                    <button
-                      key={option.id}
-                      type="button"
-                      className={styles.option}
-                      data-state={state}
-                      aria-checked={picked === option.id}
-                      role="radio"
-                      disabled={Boolean(feedback) || checking}
-                      onClick={() => {
-                        setPicks((prev) => ({ ...prev, [current.attemptQuestionId]: option.id }));
-                        setError(null);
-                      }}
-                    >
-                      <span className={styles.optionLabel} aria-hidden="true">
-                        {option.label}
+        <div className={cn(styles.main, styles.sessionMain)}>
+          {paging.pair.map((rowIndex) => {
+            const row = session.questions[rowIndex];
+            const id = row.attemptQuestionId;
+            const feedback = row.feedback ?? null;
+            const picked = pickedFor(row);
+            const savedPick = !feedback && row.selection?.optionId === picked && picked !== null;
+            const checkState = checks.states[id];
+            const checking = checkState?.status === "checking";
+            const errorCode = checkState?.status === "error" ? checkState.code : null;
+            const optionState = (optionId: string) => {
+              if (!feedback) return picked === optionId ? "selected" : "idle";
+              if (optionId === feedback.correctOptionId) return "correct";
+              if (optionId === picked) return "incorrect";
+              return "muted";
+            };
+            const position = rowIndex + 1;
+            const heading = t("progress", { current: position, total });
+            const original = objectiveOriginalNumber(row.question.sourceNumber, position);
+            return (
+              <ObjectiveQuestionCard
+                key={id}
+                headingId={paging.headingId(rowIndex)}
+                heading={heading}
+                originalNumberLabel={original == null ? null : tSession("originalNumber", { number: original })}
+                active={rowIndex === paging.index}
+                headExtra={row.question.topicName ? <span className={styles.topicTag}>{row.question.topicName}</span> : null}
+                questionText={row.question.questionText}
+                groupLabel={heading}
+                options={row.question.options}
+                optionState={optionState}
+                optionStatus={(optionId) => {
+                  const state = optionState(optionId);
+                  if (state === "correct")
+                    return (
+                      <span className={styles.optionStatus}>
+                        <CheckCircle2 size={16} aria-hidden="true" />
+                        {t("correctAnswer")}
                       </span>
-                      <span>
-                        <span className={styles.srOnly}>{option.label}. </span>
-                        <RichInline source={option.text} className={styles.optionText} />
+                    );
+                  if (state === "incorrect")
+                    return (
+                      <span className={styles.optionStatus}>
+                        <XCircle size={16} aria-hidden="true" />
+                        {t("yourAnswer")}
                       </span>
-                      {state === "correct" ? (
-                        <span className={styles.optionStatus}>
-                          <CheckCircle2 size={16} aria-hidden="true" />
-                          {t("correctAnswer")}
-                        </span>
-                      ) : state === "incorrect" ? (
-                        <span className={styles.optionStatus}>
-                          <XCircle size={16} aria-hidden="true" />
-                          {t("yourAnswer")}
-                        </span>
-                      ) : (
-                        <span aria-hidden="true" />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {feedback ? (
-                <div
-                  ref={feedbackRef}
-                  tabIndex={-1}
-                  className={styles.feedback}
-                  data-tone={feedback.isCorrect ? "correct" : "incorrect"}
-                  data-testid="practice-feedback"
-                  role="status"
-                  aria-live="polite"
-                >
-                  <p className={styles.feedbackTitle}>
-                    {feedback.isCorrect ? <CheckCircle2 size={19} aria-hidden="true" /> : <XCircle size={19} aria-hidden="true" />}
-                    {feedback.isCorrect ? t("feedbackCorrect") : t("feedbackIncorrect", { label: feedback.correctLabel ?? "?" })}
+                    );
+                  return null;
+                }}
+                checkedOptionId={picked}
+                disabled={Boolean(feedback) || checking}
+                onSelect={(option) => {
+                  setPicks((prev) => ({ ...prev, [id]: option.id }));
+                  checks.clearError(id);
+                }}
+                onActivate={() => paging.setIndex(rowIndex)}
+              >
+                {feedback ? (
+                  <div
+                    id={`feedback-${id}`}
+                    tabIndex={-1}
+                    className={styles.feedback}
+                    data-tone={feedback.isCorrect ? "correct" : "incorrect"}
+                    data-testid="practice-feedback"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <p className={styles.feedbackTitle}>
+                      {feedback.isCorrect ? <CheckCircle2 size={19} aria-hidden="true" /> : <XCircle size={19} aria-hidden="true" />}
+                      {feedback.isCorrect ? t("feedbackCorrect") : t("feedbackIncorrect", { label: feedback.correctLabel ?? "?" })}
+                    </p>
+                    <p className={styles.feedbackLabel}>{t("explanation")}</p>
+                    {feedback.explanation && feedback.explanation.trim() ? (
+                      <RichContent source={feedback.explanation} className={styles.explanation} />
+                    ) : (
+                      <p className={styles.hint}>{t("explanationMissing")}</p>
+                    )}
+                    <p className={styles.lockedNote}>
+                      <Lock size={13} aria-hidden="true" />
+                      {t("lockedNote")}
+                    </p>
+                  </div>
+                ) : savedPick && savedOnly ? (
+                  <p className={styles.hint} role="status">
+                    {t("savedForFinish")}
                   </p>
-                  <p className={styles.feedbackLabel}>{t("explanation")}</p>
-                  {feedback.explanation && feedback.explanation.trim() ? (
-                    <RichContent source={feedback.explanation} className={styles.explanation} />
-                  ) : (
-                    <p className={styles.hint}>{t("explanationMissing")}</p>
-                  )}
-                  <p className={styles.lockedNote}>
-                    <Lock size={13} aria-hidden="true" />
-                    {t("lockedNote")}
-                  </p>
-                </div>
-              ) : savedPick && savedOnly ? (
-                <p className={styles.hint} role="status">
-                  {t("savedForFinish")}
-                </p>
-              ) : !picked ? (
-                <p className={styles.hint}>{savedOnly ? t("chooseToSave") : t("chooseFirst")}</p>
-              ) : null}
-
-              {current.contentChanged ? (
-                <p className={styles.notice} data-tone="info">
-                  <Info size={17} aria-hidden="true" />
-                  <span>{t("contentChangedNote")}</span>
-                </p>
-              ) : null}
-
-              {currentError && error?.attemptQuestionId !== null ? (
-                <p className={styles.error} role="alert">
-                  {t(`errors.${currentError}` as "errors.check_failed")}
-                </p>
-              ) : null}
-            </div>
-
-            <div className={styles.questionFoot}>
-              {multiple ? (
-                <button type="button" className={styles.secondary} disabled={index === 0} onClick={() => goTo(index - 1)}>
-                  <ArrowLeft size={16} aria-hidden="true" />
-                  {t("previous")}
-                </button>
-              ) : null}
-              {feedback && isLast ? <p className={styles.hint}>{multiple ? t("lastQuestionHint") : t("onlyQuestionHint")}</p> : null}
-              <div className={styles.actions}>
-                {!feedback && multiple && !isLast ? (
-                  <button type="button" className={styles.secondary} onClick={() => goTo(index + 1)}>
-                    {t("next")}
-                    <ArrowRight size={16} aria-hidden="true" />
-                  </button>
+                ) : !picked ? (
+                  <p className={styles.hint}>{savedOnly ? t("chooseToSave") : t("chooseFirst")}</p>
                 ) : null}
-                {primaryAction}
-              </div>
-            </div>
-          </section>
+
+                {row.contentChanged ? (
+                  <p className={styles.notice} data-tone="info">
+                    <Info size={17} aria-hidden="true" />
+                    <span>{t("contentChangedNote")}</span>
+                  </p>
+                ) : null}
+
+                {errorCode ? (
+                  <p className={styles.error} role="alert">
+                    {t(`errors.${errorCode}` as "errors.check_failed")}
+                  </p>
+                ) : null}
+
+                <div className={styles.cardFoot}>
+                  {feedback && rowIndex === total - 1 ? <p className={styles.hint}>{multiple ? t("lastQuestionHint") : t("onlyQuestionHint")}</p> : null}
+                  {!feedback ? (
+                    <div className={styles.actions}>
+                      <button type="button" className={styles.primary} disabled={!picked || checking} aria-busy={checking} onClick={() => check(row, rowIndex)}>
+                        {checking ? (savedOnly ? t("saveSaving") : t("checking")) : savedOnly ? t("saveAnswer") : errorCode === "check_failed" ? t("retryCheck") : t("check")}
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              </ObjectiveQuestionCard>
+            );
+          })}
+          {multiple ? (
+            <ObjectiveSessionPager
+              canPrevious={paging.canStep(-1)}
+              canNext={paging.canStep(1)}
+              onPrevious={() => paging.step(-1)}
+              onNext={() => paging.step(1)}
+              previousLabel={t("previous")}
+              nextLabel={t("next")}
+            />
+          ) : null}
         </div>
 
         <aside className={styles.rail} aria-label={t("sessionPanelLabel")}>
@@ -420,7 +394,7 @@ export function PracticeSessionView({
                   {session.questions.map((item, itemIndex) => {
                     const state = item.feedback ? (item.feedback.isCorrect ? "correct" : "incorrect") : item.selection ? "saved" : "unanswered";
                     const label =
-                      itemIndex === index
+                      itemIndex === paging.index
                         ? t("navCurrent", { number: itemIndex + 1 })
                         : state === "correct"
                           ? t("navCorrect", { number: itemIndex + 1 })
@@ -436,8 +410,8 @@ export function PracticeSessionView({
                           className={styles.navBtn}
                           data-state={state}
                           aria-label={label}
-                          aria-current={itemIndex === index ? "true" : undefined}
-                          onClick={() => goTo(itemIndex)}
+                          aria-current={itemIndex === paging.index ? "true" : undefined}
+                          onClick={() => paging.open(itemIndex)}
                         >
                           {itemIndex + 1}
                           {state === "correct" ? <Check size={13} aria-hidden="true" /> : state === "incorrect" ? <X size={13} aria-hidden="true" /> : state === "saved" ? <Circle size={8} fill="currentColor" aria-hidden="true" /> : null}
@@ -482,7 +456,7 @@ export function PracticeSessionView({
                       : t("finishConfirmBody", { checked: tally.checked, unchecked: tally.unchecked })}
                   </p>
                   <div className={styles.actions}>
-                    <button type="button" className={styles.finish} disabled={finishing} aria-busy={finishing} onClick={finish}>
+                    <button type="button" className={styles.finish} disabled={finishing || checks.checking} aria-busy={finishing} onClick={finish}>
                       {finishing ? t("finishing") : t("finishNow")}
                     </button>
                     <button type="button" className={styles.secondary} disabled={finishing} onClick={() => setConfirmOpen(false)}>
@@ -491,13 +465,13 @@ export function PracticeSessionView({
                   </div>
                 </div>
               ) : (
-                <button type="button" className={cn(styles.secondary, styles.block)} disabled={finishing} aria-busy={finishing} onClick={requestFinish}>
-                  {t("finish")}
+                <button type="button" className={cn(styles.secondary, styles.block)} disabled={finishing || checks.checking} aria-busy={finishing || checks.checking} onClick={requestFinish}>
+                  {checks.checking ? tSession("checking") : t("finish")}
                 </button>
               )}
-              {error && error.attemptQuestionId === null ? (
+              {finishError ? (
                 <p className={styles.error} role="alert">
-                  {t(`errors.${error.code}` as "errors.submit_failed")}
+                  {t(`errors.${finishError}` as "errors.submit_failed")}
                 </p>
               ) : null}
               <Link href={subjectHref} className={cn(styles.secondary, styles.block)}>

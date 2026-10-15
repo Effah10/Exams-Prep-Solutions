@@ -104,7 +104,7 @@ export function QuestionEditor({
   }, [focusKey, formError]);
 
   const dirty = JSON.stringify(draft) !== baseline;
-  useUnsavedChanges(dirty && !pending, t("unsavedWarning"));
+  const leaveDialog = useUnsavedChanges(dirty && !pending, t("unsavedWarning"));
 
   const creating = status === null;
   const live = status === "published";
@@ -173,6 +173,7 @@ export function QuestionEditor({
   const another = canAddAnother && addAnother;
 
   return (
+    <>
     <form action={formAction} onSubmit={onSubmit} onKeyDown={onKeyDown} noValidate aria-busy={pending} className={dash.dashboard}>
       {draft.id ? <input type="hidden" name="id" value={draft.id} /> : null}
       {from ? <input type="hidden" name="from" value={from} /> : null}
@@ -268,5 +269,7 @@ export function QuestionEditor({
       </div>
       {!canPublish ? <p className={styles.previewNote}>{t("publishNeedsPermission")}</p> : live ? <p className={styles.previewNote}>{t("liveNote")}</p> : null}
     </form>
+    {leaveDialog}
+    </>
   );
 }

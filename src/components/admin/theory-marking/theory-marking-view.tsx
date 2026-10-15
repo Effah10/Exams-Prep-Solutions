@@ -7,7 +7,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 
 import { RichContent } from "@/components/content/rich-content";
+import { TheoryAiSuggestion, type TheoryAiBusy } from "@/components/admin/theory-marking/theory-ai-suggestion";
 import { Dialog } from "@/components/ui/dialog";
+import {
+  acceptTheoryAiSuggestionAction,
+  dismissTheoryAiSuggestionAction,
+  runTheoryAiSuggestionAction,
+} from "@/lib/admin/theory-ai-actions";
+import { theoryAiAcceptable, type TheoryAiError, type TheoryAiRun, type TheoryAiSettings } from "@/lib/admin/theory-ai-marking";
 import { finaliseTheoryAssessmentAction, saveTheoryMarksAction } from "@/lib/admin/theory-marking-actions";
 import {
   THEORY_COMMENT_MAX,
@@ -65,17 +72,27 @@ function sameSaved(left: Saved, right: Saved) {
   return left.comment.trim() === right.comment.trim();
 }
 
+const AI_OFF: TheoryAiSettings = { enabled: false, runLimit: 0, suggestMinimum: 0.8 };
+
 export function TheoryMarkingView({
   detail,
   backHref,
+  aiRuns = {},
+  aiSettings = AI_OFF,
   fixture = false,
   fixtureConflict = false,
+  fixtureAiResults,
 }: {
   detail: TheoryAssessmentDetail;
   backHref: string;
+  /** Latest AI suggestion per attempt question. */
+  aiRuns?: Record<string, TheoryAiRun>;
+  aiSettings?: TheoryAiSettings;
   /** Visual fixture only: saves stay in the browser. */
   fixture?: boolean;
   fixtureConflict?: boolean;
+  /** Visual fixture only: what "Run again" returns per question. */
+  fixtureAiResults?: Record<string, TheoryAiRun | TheoryAiError>;
 }) {
   const t = useTranslations("admin.theoryMarking");
   const f = useFormatter();
@@ -100,6 +117,10 @@ export function TheoryMarkingView({
         }
       : null,
   );
+
+  const [ai, setAi] = useState<Record<string, TheoryAiRun>>(aiRuns);
+  const [aiBusy, setAiBusy] = useState<Record<string, TheoryAiBusy>>({});
+  const [aiErrors, setAiErrors] = useState<Record<string, TheoryAiError | null>>({});
 
   const readOnly = final !== null;
   const draftsRef = useRef(drafts);
@@ -231,6 +252,80 @@ export function TheoryMarkingView({
     const question = questions.find((item) => item.attemptQuestionId === id);
     return question ? numberOf(question) : null;
   };
+
+  function aiState(id: string, busy: TheoryAiBusy, error: TheoryAiError | null = null) {
+    setAiBusy((current) => ({ ...current, [id]: busy }));
+    setAiErrors((current) => ({ ...current, [id]: error }));
+  }
+
+  async function runAi(question: MarkingQuestion) {
+    const id = question.attemptQuestionId;
+    aiState(id, "run");
+    await flushAll();
+    if (blocked.current) return aiState(id, null);
+    let result: Awaited<ReturnType<typeof runTheoryAiSuggestionAction>>;
+    if (fixture) {
+      await new Promise((resolve) => window.setTimeout(resolve, 600));
+      const next = fixtureAiResults?.[id];
+      result = !next ? { ok: false, error: "not_configured" } : typeof next === "string" ? { ok: false, error: next } : { ok: true, run: { ...next, runCount: (ai[id]?.runCount ?? 0) + 1 } };
+    } else {
+      result = await runTheoryAiSuggestionAction({ attemptId: detail.attemptId, attemptQuestionId: id });
+    }
+    if (result.ok) {
+      setAi((current) => ({ ...current, [id]: result.run }));
+      return aiState(id, null);
+    }
+    if (result.error === "finalised") {
+      blocked.current = true;
+      setSaveState("finalised");
+    }
+    aiState(id, null, result.error);
+  }
+
+  /** Writes the suggestion through the normal draft save. Finalising stays a separate step. */
+  async function acceptAi(question: MarkingQuestion) {
+    const id = question.attemptQuestionId;
+    const run = ai[id];
+    if (!theoryAiAcceptable(run)) return;
+    aiState(id, "accept");
+    await flushAll();
+    if (blocked.current) return aiState(id, null);
+    const result = fixture
+      ? { ok: true as const, revision: revisionRef.current + 1, marks: run.suggestedMarks ?? {} }
+      : await acceptTheoryAiSuggestionAction({ runId: run.id, revision: revisionRef.current });
+    if (!result.ok) {
+      if (result.error === "conflict" || result.error === "finalised") {
+        blocked.current = true;
+        setSaveState(result.error === "finalised" ? "finalised" : "conflict");
+      }
+      if (result.error === "stale") setAi((current) => ({ ...current, [id]: { ...run, marksChanged: true } }));
+      return aiState(id, null, result.error);
+    }
+    revisionRef.current = result.revision;
+    const marks = Object.fromEntries(question.scheme.targets.flatMap((target) => (result.marks[target.key] === undefined ? [] : [[target.key, result.marks[target.key]]])));
+    const comment = savedRef.current[id]?.comment ?? "";
+    const nextSaved = { ...savedRef.current, [id]: { marks, comment } };
+    savedRef.current = nextSaved;
+    setSaved(nextSaved);
+    const nextDrafts = { ...draftsRef.current, [id]: { marks: Object.fromEntries(Object.entries(marks).map(([key, value]) => [key, String(value)])), comment } };
+    draftsRef.current = nextDrafts;
+    setDrafts(nextDrafts);
+    setLastSavedAt(new Date());
+    setSaveState(dirtyIds().length > 0 ? "pending" : "saved");
+    setAi((current) => ({ ...current, [id]: { ...run, markerAction: "accepted" } }));
+    aiState(id, null);
+  }
+
+  async function dismissAi(question: MarkingQuestion) {
+    const id = question.attemptQuestionId;
+    const run = ai[id];
+    if (!run) return;
+    aiState(id, "dismiss");
+    const result = fixture ? { ok: true as const } : await dismissTheoryAiSuggestionAction({ runId: run.id });
+    if (!result.ok) return aiState(id, null, result.error);
+    setAi((current) => ({ ...current, [id]: { ...run, markerAction: "dismissed" } }));
+    aiState(id, null);
+  }
 
   async function openFinalise() {
     setFinaliseError(null);
@@ -410,6 +505,18 @@ export function TheoryMarkingView({
                 <RichContent source={question.questionText} className={styles.prompt} />
                 <div className={styles.tree}>{roots.map((node) => renderNode(question, node))}</div>
                 {question.scheme.mode === "whole" ? markField(question, "", t("marksAwarded"), question.scheme.maximum ?? 0) : null}
+                <TheoryAiSuggestion
+                  question={question}
+                  run={ai[question.attemptQuestionId] ?? null}
+                  settings={aiSettings}
+                  readOnly={readOnly}
+                  locked={saveState === "conflict" || saveState === "finalised"}
+                  busy={aiBusy[question.attemptQuestionId] ?? null}
+                  error={aiErrors[question.attemptQuestionId] ?? null}
+                  onRun={() => void runAi(question)}
+                  onAccept={() => void acceptAi(question)}
+                  onDismiss={() => void dismissAi(question)}
+                />
                 <div className={styles.commentField}>
                   <label htmlFor={`comment-${question.attemptQuestionId}`} className={styles.markLabel}>{t("commentLabel")}</label>
                   <textarea

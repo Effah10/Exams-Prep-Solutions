@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type 
 import { AdminSelect, AdminSelectField } from "@/components/admin/content/admin-select";
 import common from "@/components/admin/content/admin-content.module.css";
 import paperStyles from "@/components/admin/content/exam-paper.module.css";
-import { ActionMenu } from "@/components/admin/content/exam-paper-ui";
+import { ActionMenu, ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
 import styles from "@/components/admin/import/import.module.css";
 import { ImportRemovalButton, ImportRemovalDialog } from "@/components/admin/import/import-removal";
 import { ImportSections } from "@/components/admin/import/import-sections";
@@ -271,6 +271,7 @@ export function ImportWorkspace({
             hooks?.onError?.(result.error);
             pendingNavRef.current = null;
             pendingBulkRef.current = null;
+            setNavGuard(null);
             if (result.error === "conflict") setNotice(t("conflictNotice"));
             else if (result.error === "answer" || result.error === "warnings" || result.error === "duplicate" || result.error === "protected") setNotice(null);
             else setNotice(t(`errors.${result.error}` as "errors.permission"));
@@ -755,56 +756,47 @@ export function ImportWorkspace({
 
       {notice ? <p className={cn(common.banner, common.bannerInfo)} role="status" data-testid="import-notice">{notice}</p> : null}
 
-      {bulkGuard ? (
-        <div className={styles.dialog} role="dialog" aria-labelledby="import-bulk-guard-title" data-testid="import-bulk-guard">
-          <p id="import-bulk-guard-title">{t("bulkUnsaved", { number: current ? itemNumber(current) : "" })}</p>
-          <div className={styles.dialogActions}>
-            <button type="button" className={common.buttonSecondary} onClick={() => setBulkGuard(null)}>{t("unsavedCancel")}</button>
-            <button
-              type="button"
-              className={common.button}
-              data-testid="import-bulk-guard-save"
-              disabled={busy}
-              onClick={() => {
-                pendingBulkRef.current = bulkGuard;
-                saveCurrentRef.current?.();
-              }}
-            >
-              {t("bulkUnsavedSave")}
-            </button>
-          </div>
-        </div>
-      ) : null}
+      <ConfirmDialog
+        open={bulkGuard !== null}
+        title={t("unsavedTitle")}
+        description={t("bulkUnsaved", { number: current ? itemNumber(current) : "" })}
+        cancelLabel={t("unsavedCancel")}
+        confirmLabel={t("bulkUnsavedSave")}
+        pending={busy}
+        testId="import-bulk-guard"
+        confirmTestId="import-bulk-guard-save"
+        onCancel={() => setBulkGuard(null)}
+        onConfirm={() => {
+          pendingBulkRef.current = bulkGuard;
+          saveCurrentRef.current?.();
+        }}
+      />
 
-      {navGuard ? (
-        <div className={styles.dialog} role="dialog" aria-labelledby="import-nav-guard-title">
-          <p id="import-nav-guard-title">{t("unsavedNavigate")}</p>
-          <div className={styles.dialogActions}>
-            <button type="button" className={common.buttonSecondary} onClick={() => setNavGuard(null)}>{t("unsavedCancel")}</button>
-            <button
-              type="button"
-              className={common.buttonSecondary}
-              onClick={() => {
-                dirtyRef.current = false;
-                setSelectedId(navGuard.targetId);
-                setNavGuard(null);
-              }}
-            >
-              {t("unsavedDiscard")}
-            </button>
-            <button
-              type="button"
-              className={common.button}
-              onClick={() => {
-                pendingNavRef.current = navGuard.targetId;
-                saveCurrentRef.current?.();
-              }}
-            >
-              {t("unsavedSave")}
-            </button>
-          </div>
-        </div>
-      ) : null}
+      <ConfirmDialog
+        open={navGuard !== null}
+        title={t("unsavedTitle")}
+        description={t("unsavedNavigate")}
+        cancelLabel={t("unsavedCancel")}
+        confirmLabel={t("unsavedSave")}
+        pending={busy}
+        testId="import-nav-guard"
+        alternative={{
+          label: t("unsavedDiscard"),
+          testId: "import-nav-guard-discard",
+          onSelect: () => {
+            if (!navGuard) return;
+            dirtyRef.current = false;
+            setSelectedId(navGuard.targetId);
+            setNavGuard(null);
+          },
+        }}
+        onCancel={() => setNavGuard(null)}
+        onConfirm={() => {
+          if (!navGuard) return;
+          pendingNavRef.current = navGuard.targetId;
+          saveCurrentRef.current?.();
+        }}
+      />
 
       <div className={styles.navMobile}>
         <AdminSelect
@@ -1501,16 +1493,17 @@ function ReviewPanel({
           ) : null}
         </details>
       </fieldset>
-      {skipPrompt ? (
-        <div className={styles.dialog} role="dialog" aria-labelledby="import-skip-title">
-          <p id="import-skip-title">{t("skipUnsaved")}</p>
-          <div className={styles.dialogActions}>
-            <button type="button" className={common.buttonSecondary} onClick={() => setSkipPrompt(false)}>{t("unsavedCancel")}</button>
-            <button type="button" className={common.buttonSecondary} disabled={busy} onClick={() => skipItem(false)}>{t("skipDiscard")}</button>
-            <button type="button" className={common.button} disabled={busy} onClick={() => skipItem(true)}>{t("skipKeepEdits")}</button>
-          </div>
-        </div>
-      ) : null}
+      <ConfirmDialog
+        open={skipPrompt}
+        title={t("skipItem")}
+        description={t("skipUnsaved")}
+        cancelLabel={t("unsavedCancel")}
+        confirmLabel={t("skipKeepEdits")}
+        pending={busy}
+        alternative={{ label: t("skipDiscard"), onSelect: () => skipItem(false) }}
+        onCancel={() => setSkipPrompt(false)}
+        onConfirm={() => skipItem(true)}
+      />
       {(fieldError === "save" || fieldError === "duplicate") && localError ? <p className={styles.error} role="alert" data-testid="import-save-error">{localError}</p> : null}
       {conflict ? (
         <div className={styles.warningPanel} data-testid="import-conflict">

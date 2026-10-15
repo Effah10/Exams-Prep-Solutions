@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 
 import common from "@/components/admin/content/admin-content.module.css";
-import { ActionMenu, AdminDialog } from "@/components/admin/content/exam-paper-ui";
+import { ActionMenu, AdminDialog, ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
 import styles from "@/components/admin/import/import.module.css";
 import { adminRoutes } from "@/lib/constants/routes";
 import {
@@ -29,6 +29,7 @@ export function RemoveFailedImportButton({ batchId }: { batchId: string }) {
   const [pending, startTransition] = useTransition();
 
   const confirm = () => {
+    setError(null);
     startTransition(async () => {
       const result = await removeFailedImportAction(batchId);
       if ("error" in result) {
@@ -43,17 +44,19 @@ export function RemoveFailedImportButton({ batchId }: { batchId: string }) {
   return (
     <>
       <button type="button" className={common.buttonSecondary} data-testid="import-remove-failed" onClick={() => { setError(null); setOpen(true); }}>{t("removeFailed")}</button>
-      {open ? (
-        <div className={styles.dialog} role="dialog" aria-labelledby="import-failed-title">
-          <p id="import-failed-title">{t("removeFailedTitle")}</p>
-          <p className={styles.hint}>{t("removeFailedBody")}</p>
-          {error ? <p className={styles.error} role="alert">{error}</p> : null}
-          <div className={styles.dialogActions}>
-            <button type="button" className={common.buttonSecondary} onClick={() => setOpen(false)}>{t("removeCancel")}</button>
-            <button type="button" className={common.button} disabled={pending} onClick={confirm}>{pending ? t("removeWorking") : t("removeFailedConfirm")}</button>
-          </div>
-        </div>
-      ) : null}
+      <ConfirmDialog
+        open={open}
+        title={t("removeFailedTitle")}
+        description={t("removeFailedBody")}
+        cancelLabel={t("removeCancel")}
+        confirmLabel={t("removeFailedConfirm")}
+        pendingLabel={t("removeWorking")}
+        tone="danger"
+        pending={pending}
+        error={error}
+        onCancel={() => setOpen(false)}
+        onConfirm={confirm}
+      />
     </>
   );
 }
@@ -81,6 +84,7 @@ export function DeleteAbandonedImportButton({ batchId }: { batchId: string }) {
   };
 
   const confirm = () => {
+    setError(null);
     startTransition(async () => {
       const result = await deleteAbandonedImportAction(batchId, deleteDrafts);
       if ("error" in result) {
@@ -95,43 +99,45 @@ export function DeleteAbandonedImportButton({ batchId }: { batchId: string }) {
   return (
     <>
       <button type="button" className={common.buttonSecondary} data-testid="import-delete" onClick={openDialog}>{t("deleteImport")}</button>
-      {open ? (
-        <div className={styles.dialog} role="dialog" aria-labelledby="import-delete-title">
-          <p id="import-delete-title">{t("deleteImportTitle")}</p>
-          {error ? <p className={styles.error} role="alert">{error}</p> : null}
-          {!preview && !error ? <p className={styles.hint}>{t("removeLoading")}</p> : null}
-          {preview ? (
-            <>
-              <p className={styles.hint}>{t("deleteImpact", { filename: preview.filename, count: preview.itemCount })}</p>
-              <ul className={styles.warnings}>
-                {deletable.map((item) => (
-                  <li key={item.itemId}>{t("impactDeletable", { number: item.sourceNumber ?? item.sequence, preview: item.preview })}</li>
-                ))}
-                {kept.map((item) => (
-                  <li key={`${item.itemId}-kept`}>
-                    {t("impactKept", {
-                      number: item.sourceNumber ?? item.sequence,
-                      reason: REASONS.includes(item.reason as (typeof REASONS)[number]) ? t(`keepReasons.${item.reason as (typeof REASONS)[number]}`) : t("keepReasons.missing"),
-                    })}
-                  </li>
-                ))}
-              </ul>
-              <p className={styles.hint}>{t("deleteKeepsBank")}</p>
-              {deletable.length ? (
-                <label className={styles.hint}>
-                  <input type="checkbox" checked={deleteDrafts} onChange={(event) => setDeleteDrafts(event.currentTarget.checked)} /> {t("deleteDraftsToo", { count: deletable.length })}
-                </label>
-              ) : null}
-            </>
-          ) : null}
-          <div className={styles.dialogActions}>
-            <button type="button" className={common.buttonSecondary} onClick={() => setOpen(false)}>{t("removeCancel")}</button>
-            <button type="button" className={common.button} disabled={pending || !preview} onClick={confirm}>
-              {pending && preview ? t("deleteWorking") : t("deleteConfirm")}
-            </button>
-          </div>
-        </div>
-      ) : null}
+      <ConfirmDialog
+        open={open}
+        title={t("deleteImportTitle")}
+        cancelLabel={t("removeCancel")}
+        confirmLabel={t("deleteConfirm")}
+        pendingLabel={t("deleteWorking")}
+        tone="danger"
+        pending={pending && Boolean(preview)}
+        confirmDisabled={pending || !preview}
+        error={error}
+        onCancel={() => setOpen(false)}
+        onConfirm={confirm}
+      >
+        {!preview && !error ? <p className={styles.hint}>{t("removeLoading")}</p> : null}
+        {preview ? (
+          <>
+            <p className={styles.hint}>{t("deleteImpact", { filename: preview.filename, count: preview.itemCount })}</p>
+            <ul className={styles.warnings}>
+              {deletable.map((item) => (
+                <li key={item.itemId}>{t("impactDeletable", { number: item.sourceNumber ?? item.sequence, preview: item.preview })}</li>
+              ))}
+              {kept.map((item) => (
+                <li key={`${item.itemId}-kept`}>
+                  {t("impactKept", {
+                    number: item.sourceNumber ?? item.sequence,
+                    reason: REASONS.includes(item.reason as (typeof REASONS)[number]) ? t(`keepReasons.${item.reason as (typeof REASONS)[number]}`) : t("keepReasons.missing"),
+                  })}
+                </li>
+              ))}
+            </ul>
+            <p className={styles.hint}>{t("deleteKeepsBank")}</p>
+            {deletable.length ? (
+              <label className={styles.hint}>
+                <input type="checkbox" checked={deleteDrafts} disabled={pending} onChange={(event) => setDeleteDrafts(event.currentTarget.checked)} /> {t("deleteDraftsToo", { count: deletable.length })}
+              </label>
+            ) : null}
+          </>
+        ) : null}
+      </ConfirmDialog>
     </>
   );
 }
@@ -155,6 +161,7 @@ function useRemoval(batchId: string, itemId?: string) {
   }, [batchId, startTransition, t]);
 
   const confirm = useCallback((deleteDraft = deleteDrafts) => {
+    setError(null);
     startTransition(async () => {
       const result = itemId
         ? await removeImportItemAction(itemId, deleteDraft)
@@ -212,7 +219,7 @@ function RemovalImpact({ removal, itemId, choices = false }: { removal: ReturnTy
           </ul>
           {!choices && deletable.length ? (
             <label className={styles.hint}>
-              <input type="checkbox" checked={deleteDrafts} onChange={(event) => setDeleteDrafts(event.currentTarget.checked)} /> {t("deleteDraftsToo", { count: deletable.length })}
+              <input type="checkbox" checked={deleteDrafts} disabled={removal.pending} onChange={(event) => setDeleteDrafts(event.currentTarget.checked)} /> {t("deleteDraftsToo", { count: deletable.length })}
             </label>
           ) : null}
         </>
@@ -324,19 +331,22 @@ export function ImportItemRemovalDialog({
     load();
   }, [open, load]);
 
-  if (!open) return null;
   return (
-    <div className={styles.dialog} role="dialog" aria-labelledby="import-removal-title">
-      <p id="import-removal-title">{t("removeFromImport")}</p>
-      <p className={styles.hint}>{t("removeFromImportHelp")}</p>
+    <ConfirmDialog
+      open={open}
+      title={t("removeFromImport")}
+      description={t("removeFromImportHelp")}
+      cancelLabel={t("removeCancel")}
+      confirmLabel={t("removeConfirm")}
+      pendingLabel={t("removeWorking")}
+      tone="danger"
+      pending={removal.pending && Boolean(removal.preview)}
+      confirmDisabled={removal.pending || !removal.preview}
+      onCancel={onClose}
+      onConfirm={() => removal.confirm()}
+    >
       <RemovalImpact removal={removal} itemId={itemId} />
-      <div className={styles.dialogActions}>
-        <button type="button" className={common.buttonSecondary} onClick={onClose}>{t("removeCancel")}</button>
-        <button type="button" className={common.button} disabled={removal.pending || !removal.preview} onClick={() => removal.confirm()}>
-          {removal.pending ? t("removeWorking") : t("removeConfirm")}
-        </button>
-      </div>
-    </div>
+    </ConfirmDialog>
   );
 }
 
@@ -385,32 +395,30 @@ function PermanentImportDelete({ batchId, onClose }: { batchId: string; onClose:
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   return (
-    <div className={styles.dialog} role="dialog" aria-labelledby="import-permanent-title">
-      <p id="import-permanent-title">{t("deleteImportTitle")}</p>
-      <p className={styles.hint}>{t("deleteKeepsBank")}</p>
-      {error ? <p className={styles.error} role="alert">{error}</p> : null}
-      <div className={styles.dialogActions}>
-        <button type="button" className={common.buttonSecondary} onClick={onClose}>{t("removeCancel")}</button>
-        <button
-          type="button"
-          className={common.button}
-          disabled={pending}
-          onClick={() => {
-            startTransition(async () => {
-              const result = await deleteAbandonedImportAction(batchId, false);
-              if ("error" in result) {
-                setError(result.error === "storage" ? t("deleteStorageError") : t("deleteCleanupError"));
-                return;
-              }
-              onClose();
-              router.refresh();
-            });
-          }}
-        >
-          {pending ? t("deleteWorking") : t("deleteConfirm")}
-        </button>
-      </div>
-    </div>
+    <ConfirmDialog
+      open
+      title={t("deleteImportTitle")}
+      description={t("deleteKeepsBank")}
+      cancelLabel={t("removeCancel")}
+      confirmLabel={t("deleteConfirm")}
+      pendingLabel={t("deleteWorking")}
+      tone="danger"
+      pending={pending}
+      error={error}
+      onCancel={onClose}
+      onConfirm={() => {
+        setError(null);
+        startTransition(async () => {
+          const result = await deleteAbandonedImportAction(batchId, false);
+          if ("error" in result) {
+            setError(result.error === "storage" ? t("deleteStorageError") : t("deleteCleanupError"));
+            return;
+          }
+          onClose();
+          router.refresh();
+        });
+      }}
+    />
   );
 }
 
@@ -430,18 +438,20 @@ export function ImportRemovalButton({
   return (
     <>
       <button type="button" className={common.buttonSecondary} onClick={() => { setOpen(true); removal.load(); }}>{label}</button>
-      {open ? (
-        <div className={styles.dialog} role="dialog" aria-labelledby="import-removal-title">
-          <p id="import-removal-title">{t("removeImpactTitle")}</p>
-          <RemovalImpact removal={removal} itemId={itemId} />
-          <div className={styles.dialogActions}>
-            <button type="button" className={common.buttonSecondary} onClick={() => setOpen(false)}>{t("removeCancel")}</button>
-            <button type="button" className={common.button} disabled={removal.pending || !removal.preview} onClick={() => removal.confirm()}>
-              {removal.pending ? t("removeWorking") : t("removeConfirm")}
-            </button>
-          </div>
-        </div>
-      ) : null}
+      <ConfirmDialog
+        open={open}
+        title={t("removeImpactTitle")}
+        cancelLabel={t("removeCancel")}
+        confirmLabel={t("removeConfirm")}
+        pendingLabel={t("removeWorking")}
+        tone="danger"
+        pending={removal.pending && Boolean(removal.preview)}
+        confirmDisabled={removal.pending || !removal.preview}
+        onCancel={() => setOpen(false)}
+        onConfirm={() => removal.confirm()}
+      >
+        <RemovalImpact removal={removal} itemId={itemId} />
+      </ConfirmDialog>
     </>
   );
 }

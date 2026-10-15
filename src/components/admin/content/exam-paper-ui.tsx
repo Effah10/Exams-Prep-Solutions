@@ -5,6 +5,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 
 import { Dialog } from "@/components/ui/dialog";
 import { cn } from "@/utils/cn";
+import common from "@/components/admin/content/admin-content.module.css";
 import styles from "@/components/admin/content/exam-paper.module.css";
 
 export function DetailsToggle({
@@ -187,5 +188,98 @@ export function AdminDialog({
     <Dialog open={open} title={title} description={description} onClose={onClose} className={cn(styles.dialog, wide && styles.dialogWide)}>
       {children}
     </Dialog>
+  );
+}
+
+export type ConfirmDialogAction = { label: string; onSelect: () => void; disabled?: boolean; testId?: string };
+
+/**
+ * Confirmation on the shared dialog. While `pending`, every way of closing is ignored and the
+ * actions are disabled; a second click before the pending state renders is dropped.
+ */
+export function ConfirmDialog({
+  open,
+  title,
+  description,
+  cancelLabel,
+  confirmLabel,
+  pendingLabel,
+  tone = "primary",
+  pending = false,
+  confirmDisabled = false,
+  error,
+  alternative,
+  onConfirm,
+  onCancel,
+  testId,
+  confirmTestId,
+  wide,
+  children,
+}: {
+  open: boolean;
+  title: string;
+  description?: string;
+  cancelLabel: string;
+  confirmLabel: string;
+  pendingLabel?: string;
+  tone?: "primary" | "danger";
+  pending?: boolean;
+  confirmDisabled?: boolean;
+  error?: string | null;
+  alternative?: ConfirmDialogAction;
+  onConfirm: () => void;
+  onCancel: () => void;
+  testId?: string;
+  confirmTestId?: string;
+  wide?: boolean;
+  children?: ReactNode;
+}) {
+  const submitted = useRef(false);
+  useEffect(() => {
+    if (!pending) submitted.current = false;
+  });
+
+  const once = (action: () => void) => () => {
+    if (pending || submitted.current) return;
+    submitted.current = true;
+    action();
+  };
+  const cancel = () => {
+    if (!pending) onCancel();
+  };
+
+  return (
+    <AdminDialog open={open} title={title} description={description} onClose={cancel} wide={wide}>
+      <div className={styles.dialogStack} data-testid={testId} aria-busy={pending || undefined}>
+        {children}
+        {error ? <p className={cn(common.banner, common.bannerError)} role="alert">{error}</p> : null}
+        <div className={styles.dialogFoot}>
+          <button type="button" className={cn(styles.btn, styles.btnSecondary)} disabled={pending} onClick={cancel}>
+            {cancelLabel}
+          </button>
+          {alternative ? (
+            <button
+              type="button"
+              className={cn(styles.btn, styles.btnSecondary)}
+              disabled={pending || alternative.disabled}
+              data-testid={alternative.testId}
+              onClick={once(alternative.onSelect)}
+            >
+              {alternative.label}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className={cn(styles.btn, tone === "danger" ? styles.btnDanger : styles.btnPrimary)}
+            disabled={pending || confirmDisabled}
+            aria-busy={pending || undefined}
+            data-testid={confirmTestId}
+            onClick={once(onConfirm)}
+          >
+            {pending && pendingLabel ? pendingLabel : confirmLabel}
+          </button>
+        </div>
+      </div>
+    </AdminDialog>
   );
 }

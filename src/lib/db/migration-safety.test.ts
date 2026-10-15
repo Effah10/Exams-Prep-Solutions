@@ -84,3 +84,39 @@ test("every Import Centre RPC that takes row locks has a lock_timeout after its 
     .map(([name]) => name);
   assert.deepEqual(missing, []);
 });
+
+test("every AI theory marking RPC that takes row locks has a lock_timeout", () => {
+  const functions = effectiveFunctions();
+  const locking = [...functions]
+    .filter(([name, state]) => name.includes("theory_ai") && /\bfor\s+(?:update|share)\b|theory_assessment_attempt\([^)]*,\s*true\)/i.test(state.body));
+  assert.deepEqual(
+    locking.map(([name]) => name).sort(),
+    ["admin_accept_theory_ai_suggestion", "admin_begin_theory_ai_run", "admin_dismiss_theory_ai_suggestion", "theory_ai_complete_run"],
+  );
+  assert.deepEqual(locking.filter(([, state]) => !state.lockTimeout).map(([name]) => name), []);
+});
+
+test("AI grading authority requires an approval revision that matches the point's content", () => {
+  const functions = effectiveFunctions();
+  for (const name of ["theory_ai_authority", "theory_ai_question_state"]) {
+    const state = functions.get(name);
+    assert.ok(state, `${name} is defined`);
+    assert.match(state.body, /mp\.approved_revision\s*=\s*public\.theory_marking_point_revision\(/);
+  }
+  const guard = functions.get("theory_marking_points_approval_guard");
+  assert.ok(guard, "approval guard is defined");
+  assert.doesNotMatch(guard.body, /current_setting\s*\(/i, "approval must not depend on a caller-settable session flag");
+});
+
+test("no migration after the approval guard grants clients write access to approval columns", () => {
+  const files = migrationFiles();
+  const guardIndex = files.findIndex((file) => /create trigger theory_marking_points_approval_guard\b/.test(fs.readFileSync(path.join(migrationsDir, file), "utf8")));
+  assert.ok(guardIndex >= 0, "approval guard migration exists");
+  const tableWrite = /grant\s+[^;]*\b(?:all|insert|update)\b(?![^;]*\()[^;]*\bon\s+(?:table\s+)?public\.theory_marking_points\b[^;]*\bto\b[^;]*\b(?:authenticated|anon|public)\b/i;
+  const approvalColumns = /grant\s+[^;]*\b(?:insert|update)\s*\([^)]*\bapproved_(?:by|at|revision)\b[^;]*\bon\s+(?:table\s+)?public\.theory_marking_points\b/i;
+  const offenders = files.slice(guardIndex).filter((file) => {
+    const sql = fs.readFileSync(path.join(migrationsDir, file), "utf8");
+    return tableWrite.test(sql) || approvalColumns.test(sql);
+  });
+  assert.deepEqual(offenders, []);
+});
