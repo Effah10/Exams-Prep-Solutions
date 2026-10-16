@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 
 import { getOptionalAuth } from "@/lib/auth/require-user";
 import { requireStudent } from "@/lib/auth/require-student";
-import { studentRoutes } from "@/lib/constants/routes";
+import { adminRoutes, studentRoutes } from "@/lib/constants/routes";
+import { getPublicEnv } from "@/lib/env";
+import { buildTicketNotification, deliverSupportEmail } from "@/lib/support/support-mail";
 import {
   parseCreateTicketFormData,
   parseReplyTicketFormData,
@@ -18,7 +20,7 @@ export async function createStudentTicketAction(
   _previous: TicketFormState,
   formData: FormData,
 ): Promise<TicketFormState> {
-  await requireStudent();
+  const student = await requireStudent();
   const parsed = parseCreateTicketFormData(formData);
 
   if (!parsed.ok) {
@@ -52,6 +54,27 @@ export async function createStudentTicketAction(
   revalidatePath(studentRoutes.help);
   revalidatePath(studentRoutes.helpTickets);
   revalidatePath(`${studentRoutes.helpTickets}/${row.id}`);
+
+  const origin = getPublicEnv().NEXT_PUBLIC_APP_URL.replace(/\/$/, "");
+  const delivery = await deliverSupportEmail(
+    buildTicketNotification({
+      reference: row.reference,
+      ticketId: row.id,
+      category: parsed.data.category,
+      subjectLine: parsed.data.subject,
+      message: parsed.data.message,
+      studentName: student.profile.fullName,
+      studentEmail: student.user.email ?? "",
+      openedAt: new Date().toISOString(),
+      adminUrl: `${origin}${adminRoutes.support}/tickets/${row.id}`,
+    }),
+    { apiKey: process.env.RESEND_API_KEY },
+  );
+
+  if (delivery !== "sent") {
+    console.error(JSON.stringify({ event: "support_ticket_email_failed", reference: row.reference, delivery }));
+  }
+
   return { reference: row.reference, ticketId: row.id };
 }
 

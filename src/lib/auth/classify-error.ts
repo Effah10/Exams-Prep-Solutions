@@ -8,6 +8,8 @@ export const AUTH_FAILURE_KINDS = [
   "unconfirmed",
   "invalid",
   "connection",
+  "same_password",
+  "password_policy",
   "unknown",
 ] as const;
 
@@ -89,6 +91,33 @@ export function classifyAuthFailure(error?: {
     return "expired";
   }
 
+  if (
+    blob.includes("same_password") ||
+    blob.includes("should be different from the old password") ||
+    blob.includes("different from the old password") ||
+    blob.includes("different from your current password")
+  ) {
+    return "same_password";
+  }
+
+  if (
+    code === "weak_password" ||
+    blob.includes("password should be at least") ||
+    blob.includes("password is too short") ||
+    blob.includes("password is known to be weak")
+  ) {
+    return "password_policy";
+  }
+
+  if (
+    blob.includes("session_not_found") ||
+    blob.includes("auth session missing") ||
+    blob.includes("session expired") ||
+    blob.includes("session from session_id claim")
+  ) {
+    return "expired";
+  }
+
   if (blob.includes("user already registered") || blob.includes("already been registered")) {
     return "invalid";
   }
@@ -124,7 +153,28 @@ export function authFailureUserMessage(kind: AuthFailureKind) {
       return "This email link has already been used or has expired. If your account is confirmed, log in below.";
     case "connection":
       return "We could not connect just now. Check your connection and try again.";
+    case "same_password":
+      return "Choose a password different from your current password.";
+    case "password_policy":
+      return "Password must be at least 8 characters.";
     default:
       return "We could not complete that request. Check your details and try again.";
+  }
+}
+
+export function passwordUpdateErrorCode(kind: AuthFailureKind) {
+  switch (kind) {
+    case "same_password":
+      return "samePassword" as const;
+    case "password_policy":
+      return "passwordWeak" as const;
+    case "expired":
+      return "resetInvalid" as const;
+    case "rate_limit":
+      return "rate_limit" as const;
+    case "connection":
+      return "connection" as const;
+    default:
+      return "unknown" as const;
   }
 }

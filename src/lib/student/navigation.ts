@@ -6,6 +6,7 @@ import {
   HelpCircle,
   LayoutDashboard,
   LineChart,
+  ListChecks,
   Settings,
   Sparkles,
   UserRound,
@@ -24,6 +25,7 @@ export type StudentNavItemId =
   | "exams"
   | "mock"
   | "progress"
+  | "revisionPlan"
   | "aiSupport"
   | "subscription"
   | "help"
@@ -49,6 +51,7 @@ export const STUDENT_NAV_PLAN: readonly StudentNavItem[] = [
   { id: "exams", href: studentRoutes.exams, group: "workspace", icon: ClipboardList, available: true },
   { id: "mock", href: studentRoutes.mock, group: "workspace", icon: Brain, available: true },
   { id: "progress", href: studentRoutes.progress, group: "workspace", icon: LineChart, available: true },
+  { id: "revisionPlan", href: studentRoutes.revisionPlan, group: "workspace", icon: ListChecks, available: true },
   { id: "aiSupport", href: "/student/ai-tutor", group: "workspace", icon: Brain, available: false },
   { id: "subscription", href: studentRoutes.plans, group: "account", icon: CreditCard, available: true },
   { id: "help", href: studentRoutes.help, group: "account", icon: HelpCircle, available: true },
@@ -85,6 +88,13 @@ export function getAvailableStudentNav(group?: StudentNavGroup) {
   return STUDENT_NAV_PLAN.filter((item) => item.available && (group ? item.group === group : true));
 }
 
+/** One current destination. A longer matching href wins if two rules overlap. */
+export function pickStudentNavId(pathname: string, items: readonly { id: string; href: string }[]) {
+  const matches = items.filter((item) => isStudentNavActive(pathname, item.href));
+  if (matches.length === 0) return null;
+  return matches.reduce((best, item) => (item.href.length > best.href.length ? item : best)).id;
+}
+
 export function isStudentNavActive(pathname: string, href: string) {
   if (href === studentRoutes.dashboard) {
     return pathname === href || pathname.startsWith("/dev/student-dashboard");
@@ -111,6 +121,10 @@ export function isStudentNavActive(pathname: string, href: string) {
 
   if (href === studentRoutes.progress) {
     return pathname === href || pathname.startsWith(`${href}/`) || pathname.startsWith("/dev/student-progress");
+  }
+
+  if (href === studentRoutes.revisionPlan) {
+    return pathname === href || pathname.startsWith(`${href}/`) || pathname.startsWith("/dev/student-revision-plan");
   }
 
   if (href === studentRoutes.help) {

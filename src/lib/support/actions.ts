@@ -7,10 +7,16 @@ import { getLocale } from "next-intl/server";
 
 import { getOptionalAuth } from "@/lib/auth/require-user";
 import { parseLocale } from "@/i18n/config";
+import { getPublicEnv } from "@/lib/env";
 import { consumeContactRateLimit } from "@/lib/support/rate-limit";
+import {
+  buildContactNotification,
+  contactSourceUrl,
+  deliverSupportEmail,
+} from "@/lib/support/support-mail";
 import { topicNeedsPageReference, topicNeedsTransactionReference } from "@/lib/support/topics";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { parseContactFormData, type ContactFormState } from "@/lib/validators/support";
+import { parseContactFormData, type ContactFormState, type ContactInput } from "@/lib/validators/support";
 
 export async function submitContactEnquiryAction(
   _previous: ContactFormState,
@@ -56,7 +62,7 @@ export async function submitContactEnquiryAction(
       .maybeSingle();
 
     if (existing.data?.reference) {
-      return { reference: existing.data.reference };
+      return deliverStoredEnquiry(admin, existing.data.reference);
     }
 
     for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -79,7 +85,17 @@ export async function submitContactEnquiryAction(
         .maybeSingle();
 
       if (!error && data?.reference) {
-        return { reference: data.reference };
+        return notifyContactEnquiry({
+          reference: data.reference,
+          fullName: parsed.data.fullName,
+          email: parsed.data.email,
+          topic: parsed.data.topic,
+          message: parsed.data.message,
+          transactionReference,
+          pageOrQuestionRef,
+          locale,
+          submittedAt: new Date().toISOString(),
+        });
       }
 
       if (error?.code === "23505" && `${error.message} ${error.details ?? ""}`.includes("client_submission_id")) {
@@ -90,7 +106,7 @@ export async function submitContactEnquiryAction(
           .maybeSingle();
 
         if (replay.data?.reference) {
-          return { reference: replay.data.reference };
+          return deliverStoredEnquiry(admin, replay.data.reference);
         }
       }
 
@@ -128,4 +144,70 @@ function readClientIp(requestHeaders: Headers) {
 
 function createEnquiryReference() {
   return `EPS-${randomBytes(4).toString("hex").toUpperCase()}`;
+}
+
+type EnquiryRow = {
+  reference: string;
+  full_name: string;
+  email: string;
+  topic: string;
+  message: string;
+  transaction_reference: string | null;
+  page_or_question_ref: string | null;
+  locale: string | null;
+  created_at: string;
+};
+
+async function deliverStoredEnquiry(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  reference: string,
+) {
+  const stored = await admin
+    .from("contact_enquiries")
+    .select("reference, full_name, email, topic, message, transaction_reference, page_or_question_ref, locale, created_at")
+    .eq("reference", reference)
+    .maybeSingle();
+
+  const row = stored.data as EnquiryRow | null;
+  if (!row?.reference) {
+    return { error: "contactUnavailable" as const };
+  }
+
+  return notifyContactEnquiry({
+    reference: row.reference,
+    fullName: row.full_name,
+    email: row.email,
+    topic: row.topic,
+    message: row.message,
+    transactionReference: row.transaction_reference,
+    pageOrQuestionRef: row.page_or_question_ref,
+    locale: row.locale ?? "en",
+    submittedAt: row.created_at,
+  });
+}
+
+async function notifyContactEnquiry(input: {
+  reference: string;
+  fullName: string;
+  email: string;
+  topic: ContactInput["topic"] | string;
+  message: string;
+  transactionReference: string | null;
+  pageOrQuestionRef: string | null;
+  locale: string;
+  submittedAt: string;
+}): Promise<ContactFormState> {
+  const delivery = await deliverSupportEmail(
+    buildContactNotification({
+      ...input,
+      sourceUrl: contactSourceUrl(getPublicEnv().NEXT_PUBLIC_APP_URL),
+    }),
+    { apiKey: process.env.RESEND_API_KEY },
+  );
+
+  if (delivery !== "sent") {
+    return { error: "contactUnavailable" };
+  }
+
+  return { reference: input.reference };
 }

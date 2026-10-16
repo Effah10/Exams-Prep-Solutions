@@ -69,10 +69,26 @@ export async function PublicFooter() {
 
           <div>
             <p className={chrome.footerHeading}>{t("contact")}</p>
-            <address className={chrome.footerAddress}>{appConfig.address}</address>
-            <Link href={publicRoutes.contact} className={chrome.footerLink}>
-              {t("contactUs")}
-            </Link>
+            <ul className={chrome.footerLinks}>
+              <li>
+                <a href={`mailto:${appConfig.supportEmail}`} className={chrome.footerLink}>
+                  {appConfig.supportEmail}
+                </a>
+              </li>
+              <li>
+                <a href={`tel:${appConfig.supportPhoneTel}`} className={chrome.footerLink}>
+                  {appConfig.supportPhoneDisplay}
+                </a>
+              </li>
+              <li>
+                <address className={chrome.footerAddress}>{appConfig.address}</address>
+              </li>
+              <li>
+                <Link href={publicRoutes.contact} className={chrome.footerLink}>
+                  {t("contactUs")}
+                </Link>
+              </li>
+            </ul>
           </div>
         </div>
 

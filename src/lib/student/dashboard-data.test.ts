@@ -25,6 +25,7 @@ test("only available student nav items are exposed", () => {
   assert.ok(!items.some((item) => item.id === "practice"));
   assert.ok(items.some((item) => item.id === "exams" && item.href === "/student/exams"));
   assert.ok(items.some((item) => item.id === "mock" && item.href === "/student/mock"));
+  assert.ok(items.some((item) => item.id === "revisionPlan" && item.href === "/student/revision-plan"));
 });
 
 test("bottom nav covers home exams mock profile with nested matching", async () => {
@@ -36,6 +37,10 @@ test("bottom nav covers home exams mock profile with nested matching", async () 
     STUDENT_BOTTOM_NAV.map((item) => item.id),
     ["home", "exams", "mock", "profile"],
   );
+  const { pickStudentNavId, STUDENT_NAV_PLAN } = await import("./navigation.ts");
+  assert.equal(isStudentNavActive("/student/revision-plan", "/student/dashboard"), false);
+  assert.equal(isStudentNavActive("/student/revision-plan", "/student/revision-plan"), true);
+  assert.equal(pickStudentNavId("/student/revision-plan", STUDENT_NAV_PLAN), "revisionPlan");
   assert.equal(isStudentNavActive("/student/dashboard", "/student/dashboard"), true);
   assert.equal(isStudentNavActive("/student/subjects/math", "/student/subjects"), true);
   assert.equal(isStudentNavActive("/student/help/tickets/abc", "/student/help"), true);

@@ -274,6 +274,8 @@
 
 .footerLink {
   display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-size: 0.875rem;
   color: rgb(255 255 255 / 0.72);
   transition: color 200ms ease;

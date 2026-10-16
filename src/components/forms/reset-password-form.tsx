@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { useCodedMessages } from "@/i18n/use-coded-messages";
 import { resetPasswordAction } from "@/lib/auth/actions";
 import type { RecoveryPortal } from "@/lib/auth/recovery";
-import { recoveryLoginPath } from "@/lib/auth/recovery";
+import { recoveryForgotPath, recoveryLoginPath } from "@/lib/auth/recovery";
 import { resetPasswordSchema, type AuthFormState } from "@/lib/validators/auth";
 import { cn } from "@/utils/cn";
 import styles from "@/components/forms/login-form.module.css";
@@ -34,6 +34,8 @@ export function ResetPasswordForm({ portal = "student" }: ResetPasswordFormProps
   const t = useTranslations("auth.reset");
   const messages = useCodedMessages();
   const loginHref = state.loginPath ?? recoveryLoginPath(portal);
+  const shownError = clientError ?? state.error;
+  const needsNewLink = shownError === "resetInvalid" || shownError === "expired" || shownError === "invalid" || shownError === "auth";
 
   if (state.success) {
     return (
@@ -95,8 +97,13 @@ export function ResetPasswordForm({ portal = "student" }: ResetPasswordFormProps
             <p className={styles.cardLede}>{t("cardLede")}</p>
           </div>
         </div>
-        {clientError || state.error ? (
-          <Alert variant="error">{messages.error(clientError ?? state.error)}</Alert>
+        {shownError ? <Alert variant="error">{messages.error(shownError)}</Alert> : null}
+        {needsNewLink ? (
+          <p className={styles.help}>
+            <Link href={recoveryForgotPath(portal)} className={styles.inlineLink}>{t("requestNew")}</Link>
+            {" · "}
+            <Link href={loginHref} className={styles.inlineLink}>{t("returnLogin")}</Link>
+          </p>
         ) : null}
         <div className={styles.fields}>
           <Field

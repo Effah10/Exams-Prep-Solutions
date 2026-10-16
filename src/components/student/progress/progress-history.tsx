@@ -1,14 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { MoreHorizontal } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { formatDate, formatNumber } from "@/i18n/display";
-import { fetchProgressHistoryAction } from "@/lib/student/progress/history-action";
+import { fetchProgressHistoryAction, setProgressHistoryHiddenAction } from "@/lib/student/progress/history-action";
 import {
   PROGRESS_PAGE_SIZE,
+  parseProgressHidden,
   parseProgressMode,
   parseProgressPage,
   progressModeLabelKey,
@@ -30,6 +32,7 @@ export function ProgressHistory({
   mode,
   subject,
   page,
+  hidden,
   subjects,
   fixture = false,
 }: {
@@ -37,20 +40,38 @@ export function ProgressHistory({
   mode: ProgressMode;
   subject: string;
   page: number;
+  hidden: boolean;
   subjects: SubjectOption[];
   /** Sample rows only. The signed-in page always asks the server for one page. */
   fixture?: boolean;
 }) {
   const t = useTranslations("student.progress");
   const locale = useLocale();
-  const initial = { mode, subject, page };
+  const initial = { mode, subject, page, hidden };
   const sample = useRef(history.items);
+  const hiddenIds = useRef(new Set<string>());
   const [query, setQuery] = useState<ProgressQuery>(initial);
-  const [rows, setRows] = useState<ProgressHistory>(() => (fixture ? filterFixture(history.items, initial) : history));
+  const [rows, setRows] = useState<ProgressHistory>(() => (fixture ? filterFixture(history.items, initial, new Set()) : history));
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState("");
   const request = useRef(0);
   const shown = useRef<ProgressQuery>(initial);
+
+  const load = useCallback(async (next: ProgressQuery, id: number) => {
+    if (fixture) {
+      if (id !== request.current) return null;
+      return filterFixture(sample.current, next, hiddenIds.current);
+    }
+    const match = subjects.find((item) => item.slug === next.subject);
+    const result = await fetchProgressHistoryAction({
+      mode: next.mode,
+      subjectId: next.subject ? match?.id ?? UNKNOWN_SUBJECT : null,
+      page: next.page,
+      hidden: next.hidden,
+    });
+    if (id !== request.current) return null;
+    return result.status === "ok" ? result.data : false;
+  }, [fixture, subjects]);
 
   const apply = useCallback(async (next: ProgressQuery, historyMode: "push" | "replace" | "none") => {
     const id = ++request.current;
@@ -59,33 +80,54 @@ export function ProgressHistory({
     const href = locationHref(next);
     if (historyMode === "push") window.history.pushState(null, "", href);
     if (historyMode === "replace") window.history.replaceState(null, "", href);
-    if (fixture) {
-      if (id !== request.current) return;
-      const filtered = filterFixture(sample.current, next);
-      setRows(filtered);
-      shown.current = next;
-      setPending(false);
-      setNotice(filtered.items.length === 0 ? t("historyEmpty") : t("historyUpdated", { count: filtered.total }));
-      return;
-    }
-    const match = subjects.find((item) => item.slug === next.subject);
-    const result = await fetchProgressHistoryAction({
-      mode: next.mode,
-      subjectId: next.subject ? match?.id ?? UNKNOWN_SUBJECT : null,
-      page: next.page,
-    });
-    if (id !== request.current) return;
+    const data = await load(next, id);
+    if (id !== request.current || data === null) return;
     setPending(false);
-    if (result.status === "ok") {
-      setRows(result.data);
+    if (data) {
+      setRows(data);
       shown.current = next;
-      setNotice(result.data.items.length === 0 ? t("historyEmpty") : t("historyUpdated", { count: result.data.total }));
+      setNotice(data.items.length === 0 ? (next.hidden ? t("hiddenEmpty") : t("historyEmpty")) : t("historyUpdated", { count: data.total }));
       return;
     }
     setQuery(shown.current);
     window.history.replaceState(null, "", locationHref(shown.current));
     setNotice(t("historyError"));
-  }, [fixture, subjects, t]);
+  }, [load, t]);
+
+  const changeVisibility = useCallback(async (attemptId: string, hide: boolean) => {
+    const id = ++request.current;
+    setPending(true);
+    if (fixture) {
+      if (hide) hiddenIds.current.add(attemptId);
+      else hiddenIds.current.delete(attemptId);
+    } else {
+      const result = await setProgressHistoryHiddenAction({ attemptId, hidden: hide });
+      if (id !== request.current) return;
+      if (result.status !== "ok") {
+        setPending(false);
+        setNotice(result.status === "forbidden" ? t("hideForbidden") : result.status === "unavailable" ? t("hideUnavailable") : t("hideError"));
+        return;
+      }
+    }
+    let next = query;
+    let data = await load(next, id);
+    if (id !== request.current || data === null) return;
+    if (data && data.items.length === 0 && next.page > 1) {
+      next = progressQueryAfter(next, { page: next.page - 1 }, "page");
+      window.history.replaceState(null, "", locationHref(next));
+      data = await load(next, id);
+      if (id !== request.current || data === null) return;
+    }
+    setPending(false);
+    if (!data) {
+      setNotice(t("hideError"));
+      return;
+    }
+    setQuery(next);
+    setRows(data);
+    shown.current = next;
+    setNotice(data.items.length === 0 ? (next.hidden ? t("hiddenEmpty") : t("historyEmpty")) : t("historyUpdated", { count: data.total }));
+  }, [fixture, load, query, t]);
 
   useEffect(() => {
     const onPop = () => {
@@ -94,6 +136,7 @@ export function ProgressHistory({
         mode: parseProgressMode(params.get("mode") ?? undefined),
         subject: params.get("subject") ?? "",
         page: parseProgressPage(params.get("page") ?? undefined),
+        hidden: parseProgressHidden(params.get("history") ?? undefined),
       }, "none");
     };
     window.addEventListener("popstate", onPop);
@@ -102,10 +145,22 @@ export function ProgressHistory({
 
   const pages = Math.max(1, Math.ceil(rows.total / (rows.limit || PROGRESS_PAGE_SIZE)));
   const filtered = query.mode !== "all" || query.subject !== "";
+  const from = rows.total === 0 ? 0 : rows.offset + 1;
+  const to = rows.offset + rows.items.length;
 
   return (
     <section className={styles.history} aria-busy={pending}>
-      <h2>{t("historyTitle")}</h2>
+      <div className={styles.historyHead}>
+        <h2>{query.hidden ? t("hiddenTitle") : t("historyTitle")}</h2>
+        <button
+          type="button"
+          className={styles.textLink}
+          onClick={() => void apply(progressQueryAfter(query, { hidden: !query.hidden }, "filter"), "push")}
+        >
+          {query.hidden ? t("showVisible") : t("showHidden")}
+        </button>
+      </div>
+      <p className={styles.note}>{t("hiddenNote")}</p>
       <div className={styles.toolbar}>
         <div className={styles.chips} role="group" aria-label={t("modesLabel")}>
           {MODES.map((item) => (
@@ -138,14 +193,14 @@ export function ProgressHistory({
           </Select>
         </label>
         {filtered ? (
-          <Button variant="ghost" onClick={() => void apply({ mode: "all", subject: "", page: 1 }, "push")}>
+          <Button variant="ghost" className={`${styles.compact} !min-h-9`} onClick={() => void apply({ mode: "all", subject: "", page: 1, hidden: query.hidden }, "push")}>
             {t("clear")}
           </Button>
         ) : null}
       </div>
       <p className={pending ? styles.status : styles.live} role="status">{pending ? t("updating") : notice}</p>
-      {rows.items.length === 0 ? <p className={styles.note}>{t("historyEmpty")}</p> : (
-        <ul className={pending ? styles.listPending : styles.list}>
+      {rows.items.length === 0 ? <p className={styles.note}>{query.hidden ? t("hiddenEmpty") : t("historyEmpty")}</p> : (
+        <ul className={pending ? styles.listPending : styles.attemptList}>
           {rows.items.map((item) => (
             <li key={item.id} className={styles.attempt}>
               <h3>{item.subjectName}</h3>
@@ -156,7 +211,15 @@ export function ProgressHistory({
                   ? t("awaitingAssessment")
                   : item.percentage === null ? t("none") : t("percent", { value: formatNumber(item.percentage, locale) })}
               </p>
-              <Button href={item.href} variant="secondary" className={styles.results}>{t("results")}</Button>
+              <div className={styles.rowActions}>
+                <Button href={item.href} variant="secondary" className={`${styles.compact} !min-h-9`}>{t("results")}</Button>
+                <RowMenu
+                  label={t("rowActions", { subject: item.subjectName })}
+                  actionLabel={query.hidden ? t("restore") : t("hide")}
+                  disabled={pending}
+                  onSelect={() => void changeVisibility(item.id, !query.hidden)}
+                />
+              </div>
             </li>
           ))}
         </ul>
@@ -165,7 +228,7 @@ export function ProgressHistory({
         {query.page > 1 ? (
           <button type="button" className={styles.pageLink} onClick={() => void apply(progressQueryAfter(query, { page: query.page - 1 }, "page"), "push")}>{t("previous")}</button>
         ) : <span />}
-        <span>{t("page", { page: query.page, pages })}</span>
+        <span>{t("page", { page: query.page, pages })} · {t("historyRange", { from, to, total: rows.total })}</span>
         {query.page < pages ? (
           <button type="button" className={styles.pageLink} onClick={() => void apply(progressQueryAfter(query, { page: query.page + 1 }, "page"), "push")}>{t("next")}</button>
         ) : <span />}
@@ -174,19 +237,99 @@ export function ProgressHistory({
   );
 }
 
+function RowMenu({
+  label,
+  actionLabel,
+  disabled,
+  onSelect,
+}: {
+  label: string;
+  actionLabel: string;
+  disabled: boolean;
+  onSelect: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const menuId = useId();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const itemRef = useRef<HTMLButtonElement>(null);
+
+  const close = useCallback((restoreFocus: boolean) => {
+    setOpen(false);
+    if (restoreFocus) buttonRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    itemRef.current?.focus();
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        close(true);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [close, open]);
+
+  return (
+    <div ref={rootRef} className={styles.menu}>
+      <button
+        ref={buttonRef}
+        type="button"
+        className={styles.menuButton}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
+        aria-label={label}
+        disabled={disabled}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <MoreHorizontal aria-hidden="true" size={16} />
+      </button>
+      {open ? (
+        <div id={menuId} role="menu" className={styles.menuPanel}>
+          <button
+            ref={itemRef}
+            type="button"
+            role="menuitem"
+            className={styles.menuItem}
+            onClick={() => {
+              setOpen(false);
+              onSelect();
+            }}
+          >
+            {actionLabel}
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function locationHref(query: ProgressQuery) {
   const params = new URLSearchParams(window.location.search);
   params.delete("mode");
   params.delete("subject");
   params.delete("page");
+  params.delete("history");
   const next = new URLSearchParams(progressSearch(query));
   next.forEach((value, key) => params.set(key, value));
   const text = params.toString();
   return text ? `${window.location.pathname}?${text}` : window.location.pathname;
 }
 
-function filterFixture(items: ProgressHistoryItem[], query: ProgressQuery): ProgressHistory {
+function filterFixture(items: ProgressHistoryItem[], query: ProgressQuery, hiddenIds: Set<string>): ProgressHistory {
   const matched = items.filter((item) => {
+    const hidden = hiddenIds.has(item.id);
+    if (query.hidden ? !hidden : hidden) return false;
     if (query.subject && item.subjectSlug !== query.subject) return false;
     if (query.mode === "learn") return item.learningMode !== "mock" && item.learningMode !== "past_paper";
     if (query.mode === "past_paper") return item.learningMode === "past_paper";

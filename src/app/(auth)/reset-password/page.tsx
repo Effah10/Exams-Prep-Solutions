@@ -5,7 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { LoginExperience } from "@/components/auth/login-experience";
 import { ResetPasswordForm } from "@/components/forms/reset-password-form";
 import { Alert } from "@/components/ui/alert";
-import { canResetPassword, recoveryForgotPath } from "@/lib/auth/recovery";
+import { canResetPassword, recoveryForgotPath, recoveryLoginPath } from "@/lib/auth/recovery";
 import { getRecoverySessionUser } from "@/lib/auth/recovery-intent";
 import { cn } from "@/utils/cn";
 import loginStyles from "@/components/forms/login-form.module.css";
@@ -41,6 +41,11 @@ export default async function ResetPasswordPage({
             <Link href={recoveryForgotPath(portal)} className={loginStyles.submit}>
               {t("requestNew")}
             </Link>
+            <p className={loginStyles.help}>
+              <Link href={recoveryLoginPath(portal)} className={loginStyles.inlineLink}>
+                {t("returnLogin")}
+              </Link>
+            </p>
           </div>
         </div>
       )}

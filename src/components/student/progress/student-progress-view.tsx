@@ -2,6 +2,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 
 import { Button } from "@/components/ui/button";
 import { formatNumber } from "@/i18n/display";
+import { studentRoutes } from "@/lib/constants/routes";
 import { progressPracticeHref, type ProgressMode } from "@/lib/student/progress/links";
 import type { ProgressHistory, ProgressSummary, ProgressTopic } from "@/lib/student/progress/parse";
 import { ProgressHistory as ProgressHistoryPanel } from "./progress-history";
@@ -13,6 +14,7 @@ export function StudentProgressView({
   mode,
   subject,
   page,
+  hidden = false,
   status,
   fixture = false,
 }: {
@@ -21,11 +23,12 @@ export function StudentProgressView({
   mode: ProgressMode;
   subject: string;
   page: number;
+  hidden?: boolean;
   status: "ok" | "unavailable" | "error" | "forbidden";
   fixture?: boolean;
 }) {
   return (
-    <ProgressBody summary={summary} history={history} mode={mode} subject={subject} page={page} status={status} fixture={fixture} />
+    <ProgressBody summary={summary} history={history} mode={mode} subject={subject} page={page} hidden={hidden} status={status} fixture={fixture} />
   );
 }
 
@@ -35,6 +38,7 @@ async function ProgressBody({
   mode,
   subject,
   page,
+  hidden,
   status,
   fixture,
 }: {
@@ -43,6 +47,7 @@ async function ProgressBody({
   mode: ProgressMode;
   subject: string;
   page: number;
+  hidden: boolean;
   status: "ok" | "unavailable" | "error" | "forbidden";
   fixture: boolean;
 }) {
@@ -69,26 +74,37 @@ async function ProgressBody({
   return (
     <div className={styles.page}>
       <header className={styles.head}>
-        <h1>{t("title")}</h1>
-        <p>{t("description")}</p>
-        <details className={styles.about}>
-          <summary>{t("aboutTitle")}</summary>
-          <ul>
-            <li>{t("aboutScored")}</li>
-            <li>{t("aboutAssessment")}</li>
-            <li>{t("aboutTheory")}</li>
-            <li>{t("aboutUnanswered")}</li>
-            <li>{t("aboutModes")}</li>
-            <li>{t("aboutWeak", { minimum: summary.minimumEvidence, weak: summary.weakAccuracyBelow })}</li>
-          </ul>
-        </details>
+        <div className={styles.headRow}>
+          <div>
+            <h1>{t("title")}</h1>
+            <p>{t("description")}</p>
+          </div>
+          <Button href={studentRoutes.revisionPlan} className={`${styles.planLink} !min-h-10`}>
+            {t("openRevisionPlan")}
+          </Button>
+        </div>
       </header>
 
       <section className={styles.stats} aria-label={t("totalsLabel")}>
-        <article className={styles.stat}><span>{t("completed")}</span><strong>{formatNumber(completedTotal, locale)}</strong></article>
-        <article className={styles.stat}><span>{t("answered")}</span><strong>{formatNumber(summary.scoredAnswers, locale)}</strong></article>
-        <article className={styles.stat}><span>{t("accuracy")}</span><strong>{summary.accuracy === null ? t("none") : t("percent", { value: formatNumber(summary.accuracy, locale) })}</strong></article>
-        <article className={styles.stat}><span>{t("unanswered")}</span><strong>{formatNumber(summary.unanswered, locale)}</strong></article>
+        <article className={styles.stat}>
+          <span>{t("completed")}</span>
+          <strong>{formatNumber(completedTotal, locale)}</strong>
+        </article>
+        <article className={styles.stat}>
+          <span id="progress-answered-label">{t("answered")}</span>
+          <strong aria-describedby="progress-answered-help">{formatNumber(summary.scoredAnswers, locale)}</strong>
+          <p id="progress-answered-help" className={styles.srOnly}>{t("answeredHelp")}</p>
+        </article>
+        <article className={styles.stat}>
+          <span id="progress-accuracy-label">{t("accuracy")}</span>
+          <strong aria-describedby="progress-accuracy-help">{summary.accuracy === null ? t("none") : t("percent", { value: formatNumber(summary.accuracy, locale) })}</strong>
+          <p id="progress-accuracy-help" className={styles.srOnly}>{t("accuracyHelp")}</p>
+        </article>
+        <article className={styles.stat}>
+          <span>{t("unanswered")}</span>
+          <strong aria-describedby="progress-unanswered-help">{formatNumber(summary.unanswered, locale)}</strong>
+          <p id="progress-unanswered-help" className={styles.srOnly}>{t("unansweredHelp")}</p>
+        </article>
       </section>
 
       <section className={styles.modes} aria-label={t("modesLabel")}>
@@ -113,6 +129,7 @@ async function ProgressBody({
             </p>
           ) : null}
           {summary.theory.awaiting > 0 ? <p className={styles.note}>{t("theoryAwaiting", { count: summary.theory.awaiting })}</p> : null}
+          <div className={styles.panelBody} tabIndex={0} role="region" aria-label={t("subjectsTitle")}>
           {summary.subjects.length === 0 ? <p className={styles.note}>{t("subjectsEmpty")}</p> : summary.subjects.map((item) => {
             const assessed = item.assessmentScored > 0;
             const value = item.assessmentAccuracy === null ? t("none") : t("percent", { value: formatNumber(item.assessmentAccuracy, locale) });
@@ -135,11 +152,13 @@ async function ProgressBody({
               </div>
             );
           })}
+          </div>
         </section>
 
         <section className={styles.panel}>
           <h2>{t("weakTitle")}</h2>
           <p className={styles.note}>{t("weakHint", { minimum: summary.minimumEvidence, weak: summary.weakAccuracyBelow })}</p>
+          <div className={styles.panelBody} tabIndex={0} role="region" aria-label={t("weakTitle")}>
           {summary.weakTopics.length === 0 ? <p className={styles.note}>{t("weakEmpty")}</p> : (
             <ul className={styles.list}>
               {summary.weakTopics.map((topic) => <Topic key={`${topic.subjectId}:${topic.topicId}`} topic={topic} locale={locale} practise />)}
@@ -153,15 +172,17 @@ async function ProgressBody({
               </ul>
             </details>
           ) : null}
+          </div>
         </section>
       </div>
 
       <ProgressHistoryPanel
-        key={`${mode}:${subject}:${page}:${history.offset}`}
+        key={`${mode}:${subject}:${page}:${hidden}:${history.offset}`}
         history={history}
         mode={mode}
         subject={subject}
         page={page}
+        hidden={hidden}
         subjects={summary.subjects.map((item) => ({ id: item.id, name: item.name, slug: item.slug }))}
         fixture={fixture}
       />

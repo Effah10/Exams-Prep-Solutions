@@ -40,6 +40,13 @@ export function EmailLinkFallback({ isRecovery, portal = "student" }: EmailLinkF
       <Link href={href} className={styles.submit}>
         {isRecovery ? tReset("requestNew") : t("login.submit")}
       </Link>
+      {isRecovery ? (
+        <p className={styles.help}>
+          <Link href={recoveryLoginPath(portal)} className={styles.inlineLink}>
+            {tCallback("backLogin")}
+          </Link>
+        </p>
+      ) : null}
     </>
   );
 }

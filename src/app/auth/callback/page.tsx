@@ -6,6 +6,7 @@ import { AuthHashCatcher } from "@/components/auth/auth-hash-catcher";
 import { ConfirmEmailLinkForm } from "@/components/auth/confirm-email-link-form";
 import { EmailLinkFallback } from "@/components/auth/email-link-fallback";
 import { LoginExperience } from "@/components/auth/login-experience";
+import { Alert } from "@/components/ui/alert";
 import {
   normalizeAuthError,
   recoveryErrorPath,
@@ -69,6 +70,7 @@ export default async function AuthCallbackPage({
     >
       <AuthHashCatcher />
       <div className={loginStyles.card}>
+        {hasLink ? <Alert variant="info">{t("hold")}</Alert> : null}
         {hasLink ? (
           <ConfirmEmailLinkForm
             code={params.code}

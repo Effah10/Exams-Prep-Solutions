@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 
 import { logAuthEvent } from "@/lib/auth/diagnostics";
 import { captureAuthRequest } from "@/lib/auth/auth-request";
+import { rememberConfirmationEmail } from "@/lib/auth/confirmation-hint";
+import { classifyAuthFailure, passwordUpdateErrorCode } from "@/lib/auth/classify-error";
 import { getAuthErrorMessage } from "@/lib/auth/errors";
 import { portalLoginPath, studentSignupMetadata } from "@/lib/auth/portal-policy";
 import { signInForPortal } from "@/lib/auth/portal-login";
@@ -17,6 +19,7 @@ import {
   recoveryReturnLoginPath,
 } from "@/lib/auth/recovery";
 import { clearRecoveryIntent, markRecoveryIntent, readRecoveryIntent } from "@/lib/auth/recovery-intent";
+import { isSilentSignupOutcome, signupDisposition } from "@/lib/auth/register-flow";
 import { getPostAuthPath } from "@/lib/auth/safe-redirect";
 import { getPublicEnv } from "@/lib/env";
 import { adminRoutes, authRoutes, publicRoutes, studentRoutes } from "@/lib/constants/routes";
@@ -80,38 +83,104 @@ export async function registerStudentAction(
     return { error: getAuthErrorMessage(signup.error) };
   }
 
-  const { error } = signup.value;
+  const { data, error } = signup.value;
 
   if (error) {
-    logAuthEvent("register_failed", { code: error.code ?? "register_failed" });
+    if (isSilentSignupOutcome(error)) {
+      await rememberConfirmationEmail(parsed.data.email);
+      redirect(authRoutes.checkEmail);
+    }
+
+    const code = error.code ?? "";
+    const messageText = error.message ?? "";
+    if (code === "email_address_invalid" || /email address.+invalid|invalid email address/i.test(messageText)) {
+      return {
+        error: "forgotEmail",
+        fieldErrors: { email: ["email"] },
+      };
+    }
+
+    logAuthEvent("register_failed", { code: code || "register_failed" });
     const message = getAuthErrorMessage(error);
     return { error: message === "invalid" ? "unknown" : message };
   }
 
-  const currentUser = await captureAuthRequest(() => supabase.auth.getUser());
-  if (!currentUser.ok) {
-    logAuthEvent("register_session_check_failed", { code: currentUser.error.code });
-    return { error: getAuthErrorMessage(currentUser.error) };
-  }
-  const { user } = currentUser.value.data;
+  const signupUser = data.user;
+  const disposition = signupDisposition({
+    user: signupUser,
+    sessionUserId: data.session?.user?.id ?? null,
+  });
 
-  if (user) {
-    const profileLookup = await captureAuthRequest(() => resolveAppProfile(supabase, user));
-    if (!profileLookup.ok) {
-      logAuthEvent("register_profile_unresolved", { code: profileLookup.error.code });
-      return { error: getAuthErrorMessage(profileLookup.error) };
-    }
-    const lookup = profileLookup.value;
-
-    if (lookup.status !== "found") {
-      logAuthEvent("register_profile_unresolved", { code: lookup.status === "error" ? lookup.code : "missing" });
-      return { error: "registerProfileMissing" };
-    }
-
-    redirect(getPostAuthPath(lookup.profile.role));
+  if (disposition === "await_email" || !signupUser) {
+    await rememberConfirmationEmail(parsed.data.email);
+    redirect(authRoutes.checkEmail);
   }
 
-  redirect(authRoutes.checkEmail);
+  const profileLookup = await captureAuthRequest(() => resolveAppProfile(supabase, signupUser));
+  if (!profileLookup.ok) {
+    logAuthEvent("register_profile_unresolved", { code: profileLookup.error.code });
+    return { error: getAuthErrorMessage(profileLookup.error) };
+  }
+  const lookup = profileLookup.value;
+
+  if (lookup.status !== "found") {
+    logAuthEvent("register_profile_unresolved", { code: lookup.status === "error" ? lookup.code : "missing" });
+    return { error: "registerProfileMissing" };
+  }
+
+  redirect(getPostAuthPath(lookup.profile.role));
+}
+
+export async function resendConfirmationAction(
+  _previous: AuthFormState,
+  formData: FormData,
+): Promise<AuthFormState> {
+  const parsed = forgotPasswordSchema.safeParse({
+    email: readString(formData, "email"),
+  });
+
+  if (!parsed.success) {
+    return {
+      error: "forgotEmail",
+      fieldErrors: formFieldErrors(parsed.error),
+    };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const env = getPublicEnv();
+  const email = parsed.data.email.trim().toLowerCase();
+  await rememberConfirmationEmail(email);
+  const request = await captureAuthRequest(() =>
+    supabase.auth.resend({
+      type: "signup",
+      email,
+      options: {
+        emailRedirectTo: `${env.NEXT_PUBLIC_APP_URL}${authRoutes.callback}`,
+      },
+    }),
+  );
+  const error = request.ok ? request.value.error : request.error;
+
+  if (error) {
+    if (isSilentSignupOutcome(error)) {
+      return { success: "confirmResent" };
+    }
+
+    const kind = getAuthErrorMessage(error);
+    logAuthEvent("confirmation_resend_failed", { code: error.code ?? "confirmation_resend_failed", kind });
+
+    if (kind === "rate_limit" || kind === "email_delivery" || kind === "config" || kind === "connection") {
+      return { error: kind };
+    }
+
+    if (kind === "invalid") {
+      return { error: "forgotEmail", fieldErrors: { email: ["email"] } };
+    }
+
+    return { error: "unknown" };
+  }
+
+  return { success: "confirmResent" };
 }
 
 export async function loginAction(
@@ -284,9 +353,9 @@ export async function resetPasswordAction(
   const error = request.ok ? request.value.error : request.error;
 
   if (error) {
-    const kind = getAuthErrorMessage(error);
+    const kind = classifyAuthFailure(error);
     logAuthEvent("password_update_failed", { code: error.code ?? "password_update_failed", kind });
-    return { error: kind === "credentials" ? "unknown" : kind };
+    return { error: passwordUpdateErrorCode(kind) };
   }
 
   const profileLookup = await captureAuthRequest(() => resolveAppProfile(supabase, user));

@@ -98,8 +98,8 @@ test("live recovery email delivery is skipped without isolated fixtures", { skip
 
 test("recovery callback URLs keep portal appearance on the redirect only", () => {
   assert.equal(
-    recoveryCallbackUrl("https://exams-prep-solutions.vercel.app", "student"),
-    "https://exams-prep-solutions.vercel.app/auth/callback?type=recovery",
+    recoveryCallbackUrl("https://examsprepsolutions.com", "student"),
+    "https://examsprepsolutions.com/auth/callback?type=recovery",
   );
   assert.match(recoveryCallbackUrl("http://localhost:3000", "admin"), /from=admin/);
 });

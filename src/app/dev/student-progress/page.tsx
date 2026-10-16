@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { StudentProgressView } from "@/components/student/progress/student-progress-view";
-import { parseProgressMode, parseProgressPage } from "@/lib/student/progress/links";
+import { parseProgressHidden, parseProgressMode, parseProgressPage } from "@/lib/student/progress/links";
 import { StudentShell } from "@/components/student/student-shell";
 import { emptyOnboardingRecord } from "@/lib/student/tours/dashboard-tour";
 import type { ProgressHistory, ProgressSummary } from "@/lib/student/progress/parse";
@@ -30,8 +30,8 @@ const SUMMARY: ProgressSummary = {
 };
 
 const HISTORY: ProgressHistory = {
-  total: 4,
-  limit: 10,
+  total: 7,
+  limit: 5,
   offset: 0,
   items: [
     {
@@ -86,13 +86,52 @@ const HISTORY: ProgressHistory = {
       awaitingAssessment: false,
       href: "/student/mock/fixture-end/results",
     },
+    {
+      id: "fixture-learn-1",
+      subjectId: "maths",
+      subjectName: "Mathematics",
+      subjectSlug: "mathematics",
+      learningMode: "practice",
+      feedbackMode: null,
+      submittedAt: "2026-09-30T09:00:00.000Z",
+      percentage: 60,
+      theory: false,
+      awaitingAssessment: false,
+      href: "/student/practice/fixture-learn-1/results",
+    },
+    {
+      id: "fixture-learn-2",
+      subjectId: "social",
+      subjectName: "Social Studies",
+      subjectSlug: "social-studies",
+      learningMode: "practice",
+      feedbackMode: null,
+      submittedAt: "2026-09-29T09:00:00.000Z",
+      percentage: 20,
+      theory: false,
+      awaitingAssessment: false,
+      href: "/student/practice/fixture-learn-2/results",
+    },
+    {
+      id: "fixture-learn-3",
+      subjectId: "maths",
+      subjectName: "Mathematics",
+      subjectSlug: "mathematics",
+      learningMode: "practice",
+      feedbackMode: null,
+      submittedAt: "2026-09-28T09:00:00.000Z",
+      percentage: 90,
+      theory: false,
+      awaitingAssessment: false,
+      href: "/student/practice/fixture-learn-3/results",
+    },
   ],
 };
 
 export default async function StudentProgressFixture({
   searchParams,
 }: {
-  searchParams: Promise<{ empty?: string; theme?: string; mode?: string; subject?: string; page?: string }>;
+  searchParams: Promise<{ empty?: string; theme?: string; mode?: string; subject?: string; page?: string; history?: string }>;
 }) {
   if (process.env.NODE_ENV === "production" && process.env.EPS_ALLOW_DEV_FIXTURES !== "1") notFound();
   const params = await searchParams;
@@ -102,7 +141,7 @@ export default async function StudentProgressFixture({
     : SUMMARY;
   return (
     <StudentShell fullName="Ama Mensah" userId="fixture-student" theme={params.theme === "dark" ? "dark" : "light"} onboarding={{ ...emptyOnboardingRecord("fixture-student"), invitationSeenAt: "2026-01-01T00:00:00.000Z", tourDismissedAt: "2026-01-01T00:00:00.000Z" }} studyActionKind="explore">
-      <StudentProgressView status="ok" summary={summary} history={empty ? { total: 0, limit: 10, offset: 0, items: [] } : HISTORY} mode={parseProgressMode(params.mode)} subject={params.subject ?? ""} page={parseProgressPage(params.page)} fixture />
+      <StudentProgressView status="ok" summary={summary} history={empty ? { total: 0, limit: 5, offset: 0, items: [] } : HISTORY} mode={parseProgressMode(params.mode)} subject={params.subject ?? ""} page={parseProgressPage(params.page)} hidden={parseProgressHidden(params.history)} fixture />
     </StudentShell>
   );
 }

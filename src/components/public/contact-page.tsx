@@ -8,6 +8,7 @@ import type { RefObject } from "react";
 import { ContactForm } from "@/components/forms/contact-form";
 import { useSectionMotion } from "@/components/public/how-it-works-motion";
 import { SectionDecor } from "@/components/public/section-decor";
+import { appConfig } from "@/lib/config";
 import { publicRoutes } from "@/lib/constants/routes";
 import { cn } from "@/utils/cn";
 
@@ -123,6 +124,37 @@ function ContactBody({ initialName, initialEmail }: ContactPageProps) {
             </Link>
           </aside>
         </div>
+      </div>
+      <div className={cn(styles.inner, styles.directWrap)}>
+        <aside className={styles.direct} aria-labelledby="contact-direct-heading">
+          <h2 id="contact-direct-heading" className={styles.directTitle}>
+            {t("direct.title")}
+          </h2>
+          <dl className={styles.directList}>
+            <div>
+              <dt>{t("direct.email")}</dt>
+              <dd>
+                <a href={`mailto:${appConfig.supportEmail}`}>{appConfig.supportEmail}</a>
+              </dd>
+            </div>
+            <div>
+              <dt>{t("direct.phone")}</dt>
+              <dd>
+                <a href={`tel:${appConfig.supportPhoneTel}`}>{appConfig.supportPhoneDisplay}</a>
+              </dd>
+            </div>
+            <div>
+              <dt>{t("direct.website")}</dt>
+              <dd>
+                <a href={appConfig.websiteUrl}>{appConfig.websiteLabel}</a>
+              </dd>
+            </div>
+            <div>
+              <dt>{t("direct.address")}</dt>
+              <dd>{appConfig.address}</dd>
+            </div>
+          </dl>
+        </aside>
       </div>
     </section>
   );

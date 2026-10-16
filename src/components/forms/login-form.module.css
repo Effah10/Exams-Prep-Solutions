@@ -222,6 +222,23 @@
   background: #f7f9fc;
 }
 
+.noteList {
+  margin: 12px 0 0;
+  padding-left: 1.1rem;
+  color: #52688a;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.noteList li + li {
+  margin-top: 0.25rem;
+}
+
+.submitSecondary .spinner {
+  border-color: rgb(1 53 123 / 0.25);
+  border-top-color: #01357b;
+}
+
 .resendNote {
   margin-top: 12px;
   font-size: 13px;

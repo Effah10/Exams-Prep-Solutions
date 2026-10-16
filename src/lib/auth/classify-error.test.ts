@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { authFailureUserMessage, classifyAuthFailure } from "./classify-error.ts";
+import { authFailureUserMessage, classifyAuthFailure, passwordUpdateErrorCode } from "./classify-error.ts";
 import { captureAuthRequest } from "./auth-request.ts";
 
 test("classifies expired tokens separately from PKCE and rate limits", () => {
@@ -35,6 +35,26 @@ test("classifies restricted Supabase email delivery separately from form and cre
   assert.equal(classifyAuthFailure({ code: "signup_disabled" }), "config");
   assert.equal(classifyAuthFailure({ code: "email_address_invalid" }), "invalid");
   assert.match(authFailureUserMessage("email_delivery"), /email/i);
+});
+
+test("maps a reused password and a dead recovery session to safe messages", () => {
+  const same = classifyAuthFailure({
+    code: "same_password",
+    message: "New password should be different from the old password.",
+  });
+  assert.equal(same, "same_password");
+  assert.equal(passwordUpdateErrorCode(same), "samePassword");
+  assert.equal(authFailureUserMessage(same), "Choose a password different from your current password.");
+
+  const weak = classifyAuthFailure({ code: "weak_password", message: "Password should be at least 8 characters" });
+  assert.equal(weak, "password_policy");
+  assert.equal(passwordUpdateErrorCode(weak), "passwordWeak");
+
+  const expired = classifyAuthFailure({ message: "Auth session missing" });
+  assert.equal(expired, "expired");
+  assert.equal(passwordUpdateErrorCode(expired), "resetInvalid");
+  assert.equal(passwordUpdateErrorCode("rate_limit"), "rate_limit");
+  assert.equal(passwordUpdateErrorCode("unknown"), "unknown");
 });
 
 test("a rejected Auth transport request becomes a recoverable connection result", async () => {

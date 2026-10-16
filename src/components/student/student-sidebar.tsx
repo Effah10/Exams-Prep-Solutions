@@ -12,7 +12,7 @@ import { logoutAction } from "@/lib/auth/actions";
 import { publicRoutes } from "@/lib/constants/routes";
 import {
   getAvailableStudentNav,
-  isStudentNavActive,
+  pickStudentNavId,
   type StudentNavGroup,
 } from "@/lib/student/navigation";
 import { studentInitials } from "@/lib/student/profile-display";
@@ -57,7 +57,7 @@ export function StudentSidebar({
         <NavGroup
           group="workspace"
           label={t("workspace")}
-          pathname={pathname}
+          activeId={pickStudentNavId(pathname, getAvailableStudentNav())}
           collapsed={collapsed}
           tNav={tNav}
           onNavigate={onNavigate}
@@ -65,7 +65,7 @@ export function StudentSidebar({
         <NavGroup
           group="account"
           label={t("account")}
-          pathname={pathname}
+          activeId={pickStudentNavId(pathname, getAvailableStudentNav())}
           collapsed={collapsed}
           tNav={tNav}
           onNavigate={onNavigate}
@@ -103,14 +103,14 @@ export function StudentSidebar({
 function NavGroup({
   group,
   label,
-  pathname,
+  activeId,
   collapsed,
   tNav,
   onNavigate,
 }: {
   group: StudentNavGroup;
   label: string;
-  pathname: string;
+  activeId: string | null;
   collapsed: boolean;
   tNav: ReturnType<typeof useTranslations>;
   onNavigate?: () => void;
@@ -128,7 +128,7 @@ function NavGroup({
       <p className={styles.groupLabel}>{label}</p>
       {items.map((item) => {
         const Icon = item.icon;
-        const active = isStudentNavActive(pathname, item.href);
+        const active = item.id === activeId;
         const itemLabel = tNav(item.id);
         const showBadge = item.id === "help" && unread.count > 0;
 

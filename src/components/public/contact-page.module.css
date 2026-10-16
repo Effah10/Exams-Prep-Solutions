@@ -196,7 +196,76 @@
   display: grid;
   gap: 1.25rem;
   padding-top: 1.35rem;
+  padding-bottom: 0.4rem;
+}
+
+.directWrap {
+  padding-top: 0;
   padding-bottom: 2.6rem;
+}
+
+.direct {
+  padding: 1rem 1.1rem;
+  border: 1px solid #e4ebf5;
+  border-radius: 1.05rem;
+  background: white;
+}
+
+.directTitle {
+  margin: 0;
+  color: #01357b;
+  font-size: 0.98rem;
+  font-weight: 750;
+}
+
+.directList {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0.75rem 0 0;
+}
+
+.directList div {
+  min-width: 0;
+}
+
+.directList dt {
+  color: #52688a;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.directList dd {
+  margin: 0.15rem 0 0;
+  color: #01357b;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.directList a {
+  color: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.directList a:focus-visible {
+  outline: 2px solid #e0b322;
+  outline-offset: 3px;
+}
+
+@media (min-width: 720px) {
+  .directList {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 960px) {
+  .directList {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 @media (min-width: 960px) {

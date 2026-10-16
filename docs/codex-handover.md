@@ -528,3 +528,133 @@ stores the file before creating a batch, and a failed stage removes that shell w
 bank questions. The permanent five-step guide is a Tutorial dialog on Import questions only. A missing
 `admin_stage_theory_import` is still logged and shown as theory storage unavailable until migration 042
 is applied. Theory publishing stays unavailable.
+
+
+## Personalised revision plan (16 October 2026)
+
+Local-only first slice. No commits, pushes, deployments, remote SQL, live data changes or paid API calls. Applied migrations including 047 were not edited. Forward migration is `048`.
+
+### Recommendation rules
+
+1. Weak topic: at least five objective scored/checked answers whose frozen `question_snapshot.topicId` matches the topic, accuracy below 60%. Theory answers and AI draft suggestions are excluded.
+2. Weak order (stable): ascending accuracy, then scored descending, subject name, topic name, topic id. Only topics with an active subject/topic and a live published objective pool are recommended.
+3. Fill remaining slots (up to three active `ready` / `in_progress` / `unavailable` activities) with general subject Learn practice from pinned subject slugs; if none are pinned, active subjects with a published objective pool, ordered by name. `topic_id` is null so questions without topics remain reachable through general practice.
+4. Recommended question count is the largest of 5 / 10 / 15 / 20 that fits the eligible pool, or the pool size when it is below 5. The UI shows that count before Start.
+5. Completion: an activity becomes `completed` only when its linked Learn attempt is `submitted` or `auto_submitted`. Starting is not completion; completion is not mastery.
+6. Ordinary plan loads never re-open a topic/subject that already has a completed activity on this plan. Explicit **Refresh recommendations** may recommend again when evidence still warrants practice. Refresh replaces `ready` / `unavailable` slots only; `in_progress` and completed history are preserved.
+7. Start/resume always recheck entitlement. New starts also recheck live content. Resuming a frozen linked Learn attempt keeps the Learn snapshot contract. Client request reuse requires ownership, Learn mode, subject, topic, compatible setup and `in_progress` status; mismatched or unrelated completed attempts are rejected and never complete an activity.
+8. Lock order is plan then activity on load, refresh and start. Public locking RPCs use a 3s `lock_timeout`. Content unavailability persists via a structured `status: unavailable` return (not UPDATE-then-RAISE). Tables grant authenticated SELECT only.
+
+Not in this slice: ranking, rewards, AI Tutor, payments, or adaptive question selection.
+
+### Pre-apply hardening (16 October  mid-afternoon)
+
+Migration 048 was still unapplied, so the six verified issues were fixed in place (applied migrations untouched):
+
+1. Attempt linking through `client_request_id` validates Learn compatibility; `REVISION_REQUEST_MISMATCH` otherwise.
+2. Entitlement before every start/resume return, including idempotent retries.
+3. Plan-before-activity locks; bounded timeouts; no deadlock masking.
+4. Durable unavailable via structured payload; UI refreshes and shows the note.
+5. Completed history kept; explicit refresh may re-recommend still-weak topics; ordinary reload does not.
+6. Explicit revoke of authenticated INSERT/UPDATE/DELETE; SELECT-only verified in the harness.
+
+### Files and migration
+
+- Migration: `supabase/migrations/20261016140000_048_student_revision_plan.sql`
+  - Tables: `student_revision_plans`, `student_revision_plan_activities` (RLS select-own).
+  - RPCs: `student_revision_plan`, `student_revision_plan_refresh`, `student_revision_plan_start` (session identity via `revision_plan_actor`; start reuses `student_start_objective_practice`; plan payloads never include answer keys; business conflicts use non-retryable `P0001`; start lock wait bounded at 3s).
+- App route: `src/app/(student)/student/revision-plan/page.tsx` (`/student/revision-plan`, not billing `/student/plans`).
+- Lib: `src/lib/student/revision-plan/{types,parse,links,queries,actions,revision-plan.test}.ts`
+- UI: `src/components/student/revision-plan/{student-revision-plan-view,revision-plan-actions,revision-plan.module.css}.tsx`
+- Progress entry: `Open revision plan` on `student-progress-view`.
+- Nav / routes: `revisionPlan` in `studentRoutes`, `STUDENT_NAV_PLAN`, shell title matching, `implementedRoutes`.
+- Fixture: `src/app/dev/student-revision-plan/page.tsx` (visual only; Start/Resume call live actions and need a real session).
+- i18n: `messages/{en,fr,it}.json` (`meta.studentRevisionPlan`, `student.nav.revisionPlan`, `student.revisionPlan.*`, `progress.openRevisionPlan`).
+- Isolated DB harness: `scripts/local-048-revision-plan-verify/run.mjs`
+
+### Verification evidence
+
+| Check | Result |
+| --- | --- |
+| Isolated Postgres (synthetic fixtures) | `node scripts/local-048-revision-plan-verify/run.mjs` — **32/32** after hardening |
+| Revision-plan unit tests | **5/5** (includes durable unavailable parse) |
+| Typecheck | `npx tsc --noEmit` — pass |
+| Lint | `npm run lint` — pass |
+
+Harness coverage now also includes: SELECT-only privileges and blocked direct INSERT; mismatched request IDs; unrelated completed attempts never completing an activity; expired-access resume; concurrent start versus held plan lock (`REVISION_BUSY`); durable unavailable status; ordinary reload vs explicit refresh re-recommendation of a still-weak topic.
+
+**Not claimed:** a signed-in browser walkthrough against a remote or owner-applied database. Migration 048 is still local-only until the owner applies it.
+
+### Exact manual checks (owner)
+
+1. Apply migration `048` on the intended project when authorised (do not edit applied migrations).
+2. Sign in as an active entitled student → Progress → **Open revision plan**.
+3. With little or no scored evidence: see general practice only; no topic labelled weak.
+4. After ≥5 scored objective answers on a topic below 60%: refresh recommendations; see that topic with a reason such as "You answered 4 of 10 correctly" and the actual question count.
+5. Start → existing Learn session; refresh the plan page and Start again → resume same attempt; submit Learn → activity moves to completed; Refresh recommendations keeps completed and unfinished in-progress work.
+6. Repeat with expired access, another student's activity id (must fail), inactive topic, and subjects with untopiced questions via general practice.
+7. Check EN/FR/IT, dark mode, keyboard focus, and 360/390px widths. Confirm mobile dashboard and configurable bottom nav are unchanged.
+
+### Short student walkthrough
+
+Progress → Open revision plan → read the short list (up to three) → open **How recommendations work** if needed → Start or Resume → complete the Learn session as usual → return to see the activity completed → Refresh recommendations for the next eligible work without losing an unfinished attempt.
+
+## Progress and revision layout (16 October 2026)
+
+Visual refinement of Progress and Revision plan. Calculations, revision rules, Learn sessions, and the student shell are unchanged. Hiding an attempt is a display preference only.
+
+### Layout conventions
+
+- Progress header is one row: short subtitle under the title, compact primary **Revision plan** button on the right. On a narrow screen the button wraps under the title. There is no large “About these numbers” block. Metric distinctions stay in the labels, with one screen-reader sentence on scored answers, accuracy, and unanswered.
+- Primary totals sit on the surface card. Mode counts sit on the softer card directly underneath. Page gap is `0.65rem`.
+- Assessment by subject and Topics to improve are equal desktop columns, tops and bottoms aligned. Each list scrolls inside a focusable region capped at `16rem` from `900px` up. Below that, the lists use their natural height. Empty states stay one short line.
+- Attempt history shows five rows. Columns are subject, mode, date, result or status, and actions. Previous/Next stay compact, and the range reads `1–5 of 7`. Existing rows stay visible while the next page loads. Filters, `mode` / `subject` / `page` / `history` URL state, Back, and stale-response protection stay.
+- **Hide from history** is one row action. **Hidden attempts** lists those rows and offers **Restore**. The sentence “Hidden attempts still count towards your progress.” appears once above the list. Hiding the last row of a page moves back one page.
+- Revision plan puts **Back to Progress** as a compact outline button with a left arrow beside the title, and **Refresh recommendations** beside **Next activities**, with a small gap before the activity cards. One activity uses a `36rem` card. Two share a row from `720px`. Three share a row from `1100px`. Card actions sit at the bottom of the card.
+- Sidebar active state is one item: the longest matching destination. Dashboard matches only its own path, so Revision plan does not highlight Dashboard.
+
+### Hide preference
+
+- Migration: `supabase/migrations/20261016180000_049_progress_history_visibility.sql` (new; 041 and the theory history migration are not edited).
+- Table: `student_progress_hidden_attempts` (`student_id`, `attempt_id`, `hidden_at`). RLS select-own. Authenticated `SELECT` only. Writes go through `student_set_progress_history_hidden`.
+- `student_progress_history` gains a fifth `p_hidden` argument. The four-argument function still exists and returns the visible list, so Progress works before 049 is applied. The hidden view and the hide action report unavailable until 049 exists.
+- `student_progress_summary`, weak-topic evidence, revision completion, admin records, and result routes are not filtered by this table.
+
+### Verification evidence
+
+| Check | Result |
+| --- | --- |
+| Isolated Postgres (synthetic fixtures) | `node scripts/local-049-progress-hide-verify/run.mjs` — **10/10** |
+| Progress, navigation, and revision-plan unit tests | **14/14** |
+| Typecheck | `npx tsc --noEmit` — pass |
+| Lint | `npm run lint` — pass |
+| Localisation | `npm run i18n:check` — **3832 keys × 3** |
+
+Isolated checks: authenticated SELECT-only and blocked direct INSERT; another student cannot hide; owner hide removes the row from visible history and lists it when `p_hidden` is true; the `exam_attempts` row remains; `student_progress_summary` JSON is identical before and after; restore returns the row; page size is 5.
+
+Fixture browser checks on `/dev/student-progress` and `/dev/student-revision-plan` (sample data, not the signed-in database): five-row pager and `1–5 of 7`; hiding the last page-two row returns to page 1; hidden view and Restore; Learn filter URL and Back; equal Progress columns; one, two, and three revision cards; only the current sidebar item active; 360px and 390px without horizontal overflow; dark mode; EN, FR, and IT. Start and Refresh were not clicked, because those buttons call the live revision actions.
+
+**Not claimed:** a signed-in walkthrough of hide/restore or Start/Resume against the owner’s database. Migration 049 is local until the owner applies it.
+
+### Exact manual checks (owner)
+
+1. Apply migration `049` when authorised. Do not edit 041, the theory history migration, or 048.
+2. Sign in → Progress. Confirm the short header, **Revision plan** at the top right, five history rows, and unchanged totals.
+3. Hide one attempt. Totals, topics to improve, and View results for that attempt stay as they were. Open **Hidden attempts**, read the one-line note, and Restore.
+4. On the last row of a page, hide it and confirm the pager steps back.
+5. Revision plan: Refresh stays beside **Next activities**; Start/Resume still open the same Learn attempt; only Revision plan is highlighted in the sidebar.
+6. Repeat the header, history, and plan layout in dark mode, EN/FR/IT, and at 360px and 390px.
+
+Stop for review.
+
+## Authentication hardening (16 October 2026)
+
+Duplicate signup with confirmation enabled returns an obfuscated user and no email. The register action now treats an empty identity list, a missing session, or a mismatched session as “await email” and does not create or update a profile. The check-email screen is neutral and can resend a confirmation with a 60-second cooldown. Password updates map “same as current password”, weak passwords, and a dead recovery session to specific messages. After a successful reset the recovery session is signed out locally and the intent cookie is cleared. The Continue page still exchanges the recovery code only after the button press. Email copy for Supabase is in `docs/auth-email-templates/README.md`. No migration. Do not turn off email confirmation. Paste the templates and finish Resend SMTP manually.
+
+Stop for review.
+
+## Contact and support email (16 October 2026)
+
+Public contact still stores `contact_enquiries`. After a saved enquiry, the server sends one notification through the Resend HTTP API to `support@examsprepsolutions.com`, with Reply-To set to the visitor. Auth email stays on Supabase SMTP. A new student ticket still lives in the database; a notification email is extra and a mail failure does not discard the ticket. No visitor acknowledgement email. No migration. Hostinger needs `RESEND_API_KEY`, `SUPPORT_EMAIL`, and `NEXT_PUBLIC_APP_URL=https://examsprepsolutions.com`.
+
+Stop for review.

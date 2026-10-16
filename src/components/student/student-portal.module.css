@@ -309,8 +309,8 @@
   box-shadow: 0 0 0 2px var(--student-navy, #0b1f3a);
 }
 
-.navLink:hover {
-  background: rgb(255 255 255 / 0.08);
+.navLink:hover:not(.navActive) {
+  background: rgb(255 255 255 / 0.06);
 }
 
 .navLink:focus-visible {
@@ -348,9 +348,10 @@
 }
 
 .navActive {
-  background: rgb(255 255 255 / 0.12);
+  background: rgb(255 255 255 / 0.16);
   box-shadow: inset 3px 0 0 var(--student-green);
   color: #ffffff;
+  font-weight: 650;
 }
 
 .shellCollapsed .navLink {
