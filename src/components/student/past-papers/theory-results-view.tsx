@@ -2,7 +2,9 @@
 
 import { useFormatter, useTranslations } from "next-intl";
 
+import { StudentExamWatermark, studentExamWatermarkHost } from "@/components/student/exam/student-exam-watermark";
 import { theoryPastPaperCounts, type TheoryPastPaperQuestion, type TheoryPastPaperSession } from "@/lib/student/past-papers/types";
+import { cn } from "@/utils/cn";
 
 import styles from "@/components/student/practice/practice.module.css";
 
@@ -22,10 +24,12 @@ export function TheoryResultsView({
   session,
   subjectName,
   backHref,
+  watermarkName,
 }: {
   session: TheoryPastPaperSession;
   subjectName: string;
   backHref: string;
+  watermarkName?: string;
 }) {
   const t = useTranslations("student.pastPapers");
   const format = useFormatter();
@@ -66,29 +70,35 @@ export function TheoryResultsView({
         {session.questions.map((question, index) => {
           const result = assessment ? question.result ?? null : null;
           return (
-            <li key={question.attemptQuestionId} className={styles.responseItem}>
-              <div className={styles.responseHead}>
-                <h2 className={styles.responseTitle}>{t("progress", { current: question.question.sourceNumber ?? index + 1, total: session.questions.length })}</h2>
-                {result && result.maximum !== null ? (
-                  <span className={styles.resultMarks}>{t("assessed.questionMarks", { awarded: format.number(result.awarded), maximum: format.number(result.maximum) })}</span>
-                ) : null}
-              </div>
-              {question.included === false ? <p>{t("notSubmitted")}</p> : null}
-              {responseLines(question).map((line) => (
-                <div key={line.key}>
-                  {line.label ? <p className={styles.theoryLabel}>{line.label}</p> : null}
-                  <p className={styles.responseText}>{line.text || t("noResponse")}</p>
-                  {result && line.awarded !== null && line.maximum !== null ? (
-                    <p className={styles.partResult}>{t("assessed.partMarks", { awarded: format.number(line.awarded), maximum: format.number(line.maximum) })}</p>
+            <li
+              key={question.attemptQuestionId}
+              className={cn(styles.responseItem, watermarkName && studentExamWatermarkHost)}
+            >
+              {watermarkName ? <StudentExamWatermark name={watermarkName} /> : null}
+              <div className={styles.questionSurface}>
+                <div className={styles.responseHead}>
+                  <h2 className={styles.responseTitle}>{t("progress", { current: question.question.sourceNumber ?? index + 1, total: session.questions.length })}</h2>
+                  {result && result.maximum !== null ? (
+                    <span className={styles.resultMarks}>{t("assessed.questionMarks", { awarded: format.number(result.awarded), maximum: format.number(result.maximum) })}</span>
                   ) : null}
                 </div>
-              ))}
-              {result?.comment ? (
-                <div className={styles.markerComment}>
-                  <p className={styles.theoryLabel}>{t("assessed.comment")}</p>
-                  <p className={styles.responseText}>{result.comment}</p>
-                </div>
-              ) : null}
+                {question.included === false ? <p>{t("notSubmitted")}</p> : null}
+                {responseLines(question).map((line) => (
+                  <div key={line.key}>
+                    {line.label ? <p className={styles.theoryLabel}>{line.label}</p> : null}
+                    <p className={styles.responseText}>{line.text || t("noResponse")}</p>
+                    {result && line.awarded !== null && line.maximum !== null ? (
+                      <p className={styles.partResult}>{t("assessed.partMarks", { awarded: format.number(line.awarded), maximum: format.number(line.maximum) })}</p>
+                    ) : null}
+                  </div>
+                ))}
+                {result?.comment ? (
+                  <div className={styles.markerComment}>
+                    <p className={styles.theoryLabel}>{t("assessed.comment")}</p>
+                    <p className={styles.responseText}>{result.comment}</p>
+                  </div>
+                ) : null}
+              </div>
             </li>
           );
         })}

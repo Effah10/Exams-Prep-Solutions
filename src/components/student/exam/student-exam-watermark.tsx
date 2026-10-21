@@ -29,7 +29,8 @@ function watermarkTile(name: string) {
 }
 
 /**
- * Attribution watermark for the question card in timed exam sessions. A deterrent only: it does not stop screenshots or copying.
+ * Attribution watermark for question cards in Learn, Mock, Past Paper and objective results review.
+ * A deterrent only: it does not stop screenshots or copying.
  * The name must come from the server-side student profile, never from client input.
  */
 export function StudentExamWatermark({ name }: { name: string }) {

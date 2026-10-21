@@ -3,15 +3,18 @@
 import { ArrowLeft, CheckCircle2, ChevronDown, MinusCircle, RotateCcw, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import type { PracticeSessionPayload } from "@/lib/student/practice/types";
 import { plainPreview } from "@/lib/content/rich-text";
 import { studentRoutes } from "@/lib/constants/routes";
 import { formatNumber } from "@/i18n/display";
 import { RichContent, RichInline } from "@/components/content/rich-content";
+import { StudentExamWatermark, studentExamWatermarkHost } from "@/components/student/exam/student-exam-watermark";
+import { CompletionCelebration } from "@/components/student/results/completion-celebration";
 import { StudentBreadcrumb } from "@/components/student/student-breadcrumb";
 import { Button } from "@/components/ui/button";
+import { consumeResultsCelebration } from "@/lib/student/results-celebration";
 import { cn } from "@/utils/cn";
 import styles from "@/components/student/practice/practice.module.css";
 
@@ -26,10 +29,24 @@ type Props = {
   session: PracticeSessionPayload;
   timingLabel?: string;
   repeatLabel?: string;
+  /** Server-side profile full name for content watermarks. Never from client input. */
+  watermarkName?: string;
+  /** Dev/fixture only: force the one-shot celebration without sessionStorage. */
+  forceCelebrate?: boolean;
+  /** Dev/fixture only: keep celebration open (no auto-dismiss) for visual QA. */
+  holdCelebrate?: boolean;
 };
+
+type ReviewFilter = "all" | "incorrect" | "unanswered";
 
 /** Short reviews open the items that need attention; long ones start collapsed. */
 const OPEN_BY_DEFAULT_UP_TO = 5;
+
+function reviewTone(item: NonNullable<PracticeSessionPayload["review"]>[number]) {
+  if (item.selection == null) return "unanswered" as const;
+  if (item.isCorrect) return "correct" as const;
+  return "incorrect" as const;
+}
 
 export function PracticeResultsView({
   subjectName,
@@ -40,21 +57,48 @@ export function PracticeResultsView({
   session,
   timingLabel,
   repeatLabel,
+  watermarkName,
+  forceCelebrate = false,
+  holdCelebrate = false,
 }: Props) {
   const t = useTranslations("student.practice");
   const tNav = useTranslations("student.nav");
   const locale = useLocale();
-  const review = session.review ?? [];
+  const review = useMemo(() => session.review ?? [], [session.review]);
   const correct = session.counts?.correct ?? review.filter((item) => item.isCorrect === true).length;
   const incorrect = session.counts?.incorrect ?? review.filter((item) => item.isCorrect === false).length;
   const unanswered = session.counts?.unanswered ?? review.filter((item) => item.selection == null).length;
   const total = session.questions.length;
   const percentage = session.percentage ?? 0;
+  const empty = Math.max(0, total - unanswered) === 0;
+  const timedOut = session.status === "auto_submitted";
 
+  const [filter, setFilter] = useState<ReviewFilter>("all");
+  const [celebrateOpen, setCelebrateOpen] = useState(forceCelebrate);
   const [open, setOpen] = useState<Set<string>>(
-    () => new Set(review.length <= OPEN_BY_DEFAULT_UP_TO ? review.filter((item) => item.isCorrect !== true).map((item) => item.attemptQuestionId) : []),
+    () =>
+      new Set(
+        review.length <= OPEN_BY_DEFAULT_UP_TO
+          ? review.filter((item) => item.isCorrect !== true).map((item) => item.attemptQuestionId)
+          : [],
+      ),
   );
-  const allOpen = review.length > 0 && open.size === review.length;
+
+  useEffect(() => {
+    if (forceCelebrate) return;
+    // Defer so hydration matches SSR; celebration is presentation-only.
+    const timer = window.setTimeout(() => {
+      setCelebrateOpen(consumeResultsCelebration(session.attemptId));
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [forceCelebrate, session.attemptId]);
+
+  const filtered = useMemo(() => {
+    if (filter === "all") return review;
+    return review.filter((item) => reviewTone(item) === filter);
+  }, [filter, review]);
+
+  const allOpen = filtered.length > 0 && filtered.every((item) => open.has(item.attemptQuestionId));
 
   return (
     <div className={styles.page}>
@@ -76,39 +120,58 @@ export function PracticeResultsView({
         </p>
       </header>
 
+      <CompletionCelebration
+        open={celebrateOpen}
+        onDismiss={() => setCelebrateOpen(false)}
+        percentage={empty ? null : percentage}
+        correct={correct}
+        totalQuestions={total}
+        subjectName={subjectName}
+        modeLabel={timingLabel ?? t("celebration.modePractice")}
+        timedOut={timedOut}
+        empty={empty}
+        holdOpen={holdCelebrate}
+      />
+
       <section className={cn(styles.panel, styles.scorePanel)} aria-labelledby="practice-score-heading">
         <div className={styles.scoreFigure}>
           <h2 id="practice-score-heading" className={styles.srOnly}>
             {t("scoreHeading")}
           </h2>
           <p className={styles.scoreValue} data-testid="score-percent">
-            {t("percentageLine", { percent: formatNumber(percentage, locale) })}
+            {empty ? "—" : t("percentageLine", { percent: formatNumber(percentage, locale) })}
           </p>
-          <p className={styles.hint}>{t("scoreLine", { correct: formatNumber(correct, locale), total: formatNumber(total, locale) })}</p>
+          <p className={styles.hint}>
+            {empty
+              ? t("scoreEmpty")
+              : t("scoreLine", { correct: formatNumber(correct, locale), total: formatNumber(total, locale) })}
+          </p>
         </div>
-        <dl className={styles.stats}>
-          <div className={styles.stat} data-tone="correct">
-            <dt>
-              <CheckCircle2 size={14} aria-hidden="true" />
-              {t("statusCorrect")}
-            </dt>
-            <dd>{formatNumber(correct, locale)}</dd>
-          </div>
-          <div className={styles.stat} data-tone="incorrect">
-            <dt>
-              <XCircle size={14} aria-hidden="true" />
-              {t("statusIncorrect")}
-            </dt>
-            <dd>{formatNumber(incorrect, locale)}</dd>
-          </div>
-          <div className={styles.stat} data-tone="unanswered">
-            <dt>
-              <MinusCircle size={14} aria-hidden="true" />
-              {t("statusUnanswered")}
-            </dt>
-            <dd>{formatNumber(unanswered, locale)}</dd>
-          </div>
-        </dl>
+        <div className={styles.scoreAside}>
+          <dl className={styles.stats}>
+            <div className={styles.stat} data-tone="correct">
+              <dt>
+                <CheckCircle2 size={14} aria-hidden="true" />
+                {t("statusCorrect")}
+              </dt>
+              <dd>{formatNumber(correct, locale)}</dd>
+            </div>
+            <div className={styles.stat} data-tone="incorrect">
+              <dt>
+                <XCircle size={14} aria-hidden="true" />
+                {t("statusIncorrect")}
+              </dt>
+              <dd>{formatNumber(incorrect, locale)}</dd>
+            </div>
+            <div className={styles.stat} data-tone="unanswered">
+              <dt>
+                <MinusCircle size={14} aria-hidden="true" />
+                {t("statusUnanswered")}
+              </dt>
+              <dd>{formatNumber(unanswered, locale)}</dd>
+            </div>
+          </dl>
+        </div>
         <div className={cn(styles.actions, styles.scoreActions)}>
           <Button href={practiseAgainHref}>
             <RotateCcw size={16} aria-hidden="true" />
@@ -128,107 +191,150 @@ export function PracticeResultsView({
           <h2 id="practice-review-heading" className={styles.panelTitle}>
             {t("reviewTitle")}
           </h2>
-          {review.length > 1 ? (
+          {filtered.length > 1 ? (
             <button
               type="button"
               className={styles.secondary}
-              onClick={() => setOpen(allOpen ? new Set() : new Set(review.map((item) => item.attemptQuestionId)))}
+              onClick={() =>
+                setOpen(
+                  allOpen
+                    ? new Set()
+                    : new Set(filtered.map((item) => item.attemptQuestionId)),
+                )
+              }
             >
               {allOpen ? t("collapseAll") : t("expandAll")}
             </button>
           ) : null}
         </div>
-        <ol className={styles.reviewList}>
-          {review.map((item, index) => {
-            const tone = item.selection == null ? "unanswered" : item.isCorrect ? "correct" : "incorrect";
-            const correctOption = item.question.options.find((option) => option.id === item.correctOptionId);
-            const StatusIcon = tone === "correct" ? CheckCircle2 : tone === "incorrect" ? XCircle : MinusCircle;
-            return (
-              <li key={item.attemptQuestionId}>
-                <details
-                  className={styles.reviewItem}
-                  open={open.has(item.attemptQuestionId)}
-                  onToggle={(event) => {
-                    const isOpen = event.currentTarget.open;
-                    setOpen((prev) => {
-                      if (prev.has(item.attemptQuestionId) === isOpen) return prev;
-                      const next = new Set(prev);
-                      if (isOpen) next.add(item.attemptQuestionId);
-                      else next.delete(item.attemptQuestionId);
-                      return next;
-                    });
-                  }}
-                >
-                  <summary className={styles.reviewSummary}>
-                    <span className={styles.reviewNumber}>{t("reviewNumber", { number: item.question.sourceNumber ?? index + 1 })}</span>
-                    <span className={styles.reviewPreview}>{plainPreview(item.question.questionText, 140)}</span>
-                    <span className={styles.reviewStatus} data-tone={tone}>
-                      <StatusIcon size={15} aria-hidden="true" />
-                      {tone === "correct" ? t("statusCorrect") : tone === "incorrect" ? t("statusIncorrect") : t("statusUnanswered")}
-                      <ChevronDown size={16} aria-hidden="true" className={styles.reviewChevron} />
-                    </span>
-                  </summary>
-                  <div className={styles.reviewBody}>
-                    <RichContent source={item.question.questionText} className={styles.questionText} />
-                    <dl className={styles.answerList}>
-                      {tone === "correct" && item.selection ? (
-                        <div className={styles.answerRow} data-tone="correct">
-                          <dt>{t("yourAnswerCorrect")}</dt>
-                          <dd>
-                            <CheckCircle2 size={15} aria-hidden="true" />
-                            <span>
-                              {item.selection.label}. <RichInline source={item.selection.text} />
-                            </span>
-                          </dd>
-                        </div>
-                      ) : (
-                        <>
-                          <div className={styles.answerRow} data-tone={tone}>
-                            <dt>{t("yourAnswer")}</dt>
-                            <dd>
-                              {item.selection ? (
-                                <>
-                                  <XCircle size={15} aria-hidden="true" />
-                                  <span>
-                                    {item.selection.label}. <RichInline source={item.selection.text} />
-                                  </span>
-                                </>
-                              ) : (
-                                <span>{t("noAnswer")}</span>
-                              )}
-                            </dd>
-                          </div>
-                          <div className={styles.answerRow} data-tone="correct">
-                            <dt>{t("correctAnswer")}</dt>
-                            <dd>
-                              <CheckCircle2 size={15} aria-hidden="true" />
-                              {correctOption ? (
+
+        <div className={styles.reviewChips} role="group" aria-label={t("reviewFilterLabel")}>
+          {(
+            [
+              ["all", review.length, t("filterAll")],
+              ["incorrect", incorrect, t("filterIncorrect")],
+              ["unanswered", unanswered, t("filterUnanswered")],
+            ] as const
+          ).map(([id, count, label]) => (
+            <button
+              key={id}
+              type="button"
+              className={styles.reviewChip}
+              aria-pressed={filter === id}
+              onClick={() => setFilter(id)}
+            >
+              {label}
+              <span className={styles.reviewChipCount}>{formatNumber(count, locale)}</span>
+            </button>
+          ))}
+        </div>
+
+        {filtered.length === 0 ? (
+          <p className={styles.hint}>{t("reviewFilterEmpty")}</p>
+        ) : (
+          <ol className={styles.reviewList}>
+            {filtered.map((item) => {
+              const index = review.findIndex((row) => row.attemptQuestionId === item.attemptQuestionId);
+              const tone = reviewTone(item);
+              const correctOption = item.question.options.find((option) => option.id === item.correctOptionId);
+              const StatusIcon = tone === "correct" ? CheckCircle2 : tone === "incorrect" ? XCircle : MinusCircle;
+              const number = item.question.sourceNumber ?? index + 1;
+              return (
+                <li key={item.attemptQuestionId}>
+                  <details
+                    className={styles.reviewItem}
+                    open={open.has(item.attemptQuestionId)}
+                    onToggle={(event) => {
+                      const isOpen = event.currentTarget.open;
+                      setOpen((prev) => {
+                        if (prev.has(item.attemptQuestionId) === isOpen) return prev;
+                        const next = new Set(prev);
+                        if (isOpen) next.add(item.attemptQuestionId);
+                        else next.delete(item.attemptQuestionId);
+                        return next;
+                      });
+                    }}
+                  >
+                    <summary className={styles.reviewSummary}>
+                      <span className={styles.reviewNumber}>{t("reviewNumber", { number })}</span>
+                      <span className={styles.reviewPreview}>{plainPreview(item.question.questionText, 140)}</span>
+                      <span className={styles.reviewStatus} data-tone={tone}>
+                        <StatusIcon size={15} aria-hidden="true" />
+                        {tone === "correct"
+                          ? t("statusCorrect")
+                          : tone === "incorrect"
+                            ? t("statusIncorrect")
+                            : t("statusUnanswered")}
+                        <ChevronDown size={16} aria-hidden="true" className={styles.reviewChevron} />
+                      </span>
+                    </summary>
+                    <div
+                      className={cn(styles.reviewBody, watermarkName && studentExamWatermarkHost)}
+                    >
+                      {watermarkName ? <StudentExamWatermark name={watermarkName} /> : null}
+                      <div className={styles.reviewReading}>
+                        <RichContent source={item.question.questionText} className={styles.questionText} />
+                        <dl className={styles.answerList}>
+                          {tone === "correct" && item.selection ? (
+                            <div className={styles.answerRow} data-tone="correct">
+                              <dt>{t("yourAnswerCorrect")}</dt>
+                              <dd>
+                                <CheckCircle2 size={15} aria-hidden="true" />
                                 <span>
-                                  {correctOption.label}. <RichInline source={correctOption.text} />
+                                  {item.selection.label}. <RichInline source={item.selection.text} />
                                 </span>
-                              ) : (
-                                <span>{item.correctLabel ?? t("correctUnavailable")}</span>
-                              )}
-                            </dd>
-                          </div>
-                        </>
-                      )}
-                    </dl>
-                    <div>
-                      <p className={styles.feedbackLabel}>{t("explanation")}</p>
-                      {item.explanation && item.explanation.trim().length > 0 ? (
-                        <RichContent source={item.explanation} className={styles.explanation} />
-                      ) : (
-                        <p className={styles.hint}>{t("explanationMissing")}</p>
-                      )}
+                              </dd>
+                            </div>
+                          ) : (
+                            <>
+                              <div className={styles.answerRow} data-tone={tone}>
+                                <dt>{t("yourAnswer")}</dt>
+                                <dd>
+                                  {item.selection ? (
+                                    <>
+                                      <XCircle size={15} aria-hidden="true" />
+                                      <span>
+                                        {item.selection.label}. <RichInline source={item.selection.text} />
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <span>{t("noAnswer")}</span>
+                                  )}
+                                </dd>
+                              </div>
+                              <div className={styles.answerRow} data-tone="correct">
+                                <dt>{t("correctAnswer")}</dt>
+                                <dd>
+                                  <CheckCircle2 size={15} aria-hidden="true" />
+                                  {correctOption ? (
+                                    <span>
+                                      {correctOption.label}. <RichInline source={correctOption.text} />
+                                    </span>
+                                  ) : (
+                                    <span>{item.correctLabel ?? t("correctUnavailable")}</span>
+                                  )}
+                                </dd>
+                              </div>
+                            </>
+                          )}
+                        </dl>
+                        <div>
+                          <p className={styles.feedbackLabel}>{t("explanation")}</p>
+                          {item.explanation && item.explanation.trim().length > 0 ? (
+                            <RichContent source={item.explanation} className={styles.explanation} />
+                          ) : (
+                            <p className={styles.hint}>{t("explanationMissing")}</p>
+                          )}
+                        </div>
+                        {item.contentChanged ? <p className={styles.notice}>{t("contentChangedReview")}</p> : null}
+                      </div>
                     </div>
-                    {item.contentChanged ? <p className={styles.notice}>{t("contentChangedReview")}</p> : null}
-                  </div>
-                </details>
-              </li>
-            );
-          })}
-        </ol>
+                  </details>
+                </li>
+              );
+            })}
+          </ol>
+        )}
       </section>
     </div>
   );

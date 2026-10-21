@@ -1,0 +1,432 @@
+.celebrationDialog {
+  width: min(100%, 22.5rem);
+  max-height: min(92vh, 40rem);
+  overflow: hidden;
+  border: 0;
+  border-radius: 1.35rem;
+  box-shadow: 0 24px 48px rgb(10 28 58 / 0.28);
+  background: #fff;
+  color: #12233f;
+  animation: dialog-in 300ms ease both;
+}
+
+.celebrationExiting {
+  animation: dialog-out 220ms ease both;
+}
+
+.backdropNavy {
+  background: rgb(10 28 58 / 0.55);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  animation: backdrop-in 200ms ease both;
+}
+
+.backdropExiting {
+  animation: backdrop-out 220ms ease both;
+}
+
+:global([data-student-shell="true"][data-theme="dark"]) .celebrationDialog {
+  background: var(--student-surface, #152238);
+  color: var(--student-ink, #e8eef8);
+}
+
+.content {
+  display: grid;
+  justify-items: center;
+  gap: 0.55rem;
+  text-align: center;
+  padding: 0.15rem 0.2rem 0.05rem;
+}
+
+.trophyStage {
+  position: relative;
+  width: 8.5rem;
+  height: 9.15rem;
+  display: grid;
+  place-items: center;
+  margin-top: 0;
+}
+
+.trophy {
+  position: relative;
+  z-index: 2;
+  width: 7.35rem;
+  height: auto;
+  animation: trophy-bounce 700ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
+  animation-delay: 180ms;
+}
+
+.burst {
+  position: absolute;
+  inset: -0.5rem;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.particle {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: 0.38rem;
+  height: 0.38rem;
+  border-radius: 999px;
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  animation: particle-burst 1.4s ease-out both;
+  animation-delay: 280ms;
+}
+
+.particle[data-tone="gold"] {
+  background: #e8c547;
+}
+
+.particle[data-tone="green"] {
+  background: #1f8a55;
+}
+
+.particle[data-tone="navy"] {
+  background: #12233f;
+}
+
+.title {
+  margin: 0.05rem 0 0;
+  font-size: 1.5rem;
+  font-weight: 780;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: inherit;
+}
+
+.lede {
+  margin: 0;
+  max-width: 18rem;
+  color: #6b7a90;
+  font-size: 0.92rem;
+  line-height: 1.4;
+}
+
+:global([data-student-shell="true"][data-theme="dark"]) .lede {
+  color: var(--student-muted, #9aabbf);
+}
+
+.meta {
+  margin: 0;
+  color: #9aa8ba;
+  font-size: 0.8125rem;
+  font-weight: 550;
+}
+
+.ringBlock {
+  display: grid;
+  justify-items: center;
+  gap: 0.3rem;
+  margin-top: 0.15rem;
+}
+
+.ringWrap {
+  position: relative;
+  width: 6.15rem;
+  height: 6.15rem;
+}
+
+.ring {
+  width: 100%;
+  height: 100%;
+}
+
+.ringTrack {
+  fill: none;
+  stroke: #e6edf5;
+  stroke-width: 8;
+}
+
+:global([data-student-shell="true"][data-theme="dark"]) .ringTrack {
+  stroke: color-mix(in srgb, var(--student-border, #31425c) 80%, transparent);
+}
+
+.ringValue {
+  fill: none;
+  stroke: #1f8a55;
+  stroke-width: 8;
+  stroke-linecap: round;
+  transition: none;
+}
+
+.ringValue[data-animate="true"] {
+  animation: ring-fill 800ms ease both;
+  animation-delay: 350ms;
+}
+
+.ringValue[data-tone="neutral"] {
+  stroke: #8a97a8;
+}
+
+.ringLabel {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 780;
+  letter-spacing: -0.02em;
+  color: inherit;
+  line-height: 1;
+}
+
+.correctLine {
+  margin: 0;
+  color: #6b7a90;
+  font-size: 0.875rem;
+}
+
+.viewResults {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  width: 100%;
+  min-height: 2.7rem;
+  margin-top: 0.35rem;
+  padding: 0.6rem 1.1rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: #12233f;
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.viewResults:hover {
+  background: #0d1a30;
+}
+
+.viewResults:focus-visible {
+  outline: 2px solid #e0b322;
+  outline-offset: 2px;
+}
+
+:global([data-student-shell="true"][data-theme="dark"]) .viewResults {
+  background: #1a3358;
+}
+
+.dismissTrack {
+  width: 100%;
+  height: 3px;
+  margin-top: 0.65rem;
+  border-radius: 999px;
+  background: #e8eef6;
+  overflow: hidden;
+}
+
+:global([data-student-shell="true"][data-theme="dark"]) .dismissTrack {
+  background: color-mix(in srgb, var(--student-border, #31425c) 70%, transparent);
+}
+
+.dismissFill {
+  display: block;
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  transform: scaleX(0);
+  background: color-mix(in srgb, #12233f 22%, #e8eef6);
+  border-radius: inherit;
+}
+
+.dismissFill[data-running="true"] {
+  animation: dismiss-progress linear forwards;
+  animation-duration: var(--celebrate-auto-ms, 4000ms);
+}
+
+.dismissFill[data-paused="true"] {
+  animation-play-state: paused;
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes backdrop-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.7rem) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dialog-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(0.35rem) scale(0.98);
+  }
+}
+
+@keyframes trophy-bounce {
+  0% {
+    opacity: 0;
+    transform: translateY(0.85rem) scale(0.82);
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(-0.28rem) scale(1.04);
+  }
+  75% {
+    transform: translateY(0.08rem) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes particle-burst {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.35);
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1);
+  }
+}
+
+@keyframes ring-fill {
+  from {
+    stroke-dashoffset: var(--ring-circumference);
+  }
+  to {
+    stroke-dashoffset: var(--ring-offset);
+  }
+}
+
+@keyframes dismiss-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (max-width: 390px) {
+  .celebrationDialog {
+    width: min(100%, 20.5rem);
+    max-height: min(90vh, 36rem);
+    padding: 0.85rem 0.9rem 0.75rem;
+  }
+
+  .content {
+    gap: 0.4rem;
+  }
+
+  .trophyStage {
+    width: 6.5rem;
+    height: 7rem;
+  }
+
+  .trophy {
+    width: 5.75rem;
+  }
+
+  .title {
+    font-size: 1.28rem;
+  }
+
+  .lede {
+    font-size: 0.875rem;
+  }
+
+  .ringWrap {
+    width: 5.25rem;
+    height: 5.25rem;
+  }
+
+  .ringLabel {
+    font-size: 1.2rem;
+  }
+
+  .viewResults {
+    min-height: 2.55rem;
+    margin-top: 0.2rem;
+  }
+
+  .dismissTrack {
+    margin-top: 0.45rem;
+  }
+}
+
+@media (max-height: 720px) {
+  .celebrationDialog {
+    padding: 0.85rem 1rem 0.75rem;
+  }
+
+  .trophyStage {
+    width: 6.75rem;
+    height: 7.25rem;
+  }
+
+  .trophy {
+    width: 5.9rem;
+  }
+
+  .ringWrap {
+    width: 5.4rem;
+    height: 5.4rem;
+  }
+
+  .content {
+    gap: 0.4rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .celebrationDialog,
+  .celebrationExiting,
+  .backdropNavy,
+  .backdropExiting,
+  .trophy,
+  .particle,
+  .ringValue,
+  .dismissFill {
+    animation: none !important;
+  }
+
+  .celebrationExiting,
+  .backdropExiting {
+    opacity: 0;
+  }
+
+  .burst,
+  .dismissTrack {
+    display: none;
+  }
+
+  .ringValue {
+    stroke-dashoffset: var(--ring-offset);
+  }
+}

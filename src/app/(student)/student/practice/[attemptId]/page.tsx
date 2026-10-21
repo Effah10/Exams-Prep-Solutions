@@ -59,6 +59,7 @@ export default async function StudentPracticeSessionPage({
       subjectHref={subjectHref}
       subjectPageHref={subject ? studentSubjectDetailHref(subject.slug) : studentRoutes.subjects}
       initialSession={session.data}
+      watermarkName={profile.fullName}
     />
   );
 }

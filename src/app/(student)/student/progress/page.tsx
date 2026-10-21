@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { StudentProgressView } from "@/components/student/progress/student-progress-view";
 import { requireStudent } from "@/lib/auth/require-student";
 import { parseProgressHidden, parseProgressMode, parseProgressPage } from "@/lib/student/progress/links";
+import { loadRankingSummary } from "@/lib/student/rankings/queries";
 import { loadProgressHistory, loadProgressSummary } from "@/lib/student/progress/queries";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -18,6 +19,7 @@ export default async function StudentProgressPage({
 }) {
   await requireStudent();
   const query = await searchParams;
+  const ranking = await loadRankingSummary();
   const mode = parseProgressMode(query.mode);
   const page = parseProgressPage(query.page);
   const hidden = parseProgressHidden(query.history);
@@ -43,6 +45,7 @@ export default async function StudentProgressPage({
       subject={subject?.slug ?? ""}
       page={page}
       hidden={hidden}
+      ranking={ranking.status === "ok" ? ranking.data : null}
     />
   );
 }

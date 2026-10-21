@@ -12,10 +12,63 @@
   gap: 0.55rem 1rem;
 }
 
+.headActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.45rem;
+}
+
 .planLink {
   min-height: 2.5rem;
   padding-inline: 0.9rem;
   white-space: nowrap;
+}
+
+.rankingControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 0.75rem;
+}
+
+.nicknameControl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.55rem;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--student-border);
+  border-radius: 0.75rem;
+  background: var(--student-surface);
+}
+
+.nicknameLabel {
+  margin: 0;
+  color: var(--student-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.nicknameValue {
+  margin: 0;
+  color: var(--student-ink);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.rankingsLink {
+  color: #1d4f91;
+  font-size: 0.88rem;
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.rankingsLink:hover {
+  text-decoration: underline;
 }
 
 .srOnly {

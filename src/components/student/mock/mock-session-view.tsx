@@ -25,6 +25,7 @@ import { remainingPastPaperMs } from "@/lib/student/past-papers/parse";
 import { requestObjectiveCheck, requestObjectiveSave } from "@/lib/student/practice/objective-answer-client";
 import type { ObjectiveAnswerClosed } from "@/lib/student/practice/objective-answer-request";
 import { tallyCheckedAnswers, tallyPracticeAnswers } from "@/lib/student/practice/types";
+import { markResultsCelebration } from "@/lib/student/results-celebration";
 import { cn } from "@/utils/cn";
 import styles from "@/components/student/practice/practice.module.css";
 
@@ -62,8 +63,9 @@ export function MockSessionView({ initialSession, subjectName, watermarkName }: 
 
   const closeWith = useCallback((result: ObjectiveAnswerClosed) => {
     if (!("delivery" in result.data)) setSession(result.data);
+    markResultsCelebration(session.attemptId);
     router.replace(result.href);
-  }, [router]);
+  }, [router, session.attemptId]);
 
   const saves = useAnswerSaves<ObjectiveAnswerClosed>({
     initialRevisions: initialSession.questions.map((q) => [q.attemptQuestionId, q.selectionRevision ?? 0] as const),
@@ -136,8 +138,10 @@ export function MockSessionView({ initialSession, subjectName, watermarkName }: 
       return;
     }
     const result = await submitMockAction(session.attemptId);
-    if (result.status === "ok") router.push(result.href);
-    else {
+    if (result.status === "ok") {
+      markResultsCelebration(session.attemptId);
+      router.push(result.href);
+    } else {
       setConfirm(false);
       setSubmitError(t("submitError"));
     }

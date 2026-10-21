@@ -622,6 +622,15 @@
   }
 }
 
+/* Keeps interactive question content above the decorative watermark layer. */
+.questionSurface {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  gap: 0;
+  min-width: 0;
+}
+
 .questionHead {
   display: flex;
   flex-wrap: wrap;
@@ -1045,6 +1054,12 @@
   gap: 0.15rem;
 }
 
+.scoreAside {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
 .scoreValue {
   margin: 0;
   color: var(--practice-heading);
@@ -1106,6 +1121,50 @@
   justify-content: space-between;
   gap: 0.5rem 1rem;
   margin-bottom: 0.8rem;
+}
+
+.reviewChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0 0 0.85rem;
+}
+
+.reviewChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.1rem;
+  padding: 0.25rem 0.7rem;
+  border: 1px solid var(--student-border);
+  border-radius: 999px;
+  background: var(--student-bg);
+  color: var(--student-ink);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.reviewChip[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--student-navy, #12233f) 45%, var(--student-border));
+  background: color-mix(in srgb, var(--student-navy, #12233f) 8%, var(--student-surface));
+  color: var(--student-navy, #12233f);
+}
+
+.reviewChipCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.35rem;
+  padding: 0.05rem 0.35rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--student-border) 65%, transparent);
+  font-size: 0.75rem;
+  font-weight: 750;
+}
+
+.reviewChip[aria-pressed="true"] .reviewChipCount {
+  background: color-mix(in srgb, var(--student-navy, #12233f) 14%, transparent);
 }
 
 .reviewList {
@@ -1197,10 +1256,18 @@
 }
 
 .reviewBody {
-  display: grid;
-  gap: 0.8rem;
+  position: relative;
   max-width: var(--practice-reading);
   padding: 0.25rem 0.95rem 1rem;
+  overflow: hidden;
+  border-radius: 0 0 0.85rem 0.85rem;
+}
+
+.reviewReading {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  gap: 0.8rem;
 }
 
 .answerList {
@@ -1334,10 +1401,12 @@
 }
 
 .responseItem {
+  position: relative;
   display: grid;
   gap: 0.35rem;
   padding-bottom: 0.85rem;
   border-bottom: 1px solid var(--student-border);
+  overflow: hidden;
 }
 
 .responseText {

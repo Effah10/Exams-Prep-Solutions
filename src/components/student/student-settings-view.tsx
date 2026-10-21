@@ -26,8 +26,10 @@ import dynamic from "next/dynamic";
 
 import { PhoneField } from "@/components/forms/phone-field";
 import { AvatarPreviewDialog } from "@/components/student/avatar-preview-dialog";
+import { RankingWithdrawalSettings } from "@/components/student/rankings/ranking-withdrawal-settings";
 import { RemovePhotoDialog } from "@/components/student/remove-photo-dialog";
 import { Alert } from "@/components/ui/alert";
+import type { RankingParticipation } from "@/lib/student/rankings/types";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -62,6 +64,11 @@ import { DEFAULT_MOBILE_NAV, type MobileNavChoice, MOBILE_NAV_CHOICES } from "@/
 import { saveMobileNavAction } from "@/lib/student/mobile-nav-actions";
 import { type StudentTheme } from "@/lib/student/theme";
 import { setStudentThemeAction } from "@/lib/student/theme-actions";
+import { setStudyTimezoneAction } from "@/lib/student/motivation/actions";
+import {
+  STUDY_TIMEZONE_OPTIONS,
+  type StudyTimezoneOption,
+} from "@/lib/student/motivation/parse";
 import type { CandidateType } from "@/types";
 import { profileSchema, type AuthFormState } from "@/lib/validators/auth";
 import styles from "@/components/student/student-settings.module.css";
@@ -86,6 +93,8 @@ type Props = {
   /** False when migration 013 / Storage is not available yet. */
   avatarReady?: boolean;
   mobileNav?: readonly MobileNavChoice[];
+  rankingParticipation?: RankingParticipation | null;
+  studyTimezone?: string | null;
 };
 
 type Draft = {
@@ -165,6 +174,8 @@ export function StudentSettingsView({
   avatarPath = null,
   avatarReady = true,
   mobileNav = DEFAULT_MOBILE_NAV,
+  rankingParticipation = null,
+  studyTimezone = null,
 }: Props) {
   const t = useTranslations("student.settings");
   const tNav = useTranslations("student.nav");
@@ -187,6 +198,8 @@ export function StudentSettingsView({
   const [savePending, startSaveTransition] = useTransition();
   const [themePending, startThemeTransition] = useTransition();
   const [localePending, startLocaleTransition] = useTransition();
+  const [timezonePending, startTimezoneTransition] = useTransition();
+  const [timezoneValue, setTimezoneValue] = useState(studyTimezone || "Africa/Accra");
   const [resetPending, startResetTransition] = useTransition();
   const [resetState, setResetState] = useState<AuthFormState>({});
   const [avatarPending, startAvatarTransition] = useTransition();
@@ -752,6 +765,45 @@ export function StudentSettingsView({
           </div>
 
           <h3 className={styles.panelTitle} style={{ marginTop: "1rem" }}>
+            {t("studyTimezone")}
+          </h3>
+          <p className={styles.hint}>{t("studyTimezoneHint")}</p>
+          <label className={styles.hint}>
+            <Select
+              value={timezoneValue}
+              aria-label={t("studyTimezone")}
+              disabled={timezonePending}
+              onChange={(event) => {
+                const next = event.target.value as StudyTimezoneOption;
+                setTimezoneValue(next);
+                startTimezoneTransition(async () => {
+                  const result = await setStudyTimezoneAction(next);
+                  if (result.status === "ok") {
+                    setPrefNotice(t("studyTimezoneSaved"));
+                    router.refresh();
+                    return;
+                  }
+                  if (result.status === "invalid") {
+                    setPrefNotice(t("studyTimezoneInvalid"));
+                    return;
+                  }
+                  if (result.status === "unavailable") {
+                    setPrefNotice(t("studyTimezoneUnavailable"));
+                    return;
+                  }
+                  setPrefNotice(t("studyTimezoneError"));
+                });
+              }}
+            >
+              {STUDY_TIMEZONE_OPTIONS.map((zone) => (
+                <option key={zone} value={zone}>
+                  {zone === "Africa/Accra" ? t("studyTimezoneDefault") : zone}
+                </option>
+              ))}
+            </Select>
+          </label>
+
+          <h3 className={styles.panelTitle} style={{ marginTop: "1rem" }}>
             {t("mobileNavTitle")}
           </h3>
           <p className={styles.hint}>{t("mobileNavLede")}</p>
@@ -867,6 +919,7 @@ export function StudentSettingsView({
             </form>
           </div>
           <p className={styles.hint}>{t("futureSecurityNote")}</p>
+          <RankingWithdrawalSettings initial={rankingParticipation} />
         </section>
       ) : null}
 

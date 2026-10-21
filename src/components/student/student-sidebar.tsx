@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink, LogOut } from "lucide-react";
+import { LogOut } from "lucide-react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -72,10 +72,6 @@ export function StudentSidebar({
         />
       </nav>
       <div className={styles.sidebarFoot}>
-        <Link href={publicRoutes.home} className={styles.backLink} onClick={onNavigate}>
-          <ExternalLink aria-hidden="true" size={16} />
-          <span className={styles.backLabel}>{t("backToWebsite")}</span>
-        </Link>
         <div className={styles.accountCard}>
           <span className={styles.avatar} aria-hidden="true">
             {avatarUrl ? (

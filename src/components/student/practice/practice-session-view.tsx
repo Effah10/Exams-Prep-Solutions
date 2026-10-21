@@ -10,6 +10,7 @@ import { submitObjectivePracticeAction } from "@/lib/student/practice/actions";
 import { checkFixtureAnswerAction, submitFixturePracticeAction } from "@/lib/student/practice/fixture-actions";
 import { studentPracticeResultsHref } from "@/lib/student/practice/links";
 import { requestObjectiveCheck, requestObjectiveSave } from "@/lib/student/practice/objective-answer-client";
+import { markResultsCelebration } from "@/lib/student/results-celebration";
 import {
   resumeIndex,
   tallyCheckedAnswers,
@@ -40,6 +41,8 @@ type Props = {
   subjectsHref?: string;
   initialSession: PracticeSessionPayload;
   fixtureMode?: boolean;
+  /** Server-side profile full name for content watermarks. */
+  watermarkName?: string;
 };
 
 type CheckOutcome =
@@ -53,6 +56,7 @@ export function PracticeSessionView({
   subjectsHref = studentRoutes.subjects,
   initialSession,
   fixtureMode = false,
+  watermarkName,
 }: Props) {
   const t = useTranslations("student.practice");
   const tNav = useTranslations("student.nav");
@@ -190,7 +194,8 @@ export function PracticeSessionView({
       if (fixtureMode) {
         const result = await submitFixturePracticeAction(session, savedOnly);
         persistFixture(result);
-        router.push(`/dev/student-practice/results?attemptId=${result.attemptId}`);
+        markResultsCelebration(result.attemptId);
+        router.push(`/dev/student-practice/results?attemptId=${result.attemptId}&celebrate=1`);
         return;
       }
       const result = await submitObjectivePracticeAction({ attemptId: session.attemptId });
@@ -199,6 +204,7 @@ export function PracticeSessionView({
         setConfirmOpen(false);
         return;
       }
+      markResultsCelebration(result.data.attemptId);
       router.push(result.href);
     });
   };
@@ -268,6 +274,7 @@ export function PracticeSessionView({
                 heading={heading}
                 originalNumberLabel={original == null ? null : tSession("originalNumber", { number: original })}
                 active={rowIndex === paging.index}
+                watermarkName={watermarkName}
                 headExtra={row.question.topicName ? <span className={styles.topicTag}>{row.question.topicName}</span> : null}
                 questionText={row.question.questionText}
                 groupLabel={heading}

@@ -20,9 +20,25 @@ type DialogProps = {
   onClose: () => void;
   children: ReactNode;
   className?: string;
+  /** Backdrop button class (celebration uses blurred navy). */
+  backdropClassName?: string;
+  /**
+   * bare: screen-reader title only, close floats top-right (celebration chrome).
+   * default: standard header with visible title.
+   */
+  chrome?: "default" | "bare";
 };
 
-export function Dialog({ open, title, description, onClose, children, className }: DialogProps) {
+export function Dialog({
+  open,
+  title,
+  description,
+  onClose,
+  children,
+  className,
+  backdropClassName,
+  chrome = "default",
+}: DialogProps) {
   const titleId = useId();
   const descriptionId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -101,34 +117,65 @@ export function Dialog({ open, title, description, onClose, children, className 
     }
   };
 
+  const bare = chrome === "bare";
+
   return (
-    <div className={styles.root} role="presentation">
-      <button type="button" className={styles.backdrop} aria-label={tA11y("closeDialog")} onClick={close} />
+    <div className={styles.root} role="presentation" data-chrome={chrome}>
+      <button
+        type="button"
+        className={cn(styles.backdrop, backdropClassName)}
+        aria-label={tA11y("closeDialog")}
+        onClick={close}
+      />
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
-        className={cn(styles.dialog, className)}
+        className={cn(styles.dialog, bare && styles.dialogBare, className)}
         onKeyDown={onDialogKeyDown}
       >
-        <div className={styles.header}>
-          <div>
-            <h2 id={titleId} className={styles.title}>
+        {bare ? (
+          <>
+            <h2 id={titleId} className={styles.srOnly}>
               {title}
             </h2>
             {description ? (
-              <p id={descriptionId} className={styles.description}>
+              <p id={descriptionId} className={styles.srOnly}>
                 {description}
               </p>
             ) : null}
-          </div>
-          <button type="button" className={styles.close} onClick={close} aria-label={tA11y("closeDialog")}>
-            ×
-          </button>
-        </div>
-        <div className={styles.body}>{children}</div>
+            <button
+              type="button"
+              className={cn(styles.close, styles.closeBare)}
+              onClick={close}
+              aria-label={tA11y("closeDialog")}
+            >
+              ×
+            </button>
+            <div className={styles.bodyBare}>{children}</div>
+          </>
+        ) : (
+          <>
+            <div className={styles.header}>
+              <div>
+                <h2 id={titleId} className={styles.title}>
+                  {title}
+                </h2>
+                {description ? (
+                  <p id={descriptionId} className={styles.description}>
+                    {description}
+                  </p>
+                ) : null}
+              </div>
+              <button type="button" className={styles.close} onClick={close} aria-label={tA11y("closeDialog")}>
+                ×
+              </button>
+            </div>
+            <div className={styles.body}>{children}</div>
+          </>
+        )}
       </div>
     </div>
   );

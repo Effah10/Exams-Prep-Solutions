@@ -1,0 +1,61 @@
+.page {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.page h1,
+.card h2,
+.state h1 {
+  margin: 0;
+  color: var(--admin-ink, inherit);
+}
+
+.page p,
+.note {
+  margin: 0.3rem 0 0;
+  color: var(--admin-muted, #5b6b82);
+  line-height: 1.45;
+}
+
+.search,
+.reason {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.search {
+  grid-template-columns: minmax(0, 22rem) auto;
+  align-items: end;
+}
+
+.list {
+  display: grid;
+  gap: 0.7rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card,
+.state {
+  border: 1px solid var(--admin-border, #dde5f1);
+  border-radius: 0.9rem;
+  background: var(--admin-surface, #fff);
+  padding: 0.9rem;
+}
+
+.card {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+@media (max-width: 640px) {
+  .search { grid-template-columns: 1fr; }
+}

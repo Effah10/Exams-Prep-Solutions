@@ -29,6 +29,10 @@ export const KNOWN_AUDIT_ACTIONS = [
   "restore_admin",
   "change_admin_level",
   "bootstrap_admin_membership",
+  "exclude_ranking_entry",
+  "reinstate_ranking_entry",
+  "redact_ranking_nickname",
+  "restore_ranking_nickname",
 ] as const;
 export type KnownAuditAction = (typeof KNOWN_AUDIT_ACTIONS)[number];
 

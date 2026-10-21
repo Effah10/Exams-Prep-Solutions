@@ -115,3 +115,4 @@ Body:
 2. Redirect URLs include `https://examsprepsolutions.com/auth/callback` and the local development callback if you still test locally.
 3. Confirm email stays enabled.
 4. Send one test of each template you enabled and open the link yourself. Press Continue. Do not rely on the email app opening the link.
+    

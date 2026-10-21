@@ -204,6 +204,10 @@ function resolvePageTitle(pathname: string, tNav: ReturnType<typeof useTranslati
     return tNav("progress");
   }
 
+  if (pathname.startsWith(studentRoutes.rankings) || pathname.startsWith("/dev/student-rankings")) {
+    return tNav("rankings");
+  }
+
   if (pathname.startsWith(studentRoutes.revisionPlan) || pathname.startsWith("/dev/student-revision-plan")) {
     return tNav("revisionPlan");
   }

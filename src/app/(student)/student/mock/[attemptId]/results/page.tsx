@@ -9,11 +9,23 @@ import { studentRoutes } from "@/lib/constants/routes";
 import { studentSubjectDetailHref } from "@/lib/student/subjects-links";
 
 export default async function MockResultsPage({ params }: { params: Promise<{ attemptId: string }> }) {
-  await requireStudent(); const { attemptId } = await params;
+  const { profile } = await requireStudent();
+  const { attemptId } = await params;
   const [result, subjects, t] = await Promise.all([loadMockSession(attemptId), listPublicSubjects(), getTranslations("student.mock")]);
   if (result.status === "not_found") notFound();
   if (result.status !== "ok") return <p role="alert">{t("errorBody")}</p>;
   if (result.data.status === "in_progress") redirect(mockAttemptHref(attemptId));
-  const subject = subjects.find((s) => s.id === result.data.subjectId); const subjectHref = subject ? studentSubjectDetailHref(subject.slug) : studentRoutes.subjects;
-  return <PracticeResultsView subjectName={subject?.name ?? t("session.subjectFallback")} subjectHref={subjectHref} practiseAgainHref={`${studentRoutes.mock}${subject ? `?subject=${encodeURIComponent(subject.slug)}` : ""}`} timingLabel={result.data.practiceSetup?.untimed ? t("timingOptions.untimed") : t("timingOptions.timed")} repeatLabel={t("tryAnother")} session={result.data} />;
+  const subject = subjects.find((s) => s.id === result.data.subjectId);
+  const subjectHref = subject ? studentSubjectDetailHref(subject.slug) : studentRoutes.subjects;
+  return (
+    <PracticeResultsView
+      subjectName={subject?.name ?? t("session.subjectFallback")}
+      subjectHref={subjectHref}
+      practiseAgainHref={`${studentRoutes.mock}${subject ? `?subject=${encodeURIComponent(subject.slug)}` : ""}`}
+      timingLabel={result.data.practiceSetup?.untimed ? t("timingOptions.untimed") : t("timingOptions.timed")}
+      repeatLabel={t("tryAnother")}
+      session={result.data}
+      watermarkName={profile.fullName}
+    />
+  );
 }

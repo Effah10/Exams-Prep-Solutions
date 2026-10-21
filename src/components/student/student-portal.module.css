@@ -224,7 +224,7 @@
 
 .portalLabel {
   flex-shrink: 0;
-  margin: 0 0.9rem 0.75rem;
+  margin: 0 0.9rem 0.45rem;
   font-size: 0.68rem;
   font-weight: 650;
   letter-spacing: 0.08em;
@@ -235,7 +235,6 @@
 .shellCollapsed .portalLabel,
 .shellCollapsed .groupLabel,
 .shellCollapsed .navLabel,
-.shellCollapsed .backLabel,
 .shellCollapsed .accountMeta {
   display: none;
 }
@@ -245,19 +244,34 @@
   min-height: 0;
   flex: 1;
   flex-direction: column;
-  gap: 0.85rem;
+  gap: 0.55rem;
   overflow-x: hidden;
   overflow-y: auto;
-  padding: 0 0.55rem 0.65rem;
+  padding: 0 0.55rem 0.45rem;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.28) transparent;
+}
+
+.nav::-webkit-scrollbar {
+  width: 0.35rem;
+}
+
+.nav::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.nav::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.22);
 }
 
 .group {
   display: grid;
-  gap: 0.15rem;
+  gap: 0.05rem;
 }
 
 .groupLabel {
-  margin: 0 0.5rem 0.3rem;
+  margin: 0 0.5rem 0.2rem;
   font-size: 0.68rem;
   font-weight: 650;
   letter-spacing: 0.08em;
@@ -268,13 +282,13 @@
 .navLink {
   position: relative;
   display: flex;
-  min-height: 2.75rem;
+  min-height: 2.35rem;
   align-items: center;
   gap: 0.65rem;
-  border-radius: 0.65rem;
-  padding: 0.4rem 0.65rem;
+  border-radius: 0.55rem;
+  padding: 0.28rem 0.6rem;
   color: rgb(255 255 255 / 0.88);
-  font-size: 0.9rem;
+  font-size: 0.875rem;
   font-weight: 500;
   text-decoration: none;
 }
@@ -364,32 +378,7 @@
   flex-shrink: 0;
   gap: 0.3rem;
   border-top: 1px solid rgb(255 255 255 / 0.1);
-  padding: 0.65rem 0.55rem 0.85rem;
-}
-
-.backLink {
-  display: flex;
-  min-height: 2.75rem;
-  align-items: center;
-  gap: 0.6rem;
-  border-radius: 0.65rem;
-  padding: 0.35rem 0.65rem;
-  color: rgb(255 255 255 / 0.8);
-  font-size: 0.85rem;
-  text-decoration: none;
-}
-
-.backLink:hover {
-  background: rgb(255 255 255 / 0.08);
-}
-
-.backLink:focus-visible {
-  outline: 2px solid var(--student-focus);
-  outline-offset: 2px;
-}
-
-.shellCollapsed .backLink {
-  justify-content: center;
+  padding: 0.55rem 0.55rem 0.75rem;
 }
 
 .accountCard {
@@ -1099,7 +1088,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.85rem 1rem;
-  min-height: 6.25rem;
+  min-height: 0;
   border: 1px solid var(--student-border);
   border-radius: var(--student-radius);
   background: var(--student-surface);
@@ -1117,7 +1106,7 @@
 
 @media (min-width: 1024px) {
   .studyCard {
-    min-height: 6.75rem;
+    min-height: 0;
   }
 }
 
@@ -1488,15 +1477,15 @@
 .subjectCard {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.7rem;
+  gap: 0.55rem 0.65rem;
   align-items: start;
   min-width: 0;
-  min-height: 8.75rem;
-  height: 100%;
+  min-height: 0;
+  height: auto;
   border: 1px solid var(--student-border);
   border-radius: 0.8rem;
   background: var(--student-surface);
-  padding: 0.85rem 0.9rem;
+  padding: 0.7rem 0.75rem;
   text-decoration: none;
   color: inherit;
 }
@@ -1512,8 +1501,12 @@
 .subjectBody {
   display: grid;
   min-width: 0;
-  gap: 0.2rem;
+  gap: 0.15rem;
   align-content: start;
+}
+
+.subjectBody .subjectLink {
+  margin-top: 0.25rem;
 }
 
 @media (max-width: 639px) {
@@ -1642,13 +1635,6 @@
 .iconSocial {
   background: var(--student-icon-social-bg);
   color: var(--student-icon-social);
-}
-
-.subjectBody {
-  display: grid;
-  min-width: 0;
-  gap: 0.2rem;
-  align-content: start;
 }
 
 .badge {
@@ -1915,8 +1901,8 @@
 
 .activityList {
   display: grid;
-  gap: 0.5rem;
-  margin: 0.7rem 0 0;
+  gap: 0;
+  margin: 0.35rem 0 0;
   padding: 0;
   list-style: none;
 }
@@ -1930,9 +1916,15 @@
 .activityItem {
   display: grid;
   gap: 0.1rem;
-  border-radius: 0.65rem;
-  background: var(--student-soft);
-  padding: 0.6rem 0.7rem;
+  border-radius: 0;
+  background: transparent;
+  padding: 0.55rem 0.1rem;
+  border-bottom: 1px solid var(--student-border);
+}
+
+.activityItem:last-child {
+  border-bottom: 0;
+  padding-bottom: 0.15rem;
 }
 
 .activityLink {
@@ -2106,4 +2098,318 @@
 .tutorialButton:focus-visible {
   outline: 2px solid var(--student-focus);
   outline-offset: 2px;
+}
+
+/* Dashboard composition aligned to the approved reference (real data only). */
+.summaryStrip {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0;
+  margin-top: 0.75rem;
+  border: 1px solid var(--student-border);
+  border-radius: 0.9rem;
+  background: var(--student-surface);
+  box-shadow: var(--student-shadow);
+  overflow: hidden;
+}
+
+@media (min-width: 720px) {
+  .summaryStrip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .summaryStrip .summaryItem + .summaryItem {
+    border-left: 1px solid var(--student-border);
+  }
+}
+
+.summaryStrip .summaryItem {
+  display: flex;
+  gap: 0.65rem;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 0.75rem 0.9rem;
+}
+
+@media (max-width: 719px) {
+  .summaryStrip .summaryItem + .summaryItem {
+    border-top: 1px solid var(--student-border);
+  }
+}
+
+.summaryStrip .summaryHint {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--student-border);
+  padding: 0.45rem 0.9rem 0.55rem;
+}
+
+.summaryTintBlue {
+  background: #e8f1fb;
+  color: #1d4f91;
+}
+
+.summaryTintGreen {
+  background: #e7f7ee;
+  color: #157347;
+}
+
+.summaryTintGold {
+  background: #fef6d8;
+  color: #b45309;
+}
+
+.shell[data-theme="dark"] .summaryTintBlue {
+  background: rgb(56 120 200 / 0.18);
+  color: #9ec5f0;
+}
+
+.shell[data-theme="dark"] .summaryTintGreen {
+  background: rgb(33 150 83 / 0.18);
+  color: #7ddea8;
+}
+
+.shell[data-theme="dark"] .summaryTintGold {
+  background: rgb(224 179 34 / 0.18);
+  color: #f6d860;
+}
+
+.shell[data-theme="dark"] .accessBadge {
+  background: rgb(33 150 83 / 0.18);
+  color: #7ddea8;
+}
+
+.shell[data-theme="dark"] .focusViewAll,
+.shell[data-theme="dark"] .activityViewAll {
+  color: #9ec5f0;
+}
+
+.focusSection {
+  display: grid;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.focusHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.75rem;
+}
+
+.focusTitle {
+  margin: 0;
+  color: var(--student-ink);
+  font-size: 1.05rem;
+  font-weight: 750;
+}
+
+.focusViewAll {
+  color: #1d4f91;
+  font-size: 0.82rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.focusViewAll:hover {
+  text-decoration: underline;
+}
+
+.focusPanel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  min-width: 0;
+  padding: 0.85rem 0.95rem;
+  border: 1px solid color-mix(in srgb, #3b82f6 22%, var(--student-border));
+  border-radius: 0.9rem;
+  background: linear-gradient(180deg, #eef5ff 0%, #f7faff 100%);
+  box-shadow: none;
+}
+
+.shell[data-theme="dark"] .focusPanel {
+  border-color: rgb(59 130 246 / 0.35);
+  background: linear-gradient(180deg, rgb(29 78 145 / 0.28) 0%, rgb(15 40 80 / 0.35) 100%);
+}
+
+.focusPanel .studyHead {
+  flex: 1 1 12rem;
+}
+
+.focusPanel .studyEyebrow {
+  display: inline-flex;
+  width: fit-content;
+  margin: 0;
+  padding: 0.15rem 0.45rem;
+  border-radius: 999px;
+  background: #dbeafe;
+  color: #1d4f91;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+}
+
+.shell[data-theme="dark"] .focusPanel .studyEyebrow {
+  background: rgb(59 130 246 / 0.28);
+  color: #bfdbfe;
+}
+
+.focusPanel .studyIcon {
+  background: #dbeafe;
+  color: #1d4f91;
+}
+
+.dashLayout {
+  display: grid;
+  gap: 0.85rem;
+  margin-top: 0.85rem;
+  min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .dashLayout {
+    grid-template-columns: minmax(0, 1.7fr) minmax(17rem, 0.95fr);
+    align-items: start;
+  }
+}
+
+.dashMain,
+.dashSide {
+  display: grid;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.studyMeta {
+  margin: 0.35rem 0 0;
+  color: var(--student-muted);
+  font-size: 0.82rem;
+}
+
+.accessPanelHorizontal .accessRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.accessBadge,
+.accessBadgeMuted {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.22rem 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 750;
+}
+
+.accessBadge {
+  background: #e7f7ee;
+  color: #157347;
+}
+
+.accessBadgeMuted {
+  background: #f3f4f6;
+  color: #4b5563;
+}
+
+.activityHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+  margin-bottom: 0.45rem;
+}
+
+.activityViewAll {
+  color: #1d4f91;
+  font-size: 0.82rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.activityViewAll:hover {
+  text-decoration: underline;
+}
+
+.dashLeaderboard {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.9rem;
+  border: 1px solid var(--student-border);
+  border-radius: 0.9rem;
+  background: var(--student-surface);
+  box-shadow: var(--student-shadow);
+  min-width: 0;
+}
+
+.dashLeaderboardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+}
+
+.dashLeaderboardTitle {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.dashLeaderboardTitle h2 {
+  margin: 0;
+  color: var(--student-ink);
+  font-size: 1rem;
+}
+
+.dashTrophy {
+  display: inline-flex;
+  color: var(--student-gold);
+}
+
+.dashLeaderboardLink {
+  color: #1d4f91;
+  font-size: 0.82rem;
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.dashLeaderboardLink:hover {
+  text-decoration: underline;
+}
+
+.dashLeaderboardPaper,
+.dashLeaderboardNote,
+.dashLeaderboardEmpty p {
+  margin: 0;
+  color: var(--student-muted);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.dashLeaderboardEmpty {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.shell[data-theme="dark"] .summaryTintBlue {
+  background: rgb(56 120 200 / 0.18);
+  color: #9ec5f0;
+}
+
+.shell[data-theme="dark"] .summaryTintGreen {
+  background: rgb(33 150 83 / 0.18);
+  color: #7ddea8;
+}
+
+.shell[data-theme="dark"] .summaryTintGold {
+  background: rgb(224 179 34 / 0.18);
+  color: #f6d860;
+}
+
+.shell[data-theme="dark"] .accessBadge {
+  background: rgb(33 150 83 / 0.18);
+  color: #7ddea8;
 }

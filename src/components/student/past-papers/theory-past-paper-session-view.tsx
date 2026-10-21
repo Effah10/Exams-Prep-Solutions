@@ -366,6 +366,7 @@ function TheoryPastPaperSessionBody({
         <main className={styles.main}>
           <section className={cn(styles.panel, styles.questionPanel, watermarkName && studentExamWatermarkHost)}>
             {watermarkName ? <StudentExamWatermark name={watermarkName} /> : null}
+            <div className={styles.questionSurface}>
             <div className={styles.questionHead}>
               <h2 className={styles.questionNumber}>{t("progress", { current: current.question.sourceNumber ?? index + 1, total: session.questions.length })}</h2>
               <p className={styles.saveStatus} data-state={saveState} data-testid="theory-save-status" role="status">{saveLabel}</p>
@@ -399,6 +400,7 @@ function TheoryPastPaperSessionBody({
             <div className={styles.questionFoot}>
               <button className={styles.secondary} type="button" disabled={index === 0} onClick={() => move(index - 1)}><ArrowLeft size={16} />{t("previous")}</button>
               <button className={styles.primary} type="button" disabled={index === session.questions.length - 1} onClick={() => move(index + 1)}>{t("next")}<ArrowRight size={16} /></button>
+            </div>
             </div>
           </section>
         </main>

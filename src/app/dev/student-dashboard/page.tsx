@@ -8,6 +8,12 @@ import { rankPracticeCandidates, resolveStudyAction } from "@/lib/student/dashbo
 import { buildPublicCatalogue } from "@/lib/content/public-subject-display";
 import { studentRoutes } from "@/lib/constants/routes";
 import { emptyOnboardingRecord } from "@/lib/student/tours/dashboard-tour";
+import {
+  FIXTURE_BOARDS,
+  FIXTURE_RANKING_SUMMARY,
+  FIXTURE_SOCIAL_PAPER,
+} from "@/app/dev/student-rankings/fixture";
+import { FIXTURE_MOTIVATION, FIXTURE_MOTIVATION_EMPTY } from "./motivation-fixture";
 
 /** Eligible objective questions per subject; Mathematics is pinned first but has none. */
 const FIXTURE_ELIGIBLE: Record<string, number> = { "english-language": 12, biology: 3 };
@@ -30,6 +36,7 @@ export default async function StudentDashboardDevPreview({
     access?: string;
     resume?: string;
     practice?: string;
+    motivation?: string;
   }>;
 }) {
   if (process.env.NODE_ENV === "production" && process.env.EPS_ALLOW_DEV_FIXTURES !== "1") {
@@ -54,7 +61,7 @@ export default async function StudentDashboardDevPreview({
   const profile: AuthProfile = {
     id: tourParam === "welcome" ? "fixture-student-welcome" : "fixture-student",
     role: "student",
-    fullName: "Ama Mensah",
+    fullName: "Kwame Effah Adu",
     phone: null,
     countryCode: "GH",
     candidateType: "school",
@@ -163,6 +170,10 @@ export default async function StudentDashboardDevPreview({
                   }
                 : { status: "ok", access: { kind: "none" } }
         }
+        ranking={FIXTURE_RANKING_SUMMARY}
+        rankingBoard={FIXTURE_BOARDS[FIXTURE_SOCIAL_PAPER]}
+        rankingHref="/dev/student-rankings?subject=social-studies&paper=paper-social&cohort=cohort-social"
+        motivation={params.motivation === "0" ? FIXTURE_MOTIVATION_EMPTY : FIXTURE_MOTIVATION}
         activity={
           showActivity
             ? {
@@ -170,11 +181,27 @@ export default async function StudentDashboardDevPreview({
                 items: [
                   {
                     id: "1",
-                    subjectName: "Mathematics (Core)",
+                    subjectName: "Social Studies",
+                    mode: "past_paper",
+                    submittedAt: "2026-10-17T10:00:00.000Z",
+                    percentage: 78,
+                    href: "/student/past-papers/1/results",
+                  },
+                  {
+                    id: "2",
+                    subjectName: "Mathematics",
                     mode: "practice",
-                    submittedAt: "2026-09-18T10:00:00.000Z",
-                    percentage: 82,
-                    href: "/student/practice/1/results",
+                    submittedAt: "2026-10-16T16:00:00.000Z",
+                    percentage: 72,
+                    href: "/student/practice/2/results",
+                  },
+                  {
+                    id: "3",
+                    subjectName: "English Language",
+                    mode: "mock",
+                    submittedAt: "2026-10-15T09:00:00.000Z",
+                    percentage: 84,
+                    href: "/student/mock/3/results",
                   },
                 ],
               }

@@ -658,3 +658,259 @@ Stop for review.
 Public contact still stores `contact_enquiries`. After a saved enquiry, the server sends one notification through the Resend HTTP API to `support@examsprepsolutions.com`, with Reply-To set to the visitor. Auth email stays on Supabase SMTP. A new student ticket still lives in the database; a notification email is extra and a mail failure does not discard the ticket. No visitor acknowledgement email. No migration. Hostinger needs `RESEND_API_KEY`, `SUPPORT_EMAIL`, and `NEXT_PUBLIC_APP_URL=https://examsprepsolutions.com`.
 
 Stop for review.
+
+## Dashboard and Rankings visual polish (17 October 2026)
+
+Focused visual pass against the approved Dashboard and Rankings references. No database or migration edits (`050` / `051` untouched). No commits, pushes or remote changes.
+
+### Navigation
+
+- **Rankings** is restored in the student sidebar immediately after **Progress**. Single active destination. **Back to website** stays removed.
+- Progress was inspected (fixture + localisation): no visible “Directory” label. Admin student directory is unchanged.
+
+### Dashboard
+
+- Motivation strip (streaks / weekly goal / next badge) replaces the old statistics strip once migration `052` is applied; academic statistics remain on Progress. Without `052`, the previous learning-summary strip remains as a fallback.
+- **Today’s focus** section heading + soft blue recommendation panel; short practise lede; no repeated question-count copy.
+- Tighter subject cards with pastel icon tints; access plan stays under subjects.
+- Recent activity uses compact separator rows (not large blue blocks).
+- Mobile shell preserved (hamburger + bottom nav Home / Exams / Mock / Profile).
+
+### Rankings
+
+- Prominent trophy heading; joined overview strip; slim filters; pastel metric tiles when a board exists.
+- Leaderboard + insights headings; medal accents; highlighted **You** row; shared ranks; gap ellipsis when You sits below the top block.
+- Empty state consolidated: trophy art, “Your first ranking starts here.”, one explanation, **Open Exams**. Overview values stay honest (`—` / `0`). No stacked empty panels and no fake participants.
+
+### Fixtures (not production / not hosted DB)
+
+- Populated: `/dev/student-rankings` — ≥6 synthetic participants, tie at rank 1, You at #12, insights, ranked papers.
+- Empty: `/dev/student-rankings?empty=1`.
+- Dashboard sample: `/dev/student-dashboard?pins=1&access=active&activity=1`.
+
+### Omitted from the references (not built in the polish pass)
+
+- Weekly Activity League, XP, rewards, streak freezes, notifications, movement arrows, speculative “two more answers” predictions. Streaks / weekly goals / starter achievements shipped separately in migration `052` (see below).
+
+### Local proof (this pass)
+
+| Check | Result |
+| --- | --- |
+| Typecheck | `npx tsc --noEmit` — pass |
+| Lint | `npm run lint` — pass |
+| Localisation | `npm run i18n:check` — **4053 keys × 3** |
+| Unit tests (student + permissions) | **44/44** |
+| Fixture browser review | Desktop 1280, mobile 390, dark dashboard; Progress checked for Directory |
+
+Screenshots under `docs/screenshots/visual-*.png` are **fixture verification only**. They do not prove hosted-database behaviour.
+
+### Manual checks when you choose to publish
+
+1. Apply `050` then `051` (then `052` if publishing motivation) yourself if not already applied. Do not edit earlier migrations.
+2. Confirm Rankings sits after Progress in the sidebar; Back to website stays gone.
+3. Nickname on Progress; leave rankings from Settings without profile save enrolling anyone.
+4. Live boards: filters, ties, waiting boards, withdrawn visibility per ranking rules.
+5. Repeat EN/FR/IT, dark mode, 360/390px against the references.
+
+Stop for review.
+
+## Academic rankings (17 October 2026)
+
+Migration `supabase/migrations/20261017120000_050_academic_rankings.sql`. Do not edit 001–049. Nothing has been applied to the hosted database.
+
+Weekly Activity League, streaks, XP and rewards are not in this slice. There is no movement arrow: no historical rank snapshot exists, so none is invented.
+
+### Rules
+
+- Only a completed objective Past Paper can rank. Learn, every Mock mode and theory do not.
+- `ranking_settings.launch_at` is set to `clock_timestamp()` when this migration is applied. An attempt that started before that time is never eligible.
+- Rankings are optional. The student chooses a nickname of 2–20 characters. It cannot be their full name, email, email local-part, or a nickname that contains their phone number. The field is never prefilled from the full name.
+- Consent, nickname, paper version and competitive conditions are frozen on `exam_attempts` when the Past Paper starts. Turning rankings on later cannot make that attempt eligible. A retried start with the same client request id does not freeze again.
+- The comparable cohort is a SHA-256 of the frozen duration, paper id, objective scoring rule, and the captured question membership and content. The same paper id with a changed duration or question content is a new cohort. Older cohorts stay.
+- The ranking score is the existing exam percentage, `round((objective_score / maximum_score) * 100, 2)`. Scoring itself is unchanged.
+- Competition rank is 1, 2, 2, 4. Equal scores share a rank. Time taken is not a rank. Pagination may order ties by the opaque entry id.
+- Ranks and Top percent are returned only when at least five entries are publicly visible. Below that the board says it is waiting and shows the real count. Top percent is `ceil(100 × people at or above this score / participant count)`, using the top of the tied group.
+- The board shows that cohort’s participant count and average. Copy says this is not a national standing.
+- One ranking entry per student per paper: the earliest eligible completion, ordered by submission time and then attempt id. Direct recording and reconciliation use that same rule, including when two submissions run together. A later recording cannot keep the slot, and an excluded first result is not replaced by a later attempt. A ranking error after the score is stored does not lose the exam. `student_reconcile_ranking`, and opening Rankings, retry with the same rule. Expiry auto-submit uses the same score and eligibility path.
+- If the participation row cannot be locked while a competitive Past Paper is starting, the start returns `RANKING_BUSY` and rolls back the new attempt. The student can retry. A start that successfully reads “not participating”, or a repeat of a start that already exists for that client request id, keeps the existing behaviour.
+- Leaderboards are inside the signed-in student portal and the rankings page is `noindex`. Responses contain nickname, rank, score and cohort display statistics. They do not contain email, full name, phone, student id, another student’s attempt id, profile photo or answer keys. The public id is the ranking entry id.
+- Hiding an attempt in Progress does not change eligibility or the score.
+- Leave rankings stores `last_withdrawal_at`. Joining again clears only the current withdrawal flag and does not clear that time. An attempt that started at or before it stays hidden if it is submitted or reconciled after the student joins again. Joining again does not unhide old entries and does not open a new first attempt for that paper. Pausing new papers does not hide entries already visible.
+- The frozen nickname stays as the historical value. An authorised admin can redact the displayed nickname without rewriting it or the exam.
+- Inactive accounts, pending deletion and attempts that are no longer submitted or auto-submitted drop off the public board. Admin exclusion is a ranking flag with a required reason and an audit row. It does not change the exam score or the submitted answers.
+- Permission key: `rankings.moderate`. It requires `students.view`, is delegable, and is sort order 24. A sub-admin with only `students.view` cannot moderate.
+
+### Local proof
+
+`node scripts/local-050-academic-rankings-verify/run.mjs` replays the local migrations on disposable Postgres (port 55470) and passed 49/49 after `051`. That run covered consent, the launch cutoff, separate cohorts, the earliest eligible completion when recording of the first result fails and a later result is saved, reconciliation of that same slot, two simultaneous submits, retry, ties, Top percent, average, the five-person threshold, speed not changing rank, hidden Progress history, withdrawal then rejoining before submit and before reconcile, permission-checked exclusion and reinstatement with audit, nickname redaction, inactive accounts, mock and theory exclusion, expiry auto-submit, a lock timeout that still saved the exam, a participation lock timeout that left no attempt behind, an intentional noncompetitive start, automatic board selection with overview and papers list, and a student payload without private identity or answer keys.
+
+Browser checks for the refined layout use the fixture pages: `/dev/student-rankings`, `/dev/student-dashboard` and `/dev/student-progress`. Those screens do not read the database. The bottom nav is still Home, Exams, Mock and Profile. There has been no signed-in walkthrough against a database.
+
+Unit tests for rankings, permissions and dashboard navigation passed. `tsc --noEmit`, `npm run lint`, `npm run i18n:check` (4046 keys × 3 locales) and `npm run build` passed.
+
+### Manual checks when you choose to publish
+
+1. Apply `20261017120000_050_academic_rankings.sql` yourself. Do not edit earlier migrations. The launch time is the moment this file is applied.
+2. As a super admin, grant `rankings.moderate` only to people who should hide or restore entries. Confirm a sub-admin with Students view alone cannot open moderation.
+3. Sign in as a student. On Exams, confirm the ranking line before Start. Choose a nickname that is not the student’s name. Start an objective Past Paper and submit it.
+4. Open Rankings from Progress. With fewer than five eligible students the card waits and shows the count. With five or more, confirm shared ranks, Top percent, the cohort average and the version note.
+5. Submit the same paper again with a higher score. The ranked score stays the first one.
+6. Hide that attempt in Progress. The ranking stays. Leave rankings, then join again. The old entry stays hidden. Submit the attempt that was already open, or reconcile one that finished while withdrawn. It stays hidden, and a new attempt on that paper does not replace it.
+7. In Admin → Rankings, exclude an entry with a reason, confirm the exam score is unchanged, then reinstate it. Redact a nickname and confirm the attempt record still has the original frozen name.
+8. Repeat the student screens in dark mode, EN/FR/IT, and at 360px and 390px.
+
+Stop for review.
+
+## Student motivation — streaks, weekly goals, achievements (17 October 2026)
+
+Migration `supabase/migrations/20261017160000_052_student_motivation.sql`. Do not edit 001–051. **Nothing from 050 / 051 / 052 has been applied to the hosted database in this work.** Local only: no commits, pushes, deployments, remote SQL or paid calls.
+
+### Required application order
+
+1. `20261017120000_050_academic_rankings.sql`
+2. `20261017140000_051_ranking_overview.sql`
+3. `20261017160000_052_student_motivation.sql`
+
+`052` depends on existing attempt/answer completion paths (and coexists with rankings). Apply after `051` when publishing. Keep all three unapplied remotely until you choose to publish.
+
+### Scope shipped
+
+- Current streak, best streak, weekly study goal (five distinct study days Mon–Sun), four starter achievements.
+- Dashboard motivation strip + Achievements card (View all → accessible dialog). No new sidebar destination.
+- Compact study timezone control in Settings (default Africa/Accra when unset).
+- Not built: Weekly Activity League, XP, rewards, streak freezes, notifications, custom weekly goal settings.
+
+Motivation never writes exam scores or ranking rows. Recording failures are swallowed via `motivation_try_record` so submissions still succeed.
+
+### Exact qualification rules
+
+A qualifying session is a **completed** objective Learn, Mock or Past Paper attempt with **≥ 5 qualifying answers**, counted once per `attempt_id`:
+
+| Delivery | Qualifying answer evidence |
+| --- | --- |
+| Learn | `attempt_answers.checked_at` set by server check |
+| Mock instant feedback | `checked_at` set by server check |
+| Past Paper | Saved selection (`optionId`) present at submission (`answered_at`) |
+| Mock results-at-end | Saved selection present at submission |
+
+Excluded: theory, abandoned/in-progress, empty submissions, sessions with fewer than five qualifying answers, unsupported modes.
+
+**Daily streak credit:** local calendar day of answer activity evidence inside that qualifying completed session — not the later clock time of lazy expiry finalisation. If `expires_at` is set and evidence is after expiry, evidence is capped at `expires_at`.
+
+**Current streak:** consecutive credited days ending on today or yesterday in the student’s study timezone; otherwise 0. **Best streak:** longest consecutive run of credited days.
+
+**Weekly goal:** “Study on 5 days this week” — distinct local days in the Monday–Sunday week, max one day credit per local day even if multiple sessions run that day. Progress bar capped at 100%. No custom goal UI in this slice.
+
+**Achievements (persistent, retry-safe, `rule_version` + `earned_at`):**
+
+1. `first_session` — one qualifying completed session.
+2. `seven_day_streak` — seven consecutive qualifying days (current or best).
+3. `hundred_questions` — 100 distinct objective `question_id`s answered in qualifying sessions (repeats do not inflate).
+4. `consistency_bronze` — meet the five-day weekly goal in two consecutive **completed** calendar weeks (current incomplete week excluded).
+
+“Next badge” is the first unearned badge with real progress; when all four are earned, the strip shows the completed state.
+
+### Historical-data policy
+
+Prospective only. `motivation_settings.launch_at` is set to `clock_timestamp()` when `052` is applied. **Each answer’s evidence timestamp** (`checked_at` or `answered_at`) must be on/after `launch_at` before it counts toward qualifying answers or distinct-question credits. An attempt with four pre-launch answers and one post-launch answer yields one qualifying answer and does not credit. No invented historical streaks or backdated awards.
+
+### Reconcile and locks (hardening before rollout)
+
+- Permanently ineligible completed attempts are written to `motivation_session_skips` and excluded from the next reconcile batch, so they cannot starve later missed qualifying credits behind the limit of 50.
+- Motivation lock waits use a bounded `lock_timeout` of 3s (`motivation_set_lock_timeout`). `motivation_record_attempt` returns `busy` on lock failure (no skip). `motivation_try_record` still swallows errors so exam submission is never rolled back. Dashboard reconcile/summary catch lock failures and continue. Timezone updates raise `MOTIVATION_BUSY` instead of waiting unboundedly.
+
+### Timezone transition rule
+
+- Day/week boundaries use server timestamps interpreted in a persisted valid IANA `profiles.study_timezone`, defaulting to `Africa/Accra` when null/invalid.
+- Each credited row freezes the `study_timezone` and `activity_day` used at credit time.
+- Changing timezone updates the preference for **future** credits only; past `motivation_day_credits` / session credit days are never rewritten, so credit cannot duplicate by shifting the map of old UTC instants onto new local dates.
+
+### Dashboard integration
+
+- Live: `student_motivation_summary` (light bounded reconcile of up to 50 uncredited, non-skipped attempts, then indexed reads). Fallback learning-summary strip if the RPC is missing.
+- Fixtures (not DB): `/dev/student-dashboard` (populated motivation) and `?motivation=0` (empty). Academic stats remain on Progress.
+- EN / FR / IT keys under `student.motivation` and Settings timezone strings.
+
+### Local proof
+
+| Check | Result |
+| --- | --- |
+| Isolated DB | `node scripts/local-052-motivation-verify/run.mjs` — **25/25** (prior suite plus: spanning-launch 4+1 answers not credited / no question credits from that attempt; 50 permanent skips then reconcile of a missed qualifying credit; record `busy` under attempt lock timeout; timezone `MOTIVATION_BUSY` under profile lock) |
+| Unit | `src/lib/student/motivation/motivation.test.ts` — **4/4** |
+| i18n | `npm run i18n:check` — **4092 keys × 3** |
+| Lint | `npm run lint` — pass |
+| Typecheck / build | `npx tsc --noEmit` and `npm run build` — pass |
+| Broader unit run | **419 pass / 2 skipped / 0 fail** |
+
+### Integration gap
+
+There has been **no signed-in completion → live dashboard walkthrough** against a database with `052` applied (hosted or long-lived local). Fixture pages prove layout only. Use the isolated verify script plus a manual Learn/Past Paper submit after you apply `052` locally if you want end-to-end UI confirmation.
+
+### Manual checks when you choose to publish
+
+1. Apply `050` → `051` → `052` yourself. Do not edit earlier migrations. Motivation `launch_at` is the moment `052` is applied.
+2. Confirm Dashboard shows the motivation strip and Achievements (not invented numbers). Progress still shows academic statistics.
+3. Complete a Learn session with five **checked** answers; confirm streak/day credit. Confirm a Learn submit with only saved (unchecked) selections does not credit.
+4. Complete a Past Paper with five selections; confirm credit and that percentage/ranking are unchanged.
+5. Two qualifying sessions on the same local day: weekly goal increases by at most one day.
+6. Change study timezone in Settings; confirm past day credits stay frozen and new activity uses the new zone.
+7. Open Achievements → View all; confirm earned / in progress / locked and Next badge progress. EN/FR/IT, dark mode, 360/390px, keyboard and reduced motion.
+
+Stop for review.
+
+## Student experience polish — watermarks and completion celebration (19 October 2026)
+
+Local UI polish only. No migration edits, commits, pushes, deployments, remote SQL or paid services. Dashboard layout, scoring, answer saving, timers and ranking rules are unchanged.
+
+### Watermarks
+
+- Reuses the existing `StudentExamWatermark` + `studentExamWatermarkHost` (profile full name from the server). No second implementation and no extra personal fields.
+- Wired into Learn/practice sessions (previously Mock/Past Paper only), objective results review bodies, and theory results cards. Question content, options and explanations sit above the decorative layer (`questionSurface` / `reviewReading`) so clicks, keyboard focus and readability stay intact.
+- Density, placement and branding match the Exams/Mock watermark CSS (desktop dual placement, mobile column, dark-mode opacity).
+
+### Completion celebration (approved dialog overlay)
+
+Recreated against the approved gold-trophy reference as a centred Dialog overlay over the live results page (not a flattened screenshot). Local only — no commits, pushes, deployments, remote SQL or migrations.
+
+- **Chrome:** Shared accessible `Dialog` (`chrome="bare"`) with focus trap, Escape, focus restoration, floating close, translucent navy blurred backdrop (`backdropClassName`). Results page remains underneath; score summary is not replaced by a second inline celebration.
+- **Artwork:** Original local SVG `public/brand/celebration-trophy.svg` (gold cup, emerald ribbons, soft halo, stars). Licence note in `public/brand/CELEBRATION_TROPHY_LICENSE.txt`. No remote hotlinks or emoji substitute.
+- **Copy / data:** “Session complete!” / “One more step towards your goals.” / `{subject} • {mode}` (Learn default mode label “Quick Practice”; Mock/Past Paper use their real timing/badge labels) / green ring with actual % / “{correct} of {total} correct” / navy “View my results” with arrow. Expiry: “Time’s up” + saved-answers lede. Empty: neutral, no invented score. Theory awaiting assessment still has no objective celebration.
+- **Motion (CSS only):** backdrop ~200ms fade-in; dialog scale/up ~300ms; trophy one bounce then settle; short gold/green/navy particle burst (~1.4s, no loop); ring fill ~800ms; auto-dismiss ~4s with thin progress bar. Pause auto-dismiss on pointer hover; cancel on keyboard/touch interaction inside the dialog. Reduced motion: static dialog + ring, no bounce/confetti/auto-dismiss; manual close only; no countdown announcements.
+- **One-shot:** Still only after server-confirmed submit/expiry via `markResultsCelebration` / `consumeResultsCelebration`. Refresh, Back, historical opens and remounts do not replay. Failed submit does not mark.
+
+**Honest visual diffs vs approved reference:** original SVG trophy is close but not pixel-identical (ribbon ends and star shapes are slightly simpler); auto-dismiss progress bar is a thin bottom track rather than an ultra-subtle edge hairline; Learn celebration meta uses “Quick Practice” to match the reference while the results badge still says “Untimed practice”. No animation recording was captured in tooling (static screenshots only).
+
+### Small dashboard / results fixes
+
+- Results review chips: All / Incorrect / Unanswered with live counts and immediate filtering; original numbering and `<details>` expansion preserved; primary next action remains Practise again.
+- Achievements card: only the actual next badge is labelled “Next”; other progressing badges say “In progress”.
+- Streak hint: “A little practice each day adds up.” (EN/FR/IT).
+
+### Local proof
+
+| Check | Result |
+| --- | --- |
+| i18n | `npm run i18n:check` — **4109 keys × 3** |
+| Typecheck | `npx tsc --noEmit` — pass |
+| Lint | `npm run lint` — pass |
+| Practice fixture tests | `fixtures.test.ts` / `types.test.ts` — pass |
+| Build | `npm run build` — pass |
+
+**Fixture demos (not database-backed):**
+
+- `/dev/student-practice/results?celebrate=1&hold=1` — Social Studies, 80%, 4 of 5, forced celebration held open for visual QA.
+- `/dev/student-practice/results?celebrate=1` — same fixture with ~4s auto-dismiss.
+- Add `&theme=dark` for dark mode. Screenshots under `docs/screenshots/celebration-dialog-*.png`.
+
+**Gap:** no signed-in browser walkthrough against a live database in this pass — confirm submit → celebrate-once → refresh quiet manually when reviewing. No short motion recording (tooling limited to stills).
+
+### Manual checks when you review
+
+1. Finish a Learn session: celebration dialog once; refresh/Back does not replay; results stay behind the overlay then remain after dismiss.
+2. Open historical results: no celebration; chips filter Incorrect/Unanswered with real counts.
+3. Expiry auto-submit (Mock/Past Paper): “Time’s up” messaging; score still from the server.
+4. Theory results: watermark on responses; no objective trophy celebration while awaiting assessment.
+5. Hover pauses auto-dismiss; keyboard/touch cancels it; Escape / close / “View my results” dismiss immediately with focus restored.
+6. EN/FR/IT, dark mode, 360/390px, reduced motion (static trophy/ring, manual dismiss only).
+
+Stop for review.

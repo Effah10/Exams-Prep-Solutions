@@ -6,6 +6,7 @@ import {
   HelpCircle,
   LayoutDashboard,
   LineChart,
+  Medal,
   ListChecks,
   Settings,
   Sparkles,
@@ -25,6 +26,7 @@ export type StudentNavItemId =
   | "exams"
   | "mock"
   | "progress"
+  | "rankings"
   | "revisionPlan"
   | "aiSupport"
   | "subscription"
@@ -51,6 +53,7 @@ export const STUDENT_NAV_PLAN: readonly StudentNavItem[] = [
   { id: "exams", href: studentRoutes.exams, group: "workspace", icon: ClipboardList, available: true },
   { id: "mock", href: studentRoutes.mock, group: "workspace", icon: Brain, available: true },
   { id: "progress", href: studentRoutes.progress, group: "workspace", icon: LineChart, available: true },
+  { id: "rankings", href: studentRoutes.rankings, group: "workspace", icon: Medal, available: true },
   { id: "revisionPlan", href: studentRoutes.revisionPlan, group: "workspace", icon: ListChecks, available: true },
   { id: "aiSupport", href: "/student/ai-tutor", group: "workspace", icon: Brain, available: false },
   { id: "subscription", href: studentRoutes.plans, group: "account", icon: CreditCard, available: true },
@@ -121,6 +124,10 @@ export function isStudentNavActive(pathname: string, href: string) {
 
   if (href === studentRoutes.progress) {
     return pathname === href || pathname.startsWith(`${href}/`) || pathname.startsWith("/dev/student-progress");
+  }
+
+  if (href === studentRoutes.rankings) {
+    return pathname === href || pathname.startsWith(`${href}/`) || pathname.startsWith("/dev/student-rankings");
   }
 
   if (href === studentRoutes.revisionPlan) {

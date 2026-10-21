@@ -21,6 +21,7 @@ import { pastPaperResultsHref } from "@/lib/student/past-papers/links";
 import { remainingPastPaperMs } from "@/lib/student/past-papers/parse";
 import { requestObjectiveSave } from "@/lib/student/practice/objective-answer-client";
 import type { ObjectiveAnswerClosed } from "@/lib/student/practice/objective-answer-request";
+import { markResultsCelebration } from "@/lib/student/results-celebration";
 import styles from "@/components/student/practice/practice.module.css";
 import { cn } from "@/utils/cn";
 
@@ -48,8 +49,9 @@ export function PastPaperSessionView({initialSession,subjectName,subjectHref,wat
 
   const closeWith = useCallback((result: ObjectiveAnswerClosed) => {
     if ("delivery" in result.data && result.data.delivery === "objective") setSession(result.data);
+    markResultsCelebration(session.attemptId);
     router.replace(result.href);
-  }, [router]);
+  }, [router, session.attemptId]);
 
   const saves = useAnswerSaves<ObjectiveAnswerClosed>({
     initialRevisions: initialSession.questions.map((q) => [q.attemptQuestionId, q.selectionRevision ?? 0] as const),
@@ -89,6 +91,7 @@ export function PastPaperSessionView({initialSession,subjectName,subjectHref,wat
     const result = await flagPastPaperQuestionAction({ attemptId: session.attemptId, attemptQuestionId: id, flagged });
     if (result.status === "closed") {
       if (result.data.delivery === "objective") setSession(result.data);
+      markResultsCelebration(session.attemptId);
       router.replace(result.href);
       return;
     }
@@ -108,8 +111,10 @@ export function PastPaperSessionView({initialSession,subjectName,subjectHref,wat
       return;
     }
     const result = await submitPastPaperAction(session.attemptId);
-    if (result.status === "ok") router.push(result.href);
-    else {
+    if (result.status === "ok") {
+      markResultsCelebration(session.attemptId);
+      router.push(result.href);
+    } else {
       setConfirm(false);
       setSubmitError(t("errors.submit"));
       router.refresh();

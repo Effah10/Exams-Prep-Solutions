@@ -199,39 +199,41 @@ export function ObjectiveQuestionCard({
       onPointerDownCapture={onActivate}
     >
       {watermarkName ? <StudentExamWatermark name={watermarkName} /> : null}
-      <div className={styles.questionHead}>
-        <h2 className={styles.questionNumber} id={headingId} tabIndex={-1}>
-          {heading}
-        </h2>
-        {originalNumberLabel ? <span className={styles.originalNumber}>{originalNumberLabel}</span> : null}
-        {headExtra}
-      </div>
-      <div className={styles.reading}>
-        <RichContent source={questionText} className={styles.questionText} />
-        <div className={styles.options} role="radiogroup" aria-label={groupLabel}>
-          {options.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              role="radio"
-              aria-checked={checkedOptionId === option.id}
-              className={styles.option}
-              data-state={optionState(option.id)}
-              disabled={disabled}
-              onClick={() => onSelect(option)}
-            >
-              <span className={styles.optionLabel} aria-hidden="true">
-                {option.label}
-              </span>
-              <span>
-                <span className={styles.srOnly}>{option.label}. </span>
-                <RichInline source={option.text} className={styles.optionText} />
-              </span>
-              {optionStatus?.(option.id) ?? <span aria-hidden="true" />}
-            </button>
-          ))}
+      <div className={styles.questionSurface}>
+        <div className={styles.questionHead}>
+          <h2 className={styles.questionNumber} id={headingId} tabIndex={-1}>
+            {heading}
+          </h2>
+          {originalNumberLabel ? <span className={styles.originalNumber}>{originalNumberLabel}</span> : null}
+          {headExtra}
         </div>
-        {children}
+        <div className={styles.reading}>
+          <RichContent source={questionText} className={styles.questionText} />
+          <div className={styles.options} role="radiogroup" aria-label={groupLabel}>
+            {options.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                role="radio"
+                aria-checked={checkedOptionId === option.id}
+                className={styles.option}
+                data-state={optionState(option.id)}
+                disabled={disabled}
+                onClick={() => onSelect(option)}
+              >
+                <span className={styles.optionLabel} aria-hidden="true">
+                  {option.label}
+                </span>
+                <span>
+                  <span className={styles.srOnly}>{option.label}. </span>
+                  <RichInline source={option.text} className={styles.optionText} />
+                </span>
+                {optionStatus?.(option.id) ?? <span aria-hidden="true" />}
+              </button>
+            ))}
+          </div>
+          {children}
+        </div>
       </div>
     </section>
   );

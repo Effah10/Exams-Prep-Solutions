@@ -49,6 +49,7 @@ function SessionInner() {
         subjectsHref="/dev/student-subjects"
         initialSession={session}
         fixtureMode
+        watermarkName="Ama Mensah"
       />
     </StudentShell>
   );

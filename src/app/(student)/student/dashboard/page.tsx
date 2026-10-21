@@ -10,6 +10,9 @@ import {
   loadRecentActivity,
   resolveStudentStudyAction,
 } from "@/lib/student/dashboard-data";
+import { rankingHref } from "@/lib/student/rankings/links";
+import { loadRankingPage, loadRankingSummary } from "@/lib/student/rankings/queries";
+import { loadMotivationSummary } from "@/lib/student/motivation/queries";
 import { getStudentUnreadTicketCount } from "@/lib/support/ticket-queries";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -19,12 +22,14 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function StudentDashboardPage() {
   const { profile } = await requireStudent();
-  const [summary, subjects, activity, unreadTicketCount, access] = await Promise.all([
+  const [summary, subjects, activity, unreadTicketCount, access, ranking, motivation] = await Promise.all([
     loadLearningSummary(profile.id),
     loadDashboardSubjects(profile.countryCode),
     loadRecentActivity(profile.id),
     getStudentUnreadTicketCount(),
     loadStudentAccessSummary(profile.id),
+    loadRankingSummary(),
+    loadMotivationSummary(),
   ]);
 
   const hasPins = subjects.status === "ok" && subjects.mode === "pinned";
@@ -35,6 +40,34 @@ export default async function StudentDashboardPage() {
     subjects.status === "ok" ? subjects.pinnedSlugs : [],
   );
 
+  const rankingData = ranking.status === "ok" ? ranking.data : null;
+  const preferred =
+    rankingData?.recent ??
+    rankingData?.papers[0] ??
+    null;
+  const boardResult = preferred
+    ? await loadRankingPage({
+        subject: preferred.subjectSlug,
+        paper: preferred.paperId,
+        cohort: preferred.cohortId,
+        page: 1,
+      })
+    : await loadRankingPage({ subject: "", paper: "", cohort: "", page: 1 });
+  const board = boardResult.status === "ok" ? boardResult.data.board : null;
+  const openHref = board
+    ? rankingHref({
+        subject: board.subjectSlug,
+        paper: board.paperId,
+        cohort: board.cohortId ?? undefined,
+      })
+    : preferred
+      ? rankingHref({
+          subject: preferred.subjectSlug,
+          paper: preferred.paperId,
+          cohort: preferred.cohortId,
+        })
+      : undefined;
+
   return (
     <StudentDashboardView
       profile={profile}
@@ -44,6 +77,10 @@ export default async function StudentDashboardPage() {
       activity={activity}
       access={access}
       unreadTicketCount={unreadTicketCount}
+      ranking={rankingData}
+      rankingBoard={board}
+      rankingHref={openHref}
+      motivation={motivation.status === "ok" ? motivation.data : null}
     />
   );
 }

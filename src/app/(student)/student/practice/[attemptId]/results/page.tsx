@@ -62,6 +62,7 @@ export default async function StudentPracticeResultsPage({
       subjectHref={subjectHref}
       practiseAgainHref={practiseAgainHref}
       session={session.data}
+      watermarkName={profile.fullName}
     />
   );
 }

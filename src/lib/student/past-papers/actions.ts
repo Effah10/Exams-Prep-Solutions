@@ -4,6 +4,7 @@ import { requireStudent } from "@/lib/auth/require-student";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { mapRpcError } from "@/lib/student/practice/rpc-parse";
 import { parsePastPaperSession } from "./parse";
+import { reconcileRankingQuietly } from "@/lib/student/rankings/actions";
 import { pastPaperAttemptHref, pastPaperResultsHref } from "./links";
 
 export async function startPastPaperAction(input:{paperId:string;clientRequestId:string}) {
@@ -22,6 +23,7 @@ export async function flagPastPaperQuestionAction(input:{attemptId:string;attemp
     const row=data as Record<string,unknown>;
     if(row.closed===true) {
       const session=parsePastPaperSession(row.session);
+      await reconcileRankingQuietly(input.attemptId);
       revalidatePath("/student/dashboard"); revalidatePath(pastPaperAttemptHref(input.attemptId));
       return {status:"closed" as const,reason:String(row.reason??"closed"),data:session,href:pastPaperResultsHref(input.attemptId)};
     }
@@ -44,6 +46,7 @@ export async function saveTheoryResponseAction(input:{attemptId:string;attemptQu
     const row = data as Record<string, unknown>;
     if (row.closed === true) {
       const session = parsePastPaperSession(row.session);
+      await reconcileRankingQuietly(input.attemptId);
       revalidatePath("/student/dashboard");
       revalidatePath(pastPaperAttemptHref(input.attemptId));
       return { status: "closed" as const, reason: String(row.reason ?? "closed"), data: session, href: pastPaperResultsHref(input.attemptId) };
@@ -87,7 +90,9 @@ export async function submitPastPaperAction(attemptId:string) {
   await requireStudent();
   try { const s=await createSupabaseServerClient(); const {data,error}=await s.rpc("student_learning_submit",{p_attempt_id:attemptId});
     if(error) return {status:"error" as const,code:mapRpcError(error.message)};
-    const session=parsePastPaperSession(data); revalidatePath("/student/dashboard"); revalidatePath(pastPaperAttemptHref(attemptId));
+    const session=parsePastPaperSession(data);
+    await reconcileRankingQuietly(attemptId);
+    revalidatePath("/student/dashboard"); revalidatePath(pastPaperAttemptHref(attemptId));
     return {status:"ok" as const,data:session,href:pastPaperResultsHref(attemptId)};
   } catch { return {status:"error" as const,code:"submit_failed"}; }
 }
