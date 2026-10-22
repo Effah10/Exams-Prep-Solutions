@@ -15,12 +15,26 @@ export const TUTOR_MAX_SECTIONS = 40;
 export const TUTOR_MAX_SECTION_CHARS = 8000;
 export const TUTOR_MAX_TITLE_CHARS = 200;
 export const TUTOR_MAX_LABEL_CHARS = 120;
-export const TUTOR_MIN_PROVENANCE_CHARS = 8;
+/** Trimmed publisher or author name. Migration 062 is the database copy. NaCCA and WAEC fit; a blank value does not. */
+export const TUTOR_MIN_PROVENANCE_CHARS = 2;
 export const TUTOR_MAX_PROVENANCE_CHARS = 300;
 export const TUTOR_MAX_NOTE_CHARS = 500;
 export const TUTOR_MIN_REASON_CHARS = 8;
 export const TUTOR_MAX_REASON_CHARS = 500;
 export const TUTOR_MAX_PAGE = 9999;
+
+/** Private original bytes for a small file stored in the database. The hex RPC is twice this size, so the cap stays here. */
+export const TUTOR_MAX_ORIGINAL_BYTES = 1_500_000;
+/** A complete curriculum PDF stored in private object storage, not in a database bytea column. */
+export const TUTOR_MAX_CURRICULUM_BYTES = 10_000_000;
+export const TUTOR_MAX_CURRICULUM_PAGES = 400;
+export const TUTOR_CURRICULUM_BUCKET = "tutor-curriculum-originals";
+/** One section per page fits the 053 section cap. A longer file is refused instead of cut. */
+export const TUTOR_MAX_PDF_PAGES = 40;
+export const TUTOR_PDF_EXTRACT_MS = 8_000;
+/** Text items across the whole PDF. Crossing this stops the read and refuses the file. */
+export const TUTOR_MAX_PDF_TEXT_ITEMS = 20_000;
+export const TUTOR_MAX_EXTRACTION_CHARS = 320_000;
 
 /** Languages the platform can store. Confirm with the client before adding another. */
 export const TUTOR_LANGUAGE_CODES = ["en", "fr", "it"] as const;

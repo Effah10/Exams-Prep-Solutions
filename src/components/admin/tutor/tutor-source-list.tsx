@@ -8,7 +8,7 @@ import { useEffect, useState, useTransition } from "react";
 
 import { AdminSelect, type AdminSelectOption } from "@/components/admin/content/admin-select";
 import { ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
-import { deleteTutorDeskItemAction } from "@/lib/admin/tutor-desk-actions";
+import { deleteTutorDeskItemAction, deleteUnusedTutorCurriculumFileAction } from "@/lib/admin/tutor-desk-actions";
 import { Button } from "@/components/ui/button";
 import { COUNTRIES } from "@/lib/constants/countries";
 import { displayCountryName } from "@/i18n/display";
@@ -183,17 +183,25 @@ export function TutorSourceList({
               <span>{t("columns.action")}</span>
             </div>
             {rows.map((item) => {
-              const rowHref = item.sourceId ? `${basePath}/${item.sourceId}` : item.originalId ? `${basePath}/original/${item.originalId}` : basePath;
-              const title = item.documentTitle || item.originalFilename || t("untitled");
+              const rowHref = item.rowKind === "unused" && item.curriculumFileId
+                ? `${basePath}/curriculum/${item.curriculumFileId}`
+                : item.sourceId ? `${basePath}/${item.sourceId}` : item.originalId ? `${basePath}/original/${item.originalId}` : basePath;
+              const title = item.rowKind === "unused" ? item.originalFilename || t("unusedFile") : item.documentTitle || item.originalFilename || t("untitled");
               const kind = item.resourceKind === "syllabus_objective" ? "syllabus" : item.resourceKind === "teaching_explanation" ? "teaching" : null;
+              const details = item.rowKind === "unused" ? "none" : item.details;
               return (
-                <div key={item.sourceId ?? item.originalId ?? title} className={styles.row}>
+                <div key={item.sourceId ?? item.originalId ?? item.curriculumFileId ?? title} className={styles.row}>
                   <Link className={styles.source} href={rowHref}>
                     <span className={styles.icon} data-kind={item.resourceKind ?? item.status}>
                       <FileText aria-hidden="true" size={16} />
                     </span>
                     <span>
                       <span className={styles.name}>{title}</span>
+                      {item.rangeStart && item.rangeEnd ? <span className={styles.kind}>{t("pdfPageRange", { start: item.rangeStart, end: item.rangeEnd })}</span> : null}
+                      {item.rowKind === "unused" ? <span className={styles.kind}>{t("unusedFile")}</span> : null}
+                      {details === "saved" && item.rangeStart && item.rangeEnd ? <span className={styles.kind}>{t("savedDetails")}</span> : null}
+                      {item.rowKind === "batch" && details === "unsaved" ? <span className={styles.kind}>{t("unsavedDetails")}</span> : null}
+                      {item.rowKind === "batch" && details === "none" ? <span className={styles.kind}>{t("noSavedDetails")}</span> : null}
                       {kind ? <span className={styles.kind}>{t(`kind.${kind}`)}</span> : null}
                     </span>
                   </Link>
@@ -240,10 +248,10 @@ export function TutorSourceList({
       </section>
       <ConfirmDialog
         open={deleteTarget !== null}
-        title={deleteTarget && (deleteTarget.status === "approved" || deleteTarget.status === "withdrawn" || deleteTarget.approvedNumber) ? t("protectedTitle") : t("deleteTitle")}
-        description={deleteTarget ? t(deleteTarget.status === "approved" || deleteTarget.approvedNumber ? "protectedBody" : deleteTarget.status === "withdrawn" ? "historyBody" : "deleteBody", { name: deleteTarget.documentTitle || deleteTarget.originalFilename || t("untitled") }) : ""}
+        title={deleteTarget?.rowKind === "unused" ? t("deleteUnusedTitle") : deleteTarget && (deleteTarget.status === "approved" || deleteTarget.status === "withdrawn" || deleteTarget.approvedNumber) ? t("protectedTitle") : t("deleteTitle")}
+        description={deleteTarget ? t(deleteTarget.rowKind === "unused" ? "deleteUnusedBody" : deleteTarget.status === "approved" || deleteTarget.approvedNumber ? "protectedBody" : deleteTarget.status === "withdrawn" ? "historyBody" : "deleteBody", { name: deleteTarget.documentTitle || deleteTarget.originalFilename || t("untitled") }) : ""}
         cancelLabel={t("cancel")}
-        confirmLabel={deleteTarget && (deleteTarget.status === "approved" || deleteTarget.approvedNumber) ? t("withdraw") : t("delete")}
+        confirmLabel={deleteTarget?.rowKind === "unused" ? t("deleteUnused") : deleteTarget && (deleteTarget.status === "approved" || deleteTarget.approvedNumber) ? t("withdraw") : t("delete")}
         pendingLabel={t("deleting")}
         tone="danger"
         pending={deleting}
@@ -268,13 +276,16 @@ export function TutorSourceList({
     if (deleteTarget.status === "withdrawn") return;
     setDeleting(true);
     setDeleteError(null);
-    const result = await deleteTutorDeskItemAction({
-      sourceId: deleteTarget.sourceId,
-      originalId: deleteTarget.sourceId ? null : deleteTarget.originalId,
-    });
+    const result = deleteTarget.rowKind === "unused" && deleteTarget.curriculumFileId
+      ? await deleteUnusedTutorCurriculumFileAction(deleteTarget.curriculumFileId)
+      : await deleteTutorDeskItemAction({
+        sourceId: deleteTarget.sourceId,
+        originalId: deleteTarget.sourceId ? null : deleteTarget.originalId,
+      });
     setDeleting(false);
     if (result.status === "error") {
-      setDeleteError(result.code === "protected" ? t("protectedBody", { name: deleteTarget.documentTitle || deleteTarget.originalFilename || t("untitled") }) : t("errors.generic"));
+      const name = deleteTarget.documentTitle || deleteTarget.originalFilename || t("untitled");
+      setDeleteError(result.code === "held" ? t("errors.held") : result.code === "busy" ? t("errors.busy") : result.code === "protected" ? t(deleteTarget.rowKind === "unused" ? "deleteUnusedProtected" : "protectedBody", { name }) : t("errors.generic"));
       return;
     }
     setDeleteTarget(null);

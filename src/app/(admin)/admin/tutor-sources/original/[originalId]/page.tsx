@@ -5,11 +5,12 @@ import { getTranslations } from "next-intl/server";
 import { TutorSourceEditor } from "@/components/admin/tutor/tutor-source-editor";
 import { getAdminContext } from "@/lib/admin/access";
 import { hasAdminPermission } from "@/lib/admin/permissions";
-import { readTutorOriginalAction, readTutorWorkspaceAction } from "@/lib/admin/tutor-desk-actions";
+import { readTutorCurriculumBatchAction, readTutorOriginalAction, readTutorWorkspaceAction } from "@/lib/admin/tutor-desk-actions";
 import { adminRoutes } from "@/lib/constants/routes";
 import { listManageSubjects } from "@/lib/content/manage-supabase";
 import { titleFromFilename, tutorReloadSections, type TutorDeskSnapshot } from "@/lib/tutor/knowledge/desk-state.ts";
 import { extractTutorPlainText } from "@/lib/tutor/knowledge/extract.ts";
+import { parseTutorPdfExtraction } from "@/lib/tutor/knowledge/pdf-extract.ts";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("meta");
@@ -20,15 +21,17 @@ export default async function TutorOriginalPage({ params }: { params: Promise<{ 
   const context = await getAdminContext();
   if (context.state !== "ok") return null;
   const { originalId } = await params;
-  const [loaded, subjects, workspace] = await Promise.all([
+  const [loaded, subjects, workspace, batch] = await Promise.all([
     readTutorOriginalAction(originalId),
     listManageSubjects(),
     readTutorWorkspaceAction(originalId),
+    readTutorCurriculumBatchAction(originalId),
   ]);
   if (loaded.status !== "ok") notFound();
   if (loaded.original.sourceId) redirect(`${adminRoutes.tutorSources}/${loaded.original.sourceId}`);
   const saved = workspace.status === "ok" ? workspace.workspace : null;
-  const extracted = extractTutorPlainText(loaded.original.text);
+  const pdf = loaded.original.mimeType === "application/pdf" || loaded.original.filename.toLowerCase().endsWith(".pdf");
+  const extracted = pdf ? parseTutorPdfExtraction(loaded.original.text) : extractTutorPlainText(loaded.original.text);
   const model: TutorDeskSnapshot = {
     original: {
       id: loaded.original.originalId,
@@ -62,6 +65,9 @@ export default async function TutorOriginalPage({ params }: { params: Promise<{ 
       canEdit={hasAdminPermission(context.access, "content.edit")}
       canPublish={hasAdminPermission(context.access, "content.publish")}
       basePath={adminRoutes.tutorSources}
+      pageKind={pdf ? "pdf" : "text"}
+      extractionNotes={loaded.original.extractionNotes}
+      continuation={batch.status === "ok" ? batch.batch : null}
     />
   );
 }

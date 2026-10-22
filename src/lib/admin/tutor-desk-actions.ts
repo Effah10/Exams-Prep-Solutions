@@ -13,12 +13,34 @@ import { tutorActionCode } from "@/lib/tutor/knowledge/action-code.ts";
 import { parseTutorDeskVersion, parseTutorOriginal, parseTutorSourceList, parseTutorWorkspace } from "@/lib/tutor/knowledge/desk-parse.ts";
 import { TUTOR_SOURCE_PAGE_SIZE, type TutorDeskSnapshot } from "@/lib/tutor/knowledge/desk-state.ts";
 import { previewTutorDeskFlow, promoteTutorWorkspaceFlow, saveTutorWorkspaceFlow, type TutorDeskRpc } from "@/lib/tutor/knowledge/desk-flow.ts";
+import { abortTutorCurriculumUpload, beginTutorCurriculumUpload, completeTutorCurriculumUpload, deleteUnusedTutorCurriculumFile, extractTutorCurriculumRange, reconcileTutorCurriculumObjects } from "@/lib/tutor/knowledge/curriculum-commit.ts";
+import { parseTutorCurriculumBatch, parseTutorCurriculumRanges, tutorSectionOutsideBatch } from "@/lib/tutor/knowledge/curriculum-range.ts";
+import { tutorCurriculumObjectStore } from "@/lib/tutor/knowledge/curriculum-storage.ts";
+import { commitTutorPdfOriginal } from "@/lib/tutor/knowledge/pdf-commit.ts";
+import { prepareTutorOriginal } from "@/lib/tutor/knowledge/stage-file.ts";
 import { adminRoutes } from "@/lib/constants/routes";
-
-const ORIGINAL_BYTES = 1_500_000;
 
 function hex(bytes: Uint8Array) {
   return Buffer.from(bytes).toString("hex");
+}
+
+function pdfName(filename: string) {
+  return /\.pdf$/i.test(filename.split(/[/\\]/).pop()?.trim() ?? "");
+}
+
+async function commitPdf(filename: string, bytes: Uint8Array, originalId?: string) {
+  const supabase = await createSupabaseServerClient();
+  return commitTutorPdfOriginal({
+    permitted: true,
+    filename,
+    bytes,
+    secret: process.env.TUTOR_PDF_EXTRACTION_SEAL?.trim() ?? "",
+    originalId,
+    call: async (fn, args) => {
+      const { data, error } = await supabase.rpc(fn, args);
+      return { data, error: error ? { message: error.message } : null };
+    },
+  });
 }
 
 export async function stageTutorOriginalAction(
@@ -28,19 +50,24 @@ export async function stageTutorOriginalAction(
   const gate = await requireAdminPermission("content.edit");
   if (!gate.ok) return { status: "error", code: "forbidden" };
   const file = formData.get("file");
-  if (!(file instanceof File) || file.size < 1 || file.size > ORIGINAL_BYTES) return { status: "error", code: "invalid" };
-  const filename = file.name.split(/[/\\]/).pop()?.trim() ?? "";
-  if (!/\.(txt|md)$/i.test(filename)) return { status: "error", code: "invalid" };
+  if (!(file instanceof File)) return { status: "error", code: "invalid" };
   const bytes = new Uint8Array(await file.arrayBuffer());
-  try {
-    new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    return { status: "error", code: "invalid" };
+  if (pdfName(file.name)) {
+    try {
+      const committed = await commitPdf(file.name, bytes);
+      if (!committed.ok) return { status: "error", code: committed.code };
+      redirect(`${adminRoutes.tutorSources}/original/${committed.originalId}`);
+    } catch (error) {
+      if (error && typeof error === "object" && "digest" in error) throw error;
+      return { status: "error", code: "generic" };
+    }
   }
+  const prepared = await prepareTutorOriginal(file.name, bytes);
+  if (!prepared.ok) return { status: "error", code: prepared.code };
   try {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.rpc("admin_stage_tutor_original", {
-      p_filename: filename,
+      p_filename: prepared.file.filename,
       p_bytes_hex: hex(bytes),
     });
     if (error) return { status: "error", code: tutorActionCode(error.message) };
@@ -55,6 +82,159 @@ export async function stageTutorOriginalAction(
   }
 }
 
+function curriculumCall(supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>) {
+  return async (fn: string, args: Record<string, unknown>) => {
+    const { data, error } = await supabase.rpc(fn, args);
+    return { data, error: error ? { message: error.message } : null };
+  };
+}
+
+export async function beginTutorCurriculumUploadAction(filename: string, byteSize: number) {
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { status: "error" as const, code: "forbidden" };
+  const supabase = await createSupabaseServerClient();
+  const begun = await beginTutorCurriculumUpload({
+    permitted: true,
+    filename,
+    byteSize,
+    store: tutorCurriculumObjectStore(),
+    call: curriculumCall(supabase),
+  });
+  return begun.ok ? { status: "ok" as const, fileId: begun.fileId, storagePath: begun.uploadPath, token: begun.token } : { status: "error" as const, code: begun.code };
+}
+
+export async function abortTutorCurriculumUploadAction(fileId: string) {
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { status: "error" as const, code: "forbidden" };
+  const supabase = await createSupabaseServerClient();
+  const store = tutorCurriculumObjectStore();
+  const call = curriculumCall(supabase);
+  const aborted = await abortTutorCurriculumUpload({ fileId, store, call });
+  if (aborted.ok) return { status: "ok" as const };
+  if (aborted.code === "busy") return { status: "error" as const, code: "busy" };
+  const reconciled = await reconcileTutorCurriculumObjects({ fileId, store, call });
+  if (reconciled.ok) return { status: "ok" as const };
+  return { status: "error" as const, code: reconciled.code };
+}
+
+export async function completeTutorCurriculumUploadAction(fileId: string) {
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { status: "error" as const, code: "forbidden" };
+  const supabase = await createSupabaseServerClient();
+  try {
+    const completed = await completeTutorCurriculumUpload({
+      permitted: true,
+      fileId,
+      secret: process.env.TUTOR_PDF_EXTRACTION_SEAL?.trim() ?? "",
+      store: tutorCurriculumObjectStore(),
+      call: curriculumCall(supabase),
+    });
+    if (!completed.ok) return { status: "error" as const, code: completed.code };
+    return { status: "ok" as const, fileId: completed.fileId };
+  } catch {
+    return { status: "error" as const, code: "generic" };
+  }
+}
+
+export async function extractTutorCurriculumRangeAction(fileId: string, pageStart: number, pageEnd: number, sourceId?: string | null) {
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { status: "error" as const, code: "forbidden" };
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc("admin_read_tutor_curriculum_file", { p_file_id: fileId });
+  if (error || !data || typeof data !== "object" || typeof (data as { contentSha256?: unknown }).contentSha256 !== "string") {
+    return { status: "error" as const, code: error ? tutorActionCode(error.message) : "not_found" };
+  }
+  try {
+    const extracted = await extractTutorCurriculumRange({
+      permitted: true,
+      fileId,
+      pageStart,
+      pageEnd,
+      sha256: (data as { contentSha256: string }).contentSha256,
+      secret: process.env.TUTOR_PDF_EXTRACTION_SEAL?.trim() ?? "",
+      store: tutorCurriculumObjectStore(),
+      call: curriculumCall(supabase),
+    });
+    if (!extracted.ok) return { status: "error" as const, code: extracted.code };
+    if (extracted.retry) {
+      const existing = await supabase.rpc("admin_read_tutor_original", { p_original_id: extracted.originalId });
+      const linked = existing.data && typeof existing.data === "object" && typeof (existing.data as { sourceId?: unknown }).sourceId === "string";
+      if (linked) return { status: "error" as const, code: "duplicate" };
+    }
+    const continuationSource = sourceId && /^[0-9a-f-]{36}$/i.test(sourceId) ? sourceId : null;
+    if (continuationSource) {
+      const seeded = await supabase.rpc("admin_seed_tutor_curriculum_workspace", {
+        p_original_id: extracted.originalId,
+        p_source_id: continuationSource,
+      });
+      if (seeded.error) {
+        const code = tutorActionCode(seeded.error.message);
+        if (code === "linked") return { status: "error" as const, code: "duplicate" };
+        if (code === "busy" || code === "forbidden") return { status: "error" as const, code };
+      }
+    }
+    return { status: "ok" as const, originalId: extracted.originalId };
+  } catch {
+    return { status: "error" as const, code: "generic" };
+  }
+}
+
+function draftSectionPages(input: unknown) {
+  const row = input && typeof input === "object" ? input as { sections?: unknown } : null;
+  if (!Array.isArray(row?.sections)) return [];
+  return row.sections.map((section) => {
+    const item = section && typeof section === "object" ? section as { pageStart?: unknown; pageEnd?: unknown } : {};
+    const page = (value: unknown) => typeof value === "number" && Number.isInteger(value) ? value : null;
+    return { pageStart: page(item.pageStart), pageEnd: page(item.pageEnd) };
+  });
+}
+
+/** Refuses a save whose typed pages sit outside the stored curriculum batch. Text files are unchanged. */
+async function outsideStoredBatch(originalId: string | null, input: unknown) {
+  if (!originalId || !/^[0-9a-f-]{36}$/i.test(originalId)) return null;
+  const sections = draftSectionPages(input);
+  if (sections.length === 0) return null;
+  const supabase = await createSupabaseServerClient();
+  const located = await supabase.rpc("admin_locate_tutor_pdf", { p_original_id: originalId });
+  if (located.error) return tutorActionCode(located.error.message);
+  const row = located.data && typeof located.data === "object" ? located.data as { kind?: unknown; rangeStart?: unknown; rangeEnd?: unknown } : null;
+  if (row?.kind !== "object" || typeof row.rangeStart !== "number" || typeof row.rangeEnd !== "number") return null;
+  return sections.some((section) => tutorSectionOutsideBatch({ start: row.rangeStart as number, end: row.rangeEnd as number }, section)) ? "outside" : null;
+}
+
+export async function readTutorCurriculumFileAction(fileId: string) {
+  const gate = await requireAdminPermission("content.view");
+  if (!gate.ok) return { status: "error" as const, code: "forbidden" };
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc("admin_read_tutor_curriculum_file", { p_file_id: fileId });
+  if (error || !data || typeof data !== "object") return { status: "error" as const, code: error ? tutorActionCode(error.message) : "not_found" };
+  const row = data as { fileId?: unknown; filename?: unknown; byteSize?: unknown; pageCount?: unknown };
+  if (typeof row.fileId !== "string" || typeof row.filename !== "string" || typeof row.byteSize !== "number" || typeof row.pageCount !== "number") {
+    return { status: "error" as const, code: "generic" };
+  }
+  return { status: "ok" as const, file: { fileId: row.fileId, filename: row.filename, byteSize: row.byteSize, pageCount: row.pageCount } };
+}
+
+export async function readTutorCurriculumRangesAction(fileId: string) {
+  const gate = await requireAdminPermission("content.view");
+  if (!gate.ok) return { status: "error" as const, code: "forbidden" };
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc("admin_list_tutor_curriculum_ranges", { p_file_id: fileId });
+  if (error) return { status: "error" as const, code: tutorActionCode(error.message) };
+  const listed = parseTutorCurriculumRanges(data);
+  return listed ? { status: "ok" as const, ranges: listed } : { status: "error" as const, code: "generic" };
+}
+
+export async function readTutorCurriculumBatchAction(originalId: string) {
+  const gate = await requireAdminPermission("content.view");
+  if (!gate.ok) return { status: "error" as const, code: "forbidden" };
+  if (!/^[0-9a-f-]{36}$/i.test(originalId)) return { status: "error" as const, code: "invalid" };
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc("admin_read_tutor_curriculum_batch", { p_original_id: originalId });
+  if (error) return { status: "error" as const, code: tutorActionCode(error.message) };
+  return { status: "ok" as const, batch: parseTutorCurriculumBatch(data) };
+}
+
 async function deskRpc(): Promise<TutorDeskRpc> {
   const supabase = await createSupabaseServerClient();
   return async (fn, args) => {
@@ -64,6 +244,8 @@ async function deskRpc(): Promise<TutorDeskRpc> {
 }
 
 export async function saveTutorSourceDeskAction(input: unknown, originalId: string | null) {
+  const outside = await outsideStoredBatch(originalId, input);
+  if (outside) return { status: "error" as const, code: outside, linked: false as const };
   const row = input && typeof input === "object" ? (input as { sourceId?: unknown }) : null;
   const creating = row?.sourceId === null || row?.sourceId === undefined || row?.sourceId === "";
   if (creating && originalId) {
@@ -195,6 +377,9 @@ export async function readTutorOriginalAction(originalId: string) {
 export async function saveTutorWorkspaceAction(input: unknown) {
   const gate = await requireAdminPermission("content.edit");
   if (!gate.ok) return { status: "error" as const, code: "forbidden" };
+  const originalId = input && typeof input === "object" ? (input as { originalId?: unknown }).originalId : null;
+  const outside = await outsideStoredBatch(typeof originalId === "string" ? originalId : null, input);
+  if (outside) return { status: "error" as const, code: outside };
   try {
     return await saveTutorWorkspaceFlow(await deskRpc(), input);
   } catch {
@@ -211,6 +396,24 @@ export async function readTutorWorkspaceAction(originalId: string) {
     const { data, error } = await supabase.rpc("admin_read_tutor_workspace", { p_original_id: originalId });
     if (error) return { status: "error" as const, code: tutorActionCode(error.message) };
     return { status: "ok" as const, workspace: parseTutorWorkspace(data) };
+  } catch {
+    return { status: "error" as const, code: "generic" };
+  }
+}
+
+export async function deleteUnusedTutorCurriculumFileAction(fileId: string) {
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { status: "error" as const, code: "forbidden" };
+  if (!/^[0-9a-f-]{36}$/i.test(fileId)) return { status: "error" as const, code: "invalid" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const removed = await deleteUnusedTutorCurriculumFile({
+      fileId,
+      secret: process.env.TUTOR_PDF_EXTRACTION_SEAL?.trim() ?? "",
+      store: tutorCurriculumObjectStore(),
+      call: curriculumCall(supabase),
+    });
+    return removed.ok ? { status: "ok" as const, outcome: removed.outcome } : { status: "error" as const, code: removed.code };
   } catch {
     return { status: "error" as const, code: "generic" };
   }
@@ -240,20 +443,25 @@ export async function replaceUnlinkedTutorOriginalAction(originalId: string, for
   if (!gate.ok) return { status: "error" as const, code: "forbidden" };
   if (!/^[0-9a-f-]{36}$/i.test(originalId)) return { status: "error" as const, code: "invalid" };
   const file = formData.get("file");
-  if (!(file instanceof File) || file.size < 1 || file.size > ORIGINAL_BYTES) return { status: "error" as const, code: "invalid" };
-  const filename = file.name.split(/[/\\]/).pop()?.trim() ?? "";
-  if (!/\.(txt|md)$/i.test(filename)) return { status: "error" as const, code: "invalid" };
+  if (!(file instanceof File)) return { status: "error" as const, code: "invalid" };
   const bytes = new Uint8Array(await file.arrayBuffer());
-  try {
-    new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    return { status: "error" as const, code: "invalid" };
+  if (pdfName(file.name)) {
+    try {
+      const committed = await commitPdf(file.name, bytes, originalId);
+      if (!committed.ok) return { status: "error" as const, code: committed.code };
+      redirect(`${adminRoutes.tutorSources}/original/${committed.originalId}`);
+    } catch (error) {
+      if (error && typeof error === "object" && "digest" in error) throw error;
+      return { status: "error" as const, code: "generic" };
+    }
   }
+  const prepared = await prepareTutorOriginal(file.name, bytes);
+  if (!prepared.ok) return { status: "error" as const, code: prepared.code };
   try {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.rpc("admin_replace_unlinked_tutor_original", {
       p_original_id: originalId,
-      p_filename: filename,
+      p_filename: prepared.file.filename,
       p_bytes_hex: hex(bytes),
     });
     if (error) return { status: "error" as const, code: tutorActionCode(error.message) };

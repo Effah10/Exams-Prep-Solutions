@@ -9,6 +9,8 @@ import { useId, useRef, useState } from "react";
 import { ActionMenu, ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
 import { AdminSelect, type AdminSelectOption } from "@/components/admin/content/admin-select";
 import { useUnsavedChanges } from "@/components/admin/content/use-unsaved-changes";
+import { PublisherField } from "@/components/admin/tutor/publisher-field";
+import { TutorPdfCompare } from "@/components/admin/tutor/tutor-pdf-compare";
 import { TutorReplaceFile } from "@/components/admin/tutor/tutor-stage-form";
 import { Button } from "@/components/ui/button";
 import { COUNTRIES } from "@/lib/constants/countries";
@@ -29,6 +31,7 @@ import {
   onTutorStale,
   revisionForSave,
   tutorApprovalGaps,
+  tutorRequiredMarks,
   tutorSavePlan,
   tutorSavedSearchScope,
   tutorSearchView,
@@ -39,6 +42,7 @@ import {
   type TutorDeskStatus,
   type TutorFieldIssue,
 } from "@/lib/tutor/knowledge/desk-state.ts";
+import { tutorSectionOutsideBatch, type TutorCurriculumContinuation } from "@/lib/tutor/knowledge/curriculum-range.ts";
 import { TUTOR_MIN_REASON_CHARS } from "@/lib/tutor/knowledge/limits.ts";
 import type { TutorDeskPreview } from "@/lib/tutor/knowledge/preview.ts";
 import { TUTOR_CURRICULUM_OPTIONS, TUTOR_LANGUAGE_OPTIONS, TUTOR_LEVEL_OPTIONS } from "@/lib/tutor/knowledge/scope-options.ts";
@@ -125,7 +129,7 @@ function clip(value: string) {
   return flat.length > 140 ? `${flat.slice(0, 137)}…` : flat;
 }
 
-const BANNER_ERRORS = new Set(["forbidden", "approved_exists", "immutable", "not_found", "busy", "stale", "unavailable", "generic", "protected", "linked", "review"]);
+const BANNER_ERRORS = new Set(["forbidden", "approved_exists", "immutable", "not_found", "busy", "stale", "unavailable", "generic", "protected", "linked", "review", "outside"]);
 const FIELD_ERRORS = new Set<TutorFieldIssue>(["title", "pages", "section", "subject", "kind", "country", "curriculum", "level", "language", "attribution"]);
 
 export function TutorSourceEditor({
@@ -134,6 +138,11 @@ export function TutorSourceEditor({
   canEdit,
   canPublish,
   basePath,
+  pageKind = "text",
+  extractionNotes = [],
+  pdfPagePath,
+  continuation = null,
+  extractHref,
   api = realApi,
 }: {
   initial: TutorDeskSnapshot;
@@ -141,6 +150,11 @@ export function TutorSourceEditor({
   canEdit: boolean;
   canPublish: boolean;
   basePath: string;
+  pageKind?: "text" | "pdf";
+  extractionNotes?: readonly string[];
+  pdfPagePath?: string;
+  continuation?: TutorCurriculumContinuation | null;
+  extractHref?: string;
   api?: TutorDeskApi;
 }) {
   const t = useTranslations("admin.tutorSources");
@@ -163,7 +177,7 @@ export function TutorSourceEditor({
   const [issues, setIssues] = useState<TutorFieldIssue[]>([]);
   const [stale, setStale] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
-  const [step, setStep] = useState<"document" | "review">(initial.status === "staged" && !initial.loadedRevision ? "document" : "review");
+  const [step, setStep] = useState<"document" | "review">(initial.status === "staged" && !initial.loadedRevision && pageKind !== "pdf" ? "document" : "review");
   const [openSection, setOpenSection] = useState<string | null>(null);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const locked = model.sourceId !== null;
@@ -195,6 +209,8 @@ export function TutorSourceEditor({
       if (index < 0) id = "tutor-add-section";
       else if (first === "pages") id = `tutor-start-${index}`;
       else id = sections[index]?.sectionLabel.trim() ? `tutor-body-${index}` : `tutor-label-${index}`;
+    } else {
+      setStep("document");
     }
     window.setTimeout(() => document.getElementById(id)?.focus(), 0);
   }
@@ -215,7 +231,20 @@ export function TutorSourceEditor({
       pageEnd: pageNumber(section.pageEnd),
       bodyText: section.bodyText,
     }));
+    const batch = continuation ? { start: continuation.rangeStart, end: continuation.rangeEnd } : null;
+    if (parsed.some((section) => tutorSectionOutsideBatch(batch, section))) {
+      setStep("review");
+      setMessageTone("error");
+      setMessage(t("pageOutside"));
+      const index = parsed.findIndex((section) => tutorSectionOutsideBatch(batch, section));
+      if (index >= 0) setOpenSection(sections[index]?.key ?? null);
+      return false;
+    }
     const plan = tutorSavePlan({ sourceId: model.sourceId, ...fields, sections: parsed });
+    if (pageKind === "pdf" && model.original !== null && model.sourceId === null && step !== "review" && plan.route === "source") {
+      setStep("review");
+      return true;
+    }
     const route = plan.route;
     if (route === "invalid") {
       showIssues(plan.issues);
@@ -465,8 +494,8 @@ export function TutorSourceEditor({
   const approvalGaps = tutorApprovalGaps({ ...fields, sections: draftSections });
   const issueText = (issue: TutorFieldIssue) => issues.includes(issue) ? t(`fields.${issue}` as "fields.title") : undefined;
   const incompleteSave = model.sourceId === null && approvalGaps.length > 0;
-  const documentMarksApproval = !readOnly && !incompleteSave;
-  const reviewMarksApproval = !readOnly;
+  const marks = tutorRequiredMarks({ sourceUri: fields.sourceUri, provenanceLabel: fields.provenanceLabel });
+  const showRequired = !readOnly;
   const continueReady = tutorSavePlan({ sourceId: model.sourceId, ...fields, sections: draftSections }).route !== "invalid";
   const phase = model.status === "approved" ? "approved" : step;
   const subjectName = subjects.find((subject) => subject.id === fields.subjectId)?.name ?? "";
@@ -484,13 +513,12 @@ export function TutorSourceEditor({
         : model.loadedRevision
           ? { tone: "draft", text: t("savedDraftStatus") }
           : null;
-  const details = (markApproval: boolean) => (
+  const details = (
     <SourceDetails
       fields={fields}
       readOnly={readOnly}
       locked={locked}
-      markTitle={!readOnly}
-      markApproval={markApproval}
+      marks={showRequired ? marks : null}
       issueText={issueText}
       subjectOptions={subjectOptions}
       kindOptions={kindOptions}
@@ -498,10 +526,18 @@ export function TutorSourceEditor({
       curriculumOptions={curriculumOptions}
       levelOptions={levelOptions}
       languageOptions={languageOptions}
-      onChange={(patch) => setFields({ ...fields, ...patch })}
+      onChange={(patch) => {
+        const next = { ...fields, ...patch };
+        setFields(next);
+        if (patch.provenanceLabel !== undefined || patch.sourceUri !== undefined) {
+          const gaps = tutorApprovalGaps({ ...next, sections: draftSections });
+          if (!gaps.includes("attribution")) setIssues((current) => current.filter((issue) => issue !== "attribution"));
+        }
+      }}
     />
   );
   const showSave = canEdit && model.status !== "approved" && model.status !== "withdrawn";
+  const saveReviewed = pageKind === "pdf" && model.original !== null && model.sourceId === null && step === "review" && !incompleteSave;
   const showApprove = canPublish && approveReady && approvalGaps.length === 0 && model.status === "draft";
   const showContinue = showSave && !showApprove && step === "document" && continueReady;
   const showCorrection = canEdit && canStartCorrection(model.status);
@@ -521,7 +557,7 @@ export function TutorSourceEditor({
           </button>
           <button type="button" className={styles.step} aria-current={phase === "review" ? "step" : undefined} disabled={model.status === "approved"} onClick={() => setStep("review")}>
             <span className={styles.stepNum}>2</span>
-            {t("steps.review")}
+            {pageKind === "pdf" ? t("steps.reviewExtracted") : t("steps.review")}
           </button>
           <span className={styles.step} aria-current={phase === "approved" ? "step" : undefined}>
             <span className={styles.stepNum}>3</span>
@@ -549,7 +585,7 @@ export function TutorSourceEditor({
             </div>
           )}
           {model.original && !model.extractionReviewed ? <p className={styles.note}>{t("replacementReview")}</p> : null}
-          {details(documentMarksApproval)}
+          {details}
         </section>
       ) : null}
 
@@ -565,12 +601,30 @@ export function TutorSourceEditor({
               <button type="button" className={styles.linkButton} onClick={() => setStep("document")}>{t("editDetails")}</button>
             ) : null}
           </div>
+          {showRequired ? <p className={styles.legend}>{t("requiredLegend")}</p> : null}
           <h2 className={styles.title}>{t("sections")}</h2>
+          {pageKind === "pdf" ? <p className={styles.note}>{t("pdfPageNote")}</p> : null}
+          {extractionNotes.includes("layout") ? <p className={styles.note}>{t("pdfLayout")}</p> : null}
+          {extractionNotes.filter((note) => note.startsWith("empty:")).map((note) => (
+            <p className={styles.note} key={note}>{t("pdfEmpty", { page: note.slice("empty:".length) })}</p>
+          ))}
+          {canEdit && continuation ? (
+            <div className={styles.page}>
+              <Button variant="brand" href={extractHref ?? `${basePath}/curriculum/${continuation.fileId}${model.sourceId ? `?from=${model.sourceId}` : ""}`}>{t("extractMore")}</Button>
+              <p className={styles.note}>{t("extractMoreHelp")}</p>
+            </div>
+          ) : null}
           {sections.map((section, index) => {
             const open = openSection === section.key;
             const start = pageNumber(section.pageStart);
             const end = pageNumber(section.pageEnd);
-            const pageLabel = start === "bad" || end === "bad" || start === null ? t("pageNotSupplied") : t("pageRange", { start, end: end ?? start });
+            const pageLabel = start === "bad" || end === "bad" || start === null
+              ? t("pageNotSupplied")
+              : pageKind === "pdf" && start === end
+                ? t("pdfPage", { page: start })
+                : pageKind === "pdf"
+                  ? t("pdfPageRange", { start, end: end ?? start })
+                  : t("pageRange", { start, end: end ?? start });
             const labelInvalid = issues.includes("section") && (section.sectionLabel.trim().length < 1 || section.sectionLabel.trim().length > 120);
             const bodyInvalid = issues.includes("section") && (section.bodyText.trim().length < 1 || section.bodyText.trim().length > 8000);
             const pageInvalid = issues.includes("pages") && sectionProblem(section, "pages");
@@ -595,19 +649,25 @@ export function TutorSourceEditor({
                 </div>
                 {!open && (labelInvalid || bodyInvalid || pageInvalid) ? <p className={styles.fieldError} role="alert">{pageInvalid && !labelInvalid && !bodyInvalid ? t("fields.pages") : t("fields.section")}</p> : null}
                 {open ? (
-                  <div className={styles.page}>
-                    <TextField id={`tutor-label-${index}`} label={t("sectionLabel")} required={reviewMarksApproval} value={section.sectionLabel} disabled={readOnly} error={labelInvalid ? t("fields.section") : undefined} onChange={(sectionLabel) => updateSection(index, { sectionLabel })} />
-                    <div className={styles.grid}>
-                      <TextField id={`tutor-start-${index}`} label={t("pageStart")} value={section.pageStart} disabled={readOnly} error={pageInvalid ? t("fields.pages") : undefined} onChange={(pageStart) => updateSection(index, { pageStart })} />
-                      <TextField id={`tutor-end-${index}`} label={t("pageEnd")} value={section.pageEnd} disabled={readOnly} onChange={(pageEnd) => updateSection(index, { pageEnd })} />
-                    </div>
-                    <label className={team.filterLabel} htmlFor={`tutor-body-${index}`}>
-                      {t("body")}
-                      {!readOnly ? <RequiredMark /> : null}
-                    </label>
-                    <textarea id={`tutor-body-${index}`} className={content.input} rows={5} value={section.bodyText} disabled={readOnly} aria-required={readOnly ? undefined : true} aria-invalid={bodyInvalid || undefined} aria-describedby={bodyInvalid && !labelInvalid ? `tutor-body-${index}-error` : undefined} onChange={(event) => updateSection(index, { bodyText: event.target.value })} />
-                    {bodyInvalid && !labelInvalid ? <p id={`tutor-body-${index}-error`} className={styles.fieldError} role="alert">{t("fields.section")}</p> : null}
-                  </div>
+                  <SectionBody
+                    index={index}
+                    section={section}
+                    readOnly={readOnly}
+                    showRequired={showRequired}
+                    marks={marks}
+                    labelInvalid={labelInvalid}
+                    bodyInvalid={bodyInvalid}
+                    pageInvalid={pageInvalid}
+                    pageKind={pageKind}
+                    originalId={model.original?.id ?? null}
+                    batchRange={continuation ? { start: continuation.rangeStart, end: continuation.rangeEnd } : null}
+                    pdfPagePath={pdfPagePath}
+                    layout={extractionNotes.includes("layout")}
+                    emptyPage={typeof start === "number" && extractionNotes.includes(`empty:${start}`)}
+                    onPrevious={index > 0 ? () => setOpenSection(sections[index - 1].key) : undefined}
+                    onNext={index < sections.length - 1 ? () => setOpenSection(sections[index + 1].key) : undefined}
+                    onChange={(patch) => updateSection(index, patch)}
+                  />
                 ) : (
                   <p className={styles.previewText}>{clip(section.bodyText)}</p>
                 )}
@@ -616,14 +676,17 @@ export function TutorSourceEditor({
           })}
           {issues.includes("section") && sections.length === 0 ? <p className={styles.fieldError} role="alert">{t("fields.section")}</p> : null}
           {canEdit && !readOnly ? (
-            <button id="tutor-add-section" type="button" className={styles.linkButton} onClick={() => {
-              const key = `added-${sectionSerial.current}`;
-              sectionSerial.current += 1;
-              setSections([...sections, { key, added: true, sectionLabel: "", pageStart: "", pageEnd: "", bodyText: "" }]);
-              setOpenSection(key);
-            }}>
-              {t("addSection")}
-            </button>
+            <div className={styles.page}>
+              <button id="tutor-add-section" type="button" className={styles.linkButton} onClick={() => {
+                const key = `added-${sectionSerial.current}`;
+                sectionSerial.current += 1;
+                setSections([...sections, { key, added: true, sectionLabel: "", pageStart: "", pageEnd: "", bodyText: "" }]);
+                setOpenSection(key);
+              }}>
+                {t("addSection")}
+              </button>
+              {pageKind === "pdf" ? <p className={styles.note}>{t("addSectionHelp")}</p> : null}
+            </div>
           ) : null}
         </section>
       ) : null}
@@ -656,7 +719,13 @@ export function TutorSourceEditor({
                   <p className={styles.note}>
                     {passage.sectionLabel}
                     {" · "}
-                    {passage.pageStart === null ? t("pageNotSupplied") : t("pageRange", { start: passage.pageStart, end: passage.pageEnd ?? passage.pageStart })}
+                    {passage.pageStart === null
+                      ? t("pageNotSupplied")
+                      : pageKind === "pdf" && passage.pageStart === (passage.pageEnd ?? passage.pageStart)
+                        ? t("pdfPage", { page: passage.pageStart })
+                        : pageKind === "pdf"
+                          ? t("pdfPageRange", { start: passage.pageStart, end: passage.pageEnd ?? passage.pageStart })
+                          : t("pageRange", { start: passage.pageStart, end: passage.pageEnd ?? passage.pageStart })}
                   </p>
                   <p>{passage.text}</p>
                 </article>
@@ -668,7 +737,7 @@ export function TutorSourceEditor({
 
       <div className={styles.actions}>
         {showContinue ? <Button variant="brand" pending={pending === "continue"} disabled={pending !== null} pendingLabel={t("saving")} onClick={() => void saveAndContinue()}>{t("saveContinue")}</Button> : null}
-        {showSave && !showApprove ? <Button variant={showContinue ? "brandOutline" : "brand"} pending={pending === "save"} disabled={pending !== null} pendingLabel={t("saving")} onClick={() => void save(model.status)}>{t("save")}</Button> : null}
+        {showSave && !showApprove ? <Button variant={showContinue ? "brandOutline" : "brand"} pending={pending === "save"} disabled={pending !== null} pendingLabel={t("saving")} onClick={() => void save(model.status)}>{saveReviewed ? t("saveReviewed") : t("save")}</Button> : null}
         {showApprove ? <Button variant="brand" pending={pending === "approve"} disabled={pending !== null} pendingLabel={t("approving")} onClick={() => void approve()}>{t("approve")}</Button> : null}
         {model.status === "approved" ? <Button variant="brand" href={basePath}>{t("backToSources")}</Button> : <Button variant="brandOutline" href={basePath}>{t("cancel")}</Button>}
         {showCorrection ? <Button variant="brandOutline" pending={pending === "save"} disabled={pending !== null} pendingLabel={t("saving")} onClick={() => void save("approved")}>{t("correction")}</Button> : null}
@@ -745,8 +814,7 @@ function SourceDetails({
   fields,
   readOnly,
   locked,
-  markTitle,
-  markApproval,
+  marks,
   issueText,
   subjectOptions,
   kindOptions,
@@ -759,8 +827,7 @@ function SourceDetails({
   fields: ReturnType<typeof fieldState>;
   readOnly: boolean;
   locked: boolean;
-  markTitle: boolean;
-  markApproval: boolean;
+  marks: ReturnType<typeof tutorRequiredMarks> | null;
   issueText: (issue: TutorFieldIssue) => string | undefined;
   subjectOptions: AdminSelectOption[];
   kindOptions: AdminSelectOption[];
@@ -772,20 +839,18 @@ function SourceDetails({
 }) {
   const t = useTranslations("admin.tutorSources");
   const identityLocked = readOnly || locked;
-  const uri = fields.sourceUri.trim();
-  const publisherOptional = uri.length >= 8 && uri.length <= 300 && /^https:\/\/\S+$/.test(uri);
   return (
     <>
-      {markTitle || markApproval ? <p className={styles.legend}>{t("requiredLegend")}</p> : null}
+      {marks ? <p className={styles.legend}>{t("requiredLegend")}</p> : null}
       <div className={styles.grid}>
-        <TextField id="tutor-title" label={t("documentTitle")} required={markTitle} value={fields.documentTitle} disabled={identityLocked} error={issueText("title")} onChange={(documentTitle) => onChange({ documentTitle })} />
-        <SelectField id="tutor-subject" label={t("subject")} required={markApproval} value={fields.subjectId} options={subjectOptions} disabled={identityLocked || subjectOptions.length < 2} error={issueText("subject")} onChange={(subjectId) => onChange({ subjectId })} />
-        <SelectField id="tutor-kind" label={t("materialType")} required={markApproval} value={fields.resourceKind} options={kindOptions} disabled={identityLocked} error={issueText("kind")} onChange={(resourceKind) => onChange({ resourceKind: resourceKind as TutorDeskFields["resourceKind"] })} />
-        <TextField id="tutor-provenance" label={t("publisher")} required={markApproval && !publisherOptional} value={fields.provenanceLabel} disabled={readOnly} error={issueText("attribution")} onChange={(provenanceLabel) => onChange({ provenanceLabel })} />
-        <SelectField id="tutor-curriculum" label={t("curriculum")} required={markApproval} value={fields.curriculumCode} options={curriculumOptions} disabled={identityLocked} error={issueText("curriculum")} onChange={(curriculumCode) => onChange({ curriculumCode })} />
-        <SelectField id="tutor-country" label={t("country")} required={markApproval} value={fields.countryCode} options={countryOptions} disabled={identityLocked} error={issueText("country")} onChange={(countryCode) => onChange({ countryCode })} />
-        <SelectField id="tutor-level" label={t("level")} required={markApproval} value={fields.levelCode} options={levelOptions} disabled={identityLocked} error={issueText("level")} onChange={(levelCode) => onChange({ levelCode })} />
-        <SelectField id="tutor-language" label={t("language")} required={markApproval} value={fields.languageCode} options={languageOptions} disabled={identityLocked} error={issueText("language")} onChange={(languageCode) => onChange({ languageCode })} />
+        <TextField id="tutor-title" label={t("documentTitle")} required={Boolean(marks?.title)} value={fields.documentTitle} disabled={identityLocked} error={issueText("title")} onChange={(documentTitle) => onChange({ documentTitle })} />
+        <SelectField id="tutor-subject" label={t("subject")} required={Boolean(marks?.subject)} value={fields.subjectId} options={subjectOptions} disabled={identityLocked || subjectOptions.length < 2} error={issueText("subject")} onChange={(subjectId) => onChange({ subjectId })} />
+        <SelectField id="tutor-kind" label={t("materialType")} required={Boolean(marks?.kind)} value={fields.resourceKind} options={kindOptions} disabled={identityLocked} error={issueText("kind")} onChange={(resourceKind) => onChange({ resourceKind: resourceKind as TutorDeskFields["resourceKind"] })} />
+        <PublisherField id="tutor-provenance" label={t("publisher")} required={Boolean(marks?.attribution)} value={fields.provenanceLabel} disabled={readOnly} error={issueText("attribution")} requiredMark={<RequiredMark />} onChange={(provenanceLabel) => onChange({ provenanceLabel })} />
+        <SelectField id="tutor-curriculum" label={t("curriculum")} required={Boolean(marks?.curriculum)} value={fields.curriculumCode} options={curriculumOptions} disabled={identityLocked} error={issueText("curriculum")} onChange={(curriculumCode) => onChange({ curriculumCode })} />
+        <SelectField id="tutor-country" label={t("country")} required={Boolean(marks?.country)} value={fields.countryCode} options={countryOptions} disabled={identityLocked} error={issueText("country")} onChange={(countryCode) => onChange({ countryCode })} />
+        <SelectField id="tutor-level" label={t("level")} required={Boolean(marks?.level)} value={fields.levelCode} options={levelOptions} disabled={identityLocked} error={issueText("level")} onChange={(levelCode) => onChange({ levelCode })} />
+        <SelectField id="tutor-language" label={t("language")} required={Boolean(marks?.language)} value={fields.languageCode} options={languageOptions} disabled={identityLocked} error={issueText("language")} onChange={(languageCode) => onChange({ languageCode })} />
       </div>
       <details>
         <summary className={styles.linkButton}>{t("optionalDetails")}</summary>
@@ -795,6 +860,86 @@ function SourceDetails({
         </div>
       </details>
     </>
+  );
+}
+
+function SectionBody({
+  index,
+  section,
+  readOnly,
+  showRequired,
+  marks,
+  labelInvalid,
+  bodyInvalid,
+  pageInvalid,
+  pageKind,
+  originalId,
+  batchRange = null,
+  pdfPagePath,
+  layout,
+  emptyPage,
+  onPrevious,
+  onNext,
+  onChange,
+}: {
+  index: number;
+  section: LocalSection;
+  readOnly: boolean;
+  showRequired: boolean;
+  marks: { sectionLabel: boolean; sectionBody: boolean };
+  labelInvalid: boolean;
+  bodyInvalid: boolean;
+  pageInvalid: boolean;
+  pageKind: "text" | "pdf";
+  originalId: string | null;
+  batchRange?: { start: number; end: number } | null;
+  pdfPagePath?: string;
+  layout: boolean;
+  emptyPage: boolean;
+  onPrevious?: () => void;
+  onNext?: () => void;
+  onChange: (patch: Partial<LocalSection>) => void;
+}) {
+  const t = useTranslations("admin.tutorSources");
+  const start = pageNumber(section.pageStart);
+  const end = pageNumber(section.pageEnd);
+  const fields = (
+    <div className={styles.page}>
+      <TextField id={`tutor-label-${index}`} label={t("sectionLabel")} required={showRequired && marks.sectionLabel} value={section.sectionLabel} disabled={readOnly} error={labelInvalid ? t("fields.section") : undefined} onChange={(sectionLabel) => onChange({ sectionLabel })} />
+      <div className={styles.grid}>
+        <TextField id={`tutor-start-${index}`} label={t("pageStart")} value={section.pageStart} disabled={readOnly} error={pageInvalid ? t("fields.pages") : undefined} onChange={(pageStart) => onChange({ pageStart })} />
+        <TextField id={`tutor-end-${index}`} label={t("pageEnd")} value={section.pageEnd} disabled={readOnly} onChange={(pageEnd) => onChange({ pageEnd })} />
+      </div>
+      <label className={team.filterLabel} htmlFor={`tutor-body-${index}`}>
+        {t("body")}
+        {showRequired && marks.sectionBody ? <RequiredMark /> : null}
+      </label>
+      <textarea id={`tutor-body-${index}`} className={content.input} rows={5} value={section.bodyText} disabled={readOnly} aria-required={showRequired && marks.sectionBody ? true : undefined} aria-invalid={bodyInvalid || undefined} aria-describedby={bodyInvalid && !labelInvalid ? `tutor-body-${index}-error` : undefined} onChange={(event) => onChange({ bodyText: event.target.value })} />
+      {bodyInvalid && !labelInvalid ? <p id={`tutor-body-${index}-error`} className={styles.fieldError} role="alert">{t("fields.section")}</p> : null}
+    </div>
+  );
+  const outside = tutorSectionOutsideBatch(batchRange ?? null, { pageStart: start, pageEnd: end });
+  if (outside) {
+    return (
+      <div className={styles.page}>
+        <p className={styles.fieldError} role="alert">{t("pageOutside")}</p>
+        {fields}
+      </div>
+    );
+  }
+  if (pageKind !== "pdf" || !originalId || start === "bad" || start === null) return fields;
+  return (
+    <TutorPdfCompare
+      pagePath={pdfPagePath ?? `/api/admin/tutor-pdf-page/${originalId}`}
+      pageStart={start}
+      pageEnd={end === "bad" || end === null ? start : end}
+      layout={layout}
+      empty={emptyPage}
+      onPrevious={onPrevious}
+      onNext={onNext}
+    >
+      {fields}
+    </TutorPdfCompare>
   );
 }
 
@@ -816,7 +961,7 @@ function TextField({ id, label, value, required, disabled, error, onChange }: { 
         {label}
         {required ? <RequiredMark /> : null}
       </label>
-      <input id={id} className={content.input} value={value} required={required} disabled={disabled} aria-required={required || undefined} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined} onChange={(event) => onChange(event.target.value)} />
+      <input id={id} className={content.input} value={value} disabled={disabled} aria-required={required || undefined} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined} onChange={(event) => onChange(event.target.value)} />
       {error ? <p id={errorId} className={styles.fieldError} role="alert">{error}</p> : null}
     </div>
   );

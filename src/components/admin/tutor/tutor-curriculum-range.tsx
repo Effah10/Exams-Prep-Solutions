@@ -1,0 +1,137 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useTranslations } from "next-intl";
+
+import { ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
+import { deleteUnusedTutorCurriculumFileAction, extractTutorCurriculumRangeAction } from "@/lib/admin/tutor-desk-actions";
+import { Button } from "@/components/ui/button";
+import team from "@/components/admin/admin-team.module.css";
+import content from "@/components/admin/content/admin-content.module.css";
+import styles from "@/components/admin/tutor/tutor-source.module.css";
+import { adminRoutes } from "@/lib/constants/routes";
+import { curriculumRangeProblem, type TutorCurriculumSpan } from "@/lib/tutor/knowledge/curriculum-range.ts";
+import { cn } from "@/utils/cn";
+
+function errorKey(code: string) {
+  const known = ["invalid", "forbidden", "unavailable", "encrypted", "scanned", "malformed", "timeout", "unsupported", "duplicate", "range", "not_found", "immutable", "busy"];
+  return (known.includes(code) ? `errors.${code}` : "errors.invalid") as "errors.invalid";
+}
+
+export function TutorCurriculumRange({
+  fileId,
+  filename,
+  pageCount,
+  ranges = [],
+  suggestion = null,
+  sourceId = null,
+  canDelete = false,
+  extract,
+  hrefFor,
+}: {
+  fileId: string;
+  filename: string;
+  pageCount: number;
+  ranges?: readonly TutorCurriculumSpan[];
+  suggestion?: { start: number; end: number } | null;
+  sourceId?: string | null;
+  canDelete?: boolean;
+  extract?: (pageStart: number, pageEnd: number) => Promise<{ status: "ok"; originalId: string } | { status: "error"; code: string }>;
+  hrefFor?: (originalId: string) => string;
+}) {
+  const t = useTranslations("admin.tutorSources");
+  const router = useRouter();
+  const [start, setStart] = useState(suggestion ? String(suggestion.start) : "1");
+  const [end, setEnd] = useState(suggestion ? String(suggestion.end) : String(Math.min(pageCount, 40)));
+  const [pending, setPending] = useState(false);
+  const [code, setCode] = useState<string | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  async function runExtract() {
+    if (pending) return;
+    const pageStart = Number(start);
+    const pageEnd = Number(end);
+    const problem = curriculumRangeProblem(pageCount, ranges, pageStart, pageEnd);
+    if (problem) {
+      setCode(problem);
+      return;
+    }
+    setPending(true);
+    setCode(null);
+    const result = extract
+      ? await extract(pageStart, pageEnd)
+      : await extractTutorCurriculumRangeAction(fileId, pageStart, pageEnd, sourceId);
+    if (result?.status !== "ok") {
+      setPending(false);
+      setCode(result?.code ?? "generic");
+      return;
+    }
+    router.push(hrefFor ? hrefFor(result.originalId) : `${adminRoutes.tutorSources}/original/${result.originalId}`);
+  }
+
+  return (
+    <form className={cn(styles.card, styles.page)} onSubmit={(event) => { event.preventDefault(); void runExtract(); }}>
+      <h1 className={styles.title}>{filename}</h1>
+      <p className={styles.note}>{t("curriculumStored")}</p>
+      <p className={styles.note}>{t("rangePages", { count: pageCount })}</p>
+      <p className={styles.note}>{t("extractMoreHelp")}</p>
+      <p className={styles.note}>{t("rangeHelp")}</p>
+      {ranges.length > 0 ? (
+        <div>
+          <h2 className={styles.title}>{t("extractedRanges")}</h2>
+          <ul>
+            {ranges.map((range) => (
+              <li key={`${range.start}-${range.end}`}>{t("pdfPageRange", { start: range.start, end: range.end })}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {suggestion ? <p className={styles.note}>{t("nextRange", { start: suggestion.start, end: suggestion.end })}</p> : null}
+      {ranges.length > 0 && !suggestion ? <p className={styles.note}>{t("noNextRange")}</p> : null}
+      <div className={styles.grid}>
+        <div>
+          <label className={team.filterLabel} htmlFor="tutor-range-start">{t("rangeStart")}</label>
+          <input id="tutor-range-start" className={content.input} inputMode="numeric" value={start} onChange={(event) => setStart(event.target.value)} />
+        </div>
+        <div>
+          <label className={team.filterLabel} htmlFor="tutor-range-end">{t("rangeEnd")}</label>
+          <input id="tutor-range-end" className={content.input} inputMode="numeric" value={end} onChange={(event) => setEnd(event.target.value)} />
+        </div>
+      </div>
+      {code ? <p className={cn(team.status, team.statusError)} role="alert">{t(errorKey(code))}</p> : null}
+      <Button type="submit" variant="brand" pending={pending} pendingLabel={t("extracting")}>{t("extractRange")}</Button>
+      {canDelete && ranges.length === 0 ? (
+        <Button type="button" variant="secondary" onClick={() => { setDeleteError(null); setDeleteOpen(true); }}>{t("deleteUnused")}</Button>
+      ) : null}
+      <ConfirmDialog
+        open={deleteOpen}
+        title={t("deleteUnusedTitle")}
+        description={t("deleteUnusedBody", { name: filename })}
+        cancelLabel={t("cancel")}
+        confirmLabel={t("deleteUnused")}
+        pendingLabel={t("deleting")}
+        tone="danger"
+        pending={pending}
+        error={deleteError}
+        onCancel={() => { if (!pending) setDeleteOpen(false); }}
+        onConfirm={() => void removeFile()}
+      />
+    </form>
+  );
+
+  async function removeFile() {
+    if (pending || ranges.length > 0) return;
+    setPending(true);
+    setDeleteError(null);
+    const result = await deleteUnusedTutorCurriculumFileAction(fileId);
+    setPending(false);
+    if (result.status === "error") {
+      setDeleteError(result.code === "held" ? t("errors.held") : result.code === "protected" ? t("deleteUnusedProtected", { name: filename }) : result.code === "busy" ? t("errors.busy") : t("errors.generic"));
+      return;
+    }
+    setDeleteOpen(false);
+    router.push(adminRoutes.tutorSources);
+  }
+}

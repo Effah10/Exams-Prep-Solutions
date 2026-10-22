@@ -5,7 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { TutorSourceEditor } from "@/components/admin/tutor/tutor-source-editor";
 import { getAdminContext } from "@/lib/admin/access";
 import { hasAdminPermission } from "@/lib/admin/permissions";
-import { loadTutorSourceDesk } from "@/lib/admin/tutor-desk-actions";
+import { loadTutorSourceDesk, readTutorCurriculumBatchAction, readTutorOriginalAction } from "@/lib/admin/tutor-desk-actions";
 import { adminRoutes } from "@/lib/constants/routes";
 import { listManageSubjects } from "@/lib/content/manage-supabase";
 
@@ -20,6 +20,9 @@ export default async function TutorSourcePage({ params }: { params: Promise<{ so
   const { sourceId } = await params;
   const [loaded, subjects] = await Promise.all([loadTutorSourceDesk(sourceId), listManageSubjects()]);
   if (loaded.status !== "ok") notFound();
+  const original = loaded.model.original ? await readTutorOriginalAction(loaded.model.original.id) : null;
+  const batch = loaded.model.original ? await readTutorCurriculumBatchAction(loaded.model.original.id) : null;
+  const pdf = loaded.model.original?.filename.toLowerCase().endsWith(".pdf") === true || original?.status === "ok" && original.original.mimeType === "application/pdf";
   return (
     <TutorSourceEditor
       initial={loaded.model}
@@ -27,6 +30,9 @@ export default async function TutorSourcePage({ params }: { params: Promise<{ so
       canEdit={hasAdminPermission(context.access, "content.edit")}
       canPublish={hasAdminPermission(context.access, "content.publish")}
       basePath={adminRoutes.tutorSources}
+      pageKind={pdf ? "pdf" : "text"}
+      extractionNotes={original?.status === "ok" ? original.original.extractionNotes : []}
+      continuation={batch?.status === "ok" ? batch.batch : null}
     />
   );
 }

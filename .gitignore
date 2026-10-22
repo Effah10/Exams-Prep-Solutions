@@ -105,3 +105,6 @@ vite.config.ts.timestamp-*
 
 # local admin invitation mail sink (development only)
 /.local-mail-sink/
+
+# Local curriculum files and generated extraction reports. Do not commit.
+/local-documents/

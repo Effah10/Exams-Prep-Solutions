@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useMemo, useRef, useState } from "react";
 
+import { TutorCurriculumRange } from "@/components/admin/tutor/tutor-curriculum-range";
 import { TutorSourceEditor, type TutorDeskApi } from "@/components/admin/tutor/tutor-source-editor";
 import { revisionForSave, type TutorDeskSnapshot } from "@/lib/tutor/knowledge/desk-state.ts";
 import { extractTutorPlainText } from "@/lib/tutor/knowledge/extract.ts";
@@ -19,11 +20,11 @@ Plants make food using light in their leaves. ALPHAMARKER is a synthetic marker.
 Roots take in water. This section has no printed page.
 `;
 
-function staged(blank = false): TutorDeskSnapshot {
+function staged(blank = false, pdf = false): TutorDeskSnapshot {
   const model: TutorDeskSnapshot = {
     original: {
       id: "f0540000-0000-4000-8000-000000000010",
-      filename: "synthetic-plant.txt",
+      filename: pdf ? "synthetic-plant.pdf" : "synthetic-plant.txt",
       byteSize: new TextEncoder().encode(FIXTURE_ORIGINAL).byteLength,
       sha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     },
@@ -33,7 +34,7 @@ function staged(blank = false): TutorDeskSnapshot {
     approvedNumber: null,
     status: "staged",
     loadedRevision: null,
-    extractionReviewed: true,
+    extractionReviewed: !pdf,
     countryCode: "GH",
     curriculumCode: "wassce",
     subjectId: "22222222-2222-4222-8222-222222222222",
@@ -44,7 +45,12 @@ function staged(blank = false): TutorDeskSnapshot {
     provenanceLabel: "Synthetic client note, not a downloaded curriculum",
     provenanceNote: "",
     sourceUri: "",
-    sections: extractTutorPlainText(FIXTURE_ORIGINAL).sections,
+    sections: pdf
+      ? [
+        { sectionLabel: "PDF page 1", pageStart: 1, pageEnd: 1, bodyText: "Leaves caf\u00e9 sit in the left column." },
+        { sectionLabel: "PDF page 2", pageStart: 2, pageEnd: 2, bodyText: "PDFMARKER is on the second file page." },
+      ]
+      : extractTutorPlainText(FIXTURE_ORIGINAL).sections,
   };
   if (!blank) return model;
   return {
@@ -81,10 +87,10 @@ function savedSnapshot(current: TutorDeskSnapshot, input: unknown, patch: Partia
 }
 
 /** In-memory desk. It does not store a file and it does not call the database. */
-export function TutorDeskFixture({ canEdit, canPublish, basePath, blank = false }: { canEdit: boolean; canPublish: boolean; basePath: string; blank?: boolean }) {
+export function TutorDeskFixture({ canEdit, canPublish, basePath, blank = false, pdf = false, continued = false }: { canEdit: boolean; canPublish: boolean; basePath: string; blank?: boolean; pdf?: boolean; continued?: boolean }) {
   const t = useTranslations("admin.tutorSources");
   const serial = useRef(1);
-  const [stored, setStored] = useState(() => staged(blank));
+  const [stored, setStored] = useState(() => staged(blank, pdf));
   const [view, setView] = useState(0);
   const [storedRevision, setStoredRevision] = useState<string | null>(null);
   const api = useMemo<TutorDeskApi>(() => {
@@ -177,6 +183,7 @@ export function TutorDeskFixture({ canEdit, canPublish, basePath, blank = false 
 
   return (
     <div>
+      {continued ? <p>Fixture review. The pictures are the two-page sample, not a stored curriculum.</p> : null}
       <TutorSourceEditor
         key={view}
         initial={stored}
@@ -187,6 +194,18 @@ export function TutorDeskFixture({ canEdit, canPublish, basePath, blank = false 
         canEdit={canEdit}
         canPublish={canPublish}
         basePath={basePath}
+        pageKind={pdf ? "pdf" : "text"}
+        extractionNotes={pdf ? ["layout", "empty:3"] : []}
+        pdfPagePath={pdf ? "/api/dev/tutor-pdf-page" : undefined}
+        extractHref={continued ? `${basePath}?curriculum=1` : undefined}
+        continuation={continued ? {
+          fileId: "00000000-0000-4000-8000-000000000058",
+          filename: "Fixture curriculum range",
+          pageCount: 2,
+          rangeStart: 1,
+          rangeEnd: 2,
+          ranges: [{ start: 1, end: 2, sourceId: "f0540000-0000-4000-8000-000000000301" }],
+        } : null}
         api={api}
       />
       {canEdit ? (
@@ -215,6 +234,33 @@ export function TutorDeskFixture({ canEdit, canPublish, basePath, blank = false 
           </button>
         </p>
       ) : null}
+    </div>
+  );
+}
+
+/** Fixture controls for the continuation form. They do not read or store a curriculum PDF. */
+export function TutorCurriculumContinuationFixture({ unused = false }: { unused?: boolean }) {
+  const attempts = useRef(0);
+  return (
+    <div>
+      <p>Fixture only. This screen does not read or store the Mathematics PDF.</p>
+      <TutorCurriculumRange
+        fileId="00000000-0000-4000-8000-000000000058"
+        filename="Fixture curriculum range"
+        pageCount={385}
+        ranges={unused ? [] : [{ start: 301, end: 340, sourceId: "f0540000-0000-4000-8000-000000000301" }]}
+        suggestion={unused ? { start: 1, end: 40 } : { start: 341, end: 380 }}
+        sourceId={unused ? null : "f0540000-0000-4000-8000-000000000301"}
+        canDelete={unused}
+        extract={async (start, end) => {
+          if (start === 341 && end === 380 && attempts.current === 0) {
+            attempts.current += 1;
+            return { status: "error", code: "busy" };
+          }
+          return { status: "ok", originalId: start === 381 ? "final-batch" : "next-batch" };
+        }}
+        hrefFor={() => "/dev/admin-tutor-sources/edit?pdf=1&continue=1"}
+      />
     </div>
   );
 }

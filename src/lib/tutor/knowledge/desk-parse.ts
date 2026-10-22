@@ -53,6 +53,11 @@ export type TutorSourceListItem = {
   originalFilename: string | null;
   originalSha256: string | null;
   originalByteSize: number | null;
+  rangeStart: number | null;
+  rangeEnd: number | null;
+  curriculumFileId: string | null;
+  details: "saved" | "unsaved" | "none" | null;
+  rowKind: "source" | "batch" | "unused" | null;
 };
 
 export function parseTutorSourceList(value: unknown): { items: TutorSourceListItem[]; total: number } | null {
@@ -82,6 +87,11 @@ export function parseTutorSourceList(value: unknown): { items: TutorSourceListIt
       originalFilename: optionalText(entry.originalFilename),
       originalSha256: optionalText(entry.originalSha256),
       originalByteSize: entry.originalByteSize === null || entry.originalByteSize === undefined ? null : integer(entry.originalByteSize),
+      rangeStart: entry.rangeStart === null || entry.rangeStart === undefined ? null : integer(entry.rangeStart),
+      rangeEnd: entry.rangeEnd === null || entry.rangeEnd === undefined ? null : integer(entry.rangeEnd),
+      curriculumFileId: optionalText(entry.curriculumFileId),
+      details: entry.details === "saved" || entry.details === "unsaved" || entry.details === "none" ? entry.details : null,
+      rowKind: entry.rowKind === "source" || entry.rowKind === "batch" || entry.rowKind === "unused" ? entry.rowKind : null,
     });
   }
   const total = integer(row.total);
@@ -96,13 +106,18 @@ export function parseTutorOriginal(value: unknown) {
   const byteSize = row ? integer(row.byteSize) : null;
   const body = row ? text(row.text) : null;
   if (!row || !originalId || !filename || !sha || byteSize === null || body === null) return null;
+  const notes = Array.isArray(row.extractionNotes)
+    ? row.extractionNotes.filter((note): note is string => typeof note === "string")
+    : [];
   return {
     originalId,
     sourceId: optionalText(row.sourceId),
     filename,
+    mimeType: text(row.mimeType) ?? "",
     byteSize,
     sha256: sha,
     text: body,
+    extractionNotes: notes,
   };
 }
 

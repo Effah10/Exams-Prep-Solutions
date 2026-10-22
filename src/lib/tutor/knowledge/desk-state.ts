@@ -1,4 +1,19 @@
-import type { TutorResourceKind } from "./limits.ts";
+import { TUTOR_MAX_PROVENANCE_CHARS, TUTOR_MIN_PROVENANCE_CHARS, type TutorResourceKind } from "./limits.ts";
+
+/** Suggestions only. A typed name that is not in this list is still a publisher. */
+export const TUTOR_PUBLISHER_SUGGESTIONS = ["NaCCA", "Ministry of Education", "WAEC"] as const;
+
+export function tutorPublisherOptions(typed: string) {
+  const custom = typed.trim();
+  const query = custom.toLocaleLowerCase();
+  const suggestions = TUTOR_PUBLISHER_SUGGESTIONS.filter((name) => query.length === 0 || name.toLocaleLowerCase().includes(query));
+  const exact = TUTOR_PUBLISHER_SUGGESTIONS.some((name) => name.toLocaleLowerCase() === query);
+  return { suggestions, custom: custom.length > 0 && !exact ? custom : null };
+}
+
+function provenanceReady(label: string) {
+  return label.length >= TUTOR_MIN_PROVENANCE_CHARS && label.length <= TUTOR_MAX_PROVENANCE_CHARS;
+}
 
 export type TutorDeskKind = TutorResourceKind | "";
 
@@ -74,7 +89,7 @@ export const TUTOR_SOURCE_PAGE_SIZE = 20;
 
 export function titleFromFilename(filename: string) {
   const base = filename.split(/[/\\]/).pop()?.trim() ?? "";
-  return base.replace(/\.(txt|md)$/i, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
+  return base.replace(/\.(txt|md|pdf)$/i, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
 }
 
 export function parseTutorSourcePage(value: string | string[] | undefined) {
@@ -113,6 +128,36 @@ export type TutorPlanSection = {
   bodyText: string;
 };
 
+/** A typed https address can stand in for the publisher. The address itself stays optional. */
+export function tutorSourceUriReady(sourceUri: string) {
+  const uri = sourceUri.trim();
+  return uri.length >= 8 && uri.length <= 300 && /^https:\/\/\S+$/.test(uri);
+}
+
+/**
+ * Fields the approval rules require. A mark stays visible after the value is
+ * entered. Pages, the source URL and staff notes are never in this set.
+ */
+export function tutorRequiredMarks(input: { sourceUri: string; provenanceLabel?: string }) {
+  const publisher = (input.provenanceLabel ?? "").trim();
+  return {
+    title: true,
+    subject: true,
+    kind: true,
+    country: true,
+    curriculum: true,
+    level: true,
+    language: true,
+    attribution: publisher.length === 0 ? !tutorSourceUriReady(input.sourceUri) : true,
+    sectionLabel: true,
+    sectionBody: true,
+    pageStart: false,
+    pageEnd: false,
+    sourceUri: false,
+    note: false,
+  };
+}
+
 /** Fields still needed before a draft can be approved. Empty means the 053 save can run. */
 export function tutorApprovalGaps(input: {
   subjectId: string;
@@ -133,9 +178,9 @@ export function tutorApprovalGaps(input: {
   if (!SLUG.test(input.levelCode.trim().toLowerCase())) gaps.push("level");
   if (!["en", "fr", "it"].includes(input.languageCode.trim().toLowerCase())) gaps.push("language");
   const publisher = input.provenanceLabel.trim();
-  const uri = input.sourceUri.trim();
-  const uriReady = uri.length >= 8 && uri.length <= 300 && /^https:\/\/\S+$/.test(uri);
-  if (publisher.length < 8 && !uriReady) gaps.push("attribution");
+  if (publisher.length === 0) {
+    if (!tutorSourceUriReady(input.sourceUri)) gaps.push("attribution");
+  } else if (!provenanceReady(publisher)) gaps.push("attribution");
   const sectionsReady = input.sections.length > 0 && input.sections.every((section) => {
     const label = section.sectionLabel.trim();
     const body = section.bodyText.trim();
@@ -177,12 +222,12 @@ export function tutorSavePlan(input: {
   return gaps.length > 0 ? { route: "workspace", issues: gaps } : { route: "source", issues: [] };
 }
 
-/** The attribution stored on a real source. A typed URL is used only when no publisher name was given. */
+/** The attribution stored on a real source. A typed URL is used only when the publisher box is empty. */
 export function tutorSourceAttribution(publisher: string, sourceUri: string) {
   const label = publisher.trim();
   const uri = sourceUri.trim();
-  if (label.length >= 8) return { provenanceLabel: label, sourceUri: uri || null };
-  if (uri.length >= 8 && uri.length <= 300 && /^https:\/\/\S+$/.test(uri)) return { provenanceLabel: uri, sourceUri: uri };
+  if (provenanceReady(label)) return { provenanceLabel: label, sourceUri: uri || null };
+  if (label.length === 0 && tutorSourceUriReady(uri)) return { provenanceLabel: uri, sourceUri: uri };
   return null;
 }
 

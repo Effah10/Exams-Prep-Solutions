@@ -3,7 +3,7 @@ import { getTranslations } from "next-intl/server";
 
 import { ADMIN_FIXTURE_NAMES, adminFixtureAccess, allowDevFixtures, parseAdminFixturePersona } from "@/app/dev/_fixtures/admin";
 import { AdminShell } from "@/components/admin/admin-shell";
-import { TutorDeskFixture } from "@/components/admin/tutor/tutor-desk-fixture";
+import { TutorCurriculumContinuationFixture, TutorDeskFixture } from "@/components/admin/tutor/tutor-desk-fixture";
 import { TutorSourceList } from "@/components/admin/tutor/tutor-source-list";
 import { adminScopeLabel } from "@/lib/admin/labels";
 import { adminNavGroups } from "@/lib/admin/navigation";
@@ -44,6 +44,11 @@ function row(index: number, title: string, subjectId: string, kind: TutorSourceL
     originalFilename: `${title}.txt`,
     originalSha256: null,
     originalByteSize: null,
+    rangeStart: null,
+    rangeEnd: null,
+    curriculumFileId: null,
+    details: null,
+    rowKind: "source",
   };
 }
 
@@ -86,17 +91,26 @@ export default async function TutorDeskDevPreview({
     if (last > 1) next.set("page", String(last));
     redirect(next.size ? `${basePath}?${next}` : basePath);
   }
-  const body = path[0] === "edit" ? (
+  const labelRows: TutorSourceListItem[] = query.labels === "1" ? [
+    { ...row(11, "Fixture mathematics batch", MATHS, "syllabus_objective", "draft", "en"), originalId: "f0540000-0000-4000-8000-000000000301", rangeStart: 301, rangeEnd: 340, curriculumFileId: "f0540000-0000-4000-8000-000000000058", details: "saved", rowKind: "source" },
+    { ...row(12, "Fixture mathematics batch", MATHS, "syllabus_objective", "staged", "en"), sourceId: null, originalId: "f0540000-0000-4000-8000-000000000341", rangeStart: 341, rangeEnd: 380, curriculumFileId: "f0540000-0000-4000-8000-000000000058", details: "unsaved", rowKind: "batch" },
+    { ...row(13, "Fixture spare pdf", MATHS, null, "staged", "en"), sourceId: null, documentTitle: null, originalFilename: "fixture-spare.pdf", rangeStart: null, rangeEnd: null, curriculumFileId: "f0540000-0000-4000-8000-000000000099", details: "none", rowKind: "unused" },
+  ] : [];
+  const body = query.curriculum === "1" ? (
+    <TutorCurriculumContinuationFixture unused={query.unused === "1"} />
+  ) : path[0] === "edit" ? (
     <TutorDeskFixture
       canEdit={hasAdminPermission(access, "content.edit")}
       canPublish={hasAdminPermission(access, "content.publish")}
       basePath={basePath}
       blank={query.blank === "1"}
+      pdf={query.pdf === "1"}
+      continued={query.continue === "1"}
     />
   ) : (
     <TutorSourceList
-      items={matched.slice(offset, offset + TUTOR_SOURCE_PAGE_SIZE)}
-      total={matched.length}
+      items={[...matched.slice(offset, offset + TUTOR_SOURCE_PAGE_SIZE), ...labelRows]}
+      total={matched.length + labelRows.length}
       page={page}
       filters={filters}
       subjects={[

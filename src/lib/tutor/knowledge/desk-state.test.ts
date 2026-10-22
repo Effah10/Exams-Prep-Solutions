@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { canApproveDisplayed, nextDeskStep, onTutorStale, parseTutorSourcePage, revisionForSave, titleFromFilename, tutorReloadSections, tutorSavePlan, tutorSavedSearchScope, tutorScopeReady, tutorSearchReady, tutorSearchView, tutorSectionRemoval, tutorSourceOffset } from "./desk-state.ts";
+import { canApproveDisplayed, nextDeskStep, onTutorStale, parseTutorSourcePage, revisionForSave, titleFromFilename, tutorPublisherOptions, tutorReloadSections, tutorRequiredMarks, tutorSavePlan, tutorSavedSearchScope, tutorScopeReady, tutorSearchReady, tutorSearchView, tutorSectionRemoval, tutorSourceAttribution, tutorSourceOffset } from "./desk-state.ts";
+import { validateTutorDraft } from "./validate.ts";
 import { tutorPreviewDocuments } from "./desk-flow.ts";
 import { extractTutorPlainText } from "./extract.ts";
 import { previewTutorMatches } from "./preview.ts";
@@ -62,11 +63,33 @@ test("a correction draft does not reuse the approved revision", () => {
 test("a filename title stays editable and scope stays empty until chosen", () => {
   assert.equal(titleFromFilename("social-studies_notes.txt"), "social studies notes");
   assert.equal(titleFromFilename("notes.md"), "notes");
+  assert.equal(titleFromFilename("culvert-notes.pdf"), "culvert notes");
   assert.equal(parseTutorSourcePage("2"), 2);
   assert.equal(parseTutorSourcePage("0"), 1);
   assert.equal(tutorSourceOffset(2), 20);
   assert.equal(tutorScopeReady({ countryCode: "", levelCode: "shs", languageCode: "en" }), false);
   assert.equal(tutorScopeReady({ countryCode: "GH", levelCode: "shs", languageCode: "en" }), true);
+});
+
+test("required marks follow the approval rules and leave optional fields unmarked", () => {
+  const open = tutorRequiredMarks({ sourceUri: "" });
+  assert.equal(open.title && open.subject && open.kind && open.attribution && open.curriculum && open.country && open.level && open.language, true);
+  assert.equal(open.sectionLabel && open.sectionBody, true);
+  assert.equal(open.pageStart || open.pageEnd || open.sourceUri || open.note, false);
+  assert.equal(tutorRequiredMarks({ sourceUri: "https://example.com/syllabus" }).attribution, false);
+  assert.equal(tutorSavePlan({
+    sourceId: null,
+    documentTitle: "TUTOR TEST1",
+    sections: [{ sectionLabel: "Leaves", pageStart: null, pageEnd: null, bodyText: "Plants make food." }],
+    subjectId: "",
+    resourceKind: "",
+    countryCode: "",
+    curriculumCode: "",
+    levelCode: "",
+    languageCode: "",
+    provenanceLabel: "",
+    sourceUri: "https://example.com/syllabus",
+  }).issues.includes("attribution"), false);
 });
 
 test("an incomplete staged file is saved without inventing scope", () => {
@@ -107,6 +130,46 @@ test("a complete staged file becomes a real source and a saved source cannot dro
   assert.equal(tutorSavePlan(complete).route, "source");
   assert.equal(tutorSavePlan({ ...complete, sourceId: "22222222-2222-4222-8222-222222222222", subjectId: "" }).route, "invalid");
   assert.equal(tutorSavePlan({ ...complete, documentTitle: "  " }).route, "invalid");
+  assert.equal(tutorSavePlan({ ...complete, provenanceLabel: "NaCCA" }).route, "source");
+  assert.equal(tutorSavePlan({ ...complete, provenanceLabel: "  WAEC  " }).route, "source");
+  assert.equal(tutorSavePlan({ ...complete, provenanceLabel: "Kofi Mensah Publications" }).route, "source");
+  assert.equal(tutorSavePlan({ ...complete, provenanceLabel: "   " }).route, "workspace");
+  assert.equal(tutorSavePlan({ ...complete, provenanceLabel: "W" }).issues.includes("attribution"), true);
+  assert.equal(tutorSavePlan({ ...complete, sourceId: "22222222-2222-4222-8222-222222222222", provenanceLabel: "W" }).route, "invalid");
+  assert.equal(tutorSourceAttribution("  NaCCA  ", "https://example.com/syllabus")?.provenanceLabel, "NaCCA");
+  assert.equal(tutorSourceAttribution("  NaCCA  ", "https://example.com/syllabus")?.sourceUri, "https://example.com/syllabus");
+  assert.equal(tutorSourceAttribution("", "https://example.com/syllabus")?.provenanceLabel, "https://example.com/syllabus");
+  assert.equal(tutorSourceAttribution("W", "https://example.com/syllabus"), null);
+  assert.equal(tutorSourceAttribution("   ", ""), null);
+  assert.equal(tutorSourceAttribution("N".repeat(301), ""), null);
+  const choices = tutorPublisherOptions("na");
+  assert.deepEqual(choices.suggestions, ["NaCCA"]);
+  assert.equal(choices.custom, "na");
+  assert.equal(tutorPublisherOptions("NaCCA").custom, null);
+  assert.equal(tutorPublisherOptions("").custom, null);
+  assert.equal(tutorPublisherOptions("").suggestions.length, 3);
+  assert.equal(tutorPublisherOptions("Kofi Mensah").custom, "Kofi Mensah");
+  assert.equal(tutorPublisherOptions("Kofi Mensah").suggestions.length, 0);
+  const draft = validateTutorDraft({
+    sourceId: null,
+    countryCode: "GH",
+    curriculumCode: "wassce",
+    subjectId: "22222222-2222-4222-8222-222222222222",
+    levelCode: "shs",
+    languageCode: "en",
+    documentTitle: "Short publisher",
+    resourceKind: "teaching_explanation",
+    provenanceLabel: "  WAEC  ",
+    provenanceNote: null,
+    sourceUri: null,
+    sections: [{ sectionLabel: "Page", pageStart: 1, pageEnd: 1, bodyText: "Kept." }],
+    expectedRevision: null,
+  });
+  assert.equal(draft.ok, true);
+  if (!draft.ok) return;
+  assert.equal(draft.value.provenanceLabel, "WAEC");
+  assert.equal(validateTutorDraft({ ...draft.value, provenanceLabel: " " }).ok, false);
+  assert.equal(validateTutorDraft({ ...draft.value, provenanceLabel: "N".repeat(301) }).ok, false);
 });
 
 test("a retrieval preview is matched passages, not an answer", () => {
