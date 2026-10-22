@@ -24,7 +24,11 @@ type Leave = { kind: "link"; anchor: HTMLAnchorElement } | { kind: "back" };
  * The guard entry is left in place once edits are saved (removing it would race the save redirect);
  * a later Back through it is passed straight on, so it never needs a second press.
  */
-export function useUnsavedChanges(dirty: boolean, message: string): ReactNode {
+export function useUnsavedChanges(
+  dirty: boolean,
+  message: string,
+  labels?: { title?: string; stay?: string; discard?: string },
+): ReactNode {
   const t = useTranslations("admin.questionBank.editor");
   const [leave, setLeave] = useState<Leave | null>(null);
   const dirtyRef = useRef(dirty);
@@ -121,10 +125,10 @@ export function useUnsavedChanges(dirty: boolean, message: string): ReactNode {
   return (
     <ConfirmDialog
       open={leave !== null}
-      title={t("leaveTitle")}
+      title={labels?.title ?? t("leaveTitle")}
       description={message}
-      cancelLabel={t("leaveStay")}
-      confirmLabel={t("leaveConfirm")}
+      cancelLabel={labels?.stay ?? t("leaveStay")}
+      confirmLabel={labels?.discard ?? t("leaveConfirm")}
       tone="danger"
       onCancel={stay}
       onConfirm={confirmLeave}

@@ -38,6 +38,15 @@ type ButtonProps = {
   onClick?: () => void;
 };
 
+function Spinner() {
+  return (
+    <svg className="mr-2 size-4 animate-spin" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="3" opacity="0.35" />
+      <path d="M21 12a9 9 0 0 0-9-9" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function Button({
   href,
   variant = "primary",
@@ -78,6 +87,7 @@ export function Button({
       onClick={onClick}
       className={classes}
     >
+      {pending ? <Spinner /> : null}
       {pending ? pendingLabel ?? children : children}
     </button>
   );

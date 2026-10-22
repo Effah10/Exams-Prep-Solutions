@@ -1,0 +1,243 @@
+import type { TutorDeskSnapshot, TutorDeskStatus } from "./desk-state.ts";
+import type { TutorResourceKind } from "./limits.ts";
+import type { TutorKnowledgeDocument } from "./types.ts";
+
+function record(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+}
+
+function text(value: unknown) {
+  return typeof value === "string" ? value : null;
+}
+
+function optionalText(value: unknown) {
+  if (value === null || value === undefined) return null;
+  return text(value);
+}
+
+function integer(value: unknown) {
+  return typeof value === "number" && Number.isInteger(value) ? value : null;
+}
+
+function page(value: unknown) {
+  if (value === null || value === undefined) return null;
+  const parsed = integer(value);
+  if (parsed === null || parsed < 1) return null;
+  return parsed;
+}
+
+function kind(value: unknown): TutorResourceKind | null {
+  return value === "syllabus_objective" || value === "teaching_explanation" ? value : null;
+}
+
+function status(value: unknown): TutorDeskStatus | null {
+  return value === "staged" || value === "draft" || value === "approved" || value === "withdrawn" ? value : null;
+}
+
+export type TutorSourceListItem = {
+  sourceId: string | null;
+  documentTitle: string | null;
+  countryCode: string | null;
+  curriculumCode: string | null;
+  subjectId: string | null;
+  levelCode: string | null;
+  languageCode: string | null;
+  resourceKind: TutorResourceKind | null;
+  status: TutorDeskStatus;
+  draftVersionId: string | null;
+  draftNumber: number | null;
+  draftSha: string | null;
+  approvedVersionId: string | null;
+  approvedNumber: number | null;
+  originalId: string | null;
+  originalFilename: string | null;
+  originalSha256: string | null;
+  originalByteSize: number | null;
+};
+
+export function parseTutorSourceList(value: unknown): { items: TutorSourceListItem[]; total: number } | null {
+  const row = record(value);
+  if (!row || !Array.isArray(row.items)) return null;
+  const items: TutorSourceListItem[] = [];
+  for (const item of row.items) {
+    const entry = record(item);
+    const itemStatus = entry ? status(entry.status) : null;
+    if (!entry || !itemStatus) return null;
+    items.push({
+      sourceId: optionalText(entry.sourceId),
+      documentTitle: optionalText(entry.documentTitle),
+      countryCode: optionalText(entry.countryCode),
+      curriculumCode: optionalText(entry.curriculumCode),
+      subjectId: optionalText(entry.subjectId),
+      levelCode: optionalText(entry.levelCode),
+      languageCode: optionalText(entry.languageCode),
+      resourceKind: entry.resourceKind === null || entry.resourceKind === undefined ? null : kind(entry.resourceKind),
+      status: itemStatus,
+      draftVersionId: optionalText(entry.draftVersionId),
+      draftNumber: entry.draftNumber === null || entry.draftNumber === undefined ? null : integer(entry.draftNumber),
+      draftSha: optionalText(entry.draftSha),
+      approvedVersionId: optionalText(entry.approvedVersionId),
+      approvedNumber: entry.approvedNumber === null || entry.approvedNumber === undefined ? null : integer(entry.approvedNumber),
+      originalId: optionalText(entry.originalId),
+      originalFilename: optionalText(entry.originalFilename),
+      originalSha256: optionalText(entry.originalSha256),
+      originalByteSize: entry.originalByteSize === null || entry.originalByteSize === undefined ? null : integer(entry.originalByteSize),
+    });
+  }
+  const total = integer(row.total);
+  return { items, total: total === null ? items.length : total };
+}
+
+export function parseTutorOriginal(value: unknown) {
+  const row = record(value);
+  const originalId = row ? text(row.originalId) : null;
+  const filename = row ? text(row.filename) : null;
+  const sha = row ? text(row.contentSha256) : null;
+  const byteSize = row ? integer(row.byteSize) : null;
+  const body = row ? text(row.text) : null;
+  if (!row || !originalId || !filename || !sha || byteSize === null || body === null) return null;
+  return {
+    originalId,
+    sourceId: optionalText(row.sourceId),
+    filename,
+    byteSize,
+    sha256: sha,
+    text: body,
+  };
+}
+
+export function parseTutorDeskVersion(value: unknown, original: TutorDeskSnapshot["original"]): TutorDeskSnapshot | null {
+  const row = record(value);
+  if (!row) return null;
+  const sourceId = text(row.sourceId);
+  const versionId = text(row.versionId);
+  const versionNumber = integer(row.versionNumber);
+  const itemStatus = status(row.status);
+  const resourceKind = kind(row.resourceKind);
+  const loadedRevision = text(row.contentSha256);
+  if (!sourceId || !versionId || versionNumber === null || !itemStatus || itemStatus === "staged" || !resourceKind || !loadedRevision) return null;
+  if (!Array.isArray(row.sections)) return null;
+  const sections = [];
+  for (const item of row.sections) {
+    const section = record(item);
+    const sectionLabel = section ? text(section.sectionLabel) : null;
+    const bodyText = section ? text(section.bodyText) : null;
+    if (!section || sectionLabel === null || bodyText === null) return null;
+    sections.push({
+      sectionLabel,
+      pageStart: page(section.pageStart),
+      pageEnd: page(section.pageEnd),
+      bodyText,
+    });
+  }
+  return {
+    original,
+    sourceId,
+    versionId,
+    versionNumber,
+    approvedNumber: null,
+    status: itemStatus,
+    loadedRevision,
+    countryCode: text(row.countryCode) ?? "",
+    curriculumCode: text(row.curriculumCode) ?? "",
+    subjectId: text(row.subjectId) ?? "",
+    levelCode: text(row.levelCode) ?? "",
+    languageCode: text(row.languageCode) ?? "",
+    documentTitle: text(row.documentTitle) ?? "",
+    resourceKind,
+    provenanceLabel: text(row.provenanceLabel) ?? "",
+    provenanceNote: text(row.provenanceNote) ?? "",
+    sourceUri: text(row.sourceUri) ?? "",
+    sections,
+    extractionReviewed: true,
+  };
+}
+
+export function parseTutorWorkspace(value: unknown) {
+  if (value === null) return null;
+  const row = record(value);
+  const workspaceId = row ? text(row.workspaceId) : null;
+  const documentTitle = row ? text(row.documentTitle) : null;
+  const sha = row ? text(row.contentSha256) : null;
+  if (!row || !workspaceId || !documentTitle || !sha || !Array.isArray(row.sections)) return null;
+  const sections = [];
+  for (const item of row.sections) {
+    const section = record(item);
+    const bodyText = section ? text(section.bodyText) : null;
+    if (!section || bodyText === null) return null;
+    sections.push({
+      sectionLabel: text(section.sectionLabel) ?? "",
+      pageStart: page(section.pageStart),
+      pageEnd: page(section.pageEnd),
+      bodyText,
+    });
+  }
+  return {
+    workspaceId,
+    documentTitle,
+    subjectId: optionalText(row.subjectId) ?? "",
+    resourceKind: row.resourceKind === null || row.resourceKind === undefined ? "" : kind(row.resourceKind) ?? "",
+    countryCode: optionalText(row.countryCode) ?? "",
+    curriculumCode: optionalText(row.curriculumCode) ?? "",
+    levelCode: optionalText(row.levelCode) ?? "",
+    languageCode: optionalText(row.languageCode) ?? "",
+    provenanceLabel: optionalText(row.provenanceLabel) ?? "",
+    provenanceNote: optionalText(row.provenanceNote) ?? "",
+    sourceUri: optionalText(row.sourceUri) ?? "",
+    contentSha256: sha,
+    sections,
+    extractionReviewed: row.extractionReviewed === true,
+  };
+}
+
+export function parseApprovedTutorSections(value: unknown): { documents: TutorKnowledgeDocument[]; omitted: boolean } | null {
+  const row = record(value);
+  if (!row || !Array.isArray(row.sections) || typeof row.omitted !== "boolean") return null;
+  const documents: TutorKnowledgeDocument[] = [];
+  for (const item of row.sections) {
+    const section = record(item);
+    const resourceKind = section ? kind(section.resourceKind) : null;
+    if (
+      !section ||
+      section.status !== "approved" ||
+      !resourceKind ||
+      !text(section.versionId) ||
+      !text(section.sectionId) ||
+      !text(section.sourceId) ||
+      !text(section.documentTitle) ||
+      !text(section.sectionLabel) ||
+      !text(section.bodyText) ||
+      !text(section.countryCode) ||
+      !text(section.curriculumCode) ||
+      !text(section.subjectId) ||
+      !text(section.levelCode) ||
+      !text(section.languageCode) ||
+      !text(section.provenanceLabel) ||
+      integer(section.versionNumber) === null ||
+      integer(section.sectionOrder) === null
+    ) {
+      return null;
+    }
+    documents.push({
+      versionId: text(section.versionId)!,
+      sectionId: text(section.sectionId)!,
+      sourceId: text(section.sourceId)!,
+      documentTitle: text(section.documentTitle)!,
+      resourceKind,
+      sectionLabel: text(section.sectionLabel)!,
+      sectionOrder: integer(section.sectionOrder)!,
+      pageStart: page(section.pageStart),
+      pageEnd: page(section.pageEnd),
+      countryCode: text(section.countryCode)!,
+      curriculumCode: text(section.curriculumCode)!,
+      subjectId: text(section.subjectId)!,
+      levelCode: text(section.levelCode)!,
+      languageCode: text(section.languageCode)!,
+      versionNumber: integer(section.versionNumber)!,
+      provenanceLabel: text(section.provenanceLabel)!,
+      status: "approved",
+      bodyText: text(section.bodyText)!,
+    });
+  }
+  return { documents, omitted: row.omitted };
+}

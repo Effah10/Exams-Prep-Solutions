@@ -15,7 +15,7 @@ Current product stage: Student portal (catalogue, objective practice RPCs, profi
 | Practice by subject and topic | Objective and theory questions, explanations, theory comparison with model answers and marking points | **Not built.** Admin CMS can store approved questions. There is no student practice engine, public subject detail page, or topic browser. |
 | Timed CBT mock exams | Sit, submit, server-side objective scoring, review screen, weaker topics | **Not built.** Stage 5. |
 | Progress tracking | Subject and topic performance after attempts | **Not built.** Stage 8. |
-| AI Tutor and AI Mock Examiner | Metered, server-side explanations and mock feedback; plan daily limits | **Not built.** Stage 9. Keep the public disclaimer: AI guidance may contain mistakes. |
+| AI Tutor and AI Mock Examiner | Metered, server-side explanations and mock feedback; plan daily limits | **Foundation only, local, not applied.** Migration 053 stores versioned sources and retrieves approved passages by lexical word overlap. No student chat, voice, model call, scoring or adaptive learning. The AI Mock Examiner is not built. Keep the public disclaimer: AI guidance may contain mistakes. |
 | Access plans and entitlements | Paid plans control subjects, mocks, retakes and AI limits | **Not built.** Stage 6. Pricing page correctly withholds unpublished commercial prices. |
 | Paystack / Mobile Money | Activate a subscription | **Not built.** Stage 7. Do not advertise as available. |
 | Student dashboard learning tools | Practice, mocks and progress on `/student/dashboard` | **Not built.** Dashboard is account-only with an honest empty state. |

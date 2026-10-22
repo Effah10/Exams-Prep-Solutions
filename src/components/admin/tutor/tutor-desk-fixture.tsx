@@ -1,0 +1,220 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { useMemo, useRef, useState } from "react";
+
+import { TutorSourceEditor, type TutorDeskApi } from "@/components/admin/tutor/tutor-source-editor";
+import { revisionForSave, type TutorDeskSnapshot } from "@/lib/tutor/knowledge/desk-state.ts";
+import { extractTutorPlainText } from "@/lib/tutor/knowledge/extract.ts";
+import { previewTutorMatches } from "@/lib/tutor/knowledge/preview.ts";
+import type { TutorKnowledgeDocument } from "@/lib/tutor/knowledge/types.ts";
+import { validateTutorDraft, validateTutorRetrievalRequest } from "@/lib/tutor/knowledge/validate.ts";
+
+export const FIXTURE_ORIGINAL = `--- page 2-3 ---
+# Leaves
+Plants make food using light in their leaves. ALPHAMARKER is a synthetic marker.
+
+--- page ---
+# Roots
+Roots take in water. This section has no printed page.
+`;
+
+function staged(blank = false): TutorDeskSnapshot {
+  const model: TutorDeskSnapshot = {
+    original: {
+      id: "f0540000-0000-4000-8000-000000000010",
+      filename: "synthetic-plant.txt",
+      byteSize: new TextEncoder().encode(FIXTURE_ORIGINAL).byteLength,
+      sha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    },
+    sourceId: null,
+    versionId: null,
+    versionNumber: null,
+    approvedNumber: null,
+    status: "staged",
+    loadedRevision: null,
+    extractionReviewed: true,
+    countryCode: "GH",
+    curriculumCode: "wassce",
+    subjectId: "22222222-2222-4222-8222-222222222222",
+    levelCode: "shs",
+    languageCode: "en",
+    documentTitle: "Synthetic plant note",
+    resourceKind: "teaching_explanation",
+    provenanceLabel: "Synthetic client note, not a downloaded curriculum",
+    provenanceNote: "",
+    sourceUri: "",
+    sections: extractTutorPlainText(FIXTURE_ORIGINAL).sections,
+  };
+  if (!blank) return model;
+  return {
+    ...model,
+    countryCode: "",
+    curriculumCode: "",
+    subjectId: "",
+    levelCode: "",
+    languageCode: "",
+    resourceKind: "",
+    documentTitle: "synthetic plant",
+    provenanceLabel: "",
+  };
+}
+
+function savedSnapshot(current: TutorDeskSnapshot, input: unknown, patch: Partial<TutorDeskSnapshot>): TutorDeskSnapshot {
+  const row = input && typeof input === "object" ? input as Record<string, unknown> : {};
+  const text = (key: string, fallback: string) => typeof row[key] === "string" ? row[key] as string : fallback;
+  return {
+    ...current,
+    countryCode: text("countryCode", current.countryCode),
+    curriculumCode: text("curriculumCode", current.curriculumCode),
+    subjectId: text("subjectId", current.subjectId),
+    levelCode: text("levelCode", current.levelCode),
+    languageCode: text("languageCode", current.languageCode),
+    documentTitle: text("documentTitle", current.documentTitle),
+    resourceKind: row.resourceKind === "syllabus_objective" || row.resourceKind === "teaching_explanation" ? row.resourceKind : current.resourceKind,
+    provenanceLabel: text("provenanceLabel", current.provenanceLabel),
+    provenanceNote: typeof row.provenanceNote === "string" ? row.provenanceNote : row.provenanceNote == null && "provenanceNote" in row ? "" : current.provenanceNote,
+    sourceUri: typeof row.sourceUri === "string" ? row.sourceUri : row.sourceUri == null && "sourceUri" in row ? "" : current.sourceUri,
+    sections: Array.isArray(row.sections) ? row.sections as TutorDeskSnapshot["sections"] : current.sections,
+    ...patch,
+  };
+}
+
+/** In-memory desk. It does not store a file and it does not call the database. */
+export function TutorDeskFixture({ canEdit, canPublish, basePath, blank = false }: { canEdit: boolean; canPublish: boolean; basePath: string; blank?: boolean }) {
+  const t = useTranslations("admin.tutorSources");
+  const serial = useRef(1);
+  const [stored, setStored] = useState(() => staged(blank));
+  const [view, setView] = useState(0);
+  const [storedRevision, setStoredRevision] = useState<string | null>(null);
+  const api = useMemo<TutorDeskApi>(() => {
+    const revision = () => {
+      const next = serial.current.toString(16).padStart(64, "0");
+      serial.current += 1;
+      return next;
+    };
+    return {
+      save: async (input) => {
+        const parsed = validateTutorDraft(input);
+        if (!parsed.ok) return { status: "error", code: parsed.code };
+        const creating = stored.status !== "draft";
+        if (!creating && parsed.value.expectedRevision !== storedRevision) return { status: "error", code: "stale" };
+        if (creating && revisionForSave(stored.status, storedRevision) !== null) return { status: "error", code: "stale" };
+        const contentSha256 = revision();
+        const versionNumber = creating ? (stored.versionNumber ?? 0) + 1 : stored.versionNumber ?? 1;
+        const next = savedSnapshot(stored, input, {
+          sourceId: stored.sourceId ?? "f0540000-0000-4000-8000-000000000011",
+          versionId: creating ? "f0540000-0000-4000-8000-000000000012" : stored.versionId,
+          versionNumber,
+          approvedNumber: stored.status === "approved" ? stored.versionNumber : stored.approvedNumber,
+          status: "draft",
+          loadedRevision: contentSha256,
+          extractionReviewed: true,
+        });
+        setStored(next);
+        setStoredRevision(contentSha256);
+        return {
+          status: "ok",
+          sourceId: next.sourceId!,
+          versionId: next.versionId!,
+          versionNumber,
+          contentSha256,
+          linked: Boolean(stored.original),
+        };
+      },
+      approve: async (_versionId, expected) => {
+        if (stored.status === "approved" || stored.approvedNumber) return { status: "error", code: "approved_exists" };
+        if (expected !== storedRevision) return { status: "error", code: "stale" };
+        setStored({ ...stored, status: "approved", approvedNumber: stored.versionNumber ?? 1, loadedRevision: expected });
+        return { status: "ok", contentSha256: expected };
+      },
+      withdraw: async () => {
+        setStored({ ...stored, status: "withdrawn" });
+        return { status: "ok" };
+      },
+      loadLatest: async () => ({ status: "ok", model: { ...stored, loadedRevision: storedRevision } }),
+      saveWorkspace: async (input) => {
+        const row = input && typeof input === "object" ? (input as { documentTitle?: string; expectedRevision?: string | null }) : {};
+        if (!row.documentTitle?.trim()) return { status: "error", code: "title" };
+        if (stored.loadedRevision && row.expectedRevision !== stored.loadedRevision) return { status: "error", code: "stale" };
+        const contentSha256 = revision();
+        setStored(savedSnapshot(stored, input, { loadedRevision: contentSha256, status: "staged", extractionReviewed: true }));
+        setStoredRevision(contentSha256);
+        return { status: "ok", contentSha256 };
+      },
+      preview: async (input) => {
+        const row = input && typeof input === "object" ? input as Record<string, unknown> : {};
+        if (row.query === "fixture-search-failure") return { status: "error", code: "generic" };
+        const parsed = validateTutorRetrievalRequest(input);
+        if (!parsed.ok) return { status: "error", code: parsed.code };
+        const kind = row.resourceKind === "syllabus_objective" || row.resourceKind === "teaching_explanation" ? row.resourceKind : "";
+        const documents: TutorKnowledgeDocument[] = stored.status === "approved"
+          ? stored.sections.map((section, index) => ({
+              versionId: stored.versionId ?? "version",
+              sectionId: `section-${index}`,
+              sourceId: stored.sourceId ?? "source",
+              documentTitle: stored.documentTitle,
+              resourceKind: stored.resourceKind === "syllabus_objective" ? "syllabus_objective" as const : "teaching_explanation" as const,
+              sectionLabel: section.sectionLabel,
+              sectionOrder: index,
+              pageStart: section.pageStart,
+              pageEnd: section.pageEnd,
+              countryCode: stored.countryCode,
+              curriculumCode: stored.curriculumCode,
+              subjectId: stored.subjectId,
+              levelCode: stored.levelCode,
+              languageCode: stored.languageCode,
+              versionNumber: stored.versionNumber ?? 1,
+              provenanceLabel: stored.provenanceLabel,
+              status: "approved" as const,
+              bodyText: section.bodyText,
+            })).filter((document) => kind === "" || document.resourceKind === kind)
+          : [];
+        return { status: "ok", preview: previewTutorMatches(documents, parsed.value), approvedCount: documents.length };
+      },
+    };
+  }, [stored, storedRevision]);
+
+  return (
+    <div>
+      <TutorSourceEditor
+        key={view}
+        initial={stored}
+        subjects={[
+          { id: "11111111-1111-4111-8111-111111111111", name: "English Language" },
+          { id: "22222222-2222-4222-8222-222222222222", name: "Mathematics" },
+        ]}
+        canEdit={canEdit}
+        canPublish={canPublish}
+        basePath={basePath}
+        api={api}
+      />
+      {canEdit ? (
+        <p>
+          <button
+            type="button"
+            onClick={() => {
+              const next = serial.current.toString(16).padStart(64, "c");
+              serial.current += 1;
+              setStoredRevision(next);
+              setStored((current) => ({
+                ...current,
+                status: current.status === "staged" ? "draft" : current.status,
+                loadedRevision: next,
+                sections: current.sections.map((section, index) =>
+                  index === 0 ? { ...section, bodyText: `${section.bodyText}\nLATEST SERVER TEXT` } : section,
+                ),
+              }));
+            }}
+          >
+            {t("fixtureOtherEditor")}
+          </button>
+          {" "}
+          <button type="button" onClick={() => setView((item) => item + 1)}>
+            {t("fixtureReload")}
+          </button>
+        </p>
+      ) : null}
+    </div>
+  );
+}

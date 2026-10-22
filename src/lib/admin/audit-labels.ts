@@ -33,6 +33,16 @@ export const KNOWN_AUDIT_ACTIONS = [
   "reinstate_ranking_entry",
   "redact_ranking_nickname",
   "restore_ranking_nickname",
+  "stage_tutor_knowledge_original",
+  "link_tutor_knowledge_original",
+  "save_tutor_knowledge_draft",
+  "approve_tutor_knowledge_version",
+  "withdraw_tutor_knowledge_version",
+  "save_tutor_workspace",
+  "delete_tutor_original",
+  "delete_tutor_draft_source",
+  "replace_tutor_original",
+  "convert_tutor_workspace",
 ] as const;
 export type KnownAuditAction = (typeof KNOWN_AUDIT_ACTIONS)[number];
 
@@ -55,7 +65,7 @@ export function auditActionArea(action: string, entityType = ""): AuditActionAre
   const probe = `${action} ${entityType}`;
   if (/support|ticket/.test(probe)) return "support";
   if (/admin/.test(probe)) return "team";
-  if (/subject|topic|question/.test(probe)) return "content";
+  if (/subject|topic|question|tutor/.test(probe)) return "content";
   return "other";
 }
 

@@ -4,7 +4,7 @@ import { canManageTeam, hasAdminPermission, type AdminAccess, type AdminPermissi
 export const ADMIN_NAV_GROUPS = ["overview", "learning", "people", "operations", "system"] as const;
 export type AdminNavGroup = (typeof ADMIN_NAV_GROUPS)[number];
 
-export type AdminNavItemId = "dashboard" | "subjects" | "questions" | "examPapers" | "students" | "theoryMarking" | "rankings" | "team" | "support" | "audit";
+export type AdminNavItemId = "dashboard" | "subjects" | "questions" | "examPapers" | "tutorSources" | "students" | "theoryMarking" | "rankings" | "team" | "support" | "audit";
 
 export type AdminNavItem = {
   id: AdminNavItemId;
@@ -20,6 +20,7 @@ export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
   { id: "subjects", href: adminRoutes.subjects, group: "learning", requires: "content.view" },
   { id: "questions", href: adminRoutes.questions, group: "learning", requires: "content.view" },
   { id: "examPapers", href: adminRoutes.examPapers, group: "learning", requires: "content.view" },
+  { id: "tutorSources", href: adminRoutes.tutorSources, group: "learning", requires: "content.view" },
   { id: "students", href: adminRoutes.students, group: "people", requires: "students.view" },
   { id: "theoryMarking", href: adminRoutes.theoryMarking, group: "people", requires: "assessments.mark" },
   { id: "rankings", href: adminRoutes.rankings, group: "people", requires: "rankings.moderate" },
@@ -53,6 +54,9 @@ const ADMIN_ROUTE_RULES: readonly { pattern: RegExp; requires: AdminRouteRequire
   { pattern: /^\/admin\/questions\/batch$/, requires: "content.edit" },
   { pattern: /^\/admin\/questions\/import(\/[A-Za-z0-9-]+)?$/, requires: "content.edit" },
   { pattern: /^\/admin\/exam-papers\/new$/, requires: "content.edit" },
+  { pattern: /^\/admin\/tutor-sources\/new$/, requires: "content.edit" },
+  { pattern: /^\/admin\/tutor-sources\/original\/[A-Za-z0-9-]+$/, requires: "content.view" },
+  { pattern: /^\/admin\/tutor-sources(\/[A-Za-z0-9-]+)?$/, requires: "content.view" },
   { pattern: new RegExp(`^/admin/exam-papers(/${ROUTE_ID})?$`), requires: "content.view" },
   { pattern: new RegExp(`^/admin/(subjects|topics|questions)(/${ROUTE_ID})?$`), requires: "content.view" },
   { pattern: new RegExp(`^/admin/students(/${ROUTE_ID})?$`), requires: "students.view" },
@@ -89,6 +93,7 @@ export function isAdminNavActive(pathname: string, href: string) {
   if (href === adminRoutes.dashboard) return pathname === href || pathname.startsWith("/dev/admin-dashboard");
   if (href === adminRoutes.team && pathname.startsWith("/dev/admin-team")) return true;
   if (href === adminRoutes.support && pathname.startsWith("/dev/admin-support")) return true;
+  if (href === adminRoutes.tutorSources && pathname.startsWith("/dev/admin-tutor-sources")) return true;
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 

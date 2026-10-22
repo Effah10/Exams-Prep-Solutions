@@ -79,6 +79,9 @@ test("route table mirrors each page's server gate", () => {
   assert.equal(adminRouteRequirement("/admin/support/tickets/abc"), "support.view");
   assert.equal(adminRouteRequirement("/admin/team"), "team");
   assert.equal(adminRouteRequirement("/admin/audit"), "audit.view");
+  assert.equal(adminRouteRequirement("/admin/tutor-sources"), "content.view");
+  assert.equal(adminRouteRequirement("/admin/tutor-sources/new"), "content.edit");
+  assert.equal(adminRouteRequirement("/admin/tutor-sources/original/abc"), "content.view");
   assert.equal(isKnownAdminRoute("/admin"), false);
   assert.equal(isKnownAdminRoute("/admin/support/tickets"), false);
 });

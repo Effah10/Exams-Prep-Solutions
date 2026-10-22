@@ -9,6 +9,7 @@ import {
   FileQuestion,
   GraduationCap,
   LayoutDashboard,
+  Library,
   LifeBuoy,
   LogOut,
   Menu,
@@ -53,6 +54,7 @@ const NAV_ICONS: Record<AdminNavItemId, LucideIcon> = {
   subjects: BookOpen,
   questions: FileQuestion,
   examPapers: NotebookTabs,
+  tutorSources: Library,
   students: GraduationCap,
   theoryMarking: ClipboardCheck,
   rankings: Medal,
@@ -109,9 +111,15 @@ function AdminSidebar({
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
+  const navRef = useRef<HTMLElement>(null);
   const t = useTranslations("admin.shell");
   const tNav = useTranslations("admin.nav");
   const tA11y = useTranslations("a11y");
+
+  useEffect(() => {
+    const active = navRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    active?.scrollIntoView({ block: "nearest" });
+  }, [pathname]);
 
   return (
     <div className={styles.sidebar} data-mode={mode}>
@@ -121,7 +129,14 @@ function AdminSidebar({
         </span>
       </div>
       <p className={styles.portalLabel}>{t("portal")}</p>
-      <nav aria-label={tA11y("adminNav")} className={styles.nav}>
+      <nav
+        ref={navRef}
+        aria-label={tA11y("adminNav")}
+        className={styles.nav}
+        onFocus={(event) => {
+          if (event.target instanceof HTMLElement) event.target.scrollIntoView({ block: "nearest" });
+        }}
+      >
         {navGroups.map((group) => (
           <div key={group.group} className={styles.group}>
             <p className={styles.groupLabel}>{tNav(`groups.${group.group}`)}</p>

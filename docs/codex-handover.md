@@ -229,6 +229,10 @@ Migration 030 was not edited. Forward migration 033 repeats its `public.admin_pu
 
 ## Staged implementation plan
 
+**Current local stage (21 October 2026):** AI Tutor source desk. The hosted database already has the original `054` (`supabase/migrations/20261021140000_054_tutor_source_desk.sql`), whose `admin_list_tutor_knowledge` function has eight arguments. That file is restored to that applied form and must not be edited again. Pagination is the next local migration, `supabase/migrations/20261021160000_055_tutor_source_list_pages.sql`, and it has not been applied remotely. The desk stages a private UTF-8 text or Markdown file, keeps genuine page markers, saves a draft with the revision last loaded, and approves only the revision on screen. A stale revision keeps the unsaved edit and does not retry approval. The admin library pages 20 rows once 055 is applied. There is still no student chat, voice, model call, AI scoring or adaptive learning. The note at the end of this handover is the source for what the client must supply and how to verify it.
+
+**Next bounded stage after review:** a metered tutor answer that can speak only from `assembleTutorResponse` and must return insufficient evidence when approved support is missing. A matching citation is not a claim that the answer is correct. Still no student chat until that contract is wired, and no voice, scoring or adaptive learning.
+
 1. **Remote baseline gate:** verify remote 032/033 history and objects read-only; when authorised, apply only migration 033 using the manual steps above.
 2. **First product slice — shared mode contract plus Learn preservation:** define a backward-compatible server payload/mode parser and tests around current untimed practice, feedback release, snapshots, resume, and frozen attempts. Keep existing Learn routes working before adding new navigation.
 3. **Past Papers vertical slice:** one subject's published-paper listing through timed start, ordered snapshot, server deadline/auto-submit, and post-submit results, reusing the practice session/results UI.
@@ -914,3 +918,193 @@ Recreated against the approved gold-trophy reference as a centred Dialog overlay
 6. EN/FR/IT, dark mode, 360/390px, reduced motion (static trophy/ring, manual dismiss only).
 
 Stop for review.
+
+## AI Tutor foundation — knowledge storage and retrieval (21 October 2026)
+
+Migration `supabase/migrations/20261021120000_053_tutor_knowledge.sql`. Do not edit 001–052. **Nothing from this file has been applied to the hosted database.** Local only: no commits, pushes, deployments, remote SQL, paid model calls, or downloads of curriculum documents.
+
+053 does not read rankings or motivation tables. When you choose to publish, still apply `050` → `051` → `052` → `053` so history stays in filename order. Do not apply 053 ahead of those three while they are unapplied.
+
+### What this slice reuses
+
+- Admin permissions `content.view`, `content.edit` and `content.publish`, checked again inside the database functions.
+- `has_active_entitlement` for student retrieval. An inactive student is refused. A student with no current trial or subscription receives an empty result.
+- `admin_write_audit` for save, approval and withdrawal. The audit metadata does not store section text.
+- Subjects as the subject key. The shared Ghana question bank is not a fallback. A request for one country, curriculum, subject, level, language or version never returns another.
+- `ai_usage_logs` and `subscription_plans.ai_daily_limit` stay as they are. This slice does not write a usage row and does not call `AiProvider`. A future model call should log feature `tutor` there. Theory-marking runs stay separate and are not tutor knowledge.
+- Passage text is reference data. The future system instruction is the fixed string `TUTOR_SYSTEM_BOUNDARY`. Document text is never copied into it.
+
+### What is stored
+
+One source is a country, curriculum code, subject, level code, language (`en`, `fr` or `it`), document title and resource kind. Kinds are `syllabus_objective` and `teaching_explanation`. A syllabus states an objective. It is not a teaching explanation.
+
+Each source has versions in `draft`, `approved` or `withdrawn`. Only one draft and one approved version can exist at a time. Approving a second version is refused until the current approved version is withdrawn. Withdrawn text stays in the database and is absent from later retrieval. Approved section text cannot be edited. Provenance is a public citation label, an optional staff note, and an optional `https` address that is stored and not fetched. Acquisition is `manual` only.
+
+Sections keep a label, order and page range. A citation uses those fields. A missing page stays null. It is not invented.
+
+`content_sha256` is the revision of the provenance label, the staff note, the source address and the section bodies. The first save of a draft sends no revision. Every later save must send the hash currently stored. Approval must send the hash the publisher reviewed. A mismatch raises `TUTOR_STALE` with SQLSTATE `P0001` and does not write, so a concurrent edit cannot be approved unseen.
+
+Answer keys, marking guides, unapproved suggested solutions, theory AI suggestions and student identity are not columns of these tables and are not searched.
+
+### Locking
+
+Saving, approval and withdrawal all lock the source row, then the version row, and re-read status and content after both locks. `lock_timeout` is 3 seconds. `lock_not_available` and `deadlock_detected` become `TUTOR_BUSY` with SQLSTATE `P0001`, so the caller does not receive a retryable class-40 error. Approved section text remains immutable.
+
+### Retrieval
+
+The method is `lexical_overlap_v1`. It counts shared words of at least three characters after a small stop list. **It is not semantic search.** It does not use embeddings or a model. A paraphrase that does not repeat the section’s words does not match.
+
+Caps: 500 characters in the query, 12 query words kept in alphabetical order, 4 passages, 700 characters from the start of each section. The page numbers still describe the whole stored section. If more than four sections match, the result says so.
+
+Students call `tutor_retrieve_knowledge` only. They cannot select the tables, read drafts, or approve anything. `anon` and `service_role` have no table grant. Server actions in `src/lib/admin/tutor-knowledge-actions.ts` repeat the permission check before the same functions.
+
+### Future response contract
+
+`assembleTutorResponse` builds the contract from retrieved passages only.
+
+- `citations_available` and `citationsMatchScope: true` when at least one citation matches the requested scope and the requested kind (a teaching explanation for teaching, a syllabus objective for an objectives question). That match only means the passage was approved for that country, curriculum, subject, level and language. It does not show that an answer is correct, complete or curriculum-aligned.
+- `insufficient_evidence` with an empty citation list when nothing approved matches, the student is not entitled, or the only match is a syllabus objective and the request is for teaching (`syllabus_only`). The syllabus can be listed as context. It is not sent to a future model as the answer.
+- `answer` is always null and `answerVerified` is always false. No citation is added that was not retrieved. `semanticSearch` is false. The contract does not have a `curriculumAligned` field.
+
+### Admin source desk
+
+Migration `supabase/migrations/20261021140000_054_tutor_source_desk.sql` is the applied desk migration. It depends on 053 and does not edit 001–053. Its list function is `admin_list_tutor_knowledge(text, text, uuid, text, text, text, text, text)`. It returns `{ items }` and stops at 100 rows. That signature is what the hosted database has. Do not change the file again.
+
+Pagination is `supabase/migrations/20261021160000_055_tutor_source_list_pages.sql`. It drops that eight-argument function and creates one ten-argument function, with `p_limit` defaulting to 20 (maximum 100) and `p_offset` defaulting to 0. The result is `{ items, total }`. An eight-argument call still works through those defaults. The two signatures are not left in place together, so PostgreSQL cannot treat an eight-argument call as ambiguous. Rows are ordered by title, or by filename when a staged file has no title, and then by source id, or by original id for a file that is not linked yet. The page and the JSON array use that same order. When several files are linked to one source, the list keeps the newest `created_at`, and the greatest id when those times are equal. 055 does not change tables, rows, or the other desk functions.
+
+The desk is at `/admin/tutor-sources`. `content.view` lists and reads. `content.edit` stages a file and saves a draft. `content.publish` approves and withdraws. No new permission was added.
+
+The library shows the title, one short subtitle, search, subject and status, with kind, language, country, curriculum and level under More filters. Search waits about 300 ms and keeps the current rows until the newer result arrives. Filters live in the URL. The screen shows the real range and only a previous or next page that exists. That paging needs 055.
+
+Add and review stay on one editor. Document shows the file, title, subject, material type, source or publisher, curriculum, country, level and language. Country starts as Not selected and is stored as null until the admin chooses one. Review shows that metadata as a compact summary with Edit details, then the extracted sections and their page references. The metadata form is not repeated there. Save and continue saves first and then opens Review. The Document and Review steps can also be opened without saving, and the typed values stay. Edit details does the same. A link away from the editor asks Stay or Discard in the shared dialog. Closing or reloading the tab still uses the browser warning.
+
+A save that still misses an approval field stays on the staged file. Review names that field, and the banner repeats it, so a saved file does not look ready for approval. A save with every required field writes that same draft onto the file and then runs the existing conversion for the revision just stored. The editor opens the resulting source at `/admin/tutor-sources/[sourceId]`. Approve is shown only to a publisher looking at that clean saved revision. The conversion does not approve the draft. A stale revision, an unreviewed replacement, a missing permission and a server error stay blocked and name that reason.
+
+One primary action is shown: Save and continue when the text can be saved, Save draft for incomplete work, Approve on a clean saved draft, or Back to sources after approval. Save correction draft remains available on an approved version. That correction does not publish and does not replace the approved version. Approval of the correction is refused with `TUTOR_APPROVED_EXISTS` until the approved version is withdrawn. Withdrawal is in More actions and uses the shared confirmation dialog with a reason of at least 8 characters.
+
+Each editable draft section has a remove button named with the section. A blank section added on this page is removed immediately. Any other section asks in the shared dialog first. The removal stays on the page until Save succeeds, and the other sections keep their page references. Approved sections have no remove button. Changing them requires the correction draft.
+
+Test source search stays collapsed under that name. It uses the saved country, curriculum, subject, level, language and material type of the open document. It does not ask for those details again. While a search is running the panel says Searching, and Save and Approve stay available. A match shows the source title, the section and the genuine page reference. Other results say no matching approved content, or that the saved scope has no approved content. A failure says Search failed and offers Retry. The server logs `[tutor-source-search]` with the error code and message, not the query. A draft or withdrawn document says that this text is not included, because only approved sources are searched. `answer` stays null and `answerVerified` stays false. Approved sources can be retrieved by the tutor. They are not added to exams.
+
+The shared admin sidebar hides its scrollbar with `scrollbar-width: none` and still uses `overflow-y: auto`. Focusing a navigation item scrolls it into view. The mobile drawer uses the same navigation.
+
+An original file is UTF-8 `.txt` or `.md`, at most 1,500,000 bytes. The bytes live in `tutor_knowledge_originals`, which has no grant to `public`, `anon`, `authenticated` or `service_role`. Staging and reading go through security-definer functions. The list and the audit row store the filename, size and hash. They do not store the bytes or the section text. A trigger refuses a change to the bytes, the hash, the filename or a second source link.
+
+Page numbers come only from lines such as `--- page 2 ---` or `--- page 2-3 ---`. A missing marker, or a range that cannot be a page, stays blank. The extractor does not choose syllabus or teaching. The admin does. A syllabus objective and a teaching explanation remain different sources.
+
+Save sends the revision last loaded. The first save of a draft sends no revision. A correction of an approved version also sends no revision, so 053 creates a new draft and leaves the approved row unchanged. Approval sends only the hash on screen, and only when the form has been saved. `TUTOR_STALE` keeps the unsaved edit and offers Load latest. The screen does not approve again with a newer hash.
+
+The retrieval preview lists approved passages from `lexical_overlap_v1` through `previewTutorDeskFlow` and `admin_list_approved_tutor_sections`. When the open document has a material type, only that type is shown. It is labelled as matched passages. `answer` stays null and `answerVerified` stays false. It is not a model reply. No new migration was added.
+
+### Local proof
+
+| Check | Result |
+| --- | --- |
+| Isolated database, 053 | `node scripts/local-053-tutor-knowledge-verify/run.mjs` — **60/60** on disposable Postgres (port 55473). Approval, withdrawal, scope, permissions, concurrent save against approval, stale drafts, immutable approved text, and `TUTOR_BUSY` / `TUTOR_STALE` as `P0001`. |
+| Isolated database, 054 then 055 and 056 | `node --experimental-strip-types scripts/local-054-tutor-source-desk-verify/run.mjs` — **64/64** on disposable Postgres (port 55474). An incomplete staged file stays unlinked. Completing it through `promoteTutorWorkspaceFlow` — the function the save action calls after the permission check — writes that draft, converts that revision, reloads the source, approves it, and finds the section with its real pages. Converting the completed form straight against the incomplete revision is refused. The database is built through the original eight-argument 054, a staged file is listed without a total, and a ten-argument call does not exist. 055 is then applied on that same database. One ten-argument function remains, the staged file is still there, an eight-argument call returns `total`, a page past the total is empty, and execute stays with `authenticated`. Five sources with one title and five unlinked files with that same filename are paged two at a time: each row appears once, and repeating the requests returns the same order. The newest linked file is chosen by `created_at`, then by id when the times match. 056 is applied on that same database. An incomplete draft is stored with a null country, subject and provenance, and reading it back returns the same title, text and revision. A second save without that revision is `TUTOR_STALE`. A viewer cannot save or delete. Replacing an unlinked file keeps the typed title, clears the stored sections, marks the extraction unreviewed and changes the revision. Reload of that file uses the new file text. Replacing a linked original is `TUTOR_PROTECTED` and the bytes stay. Conversion of an older workspace revision is `TUTOR_STALE` and the newer text stays. Conversion before the extraction is saved is `TUTOR_REVIEW`. A conversion that fails inside the draft save leaves the file unlinked and the workspace in place; saving the reviewed text and converting again links one draft and removes the workspace. There is no public discard function. Save and Test source search in this run call `saveTutorWorkspaceFlow`, `convertTutorWorkspaceFlow` and `previewTutorDeskFlow`, which are the functions the server actions call after the permission check. An approved passage is returned. A draft whose text contains “blocked drains” is not returned. Saving that draft without its accidental section changes the revision, leaves pages 4–5 on the remaining section, and removes the accidental text. After approval, a teaching search for “blocked drains” returns “Synthetic drain note” with pages 4–5 and does not return a syllabus section that uses the same words. A query with no shared words returns no passages while approved content still exists. A failed search returns an error and the server log contains the database message but not the query. Those synthetic sources are withdrawn afterwards, so the later empty-scope check still passes. A scope with no approved text returns an empty result. A request without a subject does not call the database. After withdrawal, the approved-section list for that scope is empty. Deleting the replacement twice returns deleted and then already_removed. A withdrawn source is refused. A never-approved draft is deleted. A direct delete of a preserved original is still refused. A delete that waits on a held source lock returns `TUTOR_BUSY` and keeps the draft; approving that draft then returns `TUTOR_PROTECTED`. The earlier desk checks still pass: private bytes, reload with a blank page, stale save, approval of the displayed revision, immutable approved text, a correction draft, preview of the approved passage only, withdrawal, and audit without the file text. |
+| Unit tests | Tutor knowledge tests plus audit labels — **25/25**. `desk-state.test.ts` covers saved search scope, material type, search results and section removal. |
+| Typecheck | `npx tsc --noEmit` — pass |
+| Lint | `npx eslint` on the tutor editor, fixture, desk flow, desk state and desk actions — pass |
+| Localisation | `npm run i18n:check` — **4301 keys × 3** |
+| Build | `npm run build` was not run for this search and section correction. Typecheck and eslint passed. |
+
+The browser check for this correction used the in-memory fixture at `/dev/admin-tutor-sources/edit?filled=1` in French. It is not a database-backed browser check. Switching to Review before saving kept the form values. A blank new section was removed without a dialog. Removing Roots opened the shared dialog; Cancel kept it, and confirming removed it only on the page and showed Unsaved changes. Document still showed the same title and publisher. Cancel on the editor opened Stay (`Rester`) and Discard (`Abandonner`); Stay kept the edit. Search on the draft said the document is not included and that no approved content exists for the saved scope. The failure query showed Search failed and Retry, and Save draft stayed enabled. After save and reload, Roots was gone and Leaves kept Pages 2–3. Approval showed Approved and Back to sources, with no second Approve button and no remove button. Search for “plants food” showed Synthetic plant note, Leaves and Pages 2–3. “zzzzunique” showed no matching approved content. The hosted Next.js server actions were not run against the disposable database because they use the hosted session. The isolated script calls the same search and save functions those actions call after the permission check.
+
+Migrations 053–056 were not edited. No new migration was added.
+
+### What you need to supply or confirm
+
+1. The first real documents, as UTF-8 `.txt` or `.md`, with a `--- page N ---` marker where a page number should be cited. Word and DOCX files are not extracted in this slice. For each file: country, curriculum code, subject, level, language, title, whether it is a syllabus objective list or a teaching explanation, and a provenance sentence. The platform will not download these.
+2. Syllabus files and teaching notes as separate sources. A syllabus alone will not be treated as enough to teach.
+3. Which country and curriculum pairs the tutor may use. Retrieval does not fall back to Ghana or to the shared question bank.
+4. Any level or curriculum beyond the named selectors. The screen offers WASSCE, BECE, SHS and JHS, with human labels. A saved value outside that list still appears, but it is not offered as a new choice.
+5. Whether any source language other than English, French or Italian is required.
+6. Who should hold `content.publish`. Those people can approve and withdraw tutor sources. `content.edit` can stage files and save drafts. `content.view` can read drafts and originals.
+7. Whether looking up approved passages should stay outside the daily AI allowance. This slice does that: `ai_daily_limit` applies when a future tutor call uses a model, not when it only retrieves text.
+
+### Remaining limitations
+
+- Plain text and Markdown only. No Word extraction, and no invented page number.
+- The preview is shared-word matching. It is not semantic search and it is not a verified teaching response.
+- A correction is a new draft. It cannot be approved while an approved version of that source still exists. Withdraw the approved version first.
+- Original bytes are in a locked table, not in a storage bucket. The local database stub has no file payload, so that is the preservation proof.
+- Before 055, the list returns at most 100 sources and has no page total. After 055, the library pages 20 sources at a time and one request can ask for at most 100. The preview still reads at most 40 approved sections in one scope.
+- No student chat, voice, model call, AI scoring or adaptive learning.
+
+### Next bounded stage
+
+A metered tutor answer that can speak only from `assembleTutorResponse` and must return insufficient evidence when approved support is missing. A matching citation is not a claim that the answer is correct. Still no student chat until that contract is wired.
+
+### Manual publish steps, when you choose to publish
+
+The hosted database already has the original 054. Do not edit that migration and do not apply it again. Apply only:
+
+`supabase/migrations/20261021160000_055_tutor_source_list_pages.sql`
+
+After it commits, these read-only checks should show one list function, the paged result, and the same execute grants as the other desk functions:
+
+```sql
+select pg_get_function_identity_arguments(p.oid) as args
+from pg_proc p
+join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public'
+  and p.proname = 'admin_list_tutor_knowledge';
+```
+
+Expect one row: `text, text, uuid, text, text, text, text, text, integer, integer`.
+
+```sql
+select
+  has_function_privilege('anon', p.oid, 'execute') as anon,
+  has_function_privilege('authenticated', p.oid, 'execute') as authenticated,
+  has_function_privilege('service_role', p.oid, 'execute') as service_role
+from pg_proc p
+join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public'
+  and p.proname = 'admin_list_tutor_knowledge';
+```
+
+Expect `anon` false, `authenticated` true, `service_role` false.
+
+```sql
+select public.admin_list_tutor_knowledge('', '', null, '', '', '', '', '') ? 'total';
+```
+
+Expect `true`. Run this call as an admin with `content.view`. It uses the original eight arguments. A second ten-argument function must not be present, or this call would be ambiguous.
+
+```sql
+select count(*) from public.tutor_knowledge_originals;
+```
+
+Compare that count with the count taken before 055. It must be the same.
+
+Incomplete drafts and deletion are a later migration, `supabase/migrations/20261021180000_056_tutor_incomplete_drafts.sql`. Apply it only after 055. It does not edit 053, 054 or 055. An unfinished draft is stored on the staged file with null scope fields. It is not a tutor source and is not retrieved. Replacing that file keeps the typed metadata, clears the stored sections and sets `extraction_reviewed` to false. The screen then shows the new file's extraction. Saving that extraction sets `extraction_reviewed` to true. `admin_convert_tutor_workspace` checks that reviewed revision, creates the draft, links the file and deletes the workspace in one transaction. A mismatch is `TUTOR_STALE`. An unreviewed extraction is `TUTOR_REVIEW`. There is no public discard function. Permanent deletion is limited to an unlinked staged file or a draft that has never been approved. A source with an approved or withdrawn version is refused with `TUTOR_PROTECTED`. Repeating a delete of a missing row returns `already_removed`.
+
+After 056, a read-only check:
+
+```sql
+select column_name, is_nullable
+from information_schema.columns
+where table_schema = 'public'
+  and table_name = 'tutor_knowledge_workspaces'
+  and column_name in ('country_code', 'subject_id', 'provenance_label');
+```
+
+Expect `YES` for each. A saved incomplete draft must have those columns null, not a guessed country or the word Unknown.
+
+```sql
+select p.proname
+from pg_proc p
+join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public'
+  and p.proname in ('admin_discard_tutor_workspace', 'admin_convert_tutor_workspace');
+```
+
+Expect only `admin_convert_tutor_workspace`. `extraction_reviewed` on `tutor_knowledge_workspaces` is false after a file replacement and true after the extracted text is saved.
+
+### Shared interaction feedback
+
+Navigation between pages shows a thin indeterminate bar at the top until the new route is ready. It is not a percentage and it does not finish on a timer. A button that submits a change shows a spinner and pending words such as Saving, Uploading or Deleting, and ignores a second click or keyboard submit while that request is running. Filters keep the current rows and say Updating until the latest response arrives. A known validation problem is shown beside the field. A network or server failure uses the existing error banner and keeps what was typed. Success text appears only after the server confirms the write. The objective-answer queue keeps its own small save status.
+
+Stop for review.
+

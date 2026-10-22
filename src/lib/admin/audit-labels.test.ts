@@ -24,6 +24,7 @@ test("actions are grouped by area for their icon", () => {
   assert.equal(auditActionArea("create_support_reply"), "support");
   assert.equal(auditActionArea("update_admin_permissions"), "team");
   assert.equal(auditActionArea("publish_question"), "content");
+  assert.equal(auditActionArea("approve_tutor_knowledge_version"), "content");
   assert.equal(auditActionArea("something", "support_tickets"), "support");
   assert.equal(auditActionArea("something"), "other");
 });
