@@ -2466,7 +2466,8 @@
         "people": "People & access",
         "operations": "Operations",
         "system": "System"
-      }
+      },
+      "tutorAnswer": "Tutor answer"
     },
     "tutorSources": {
       "title": "Tutor sources",
@@ -5100,6 +5101,65 @@
         "lastPublished": "Last published",
         "never": "Not published yet",
         "notRecorded": "Not recorded"
+      }
+    },
+    "tutorAnswer": {
+      "title": "Tutor answer pilot",
+      "lede": "Ask one question against approved teaching explanations in the selected scope.",
+      "scope": "Scope",
+      "subject": "Subject",
+      "curriculum": "Curriculum",
+      "country": "Country",
+      "level": "Level",
+      "language": "Language",
+      "question": "Question",
+      "ask": "Ask tutor",
+      "asking": "Asking the tutor…",
+      "answerTitle": "Tutor answer",
+      "sources": "Sources",
+      "showPassage": "Show passage",
+      "notVerified": "AI generated · Check against sources",
+      "syllabusContext": "Syllabus context (not used as the teaching answer)",
+      "page": "Page {page}",
+      "pages": "Pages {start}–{end}",
+      "noPage": "No page",
+      "curricula": {
+        "wassce": "WASSCE",
+        "bece": "BECE"
+      },
+      "levels": {
+        "shs": "SHS",
+        "jhs": "JHS"
+      },
+      "languages": {
+        "en": "English",
+        "fr": "French",
+        "it": "Italian"
+      },
+      "errors": {
+        "forbidden": "You do not have permission to use the tutor pilot.",
+        "not_configured": "The tutor answer pilot is not configured. Set TUTOR_AI_PROVIDER separately from theory marking.",
+        "invalid_scope": "Choose a complete country, curriculum, subject, level and language.",
+        "empty_question": "Enter a question.",
+        "question_too_long": "The question is too long.",
+        "insufficient_evidence": "Approved teaching explanations were not enough for this question.",
+        "in_progress": "A matching request is already running. Wait for it to finish.",
+        "unknown_outcome": "The earlier request has no confirmed result, so it was not sent to the provider again.",
+        "busy": "Another tutor request for this account is still being saved. Wait a moment and try again.",
+        "conflict": "This request was already saved with a different result.",
+        "limit": "The daily tutor answer limit for this account has been reached.",
+        "timeout": "The tutor request timed out and was not sent again. Your question is still below.",
+        "rate_limited": "The provider rate limit was reached. Try again later.",
+        "insufficient_balance": "The provider account has insufficient balance.",
+        "authentication": "The provider rejected the API key.",
+        "unavailable": "The tutor service is temporarily unavailable.",
+        "invalid_output": "The provider returned an answer that could not be used. Your question is still below.",
+        "provider_error": "The provider call failed. Your question is still below."
+      },
+      "insufficient": {
+        "no_approved_match": "No approved teaching explanation matched this question in the selected scope.",
+        "syllabus_only": "Only syllabus objectives matched. A teaching explanation is required before the tutor can answer.",
+        "model_insufficient": "The tutor found teaching passages but reported that they were not enough to answer."
       }
     }
   },

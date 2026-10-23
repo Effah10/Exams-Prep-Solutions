@@ -45,7 +45,7 @@ export type TutorResourceKind = (typeof TUTOR_RESOURCE_KINDS)[number];
 
 /**
  * Small closed list. A word here is not a match. This does not understand the query.
- * Keep the same words in migration 053.
+ * The same words are in migrations 053 and 063.
  */
 export const TUTOR_STOP_WORDS = [
   "the",
@@ -83,11 +83,14 @@ export const TUTOR_STOP_WORDS = [
   "una",
 ] as const;
 
+/** Short mathematical forms kept even though they are under three characters. */
+export const TUTOR_MATH_TERMS = ["ln", "pi"] as const;
+
 export const TUTOR_RETRIEVAL_LIMITATIONS = [
-  "lexical_overlap_v1 counts shared words of at least three characters after a small stop list. It does not understand meaning, synonyms or paraphrases.",
+  "lexical_overlap_v1 counts shared words after a small stop list. It also keeps short mathematical forms such as pi, ln and x2, and a trailing s on a word of five or more characters. It does not understand meaning, synonyms or paraphrases.",
   "It is not semantic search and does not use embeddings or a model.",
-  "At most 12 query words are kept, chosen alphabetically, and at most 4 sections are returned.",
-  "Each excerpt is at most the first 700 characters of the section. The page reference describes the stored section, not a checked quotation of the whole page.",
+  "At most 12 query words are kept, longest first, and at most 4 sections are returned.",
+  "Each excerpt is at most 700 characters taken around the first matched word. The page reference describes the stored section, not a checked quotation of the whole page.",
   "A syllabus objective is not a teaching explanation. A teaching answer needs an approved teaching explanation.",
   "Draft and withdrawn versions are never returned. There is no fallback to another country, curriculum, subject, level, language or version.",
   "A citation means the passage was approved for the requested country, curriculum, subject, level and language. It does not show that an answer is correct, complete or curriculum-aligned.",

@@ -9,6 +9,7 @@ import {
   assembleTutorResponse,
   buildTutorEvidenceEnvelope,
   referenceLooksLikeInstructions,
+  retrieveTutorAnswerEvidence,
   retrieveTutorPassages,
   tutorTokens,
 } from "./retrieve.ts";
@@ -54,13 +55,13 @@ function doc(overrides: Partial<TutorKnowledgeDocument> = {}): TutorKnowledgeDoc
   };
 }
 
-test("token list matches the database stop list and drops short words", () => {
+test("token list matches the database stop list and keeps a plural stem", () => {
   const sql = fs.readFileSync(
-    path.join(process.cwd(), "supabase", "migrations", "20261021120000_053_tutor_knowledge.sql"),
+    path.join(process.cwd(), "supabase", "migrations", "20261022220000_063_tutor_retrieval_quality.sql"),
     "utf8",
   );
   for (const word of TUTOR_STOP_WORDS) assert.match(sql, new RegExp(`'${word}'`));
-  assert.deepEqual(tutorTokens("the plants and food"), ["food", "plants"]);
+  assert.deepEqual(tutorTokens("the plants and food"), ["food", "plant", "plants"]);
 });
 
 test("shared words match and a missing word does not", () => {
@@ -97,6 +98,29 @@ test("draft, withdrawn and other scopes stay out of retrieval", () => {
   for (const marker of ["DRAFT_ONLY", "WITHDRAWN_ONLY", "NIGERIA_ONLY", "BECE_ONLY", "ENGLISH_ONLY", "JHS_ONLY", "FRENCH_ONLY", "VERSION_TWO"]) {
     assert.equal(text.includes(marker), false, marker);
   }
+});
+
+test("syllabus matches do not take teaching slots before the passage cap", () => {
+  const documents = [0, 1, 2, 3]
+    .map((index) =>
+      doc({
+        resourceKind: "syllabus_objective",
+        sectionId: `objective-${index}`,
+        sectionOrder: index,
+        bodyText: `Learners should describe plants food light ${index}.`,
+      }),
+    )
+    .concat([
+      doc({
+        sectionId: "teach-late",
+        sectionOrder: 9,
+        bodyText: "Plants make food using light in this teaching note.",
+      }),
+    ]);
+  const evidence = retrieveTutorAnswerEvidence(documents, request({ query: "plants food light" }));
+  assert.equal(evidence.teaching.length, 1);
+  assert.equal(evidence.teaching[0]?.sectionId, "teach-late");
+  assert.ok(evidence.syllabus.length <= 2);
 });
 
 test("a syllabus match is not a teaching answer and citations are not invented", () => {
@@ -201,7 +225,7 @@ test("empty queries, the token cap and the passage cap stay bounded", () => {
     request({ query: "apple banana cherry delta echo foxtrot golf hotel india juliet kilo lima zebra" }),
   );
   assert.equal(tokens.queryTruncated, true);
-  assert.deepEqual(tokens.passages.map((passage) => passage.sectionId), ["apple"]);
+  assert.deepEqual(tokens.passages.map((passage) => passage.sectionId), ["apple", "zebra"]);
 
   const long = retrieveTutorPassages(
     [doc({ bodyText: `Longtoken ${"a".repeat(800)}`, pageStart: 12, pageEnd: 14 })],

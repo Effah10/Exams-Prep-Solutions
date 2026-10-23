@@ -231,7 +231,13 @@ Migration 030 was not edited. Forward migration 033 repeats its `public.admin_pu
 
 **Current local stage (21 October 2026):** AI Tutor source desk. The hosted database already has the original `054` (`supabase/migrations/20261021140000_054_tutor_source_desk.sql`), whose `admin_list_tutor_knowledge` function has eight arguments. That file is restored to that applied form and must not be edited again. Pagination is the next local migration, `supabase/migrations/20261021160000_055_tutor_source_list_pages.sql`, and it has not been applied remotely. The desk stages a private UTF-8 text or Markdown file, keeps genuine page markers, saves a draft with the revision last loaded, and approves only the revision on screen. A stale revision keeps the unsaved edit and does not retry approval. The admin library pages 20 rows once 055 is applied. There is still no student chat, voice, model call, AI scoring or adaptive learning. The note at the end of this handover is the source for what the client must supply and how to verify it.
 
-**Next bounded stage after review:** a metered tutor answer that can speak only from `assembleTutorResponse` and must return insufficient evidence when approved support is missing. A matching citation is not a claim that the answer is correct. Still no student chat until that contract is wired, and no voice, scoring or adaptive learning.
+**Retrieval quality (22 October 2026):** migration `supabase/migrations/20261022220000_063_tutor_retrieval_quality.sql` is applied. Lexical overlap keeps short mathematical forms, a trailing `s`, heading words, and an excerpt around a complete matched token. A paraphrase with no shared words still misses.
+
+**Tutor answer pilot (23 October 2026):** admin-only pilot at `/admin/tutor-answer` (permission `content.edit`). It retrieves approved teaching explanations in the selected scope, may list syllabus as context only, and calls DeepSeek only when teaching evidence exists. Configuration uses `TUTOR_AI_*` and does not enable theory marking. Usage reservation is unapplied migration `supabase/migrations/20261023120000_064_tutor_answer_pilot.sql`: one per-admin lock, the daily cap from service-role settings, dispatch saved before the provider call, and an unknown timeout kept so the same operation is not sent again. A timeout does not prove that no charge occurred. DeepSeek returns the completion in that same response, so a timed-out call cannot be fetched later. The service role may record a confirmed result it already holds with `tutor_ai_reconcile_unknown_run`. Successful and confirmed-failed runs stay immutable. Student chat stays off. `answerVerified` stays false. The screen uses the normal admin content width. The answer card is titled “Tutor answer”, sources list the title, section and pages, and the passage opens on request. Changing the question or scope clears the previous answer. An uncertain paid operation is not sent again.
+
+**Answer quality evaluation (23 October 2026):** `src/lib/tutor/answer/quality-eval.ts` scores synthetic fixtures only. It does not read approved database sources. Retrieval failures are reported separately from generation failures. With the fake provider, a direct supported question passes both stages. A correct paraphrase, an unsupported question, a wrong-country passage and a syllabus-only match fail retrieval and do not call a provider. Conflicting teaching passages, an instruction embedded in the reference, and a fabricated citation are retrieval passes and generation failures. `evaluateTutorAnswerQuality()` is the automatic fake run. `evaluateTutorAnswerQualityPaid(provider, "confirm-spend")` refuses without that token and was not run. The screen check at `/dev/admin-tutor-answer` is also a fixture: it does not call the database or a provider. `?state=answer|insufficient|limit|unknown|provider` and `?theme=dark`.
+
+**Next bounded stage after review:** student-facing tutor access, if authorised, only after this pilot and the quality report are accepted. Still no semantic search, voice, scoring or automatic approval.
 
 1. **Remote baseline gate:** verify remote 032/033 history and objects read-only; when authorised, apply only migration 033 using the manual steps above.
 2. **First product slice — shared mode contract plus Learn preservation:** define a backward-compatible server payload/mode parser and tests around current untimed practice, feedback release, snapshots, resume, and frozen attempts. Keep existing Learn routes working before adding new navigation.
@@ -952,9 +958,9 @@ Saving, approval and withdrawal all lock the source row, then the version row, a
 
 ### Retrieval
 
-The method is `lexical_overlap_v1`. It counts shared words of at least three characters after a small stop list. **It is not semantic search.** It does not use embeddings or a model. A paraphrase that does not repeat the section’s words does not match.
+The method is `lexical_overlap_v1`. Migration `supabase/migrations/20261022220000_063_tutor_retrieval_quality.sql` replaces the token and excerpt rules from 053. It still counts shared words after the same stop list. It also keeps `pi`, `ln` and a letter-plus-digits form such as `x2` from `x^2` or `x²`, and it keeps a trailing `s` on a word of five or more characters so `plant` finds `plants`. A section heading counts as well as the body. **It is not semantic search.** It does not use embeddings or a model. A paraphrase that does not repeat a stored word still does not match.
 
-Caps: 500 characters in the query, 12 query words kept in alphabetical order, 4 passages, 700 characters from the start of each section. The page numbers still describe the whole stored section. If more than four sections match, the result says so.
+Caps: 500 characters in the query, 12 query words kept longest first, 4 passages, and at most 700 characters around the first matched word. The page numbers still describe the stored section. They are not a new page for the excerpt. If more than four sections match, the result says so. A matching passage does not prove that an answer is correct. `answer` stays null and `answerVerified` stays false. A syllabus objective is still not used as a teaching explanation.
 
 Students call `tutor_retrieve_knowledge` only. They cannot select the tables, read drafts, or approve anything. `anon` and `service_role` have no table grant. Server actions in `src/lib/admin/tutor-knowledge-actions.ts` repeat the permission check before the same functions.
 
@@ -1110,15 +1116,71 @@ After 058 is applied, confirm the hosted bucket yourself:
 4. Download `original.pdf` with the anon key. It should be refused.
 5. If completion says the source is busy, click Stage again with the same file. Do not delete `storage.objects` from SQL. A leftover `upload.pdf` beside a ready `original.pdf` can be removed from the Storage screen; the ready object stays.
 
-A metered tutor answer stays later. It can speak only from `assembleTutorResponse` and must return insufficient evidence when approved support is missing. OCR, semantic search and student chat stay out of that stage.
+### Tutor answer pilot (local)
+
+Admin URL: `/admin/tutor-answer` (requires `content.edit`). Student access stays disabled.
+
+Environment (server only, never `NEXT_PUBLIC_`):
+
+- `TUTOR_AI_PROVIDER` — `deepseek`, `fake`, or unset/off. Independent of `THEORY_AI_PROVIDER`.
+- `TUTOR_AI_MODEL` — optional; default `deepseek-flash` (official DeepSeek API also accepts `deepseek-v4-pro`).
+- `DEEPSEEK_API_KEY` — shared key with theory marking when both are enabled.
+- `DEEPSEEK_BASE_URL` — optional; default `https://api.deepseek.com`.
+- `TUTOR_AI_TIMEOUT_MS`, `TUTOR_AI_MAX_OUTPUT_TOKENS`, `TUTOR_AI_RUN_LIMIT` — optional bounds.
+- `TUTOR_AI_INPUT_COST_PER_MTOK`, `TUTOR_AI_CACHED_INPUT_COST_PER_MTOK`, `TUTOR_AI_OUTPUT_COST_PER_MTOK` — optional cost logging.
+- Local fake only: `TUTOR_AI_PROVIDER=fake` and optional `TUTOR_AI_FAKE_OUTCOME`.
+
+Teaching sample for a manual admin walkthrough, saved locally at `local-documents/tutor-answer/synthetic-plant-teaching.txt`. It is a synthetic test note, not a curriculum document. Do not treat it as the Mathematics PDF, and do not auto-approve it from this workspace. Stage it yourself as a teaching explanation if you want to try the screen.
+
+```
+--- page 2-3 ---
+# Leaves
+
+SYNTHETIC TEST FIXTURE. This is not a curriculum document and not an official teaching text.
+Plants make food using light in their leaves.
+```
+
+Save it with title `Synthetic plant teaching note`, publisher `Synthetic fixture`, material type teaching explanation, country GH, curriculum wassce, level shs, language English, and the subject you select on the source form. Approve that draft yourself. Then open `/admin/tutor-answer` with that same scope and ask: `How do plants make food using light?`
+
+A syllabus objective alone is not enough and does not trigger a paid call. Synthetic fixtures in `src/lib/tutor/answer/fixtures.ts` are for tests and the smoke script only.
+
+Paid smoke (manual only; do not run from an agent). This reads `DEEPSEEK_API_KEY` from `.env.local` inside the process, does not print the key, does not put it on the command line, makes at most one paid request, uses the synthetic fixture, and does not need migration 064:
+
+```powershell
+node --experimental-strip-types scripts/tutor-answer-smoke.mjs --confirm-spend
+```
+
+Walkthrough: open `/admin/tutor-answer`, choose the saved scope, enter `How do plants make food using light?`, click Ask tutor, wait for the loading state, then read the Tutor answer card and open a source passage. The notice is “AI generated · Check against sources”. If teaching evidence is missing, the screen says so and no provider call is made. A timeout is stored as an unknown outcome and the same operation is not sent again. A timeout does not prove that DeepSeek avoided a charge. The chat completion comes back in that same HTTP response, and a timed-out call leaves no request id to retrieve. If the server still holds a confirmed result for that operation, record it with service-role `tutor_ai_reconcile_unknown_run`. That call does not contact the provider. Successful and confirmed-failed runs stay immutable. Failures keep the question and scope. Changing either one clears the previous answer. The layout polish does not need a migration.
+
+Answer quality, fixtures only: `node --experimental-strip-types --test src/lib/tutor/answer/quality-eval.test.ts`. That run uses the fake provider. It does not read the database and it does not make a paid call. A paid evaluation has to call `evaluateTutorAnswerQualityPaid(provider, "confirm-spend")` and was not run. The screen fixture is `/dev/admin-tutor-answer` (`?state=answer|insufficient|limit|unknown|provider`, `?theme=dark`). It is not a database-backed check.
 
 ### Manual publish steps, when you choose to publish
 
-Migrations 053–061 are already applied. Do not edit them and do not apply them again. The extraction seal is already set. Do not insert another seal row. Apply only:
+Migrations 053–063 are already applied. Do not edit them and do not apply them again. The extraction seal is already set. Apply only:
 
-`supabase/migrations/20261022200000_062_tutor_publisher_name.sql`
+`supabase/migrations/20261023120000_064_tutor_answer_pilot.sql`
 
-`NaCCA` was rejected because a publisher had to be at least 8 characters in the form, `validateTutorDraft`, `admin_save_tutor_knowledge_draft`, and the `tutor_knowledge_versions.provenance_label` check. The full name “National Council for Curriculum and Assessment (NaCCA)” was long enough, so it was stored. Migration 062 changes that check to 2–300 characters after trim and replaces the draft-save length test with the same bound. Blank and one-character names stay invalid. The field offers NaCCA, Ministry of Education and WAEC as suggestions and keeps any other typed name through Save, reload and Extract more pages. It does not assign a publisher on its own. An empty publisher can still use the source address. Restart the Next.js server after applying 062. On the existing 301–340 review, use Extract more pages for 341–380, save, and only then approve as a separate action. Pages 381–385 are the last batch. Do not use Add text manually to transcribe PDF pages. Confirm the provenance check and that the draft save still belongs to `authenticated` only:
+064 adds `tutor_ai_settings`, `tutor_ai_answer_runs`, `admin_begin_tutor_ai_answer` (authenticated, `content.edit`, no caller-supplied cap), `tutor_ai_set_run_limit`, `tutor_ai_mark_dispatched`, `tutor_ai_complete_answer_run`, and `tutor_ai_reconcile_unknown_run` (service role only). The server writes the cap from `TUTOR_AI_RUN_LIMIT` before reserve, marks the run dispatched, and only then calls the provider. The same completion can be saved again. A different result is `TUTOR_AI_CONFLICT`. A timeout stays `unknown`, keeps its diagnostic, and blocks another provider call for that question. `tutor_ai_reconcile_unknown_run` can later attach a confirmed result to that same operation id without calling the provider. Successful and confirmed-failed runs cannot be changed. Restart the Next.js server after applying it and set the `TUTOR_AI_*` variables above. Confirm privileges:
+
+```sql
+select p.proname,
+  has_function_privilege('anon', p.oid, 'execute') as anon,
+  has_function_privilege('authenticated', p.oid, 'execute') as authenticated,
+  has_function_privilege('service_role', p.oid, 'execute') as service_role
+from pg_proc p
+join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public'
+  and p.proname in (
+    'admin_begin_tutor_ai_answer',
+    'tutor_ai_set_run_limit',
+    'tutor_ai_mark_dispatched',
+    'tutor_ai_complete_answer_run',
+    'tutor_ai_reconcile_unknown_run'
+  )
+order by p.proname;
+```
+
+Expect begin true for `authenticated` only. Expect `tutor_ai_set_run_limit`, `tutor_ai_mark_dispatched`, `tutor_ai_complete_answer_run`, and `tutor_ai_reconcile_unknown_run` true for `service_role` only. The curriculum checks below stay as they were:
 
 ```sql
 select public, file_size_limit

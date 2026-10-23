@@ -782,9 +782,103 @@ async function main() {
     await approve(db, PUBLISHER, tokens.data.versionId, tokens.data.contentSha256);
     const truncated = await retrieve(db, ADA, "GH", "wassce", MATHS, "shs", "en", "apple banana cherry delta echo foxtrot golf hotel india juliet kilo lima zebra");
     check(
-      "only the first twelve alphabetical query words are used",
-      truncated.ok && truncated.data.queryTruncated === true && truncated.data.passages.length === 1 && truncated.data.passages[0].sectionLabel === "Apple",
+      "a long query keeps the longest words, so apple and zebra both match",
+      truncated.ok && truncated.data.queryTruncated === true && truncated.data.passages.length === 2 &&
+        truncated.data.passages.map((passage) => passage.sectionLabel).sort().join(",") === "Apple,Zebra",
       JSON.stringify(truncated.data),
+    );
+
+    const late = await save(db, PUBLISHER, null, "GH", "wassce", MATHS, "shs", "en", "Synthetic late quadratic", "teaching_explanation", [
+      { sectionLabel: "Formula", pageStart: 41, pageEnd: 42, bodyText: `${"padding ".repeat(120)}QUADRATIC_MARKER sits under the square root.` },
+    ]);
+    await approve(db, PUBLISHER, late.data.versionId, late.data.contentSha256);
+    const lateHit = await retrieve(db, ADA, "GH", "wassce", MATHS, "shs", "en", "quadratic");
+    check(
+      "an excerpt is taken around the matched words and keeps the stored page",
+      lateHit.ok && lateHit.data.passages.some((passage) => passage.text.includes("QUADRATIC_MARKER") && passage.pageStart === 41 && passage.pageEnd === 42),
+      JSON.stringify(lateHit.data || lateHit.error),
+    );
+
+    const math = await save(db, PUBLISHER, null, "GH", "wassce", MATHS, "shs", "en", "Synthetic math identity", "teaching_explanation", [
+      { sectionLabel: "Identity", pageStart: 7, pageEnd: 8, bodyText: "The identity uses x^2 and pi in this synthetic note." },
+    ]);
+    await approve(db, PUBLISHER, math.data.versionId, math.data.contentSha256);
+    const pi = await retrieve(db, ADA, "GH", "wassce", MATHS, "shs", "en", "pi");
+    const power = await retrieve(db, ADA, "GH", "wassce", MATHS, "shs", "en", "x^2");
+    check(
+      "short mathematical forms pi and x^2 match the stored wording",
+      pi.ok && pi.data.passages.some((passage) => passage.text.includes("pi") && passage.pageStart === 7) &&
+        power.ok && power.data.passages.some((passage) => passage.text.includes("x^2") && passage.pageStart === 7),
+      JSON.stringify({ pi: pi.data || pi.error, power: power.data || power.error }),
+    );
+
+    const decoyPad = "padding ".repeat(120);
+    const excerptOf = async (body, query) => {
+      const out = await db.query(
+        "select public.tutor_knowledge_excerpt($1, public.tutor_knowledge_tokens($2)) as value",
+        [body, query],
+      );
+      return out.rows[0].value;
+    };
+    const piWindow = await excerptOf(`TOPIC_DECOY topic begins this section. ${decoyPad}REAL_PI uses pi here.`, "pi");
+    const powerWindow = await excerptOf(`X20_DECOY x20 begins this section. ${decoyPad}REAL_POWER shows x^2 now.`, "x^2");
+    const superWindow = await excerptOf(`X20_DECOY x20 begins this section. ${decoyPad}REAL_SUPER shows x² now.`, "x²");
+    const pluralWindow = await excerptOf(`PLANTATION_DECOY plantation begins this section. ${decoyPad}REAL_PLURAL many plants grow.`, "plant");
+    const headingWindow = await excerptOf(`OPENING_FILLER ${decoyPad}LATE_SHOULD_STAY_OUT`, "discriminant");
+    check(
+      "pi, x^2, x² and a plural use the complete token beyond the opening decoy",
+      piWindow.text.includes("REAL_PI") && piWindow.text.includes(" pi ") && !piWindow.text.includes("TOPIC_DECOY") && piWindow.text.length <= 700 &&
+        powerWindow.text.includes("x^2") && powerWindow.text.includes("REAL_POWER") && !powerWindow.text.includes("X20_DECOY") && powerWindow.text.length <= 700 &&
+        superWindow.text.includes("x²") && superWindow.text.includes("REAL_SUPER") && !superWindow.text.includes("X20_DECOY") &&
+        pluralWindow.text.includes("plants") && pluralWindow.text.includes("REAL_PLURAL") && !pluralWindow.text.includes("PLANTATION_DECOY") &&
+        headingWindow.text.startsWith("OPENING_FILLER") && !headingWindow.text.includes("LATE_SHOULD_STAY_OUT") && headingWindow.text.length === 700 && headingWindow.truncated === true,
+      JSON.stringify({ piWindow, powerWindow, superWindow, pluralWindow, headingWindow }),
+    );
+    const piSource = await save(db, PUBLISHER, null, "GH", "wassce", MATHS, "shs", "en", "Synthetic pi window", "teaching_explanation", [
+      { sectionLabel: "Constant", pageStart: 23, pageEnd: 24, bodyText: `TOPIC_DECOY topic begins this section. ${decoyPad}REAL_PI uses pi here.` },
+    ]);
+    await approve(db, PUBLISHER, piSource.data.versionId, piSource.data.contentSha256);
+    const piPage = await retrieve(db, ADA, "GH", "wassce", MATHS, "shs", "en", "pi");
+    check(
+      "the pi excerpt keeps the stored page and skips the earlier topic",
+      piPage.ok && piPage.data.passages.some((passage) => passage.pageStart === 23 && passage.pageEnd === 24 && passage.text.includes("REAL_PI") && !passage.text.includes("TOPIC_DECOY") && passage.text.length <= 700),
+      JSON.stringify(piPage.data || piPage.error),
+    );
+
+    const plural = await retrieve(db, ADA, "GH", "wassce", MATHS, "shs", "en", "plant");
+    check(
+      "a trailing s still finds the stored word plants",
+      plural.ok && plural.data.passages.some((passage) => /plants/i.test(passage.text)),
+      JSON.stringify(plural.data || plural.error),
+    );
+    const sunshine = await retrieve(db, ADA, "GH", "wassce", MATHS, "shs", "en", "green organisms generate nutrients from sunshine");
+    check(
+      "a paraphrase with no shared words still does not match",
+      sunshine.ok && sunshine.data.reason === "no_approved_match" && sunshine.data.passages.length === 0,
+      JSON.stringify(sunshine.data || sunshine.error),
+    );
+
+    const withdrawnQuality = await save(db, PUBLISHER, null, "GH", "wassce", MATHS, "shs", "en", "Synthetic withdrawn quality", "teaching_explanation", [
+      { sectionLabel: "Hidden", pageStart: 9, pageEnd: 9, bodyText: "WITHDRAWNQUALITY must stay out of retrieval." },
+    ]);
+    await approve(db, PUBLISHER, withdrawnQuality.data.versionId, withdrawnQuality.data.contentSha256);
+    await rpc(db, PUBLISHER, "admin_withdraw_tutor_knowledge_version", [withdrawnQuality.data.versionId, "Quality fixture is withdrawn"], ["uuid", "text"]);
+    const afterQualityWithdraw = await retrieve(db, ADA, "GH", "wassce", MATHS, "shs", "en", "withdrawnquality");
+    check(
+      "a withdrawn source is absent after the quality rules",
+      afterQualityWithdraw.ok && afterQualityWithdraw.data.passages.length === 0 && !joined(afterQualityWithdraw.data).includes("WITHDRAWNQUALITY"),
+      JSON.stringify(afterQualityWithdraw.data || afterQualityWithdraw.error),
+    );
+
+    const otherCountry = await save(db, PUBLISHER, null, "NG", "wassce", MATHS, "shs", "en", "Synthetic nigeria quality", "teaching_explanation", [
+      { sectionLabel: "Hidden", pageStart: 3, pageEnd: 3, bodyText: "NIGERIAQUALITY must stay in its own country." },
+    ]);
+    await approve(db, PUBLISHER, otherCountry.data.versionId, otherCountry.data.contentSha256);
+    const wrongCountry = await retrieve(db, ADA, "GH", "wassce", MATHS, "shs", "en", "nigeriaquality");
+    check(
+      "another country is not retrieved for the requested scope",
+      wrongCountry.ok && wrongCountry.data.passages.length === 0 && !joined(wrongCountry.data).includes("NIGERIAQUALITY"),
+      JSON.stringify(wrongCountry.data || wrongCountry.error),
     );
 
     const inactiveSource = await save(db, PUBLISHER, null, "GH", "wassce", INACTIVE_SUBJECT, "shs", "en", "Synthetic inactive subject", "teaching_explanation", [

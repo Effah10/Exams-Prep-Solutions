@@ -2466,7 +2466,8 @@
         "people": "Personnes et accès",
         "operations": "Opérations",
         "system": "Système"
-      }
+      },
+      "tutorAnswer": "Réponse du tuteur"
     },
     "tutorSources": {
       "title": "Sources du tuteur",
@@ -5100,6 +5101,65 @@
         "lastPublished": "Dernière publication",
         "never": "Pas encore publiée",
         "notRecorded": "Non enregistrée"
+      }
+    },
+    "tutorAnswer": {
+      "title": "Réponse du tuteur (pilote)",
+      "lede": "Posez une question à partir des explications pédagogiques approuvées dans la portée choisie.",
+      "scope": "Portée",
+      "subject": "Matière",
+      "curriculum": "Curriculum",
+      "country": "Pays",
+      "level": "Niveau",
+      "language": "Langue",
+      "question": "Question",
+      "ask": "Demander au tuteur",
+      "asking": "Le tuteur répond…",
+      "answerTitle": "Réponse du tuteur",
+      "sources": "Sources",
+      "showPassage": "Afficher le passage",
+      "notVerified": "Généré par IA · Vérifier avec les sources",
+      "syllabusContext": "Contexte du programme (pas une explication pédagogique)",
+      "page": "Page {page}",
+      "pages": "Pages {start}–{end}",
+      "noPage": "Sans page",
+      "curricula": {
+        "wassce": "WASSCE",
+        "bece": "BECE"
+      },
+      "levels": {
+        "shs": "SHS",
+        "jhs": "JHS"
+      },
+      "languages": {
+        "en": "Anglais",
+        "fr": "Français",
+        "it": "Italien"
+      },
+      "errors": {
+        "forbidden": "Vous n’avez pas l’autorisation d’utiliser le pilote tuteur.",
+        "not_configured": "Le pilote de réponse du tuteur n’est pas configuré. Définissez TUTOR_AI_PROVIDER séparément du marquage théorique.",
+        "invalid_scope": "Choisissez un pays, un curriculum, une matière, un niveau et une langue.",
+        "empty_question": "Saisissez une question.",
+        "question_too_long": "La question est trop longue.",
+        "insufficient_evidence": "Les explications pédagogiques approuvées ne suffisent pas pour cette question.",
+        "in_progress": "Une demande identique est déjà en cours. Attendez la fin.",
+        "unknown_outcome": "La demande précédente n’a pas de résultat confirmé, elle n’a donc pas été renvoyée au fournisseur.",
+        "busy": "Une autre demande tuteur pour ce compte est encore en cours d’enregistrement. Patientez un moment, puis réessayez.",
+        "conflict": "Cette demande a déjà été enregistrée avec un résultat différent.",
+        "limit": "La limite quotidienne de réponses tuteur pour ce compte est atteinte.",
+        "timeout": "La demande a expiré et n’a pas été renvoyée. Votre question est toujours ci-dessous.",
+        "rate_limited": "La limite du fournisseur est atteinte. Réessayez plus tard.",
+        "insufficient_balance": "Le solde du fournisseur est insuffisant.",
+        "authentication": "Le fournisseur a refusé la clé API.",
+        "unavailable": "Le service tuteur est temporairement indisponible.",
+        "invalid_output": "Le fournisseur a renvoyé une réponse inutilisable. Votre question est toujours ci-dessous.",
+        "provider_error": "L’appel au fournisseur a échoué. Votre question est toujours ci-dessous."
+      },
+      "insufficient": {
+        "no_approved_match": "Aucune explication pédagogique approuvée ne correspond à cette question dans la portée choisie.",
+        "syllabus_only": "Seuls des objectifs du programme correspondent. Une explication pédagogique est requise avant une réponse.",
+        "model_insufficient": "Le tuteur a trouvé des passages pédagogiques mais a indiqué qu’ils ne suffisaient pas."
       }
     }
   },

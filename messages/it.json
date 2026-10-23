@@ -2466,7 +2466,8 @@
         "people": "Persone e accessi",
         "operations": "Operazioni",
         "system": "Sistema"
-      }
+      },
+      "tutorAnswer": "Risposta del tutor"
     },
     "tutorSources": {
       "title": "Fonti del tutor",
@@ -5100,6 +5101,65 @@
         "lastPublished": "Ultima pubblicazione",
         "never": "Non ancora pubblicata",
         "notRecorded": "Non registrata"
+      }
+    },
+    "tutorAnswer": {
+      "title": "Risposta del tutor (pilota)",
+      "lede": "Fai una domanda sulle spiegazioni didattiche approvate nell’ambito selezionato.",
+      "scope": "Ambito",
+      "subject": "Materia",
+      "curriculum": "Curriculum",
+      "country": "Paese",
+      "level": "Livello",
+      "language": "Lingua",
+      "question": "Domanda",
+      "ask": "Chiedi al tutor",
+      "asking": "Il tutor sta rispondendo…",
+      "answerTitle": "Risposta del tutor",
+      "sources": "Fonti",
+      "showPassage": "Mostra il passaggio",
+      "notVerified": "Generato dall’IA · Confronta con le fonti",
+      "syllabusContext": "Contesto del programma (non usato come spiegazione)",
+      "page": "Pagina {page}",
+      "pages": "Pagine {start}–{end}",
+      "noPage": "Senza pagina",
+      "curricula": {
+        "wassce": "WASSCE",
+        "bece": "BECE"
+      },
+      "levels": {
+        "shs": "SHS",
+        "jhs": "JHS"
+      },
+      "languages": {
+        "en": "Inglese",
+        "fr": "Francese",
+        "it": "Italiano"
+      },
+      "errors": {
+        "forbidden": "Non hai l’autorizzazione per usare il pilota del tutor.",
+        "not_configured": "Il pilota di risposta del tutor non è configurato. Imposta TUTOR_AI_PROVIDER separatamente dalla correzione di teoria.",
+        "invalid_scope": "Scegli paese, curriculum, materia, livello e lingua.",
+        "empty_question": "Inserisci una domanda.",
+        "question_too_long": "La domanda è troppo lunga.",
+        "insufficient_evidence": "Le spiegazioni didattiche approvate non bastano per questa domanda.",
+        "in_progress": "Una richiesta uguale è già in corso. Attendi che finisca.",
+        "unknown_outcome": "La richiesta precedente non ha un risultato confermato, quindi non è stata inviata di nuovo al fornitore.",
+        "busy": "Un’altra richiesta del tutor per questo account è ancora in salvataggio. Attendi un momento e riprova.",
+        "conflict": "Questa richiesta è già stata salvata con un risultato diverso.",
+        "limit": "È stato raggiunto il limite giornaliero di risposte del tutor per questo account.",
+        "timeout": "La richiesta è scaduta e non è stata inviata di nuovo. La domanda resta sotto.",
+        "rate_limited": "È stato raggiunto il limite del fornitore. Riprova più tardi.",
+        "insufficient_balance": "Il saldo del fornitore non è sufficiente.",
+        "authentication": "Il fornitore ha rifiutato la chiave API.",
+        "unavailable": "Il servizio tutor non è temporaneamente disponibile.",
+        "invalid_output": "Il fornitore ha restituito una risposta non utilizzabile. La domanda resta sotto.",
+        "provider_error": "La chiamata al fornitore non è riuscita. La domanda resta sotto."
+      },
+      "insufficient": {
+        "no_approved_match": "Nessuna spiegazione didattica approvata corrisponde a questa domanda nell’ambito selezionato.",
+        "syllabus_only": "Sono risultati solo obiettivi del programma. Serve una spiegazione didattica prima di rispondere.",
+        "model_insufficient": "Il tutor ha trovato passaggi didattici ma ha indicato che non bastavano."
       }
     }
   },

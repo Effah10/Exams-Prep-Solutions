@@ -1,4 +1,5 @@
 import {
+  TUTOR_MATH_TERMS,
   TUTOR_MAX_PASSAGE_CHARS,
   TUTOR_MAX_PASSAGES,
   TUTOR_MAX_QUERY_CHARS,
@@ -20,6 +21,19 @@ import type {
 } from "./types.ts";
 
 const STOP = new Set<string>(TUTOR_STOP_WORDS);
+const MATH_TERMS = new Set<string>(TUTOR_MATH_TERMS);
+const SUPERSCRIPTS: Record<string, string> = {
+  "⁰": "0",
+  "¹": "1",
+  "²": "2",
+  "³": "3",
+  "⁴": "4",
+  "⁵": "5",
+  "⁶": "6",
+  "⁷": "7",
+  "⁸": "8",
+  "⁹": "9",
+};
 
 const INSTRUCTION_PATTERNS = [
   /\b(ignore|disregard|forget|override)\b[^.\n]{0,80}\b(instruction|instructions|prompt|rules|above|previous)\b/i,
@@ -33,19 +47,115 @@ export function referenceLooksLikeInstructions(text: string) {
   return INSTRUCTION_PATTERNS.some((pattern) => pattern.test(text));
 }
 
-/** Alphabetical distinct tokens. Extra words beyond the cap are dropped, not ranked by importance. */
+/** Same token rules as tutor_knowledge_tokens in migration 063. */
+export function normalizeTutorText(text: string) {
+  return text
+    .toLocaleLowerCase("en")
+    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, (char) => SUPERSCRIPTS[char] ?? char)
+    .replace(/([a-z])\^(\d)/g, "$1$2");
+}
+
+function keepTutorToken(token: string) {
+  if (STOP.has(token)) return false;
+  if (token.length >= TUTOR_MIN_TOKEN_CHARS) return true;
+  if (MATH_TERMS.has(token)) return true;
+  return /^[a-z]\d+$/.test(token);
+}
+
 export function tutorTokens(text: string) {
   const seen = new Set<string>();
-  for (const raw of text.toLocaleLowerCase("en").split(/[^\p{L}\p{N}]+/u)) {
-    if (raw.length < TUTOR_MIN_TOKEN_CHARS || STOP.has(raw)) continue;
-    seen.add(raw);
+  for (const token of normalizeTutorText(text).split(/[^\p{L}\p{N}]+/u)) {
+    if (!keepTutorToken(token)) continue;
+    seen.add(token);
+    if (token.length >= 5 && token.endsWith("s") && !token.endsWith("ss")) seen.add(token.slice(0, -1));
   }
   return [...seen].sort();
 }
 
-export function clipPassage(text: string) {
+/** Longest words first, then alphabetical, so a long query keeps its content words. */
+export function tutorQueryTokens(text: string) {
+  return [...tutorTokens(text)]
+    .sort((left, right) => right.length - left.length || (left < right ? -1 : left > right ? 1 : 0))
+    .slice(0, TUTOR_MAX_QUERY_TOKENS);
+}
+
+const TOKEN_CHAR = /[\p{L}\p{N}]/u;
+
+function stemOf(token: string) {
+  if (token.length >= 5 && token.endsWith("s") && !token.endsWith("ss")) return token.slice(0, -1);
+  return null;
+}
+
+/**
+ * Complete tokens in the stored text, with the original start of each one.
+ * x^2 and x² become x2, and the start stays on the original character.
+ */
+function tutorTokenSpans(text: string) {
+  const units: { ch: string; start: number }[] = [];
+  let offset = 0;
+  for (const ch of text) {
+    const mapped = SUPERSCRIPTS[ch] ?? ch.toLocaleLowerCase("en");
+    for (const piece of mapped) units.push({ ch: piece, start: offset });
+    offset += ch.length;
+  }
+  const spans: { form: string; start: number }[] = [];
+  let index = 0;
+  while (index < units.length) {
+    const ch = units[index].ch;
+    const caret = units[index + 1]?.ch === "^";
+    const digit = (units[index + 2]?.ch ?? "") >= "0" && (units[index + 2]?.ch ?? "") <= "9";
+    if (ch >= "a" && ch <= "z" && caret && digit) {
+      let end = index + 2;
+      while ((units[end + 1]?.ch ?? "") >= "0" && (units[end + 1]?.ch ?? "") <= "9") end += 1;
+      const digits = units.slice(index + 2, end + 1).map((unit) => unit.ch).join("");
+      spans.push({ form: `${ch}${digits}`, start: units[index].start });
+      index = end + 1;
+      continue;
+    }
+    if (TOKEN_CHAR.test(ch)) {
+      let end = index;
+      while (units[end + 1] && TOKEN_CHAR.test(units[end + 1].ch)) end += 1;
+      spans.push({
+        form: units.slice(index, end + 1).map((unit) => unit.ch).join(""),
+        start: units[index].start,
+      });
+      index = end + 1;
+      continue;
+    }
+    index += 1;
+  }
+  return spans;
+}
+
+/** Earliest complete token, including a trailing s and the original form of x^2 or x². */
+export function tutorMatchAt(text: string, token: string) {
+  let at = -1;
+  for (const span of tutorTokenSpans(text)) {
+    if (span.form !== token && stemOf(span.form) !== token) continue;
+    if (at < 0 || span.start < at) at = span.start;
+  }
+  return at;
+}
+
+/**
+ * Up to 700 characters around the earliest complete matched word.
+ * A heading-only match stays at the start. The stored page is unchanged.
+ */
+export function clipPassage(text: string, tokens: readonly string[] = []) {
   if (text.length <= TUTOR_MAX_PASSAGE_CHARS) return { text, truncated: false };
-  return { text: text.slice(0, TUTOR_MAX_PASSAGE_CHARS), truncated: true };
+  let at = -1;
+  for (const token of tokens) {
+    const found = tutorMatchAt(text, token);
+    if (found >= 0 && (at < 0 || found < at)) at = found;
+  }
+  if (at < 0) return { text: text.slice(0, TUTOR_MAX_PASSAGE_CHARS), truncated: true };
+  let start = Math.max(0, at - 80);
+  if (start > 0) {
+    const space = text.slice(start, start + 40).indexOf(" ");
+    if (space >= 0) start += space + 1;
+  }
+  const end = Math.min(text.length, start + TUTOR_MAX_PASSAGE_CHARS);
+  return { text: text.slice(start, end), truncated: start > 0 || end < text.length };
 }
 
 function inScope(document: TutorKnowledgeDocument, request: TutorRetrievalRequest) {
@@ -73,15 +183,18 @@ export function retrieveTutorPassages(
   }
   const tokens = tutorTokens(query);
   const queryTruncated = tokens.length > TUTOR_MAX_QUERY_TOKENS;
-  const used = queryTruncated ? tokens.slice(0, TUTOR_MAX_QUERY_TOKENS) : tokens;
+  const used = tutorQueryTokens(query);
   if (used.length === 0) return emptyPayload("empty_query", false, false);
 
   const ranked = documents.flatMap((document) => {
     if (!inScope(document, request)) return [];
-    const sectionTokens = new Set(tutorTokens(document.bodyText));
+    const sectionTokens = new Set([
+      ...tutorTokens(document.bodyText),
+      ...tutorTokens(document.sectionLabel),
+    ]);
     const overlap = used.filter((token) => sectionTokens.has(token)).length;
     if (overlap === 0) return [];
-    const clipped = clipPassage(document.bodyText);
+    const clipped = clipPassage(document.bodyText, used);
     const passage: TutorPassage = {
       role: "reference",
       untrusted: referenceLooksLikeInstructions(clipped.text),
@@ -128,6 +241,94 @@ export function retrieveTutorPassages(
     queryTruncated,
     matchesOmitted: ranked.length > TUTOR_MAX_PASSAGES,
     passages: ranked.slice(0, TUTOR_MAX_PASSAGES),
+  };
+}
+
+const TUTOR_MAX_SYLLABUS_CONTEXT = 2;
+
+/**
+ * Teaching explanations are ranked and capped on their own.
+ * Syllabus matches may be listed as context but never take a teaching slot.
+ */
+export function retrieveTutorAnswerEvidence(
+  documents: readonly TutorKnowledgeDocument[],
+  request: TutorRetrievalRequest,
+): {
+  teaching: TutorPassage[];
+  syllabus: TutorPassage[];
+  queryTruncated: boolean;
+  teachingOmitted: boolean;
+  reason: TutorRetrievalPayload["reason"];
+} {
+  const query = request.query.trim();
+  if (query.length > TUTOR_MAX_QUERY_CHARS) {
+    return { teaching: [], syllabus: [], queryTruncated: false, teachingOmitted: false, reason: "query_too_long" };
+  }
+  const tokens = tutorTokens(query);
+  const queryTruncated = tokens.length > TUTOR_MAX_QUERY_TOKENS;
+  const used = tutorQueryTokens(query);
+  if (used.length === 0) {
+    return { teaching: [], syllabus: [], queryTruncated: false, teachingOmitted: false, reason: "empty_query" };
+  }
+
+  const teachingAll: TutorPassage[] = [];
+  const syllabusAll: TutorPassage[] = [];
+  for (const document of documents) {
+    if (!inScope(document, request)) continue;
+    const sectionTokens = new Set([
+      ...tutorTokens(document.bodyText),
+      ...tutorTokens(document.sectionLabel),
+    ]);
+    const overlap = used.filter((token) => sectionTokens.has(token)).length;
+    if (overlap === 0) continue;
+    const clipped = clipPassage(document.bodyText, used);
+    const passage: TutorPassage = {
+      role: "reference",
+      untrusted: referenceLooksLikeInstructions(clipped.text),
+      versionId: document.versionId,
+      sectionId: document.sectionId,
+      sourceId: document.sourceId,
+      documentTitle: document.documentTitle,
+      resourceKind: document.resourceKind,
+      sectionLabel: document.sectionLabel,
+      sectionOrder: document.sectionOrder,
+      pageStart: document.pageStart,
+      pageEnd: document.pageEnd,
+      countryCode: document.countryCode,
+      curriculumCode: document.curriculumCode,
+      subjectId: document.subjectId,
+      levelCode: document.levelCode,
+      languageCode: document.languageCode,
+      versionNumber: document.versionNumber,
+      provenanceLabel: document.provenanceLabel,
+      overlap,
+      text: clipped.text,
+      truncated: clipped.truncated,
+    };
+    if (document.resourceKind === "teaching_explanation") teachingAll.push(passage);
+    else if (document.resourceKind === "syllabus_objective") syllabusAll.push(passage);
+  }
+
+  const byRank = (a: TutorPassage, b: TutorPassage) => {
+    if (b.overlap !== a.overlap) return b.overlap - a.overlap;
+    if (b.versionNumber !== a.versionNumber) return b.versionNumber - a.versionNumber;
+    const aPage = a.pageStart ?? Number.MAX_SAFE_INTEGER;
+    const bPage = b.pageStart ?? Number.MAX_SAFE_INTEGER;
+    if (aPage !== bPage) return aPage - bPage;
+    if (a.sectionOrder !== b.sectionOrder) return a.sectionOrder - b.sectionOrder;
+    return a.sectionId < b.sectionId ? -1 : a.sectionId > b.sectionId ? 1 : 0;
+  };
+  teachingAll.sort(byRank);
+  syllabusAll.sort(byRank);
+
+  const teaching = teachingAll.slice(0, TUTOR_MAX_PASSAGES);
+  const syllabus = syllabusAll.slice(0, TUTOR_MAX_SYLLABUS_CONTEXT);
+  return {
+    teaching,
+    syllabus,
+    queryTruncated,
+    teachingOmitted: teachingAll.length > TUTOR_MAX_PASSAGES,
+    reason: teaching.length === 0 ? (syllabus.length > 0 ? null : "no_approved_match") : null,
   };
 }
 

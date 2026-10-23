@@ -1,0 +1,164 @@
+.page {
+  display: grid;
+  gap: 1rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.head {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.title {
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.lede {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.panel,
+.answerCard {
+  display: grid;
+  gap: 0.85rem;
+  min-width: 0;
+  border: 1px solid var(--admin-border);
+  border-radius: 0.9rem;
+  background: var(--admin-surface);
+  padding: 0.9rem;
+}
+
+.answerCard {
+  border-left: 3px solid var(--admin-green);
+  gap: 0.75rem;
+}
+
+.scopeGrid {
+  display: grid;
+  gap: 0.65rem;
+  grid-template-columns: 1fr;
+}
+
+.field,
+.question {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.label,
+.cardTitle {
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+
+.cardTitle {
+  font-size: 1.05rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.status {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 0.9rem;
+}
+
+.answer {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.paragraph {
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.notice {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.sources {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0;
+  padding: 0.15rem 0 0;
+  list-style: none;
+  border-top: 1px solid var(--admin-border);
+}
+
+.source {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+  padding-top: 0.65rem;
+}
+
+.sourceTitle {
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: 0.92rem;
+  font-weight: 650;
+}
+
+.sourceMeta {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 0.82rem;
+}
+
+.passage {
+  min-width: 0;
+}
+
+.passage summary {
+  width: fit-content;
+  color: var(--admin-green);
+  font-size: 0.82rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.passage summary:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 2px;
+}
+
+.excerpt {
+  margin: 0.45rem 0 0;
+  color: var(--admin-ink);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+@media (min-width: 640px) {
+  .scopeGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1100px) {
+  .scopeGrid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
