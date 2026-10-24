@@ -18,7 +18,7 @@ import {
   recoveryCallbackUrl,
   recoveryReturnLoginPath,
 } from "@/lib/auth/recovery";
-import { clearRecoveryIntent, markRecoveryIntent, readRecoveryIntent } from "@/lib/auth/recovery-intent";
+import { clearPasswordUpdated, clearRecoveryIntent, markPasswordUpdated, markRecoveryIntent, readPasswordUpdated, readRecoveryIntent } from "@/lib/auth/recovery-intent";
 import { isSilentSignupOutcome, signupDisposition } from "@/lib/auth/register-flow";
 import { getPostAuthPath } from "@/lib/auth/safe-redirect";
 import { getPublicEnv } from "@/lib/env";
@@ -333,13 +333,27 @@ export async function resetPasswordAction(
     };
   }
 
+  const alreadyUpdated = await readPasswordUpdated();
   const intent = await readRecoveryIntent();
   const supabase = await createSupabaseServerClient();
   const currentUser = await captureAuthRequest(() => supabase.auth.getUser());
+  const user = currentUser.ok ? currentUser.value.data.user : null;
+  const newRecoveryAttempt = Boolean(intent && user);
+
+  if (alreadyUpdated && !newRecoveryAttempt) {
+    return {
+      success: "passwordUpdated",
+      loginPath: recoveryReturnLoginPath({ appearancePortal: alreadyUpdated }),
+    };
+  }
+
+  if (alreadyUpdated) {
+    await clearPasswordUpdated();
+  }
+
   if (!currentUser.ok) {
     return { error: getAuthErrorMessage(currentUser.error) };
   }
-  const { user } = currentUser.value.data;
 
   if (!canResetPassword({ hasIntent: Boolean(intent), hasUser: Boolean(user) }) || !user || !intent) {
     return { error: "resetInvalid" };
@@ -365,8 +379,13 @@ export async function resetPasswordAction(
     appearancePortal: intent.portal,
   });
 
-  await supabase.auth.signOut({ scope: "local" });
-  await clearRecoveryIntent();
+  await markPasswordUpdated(intent.portal);
+  try {
+    await supabase.auth.signOut({ scope: "local" });
+    await clearRecoveryIntent();
+  } catch {
+    logAuthEvent("password_update_cleanup_failed", { code: "cleanup_failed" });
+  }
 
   return {
     success: "passwordUpdated",

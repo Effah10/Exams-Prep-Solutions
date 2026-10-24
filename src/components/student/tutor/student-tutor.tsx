@@ -192,7 +192,16 @@ export function StudentTutorScreen({
         </form>
       ) : (
         <section className={styles.closed} role="status">
-          <h2 className={styles.closedTitle}>{t("closedTitle")}</h2>
+          <span className={styles.closedIcon} aria-hidden="true">
+            <Sparkles size={20} />
+          </span>
+          <h2 className={styles.closedTitle}>
+            {access.reason === "pilot_off" || access.reason === "not_included"
+              ? t("soonTitle")
+              : access.reason === "not_entitled"
+                ? t("planTitle")
+                : t("closedTitle")}
+          </h2>
           <p className={styles.closedBody}>{t(`blocked.${access.reason}`)}</p>
           <div className={styles.closedActions}>
             {access.reason === "not_entitled" ? (
@@ -225,6 +234,14 @@ function Answer({ result }: { result: TutorAnswerResult }) {
   const reason = result.insufficientReason;
   const reasonText =
     reason === "no_approved_match" || reason === "syllabus_only" || reason === "model_insufficient" ? t(`insufficient.${reason}`) : null;
+  if (!result.answer) {
+    return (
+      <section className={styles.noticeCard} role="status">
+        <h2 className={styles.closedTitle}>{t("noMatchTitle")}</h2>
+        <p className={styles.closedBody}>{reasonText ?? t("insufficient.no_approved_match")}</p>
+      </section>
+    );
+  }
   return (
     <section className={styles.answer} aria-busy="false" aria-labelledby="student-tutor-answer-title">
       <div className={styles.answerHead}>

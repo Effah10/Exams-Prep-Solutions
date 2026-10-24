@@ -104,7 +104,8 @@ export function classifyAuthFailure(error?: {
     code === "weak_password" ||
     blob.includes("password should be at least") ||
     blob.includes("password is too short") ||
-    blob.includes("password is known to be weak")
+    blob.includes("password is known to be weak") ||
+    blob.includes("cannot be longer than")
   ) {
     return "password_policy";
   }
@@ -156,7 +157,7 @@ export function authFailureUserMessage(kind: AuthFailureKind) {
     case "same_password":
       return "Choose a password different from your current password.";
     case "password_policy":
-      return "Password must be at least 8 characters.";
+      return "Choose a password that meets every requirement.";
     default:
       return "We could not complete that request. Check your details and try again.";
   }

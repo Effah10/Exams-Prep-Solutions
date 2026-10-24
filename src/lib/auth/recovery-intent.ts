@@ -7,8 +7,11 @@ import { authRoutes } from "@/lib/constants/routes";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 import {
+  PASSWORD_UPDATED_COOKIE,
   RECOVERY_INTENT_COOKIE,
+  parseRecoveryPortal,
   parseRecoveryIntent,
+  passwordUpdatedCookieOptions,
   serializeRecoveryIntent,
   type RecoveryPortal,
 } from "./recovery.ts";
@@ -42,6 +45,21 @@ export async function hasRecoveryIntent() {
 export async function clearRecoveryIntent() {
   const store = await cookies();
   store.set(RECOVERY_INTENT_COOKIE, "", cookieOptions(0));
+}
+
+export async function markPasswordUpdated(portal: RecoveryPortal) {
+  const store = await cookies();
+  store.set(PASSWORD_UPDATED_COOKIE, portal, passwordUpdatedCookieOptions());
+}
+
+export async function readPasswordUpdated() {
+  const store = await cookies();
+  return parseRecoveryPortal(store.get(PASSWORD_UPDATED_COOKIE)?.value);
+}
+
+export async function clearPasswordUpdated() {
+  const store = await cookies();
+  store.set(PASSWORD_UPDATED_COOKIE, "", { ...passwordUpdatedCookieOptions(), maxAge: 0 });
 }
 
 export async function getRecoverySessionUser() {

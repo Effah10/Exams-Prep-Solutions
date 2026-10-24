@@ -108,9 +108,10 @@ test("invite validation normalises input and rejects unknown permissions and lev
 
 test("invite acceptance requires a well-formed token and matching passwords", () => {
   const token = "A".repeat(43);
-  assert.equal(acceptInviteSchema.safeParse({ token, password: "longenough", confirmPassword: "longenough" }).success, true);
-  assert.equal(acceptInviteSchema.safeParse({ token: "short", password: "longenough", confirmPassword: "longenough" }).success, false);
-  const mismatch = acceptInviteSchema.safeParse({ token, password: "longenough", confirmPassword: "different1" });
+  const password = "Abcdefghijklm1!";
+  assert.equal(acceptInviteSchema.safeParse({ token, password, confirmPassword: password }).success, true);
+  assert.equal(acceptInviteSchema.safeParse({ token: "short", password, confirmPassword: password }).success, false);
+  const mismatch = acceptInviteSchema.safeParse({ token, password, confirmPassword: "Abcdefghijklm1?" });
   assert.equal(mismatch.success, false);
   if (!mismatch.success) assert.equal(mismatch.error.issues[0]?.message, "passwordMismatch");
 });

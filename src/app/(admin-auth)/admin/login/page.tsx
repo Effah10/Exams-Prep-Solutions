@@ -8,6 +8,7 @@ import { AdminLoginForm } from "@/components/forms/admin-login-form";
 import { adminLandingForSession } from "@/lib/admin/access";
 import { loginVisitorState } from "@/lib/auth/portal-policy";
 import { getRecoverySessionUser } from "@/lib/auth/recovery-intent";
+import { normalizeAuthNotice } from "@/lib/auth/links";
 import { getOptionalAuth } from "@/lib/auth/require-user";
 import { getPostAuthPath, getSafeRedirectPath } from "@/lib/auth/safe-redirect";
 import { adminRoutes, authRoutes } from "@/lib/constants/routes";
@@ -26,12 +27,21 @@ export default async function AdminLoginPage({
   searchParams: Promise<{
     next?: string;
     error?: string;
+    notice?: string;
   }>;
 }) {
   const params = await searchParams;
   const nextPath = params.next ? getSafeRedirectPath(params.next, "") || undefined : undefined;
   const tErrors = await getTranslations("errors");
-  const notice = params.error === "inactive" ? tErrors("inactive") : undefined;
+  const noticeCode = normalizeAuthNotice(params.notice);
+  const notice =
+    noticeCode && noticeCode !== "passwordUpdated"
+      ? undefined
+      : noticeCode === "passwordUpdated"
+        ? tErrors("passwordUpdated")
+        : params.error === "inactive"
+          ? tErrors("inactive")
+          : undefined;
   const auth = await getOptionalAuth();
   const visitor = loginVisitorState("admin", auth?.profile);
   const recovery = await getRecoverySessionUser();
@@ -56,7 +66,7 @@ export default async function AdminLoginPage({
         <AdminLoginForm
           nextPath={nextPath}
           notice={notice}
-          noticeVariant={params.error ? "error" : "info"}
+          noticeVariant={noticeCode === "passwordUpdated" ? "success" : params.error ? "error" : "info"}
         />
       )}
     </LoginExperience>

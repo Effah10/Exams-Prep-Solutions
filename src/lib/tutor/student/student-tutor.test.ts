@@ -105,7 +105,7 @@ test("the pilot is off until the flag and scope are explicit", () => {
 
   const strangerUnpaid = decideStudentTutorAccess({ ...base, studentId: OTHER, entitled: false, env: readyEnv });
   assert.equal(strangerUnpaid.ok, false);
-  if (!strangerUnpaid.ok) assert.equal(strangerUnpaid.reason, "not_entitled");
+  if (!strangerUnpaid.ok) assert.equal(strangerUnpaid.reason, "not_included");
 
   const inactive = decideStudentTutorAccess({ ...base, isActive: false, env: readyEnv });
   assert.equal(inactive.ok, false);

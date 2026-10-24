@@ -1,18 +1,34 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { readFileSync } from "node:fs";
+
 import {
+  PASSWORD_AUTH_MAX_BYTES,
+  PASSWORD_SYMBOLS,
+  passwordCharacterLength,
+  passwordMeetsComposition,
+  passwordRequirementStatus,
+  passwordUtf8Bytes,
+} from "./password-rules.ts";
+import {
+  PASSWORD_UPDATED_MAX_AGE_SECONDS,
   canResetPassword,
+  hasFreshRecoveryLink,
   isRecoveryEmailLink,
   parseRecoveryIntent,
+  passwordUpdatedCookieOptions,
+  passwordUpdatedLoginDestination,
   recoveryCallbackUrl,
   recoveryForgotPath,
+  recoveryLoginBounce,
   recoveryLoginPath,
   recoveryReturnLoginPath,
   recoverySessionRedirect,
+  resetPasswordView,
   serializeRecoveryIntent,
 } from "./recovery.ts";
-import { forgotPasswordSchema, resetPasswordSchema } from "../validators/auth.ts";
+import { forgotPasswordSchema, loginSchema, resetPasswordSchema } from "../validators/auth.ts";
 
 test("recovery intent cookies store portal appearance only", () => {
   assert.deepEqual(parseRecoveryIntent("1"), { portal: "student" });
@@ -73,23 +89,160 @@ test("forgot-password email validation stays generic", () => {
   assert.equal(forgotPasswordSchema.safeParse({ email: "ama@example.com" }).success, true);
 });
 
-test("reset password uses the shared password policy", () => {
+const VALID_PASSWORD = "Abcdefghijklm1!";
+
+test("reset password uses the shared composition policy", () => {
+  const eleven = "Abcdefghi1!";
+  const twelve = "Abcdefghij1!";
+  assert.equal(passwordCharacterLength(eleven), 11);
+  assert.equal(passwordCharacterLength(twelve), 12);
+  assert.equal(resetPasswordSchema.safeParse({ password: eleven, confirmPassword: eleven }).success, false);
+  assert.equal(passwordRequirementStatus(eleven, eleven).minLength, false);
+  assert.equal(passwordRequirementStatus(eleven, eleven).matches, false);
+  assert.equal(resetPasswordSchema.safeParse({ password: twelve, confirmPassword: twelve }).success, true);
+  assert.equal(passwordRequirementStatus(twelve, twelve).matches, true);
+  assert.equal(resetPasswordSchema.safeParse({ password: "short", confirmPassword: "short" }).success, false);
   assert.equal(
-    resetPasswordSchema.safeParse({ password: "short", confirmPassword: "short" }).success,
+    resetPasswordSchema.safeParse({ password: VALID_PASSWORD, confirmPassword: "Abcdefghijklm1?" }).success,
     false,
   );
   assert.equal(
-    resetPasswordSchema.safeParse({ password: "password1", confirmPassword: "password2" }).success,
-    false,
-  );
-  assert.equal(
-    resetPasswordSchema.safeParse({ password: "password1", confirmPassword: "password1" }).success,
+    resetPasswordSchema.safeParse({ password: VALID_PASSWORD, confirmPassword: VALID_PASSWORD }).success,
     true,
   );
   assert.equal(
-    resetPasswordSchema.safeParse({ password: "a".repeat(73), confirmPassword: "a".repeat(73) }).success,
-    false,
+    resetPasswordSchema.safeParse({ password: `${VALID_PASSWORD} `, confirmPassword: `${VALID_PASSWORD} ` }).success,
+    true,
   );
+  const tooManyBytes = "é".repeat(37);
+  assert.equal(passwordCharacterLength(tooManyBytes) < 72, true);
+  assert.equal(passwordUtf8Bytes(tooManyBytes) > PASSWORD_AUTH_MAX_BYTES, true);
+  assert.equal(resetPasswordSchema.safeParse({ password: tooManyBytes, confirmPassword: tooManyBytes }).success, false);
+});
+
+test("mocked recovery completion stays successful after the reset session is gone", () => {
+  assert.equal(resetPasswordView({ passwordUpdated: true, allowed: false }), "updated");
+  assert.equal(resetPasswordView({ passwordUpdated: true, allowed: true }), "form");
+  assert.equal(resetPasswordView({ passwordUpdated: true, allowed: false, freshLink: true }), "missing");
+  assert.equal(resetPasswordView({ passwordUpdated: false, allowed: true }), "form");
+  assert.equal(resetPasswordView({ passwordUpdated: false, allowed: false }), "missing");
+  assert.equal(hasFreshRecoveryLink({ code: "another-link" }), true);
+  assert.equal(hasFreshRecoveryLink({}), false);
+  assert.equal(canResetPassword({ hasIntent: false, hasUser: false }), false);
+  assert.equal(passwordUpdatedLoginDestination(null), "/login");
+  assert.equal(passwordUpdatedLoginDestination("student"), "/login?notice=passwordUpdated");
+  assert.equal(passwordUpdatedLoginDestination("admin"), "/admin/login?notice=passwordUpdated");
+  assert.equal(recoveryLoginBounce({ hasRecoveryUser: true, passwordUpdated: true }), null);
+  assert.equal(recoveryLoginBounce({ hasRecoveryUser: false, passwordUpdated: true }), null);
+  assert.equal(recoveryLoginBounce({ hasRecoveryUser: true, passwordUpdated: false }), "/reset-password");
+});
+
+test("the completion cookie expires quickly and never acts as a session", () => {
+  const dev = passwordUpdatedCookieOptions("development");
+  const live = passwordUpdatedCookieOptions("production");
+  assert.equal(PASSWORD_UPDATED_MAX_AGE_SECONDS, 120);
+  assert.equal(dev.maxAge, 120);
+  assert.equal(dev.httpOnly, true);
+  assert.equal(dev.sameSite, "lax");
+  assert.equal(dev.path, "/");
+  assert.equal(dev.secure, false);
+  assert.equal(live.secure, true);
+  assert.equal(canResetPassword({ hasIntent: false, hasUser: true }), false);
+});
+
+test("password requirements follow the composition policy without trimming or a character ceiling label", () => {
+  const shortMatch = passwordRequirementStatus("short", "short");
+  assert.equal(shortMatch.minLength, false);
+  assert.equal(shortMatch.matches, false);
+  const valid = passwordRequirementStatus(VALID_PASSWORD, VALID_PASSWORD);
+  assert.equal(valid.minLength && valid.uppercase && valid.lowercase && valid.digit && valid.symbol && valid.matches, true);
+  assert.equal(passwordRequirementStatus(VALID_PASSWORD, "Abcdefghijklm1?").matches, false);
+  assert.equal(passwordRequirementStatus(` ${VALID_PASSWORD}`, ` ${VALID_PASSWORD}`).matches, true);
+  assert.equal(passwordMeetsComposition("é".repeat(15)), false);
+  assert.equal(passwordUtf8Bytes("😀".repeat(18)), PASSWORD_AUTH_MAX_BYTES);
+  assert.equal(passwordUtf8Bytes("😀".repeat(19)) > PASSWORD_AUTH_MAX_BYTES, true);
+  assert.equal(passwordRequirementStatus("😀".repeat(19), "😀".repeat(19)).withinAuthBytes, false);
+  assert.equal(PASSWORD_SYMBOLS.includes("\\"), true);
+  assert.equal(PASSWORD_SYMBOLS.includes(":"), true);
+  assert.equal(loginSchema.safeParse({ email: "ama@example.com", password: "short" }).success, true);
+});
+
+const renderedSuccess = 'bg-success-soft text-success">Password updated. Sign in with your new password.';
+const renderedMissing = 'bg-danger-soft text-danger">This reset link is missing, expired, or already used.';
+
+test("rendered login pages do not write cookies", { skip: !process.env.PASSWORD_PAGE_BASE_URL }, async () => {
+  const base = process.env.PASSWORD_PAGE_BASE_URL ?? "";
+
+  async function body(path: string, init?: RequestInit) {
+    const response = await fetch(new URL(path, base), { redirect: "manual", ...init });
+    const text = await response.text();
+    assert.equal(text.includes("Cookies can only be modified"), false, path);
+    return { response, text };
+  }
+
+  const student = await body("/login?notice=passwordUpdated");
+  assert.equal(student.response.status, 200);
+  assert.equal(student.text.includes(renderedSuccess), true);
+  assert.equal(student.text.includes('id="password-requirements-label"'), false);
+  const refreshed = await body("/login?notice=passwordUpdated");
+  assert.equal(refreshed.response.status, 200);
+  assert.equal(refreshed.text.includes(renderedSuccess), true);
+
+  const admin = await body("/admin/login?notice=passwordUpdated");
+  assert.equal(admin.response.status, 200);
+  assert.equal(admin.text.includes(renderedSuccess), true);
+
+  const plain = await body("/login");
+  assert.equal(plain.response.status, 200);
+  assert.equal(plain.text.includes('for="email"'), true);
+  assert.equal(plain.text.includes(renderedSuccess), false);
+  assert.equal(plain.text.includes('id="password-requirements-label"'), false);
+
+  const missing = await body("/reset-password");
+  assert.equal(missing.response.status, 200);
+  assert.equal(missing.text.includes(renderedMissing), true);
+  const expired = await body("/reset-password?error=access_denied&error_code=otp_expired");
+  assert.equal(expired.response.status, 200);
+  assert.equal(expired.text.includes(renderedMissing), true);
+
+  const bare = await body("/auth/password-updated");
+  assert.equal(bare.response.status, 303);
+  assert.equal(bare.response.headers.get("location"), new URL("/login", base).href);
+
+  const studentCookie = await body("/auth/password-updated", {
+    headers: { cookie: "eps_password_updated=student" },
+  });
+  assert.equal(studentCookie.response.status, 303);
+  assert.equal(studentCookie.response.headers.get("location"), new URL("/login?notice=passwordUpdated", base).href);
+  assert.match(studentCookie.response.headers.get("set-cookie") ?? "", /eps_password_updated=; Path=\/; Max-Age=0/);
+
+  const adminCookie = await body("/auth/password-updated", {
+    headers: { cookie: "eps_password_updated=admin" },
+  });
+  assert.equal(adminCookie.response.headers.get("location"), new URL("/admin/login?notice=passwordUpdated", base).href);
+  assert.match(adminCookie.response.headers.get("set-cookie") ?? "", /Max-Age=0/);
+
+  const forged = await body("/auth/password-updated", {
+    headers: { cookie: "eps_password_updated=session" },
+  });
+  assert.equal(forged.response.headers.get("location"), new URL("/login", base).href);
+  assert.equal(forged.response.headers.get("set-cookie"), null);
+});
+
+test("login pages do not write cookies while rendering", () => {
+  const forbidden = ["consumePasswordUpdateForLogin", "clearRecoveryIntent", "clearPasswordUpdated", "signOut(", "cookies("];
+  for (const file of ["src/app/(auth)/login/page.tsx", "src/app/(admin-auth)/admin/login/page.tsx"]) {
+    const source = readFileSync(file, "utf8");
+    for (const token of forbidden) {
+      assert.equal(source.includes(token), false, `${file} contains ${token}`);
+    }
+  }
+  const route = readFileSync("src/app/auth/password-updated/route.ts", "utf8");
+  assert.equal(route.includes("clearPasswordUpdated"), true);
+  assert.equal(route.includes("signOut"), false);
+  const notice = readFileSync("src/components/auth/password-updated-notice.tsx", "utf8");
+  assert.equal(notice.includes("router.replace(PASSWORD_UPDATED_PATH)"), true);
+  assert.equal(notice.includes("withAuthNotice"), true);
 });
 
 test("live recovery email delivery is skipped without isolated fixtures", { skip: true }, () => {

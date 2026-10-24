@@ -48,6 +48,10 @@ test("maps a reused password and a dead recovery session to safe messages", () =
 
   const weak = classifyAuthFailure({ code: "weak_password", message: "Password should be at least 8 characters" });
   assert.equal(weak, "password_policy");
+  assert.equal(
+    classifyAuthFailure({ message: "Password cannot be longer than 72 characters" }),
+    "password_policy",
+  );
   assert.equal(passwordUpdateErrorCode(weak), "passwordWeak");
 
   const expired = classifyAuthFailure({ message: "Auth session missing" });

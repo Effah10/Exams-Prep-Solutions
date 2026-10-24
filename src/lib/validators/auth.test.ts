@@ -30,8 +30,8 @@ function registerInput(overrides: Record<string, unknown> = {}) {
     phoneCountry: "GH",
     countryCode: "GH",
     candidateType: "private",
-    password: "password1",
-    confirmPassword: "password1",
+    password: "Abcdefghijklm1!",
+    confirmPassword: "Abcdefghijklm1!",
     ...overrides,
   };
 }

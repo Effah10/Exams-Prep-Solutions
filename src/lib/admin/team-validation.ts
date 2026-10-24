@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { passwordSchema } from "../validators/auth.ts";
 import { ADMIN_PERMISSIONS, normalizePermissions, type AdminPermission } from "./permissions.ts";
 
 /** Error codes raised by migration 018 that the Team UI explains to the user. */
@@ -93,7 +94,7 @@ export const revokeSchema = z.object({ invitationId: uuid });
 export const acceptInviteSchema = z
   .object({
     token: z.string().regex(/^[A-Za-z0-9_-]{43}$/, "invitation_not_found"),
-    password: z.string().min(8, "passwordMin").max(72, "passwordMax"),
+    password: passwordSchema,
     confirmPassword: z.string().min(1, "confirmPassword"),
   })
   .refine((value) => value.password === value.confirmPassword, {

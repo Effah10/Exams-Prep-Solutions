@@ -88,7 +88,6 @@ export function decideStudentTutorAccess(input: {
   if (!input.isActive) return { ok: false, reason: "inactive" };
   const pilot = parseStudentTutorPilot(input.env);
   if (!studentTutorPilotAllows(pilot, input.studentId)) {
-    if (!input.entitled) return { ok: false, reason: "not_entitled" };
     return { ok: false, reason: pilot.mode === "off" ? "pilot_off" : "not_included" };
   }
   if (!input.entitled) return { ok: false, reason: "not_entitled" };

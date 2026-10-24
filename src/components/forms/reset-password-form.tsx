@@ -1,13 +1,15 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { ArrowRight, Lock } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 
+import { PasswordUpdatedNotice } from "@/components/auth/password-updated-notice";
 import { Alert } from "@/components/ui/alert";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { PasswordMatch, PasswordRequirements } from "@/components/forms/password-requirements";
 import { useCodedMessages } from "@/i18n/use-coded-messages";
 import { resetPasswordAction } from "@/lib/auth/actions";
 import type { RecoveryPortal } from "@/lib/auth/recovery";
@@ -30,6 +32,7 @@ export function ResetPasswordForm({ portal = "student" }: ResetPasswordFormProps
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [confirmVisible, setConfirmVisible] = useState(false);
+  const submitLock = useRef(false);
   const fieldErrors = clientErrors ?? state.fieldErrors;
   const t = useTranslations("auth.reset");
   const messages = useCodedMessages();
@@ -37,27 +40,12 @@ export function ResetPasswordForm({ portal = "student" }: ResetPasswordFormProps
   const shownError = clientError ?? state.error;
   const needsNewLink = shownError === "resetInvalid" || shownError === "expired" || shownError === "invalid" || shownError === "auth";
 
+  useEffect(() => {
+    if (!pending && state.error) submitLock.current = false;
+  }, [pending, state.error]);
+
   if (state.success) {
-    return (
-      <div className={styles.form}>
-        <div className={cn(styles.card, portal === "admin" && styles.adminCard)}>
-          <div className={styles.cardHeader}>
-            <span className={cn(styles.cardIcon, portal === "admin" && styles.adminIcon)}>
-              <Lock aria-hidden="true" size={18} />
-            </span>
-            <div>
-              <p className={styles.cardTitle}>{t("updatedTitle")}</p>
-              <p className={styles.cardLede}>{t("updatedLede")}</p>
-            </div>
-          </div>
-          <Alert variant="success">{messages.error(state.success)}</Alert>
-          <Link href={loginHref} className={styles.submit}>
-            {t("returnLogin")}
-            <ArrowRight aria-hidden="true" size={18} className={styles.submitArrow} />
-          </Link>
-        </div>
-      </div>
-    );
+    return <PasswordUpdatedNotice loginPath={loginHref} portal={portal} />;
   }
 
   return (
@@ -66,7 +54,7 @@ export function ResetPasswordForm({ portal = "student" }: ResetPasswordFormProps
       action={formAction}
       noValidate
       onSubmit={(event) => {
-        if (pending) {
+        if (pending || submitLock.current) {
           event.preventDefault();
           return;
         }
@@ -82,6 +70,7 @@ export function ResetPasswordForm({ portal = "student" }: ResetPasswordFormProps
           setClientErrors(parsed.error.flatten().fieldErrors);
           setClientError("formInvalid");
         } else {
+          submitLock.current = true;
           setClientErrors(undefined);
           setClientError(undefined);
         }
@@ -109,7 +98,6 @@ export function ResetPasswordForm({ portal = "student" }: ResetPasswordFormProps
           <Field
             id="password"
             label={t("password")}
-            hint={t("passwordHint")}
             error={messages.field(fieldErrors, "password")}
           >
             <div className={styles.control}>
@@ -138,6 +126,7 @@ export function ResetPasswordForm({ portal = "student" }: ResetPasswordFormProps
                 {passwordVisible ? t("hidePassword") : t("showPassword")}
               </button>
             </div>
+            <PasswordRequirements password={password} />
           </Field>
           <Field
             id="confirmPassword"
@@ -170,6 +159,7 @@ export function ResetPasswordForm({ portal = "student" }: ResetPasswordFormProps
                 {confirmVisible ? t("hidePassword") : t("showPassword")}
               </button>
             </div>
+            <PasswordMatch password={password} confirmPassword={confirmPassword} />
           </Field>
         </div>
         <button type="submit" className={styles.submit} disabled={pending} aria-busy={pending}>

@@ -4,6 +4,9 @@ import { adminRoutes, authRoutes } from "../constants/routes.ts";
 import { isAdminLoginPath } from "./safe-redirect.ts";
 
 export const RECOVERY_INTENT_COOKIE = "eps_recovery_intent";
+export const PASSWORD_UPDATED_COOKIE = "eps_password_updated";
+export const PASSWORD_UPDATED_MAX_AGE_SECONDS = 120;
+export const PASSWORD_UPDATED_PATH = "/auth/password-updated";
 
 export type RecoveryPortal = "student" | "admin";
 
@@ -130,6 +133,45 @@ export function isRecoveryUtilityPath(pathname: string) {
     pathname.startsWith(`${authRoutes.resetPassword}/`) ||
     pathname.startsWith("/auth/")
   );
+}
+
+/** Where a confirmed update goes after the completion cookie is cleared. The notice is display-only. */
+export function passwordUpdatedLoginDestination(portal: RecoveryPortal | null) {
+  if (!portal) return authRoutes.login;
+  return `${recoveryLoginPath(portal)}?notice=passwordUpdated`;
+}
+
+/** The completion cookie is a two-minute notice. It is not a session. */
+export function passwordUpdatedCookieOptions(nodeEnv: string | undefined = process.env.NODE_ENV) {
+  return {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    path: "/",
+    maxAge: PASSWORD_UPDATED_MAX_AGE_SECONDS,
+    secure: nodeEnv === "production",
+  };
+}
+
+/** A code, token, or error on the address is a different recovery attempt. */
+export function hasFreshRecoveryLink(query?: Record<string, string | undefined> | null) {
+  if (!query) return false;
+  return Boolean(query.code || query.token_hash || query.error || query.error_code || query.type);
+}
+
+/**
+ * A confirmed update stays visible after its own session is cleared.
+ * A new recovery session or a different link is never treated as that success.
+ */
+export function resetPasswordView(input: { passwordUpdated: boolean; allowed: boolean; freshLink?: boolean }) {
+  if (input.allowed) return "form" as const;
+  if (input.passwordUpdated && !input.freshLink) return "updated" as const;
+  return "missing" as const;
+}
+
+/** Login stays put after a confirmed update. An open recovery session still returns to the reset form. */
+export function recoveryLoginBounce(input: { hasRecoveryUser: boolean; passwordUpdated: boolean }) {
+  if (input.passwordUpdated || !input.hasRecoveryUser) return null;
+  return authRoutes.resetPassword;
 }
 
 export function recoverySessionRedirect(pathname: string, hasRecoverySession: boolean) {

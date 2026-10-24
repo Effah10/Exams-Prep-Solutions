@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useActionState, useEffect, useState } from "react";
 
+import { PasswordMatch, PasswordRequirements } from "@/components/forms/password-requirements";
 import { Alert } from "@/components/ui/alert";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -35,6 +36,8 @@ export function AdminInviteAccept({ signedInAs }: { signedInAs: string | null })
   const [preview, setPreview] = useState<InvitationPreview | null>(null);
   const [state, formAction, pending] = useActionState(acceptInvitationAction, initialState);
   const [passwordVisible, setPasswordVisible] = useState(false);
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
 
   useEffect(() => {
     const value = readFragmentToken();
@@ -149,10 +152,11 @@ export function AdminInviteAccept({ signedInAs }: { signedInAs: string | null })
                 name="password"
                 type={passwordVisible ? "text" : "password"}
                 autoComplete="new-password"
-                minLength={8}
-                maxLength={72}
+                spellCheck={false}
                 required
+                value={password}
                 disabled={pending}
+                onChange={(event) => setPassword(event.currentTarget.value)}
                 className={cn(styles.input, styles.inputWithIcon, styles.passwordInput)}
               />
               <button
@@ -165,6 +169,7 @@ export function AdminInviteAccept({ signedInAs }: { signedInAs: string | null })
                 {passwordVisible ? t("password.hide") : t("password.show")}
               </button>
             </div>
+            <PasswordRequirements password={password} />
           </Field>
           <Field id="invite-confirm" label={t("password.confirm")}>
             <div className={styles.control}>
@@ -174,11 +179,15 @@ export function AdminInviteAccept({ signedInAs }: { signedInAs: string | null })
                 name="confirmPassword"
                 type={passwordVisible ? "text" : "password"}
                 autoComplete="new-password"
+                spellCheck={false}
                 required
+                value={confirmPassword}
                 disabled={pending}
+                onChange={(event) => setConfirmPassword(event.currentTarget.value)}
                 className={cn(styles.input, styles.inputWithIcon)}
               />
             </div>
+            <PasswordMatch password={password} confirmPassword={confirmPassword} />
           </Field>
         </div>
         <p className={styles.cardLede}>

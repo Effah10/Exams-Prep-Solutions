@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { passwordRequirementStatus } from "../auth/password-rules.ts";
 import { DEFAULT_COUNTRY_CODE, isCountryCode } from "../constants/countries.ts";
 import { parseRegisterPhone } from "../phone/parse.ts";
 import { CANDIDATE_TYPES } from "../../types/index.ts";
@@ -8,10 +9,22 @@ function normalizeLegacyPhone(value: string) {
   return value.replace(/[\s()-]/g, "");
 }
 
-export const passwordSchema = z
-  .string()
-  .min(8, "passwordMin")
-  .max(72, "passwordMax");
+export const passwordSchema = z.string().superRefine((password, ctx) => {
+  const status = passwordRequirementStatus(password, "");
+  const issues: Array<[boolean, string]> = [
+    [status.minLength, "passwordMin"],
+    [status.uppercase, "passwordUpper"],
+    [status.lowercase, "passwordLower"],
+    [status.digit, "passwordDigit"],
+    [status.symbol, "passwordSymbol"],
+    [status.withinAuthBytes, "passwordMax"],
+  ];
+  for (const [met, message] of issues) {
+    if (!met) {
+      ctx.addIssue({ code: "custom", message });
+    }
+  }
+});
 
 /** Legacy-tolerant profile numbers. New registrations store E.164 instead. */
 export const phoneSchema = z

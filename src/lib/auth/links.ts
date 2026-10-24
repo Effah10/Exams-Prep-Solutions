@@ -12,7 +12,7 @@ export const AUTH_ERROR_CODES = [
   "config",
   "connection",
 ] as const;
-export const AUTH_NOTICE_CODES = ["confirmed", "link_used"] as const;
+export const AUTH_NOTICE_CODES = ["confirmed", "link_used", "passwordUpdated"] as const;
 
 export type AuthErrorCode = (typeof AUTH_ERROR_CODES)[number];
 export type AuthNoticeCode = (typeof AUTH_NOTICE_CODES)[number];

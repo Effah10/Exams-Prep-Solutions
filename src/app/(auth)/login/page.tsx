@@ -80,7 +80,7 @@ export default async function LoginPage({
           nextPath={nextPath}
           notice={noticeMessage}
           noticeVariant={
-            notice === "confirmed"
+            notice === "confirmed" || notice === "passwordUpdated"
               ? "success"
               : notice || error === "pkce" || error === "rate_limit" || error === "config"
                 ? "info"

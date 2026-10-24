@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, Check, Lock, Mail, User } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 
+import { PasswordMatch, PasswordRequirements } from "@/components/forms/password-requirements";
 import { PhoneField } from "@/components/forms/phone-field";
 import { Alert } from "@/components/ui/alert";
 import { Field } from "@/components/ui/field";
@@ -399,7 +400,6 @@ export function RegisterForm() {
             <Field
               id="password"
               label={t("password")}
-              hint={t("passwordHint")}
               required
               error={showFieldError("password")}
             >
@@ -429,6 +429,7 @@ export function RegisterForm() {
                   {passwordVisible ? t("hidePassword") : t("showPassword")}
                 </button>
               </div>
+              <PasswordRequirements password={password} />
             </Field>
             <Field
               id="confirmPassword"
@@ -462,6 +463,7 @@ export function RegisterForm() {
                   {confirmVisible ? t("hidePassword") : t("showPassword")}
                 </button>
               </div>
+              <PasswordMatch password={password} confirmPassword={confirmPassword} />
             </Field>
           </div>
         ) : null}
