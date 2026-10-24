@@ -32,6 +32,7 @@ export const studentRoutes = {
   help: "/student/help",
   helpTickets: "/student/help/tickets",
   helpNew: "/student/help/new",
+  aiTutor: "/student/ai-tutor",
 } as const;
 
 export const adminRoutes = {
@@ -82,6 +83,7 @@ export const implementedRoutes = [
   studentRoutes.help,
   studentRoutes.helpTickets,
   studentRoutes.helpNew,
+  studentRoutes.aiTutor,
   adminRoutes.login,
   adminRoutes.dashboard,
   adminRoutes.subjects,

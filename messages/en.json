@@ -1101,12 +1101,103 @@
       "progress": "Progress",
       "revisionPlan": "Revision plan",
       "rankings": "Rankings",
-      "aiSupport": "AI support",
+      "aiSupport": "AI Tutor",
+      "comingSoon": "Coming soon",
       "subscription": "Plans",
       "help": "Help",
       "settings": "Settings",
       "home": "Home",
       "profile": "Profile"
+    },
+    "tutor": {
+      "crumbRoot": "Student",
+      "title": "Your study companion",
+      "badge": "AI Tutor",
+      "lede": "Ask a question. Understand the answer. Explore your sources.",
+      "promptTitle": "What would you like to understand?",
+      "subject": "Subject",
+      "question": "Question",
+      "questionPlaceholder": "Type the question you want explained",
+      "ask": "Ask tutor",
+      "asking": "Asking the tutor…",
+      "answerTitle": "Tutor answer",
+      "generated": "AI generated",
+      "notice": "AI generated · Check against sources",
+      "sources": "Sources",
+      "viewPassage": "View passage",
+      "page": "Page {page}",
+      "pages": "Pages {start}–{end}",
+      "noPage": "No page",
+      "emptySubjects": "No subject is available",
+      "plansLink": "View plans",
+      "backToDashboard": "Back to dashboard",
+      "closedTitle": "AI Tutor",
+      "previewAnswer": "Preview only. This layout sample is not an approved teaching answer.",
+      "previewSource": "Preview teaching note",
+      "previewExcerpt": "This passage is a layout fixture. A real answer cites an approved teaching explanation.",
+      "countries": {
+        "GH": "Ghana",
+        "NG": "Nigeria",
+        "SL": "Sierra Leone",
+        "LR": "Liberia",
+        "GM": "The Gambia"
+      },
+      "curricula": {
+        "wassce": "WASSCE",
+        "bece": "BECE"
+      },
+      "levels": {
+        "shs": "SHS",
+        "jhs": "JHS"
+      },
+      "languages": {
+        "en": "English",
+        "fr": "French",
+        "it": "Italian"
+      },
+      "kinds": {
+        "teaching_explanation": "Teaching notes",
+        "syllabus_objective": "Syllabus"
+      },
+      "blocked": {
+        "pilot_off": "AI Tutor is coming soon. Your current plan remains active.",
+        "not_included": "This account is not included in the AI Tutor pilot yet. Your current plan remains active.",
+        "inactive": "This account is not active.",
+        "not_entitled": "An active plan is needed before you can ask the tutor.",
+        "scope_unconfigured": "AI Tutor is not ready for your study scope yet.",
+        "country_unavailable": "AI Tutor is not available for your country yet."
+      },
+      "errors": {
+        "pilot_off": "AI Tutor is coming soon. Your current plan remains active.",
+        "not_included": "This account is not included in the AI Tutor pilot yet. Your current plan remains active.",
+        "inactive": "This account is not active.",
+        "not_entitled": "An active plan is needed before you can ask the tutor.",
+        "scope_unconfigured": "AI Tutor is not ready for your study scope yet.",
+        "country_unavailable": "AI Tutor is not available for your country yet.",
+        "forbidden": "You cannot use the tutor with this account.",
+        "not_configured": "AI Tutor is temporarily unavailable. Try again later.",
+        "invalid_scope": "Choose a subject that is available for this pilot.",
+        "empty_question": "Enter a question.",
+        "question_too_long": "The question is too long.",
+        "insufficient_evidence": "Approved teaching notes were not enough for this question.",
+        "in_progress": "A matching request is already running. Wait for it to finish.",
+        "unknown_outcome": "The earlier request has no confirmed result, so it was not sent again. Your question is still here.",
+        "busy": "Another tutor request for this account is still being saved. Wait a moment and try again.",
+        "conflict": "This request was already saved with a different result.",
+        "limit": "Today's AI Tutor allowance has been used.",
+        "timeout": "The tutor request timed out and was not sent again. Your question is still here.",
+        "rate_limited": "AI Tutor is temporarily unavailable. Try again later.",
+        "insufficient_balance": "AI Tutor is temporarily unavailable. Try again later.",
+        "authentication": "AI Tutor is temporarily unavailable. Try again later.",
+        "unavailable": "AI Tutor is temporarily unavailable. Try again later.",
+        "invalid_output": "The tutor returned an answer that could not be used. Your question is still here.",
+        "provider_error": "AI Tutor is temporarily unavailable. Try again later."
+      },
+      "insufficient": {
+        "no_approved_match": "No approved teaching note matched this question.",
+        "syllabus_only": "Only a syllabus objective matched. A teaching note is needed before the tutor can answer.",
+        "model_insufficient": "The teaching notes found were not enough to answer."
+      }
     },
     "revisionPlan": {
       "title": "Revision plan",

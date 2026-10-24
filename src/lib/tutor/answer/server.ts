@@ -375,7 +375,7 @@ async function finishDispatched(
 /**
  * Admin-only tutor answer. Requires content.edit. Query expansion stays off unless
  * TUTOR_QUERY_EXPANSION=on. Embeddings are not loaded. A dispatched or unknown
- * operation is not sent again. Student chat stays disabled.
+ * operation is not sent again. Students use the separate student tutor pilot and cannot call this function.
  */
 export async function askTutorAnswer(input: unknown): Promise<AskTutorResult> {
   const config = getTutorAiConfig();

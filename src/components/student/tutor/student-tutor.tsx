@@ -1,0 +1,343 @@
+"use client";
+
+import { ArrowRight, BookOpen, Sparkles } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { useRef, useState, useTransition, type FormEvent } from "react";
+
+import { StudentBreadcrumb } from "@/components/student/student-breadcrumb";
+import { Select } from "@/components/ui/select";
+import { studentRoutes } from "@/lib/constants/routes";
+import { askStudentTutorAction, type StudentTutorActionResult } from "@/lib/student/tutor-actions";
+import type { TutorAnswerResult } from "@/lib/tutor/answer/types";
+import type { StudentTutorBlock } from "@/lib/tutor/student/access";
+import styles from "./student-tutor.module.css";
+
+export type StudentTutorSubject = { id: string; name: string };
+
+export type StudentTutorScopeCodes = {
+  countryCode: string;
+  curriculumCode: string;
+  levelCode: string;
+  languageCode: string;
+};
+
+export type StudentTutorPreview = {
+  delayMs?: number;
+  outcome: "answer" | "missing" | "limit" | "failure" | "uncertain";
+};
+
+type Access =
+  | { ok: true; scope: StudentTutorScopeCodes }
+  | { ok: false; reason: StudentTutorBlock };
+
+const ERRORS = [
+  "pilot_off",
+  "not_included",
+  "inactive",
+  "not_entitled",
+  "scope_unconfigured",
+  "country_unavailable",
+  "forbidden",
+  "not_configured",
+  "invalid_scope",
+  "empty_question",
+  "question_too_long",
+  "insufficient_evidence",
+  "in_progress",
+  "unknown_outcome",
+  "busy",
+  "conflict",
+  "limit",
+  "timeout",
+  "rate_limited",
+  "insufficient_balance",
+  "authentication",
+  "unavailable",
+  "invalid_output",
+  "provider_error",
+] as const;
+
+function knownError(code: string): (typeof ERRORS)[number] {
+  return ERRORS.includes(code as (typeof ERRORS)[number]) ? (code as (typeof ERRORS)[number]) : "unavailable";
+}
+
+export function StudentTutorScreen({
+  access,
+  subjects,
+  preview,
+}: {
+  access: Access;
+  subjects: StudentTutorSubject[];
+  preview?: StudentTutorPreview;
+}) {
+  const t = useTranslations("student.tutor");
+  const tNav = useTranslations("student.nav");
+  const [subjectId, setSubjectId] = useState(subjects[0]?.id ?? "");
+  const [question, setQuestion] = useState("");
+  const [result, setResult] = useState<TutorAnswerResult | null>(null);
+  const [error, setError] = useState<(typeof ERRORS)[number] | null>(null);
+  const [pending, startTransition] = useTransition();
+  const operation = useRef({ key: "", id: "" });
+
+  const countries = {
+    GH: t("countries.GH"),
+    NG: t("countries.NG"),
+    SL: t("countries.SL"),
+    LR: t("countries.LR"),
+    GM: t("countries.GM"),
+  } as const;
+  const curricula = { wassce: t("curricula.wassce"), bece: t("curricula.bece") } as const;
+  const levels = { shs: t("levels.shs"), jhs: t("levels.jhs") } as const;
+  const languages = { en: t("languages.en"), fr: t("languages.fr"), it: t("languages.it") } as const;
+  const scopeLine = access.ok
+    ? [
+        countries[access.scope.countryCode as keyof typeof countries] ?? access.scope.countryCode,
+        curricula[access.scope.curriculumCode as keyof typeof curricula] ?? access.scope.curriculumCode,
+        levels[access.scope.levelCode as keyof typeof levels] ?? access.scope.levelCode,
+        languages[access.scope.languageCode as keyof typeof languages] ?? access.scope.languageCode,
+      ].join(" · ")
+    : "";
+
+  function operationId() {
+    const key = `${subjectId}\n${question}`;
+    if (operation.current.key !== key) operation.current = { key, id: crypto.randomUUID() };
+    return operation.current.id;
+  }
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!access.ok || pending) return;
+    const currentQuestion = question;
+    const currentSubject = subjectId;
+    const currentOperation = operationId();
+    setError(null);
+    setResult(null);
+    startTransition(async () => {
+      const response = preview
+        ? await previewResult(preview, currentQuestion, {
+            answer: t("previewAnswer"),
+            title: t("previewSource"),
+            excerpt: t("previewExcerpt"),
+          })
+        : await askStudentTutorAction({ subjectId: currentSubject, question: currentQuestion, operationId: currentOperation });
+      if (response.status === "error") {
+        setError(knownError(response.code));
+        return;
+      }
+      setResult(response.result);
+    });
+  }
+
+  return (
+    <div className={styles.page}>
+      <StudentBreadcrumb items={[{ label: t("crumbRoot"), href: studentRoutes.dashboard }, { label: tNav("aiSupport") }]} />
+      <header className={styles.hero}>
+        <div className={styles.copy}>
+          <h1 className={styles.heading}>
+            <Sparkles className={styles.spark} aria-hidden="true" size={28} />
+            {t("title")}
+            <span className={styles.badge}>{t("badge")}</span>
+          </h1>
+          <p className={styles.lede}>{t("lede")}</p>
+        </div>
+        {access.ok ? <BookArt /> : null}
+      </header>
+
+      {access.ok ? (
+        <form className={styles.card} onSubmit={onSubmit} aria-busy={pending}>
+          <h2 className={styles.cardTitle}>{t("promptTitle")}</h2>
+          <div className={styles.controls}>
+            <label className="sr-only" htmlFor="student-tutor-subject">
+              {t("subject")}
+            </label>
+            <div className={styles.subject}>
+              <Select
+                id="student-tutor-subject"
+                value={subjectId}
+                disabled={pending || subjects.length === 0}
+                onChange={(event) => {
+                  setSubjectId(event.target.value);
+                  setResult(null);
+                  setError(null);
+                }}
+              >
+                {subjects.length === 0 ? <option value="">{t("emptySubjects")}</option> : null}
+                {subjects.map((subject) => (
+                  <option key={subject.id} value={subject.id}>
+                    {subject.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <p className={styles.scope}>{scopeLine}</p>
+          </div>
+          <label className="sr-only" htmlFor="student-tutor-question">
+            {t("question")}
+          </label>
+          <textarea
+            id="student-tutor-question"
+            className={styles.question}
+            value={question}
+            maxLength={500}
+            placeholder={t("questionPlaceholder")}
+            disabled={pending}
+            onChange={(event) => setQuestion(event.target.value)}
+          />
+          <div className={styles.actions}>
+            <button className={styles.ask} type="submit" disabled={pending || subjects.length === 0 || question.trim().length === 0}>
+              {pending ? t("asking") : t("ask")}
+              <ArrowRight aria-hidden="true" size={18} />
+            </button>
+          </div>
+        </form>
+      ) : (
+        <section className={styles.closed} role="status">
+          <h2 className={styles.closedTitle}>{t("closedTitle")}</h2>
+          <p className={styles.closedBody}>{t(`blocked.${access.reason}`)}</p>
+          <div className={styles.closedActions}>
+            {access.reason === "not_entitled" ? (
+              <a className={styles.plans} href={studentRoutes.plans}>
+                {t("plansLink")}
+              </a>
+            ) : null}
+            <a className={styles.back} href={studentRoutes.dashboard}>
+              {t("backToDashboard")}
+            </a>
+          </div>
+        </section>
+      )}
+
+      <p className="sr-only" aria-live="polite">
+        {pending ? t("asking") : ""}
+      </p>
+      {error ? (
+        <p className={styles.alert} role="alert">
+          {t(`errors.${error}`)}
+        </p>
+      ) : null}
+      {result ? <Answer result={result} /> : null}
+    </div>
+  );
+}
+
+function Answer({ result }: { result: TutorAnswerResult }) {
+  const t = useTranslations("student.tutor");
+  const reason = result.insufficientReason;
+  const reasonText =
+    reason === "no_approved_match" || reason === "syllabus_only" || reason === "model_insufficient" ? t(`insufficient.${reason}`) : null;
+  return (
+    <section className={styles.answer} aria-busy="false" aria-labelledby="student-tutor-answer-title">
+      <div className={styles.answerHead}>
+        <Sparkles className={styles.spark} aria-hidden="true" size={18} />
+        <h2 id="student-tutor-answer-title" className={styles.answerTitle}>
+          {t("answerTitle")}
+        </h2>
+        <span className={styles.generated}>{t("generated")}</span>
+      </div>
+      {result.answer ? <p className={styles.body}>{result.answer}</p> : null}
+      {reasonText ? <p className={styles.status}>{reasonText}</p> : null}
+      {result.citations.length > 0 ? (
+        <div className={styles.sources}>
+          <h3 className={styles.sourcesTitle}>
+            <BookOpen aria-hidden="true" size={16} />
+            {t("sources")}
+          </h3>
+          {result.citations.map((citation) => (
+            <details key={citation.sectionId} className={styles.passage}>
+              <summary>
+                <span className={styles.sourceCopy}>
+                  <span className={styles.sourceName}>{citation.documentTitle}</span>
+                  <span className={styles.sourceMeta}>
+                    {t(`kinds.${citation.resourceKind}`)}
+                    {" · "}
+                    {citation.pageStart && citation.pageEnd
+                      ? citation.pageStart === citation.pageEnd
+                        ? t("page", { page: citation.pageStart })
+                        : t("pages", { start: citation.pageStart, end: citation.pageEnd })
+                      : t("noPage")}
+                  </span>
+                </span>
+                <span className={styles.view}>{t("viewPassage")}</span>
+              </summary>
+              <p className={styles.excerpt}>{citation.excerpt}</p>
+            </details>
+          ))}
+        </div>
+      ) : null}
+      <p className={styles.footer}>{t("notice")}</p>
+    </section>
+  );
+}
+
+function BookArt() {
+  return (
+    <svg className={styles.art} viewBox="0 0 180 120" aria-hidden="true">
+      <path d="M18 78c22-18 38-18 62-4 20-16 46-16 78 2" fill="none" stroke="#219653" strokeWidth="3" />
+      <path d="M28 86c18-8 34-8 52 2v22c-18-10-34-10-52-2V86z" fill="#e8f6ef" stroke="#219653" />
+      <path d="M80 88c18-10 36-10 58-2v22c-22-8-40-8-58 2V88z" fill="#fff8e8" stroke="#e0b322" />
+      <path d="M40 96h28M40 102h22M92 98h32M92 104h24" stroke="#5b6b82" strokeWidth="2" />
+      <path d="M132 34c8 10 8 18 0 28 10-2 18-8 22-18-8 0-16-2-22-10z" fill="#219653" />
+      <path d="M146 24c6 8 6 14 0 22 8-1 14-6 16-13-6 0-12-2-16-9z" fill="#3dba72" />
+    </svg>
+  );
+}
+
+async function previewResult(
+  preview: StudentTutorPreview,
+  question: string,
+  copy: { answer: string; title: string; excerpt: string },
+): Promise<StudentTutorActionResult> {
+  await new Promise((resolve) => setTimeout(resolve, preview.delayMs ?? 700));
+  if (question.trim().length === 0) return { status: "error", code: "empty_question", operationId: null };
+  if (preview.outcome === "missing") {
+    return {
+      status: "ok",
+      operationId: "preview",
+      result: {
+        status: "insufficient_evidence",
+        answer: null,
+        answerVerified: false,
+        citations: [],
+        syllabusContext: [],
+        insufficientReason: "no_approved_match",
+        providerCalled: false,
+        limitations: [],
+      },
+    };
+  }
+  if (preview.outcome === "limit") return { status: "error", code: "limit", operationId: "preview" };
+  if (preview.outcome === "failure") return { status: "error", code: "provider_error", operationId: "preview" };
+  if (preview.outcome === "uncertain") return { status: "error", code: "unknown_outcome", operationId: "preview" };
+  return {
+    status: "ok",
+    operationId: "preview",
+    result: {
+      status: "answered",
+      answer: copy.answer,
+      answerVerified: false,
+      citations: [
+        {
+          versionId: "preview-version",
+          sectionId: "preview-section",
+          documentTitle: copy.title,
+          provenanceLabel: "Layout fixture",
+          resourceKind: "teaching_explanation",
+          sectionLabel: "Preview",
+          pageStart: 2,
+          pageEnd: 3,
+          countryCode: "GH",
+          curriculumCode: "wassce",
+          subjectId: "22222222-2222-4222-8222-222222222222",
+          levelCode: "shs",
+          languageCode: "en",
+          versionNumber: 1,
+          excerpt: copy.excerpt,
+        },
+      ],
+      syllabusContext: [],
+      insufficientReason: null,
+      providerCalled: false,
+      limitations: [],
+    },
+  };
+}

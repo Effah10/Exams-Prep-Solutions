@@ -1101,12 +1101,103 @@
       "progress": "Progressi",
       "revisionPlan": "Piano di ripasso",
       "rankings": "Classifiche",
-      "aiSupport": "Supporto IA",
+      "aiSupport": "Tutor IA",
+      "comingSoon": "In arrivo",
       "subscription": "Piani",
       "help": "Aiuto",
       "settings": "Impostazioni",
       "home": "Home",
       "profile": "Profilo"
+    },
+    "tutor": {
+      "crumbRoot": "Studente",
+      "title": "Il tuo compagno di studio",
+      "badge": "Tutor IA",
+      "lede": "Fai una domanda. Comprendi la risposta. Consulta le fonti.",
+      "promptTitle": "Che cosa vuoi capire?",
+      "subject": "Materia",
+      "question": "Domanda",
+      "questionPlaceholder": "Scrivi la domanda da spiegare",
+      "ask": "Chiedi al tutor",
+      "asking": "Il tutor sta rispondendo…",
+      "answerTitle": "Risposta del tutor",
+      "generated": "Generato dall'IA",
+      "notice": "Generato dall'IA · Controlla le fonti",
+      "sources": "Fonti",
+      "viewPassage": "Vedi il brano",
+      "page": "Pagina {page}",
+      "pages": "Pagine {start}–{end}",
+      "noPage": "Senza pagina",
+      "emptySubjects": "Nessuna materia è disponibile",
+      "plansLink": "Vedi i piani",
+      "backToDashboard": "Torna alla dashboard",
+      "closedTitle": "Tutor IA",
+      "previewAnswer": "Solo anteprima. Questo esempio di layout non è una nota didattica approvata.",
+      "previewSource": "Nota didattica di anteprima",
+      "previewExcerpt": "Questo brano è un modello. Una risposta vera cita una spiegazione approvata.",
+      "countries": {
+        "GH": "Ghana",
+        "NG": "Nigeria",
+        "SL": "Sierra Leone",
+        "LR": "Liberia",
+        "GM": "Gambia"
+      },
+      "curricula": {
+        "wassce": "WASSCE",
+        "bece": "BECE"
+      },
+      "levels": {
+        "shs": "SHS",
+        "jhs": "JHS"
+      },
+      "languages": {
+        "en": "Inglese",
+        "fr": "Francese",
+        "it": "Italiano"
+      },
+      "kinds": {
+        "teaching_explanation": "Note didattiche",
+        "syllabus_objective": "Programma"
+      },
+      "blocked": {
+        "pilot_off": "Il tutor IA arriverà presto. Il tuo piano attuale resta attivo.",
+        "not_included": "Questo account non è ancora incluso nel pilota del tutor IA. Il tuo piano attuale resta attivo.",
+        "inactive": "Questo account non è attivo.",
+        "not_entitled": "Serve un piano attivo prima di fare una domanda.",
+        "scope_unconfigured": "Il tutor IA non è ancora pronto per il tuo percorso di studio.",
+        "country_unavailable": "Il tutor IA non è ancora disponibile per il tuo paese."
+      },
+      "errors": {
+        "pilot_off": "Il tutor IA arriverà presto. Il tuo piano attuale resta attivo.",
+        "not_included": "Questo account non è ancora incluso nel pilota del tutor IA. Il tuo piano attuale resta attivo.",
+        "inactive": "Questo account non è attivo.",
+        "not_entitled": "Serve un piano attivo prima di fare una domanda.",
+        "scope_unconfigured": "Il tutor IA non è ancora pronto per il tuo percorso di studio.",
+        "country_unavailable": "Il tutor IA non è ancora disponibile per il tuo paese.",
+        "forbidden": "Non puoi usare il tutor con questo account.",
+        "not_configured": "Il tutor IA è temporaneamente non disponibile. Riprova più tardi.",
+        "invalid_scope": "Scegli una materia disponibile per questo pilota.",
+        "empty_question": "Scrivi una domanda.",
+        "question_too_long": "La domanda è troppo lunga.",
+        "insufficient_evidence": "Le note approvate non bastano per questa domanda.",
+        "in_progress": "Una richiesta simile è già in corso. Attendi che finisca.",
+        "unknown_outcome": "La richiesta precedente non ha un risultato confermato, quindi non è stata inviata di nuovo. La domanda è ancora qui.",
+        "busy": "Un'altra richiesta di questo account è ancora in salvataggio. Riprova tra un momento.",
+        "conflict": "Questa richiesta è già stata salvata con un altro risultato.",
+        "limit": "L'utilizzo di oggi del tutor IA è esaurito.",
+        "timeout": "La richiesta è scaduta e non è stata inviata di nuovo. La domanda è ancora qui.",
+        "rate_limited": "Il tutor IA è temporaneamente non disponibile. Riprova più tardi.",
+        "insufficient_balance": "Il tutor IA è temporaneamente non disponibile. Riprova più tardi.",
+        "authentication": "Il tutor IA è temporaneamente non disponibile. Riprova più tardi.",
+        "unavailable": "Il tutor IA è temporaneamente non disponibile. Riprova più tardi.",
+        "invalid_output": "Il tutor ha restituito una risposta inutilizzabile. La domanda è ancora qui.",
+        "provider_error": "Il tutor IA è temporaneamente non disponibile. Riprova più tardi."
+      },
+      "insufficient": {
+        "no_approved_match": "Nessuna nota didattica approvata corrisponde a questa domanda.",
+        "syllabus_only": "Corrisponde solo un obiettivo del programma. Serve una nota didattica.",
+        "model_insufficient": "Le note trovate non bastano per rispondere."
+      }
     },
     "revisionPlan": {
       "title": "Piano di ripasso",

@@ -1,0 +1,43 @@
+import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
+
+import { StudentTutorScreen, type StudentTutorSubject } from "@/components/student/tutor/student-tutor";
+import { requireStudent } from "@/lib/auth/require-student";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { decideStudentTutorAccess } from "@/lib/tutor/student/access";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("student.nav");
+  return { title: t("aiSupport") };
+}
+
+export default async function StudentAiTutorPage() {
+  const { profile } = await requireStudent();
+  const client = await createSupabaseServerClient();
+  const entitlement = await client.rpc("student_has_active_entitlement");
+  const access = decideStudentTutorAccess({
+    env: process.env,
+    studentId: profile.id,
+    isActive: profile.isActive,
+    entitled: entitlement.error == null && entitlement.data === true,
+    countryCode: profile.countryCode,
+  });
+
+  let subjects: StudentTutorSubject[] = [];
+  if (access.ok) {
+    const listed = await client.from("subjects").select("id, name").eq("is_active", true).order("display_order");
+    if (!listed.error && Array.isArray(listed.data)) {
+      subjects = listed.data.flatMap((row) => {
+        const item = row as { id?: unknown; name?: unknown };
+        return typeof item.id === "string" && typeof item.name === "string" ? [{ id: item.id, name: item.name }] : [];
+      });
+    }
+  }
+
+  return (
+    <StudentTutorScreen
+      access={access.ok ? { ok: true, scope: access.scope } : { ok: false, reason: access.reason }}
+      subjects={subjects}
+    />
+  );
+}

@@ -20,6 +20,7 @@ import { cn } from "@/utils/cn";
 import styles from "@/components/student/student-portal.module.css";
 
 type StudentSidebarProps = {
+  tutorIncluded?: boolean;
   fullName: string;
   avatarUrl?: string | null;
   collapsed: boolean;
@@ -33,6 +34,7 @@ export function StudentSidebar({
   collapsed,
   mode,
   onNavigate,
+  tutorIncluded = false,
 }: StudentSidebarProps) {
   const pathname = usePathname();
   const t = useTranslations("student.shell");
@@ -57,15 +59,16 @@ export function StudentSidebar({
         <NavGroup
           group="workspace"
           label={t("workspace")}
-          activeId={pickStudentNavId(pathname, getAvailableStudentNav())}
+          activeId={pickStudentNavId(pathname, getAvailableStudentNav(undefined, { tutorIncluded }))}
           collapsed={collapsed}
           tNav={tNav}
           onNavigate={onNavigate}
+          tutorIncluded={tutorIncluded}
         />
         <NavGroup
           group="account"
           label={t("account")}
-          activeId={pickStudentNavId(pathname, getAvailableStudentNav())}
+          activeId={pickStudentNavId(pathname, getAvailableStudentNav(undefined, { tutorIncluded }))}
           collapsed={collapsed}
           tNav={tNav}
           onNavigate={onNavigate}
@@ -103,6 +106,7 @@ function NavGroup({
   collapsed,
   tNav,
   onNavigate,
+  tutorIncluded = false,
 }: {
   group: StudentNavGroup;
   label: string;
@@ -110,8 +114,9 @@ function NavGroup({
   collapsed: boolean;
   tNav: ReturnType<typeof useTranslations>;
   onNavigate?: () => void;
+  tutorIncluded?: boolean;
 }) {
-  const items = getAvailableStudentNav(group);
+  const items = getAvailableStudentNav(group, { tutorIncluded });
   const unread = useStudentSupportUnread();
   const tHelp = useTranslations("student.help");
 
@@ -126,6 +131,7 @@ function NavGroup({
         const Icon = item.icon;
         const active = item.id === activeId;
         const itemLabel = tNav(item.id);
+        const soonLabel = item.soon ? tNav("comingSoon") : "";
         const showBadge = item.id === "help" && unread.count > 0;
 
         return (
@@ -135,11 +141,13 @@ function NavGroup({
             prefetch
             className={cn(styles.navLink, active && styles.navActive)}
             aria-current={active ? "page" : undefined}
-            title={collapsed ? itemLabel : undefined}
+            title={collapsed ? (soonLabel ? `${itemLabel}. ${soonLabel}` : itemLabel) : undefined}
             aria-label={
               showBadge
                 ? tHelp("helpNavUnreadAria", { label: itemLabel, count: unread.count })
-                : undefined
+                : soonLabel
+                  ? `${itemLabel}. ${soonLabel}`
+                  : undefined
             }
             onClick={onNavigate}
           >
@@ -151,6 +159,7 @@ function NavGroup({
               ) : null}
             </span>
             <span className={styles.navLabel}>{itemLabel}</span>
+            {item.soon && !collapsed ? <span className={styles.navSoon}>{soonLabel}</span> : null}
             {showBadge && !collapsed ? (
               <span className={styles.navBadge} aria-hidden="true">
                 {unread.count > 99 ? "99+" : unread.count}
@@ -177,9 +186,10 @@ type StudentDrawerProps = {
   fullName: string;
   avatarUrl?: string | null;
   onClose: () => void;
+  tutorIncluded?: boolean;
 };
 
-export function StudentDrawer({ open, fullName, avatarUrl = null, onClose }: StudentDrawerProps) {
+export function StudentDrawer({ open, fullName, avatarUrl = null, onClose, tutorIncluded = false }: StudentDrawerProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
   const titleId = useId();
@@ -234,6 +244,7 @@ export function StudentDrawer({ open, fullName, avatarUrl = null, onClose }: Stu
           collapsed={false}
           mode="drawer"
           onNavigate={onClose}
+          tutorIncluded={tutorIncluded}
         />
       </div>
     </div>

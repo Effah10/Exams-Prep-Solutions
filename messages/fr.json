@@ -1101,12 +1101,103 @@
       "progress": "Progrès",
       "revisionPlan": "Plan de révision",
       "rankings": "Classements",
-      "aiSupport": "Aide IA",
+      "aiSupport": "Tuteur IA",
+      "comingSoon": "Bientôt",
       "subscription": "Formules",
       "help": "Aide",
       "settings": "Paramètres",
       "home": "Accueil",
       "profile": "Profil"
+    },
+    "tutor": {
+      "crumbRoot": "Élève",
+      "title": "Votre compagnon d'étude",
+      "badge": "Tuteur IA",
+      "lede": "Posez une question. Comprenez la réponse. Consultez vos sources.",
+      "promptTitle": "Que voulez-vous comprendre ?",
+      "subject": "Matière",
+      "question": "Question",
+      "questionPlaceholder": "Écrivez la question à expliquer",
+      "ask": "Demander au tuteur",
+      "asking": "Le tuteur réfléchit…",
+      "answerTitle": "Réponse du tuteur",
+      "generated": "Généré par l'IA",
+      "notice": "Généré par l'IA · Vérifiez avec les sources",
+      "sources": "Sources",
+      "viewPassage": "Voir le passage",
+      "page": "Page {page}",
+      "pages": "Pages {start}–{end}",
+      "noPage": "Sans page",
+      "emptySubjects": "Aucune matière n'est disponible",
+      "plansLink": "Voir les formules",
+      "backToDashboard": "Retour au tableau de bord",
+      "closedTitle": "Tuteur IA",
+      "previewAnswer": "Aperçu seulement. Cet exemple de mise en page n'est pas une note d'enseignement approuvée.",
+      "previewSource": "Note d'enseignement d'aperçu",
+      "previewExcerpt": "Ce passage est une maquette. Une vraie réponse cite une explication approuvée.",
+      "countries": {
+        "GH": "Ghana",
+        "NG": "Nigeria",
+        "SL": "Sierra Leone",
+        "LR": "Liberia",
+        "GM": "Gambie"
+      },
+      "curricula": {
+        "wassce": "WASSCE",
+        "bece": "BECE"
+      },
+      "levels": {
+        "shs": "SHS",
+        "jhs": "JHS"
+      },
+      "languages": {
+        "en": "Anglais",
+        "fr": "Français",
+        "it": "Italien"
+      },
+      "kinds": {
+        "teaching_explanation": "Notes de cours",
+        "syllabus_objective": "Programme"
+      },
+      "blocked": {
+        "pilot_off": "Le tuteur IA arrive bientôt. Votre formule actuelle reste active.",
+        "not_included": "Ce compte n'est pas encore inclus dans le pilote du tuteur IA. Votre formule actuelle reste active.",
+        "inactive": "Ce compte n'est pas actif.",
+        "not_entitled": "Une formule active est nécessaire avant de poser une question.",
+        "scope_unconfigured": "Le tuteur IA n'est pas encore prêt pour votre parcours.",
+        "country_unavailable": "Le tuteur IA n'est pas encore disponible pour votre pays."
+      },
+      "errors": {
+        "pilot_off": "Le tuteur IA arrive bientôt. Votre formule actuelle reste active.",
+        "not_included": "Ce compte n'est pas encore inclus dans le pilote du tuteur IA. Votre formule actuelle reste active.",
+        "inactive": "Ce compte n'est pas actif.",
+        "not_entitled": "Une formule active est nécessaire avant de poser une question.",
+        "scope_unconfigured": "Le tuteur IA n'est pas encore prêt pour votre parcours.",
+        "country_unavailable": "Le tuteur IA n'est pas encore disponible pour votre pays.",
+        "forbidden": "Vous ne pouvez pas utiliser le tuteur avec ce compte.",
+        "not_configured": "Le tuteur IA est temporairement indisponible. Réessayez plus tard.",
+        "invalid_scope": "Choisissez une matière disponible pour ce pilote.",
+        "empty_question": "Écrivez une question.",
+        "question_too_long": "La question est trop longue.",
+        "insufficient_evidence": "Les notes approuvées ne suffisent pas pour cette question.",
+        "in_progress": "Une demande semblable est déjà en cours. Attendez qu'elle se termine.",
+        "unknown_outcome": "La demande précédente n'a pas de résultat confirmé, elle n'a donc pas été renvoyée. Votre question est toujours là.",
+        "busy": "Une autre demande de ce compte est encore en cours d'enregistrement. Réessayez dans un instant.",
+        "conflict": "Cette demande a déjà été enregistrée avec un autre résultat.",
+        "limit": "L'allocation du tuteur IA pour aujourd'hui est épuisée.",
+        "timeout": "La demande a expiré et n'a pas été renvoyée. Votre question est toujours là.",
+        "rate_limited": "Le tuteur IA est temporairement indisponible. Réessayez plus tard.",
+        "insufficient_balance": "Le tuteur IA est temporairement indisponible. Réessayez plus tard.",
+        "authentication": "Le tuteur IA est temporairement indisponible. Réessayez plus tard.",
+        "unavailable": "Le tuteur IA est temporairement indisponible. Réessayez plus tard.",
+        "invalid_output": "Le tuteur a renvoyé une réponse inutilisable. Votre question est toujours là.",
+        "provider_error": "Le tuteur IA est temporairement indisponible. Réessayez plus tard."
+      },
+      "insufficient": {
+        "no_approved_match": "Aucune note d'enseignement approuvée ne correspond à cette question.",
+        "syllabus_only": "Seul un objectif du programme correspond. Une note d'enseignement est nécessaire.",
+        "model_insufficient": "Les notes trouvées ne suffisent pas pour répondre."
+      }
     },
     "revisionPlan": {
       "title": "Plan de révision",

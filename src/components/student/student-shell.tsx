@@ -54,6 +54,7 @@ type StudentShellProps = {
   avatarUrl?: string | null;
   unreadTicketCount?: number;
   bottomNav?: readonly MobileNavChoice[];
+  tutorIncluded?: boolean;
   children: ReactNode;
 };
 
@@ -66,6 +67,7 @@ export function StudentShell({
   avatarUrl = null,
   unreadTicketCount = 0,
   bottomNav,
+  tutorIncluded = false,
   children,
 }: StudentShellProps) {
   const collapsed = useSyncExternalStore(subscribeSidebar, readSidebarCollapsed, () => false);
@@ -140,7 +142,7 @@ export function StudentShell({
           data-bottom-nav={bottomNavVisible ? "visible" : "hidden"}
           data-student-shell="true"
         >
-          <StudentSidebar fullName={fullName} avatarUrl={liveAvatarUrl} collapsed={collapsed} mode="desktop" />
+          <StudentSidebar fullName={fullName} avatarUrl={liveAvatarUrl} collapsed={collapsed} mode="desktop" tutorIncluded={tutorIncluded} />
           <div className={styles.frame}>
             <StudentTopbar
               fullName={fullName}
@@ -162,6 +164,7 @@ export function StudentShell({
             fullName={fullName}
             avatarUrl={liveAvatarUrl}
             onClose={() => setMenuPath(null)}
+            tutorIncluded={tutorIncluded}
           />
           <StudentOnboardingOverlays />
         </div>
@@ -210,6 +213,10 @@ function resolvePageTitle(pathname: string, tNav: ReturnType<typeof useTranslati
 
   if (pathname.startsWith(studentRoutes.revisionPlan) || pathname.startsWith("/dev/student-revision-plan")) {
     return tNav("revisionPlan");
+  }
+
+  if (pathname.startsWith(studentRoutes.aiTutor) || pathname.startsWith("/dev/student-ai-tutor")) {
+    return tNav("aiSupport");
   }
 
   return tNav("dashboard");

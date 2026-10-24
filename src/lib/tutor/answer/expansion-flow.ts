@@ -67,7 +67,7 @@ export type ExpansionResolution =
   | { kind: "unknown"; errorCode: TutorAnswerErrorCode; latencyMs: number | null; usage: ProviderUsage | null }
   | { kind: "conflict" }
   | { kind: "not_sent"; message: string }
-  | { kind: "persist_failed" };
+  | { kind: "persist_failed"; completion: ExpansionCompletion };
 
 export type ExpansionParentAction = "resume" | "closed" | "unchanged";
 
@@ -184,6 +184,7 @@ export async function resolveTutorExpansion(input: {
   markDispatched: () => Promise<ExpansionDispatch>;
   completeStage: (completion: ExpansionCompletion) => Promise<void>;
   estimateCost?: (usage: ProviderUsage | null) => number | null;
+  evidenceFor?: (phrases: readonly string[]) => Promise<TutorExpansionEvidence>;
 }): Promise<ExpansionResolution> {
   let stage: ExpansionStage;
   try {
@@ -253,7 +254,19 @@ export async function resolveTutorExpansion(input: {
             );
           } catch (error) {
             if (isConflict(error)) return { kind: "conflict" };
-            return { kind: "persist_failed" };
+            return {
+              kind: "persist_failed",
+              completion: completionFor(status, {
+                provider: input.providerName,
+                model: input.model,
+                phrases: [],
+                errorCode,
+                providerDetail: response.detail,
+                usage,
+                latencyMs,
+                estimatedCostUsd: cost,
+              }),
+            };
           }
           if (status === "unknown") return { kind: "unknown", errorCode, latencyMs, usage };
           return { kind: "failed", errorCode, latencyMs, usage };
@@ -261,62 +274,59 @@ export async function resolveTutorExpansion(input: {
 
         const parsed = parseTutorExpansionOutput(response.content, input.request.question);
         if (!parsed.ok) {
+          const invalid = completionFor("failed", {
+            provider: input.providerName,
+            model: input.model,
+            phrases: [],
+            errorCode: "invalid_output",
+            providerDetail: "expansion output failed validation",
+            usage,
+            latencyMs,
+            estimatedCostUsd: cost,
+          });
           try {
-            await input.completeStage(
-              completionFor("failed", {
-                provider: input.providerName,
-                model: input.model,
-                phrases: [],
-                errorCode: "invalid_output",
-                providerDetail: "expansion output failed validation",
-                usage,
-                latencyMs,
-                estimatedCostUsd: cost,
-              }),
-            );
+            await input.completeStage(invalid);
           } catch (error) {
             if (isConflict(error)) return { kind: "conflict" };
-            return { kind: "persist_failed" };
+            return { kind: "persist_failed", completion: invalid };
           }
           return { kind: "failed", errorCode: "invalid_output", latencyMs, usage };
         }
         phrases = parsed.phrases;
+        const saved = completionFor("succeeded", {
+          provider: input.providerName,
+          model: input.model,
+          phrases,
+          errorCode: null,
+          providerDetail: null,
+          usage,
+          latencyMs,
+          estimatedCostUsd: cost,
+        });
         try {
-          await input.completeStage(
-            completionFor("succeeded", {
-              provider: input.providerName,
-              model: input.model,
-              phrases,
-              errorCode: null,
-              providerDetail: null,
-              usage,
-              latencyMs,
-              estimatedCostUsd: cost,
-            }),
-          );
+          await input.completeStage(saved);
         } catch (error) {
           if (isConflict(error)) return { kind: "conflict" };
-          return { kind: "persist_failed" };
+          return { kind: "persist_failed", completion: saved };
         }
       } catch (error) {
         latencyMs = Date.now() - started;
         const detail = error instanceof Error ? error.name : "error";
+        const uncertain = completionFor("unknown", {
+          provider: input.providerName,
+          model: input.model,
+          phrases: [],
+          errorCode: "provider_error",
+          providerDetail: detail,
+          usage: null,
+          latencyMs,
+          estimatedCostUsd: null,
+        });
         try {
-          await input.completeStage(
-            completionFor("unknown", {
-              provider: input.providerName,
-              model: input.model,
-              phrases: [],
-              errorCode: "provider_error",
-              providerDetail: detail,
-              usage: null,
-              latencyMs,
-              estimatedCostUsd: null,
-            }),
-          );
+          await input.completeStage(uncertain);
         } catch (persistError) {
           if (isConflict(persistError)) return { kind: "conflict" };
-          return { kind: "persist_failed" };
+          return { kind: "persist_failed", completion: uncertain };
         }
         return { kind: "unknown", errorCode: "provider_error", latencyMs, usage: null };
       } finally {
@@ -325,6 +335,8 @@ export async function resolveTutorExpansion(input: {
     }
   }
 
-  const evidence = searchTutorWithAids(input.documents, retrievalRequestFor(input.request), phrases);
+  const evidence = input.evidenceFor
+    ? await input.evidenceFor(phrases)
+    : searchTutorWithAids(input.documents, retrievalRequestFor(input.request), phrases);
   return { kind: "ready", phrases, evidence, providerCalled, latencyMs, usage, prompt };
 }

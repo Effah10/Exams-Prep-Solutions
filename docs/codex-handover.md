@@ -38,6 +38,63 @@ The page test now requires the two rendered fixture pages to differ, so a blank 
 
 The proposed release was checked again on 24 October 2026: `i18n:check` passed 4406 keys across 3 locales, tests passed 517 with 515 passed, 2 skipped, and 0 failed, and `npm run build` passed on Next.js 16.4.3. With `EPS_ALLOW_DEV_FIXTURES` unset, the Node.js 22.23.4 production server returned the not-found screen for `/dev/admin-tutor-answer`, `/dev/student-dashboard`, `/dev/student-practice/session`, and `/dev/student-help`, and HTTP 404 for both `/api/dev` PDF routes. The document status for those pages is 200 because the root layout streams before `notFound()`; the response is the not-found template and does not contain fixture content. `/student/ai-tutor` has no page and redirected to `/login`. `/admin/tutor-answer` redirected to `/admin/login`. Do not set `EPS_ALLOW_DEV_FIXTURES` on Hostinger.
 
+## Student AI Tutor pilot (local, 24 October 2026)
+
+This is local work on top of the deployed release. It is not committed, pushed, or deployed. Migrations 053–067 are applied on the hosted database and are immutable. The owner applied `20261024120000_067_student_tutor_pilot.sql` in the hosted SQL Editor on 24 October 2026. Do not edit those files and do not run them again. No paid provider call and no deployment was made for this configuration step.
+
+`/student/ai-tutor` uses the existing student shell. AI Tutor stays in the sidebar after Revision plan, including the mobile drawer. Students in the pilot open it directly. Students outside the pilot see the same destination with a Coming soon label. The page and the server action both check the flag, active status, entitlement, and scope again. The navigation label does not grant access. The student never receives `content.edit`, the admin tutor RPCs, or a service credential.
+
+On 24 October an unset `STUDENT_TUTOR_PILOT` kept the tutor closed for an active Yearly plan. The subscription was not the cause. Local `.env.local` now keeps the scope `GH`, `wassce`, `shs`, and `en`, sets `STUDENT_TUTOR_PILOT=allowlist`, and lists one student profile UUID. Restart the local server after any change to those values. Do not set `STUDENT_TUTOR_PILOT=on` while the synthetic plant note is still approved. Hostinger does not read `.env.local`.
+
+The pilot is off unless `STUDENT_TUTOR_PILOT` is `allowlist` or `on`. Country, curriculum, level, and language come only from `STUDENT_TUTOR_COUNTRY`, `STUDENT_TUTOR_CURRICULUM`, `STUDENT_TUTOR_LEVEL`, and `STUDENT_TUTOR_LANGUAGE`. All four must be set and supported, and the country must equal the student’s saved country. A missing value is not replaced with Ghana, WASSCE, SHS, or English. The selected subject must be an active subject. One question is answered at a time. There is no conversation memory, voice, attachment, or streaming. `answerVerified` stays false, and the screen shows “AI generated · Check against sources”. Passages are reference data. Titles and pages come from the stored teaching note. Embeddings stay off. Query expansion still follows `TUTOR_QUERY_EXPANSION`.
+
+The daily cap is the current plan’s `ai_daily_limit` (the Trial plan is 5), shared with every allowance row in `ai_usage_logs`. The only application writer is `student_tutor_log_usage`: it inserts one `feature = tutor`, `request_units = 1` row when the operation is reserved, before the provider call. The outcome later updates that same row. Expansion and the answer are separate stage rows and do not add a second unit. Theory marking writes `theory_ai_marking_runs` and does not write `ai_usage_logs`. `mock-feedback`, `similar-question`, and `study-recommendation` have no application writer. A plain insert of any of those features is still a reservation: it takes the shared `student-ai` lock, checks the current entitlement, and counts one unit. Setting `counts_allowance` false on that insert does not opt out. `ai_usage_record_outcome` is the path for a call that has already happened. It records the feature and status after subscription expiry, account deactivation, or a full allowance, and that row does not add a unit or start another provider call. Every insert, including one outside `student_tutor_begin`, waits at most 3 seconds for the lock and returns `TUTOR_BUSY` when it is held. Repeating the same operation, or asking the same question again on the same day after a saved answer, does not start another provider call. A timeout stays `unknown` and is not sent again. Saving or reconciling a result that was already dispatched does not require the subscription to still be active, and it does not return the answer text. A new question, a new dispatch, and a citation read still require an active entitled student. Search scores every approved section in the exact scope, then keeps at most four teaching passages and two syllabus passages. A withdrawn citation is omitted, and the saved answer is not shown as supported by currently approved material. Provider calls run between short database transactions.
+
+The approved synthetic plant note is testing material, not launch content. Allowlist mode can use it for the listed students. `STUDENT_TUTOR_PILOT=on` drops that note and any text marked `SYNTHETIC TEST FIXTURE` or `SYNTHETIC_TEACHING`, and must not be used while the note is still approved. Before a general launch, withdraw the synthetic note and approve the real teaching explanation in the same country, curriculum, subject, level, and language. Syllabus text remains context only. Keep `STUDENT_TUTOR_PILOT=allowlist` for this controlled pilot.
+
+**Owner manual test, 24 October 2026.** This is separate from the automated fixture suite and the disposable-database proof. The owner signed in with the allowlisted student account and opened `/student/ai-tutor`. AI Tutor was the active sidebar item, with no Coming soon label. The scope line read Ghana · WASSCE · SHS · English. The subject menu listed English Language, Mathematics, Integrated Science, and Social Studies. For Integrated Science, the question “How do plants make food?” returned “According to the supplied passage, plants make food using light in their leaves.” The source was “synthetic plant teaching”, teaching notes, pages 2–3, with View passage. The notice was “AI generated · Check against sources”. The page and `askStudentTutorAction` both call `decideStudentTutorAccess` before any tutor work. Plan allowances, same-operation replay, unknown outcomes, citation checks, and DeepSeek query expansion are unchanged. Embeddings stay off unless `TUTOR_EMBEDDING_PROVIDER` is `openai` or `local`.
+
+The subject control is the shared `Select`. Changing the subject keeps the typed question, clears the previous answer, and does not submit. The heading-to-card gap is slightly tighter. The book art, logo, shell, and navigation stay as accepted.
+
+**Layout review, 24 October 2026, after the owner’s manual test.** This used `/dev/student-ai-tutor` and did not call a provider. Desktop and a 390px drawer showed AI Tutor after Revision plan, with the active highlight. The subject menu lists the four subjects, shows the selected check, closes on Escape, and moves with the arrow keys. Changing subject kept “How do plants make food?” and removed the previous answer. The ask button showed the thinking label while the fixture waited. Dark mode kept light menu text. English, French, and Italian all rendered the same screen. `npm test` passed 533, skipped 2, failed 0. `i18n:check` passed 4479 keys across 3 locales. Lint passed with 0 errors and the existing unused `previewCalls` warning. `npx tsc --noEmit` passed. `npm run build` passed and includes `/student/ai-tutor`. Migrations 053–067 were not edited.
+
+The accepted student screen was not changed in this hardening pass. The full fixture suite is 535 tests: 533 passed, 2 skipped, 0 failed. That includes the student tutor fixtures, which use the fake provider and an in-memory store. The database proof is separate: `node scripts/local-067-student-tutor-verify/run.mjs` on disposable Postgres at port 55480, 41 passed, 0 failed. It covers a teaching section after 40 earlier sections, a scope with 45 syllabus sections, one shared allowance unit for expansion plus answer, plain inserts of the other AI features, a concurrent tutor reservation against a mock-feedback insert, a held allowance lock returning `TUTOR_BUSY` inside the 3 second bound, an outcome row after expiry and after the allowance is full, and completion retries that do not add a unit. `npx tsc --noEmit` passed. Lint reported 0 errors and the existing unused `previewCalls` warning in `scripts/local-054-tutor-source-desk-verify/run.mjs`. Localisation reported 4474 keys across 3 locales. `npm run build` passed. Migrations 053–067 are applied and immutable. Do not edit or rerun them. The layout fixture is `/dev/student-ai-tutor`, and it returns not found in production. It was checked in the browser in the previous review, in French on desktop, in dark mode, and at a 390px width. The sample answer is layout text, not an approved teaching answer. The browser was not opened again because the screen did not change.
+
+### Hostinger variables for the controlled pilot
+
+Set these on Hostinger. Do not copy secret values into this document, the repository, or a chat. Use the values already configured locally.
+
+| Name | Example value |
+| --- | --- |
+| `STUDENT_TUTOR_PILOT` | `allowlist` |
+| `STUDENT_TUTOR_ALLOWLIST` | the one student profile UUID already in local `.env.local` |
+| `STUDENT_TUTOR_COUNTRY` | `GH` |
+| `STUDENT_TUTOR_CURRICULUM` | `wassce` |
+| `STUDENT_TUTOR_LEVEL` | `shs` |
+| `STUDENT_TUTOR_LANGUAGE` | `en` |
+| `TUTOR_AI_PROVIDER` | `deepseek` |
+| `DEEPSEEK_API_KEY` | the existing server key; do not print it |
+| `DEEPSEEK_BASE_URL` | `https://api.deepseek.com` |
+| `TUTOR_QUERY_EXPANSION` | `on` |
+| `TUTOR_PDF_EXTRACTION_SEAL` | the existing seal already used locally and on hosted rows; do not print it or create another |
+
+Leave unset: `TUTOR_EMBEDDING_PROVIDER`, `TUTOR_EMBEDDING_API_KEY`, `TUTOR_EMBEDDING_DATABASE_URL`, and `EPS_ALLOW_DEV_FIXTURES`. Do not set `STUDENT_TUTOR_PILOT=on`.
+
+### Online test checklist, after the reviewed release is published
+
+1. Sign in as the allowlisted student. AI Tutor opens directly and the sidebar item is active.
+2. Sign in as a student who is not on the allowlist. The sidebar shows Coming soon, and the page says the account is not in the pilot while the current plan stays active.
+3. Ask one short question in Integrated Science. Confirm the answer, the source passage, and “AI generated · Check against sources”.
+4. Ask the same question again and confirm it does not start a second provider call.
+5. Change the subject and confirm the typed question remains and the previous answer clears.
+6. Stop after those checks. The synthetic plant note is still testing material.
+
+### Pilot activation, when the owner chooses to publish
+
+1. Migrations 053–067 are already applied. Do not edit or rerun them.
+2. On Hostinger, set the variables in the table above. Hostinger does not read `.env.local`.
+3. Redeploy only after this local work has been reviewed and explicitly accepted. The allowance is the plan’s `ai_daily_limit`, shared with the other AI features that write `ai_usage_logs`.
+
 ## Readiness summary
 
 The established admin content, Import Centre, Exam Papers, and untimed student objective-practice implementation is present and coherent. The two identified baseline defects are now resolved locally:
@@ -303,7 +360,7 @@ Isolated database check, local embedded Postgres only: `node scripts/local-066-t
 
 **Paid comparison, not run:** `node --experimental-strip-types scripts/tutor-expansion-quality-paid.mjs --confirm-spend --max-requests=12`. The maximum counts expansion and answer calls together. A full synthetic pass can use 12. It reads `.env.local` inside the process and does not print the key. Do not run it from an agent loop. Its result would be one sample, not a claim that query expansion replaces embeddings.
 
-**Next bounded stage after review:** 053–066 are applied and immutable. Enable query expansion on Hostinger with `TUTOR_QUERY_EXPANSION=on` together with the existing DeepSeek tutor variables. Local embeddings and OpenAI embeddings stay off. Student chat, voice and automatic approval stay off.
+**Next bounded stage after review:** 053–067 are applied and immutable. Do not edit or rerun them. Enable query expansion on Hostinger with `TUTOR_QUERY_EXPANSION=on` together with the existing DeepSeek tutor variables. Local embeddings and OpenAI embeddings stay off. Student chat, voice and automatic approval stay off.
 
 1. **Remote baseline gate:** verify remote 032/033 history and objects read-only; when authorised, apply only migration 033 using the manual steps above.
 2. **First product slice — shared mode contract plus Learn preservation:** define a backward-compatible server payload/mode parser and tests around current untimed practice, feedback release, snapshots, resume, and frozen attempts. Keep existing Learn routes working before adding new navigation.

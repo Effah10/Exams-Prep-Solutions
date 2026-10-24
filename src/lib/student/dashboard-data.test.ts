@@ -23,6 +23,12 @@ test("only available student nav items are exposed", () => {
   assert.ok(items.some((item) => item.id === "settings"));
   assert.ok(items.some((item) => item.id === "subscription" && item.href === "/student/plans"));
   assert.ok(!items.some((item) => item.id === "practice"));
+  const tutor = items.find((item) => item.id === "aiSupport");
+  const revision = items.findIndex((item) => item.id === "revisionPlan");
+  assert.ok(tutor?.available && tutor.href === "/student/ai-tutor" && tutor.soon);
+  assert.equal(items.findIndex((item) => item.id === "aiSupport"), revision + 1);
+  const withTutor = getAvailableStudentNav(undefined, { tutorIncluded: true });
+  assert.equal(withTutor.find((item) => item.id === "aiSupport")?.soon, false);
   assert.ok(items.some((item) => item.id === "exams" && item.href === "/student/exams"));
   assert.ok(items.some((item) => item.id === "mock" && item.href === "/student/mock"));
   assert.ok(items.some((item) => item.id === "revisionPlan" && item.href === "/student/revision-plan"));

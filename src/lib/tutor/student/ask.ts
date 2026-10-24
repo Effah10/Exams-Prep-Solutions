@@ -1,0 +1,440 @@
+/**
+ * One student question. Reuses the admin retrieval and expansion decisions.
+ * The store reserves, dispatches and completes in separate calls. The provider
+ * runs between those calls. A repeated operation id does not start another paid call.
+ */
+
+import { createHash } from "node:crypto";
+
+import type { TheoryAssessmentProvider } from "../../ai/theory-assessment/types.ts";
+import { estimateTutorCostUsd, TUTOR_AI_MAX_QUESTION_CHARS, type TutorAiConfig } from "../answer/config.ts";
+import { boundSearchPhrases, retrievalRequestFor, type TutorExpansionEvidence } from "../answer/expansion.ts";
+import {
+  resolveTutorExpansion,
+  type ExpansionCompletion,
+  type ExpansionDispatch,
+  type ExpansionStage,
+} from "../answer/expansion-flow.ts";
+import {
+  completionFromOutcome,
+  dispatchTutorAnswer,
+  isTutorConflict,
+  persistTutorAnswerCompletion,
+  type TutorAnswerRunStore,
+  type TutorCompletion,
+  type TutorRunSnapshot,
+} from "../answer/orchestrate.ts";
+import { answerFromDocuments } from "../answer/pipeline.ts";
+import type { TutorAnswerErrorCode, TutorAnswerRequest, TutorAnswerResult } from "../answer/types.ts";
+import { TUTOR_MAX_PASSAGES, TUTOR_RETRIEVAL_LIMITATIONS } from "../knowledge/limits.ts";
+import { retrieveTutorAnswerEvidence, toCitation, tutorHasApprovedTeaching } from "../knowledge/retrieve.ts";
+import type { TutorKnowledgeDocument, TutorPassage } from "../knowledge/types.ts";
+
+import { documentsForStudentPilot } from "./access.ts";
+
+type EnabledConfig = Extract<TutorAiConfig, { enabled: true }>;
+
+export type StudentRunView = {
+  runId: string;
+  status: TutorRunSnapshot["status"];
+  resumed: boolean;
+  answerStatus: "answered" | "insufficient_evidence" | null;
+  answerText: string | null;
+  citationIds: string[];
+  insufficientReason: string | null;
+  errorCode: string | null;
+  providerCalled: boolean;
+};
+
+export type StudentTutorStore = {
+  read(studentId: string, operationId: string): Promise<StudentRunView | null>;
+  begin(input: {
+    studentId: string;
+    operationId: string;
+    questionHash: string;
+    inputHash: string;
+    provider: string;
+    model: string;
+    countryCode: string;
+    curriculumCode: string;
+    subjectId: string;
+    levelCode: string;
+    languageCode: string;
+  }): Promise<StudentRunView>;
+  markDispatched(runId: string): Promise<boolean>;
+  complete(runId: string, completion: TutorCompletion): Promise<{ idempotent: boolean }>;
+  readExpansion(runId: string): Promise<ExpansionStage>;
+  markExpansionDispatched(runId: string): Promise<ExpansionDispatch>;
+  completeExpansion(runId: string, completion: ExpansionCompletion): Promise<void>;
+};
+
+export type StudentScopeHit = {
+  evidence: TutorExpansionEvidence;
+  approvedTeaching: boolean;
+};
+
+/** Full-scope search. The caller must not pass a title-truncated candidate list. */
+export type StudentScopeSearch = {
+  search(query: string): Promise<StudentScopeHit>;
+  citations(sectionIds: readonly string[]): Promise<TutorKnowledgeDocument[]>;
+};
+
+export type StudentTutorAskResult =
+  | { ok: true; result: TutorAnswerResult; operationId: string }
+  | { ok: false; error: TutorAnswerErrorCode; operationId: string | null };
+
+function sha256(value: string) {
+  return createHash("sha256").update(value, "utf8").digest("hex");
+}
+
+function passageFrom(document: TutorKnowledgeDocument): TutorPassage {
+  return {
+    role: "reference",
+    untrusted: true,
+    versionId: document.versionId,
+    sectionId: document.sectionId,
+    sourceId: document.sourceId,
+    documentTitle: document.documentTitle,
+    resourceKind: document.resourceKind,
+    sectionLabel: document.sectionLabel,
+    sectionOrder: document.sectionOrder,
+    pageStart: document.pageStart,
+    pageEnd: document.pageEnd,
+    countryCode: document.countryCode,
+    curriculumCode: document.curriculumCode,
+    subjectId: document.subjectId,
+    levelCode: document.levelCode,
+    languageCode: document.languageCode,
+    versionNumber: document.versionNumber,
+    provenanceLabel: document.provenanceLabel,
+    overlap: 0,
+    text: document.bodyText.slice(0, 700),
+    truncated: document.bodyText.length > 700,
+  };
+}
+
+export function studentResultFromRun(documents: readonly TutorKnowledgeDocument[], run: StudentRunView): TutorAnswerResult | null {
+  if (run.answerStatus == null) return null;
+  const wanted = new Set(run.citationIds);
+  const citations = documents.flatMap((document) => {
+    if (!wanted.has(document.sectionId) || document.status !== "approved" || document.resourceKind !== "teaching_explanation") return [];
+    return [{ ...toCitation(passageFrom(document)), excerpt: document.bodyText.slice(0, 700) }];
+  });
+  if (run.answerStatus === "insufficient_evidence") {
+    return {
+      status: "insufficient_evidence",
+      answer: null,
+      answerVerified: false,
+      citations: [],
+      syllabusContext: [],
+      insufficientReason: run.insufficientReason,
+      providerCalled: run.providerCalled,
+      limitations: TUTOR_RETRIEVAL_LIMITATIONS,
+    };
+  }
+  if (!run.answerText || wanted.size === 0 || citations.length !== wanted.size) return null;
+  return {
+    status: "answered",
+    answer: run.answerText,
+    answerVerified: false,
+    citations,
+    syllabusContext: [],
+    insufficientReason: null,
+    providerCalled: run.providerCalled,
+    limitations: TUTOR_RETRIEVAL_LIMITATIONS,
+  };
+}
+
+function mapStoreError(error: unknown): TutorAnswerErrorCode {
+  const message = error instanceof Error ? error.message : "";
+  if (message.includes("TUTOR_AI_LIMIT")) return "limit";
+  if (message.includes("TUTOR_NOT_ENTITLED")) return "forbidden";
+  if (message.includes("TUTOR_FORBIDDEN")) return "forbidden";
+  if (message.includes("TUTOR_BUSY")) return "busy";
+  if (message.includes("TUTOR_AI_CONFLICT")) return "conflict";
+  if (message.includes("TUTOR_INVALID")) return "invalid_scope";
+  return "unavailable";
+}
+
+function asStore(
+  store: StudentTutorStore,
+  studentId: string,
+  request: TutorAnswerRequest,
+  questionHash: string,
+  inputHash: string,
+  config: EnabledConfig,
+): TutorAnswerRunStore {
+  return {
+    async reserve({ operationId }) {
+      const view = await store.begin({
+        studentId,
+        operationId,
+        questionHash,
+        inputHash,
+        provider: config.provider,
+        model: config.model,
+        countryCode: request.countryCode,
+        curriculumCode: request.curriculumCode,
+        subjectId: request.subjectId,
+        levelCode: request.levelCode,
+        languageCode: request.languageCode,
+      });
+      return {
+        runId: view.runId,
+        status: view.status,
+        resumed: view.resumed,
+        answerStatus: view.answerStatus,
+        answerText: view.answerText,
+        citationIds: view.citationIds,
+        insufficientReason: view.insufficientReason,
+        errorCode: view.errorCode,
+        providerDetail: null,
+        providerCalled: view.providerCalled,
+      };
+    },
+    markDispatched: (runId) => store.markDispatched(runId),
+    complete: (runId, completion) => store.complete(runId, completion),
+  };
+}
+
+function present(outcome: Awaited<ReturnType<typeof answerFromDocuments>>, operationId: string): StudentTutorAskResult {
+  if (outcome.status === "failed") return { ok: false, error: outcome.errorCode, operationId };
+  return { ok: true, result: outcome.result, operationId };
+}
+
+export function searchFromDocuments(documents: readonly TutorKnowledgeDocument[], request: TutorAnswerRequest): StudentScopeSearch {
+  return {
+    async search(query) {
+      const retrieval = retrievalRequestFor(request, query);
+      return {
+        evidence: retrieveTutorAnswerEvidence(documents, retrieval, null),
+        approvedTeaching: tutorHasApprovedTeaching(documents, retrieval),
+      };
+    },
+    async citations(sectionIds) {
+      const wanted = new Set(sectionIds);
+      return documents.filter(
+        (document) => wanted.has(document.sectionId) && document.status === "approved" && document.resourceKind === "teaching_explanation",
+      );
+    },
+  };
+}
+
+async function evidenceForPhrases(
+  scope: StudentScopeSearch,
+  request: TutorAnswerRequest,
+  original: TutorExpansionEvidence,
+  phrases: readonly string[],
+): Promise<TutorExpansionEvidence> {
+  const aids = boundSearchPhrases(phrases, request.question);
+  if (original.teaching.length > 0 || aids.length === 0) return original;
+  const byId = new Map<string, TutorExpansionEvidence["teaching"][number]>();
+  for (const phrase of aids) {
+    const extra = await scope.search(phrase);
+    for (const passage of extra.evidence.teaching) {
+      const current = byId.get(passage.sectionId);
+      if (!current || passage.overlap > current.overlap) byId.set(passage.sectionId, passage);
+    }
+  }
+  const ranked = [...byId.values()].sort(
+    (left, right) => right.overlap - left.overlap || (left.sectionId < right.sectionId ? -1 : left.sectionId > right.sectionId ? 1 : 0),
+  );
+  const teaching = ranked.slice(0, TUTOR_MAX_PASSAGES);
+  return {
+    teaching,
+    syllabus: original.syllabus,
+    queryTruncated: original.queryTruncated,
+    teachingOmitted: ranked.length > TUTOR_MAX_PASSAGES,
+    reason: teaching.length === 0 ? original.reason : null,
+  };
+}
+
+export async function askStudentTutor(input: {
+  studentId: string;
+  mode: "allowlist" | "on";
+  request: TutorAnswerRequest;
+  documents: readonly TutorKnowledgeDocument[];
+  search?: StudentScopeSearch;
+  config: EnabledConfig;
+  provider: TheoryAssessmentProvider;
+  store: StudentTutorStore;
+  operationId: string;
+}): Promise<StudentTutorAskResult> {
+  const question = input.request.question.trim();
+  if (!question) return { ok: false, error: "empty_question", operationId: null };
+  if (question.length > TUTOR_AI_MAX_QUESTION_CHARS) return { ok: false, error: "question_too_long", operationId: null };
+  const documents = documentsForStudentPilot(input.documents, input.mode);
+  const request = { ...input.request, question };
+  const scope = input.search ?? searchFromDocuments(documents, request);
+  let first: StudentScopeHit;
+  try {
+    first = await scope.search(request.question);
+  } catch (error) {
+    return { ok: false, error: mapStoreError(error), operationId: input.operationId };
+  }
+  const decision =
+    first.evidence.teaching.length > 0
+      ? "already_matched"
+      : !input.config.queryExpansion
+        ? "disabled"
+        : !first.approvedTeaching
+          ? "missing_content"
+          : "expand";
+  const providerOptions = { timeoutMs: input.config.timeoutMs, maxOutputTokens: input.config.maxOutputTokens };
+  const questionHash = sha256(request.question.toLocaleLowerCase("en"));
+  const inputHash = sha256(JSON.stringify({ ...request, operationId: input.operationId, documentCount: documents.length }));
+  const runStore = asStore(input.store, input.studentId, request, questionHash, inputHash, input.config);
+  const meta = (outcome: Awaited<ReturnType<typeof answerFromDocuments>>) => ({
+    provider: input.config.provider,
+    model: input.config.model,
+    estimatedCostUsd: estimateTutorCostUsd(input.config.pricing, outcome.usage),
+  });
+
+  let existing: StudentRunView | null = null;
+  try {
+    existing = await input.store.read(input.studentId, input.operationId);
+  } catch (error) {
+    return { ok: false, error: mapStoreError(error), operationId: input.operationId };
+  }
+  if (existing?.status === "succeeded") {
+    const rebuilt = studentResultFromRun(await scope.citations(existing.citationIds), existing);
+    if (!rebuilt) return { ok: false, error: "unavailable", operationId: existing.runId };
+    return { ok: true, result: rebuilt, operationId: existing.runId };
+  }
+  if (existing?.status === "failed") {
+    return { ok: false, error: (existing.errorCode as TutorAnswerErrorCode) || "provider_error", operationId: existing.runId };
+  }
+  if (existing?.status === "unknown" || existing?.status === "dispatched") {
+    return { ok: false, error: "unknown_outcome", operationId: existing.runId };
+  }
+
+  if (decision !== "expand" && first.evidence.teaching.length === 0) {
+    const skipped = await answerFromDocuments(documents, request, input.provider, providerOptions, null, first.evidence);
+    if (skipped.providerCalled) return { ok: false, error: "unavailable", operationId: null };
+    return present(skipped, input.operationId);
+  }
+
+  let opened: StudentRunView;
+  try {
+    opened = await input.store.begin({
+      studentId: input.studentId,
+      operationId: input.operationId,
+      questionHash,
+      inputHash,
+      provider: input.config.provider,
+      model: input.config.model,
+      countryCode: request.countryCode,
+      curriculumCode: request.curriculumCode,
+      subjectId: request.subjectId,
+      levelCode: request.levelCode,
+      languageCode: request.languageCode,
+    });
+  } catch (error) {
+    return { ok: false, error: mapStoreError(error), operationId: input.operationId };
+  }
+
+  if (opened.status === "succeeded") {
+    const rebuilt = studentResultFromRun(await scope.citations(opened.citationIds), opened);
+    if (!rebuilt) return { ok: false, error: "unavailable", operationId: opened.runId };
+    return { ok: true, result: rebuilt, operationId: opened.runId };
+  }
+  if (opened.status === "failed") return { ok: false, error: (opened.errorCode as TutorAnswerErrorCode) || "provider_error", operationId: opened.runId };
+  if (opened.status === "unknown" || opened.status === "dispatched") {
+    return { ok: false, error: "unknown_outcome", operationId: opened.runId };
+  }
+
+  let prepared: TutorExpansionEvidence | null = null;
+  if (decision === "expand") {
+    let resolved: Awaited<ReturnType<typeof resolveTutorExpansion>>;
+    try {
+      resolved = await resolveTutorExpansion({
+      documents,
+      request,
+      providerName: input.config.provider,
+      model: input.config.model,
+      timeoutMs: input.config.timeoutMs,
+      provider: input.provider,
+      estimateCost: (usage) => estimateTutorCostUsd(input.config.pricing, usage),
+      readStage: () => input.store.readExpansion(opened.runId),
+      markDispatched: () => input.store.markExpansionDispatched(opened.runId),
+      completeStage: (completion) => input.store.completeExpansion(opened.runId, completion),
+      evidenceFor: (phrases) => evidenceForPhrases(scope, request, first.evidence, phrases),
+      });
+    } catch (error) {
+      return { ok: false, error: mapStoreError(error), operationId: opened.runId };
+    }
+    if (resolved.kind === "persist_failed") {
+      try {
+        await input.store.completeExpansion(opened.runId, resolved.completion);
+      } catch (error) {
+        if (isTutorConflict(error)) return { ok: false, error: "conflict", operationId: opened.runId };
+        return { ok: false, error: "unknown_outcome", operationId: opened.runId };
+      }
+      prepared = await evidenceForPhrases(scope, request, first.evidence, resolved.completion.phrases);
+    } else if (resolved.kind === "conflict") {
+      return { ok: false, error: "conflict", operationId: opened.runId };
+    } else if (resolved.kind === "blocked") {
+      return { ok: false, error: resolved.status === "dispatched" ? "in_progress" : "unknown_outcome", operationId: opened.runId };
+    } else if (resolved.kind === "unknown" || resolved.kind === "failed" || resolved.kind === "not_sent") {
+      return { ok: false, error: resolved.kind === "failed" ? resolved.errorCode : "unknown_outcome", operationId: opened.runId };
+    } else {
+      prepared = resolved.evidence;
+    }
+    if (prepared.teaching.length === 0) {
+      const missed = await answerFromDocuments([], request, input.provider, providerOptions, null, prepared);
+      if (missed.providerCalled || missed.status === "failed") return { ok: false, error: "unavailable", operationId: opened.runId };
+      try {
+        await input.store.complete(opened.runId, completionFromOutcome(missed, meta(missed)));
+      } catch (error) {
+        if (isTutorConflict(error)) return { ok: false, error: "conflict", operationId: opened.runId };
+        return { ok: false, error: "unknown_outcome", operationId: opened.runId };
+      }
+      return present(missed, opened.runId);
+    }
+  }
+
+  let executed;
+  try {
+    executed = await dispatchTutorAnswer({
+      operationId: input.operationId,
+      questionHash,
+      store: runStore,
+      meta,
+      callProvider: () => answerFromDocuments([], request, input.provider, providerOptions, null, prepared ?? first.evidence),
+    });
+  } catch (error) {
+    return { ok: false, error: mapStoreError(error), operationId: input.operationId };
+  }
+
+  if (executed.kind === "blocked") return { ok: false, error: executed.error, operationId: executed.runId };
+  if (executed.kind === "resumed") {
+    if (executed.snapshot.status === "unknown" || executed.snapshot.status === "dispatched") {
+      return { ok: false, error: "unknown_outcome", operationId: executed.snapshot.runId };
+    }
+    if (executed.snapshot.status === "failed") {
+      return { ok: false, error: (executed.snapshot.errorCode as TutorAnswerErrorCode) || "provider_error", operationId: executed.snapshot.runId };
+    }
+    const rebuilt = studentResultFromRun(await scope.citations(executed.snapshot.citationIds), {
+      runId: executed.snapshot.runId,
+      status: executed.snapshot.status,
+      resumed: true,
+      answerStatus: executed.snapshot.answerStatus,
+      answerText: executed.snapshot.answerText,
+      citationIds: executed.snapshot.citationIds,
+      insufficientReason: executed.snapshot.insufficientReason,
+      errorCode: executed.snapshot.errorCode,
+      providerCalled: executed.snapshot.providerCalled,
+    });
+    if (!rebuilt) return { ok: false, error: "unavailable", operationId: executed.snapshot.runId };
+    return { ok: true, result: rebuilt, operationId: executed.snapshot.runId };
+  }
+  if (executed.kind === "needs_completion") {
+    try {
+      await persistTutorAnswerCompletion(runStore, executed.runId, executed.completion);
+    } catch (error) {
+      if (isTutorConflict(error)) return { ok: false, error: "conflict", operationId: executed.runId };
+      return { ok: false, error: "unknown_outcome", operationId: executed.runId };
+    }
+  }
+  return present(executed.outcome, executed.runId);
+}

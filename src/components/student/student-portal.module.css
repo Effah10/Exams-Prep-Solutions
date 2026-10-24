@@ -235,6 +235,7 @@
 .shellCollapsed .portalLabel,
 .shellCollapsed .groupLabel,
 .shellCollapsed .navLabel,
+.shellCollapsed .navSoon,
 .shellCollapsed .accountMeta {
   display: none;
 }
@@ -361,11 +362,24 @@
   }
 }
 
+.navSoon {
+  margin-left: auto;
+  color: rgb(255 255 255 / 0.62);
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
 .navActive {
   background: rgb(255 255 255 / 0.16);
   box-shadow: inset 3px 0 0 var(--student-green);
   color: #ffffff;
   font-weight: 650;
+}
+
+.navActive .navSoon {
+  color: rgb(255 255 255 / 0.82);
 }
 
 .shellCollapsed .navLink {

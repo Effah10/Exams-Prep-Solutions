@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 
 import { StudentShell } from "@/components/student/student-shell";
 import { requireStudent } from "@/lib/auth/require-student";
+import { parseStudentTutorPilot, studentTutorPilotAllows } from "@/lib/tutor/student/access";
 import { loadCachedStudentAvatarPath } from "@/lib/student/avatar/storage";
 import { loadStudentMobileNav } from "@/lib/student/mobile-nav-queries";
 import { loadStudentOnboarding } from "@/lib/student/onboarding-queries";
@@ -40,6 +41,7 @@ const loadStudentShellData = cache(async () => {
 
 export default async function StudentLayout({ children }: { children: ReactNode }) {
   const { profile, theme, onboarding, avatarUrl, unreadTicketCount, bottomNav } = await loadStudentShellData();
+  const tutorIncluded = studentTutorPilotAllows(parseStudentTutorPilot(process.env), profile.id);
 
   return (
     <StudentShell
@@ -50,6 +52,7 @@ export default async function StudentLayout({ children }: { children: ReactNode 
       avatarUrl={avatarUrl}
       unreadTicketCount={unreadTicketCount}
       bottomNav={bottomNav}
+      tutorIncluded={tutorIncluded}
     >
       {children}
     </StudentShell>

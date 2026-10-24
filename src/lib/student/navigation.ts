@@ -40,11 +40,13 @@ export type StudentNavItem = {
   icon: LucideIcon;
   /** When false, keep in plan config but do not render a link. */
   available: boolean;
+  /** Visible destination that does not grant the feature. */
+  soon?: boolean;
 };
 
 /**
- * Planned student navigation. Only `available` items are rendered.
- * Future destinations stay here without dead links or “Coming soon” rows.
+ * Student navigation. Only `available` items are rendered.
+ * AI Tutor is always listed. `soon` marks a destination that does not grant access.
  */
 export const STUDENT_NAV_PLAN: readonly StudentNavItem[] = [
   { id: "dashboard", href: studentRoutes.dashboard, group: "workspace", icon: LayoutDashboard, available: true },
@@ -55,7 +57,7 @@ export const STUDENT_NAV_PLAN: readonly StudentNavItem[] = [
   { id: "progress", href: studentRoutes.progress, group: "workspace", icon: LineChart, available: true },
   { id: "rankings", href: studentRoutes.rankings, group: "workspace", icon: Medal, available: true },
   { id: "revisionPlan", href: studentRoutes.revisionPlan, group: "workspace", icon: ListChecks, available: true },
-  { id: "aiSupport", href: "/student/ai-tutor", group: "workspace", icon: Brain, available: false },
+  { id: "aiSupport", href: studentRoutes.aiTutor, group: "workspace", icon: Sparkles, available: true },
   { id: "subscription", href: studentRoutes.plans, group: "account", icon: CreditCard, available: true },
   { id: "help", href: studentRoutes.help, group: "account", icon: HelpCircle, available: true },
   { id: "settings", href: studentRoutes.settings, group: "account", icon: Settings, available: true },
@@ -87,8 +89,10 @@ export function studentBottomNav(choices: readonly string[] = DEFAULT_MOBILE_NAV
 
 export const STUDENT_BOTTOM_NAV: readonly StudentBottomNavItem[] = studentBottomNav();
 
-export function getAvailableStudentNav(group?: StudentNavGroup) {
-  return STUDENT_NAV_PLAN.filter((item) => item.available && (group ? item.group === group : true));
+export function getAvailableStudentNav(group?: StudentNavGroup, options?: { tutorIncluded?: boolean }) {
+  return STUDENT_NAV_PLAN.filter((item) => item.available && (!group || item.group === group)).map((item) =>
+    item.id === "aiSupport" ? { ...item, soon: options?.tutorIncluded !== true } : item,
+  );
 }
 
 /** One current destination. A longer matching href wins if two rules overlap. */
@@ -148,6 +152,10 @@ export function isStudentNavActive(pathname: string, href: string) {
       pathname.startsWith(`${href}/`) ||
       pathname.startsWith("/dev/student-settings")
     );
+  }
+
+  if (href === studentRoutes.aiTutor) {
+    return pathname === href || pathname.startsWith(`${href}/`) || pathname.startsWith("/dev/student-ai-tutor");
   }
 
   if (href === studentRoutes.plans) {
