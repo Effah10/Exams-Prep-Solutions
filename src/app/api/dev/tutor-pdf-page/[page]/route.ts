@@ -16,7 +16,7 @@ const fixture = buildTextPdf([
 export async function GET(_request: Request, context: { params: Promise<{ page: string }> }) {
   if (!allowDevFixtures()) return new NextResponse(null, { status: 404 });
   const page = Number((await context.params).page);
-  const png = page === 1 || page === 2 ? await renderTutorPdfPage(fixture, page) : null;
+  const png = Number.isInteger(page) && page >= 1 ? await renderTutorPdfPage(fixture, page) : null;
   if (!png) return new NextResponse(null, { status: 404 });
   return new NextResponse(new Uint8Array(png), {
     status: 200,

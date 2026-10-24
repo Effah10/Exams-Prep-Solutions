@@ -12,8 +12,19 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 import { estimateTutorCostUsd, parseTutorAiConfig, type TutorAiConfig } from "./config";
+import { tutorExpansionDecision } from "./expansion";
+import {
+  expansionParentAction,
+  resolveTutorExpansion,
+  type ExpansionCompletion,
+  type ExpansionDispatch,
+  type ExpansionParentAction,
+  type ExpansionStage,
+} from "./expansion-flow";
+import { retrievalRequestFor, type TutorExpansionEvidence } from "./expansion";
 import { answerFromDocuments, type TutorAnswerPipelineOutcome } from "./pipeline";
 import {
+  completionFromOutcome,
   dispatchTutorAnswer,
   isTutorConflict,
   persistTutorAnswerCompletion,
@@ -255,53 +266,56 @@ function present(outcome: TutorAnswerPipelineOutcome, operationId: string): AskT
   return { ok: true, result: outcome.result, operationId };
 }
 
-/**
- * Admin-only tutor answer. Requires content.edit. Does not call the provider when
- * there is no eligible teaching evidence. A dispatched or unknown operation is not sent again.
- * Student chat stays disabled.
- */
-export async function askTutorAnswer(input: unknown): Promise<AskTutorResult> {
-  const config = getTutorAiConfig();
-  if (!config.enabled) return { ok: false, error: "not_configured", operationId: null };
+function expansionStageFrom(value: unknown): ExpansionStage {
+  const row = asRecord(value);
+  const status = row?.status;
+  if (status !== "dispatched" && status !== "succeeded" && status !== "failed" && status !== "unknown") {
+    return { status: "absent", phrases: [], errorCode: null, latencyMs: null };
+  }
+  return {
+    status,
+    phrases: asStringArray(row?.phrases),
+    errorCode: typeof row?.errorCode === "string" ? row.errorCode : null,
+    latencyMs: typeof row?.latencyMs === "number" ? row.latencyMs : null,
+  };
+}
 
-  const parsed = parseTutorAnswerRequest(input);
-  if (!parsed.ok) return { ok: false, error: parsed.code, operationId: null };
+function expansionDispatchFrom(value: unknown): ExpansionDispatch {
+  const stage = expansionStageFrom(value);
+  return { acquired: asRecord(value)?.acquired === true, status: stage.status, phrases: stage.phrases };
+}
 
-  const documents = await loadApprovedDocuments(parsed.value);
-  if (!documents) return { ok: false, error: "unavailable", operationId: parsed.value.operationId ?? null };
-
-  const operationId = parsed.value.operationId ?? randomUUID();
-  const questionHash = sha256(parsed.value.question.toLocaleLowerCase("en"));
-  const inputHash = sha256(JSON.stringify({ ...parsed.value, operationId, documentCount: documents.length }));
-  const evidence = retrieveTutorAnswerEvidence(documents, {
-    countryCode: parsed.value.countryCode,
-    curriculumCode: parsed.value.curriculumCode,
-    subjectId: parsed.value.subjectId,
-    levelCode: parsed.value.levelCode,
-    languageCode: parsed.value.languageCode,
-    versionNumber: null,
-    purpose: "teaching",
-    query: parsed.value.question,
+async function closeReservedRun(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  runId: string,
+  completion: TutorCompletion,
+) {
+  const { data, error } = await admin.rpc("tutor_ai_complete_reserved_run", {
+    p_run_id: runId,
+    p_outcome: completion,
   });
-  if (evidence.teaching.length === 0) {
-    const skipped = await answerFromDocuments(documents, parsed.value, providerFor(config), {
-      timeoutMs: config.timeoutMs,
-      maxOutputTokens: config.maxOutputTokens,
-    });
-    if (skipped.providerCalled) return { ok: false, error: "unavailable", operationId: null };
-    if (skipped.status === "failed") return { ok: false, error: skipped.errorCode, operationId: null };
-    return { ok: true, result: skipped.result, operationId: null };
-  }
+  if (error) throw new Error(error.message);
+  return { idempotent: asRecord(data)?.idempotent === true };
+}
 
-  const user = await createSupabaseServerClient();
-  const admin = createSupabaseAdminClient();
-  const { error: limitError } = await admin.rpc("tutor_ai_set_run_limit", { p_run_limit: config.runLimit });
-  if (limitError) {
-    console.error("[tutor-ai] set limit", limitError.code, limitError.message);
-    return { ok: false, error: mapBeginError(limitError.message), operationId };
-  }
+function parentCompletion(config: EnabledConfig, outcome: TutorAnswerPipelineOutcome) {
+  return completionFromOutcome(outcome, {
+    provider: config.provider,
+    model: config.model,
+    estimatedCostUsd: null,
+  });
+}
 
-  const store = createRunStore(user, admin, parsed.value, questionHash, inputHash, config);
+async function finishDispatched(
+  config: EnabledConfig,
+  documents: readonly TutorKnowledgeDocument[],
+  request: TutorAnswerRequest,
+  store: TutorAnswerRunStore,
+  operationId: string,
+  questionHash: string,
+  prepared?: TutorExpansionEvidence | null,
+): Promise<AskTutorResult> {
+  const provider = providerFor(config);
   let executed;
   try {
     executed = await dispatchTutorAnswer({
@@ -314,10 +328,14 @@ export async function askTutorAnswer(input: unknown): Promise<AskTutorResult> {
         estimatedCostUsd: estimateTutorCostUsd(config.pricing, outcome.usage),
       }),
       callProvider: () =>
-        answerFromDocuments(documents, parsed.value, providerFor(config), {
-          timeoutMs: config.timeoutMs,
-          maxOutputTokens: config.maxOutputTokens,
-        }),
+        answerFromDocuments(
+          documents,
+          request,
+          provider,
+          { timeoutMs: config.timeoutMs, maxOutputTokens: config.maxOutputTokens },
+          null,
+          prepared,
+        ),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
@@ -354,6 +372,185 @@ export async function askTutorAnswer(input: unknown): Promise<AskTutorResult> {
   return present(executed.outcome, executed.runId);
 }
 
+/**
+ * Admin-only tutor answer. Requires content.edit. Query expansion stays off unless
+ * TUTOR_QUERY_EXPANSION=on. Embeddings are not loaded. A dispatched or unknown
+ * operation is not sent again. Student chat stays disabled.
+ */
+export async function askTutorAnswer(input: unknown): Promise<AskTutorResult> {
+  const config = getTutorAiConfig();
+  if (!config.enabled) return { ok: false, error: "not_configured", operationId: null };
+
+  const parsed = parseTutorAnswerRequest(input);
+  if (!parsed.ok) return { ok: false, error: parsed.code, operationId: null };
+
+  const documents = await loadApprovedDocuments(parsed.value);
+  if (!documents) return { ok: false, error: "unavailable", operationId: parsed.value.operationId ?? null };
+
+  const operationId = parsed.value.operationId ?? randomUUID();
+  const questionHash = sha256(parsed.value.question.toLocaleLowerCase("en"));
+  const inputHash = sha256(JSON.stringify({ ...parsed.value, operationId, documentCount: documents.length }));
+  const retrievalRequest = retrievalRequestFor(parsed.value);
+  // OpenAI and local embeddings stay off. Their modules are not loaded on this path.
+  const evidence = retrieveTutorAnswerEvidence(documents, retrievalRequest, null);
+  const provider = providerFor(config);
+  const options = { timeoutMs: config.timeoutMs, maxOutputTokens: config.maxOutputTokens };
+  const decision = tutorExpansionDecision(config.queryExpansion, documents, retrievalRequest, evidence);
+
+  if (decision !== "expand") {
+    if (evidence.teaching.length === 0) {
+      console.info(`[tutor-ai] expansion ${decision}`);
+      const skipped = await answerFromDocuments(documents, parsed.value, provider, options, null);
+      if (skipped.providerCalled) return { ok: false, error: "unavailable", operationId: null };
+      if (skipped.status === "failed") return { ok: false, error: skipped.errorCode, operationId: null };
+      return { ok: true, result: skipped.result, operationId: null };
+    }
+    const user = await createSupabaseServerClient();
+    const admin = createSupabaseAdminClient();
+    const { error: limitError } = await admin.rpc("tutor_ai_set_run_limit", { p_run_limit: config.runLimit });
+    if (limitError) {
+      console.error("[tutor-ai] set limit", limitError.code, limitError.message);
+      return { ok: false, error: mapBeginError(limitError.message), operationId };
+    }
+    const store = createRunStore(user, admin, parsed.value, questionHash, inputHash, config);
+    return finishDispatched(config, documents, parsed.value, store, operationId, questionHash, null);
+  }
+
+  const user = await createSupabaseServerClient();
+  const admin = createSupabaseAdminClient();
+  const { error: limitError } = await admin.rpc("tutor_ai_set_run_limit", { p_run_limit: config.runLimit });
+  if (limitError) {
+    console.error("[tutor-ai] set limit", limitError.code, limitError.message);
+    return { ok: false, error: mapBeginError(limitError.message), operationId };
+  }
+  const store = createRunStore(user, admin, parsed.value, questionHash, inputHash, config);
+  let snapshot;
+  try {
+    snapshot = await store.reserve({ operationId, questionHash });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    const mapped = mapBeginError(message);
+    if (mapped === "unavailable") console.error("[tutor-ai] reserve", message);
+    return { ok: false, error: mapped, operationId };
+  }
+  if (snapshot.status === "succeeded") {
+    const rebuilt = resultFromSnapshot(documents, snapshot);
+    if (!rebuilt) return { ok: false, error: "unavailable", operationId: snapshot.runId };
+    return { ok: true, result: rebuilt, operationId: snapshot.runId };
+  }
+  if (snapshot.status === "failed") return { ok: false, error: knownError(snapshot.errorCode), operationId: snapshot.runId };
+  if (snapshot.status === "unknown" || snapshot.status === "dispatched") {
+    return { ok: false, error: "unknown_outcome", operationId: snapshot.runId };
+  }
+
+  const resolved = await resolveTutorExpansion({
+    documents,
+    request: parsed.value,
+    providerName: config.provider,
+    model: config.model,
+    timeoutMs: config.timeoutMs,
+    provider,
+    estimateCost: (usage) => estimateTutorCostUsd(config.pricing, usage),
+    readStage: async () => {
+      const { data, error } = await admin.rpc("tutor_ai_read_expansion", { p_run_id: snapshot.runId });
+      if (error) throw new Error(error.message);
+      return expansionStageFrom(data);
+    },
+    markDispatched: async () => {
+      const { data, error } = await admin.rpc("tutor_ai_mark_expansion_dispatched", { p_run_id: snapshot.runId });
+      if (error) throw new Error(error.message);
+      return expansionDispatchFrom(data);
+    },
+    completeStage: async (completion: ExpansionCompletion) => {
+      const { error } = await admin.rpc("tutor_ai_complete_expansion", {
+        p_run_id: snapshot.runId,
+        p_outcome: completion,
+      });
+      if (error) throw new Error(error.message);
+    },
+  });
+
+  if (resolved.kind === "not_sent") {
+    const mapped = mapBeginError(resolved.message);
+    if (mapped === "busy" || mapped === "conflict" || mapped === "invalid_scope") {
+      return { ok: false, error: mapped, operationId: snapshot.runId };
+    }
+    try {
+      await store.markDispatched(snapshot.runId);
+      await store.complete(
+        snapshot.runId,
+        parentCompletion(config, {
+          status: "failed",
+          providerCalled: false,
+          errorCode: "unavailable",
+          certainty: "confirmed",
+          usage: null,
+          latencyMs: null,
+          teachingIds: [],
+          syllabusIds: [],
+        }),
+      );
+    } catch (error) {
+      console.error("[tutor-ai] expansion setup", error instanceof Error ? error.message : "error");
+    }
+    return { ok: false, error: "unavailable", operationId: snapshot.runId };
+  }
+  if (resolved.kind === "conflict") return { ok: false, error: "conflict", operationId: snapshot.runId };
+  if (resolved.kind === "persist_failed" || resolved.kind === "blocked") {
+    return { ok: false, error: resolved.kind === "blocked" && resolved.status === "dispatched" ? "in_progress" : "unknown_outcome", operationId: snapshot.runId };
+  }
+  if (resolved.kind === "unknown" || resolved.kind === "failed") {
+    const outcome: TutorAnswerPipelineOutcome =
+      resolved.kind === "unknown"
+        ? {
+            status: "failed",
+            providerCalled: false,
+            errorCode: resolved.errorCode,
+            certainty: "unknown",
+            usage: null,
+            latencyMs: resolved.latencyMs,
+            detail: resolved.errorCode,
+            teachingIds: [],
+            syllabusIds: [],
+          }
+        : {
+            status: "failed",
+            providerCalled: false,
+            errorCode: resolved.errorCode,
+            certainty: "confirmed",
+            usage: null,
+            latencyMs: resolved.latencyMs,
+            teachingIds: [],
+            syllabusIds: [],
+          };
+    try {
+      await closeReservedRun(admin, snapshot.runId, parentCompletion(config, outcome));
+    } catch (error) {
+      if (isTutorConflict(error)) return { ok: false, error: "conflict", operationId: snapshot.runId };
+      console.error("[tutor-ai] expansion close", error instanceof Error ? error.message : "error");
+      return { ok: false, error: "unknown_outcome", operationId: snapshot.runId };
+    }
+    return { ok: false, error: resolved.kind === "unknown" ? "unknown_outcome" : resolved.errorCode, operationId: snapshot.runId };
+  }
+
+  if (resolved.evidence.teaching.length === 0) {
+    const missed = await answerFromDocuments(documents, parsed.value, provider, options, null, resolved.evidence);
+    if (missed.providerCalled || missed.status === "failed") {
+      return { ok: false, error: "unavailable", operationId: snapshot.runId };
+    }
+    try {
+      await closeReservedRun(admin, snapshot.runId, parentCompletion(config, missed));
+    } catch (error) {
+      if (isTutorConflict(error)) return { ok: false, error: "conflict", operationId: snapshot.runId };
+      console.error("[tutor-ai] expansion miss", error instanceof Error ? error.message : "error");
+      return { ok: false, error: "unknown_outcome", operationId: snapshot.runId };
+    }
+    return { ok: true, result: missed.result, operationId: snapshot.runId };
+  }
+
+  return finishDispatched(config, documents, parsed.value, store, operationId, questionHash, resolved.evidence);
+}
+
 /** In-process path for the local smoke script. Does not write usage rows or require a migration. */
 export async function askTutorAnswerFromDocuments(
   documents: readonly TutorKnowledgeDocument[],
@@ -376,6 +573,40 @@ export async function askTutorAnswerFromDocuments(
  * Service role only. Does not call the provider. A timeout does not prove that
  * DeepSeek avoided a charge, and Ask tutor does not send the operation again.
  */
+/**
+ * Records a confirmed expansion result the server already holds.
+ * Does not call DeepSeek. A reserved parent stays reserved when phrases are confirmed,
+ * so the next Ask for that operation reuses them and does not expand again.
+ * A confirmed failure closes a reserved parent. An unknown parent stays closed.
+ * A parent that is already dispatched is not dispatched again.
+ */
+export async function reconcileUnknownTutorExpansionRun(runId: string, completion: ExpansionCompletion) {
+  if (completion.status === "unknown") return { ok: false as const, error: "conflict" as const };
+  const { data, error } = await createSupabaseAdminClient().rpc("tutor_ai_reconcile_unknown_expansion", {
+    p_run_id: runId,
+    p_outcome: completion,
+  });
+  if (error) {
+    if (error.message.includes("TUTOR_AI_CONFLICT")) return { ok: false as const, error: "conflict" as const };
+    console.error("[tutor-ai] reconcile expansion", error.code, error.message);
+    return { ok: false as const, error: "unavailable" as const };
+  }
+  const row = asRecord(data);
+  const parentStatus = typeof row?.parentStatus === "string" ? row.parentStatus : "";
+  const stageStatus = typeof row?.status === "string" ? row.status : "";
+  const parentAction = row?.parentAction;
+  if (parentAction !== "resume" && parentAction !== "closed" && parentAction !== "unchanged") {
+    return { ok: false as const, error: "unavailable" as const };
+  }
+  const expected = expansionParentAction(parentStatus, stageStatus);
+  if (parentAction !== expected) return { ok: false as const, error: "unavailable" as const };
+  return {
+    ok: true as const,
+    idempotent: row?.idempotent === true,
+    parentAction: parentAction as ExpansionParentAction,
+  };
+}
+
 export async function reconcileUnknownTutorAnswerRun(runId: string, completion: TutorCompletion) {
   if (completion.status === "unknown") return { ok: false as const, error: "conflict" as const };
   const { data, error } = await createSupabaseAdminClient().rpc("tutor_ai_reconcile_unknown_run", {

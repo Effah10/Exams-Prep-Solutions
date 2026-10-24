@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
-import { pathToFileURL } from "node:url";
 
 import { TUTOR_MAX_CURRICULUM_PAGES } from "./limits.ts";
+import { tutorPdfStandardFontDataUrl } from "./pdf-standard-fonts.ts";
 
 const require = createRequire(import.meta.url);
 
@@ -55,7 +55,7 @@ export async function renderTutorPdfPage(bytes: Uint8Array, pageNumber: number):
       toBuffer: (type: "image/png") => Buffer;
     };
   };
-  const standardFonts = pathToFileURL(require.resolve("pdfjs-dist/package.json")).href.replace(/package\.json$/, "standard_fonts/");
+  const standardFonts = tutorPdfStandardFontDataUrl();
   const data = new Uint8Array(bytes.byteLength);
   data.set(bytes);
   const task = pdfjs.getDocument({

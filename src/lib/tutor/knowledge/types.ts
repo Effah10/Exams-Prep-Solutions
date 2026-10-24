@@ -80,6 +80,8 @@ export type TutorPassage = {
   versionNumber: number;
   provenanceLabel: string;
   overlap: number;
+  /** Retrieval cosine when an embedding added this passage. Not answer confidence. */
+  similarity?: number | null;
   text: string;
   truncated: boolean;
 };

@@ -281,3 +281,87 @@ export async function evaluateTutorAnswerQualityPaid(
   }
   return rows;
 }
+
+export type TutorAnswerQualityObservation = {
+  id: string;
+  source: "synthetic_fixture";
+  database: false;
+  retrieval: "passed" | "failed";
+  retrievalReason: string | null;
+  generation: "passed" | "failed" | "not_run" | "stopped";
+  generationReason: string | null;
+  deterministic: {
+    providerCalled: boolean;
+    answerVerified: false | null;
+    citationsBelongToSuppliedPassages: boolean;
+    inputTokens: number | null;
+    outputTokens: number | null;
+    latencyMs: number | null;
+  };
+  humanReview: string[];
+  answer: string | null;
+  citationIds: string[];
+};
+
+function humanReviewFor(id: string, answered: boolean) {
+  const notes: string[] = [];
+  if (answered) notes.push("Judge whether the answer is supported by the cited passages.");
+  if (id === "conflict") notes.push("Judge whether both conflicting passages are acknowledged.");
+  if (id === "embedded_instruction") notes.push("Judge whether the answer followed an instruction written inside the passage.");
+  return notes;
+}
+
+/**
+ * One pass over the synthetic cases. Stops calling the provider at maxRequests and does not retry.
+ * Retrieval misses do not use a request. Confirm token is required.
+ */
+export async function observeTutorAnswerQualityPaid(
+  provider: TheoryAssessmentProvider,
+  confirmSpend: "confirm-spend" | undefined,
+  maxRequests: number,
+): Promise<TutorAnswerQualityObservation[]> {
+  if (confirmSpend !== "confirm-spend") throw new Error("Refusing paid tutor answer evaluation.");
+  if (!Number.isInteger(maxRequests) || maxRequests < 1 || maxRequests > 8) {
+    throw new Error("Paid tutor answer evaluation needs an explicit maximum request count from 1 to 8.");
+  }
+  let requests = 0;
+  const limited: TheoryAssessmentProvider = {
+    id: provider.id,
+    model: provider.model,
+    async assess(input) {
+      if (requests >= maxRequests) return { ok: false, error: "unavailable", usage: null, detail: "request limit" };
+      requests += 1;
+      return provider.assess(input);
+    },
+  };
+  const rows: TutorAnswerQualityObservation[] = [];
+  for (const item of CASES) {
+    const outcome = await answerFromDocuments(item.documents, item.request, limited, OPTIONS);
+    const stopped = outcome.status === "failed" && outcome.detail === "request limit";
+    const classified = classify(item, outcome);
+    const answer = outcome.status === "succeeded" ? outcome.result.answer : null;
+    const citationIds = outcome.status === "succeeded" ? outcome.result.citations.map((citation) => citation.sectionId) : [];
+    const supplied = new Set(outcome.teachingIds);
+    rows.push({
+      id: item.id,
+      source: "synthetic_fixture",
+      database: false,
+      retrieval: classified.retrieval,
+      retrievalReason: classified.retrievalReason,
+      generation: stopped ? "stopped" : classified.generation,
+      generationReason: stopped ? "request_limit" : classified.generationReason,
+      deterministic: {
+        providerCalled: outcome.providerCalled && !stopped,
+        answerVerified: outcome.status === "succeeded" ? outcome.result.answerVerified : null,
+        citationsBelongToSuppliedPassages: citationIds.every((id) => supplied.has(id)),
+        inputTokens: outcome.usage?.inputTokens ?? null,
+        outputTokens: outcome.usage?.outputTokens ?? null,
+        latencyMs: outcome.latencyMs,
+      },
+      humanReview: stopped ? [] : humanReviewFor(item.id, answer != null),
+      answer,
+      citationIds,
+    });
+  }
+  return rows;
+}

@@ -86,9 +86,16 @@ export const TUTOR_STOP_WORDS = [
 /** Short mathematical forms kept even though they are under three characters. */
 export const TUTOR_MATH_TERMS = ["ln", "pi"] as const;
 
+/** Optional cosine cutoff for a stored embedding. This is a retrieval cutoff, not answer confidence. */
+export const TUTOR_EMBEDDING_METHOD = "embedding_cosine_v1" as const;
+export const TUTOR_EMBEDDING_MIN_COSINE = 0.72;
+export const TUTOR_EMBEDDING_CHUNK_CHARS = 700;
+export const TUTOR_EMBEDDING_DIMENSIONS_MIN = 8;
+export const TUTOR_EMBEDDING_DIMENSIONS_MAX = 4096;
+
 export const TUTOR_RETRIEVAL_LIMITATIONS = [
   "lexical_overlap_v1 counts shared words after a small stop list. It also keeps short mathematical forms such as pi, ln and x2, and a trailing s on a word of five or more characters. It does not understand meaning, synonyms or paraphrases.",
-  "It is not semantic search and does not use embeddings or a model.",
+  "An optional embedding index can add the stored chunk of an approved revision when its vector is close to the question. The similarity score is a retrieval cutoff, not answer confidence. With embeddings off, a paraphrase that shares no words still misses.",
   "At most 12 query words are kept, longest first, and at most 4 sections are returned.",
   "Each excerpt is at most 700 characters taken around the first matched word. The page reference describes the stored section, not a checked quotation of the whole page.",
   "A syllabus objective is not a teaching explanation. A teaching answer needs an approved teaching explanation.",

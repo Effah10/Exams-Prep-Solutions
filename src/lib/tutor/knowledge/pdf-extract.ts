@@ -1,11 +1,8 @@
-import { createRequire } from "node:module";
-import { pathToFileURL } from "node:url";
-
 import type { ExtractedTutorSection, TutorExtraction } from "./extract.ts";
 import { TUTOR_MAX_CURRICULUM_PAGES, TUTOR_MAX_EXTRACTION_CHARS, TUTOR_MAX_PDF_PAGES, TUTOR_MAX_PDF_TEXT_ITEMS, TUTOR_MAX_SECTION_CHARS, TUTOR_MAX_SECTIONS, TUTOR_PDF_EXTRACT_MS } from "./limits.ts";
+import { tutorPdfStandardFontDataUrl } from "./pdf-standard-fonts.ts";
 
 const PDF_PAGE = /^--- pdf-page ([1-9]\d{0,3}) ---$/;
-const require = createRequire(import.meta.url);
 
 export type TutorPdfProblem = "encrypted" | "scanned" | "malformed" | "too_many_pages" | "too_long" | "timeout" | "unsupported" | "range";
 
@@ -170,7 +167,7 @@ export async function finishWithin<T>(deadlineMs: number, run: (signal: AbortSig
 
 async function loadPdf(bytes: Uint8Array, deadlineMs: number) {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs") as { getDocument: (input: Record<string, unknown>) => PdfLoadingTask };
-  const standardFonts = pathToFileURL(require.resolve("pdfjs-dist/package.json")).href.replace(/package\.json$/, "standard_fonts/");
+  const standardFonts = tutorPdfStandardFontDataUrl();
   const task = pdfjs.getDocument({
     data: bytes,
     isEvalSupported: false,

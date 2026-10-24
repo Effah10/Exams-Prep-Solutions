@@ -19,6 +19,8 @@ type Common = {
   maxOutputTokens: number;
   pricing: TutorAiPricing | null;
   runLimit: number;
+  /** Off unless TUTOR_QUERY_EXPANSION=on. DeepSeek answers stay available either way. */
+  queryExpansion: boolean;
 };
 
 export type TutorAiConfig =
@@ -62,11 +64,17 @@ export function parseTutorAiConfig(env: Env): TutorAiConfig {
   if (Object.keys(env).some((key) => key.startsWith("NEXT_PUBLIC_") && /DEEPSEEK|TUTOR_AI|THEORY_AI/.test(key))) {
     problems.push("AI provider settings must never use the NEXT_PUBLIC_ prefix");
   }
+  const expansionFlag = (env.TUTOR_QUERY_EXPANSION ?? "").trim().toLowerCase();
+  const queryExpansion = expansionFlag === "on" || expansionFlag === "true" || expansionFlag === "1" || expansionFlag === "yes";
+  if (expansionFlag && !queryExpansion && expansionFlag !== "off" && expansionFlag !== "false" && expansionFlag !== "0" && expansionFlag !== "no") {
+    problems.push("TUTOR_QUERY_EXPANSION must be off or on");
+  }
   const common = {
     timeoutMs: Math.round(number(env, "TUTOR_AI_TIMEOUT_MS", 30000, 5000, 120000, problems)),
     maxOutputTokens: Math.round(number(env, "TUTOR_AI_MAX_OUTPUT_TOKENS", 1200, 200, 4000, problems)),
     pricing: pricing(env, problems),
     runLimit: Math.round(number(env, "TUTOR_AI_RUN_LIMIT", TUTOR_AI_RUN_LIMIT, 1, 100, problems)),
+    queryExpansion,
   };
 
   if (provider === "fake") {

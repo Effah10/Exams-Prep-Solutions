@@ -25,7 +25,7 @@ test("tutor AI config stays off unless TUTOR_AI_PROVIDER is set, and does not us
   assert.equal(parseTutorAiConfig({ THEORY_AI_PROVIDER: "deepseek", DEEPSEEK_API_KEY: "x".repeat(24) }).enabled, false);
   assert.equal(parseTutorAiConfig({ TUTOR_AI_PROVIDER: "deepseek" }).enabled, false);
   const ok = parseTutorAiConfig({ TUTOR_AI_PROVIDER: "deepseek", DEEPSEEK_API_KEY: "sk-test-key-not-real-0001" });
-  assert.ok(ok.enabled && ok.provider === "deepseek" && ok.model === "deepseek-flash");
+  assert.ok(ok.enabled && ok.provider === "deepseek" && ok.model === "deepseek-flash" && ok.queryExpansion === false);
   const fake = parseTutorAiConfig({ TUTOR_AI_PROVIDER: "fake", NODE_ENV: "test" });
   assert.ok(fake.enabled && fake.provider === "fake");
 });

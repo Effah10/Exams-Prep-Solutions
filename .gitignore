@@ -106,5 +106,11 @@ vite.config.ts.timestamp-*
 # local admin invitation mail sink (development only)
 /.local-mail-sink/
 
-# Local curriculum files and generated extraction reports. Do not commit.
+# Local curriculum files, generated extraction reports, and embedding weights. Do not commit.
 /local-documents/
+
+# Disposable databases created by local verification scripts.
+**/.pgdata/
+
+# Already committed as a31eb1a. Do not add this patch to the tutor release.
+/next-16.4.3-security.patch

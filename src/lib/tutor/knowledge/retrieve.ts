@@ -10,6 +10,7 @@ import {
   TUTOR_STOP_WORDS,
   TUTOR_SYSTEM_BOUNDARY,
 } from "./limits.ts";
+import type { TutorEmbeddingHit } from "./embedding.ts";
 import type {
   TutorCitation,
   TutorEvidenceEnvelope,
@@ -169,6 +170,14 @@ function inScope(document: TutorKnowledgeDocument, request: TutorRetrievalReques
   return true;
 }
 
+/** Approved teaching in the requested scope. Draft, withdrawn and other scopes do not count. */
+export function tutorHasApprovedTeaching(
+  documents: readonly TutorKnowledgeDocument[],
+  request: TutorRetrievalRequest,
+) {
+  return documents.some((document) => document.resourceKind === "teaching_explanation" && inScope(document, request));
+}
+
 /**
  * In-memory copy of the database retrieval rule, used by tests and by the response contract.
  * Live student retrieval goes through tutor_retrieve_knowledge, which applies the same rule.
@@ -253,6 +262,8 @@ const TUTOR_MAX_SYLLABUS_CONTEXT = 2;
 export function retrieveTutorAnswerEvidence(
   documents: readonly TutorKnowledgeDocument[],
   request: TutorRetrievalRequest,
+  embeddingHits?: readonly TutorEmbeddingHit[] | null,
+  hashChunk: (text: string) => string = () => "",
 ): {
   teaching: TutorPassage[];
   syllabus: TutorPassage[];
@@ -307,6 +318,43 @@ export function retrieveTutorAnswerEvidence(
     };
     if (document.resourceKind === "teaching_explanation") teachingAll.push(passage);
     else if (document.resourceKind === "syllabus_objective") syllabusAll.push(passage);
+  }
+
+  const seen = new Set(teachingAll.map((passage) => passage.sectionId));
+  for (const hit of embeddingHits ?? []) {
+    if (seen.has(hit.sectionId)) continue;
+    const document = documents.find((item) => item.sectionId === hit.sectionId);
+    if (!document || document.resourceKind !== "teaching_explanation") continue;
+    if (!inScope(document, request)) continue;
+    if (document.versionId !== hit.versionId) continue;
+    if (!hit.chunkText || !document.bodyText.includes(hit.chunkText)) continue;
+    if (hit.contentSha256 !== hashChunk(hit.chunkText)) continue;
+    const text = hit.chunkText;
+    teachingAll.push({
+      role: "reference",
+      untrusted: referenceLooksLikeInstructions(text),
+      versionId: document.versionId,
+      sectionId: document.sectionId,
+      sourceId: document.sourceId,
+      documentTitle: document.documentTitle,
+      resourceKind: document.resourceKind,
+      sectionLabel: document.sectionLabel,
+      sectionOrder: document.sectionOrder,
+      pageStart: document.pageStart,
+      pageEnd: document.pageEnd,
+      countryCode: document.countryCode,
+      curriculumCode: document.curriculumCode,
+      subjectId: document.subjectId,
+      levelCode: document.levelCode,
+      languageCode: document.languageCode,
+      versionNumber: document.versionNumber,
+      provenanceLabel: document.provenanceLabel,
+      overlap: 0,
+      similarity: hit.similarity,
+      text,
+      truncated: document.bodyText !== text,
+    });
+    seen.add(hit.sectionId);
   }
 
   const byRank = (a: TutorPassage, b: TutorPassage) => {

@@ -20,8 +20,11 @@ test("one requested page renders as a PNG and a missing page does not", async ()
     [{ text: "First file page", x: 72, y: 720 }],
     [{ text: "Second file page", x: 72, y: 720 }],
   ]);
-  const png = await renderTutorPdfPage(bytes, 2);
-  assert.ok(png);
-  assert.equal(png.subarray(0, 4).toString("hex"), "89504e47");
+  const first = await renderTutorPdfPage(bytes, 1);
+  const second = await renderTutorPdfPage(bytes, 2);
+  assert.ok(first);
+  assert.ok(second);
+  assert.equal(second.subarray(0, 4).toString("hex"), "89504e47");
+  assert.notEqual(Buffer.from(first).toString("hex"), Buffer.from(second).toString("hex"));
   assert.equal(await renderTutorPdfPage(bytes, 3), null);
 });

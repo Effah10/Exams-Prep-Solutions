@@ -3,6 +3,18 @@ import createNextIntlPlugin from "next-intl/plugin";
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ["pdfjs-dist", "@napi-rs/canvas"],
+  // pdf.js reads these font files by path after the build. They are not imported,
+  // so the tracer would otherwise omit them from a traced deployment.
+  outputFileTracingIncludes: {
+    "/api/admin/tutor-pdf-page/[originalId]/[page]": ["./node_modules/pdfjs-dist/standard_fonts/**/*"],
+    "/api/dev/tutor-pdf-page/[page]": ["./node_modules/pdfjs-dist/standard_fonts/**/*"],
+    "/api/dev/tutor-pdf-extract": ["./node_modules/pdfjs-dist/standard_fonts/**/*"],
+    "/admin/tutor-sources": ["./node_modules/pdfjs-dist/standard_fonts/**/*"],
+    "/admin/tutor-sources/new": ["./node_modules/pdfjs-dist/standard_fonts/**/*"],
+    "/admin/tutor-sources/[sourceId]": ["./node_modules/pdfjs-dist/standard_fonts/**/*"],
+    "/admin/tutor-sources/original/[originalId]": ["./node_modules/pdfjs-dist/standard_fonts/**/*"],
+    "/admin/tutor-sources/curriculum/[fileId]": ["./node_modules/pdfjs-dist/standard_fonts/**/*"],
+  },
   experimental: {
     // Hosting builds from a fresh clone, so a persisted Turbopack build cache would never be read.
     turbopackFileSystemCacheForBuild: false,

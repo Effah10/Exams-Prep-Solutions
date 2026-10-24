@@ -5,10 +5,13 @@
 
 import type { ProviderUsage, TheoryAssessmentProvider } from "../../ai/theory-assessment/types.ts";
 import { TUTOR_RETRIEVAL_LIMITATIONS } from "../knowledge/limits.ts";
+import { hashTutorSectionBody } from "../knowledge/embedding.ts";
 import { retrieveTutorAnswerEvidence, toCitation } from "../knowledge/retrieve.ts";
 import type { TutorKnowledgeDocument, TutorPassage } from "../knowledge/types.ts";
+import type { TutorExpansionEvidence } from "./expansion.ts";
 
 import { TUTOR_ANSWER_SYSTEM, buildTutorAnswerUserPrompt } from "./prompt.ts";
+import type { TutorEmbeddingHit } from "../knowledge/embedding.ts";
 import type { TutorAnswerErrorCode, TutorAnswerRequest, TutorAnswerResult } from "./types.ts";
 import { parseTutorAnswerModelOutput } from "./validate.ts";
 
@@ -72,8 +75,10 @@ export async function answerFromDocuments(
   request: TutorAnswerRequest,
   provider: TheoryAssessmentProvider,
   options: TutorAnswerPipelineOptions,
+  embeddingHits?: readonly TutorEmbeddingHit[] | null,
+  prepared?: TutorExpansionEvidence | null,
 ): Promise<TutorAnswerPipelineOutcome> {
-  const evidence = retrieveTutorAnswerEvidence(documents, {
+  const evidence = prepared ?? retrieveTutorAnswerEvidence(documents, {
     countryCode: request.countryCode,
     curriculumCode: request.curriculumCode,
     subjectId: request.subjectId,
@@ -82,7 +87,7 @@ export async function answerFromDocuments(
     versionNumber: null,
     purpose: "teaching",
     query: request.question,
-  });
+  }, embeddingHits, hashTutorSectionBody);
 
   const teachingIds = evidence.teaching.map((passage) => passage.sectionId);
   const syllabusIds = evidence.syllabus.map((passage) => passage.sectionId);

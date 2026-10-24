@@ -1,0 +1,3 @@
+node_modules/
+.pgdata/
+verify-out.txt

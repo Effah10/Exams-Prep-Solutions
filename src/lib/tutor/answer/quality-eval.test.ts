@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createTutorFakeProvider } from "./providers/fake.ts";
-import { evaluateTutorAnswerQuality, evaluateTutorAnswerQualityPaid } from "./quality-eval.ts";
+import { evaluateTutorAnswerQuality, evaluateTutorAnswerQualityPaid, observeTutorAnswerQualityPaid } from "./quality-eval.ts";
 
 test("synthetic tutor answer quality separates retrieval misses from generation failures", async () => {
   const rows = await evaluateTutorAnswerQuality();
@@ -82,4 +82,20 @@ test("synthetic tutor answer quality separates retrieval misses from generation 
 
 test("paid tutor answer quality evaluation stays opt in", async () => {
   await assert.rejects(() => evaluateTutorAnswerQualityPaid(createTutorFakeProvider("ok")), /Refusing paid tutor answer evaluation/);
+  await assert.rejects(() => observeTutorAnswerQualityPaid(createTutorFakeProvider("ok"), undefined, 1), /Refusing paid tutor answer evaluation/);
+});
+
+test("paid observation separates retrieval, deterministic checks and human review", async () => {
+  const rows = await observeTutorAnswerQualityPaid(createTutorFakeProvider("ok"), "confirm-spend", 1);
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  assert.equal(byId.get("direct")?.deterministic.providerCalled, true);
+  assert.equal(byId.get("direct")?.deterministic.answerVerified, false);
+  assert.equal(byId.get("paraphrase")?.retrieval, "failed");
+  assert.equal(byId.get("paraphrase")?.generation, "not_run");
+  assert.equal(byId.get("paraphrase")?.deterministic.providerCalled, false);
+  assert.equal(byId.get("conflict")?.generation, "stopped");
+  assert.deepEqual(byId.get("conflict")?.humanReview, []);
+  const reviewed = await observeTutorAnswerQualityPaid(createTutorFakeProvider("ok"), "confirm-spend", 8);
+  assert.ok(reviewed.find((row) => row.id === "conflict")?.humanReview.some((note) => note.includes("both conflicting")));
+  assert.equal(reviewed.find((row) => row.id === "direct")?.humanReview.some((note) => note.includes("supported")), true);
 });
