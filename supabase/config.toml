@@ -7,15 +7,16 @@ project_id = "eps-local-isolated"
 
 [api]
 enabled = true
-port = 54321
+# Local-only ports. Windows Hyper-V reserved 54244-54443 on this machine.
+port = 55421
 schemas = ["public"]
 extra_search_path = ["public", "extensions"]
 max_rows = 1000
 
 [db]
-port = 54322
-shadow_port = 54320
-major_version = 15
+port = 55422
+shadow_port = 55420
+major_version = 17
 
 [db.seed]
 enabled = true
@@ -23,14 +24,20 @@ sql_paths = ["./seed.sql"]
 
 [studio]
 enabled = true
-port = 54323
+port = 55423
 
 [inbucket]
 enabled = true
-port = 54324
+port = 55424
+smtp_port = 55425
+pop3_port = 55426
 
 [storage]
+enabled = true
+
+[db.pooler]
 enabled = false
+port = 55429
 
 [auth]
 enabled = true
@@ -39,5 +46,14 @@ enable_signup = false
 enable_anonymous_sign_ins = false
 
 [auth.email]
-enable_signup = false
+# On this CLI version, enable_signup also toggles the email provider itself.
+# Keep [auth].enable_signup false so public signup stays closed.
+enable_signup = true
 enable_confirmations = false
+
+# Local-only. Default 54327/54328 fall inside a Windows reserved range on this machine.
+[analytics]
+enabled = true
+port = 55427
+vector_port = 55428
+backend = "postgres"

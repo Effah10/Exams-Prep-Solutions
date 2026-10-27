@@ -2114,7 +2114,7 @@
       "badge": "Ancien sujet",
       "theoryBadge": "Théorie",
       "selectionAnswerAll": "Répondre à toutes les questions",
-      "selectionAnswerAllCount": "Répondez aux {count} questions.",
+      "selectionAnswerAllCount": "{count, plural, one {Répondez à la question.} other {Répondez aux # questions.}}",
       "selectionAnswerAny": "Répondez à {count} questions sur {total}.",
       "selectionRequiredOne": "La question {numbers} est obligatoire. Répondez à la question {numbers} et à {additional, plural, one {# autre question} other {# autres questions}}.",
       "selectionRequiredMany": "Les questions {numbers} sont obligatoires. Répondez aux questions {numbers}, plus {additional, plural, one {# autre question} other {# autres questions}}.",
@@ -2132,14 +2132,36 @@
       "answerLabel": "Votre réponse pour {part}",
       "marksMeta": "{marks} points",
       "theorySubmitDescription": "Vous avez répondu à {answered} et laissé {unanswered} sans réponse. Après l’envoi, ces réponses ne pourront plus être modifiées.",
-      "theoryCounts": "{answered} répondues · {unanswered} sans réponse",
+      "theoryCounts": "{answered, plural, one {# répondue} other {# répondues}} · {unanswered, plural, one {# sans réponse} other {# sans réponse}}",
       "awaitingTitle": "En attente d’évaluation",
       "awaitingBody": "Vos réponses sont enregistrées. Elles ne sont pas encore notées.",
+      "auto": {
+        "progress": "{completed} sur {submitted, plural, one {# réponse} other {# réponses}} corrigée(s)",
+        "pendingReview": "Résultat en attente de vérification",
+        "stillWorking": "Vous pouvez quitter cette page et revenir. La correction continue, sans délai annoncé.",
+        "queued": "{count, plural, one {# réponse attend d’être notée.} other {# réponses attendent d’être notées.}}",
+        "checkAgain": "Vérifier à nouveau",
+        "checking": "Vérification…",
+        "phase": {
+          "marking": "Correction en cours",
+          "partial": "Résultat partiel",
+          "review": "Résultat en attente de vérification",
+          "complete": "Corrigé"
+        },
+        "body": {
+          "marking": "Vos réponses sont enregistrées. La correction est en cours.",
+          "partial": "Certaines réponses sont corrigées. La note globale apparaît lorsque les points requis sont complets.",
+          "review": "Un enseignant vérifiera la réponse qui n'a pas pu être corrigée automatiquement. Vous pouvez quitter cette page et revenir. Aucun délai n’est promis.",
+          "complete": "Votre résultat est prêt."
+        }
+      },
       "submittedState": "Envoyée",
       "autoSubmitted": "Envoyée à la fin du temps",
       "submittedOn": "Envoyée le {when}",
-      "paperLine": "{year} · {duration} min · {count} questions",
+      "paperLine": "{year} · {duration} min · {count, plural, one {# question} other {# questions}}",
       "noResponse": "Aucune réponse saisie",
+      "yourAnswer": "Votre réponse",
+      "questionPrompt": "Question",
       "remaining": "Temps restant : {time}",
       "progress": "Question {current} sur {total}",
       "questionLabel": "Question {number}",
@@ -2148,6 +2170,7 @@
       "saving": "Enregistrement…",
       "previous": "Précédent",
       "next": "Suivant",
+      "reviewAndSubmit": "Revoir et remettre",
       "counts": "{answered} répondues · {unanswered} sans réponse · {flagged} marquées",
       "navigator": "Questions",
       "legendUnanswered": "Sans réponse",
@@ -2173,7 +2196,8 @@
         "markedOn": "Corrigé le {when}",
         "questionMarks": "{awarded} / {maximum} points",
         "partMarks": "Points : {awarded} / {maximum}",
-        "comment": "Commentaire du correcteur"
+        "comment": "Commentaire du correcteur",
+        "noComment": "Aucun commentaire n’a été enregistré pour cette réponse."
       },
       "errors": {
         "start": "Impossible de démarrer ce sujet. Réessayez.",
@@ -3411,7 +3435,85 @@
     "theoryMarking": {
       "title": "Correction des épreuves écrites",
       "detailTitle": "Corriger l'épreuve écrite",
-      "subtitle": "Examinez les épreuves écrites soumises et saisissez les notes. Les élèves ne voient les résultats qu'après la finalisation.",
+      "subtitle": "Examinez les épreuves qui demandent un enseignant. Les questions réglées pour la correction automatique sont publiées après vérification du résultat. Les élèves ne voient pas les barèmes.",
+      "exceptions": {
+        "title": "À corriger par un enseignant",
+        "body": "Ces réponses sont enregistrées. La correction automatique n'a pas publié de résultat. Ouvrez la copie pour la corriger. Autoriser une nouvelle tentative peut entraîner un appel payant, et elle est enregistrée.",
+        "open": "Ouvrir la copie",
+        "allowAgain": "Autoriser une nouvelle correction",
+        "reason": {
+          "missing_or_unapproved_guide": "Aucun barème approuvé",
+          "allocation_mismatch": "La répartition des points ne correspond pas à la question",
+          "unsupported_answer": "Cette réponse demande un enseignant",
+          "invalid_output": "Le résultat n'a pas pu être vérifié",
+          "possible_instructions": "Cette réponse n'a pas pu être corrigée automatiquement",
+          "provider_timeout": "Le résultat de la correction est inconnu",
+          "provider_failure": "La correction ne s'est pas terminée",
+          "lease_expired_after_dispatch": "Le résultat de la correction est inconnu",
+          "question_changed": "La question a changé après l’approbation du guide",
+          "manual_intervention": "Un enseignant a commencé à noter cette réponse",
+          "other": "À corriger par un enseignant"
+        }
+      },
+      "autoGuide": {
+        "title": "Correction automatique",
+        "rollout": "Approuver un guide n’active pas la correction automatique. Ce réglage est séparé et reste éteint tant que les copies corrigées n’ont pas été comparées.",
+        "status": {
+          "configured": "La correction automatique est configurée",
+          "renew": "Une nouvelle approbation est nécessaire",
+          "missing": "Non configurée",
+          "unsupported": "Indisponible pour cette question"
+        },
+        "reason": {
+          "question_type": "Seul un sujet de théorie peut avoir un guide saisi.",
+          "papers_differ": "Cette question a des totaux de points différents selon les épreuves.",
+          "marks": "La répartition des points n’est pas prête.",
+          "question_changed": "La question a changé après l’approbation de ce guide.",
+          "disabled": "La correction automatique est arrêtée pour les prochains envois. Le travail déjà envoyé conserve son guide."
+        },
+        "allocations": "Répartition des points",
+        "wholeQuestion": "Question entière",
+        "partName": "Partie {label}",
+        "marksValue": "{marks} points",
+        "importedTitle": "Points importés",
+        "importedNote": "Ces points ont été importés. Ils ne forment pas un guide approuvé. Vérifiez-les avant d’approuver.",
+        "expectedPoint": "Point attendu",
+        "marks": "Points",
+        "part": "Partie",
+        "alternatives": "Réponses acceptables",
+        "alternativesHint": "Une alternative par ligne.",
+        "optional": "Facultatif",
+        "partialCredit": "Règles de crédit partiel",
+        "units": "Unités",
+        "rounding": "Arrondi",
+        "allocated": "{allocated} attribués sur {maximum}",
+        "noMaximum": "Cette question n’a pas encore de total.",
+        "addCriterion": "Ajouter un point",
+        "removeCriterion": "Retirer le point {number}",
+        "approve": "Approuver pour la correction automatique",
+        "approving": "Approbation…",
+        "disable": "Arrêter pour les prochains envois",
+        "disabling": "Arrêt…",
+        "disableNote": "Les réponses déjà envoyées gardent leur guide. Les envois suivants ne sont pas corrigés automatiquement.",
+        "stale": "Cette question ou ce guide a changé. Vos saisies sont conservées. Rechargez, relisez la révision actuelle, puis approuvez.",
+        "reload": "Recharger et relire",
+        "reloading": "Rechargement…",
+        "saved": "Guide approuvé pour la correction automatique.",
+        "disabledSaved": "La correction automatique est arrêtée pour les prochains envois.",
+        "reloaded": "La révision actuelle est chargée. Relisez vos saisies, puis approuvez.",
+        "unavailable": "La configuration de la correction automatique n’est pas encore disponible sur cette base.",
+        "errors": {
+          "partial_credit_rules": "Saisissez les règles de crédit partiel.",
+          "criterion_text": "Saisissez le point attendu.",
+          "criterion_marks": "Saisissez un nombre de points supérieur à zéro.",
+          "allocation_mismatch": "Le total attribué doit être égal au maximum de la question.",
+          "criteria_required": "Ajoutez au moins un point.",
+          "unsupported_answer": "Seule une réponse saisie peut être approuvée.",
+          "invalid": "Ce guide n’a pas pu être approuvé. Vérifiez les points et le total.",
+          "forbidden": "Vous n’avez pas le droit d’approuver un guide.",
+          "unavailable": "La configuration n’a pas pu être enregistrée. Réessayez dans un moment."
+        }
+      },
       "countsLabel": "Totaux par statut de correction",
       "status": {
         "awaiting": "En attente de correction",
@@ -3543,6 +3645,7 @@
         "empty": "Aucune suggestion pour cette réponse.",
         "run": "Obtenir une suggestion de l'IA",
         "runAgain": "Relancer",
+        "allowAgain": "Autoriser une autre suggestion",
         "running": "Vérification de la réponse avec le guide de correction approuvé…",
         "pending": "Une suggestion pour cette question est déjà en préparation. Réessayez dans quelques minutes.",
         "runsUsed": "{used} sur {limit} suggestions utilisées pour cette question",
@@ -3594,7 +3697,7 @@
         "error": {
           "forbidden": "Vous n'avez pas l'autorisation d'utiliser les suggestions de l'IA.",
           "not_configured": "Les suggestions de l'IA ne sont pas activées.",
-          "in_progress": "Une suggestion pour cette question est déjà en préparation.",
+          "in_progress": "Une suggestion pour cette question est déjà en préparation. Une autre demande n'est pas envoyée.",
           "limit": "La limite de suggestions pour cette question est atteinte. Corrigez-la manuellement.",
           "finalised": "Cette copie a déjà été finalisée.",
           "stale": "Cette suggestion n'est plus à jour. Relancez pour obtenir une nouvelle suggestion.",
@@ -3602,7 +3705,7 @@
           "busy": "Cette question est en cours de modification ailleurs. Réessayez dans un instant.",
           "unavailable": "Les suggestions de l'IA sont indisponibles pour le moment. Corrigez cette réponse manuellement.",
           "not_found": "Cette question est introuvable.",
-          "unknown": "Les suggestions de l'IA sont indisponibles pour le moment. Corrigez cette réponse manuellement."
+          "unknown": "Le résultat de la suggestion n'est pas connu. Corrigez cette réponse manuellement. Une autre demande n'est pas envoyée tant que celle-ci est ouverte."
         }
       }
     },

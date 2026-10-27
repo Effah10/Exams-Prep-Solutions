@@ -240,12 +240,13 @@ function TheoryPastPaperSessionBody({
     persistRef.current = persist;
   });
 
-  function flush() {
+  async function flush() {
     for (const timer of timers.current.values()) window.clearTimeout(timer);
     timers.current.clear();
     const writes = [...pending.current.values()];
     pending.current.clear();
-    for (const write of writes) void persist(write.questionId, write.nodeKey, write.text, write.revision);
+    if (!writes.length) return;
+    await Promise.all(writes.map((write) => persist(write.questionId, write.nodeKey, write.text, write.revision)));
   }
 
   useEffect(() => () => {
@@ -280,8 +281,17 @@ function TheoryPastPaperSessionBody({
   }
 
   function move(next: number) {
-    flush();
-    setIndex(next);
+    void flush().then(() => setIndex(next));
+  }
+
+  function openReview() {
+    void flush().then(() => {
+      if (!selectionReady) {
+        setError(t("selectionShort", { selected: counts.selected, target: selectionTarget }));
+        return;
+      }
+      setConfirm(true);
+    });
   }
 
   async function toggleFlag() {
@@ -305,12 +315,14 @@ function TheoryPastPaperSessionBody({
   }
 
   function finish() {
-    flush();
-    if (!selectionReady) {
-      setError(t("selectionShort", { selected: counts.selected, target: selectionTarget }));
-      return;
-    }
+    if (finishing) return;
     startFinish(async () => {
+      await flush();
+      if (!selectionReady) {
+        setConfirm(false);
+        setError(t("selectionShort", { selected: counts.selected, target: selectionTarget }));
+        return;
+      }
       if (fixtureMode) {
         const snapshot = Object.fromEntries(session.questions.map((question) => [question.attemptQuestionId, question.responses]));
         window.sessionStorage.setItem(storeKey(session.attemptId), JSON.stringify(snapshot));
@@ -325,6 +337,8 @@ function TheoryPastPaperSessionBody({
       }
     });
   }
+
+  const onLastQuestion = index === session.questions.length - 1;
 
   const minutes = remaining == null ? "—" : `${Math.floor(remaining / 60000)}:${String(Math.floor((remaining % 60000) / 1000)).padStart(2, "0")}`;
   const saveLabel = saveState === "saving" ? t("saving") : saveState === "saved" ? t("saveSaved") : saveState === "failed" ? t("saveFailed") : "";
@@ -398,8 +412,12 @@ function TheoryPastPaperSessionBody({
               {error ? <p className={styles.error} role="alert">{error}</p> : null}
             </div>
             <div className={styles.questionFoot}>
-              <button className={styles.secondary} type="button" disabled={index === 0} onClick={() => move(index - 1)}><ArrowLeft size={16} />{t("previous")}</button>
-              <button className={styles.primary} type="button" disabled={index === session.questions.length - 1} onClick={() => move(index + 1)}>{t("next")}<ArrowRight size={16} /></button>
+              <button className={styles.secondary} type="button" disabled={index === 0 || finishing} onClick={() => move(index - 1)}><ArrowLeft size={16} />{t("previous")}</button>
+              {onLastQuestion ? (
+                <button className={styles.primary} type="button" data-testid="theory-review-submit" disabled={finishing} onClick={openReview}>{t("reviewAndSubmit")}</button>
+              ) : (
+                <button className={styles.primary} type="button" disabled={finishing} onClick={() => move(index + 1)}>{t("next")}<ArrowRight size={16} /></button>
+              )}
             </div>
             </div>
           </section>
@@ -440,7 +458,7 @@ function TheoryPastPaperSessionBody({
               </ol>
             </nav>
             <div className={styles.railSection}>
-              <button className={cn(styles.primary, styles.block)} type="button" data-testid="theory-submit" onClick={() => { flush(); if (!selectionReady) { setError(t("selectionShort", { selected: counts.selected, target: selectionTarget })); return; } setConfirm(true); }}>{t("submit")}</button>
+              <button className={cn(styles.primary, styles.block)} type="button" data-testid="theory-submit" disabled={finishing} onClick={openReview}>{t("submit")}</button>
               <Link href={subjectHref} className={cn(styles.secondary, styles.block)}>{t("leave")}</Link>
             </div>
           </section>

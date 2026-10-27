@@ -1,0 +1,156 @@
+{
+  "question": {
+    "id": "a9f0f2b5-4e22-4301-883d-31234a5cac1a",
+    "subject_id": "44444444-4444-4444-8444-444444444444",
+    "question_text": "Discuss five ways by which an individual can promote the development of his or her capabilities.",
+    "status": "published",
+    "topic_id": null
+  },
+  "subject": {
+    "id": "44444444-4444-4444-8444-444444444444",
+    "name": "Social Studies",
+    "slug": "social-studies",
+    "description": "Core WASSCE Social Studies.",
+    "is_core": true,
+    "is_active": true,
+    "display_order": 4,
+    "created_at": "2026-09-13T21:42:16.546458+00:00",
+    "updated_at": "2026-09-13T21:42:16.546458+00:00"
+  },
+  "parts": [],
+  "solutions": [
+    {
+      "id": "b91519b6-2040-474f-b552-6691f61b91e4",
+      "question_id": "a9f0f2b5-4e22-4301-883d-31234a5cac1a",
+      "part_id": null,
+      "stable_key": "",
+      "extracted_content": {
+        "blocks": [
+          {
+            "text": "Ways by which the individual can promote the development of his or her capabilities"
+          },
+          {
+            "text": "**Time Management**: Using time effectively and efficiently helps in achieving personal and career goals"
+          },
+          {
+            "text": "**Reading and Research**: Increases knowledge and widens understanding of various subjects and helps one to explore the world"
+          },
+          {
+            "text": "**Education**: Acquiring formal and informal education improves knowledge and skills of an individual."
+          },
+          {
+            "text": "**Healthy Living**: Maintaining physical and mental health helps maintain peak performance."
+          },
+          {
+            "text": "**Goal Setting**: Keep one focus efforts and always keep an individual on track progress in life."
+          },
+          {
+            "text": "**Skill Training**: Learning trades or vocational skills improves employability and self-reliance."
+          },
+          {
+            "text": "**Seeking Mentorship**: Learning from the experienced and aged individuals guides personal development."
+          }
+        ]
+      },
+      "working_content": {
+        "blocks": [
+          {
+            "text": "Ways by which the individual can promote the development of his or her capabilities"
+          },
+          {
+            "text": "**Time Management**: Using time effectively and efficiently helps in achieving personal and career goals"
+          },
+          {
+            "text": "**Reading and Research**: Increases knowledge and widens understanding of various subjects and helps one to explore the world"
+          },
+          {
+            "text": "**Education**: Acquiring formal and informal education improves knowledge and skills of an individual."
+          },
+          {
+            "text": "**Healthy Living**: Maintaining physical and mental health helps maintain peak performance."
+          },
+          {
+            "text": "**Goal Setting**: Keep one focus efforts and always keep an individual on track progress in life."
+          },
+          {
+            "text": "**Skill Training**: Learning trades or vocational skills improves employability and self-reliance."
+          },
+          {
+            "text": "**Seeking Mentorship**: Learning from the experienced and aged individuals guides personal development."
+          }
+        ]
+      },
+      "provenance": "extracted_suggestion",
+      "approval_status": "approved",
+      "approved_by": "38e7ed75-a6d3-4123-bc54-24d087bdd60d",
+      "approved_at": "2026-10-11T16:33:11.799477+00:00",
+      "created_at": "2026-10-11T16:33:32.058467+00:00",
+      "updated_at": "2026-10-11T20:36:51.646576+00:00"
+    }
+  ],
+  "paperLinks": [
+    {
+      "paper_id": "353850c2-3930-48ac-9d14-7ead6b66717e",
+      "source_number": 1,
+      "display_order": 1,
+      "marks": 10,
+      "exam_papers": {
+        "id": "353850c2-3930-48ac-9d14-7ead6b66717e",
+        "year": 2022,
+        "title": null,
+        "status": "published",
+        "session": null,
+        "exam_body": "WAEC",
+        "created_at": "2026-10-11T11:49:18.988792+00:00",
+        "created_by": "38e7ed75-a6d3-4123-bc54-24d087bdd60d",
+        "paper_type": "theory",
+        "subject_id": "44444444-4444-4444-8444-444444444444",
+        "updated_at": "2026-10-12T18:07:30.209978+00:00",
+        "updated_by": "38e7ed75-a6d3-4123-bc54-24d087bdd60d",
+        "examination": "WASSCE",
+        "country_code": null,
+        "instructions": null,
+        "paper_number": null,
+        "duration_minutes": 90,
+        "last_published_at": "2026-10-12T18:07:30.209978+00:00",
+        "first_published_at": "2026-10-12T18:07:30.209978+00:00",
+        "questions_confirmed": false,
+        "expected_question_count": 10,
+        "question_selection_rule": "required_plus_any",
+        "publication_history_known": true,
+        "question_selection_config": {
+          "additionalCount": 3,
+          "requiredQuestionIds": [
+            "a9f0f2b5-4e22-4301-883d-31234a5cac1a"
+          ]
+        }
+      }
+    }
+  ],
+  "partColumns": [
+    "id",
+    "question_id",
+    "parent_part_id",
+    "stable_key",
+    "source_label",
+    "prompt",
+    "display_order",
+    "marks",
+    "created_at",
+    "updated_at"
+  ],
+  "solColumns": [
+    "id",
+    "question_id",
+    "part_id",
+    "stable_key",
+    "extracted_content",
+    "working_content",
+    "provenance",
+    "approval_status",
+    "approved_by",
+    "approved_at",
+    "created_at",
+    "updated_at"
+  ]
+}

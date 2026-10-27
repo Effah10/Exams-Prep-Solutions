@@ -13,8 +13,12 @@ import {
 
 function numberOrNull(value: unknown) {
   if (value == null || value === "") return null;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : null;
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
 }
 
 export function parseNodes(raw: unknown): TheoryAnswerNode[] {
@@ -56,12 +60,12 @@ function parseMarkMap(raw: unknown): Record<string, number> {
 function parseQuestionResult(raw: unknown): TheoryQuestionResult | null {
   if (!raw || typeof raw !== "object") return null;
   const row = raw as Record<string, unknown>;
-  return {
-    awarded: numberOrNull(row.awarded) ?? 0,
-    maximum: numberOrNull(row.maximum),
-    marks: parseMarkMap(row.marks),
-    comment: typeof row.comment === "string" && row.comment.trim() ? row.comment : null,
-  };
+  const awarded = numberOrNull(row.awarded);
+  const maximum = numberOrNull(row.maximum);
+  const comment = typeof row.comment === "string" && row.comment.trim() ? row.comment : null;
+  const marks = parseMarkMap(row.marks);
+  if (awarded === null && maximum === null && !comment && Object.keys(marks).length === 0) return null;
+  return { awarded, maximum, marks, comment };
 }
 
 export function parseTheoryAssessmentResult(raw: unknown): TheoryAssessmentResult | null {

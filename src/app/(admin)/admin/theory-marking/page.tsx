@@ -5,6 +5,7 @@ import { AdminAccessState } from "@/components/admin/admin-access-state";
 import { TheoryMarkingQueue } from "@/components/admin/theory-marking/theory-marking-queue";
 import { requireAdminPermission } from "@/lib/admin/access";
 import { parseTheoryMarkingFilters } from "@/lib/admin/theory-marking";
+import { loadTheoryAutoExceptions } from "@/lib/admin/theory-auto-actions";
 import { loadTheoryMarkingQueue } from "@/lib/admin/theory-marking-queries";
 import { adminRoutes } from "@/lib/constants/routes";
 
@@ -21,6 +22,6 @@ export default async function AdminTheoryMarkingPage({
   const gate = await requireAdminPermission("assessments.mark");
   if (!gate.ok) return gate.reason === "denied" ? null : <AdminAccessState state="forbidden" />;
   const filters = parseTheoryMarkingFilters(await searchParams);
-  const queue = await loadTheoryMarkingQueue(filters);
-  return <TheoryMarkingQueue queue={queue} filters={filters} basePath={adminRoutes.theoryMarking} />;
+  const [queue, exceptions] = await Promise.all([loadTheoryMarkingQueue(filters), loadTheoryAutoExceptions()]);
+  return <TheoryMarkingQueue queue={queue} filters={filters} basePath={adminRoutes.theoryMarking} exceptions={exceptions} />;
 }

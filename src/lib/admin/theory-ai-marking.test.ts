@@ -11,11 +11,12 @@ import {
   type GradingContext,
 } from "../ai/theory-assessment/grading-input.ts";
 import { assessGradingContext } from "../ai/theory-assessment/pipeline.ts";
+import { retryTheoryAiCompletion, theoryAiBeginAllowsProvider, theoryAiCompletionCanRetry, theoryAiPersistsOutcome } from "../ai/theory-assessment/run-policy.ts";
 import { createDeepSeekProvider } from "../ai/theory-assessment/providers/deepseek.ts";
 import { createFakeProvider } from "../ai/theory-assessment/providers/fake.ts";
 import { confidenceBand, evaluateModelOutput, evidenceFound } from "../ai/theory-assessment/result.ts";
 import type { TheoryAssessmentProvider } from "../ai/theory-assessment/types.ts";
-import { mapTheoryAiError, parseTheoryAiRun, parseTheoryAiRuns, theoryAiAcceptable } from "./theory-ai-marking.ts";
+import { mapTheoryAiError, parseTheoryAiRun, parseTheoryAiRuns, theoryAiAcceptable, theoryAiPendingBlocksRun } from "./theory-ai-marking.ts";
 
 const FAKE_KEY = "sk-test-0000000000000000000000000000";
 const OPTIONS = { timeoutMs: 2000, maxOutputTokens: 800, suggestMinimum: 0.8 };
@@ -306,6 +307,60 @@ test("evidence must be quoted from the answer", () => {
 // Pipeline with the deterministic fake provider
 // ---------------------------------------------------------------------------
 
+test("synthetic answers cover full credit, partial credit and an incorrect answer", async () => {
+  const correct = await assessGradingContext(
+    wholeContext("There are too few hospitals in villages. Trained health workers are in short supply."),
+    createFakeProvider("ok"),
+    OPTIONS,
+  );
+  assert.equal(correct.providerCalled, true);
+  assert.equal(correct.result?.decision, "suggested");
+  assert.equal(correct.result?.suggestedMark, 4);
+  assert.equal(correct.result?.maximumMark, 4);
+
+  const partial = await assessGradingContext(
+    wholeContext("There are too few hospitals in villages."),
+    createFakeProvider("ok"),
+    OPTIONS,
+  );
+  assert.equal(partial.result?.decision, "suggested");
+  assert.equal(partial.result?.suggestedMark, 2);
+  assert.equal(partial.result?.maximumMark, 4);
+
+  const incorrect = await assessGradingContext(wholeContext("The weather was sunny all week."), createFakeProvider("ok"), OPTIONS);
+  assert.equal(incorrect.result?.decision, "suggested");
+  assert.equal(incorrect.result?.suggestedMark, 0);
+  assert.equal(incorrect.result?.maximumMark, 4);
+});
+
+test("a timeout stays unknown and a duplicate request does not call the provider", async () => {
+  const provider = createFakeProvider("timeout");
+  const outcome = await assessGradingContext(wholeContext(PARAPHRASE), provider, OPTIONS);
+  assert.equal(outcome.providerCalled, true);
+  assert.equal(outcome.errorCode, "timeout");
+  assert.equal(theoryAiPersistsOutcome(outcome), false);
+  assert.equal(theoryAiBeginAllowsProvider(true), false);
+  assert.equal(theoryAiBeginAllowsProvider(false), true);
+
+  const known = await assessGradingContext(wholeContext(PARAPHRASE), createFakeProvider("above_maximum"), OPTIONS);
+  assert.equal(known.errorCode, "invalid_result");
+  assert.equal(theoryAiPersistsOutcome(known), true);
+});
+
+test("saving a finished suggestion retries without asking the provider again", async () => {
+  let writes = 0;
+  const saved = await retryTheoryAiCompletion(async () => {
+    writes += 1;
+    return writes < 2 ? { ok: false as const, message: "connection reset" } : { ok: true as const, value: "stored" };
+  });
+  assert.deepEqual(saved, { ok: true, value: "stored" });
+  assert.equal(writes, 2);
+  assert.equal(theoryAiCompletionCanRetry("AI_RUN_INVALID_RESULT"), false);
+  assert.equal(theoryAiCompletionCanRetry("AI_RUN_NOT_PENDING"), false);
+  const refused = await retryTheoryAiCompletion(async () => ({ ok: false as const, message: "AI_RUN_NOT_PENDING" }), 3);
+  assert.equal(refused.ok, false);
+});
+
 test("the fake provider produces a suggestion through the full pipeline", async () => {
   const outcome = await assessGradingContext(
     wholeContext("There are too few hospitals in villages. Trained health workers are in short supply."),
@@ -450,6 +505,13 @@ test("runs parse numerics and drop unknown review reasons", () => {
   assert.deepEqual(run.reviewReasons, ["low_confidence"]);
   assert.equal(run.satisfiedPoints[0].evidence, "lack healthcare");
   assert.deepEqual(Object.keys(parseTheoryAiRuns({ runs: [RUN, { id: 1 }] })), [RUN.attemptQuestionId]);
+});
+
+test("a pending suggestion stays blocked after three minutes until an admin closes it", () => {
+  const now = Date.parse("2026-10-25T07:00:00.000Z");
+  assert.equal(theoryAiPendingBlocksRun("pending"), true);
+  assert.equal(theoryAiPendingBlocksRun("pending"), true);
+  assert.equal(now > 0 && theoryAiPendingBlocksRun("failed"), false);
 });
 
 test("only a fresh, unactioned suggestion can be accepted", () => {

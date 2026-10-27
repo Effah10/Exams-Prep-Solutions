@@ -2293,7 +2293,7 @@
       "badge": "Past Paper",
       "theoryBadge": "Theory",
       "selectionAnswerAll": "Answer all questions",
-      "selectionAnswerAllCount": "Answer all {count} questions.",
+      "selectionAnswerAllCount": "{count, plural, one {Answer the 1 question.} other {Answer all # questions.}}",
       "selectionAnswerAny": "Answer any {count} of the {total} questions.",
       "selectionRequiredOne": "Question {numbers} is compulsory. Answer Question {numbers} and any other {additional, plural, one {# question} other {# questions}}.",
       "selectionRequiredMany": "Questions {numbers} are compulsory. Answer Questions {numbers}, plus any other {additional, plural, one {# question} other {# questions}}.",
@@ -2311,14 +2311,36 @@
       "answerLabel": "Your answer for {part}",
       "marksMeta": "{marks} marks",
       "theorySubmitDescription": "You have answered {answered} and left {unanswered} unanswered. After you submit, these answers cannot be changed.",
-      "theoryCounts": "{answered} answered · {unanswered} unanswered",
+      "theoryCounts": "{answered, plural, one {# answered} other {# answered}} · {unanswered, plural, one {# unanswered} other {# unanswered}}",
       "awaitingTitle": "Awaiting assessment",
       "awaitingBody": "Your answers are saved. They have not been marked.",
+      "auto": {
+        "progress": "{completed} of {submitted, plural, one {# answer} other {# answers}} marked",
+        "pendingReview": "Result pending review",
+        "stillWorking": "You can leave this page and come back. Marking continues without a promised finish time.",
+        "queued": "{count, plural, one {# answer is waiting to be marked.} other {# answers are waiting to be marked.}}",
+        "checkAgain": "Check again",
+        "checking": "Checking…",
+        "phase": {
+          "marking": "Marking in progress",
+          "partial": "Partial result",
+          "review": "Result pending review",
+          "complete": "Marked"
+        },
+        "body": {
+          "marking": "Your answers are saved. Marking is in progress.",
+          "partial": "Some answers are marked. The overall score appears when the required marks are complete.",
+          "review": "A teacher will review the answer that could not be marked automatically. You can leave this page and come back. No finish time is promised.",
+          "complete": "Your result is ready."
+        }
+      },
       "submittedState": "Submitted",
       "autoSubmitted": "Submitted when the time ended",
       "submittedOn": "Submitted {when}",
-      "paperLine": "{year} · {duration} min · {count} questions",
+      "paperLine": "{year} · {duration} min · {count, plural, one {# question} other {# questions}}",
       "noResponse": "No answer entered",
+      "yourAnswer": "Your answer",
+      "questionPrompt": "Question",
       "remaining": "Time remaining: {time}",
       "progress": "Question {current} of {total}",
       "questionLabel": "Question {number}",
@@ -2327,6 +2349,7 @@
       "saving": "Saving…",
       "previous": "Previous",
       "next": "Next",
+      "reviewAndSubmit": "Review and submit",
       "counts": "{answered} answered · {unanswered} unanswered · {flagged} flagged",
       "navigator": "Questions",
       "legendUnanswered": "Not answered",
@@ -2352,7 +2375,8 @@
         "markedOn": "Marked {when}",
         "questionMarks": "{awarded} / {maximum} marks",
         "partMarks": "Marks: {awarded} / {maximum}",
-        "comment": "Marker's comment"
+        "comment": "Marker's comment",
+        "noComment": "No feedback was saved for this answer."
       },
       "errors": {
         "start": "This paper could not be started. Try again.",
@@ -3411,7 +3435,85 @@
     "theoryMarking": {
       "title": "Theory marking",
       "detailTitle": "Mark theory paper",
-      "subtitle": "Review submitted theory Past Papers and record marks. Students only see results after you finalise.",
+      "subtitle": "Review theory papers that need a teacher. Questions set up for automatic marking are released after the result is checked. Students do not see marking guides.",
+      "exceptions": {
+        "title": "Needs a teacher",
+        "body": "These answers were saved. Automatic marking did not release a result. Open the paper to mark it. Allowing another attempt can spend a provider call, and it is recorded.",
+        "open": "Open submission",
+        "allowAgain": "Allow one new marking attempt",
+        "reason": {
+          "missing_or_unapproved_guide": "No approved marking guide",
+          "allocation_mismatch": "Mark allocation does not match the question",
+          "unsupported_answer": "This answer needs a teacher",
+          "invalid_output": "The marking result could not be checked",
+          "possible_instructions": "The answer could not be marked automatically",
+          "provider_timeout": "The marking result is unknown",
+          "provider_failure": "Marking did not finish",
+          "lease_expired_after_dispatch": "The marking result is unknown",
+          "question_changed": "The question changed after the guide was approved",
+          "manual_intervention": "A teacher has started marking this answer",
+          "other": "Needs a teacher"
+        }
+      },
+      "autoGuide": {
+        "title": "Automatic marking",
+        "rollout": "Approving a guide does not turn automatic marking on. That switch is separate and stays off until marked work has been compared.",
+        "status": {
+          "configured": "Automatic marking is configured",
+          "renew": "Needs approval again",
+          "missing": "Not configured",
+          "unsupported": "Not available for this question"
+        },
+        "reason": {
+          "question_type": "Only a theory question can have a typed guide.",
+          "papers_differ": "This question has different mark totals on different papers.",
+          "marks": "The mark allocations are not ready.",
+          "question_changed": "The question changed after this guide was approved.",
+          "disabled": "Automatic marking is off for future submissions. Submitted work keeps its saved guide."
+        },
+        "allocations": "Mark allocations",
+        "wholeQuestion": "Whole question",
+        "partName": "Part {label}",
+        "marksValue": "{marks} marks",
+        "importedTitle": "Imported marking points",
+        "importedNote": "These points were imported. They are not an approved guide. Check them before you approve.",
+        "expectedPoint": "Expected point",
+        "marks": "Marks",
+        "part": "Part",
+        "alternatives": "Acceptable alternatives",
+        "alternativesHint": "One alternative on each line.",
+        "optional": "Optional",
+        "partialCredit": "Partial credit rules",
+        "units": "Units",
+        "rounding": "Rounding",
+        "allocated": "Allocated {allocated} of {maximum}",
+        "noMaximum": "This question has no mark total yet.",
+        "addCriterion": "Add a point",
+        "removeCriterion": "Remove point {number}",
+        "approve": "Approve for automatic marking",
+        "approving": "Approving…",
+        "disable": "Turn off for future submissions",
+        "disabling": "Turning off…",
+        "disableNote": "Submitted answers keep the guide they were given. Later submissions are not marked automatically.",
+        "stale": "This question or guide changed. Your entries are still here. Reload, review the current revision, then approve again.",
+        "reload": "Reload and review",
+        "reloading": "Reloading…",
+        "saved": "Guide approved for automatic marking.",
+        "disabledSaved": "Automatic marking is off for future submissions.",
+        "reloaded": "The current revision is loaded. Review your entries, then approve.",
+        "unavailable": "Automatic marking setup is not available on this database yet.",
+        "errors": {
+          "partial_credit_rules": "Enter the partial credit rules.",
+          "criterion_text": "Enter the expected point.",
+          "criterion_marks": "Enter marks greater than zero.",
+          "allocation_mismatch": "The allocated total must equal the question maximum.",
+          "criteria_required": "Add at least one marking point.",
+          "unsupported_answer": "Only a typed answer can be approved.",
+          "invalid": "This guide could not be approved. Check the points and the mark total.",
+          "forbidden": "You do not have permission to approve a marking guide.",
+          "unavailable": "Automatic marking setup could not be saved. Try again shortly."
+        }
+      },
       "countsLabel": "Marking status totals",
       "status": {
         "awaiting": "Awaiting assessment",
@@ -3543,6 +3645,7 @@
         "empty": "No suggestion yet for this answer.",
         "run": "Get AI suggestion",
         "runAgain": "Run again",
+        "allowAgain": "Allow another suggestion",
         "running": "Checking the answer against the approved marking guide…",
         "pending": "A suggestion for this question is already being prepared. Try again in a few minutes.",
         "runsUsed": "{used} of {limit} suggestions used for this question",
@@ -3594,7 +3697,7 @@
         "error": {
           "forbidden": "You do not have permission to use AI suggestions.",
           "not_configured": "AI suggestions are not switched on.",
-          "in_progress": "A suggestion for this question is already being prepared.",
+          "in_progress": "A suggestion for this question is already being prepared. Another request is not sent.",
           "limit": "The suggestion limit for this question has been reached. Mark it manually.",
           "finalised": "This paper has already been finalised.",
           "stale": "This suggestion is out of date. Run again for a fresh suggestion.",
@@ -3602,7 +3705,7 @@
           "busy": "This question is being updated elsewhere. Try again in a moment.",
           "unavailable": "AI suggestions are unavailable right now. Mark this answer manually.",
           "not_found": "This question could not be found.",
-          "unknown": "AI suggestions are unavailable right now. Mark this answer manually."
+          "unknown": "The suggestion did not finish, so its result is unknown. Mark this answer manually. Another request is not sent while that one is still open."
         }
       }
     },

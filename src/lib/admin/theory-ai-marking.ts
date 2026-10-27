@@ -126,6 +126,44 @@ export function parseTheoryAiRuns(raw: unknown): Record<string, TheoryAiRun> {
   }));
 }
 
+/** A pending suggestion blocks another request until an admin explicitly closes it. Age is not permission to send it again. */
+export function theoryAiPendingBlocksRun(status: string) {
+  return status === "pending";
+}
+
+/** A timed-out run stays pending. The marker can see that state without starting another request. */
+export function pendingTheoryAiRun(input: {
+  id: string;
+  attemptQuestionId: string;
+  provider: string;
+  model: string;
+  runCount: number;
+}): TheoryAiRun {
+  return {
+    id: input.id,
+    attemptQuestionId: input.attemptQuestionId,
+    status: "pending",
+    decision: null,
+    providerCalled: true,
+    provider: input.provider,
+    model: input.model,
+    suggestedMarks: null,
+    suggestedTotal: null,
+    maximumTotal: null,
+    confidence: null,
+    satisfiedPoints: [],
+    missingPoints: [],
+    reason: "",
+    reviewReasons: [],
+    errorCode: null,
+    createdAt: new Date().toISOString(),
+    markerAction: null,
+    runCount: input.runCount,
+    authorityChanged: false,
+    marksChanged: false,
+  };
+}
+
 /** A suggestion can be accepted only while nothing it relied on has changed. */
 export function theoryAiAcceptable(run: TheoryAiRun | null | undefined) {
   return Boolean(

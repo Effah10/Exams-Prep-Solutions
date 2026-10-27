@@ -2114,7 +2114,7 @@
       "badge": "Prova passata",
       "theoryBadge": "Teorica",
       "selectionAnswerAll": "Rispondi a tutte le domande",
-      "selectionAnswerAllCount": "Rispondi a tutte le {count} domande.",
+      "selectionAnswerAllCount": "{count, plural, one {Rispondi all’unica domanda.} other {Rispondi a tutte le # domande.}}",
       "selectionAnswerAny": "Rispondi a {count} domande su {total}.",
       "selectionRequiredOne": "La domanda {numbers} è obbligatoria. Rispondi alla domanda {numbers} e a {additional, plural, one {# altra domanda} other {# altre domande}}.",
       "selectionRequiredMany": "Le domande {numbers} sono obbligatorie. Rispondi alle domande {numbers}, più {additional, plural, one {# altra domanda} other {# altre domande}}.",
@@ -2132,14 +2132,36 @@
       "answerLabel": "La tua risposta per {part}",
       "marksMeta": "{marks} punti",
       "theorySubmitDescription": "Hai risposto a {answered} e ne hai lasciate {unanswered} senza risposta. Dopo l’invio non potrai più modificarle.",
-      "theoryCounts": "{answered} risposte · {unanswered} senza risposta",
+      "theoryCounts": "{answered, plural, one {# risposta} other {# risposte}} · {unanswered, plural, one {# senza risposta} other {# senza risposta}}",
       "awaitingTitle": "In attesa di valutazione",
       "awaitingBody": "Le tue risposte sono salvate. Non sono ancora state valutate.",
+      "auto": {
+        "progress": "{completed} di {submitted, plural, one {# risposta} other {# risposte}} corrette",
+        "pendingReview": "Risultato in attesa di verifica",
+        "stillWorking": "Puoi lasciare questa pagina e tornare. La correzione continua, senza un tempo promesso.",
+        "queued": "{count, plural, one {# risposta è in attesa di correzione.} other {# risposte sono in attesa di correzione.}}",
+        "checkAgain": "Controlla di nuovo",
+        "checking": "Controllo…",
+        "phase": {
+          "marking": "Correzione in corso",
+          "partial": "Risultato parziale",
+          "review": "Risultato in attesa di verifica",
+          "complete": "Corretto"
+        },
+        "body": {
+          "marking": "Le tue risposte sono salvate. La correzione è in corso.",
+          "partial": "Alcune risposte sono corrette. Il punteggio complessivo appare quando i punti richiesti sono completi.",
+          "review": "Un insegnante verificherà la risposta che non è stata corretta automaticamente. Puoi lasciare questa pagina e tornare. Non è promesso un tempo di completamento.",
+          "complete": "Il tuo risultato è pronto."
+        }
+      },
       "submittedState": "Inviata",
       "autoSubmitted": "Inviata allo scadere del tempo",
       "submittedOn": "Inviata il {when}",
-      "paperLine": "{year} · {duration} min · {count} domande",
+      "paperLine": "{year} · {duration} min · {count, plural, one {# domanda} other {# domande}}",
       "noResponse": "Nessuna risposta inserita",
+      "yourAnswer": "La tua risposta",
+      "questionPrompt": "Domanda",
       "remaining": "Tempo rimasto: {time}",
       "progress": "Domanda {current} di {total}",
       "questionLabel": "Domanda {number}",
@@ -2148,6 +2170,7 @@
       "saving": "Salvataggio…",
       "previous": "Precedente",
       "next": "Successiva",
+      "reviewAndSubmit": "Rivedi e consegna",
       "counts": "{answered} risposte · {unanswered} senza risposta · {flagged} segnate",
       "navigator": "Domande",
       "legendUnanswered": "Senza risposta",
@@ -2173,7 +2196,8 @@
         "markedOn": "Corretto il {when}",
         "questionMarks": "{awarded} / {maximum} punti",
         "partMarks": "Punti: {awarded} / {maximum}",
-        "comment": "Commento del correttore"
+        "comment": "Commento del correttore",
+        "noComment": "Nessun feedback è stato salvato per questa risposta."
       },
       "errors": {
         "start": "Impossibile avviare questa prova. Riprova.",
@@ -3411,7 +3435,85 @@
     "theoryMarking": {
       "title": "Correzione prove scritte",
       "detailTitle": "Correggi prova scritta",
-      "subtitle": "Esamina le prove scritte inviate e registra i punteggi. Gli studenti vedono i risultati solo dopo la finalizzazione.",
+      "subtitle": "Esamina le prove che richiedono un insegnante. Le domande impostate per la correzione automatica vengono pubblicate dopo il controllo del risultato. Gli studenti non vedono le griglie.",
+      "exceptions": {
+        "title": "Da correggere da un insegnante",
+        "body": "Queste risposte sono salvate. La correzione automatica non ha pubblicato un risultato. Apri la prova per correggerla. Consentire un nuovo tentativo può comportare una chiamata a pagamento, ed è registrato.",
+        "open": "Apri la prova",
+        "allowAgain": "Consenti un nuovo tentativo di correzione",
+        "reason": {
+          "missing_or_unapproved_guide": "Nessuna griglia approvata",
+          "allocation_mismatch": "La ripartizione dei punti non corrisponde alla domanda",
+          "unsupported_answer": "Questa risposta richiede un insegnante",
+          "invalid_output": "Il risultato non è stato verificato",
+          "possible_instructions": "Questa risposta non può essere corretta automaticamente",
+          "provider_timeout": "Il risultato della correzione è sconosciuto",
+          "provider_failure": "La correzione non è terminata",
+          "lease_expired_after_dispatch": "Il risultato della correzione è sconosciuto",
+          "question_changed": "La domanda è cambiata dopo l’approvazione della guida",
+          "manual_intervention": "Un insegnante ha iniziato a correggere questa risposta",
+          "other": "Da correggere da un insegnante"
+        }
+      },
+      "autoGuide": {
+        "title": "Correzione automatica",
+        "rollout": "Approvare una guida non attiva la correzione automatica. Quell’interruttore è separato e resta spento finché i compiti corretti non sono stati confrontati.",
+        "status": {
+          "configured": "La correzione automatica è configurata",
+          "renew": "Serve una nuova approvazione",
+          "missing": "Non configurata",
+          "unsupported": "Non disponibile per questa domanda"
+        },
+        "reason": {
+          "question_type": "Solo una domanda teorica può avere una guida digitata.",
+          "papers_differ": "Questa domanda ha totali diversi nei vari compiti.",
+          "marks": "La ripartizione dei punti non è pronta.",
+          "question_changed": "La domanda è cambiata dopo l’approvazione di questa guida.",
+          "disabled": "La correzione automatica è disattivata per le consegne future. Il lavoro già consegnato conserva la sua guida."
+        },
+        "allocations": "Ripartizione dei punti",
+        "wholeQuestion": "Domanda intera",
+        "partName": "Parte {label}",
+        "marksValue": "{marks} punti",
+        "importedTitle": "Punti importati",
+        "importedNote": "Questi punti sono stati importati. Non sono una guida approvata. Controllali prima di approvare.",
+        "expectedPoint": "Punto atteso",
+        "marks": "Punti",
+        "part": "Parte",
+        "alternatives": "Alternative accettabili",
+        "alternativesHint": "Un’alternativa per riga.",
+        "optional": "Facoltativo",
+        "partialCredit": "Regole per il credito parziale",
+        "units": "Unità",
+        "rounding": "Arrotondamento",
+        "allocated": "{allocated} assegnati su {maximum}",
+        "noMaximum": "Questa domanda non ha ancora un totale.",
+        "addCriterion": "Aggiungi un punto",
+        "removeCriterion": "Rimuovi il punto {number}",
+        "approve": "Approva per la correzione automatica",
+        "approving": "Approvazione…",
+        "disable": "Disattiva per le consegne future",
+        "disabling": "Disattivazione…",
+        "disableNote": "Le risposte già consegnate conservano la guida ricevuta. Le consegne successive non vengono corrette automaticamente.",
+        "stale": "Questa domanda o questa guida è cambiata. I dati inseriti restano qui. Ricarica, controlla la revisione attuale e poi approva.",
+        "reload": "Ricarica e controlla",
+        "reloading": "Ricaricamento…",
+        "saved": "Guida approvata per la correzione automatica.",
+        "disabledSaved": "La correzione automatica è disattivata per le consegne future.",
+        "reloaded": "La revisione attuale è caricata. Controlla i dati inseriti e poi approva.",
+        "unavailable": "La configurazione della correzione automatica non è ancora disponibile su questo database.",
+        "errors": {
+          "partial_credit_rules": "Inserisci le regole per il credito parziale.",
+          "criterion_text": "Inserisci il punto atteso.",
+          "criterion_marks": "Inserisci un punteggio maggiore di zero.",
+          "allocation_mismatch": "Il totale assegnato deve essere uguale al massimo della domanda.",
+          "criteria_required": "Aggiungi almeno un punto.",
+          "unsupported_answer": "Si può approvare solo una risposta digitata.",
+          "invalid": "Questa guida non può essere approvata. Controlla i punti e il totale.",
+          "forbidden": "Non hai il permesso di approvare una guida.",
+          "unavailable": "La configurazione non è stata salvata. Riprova tra poco."
+        }
+      },
       "countsLabel": "Totali per stato di correzione",
       "status": {
         "awaiting": "In attesa di correzione",
@@ -3543,6 +3645,7 @@
         "empty": "Ancora nessun suggerimento per questa risposta.",
         "run": "Ottieni un suggerimento dell'IA",
         "runAgain": "Esegui di nuovo",
+        "allowAgain": "Consenti un altro suggerimento",
         "running": "Verifica della risposta con la guida alla correzione approvata…",
         "pending": "Un suggerimento per questa domanda è già in preparazione. Riprova tra qualche minuto.",
         "runsUsed": "{used} di {limit} suggerimenti usati per questa domanda",
@@ -3594,7 +3697,7 @@
         "error": {
           "forbidden": "Non hai l'autorizzazione per usare i suggerimenti dell'IA.",
           "not_configured": "I suggerimenti dell'IA non sono attivi.",
-          "in_progress": "Un suggerimento per questa domanda è già in preparazione.",
+          "in_progress": "Un suggerimento per questa domanda è già in preparazione. Un'altra richiesta non viene inviata.",
           "limit": "È stato raggiunto il limite di suggerimenti per questa domanda. Correggila manualmente.",
           "finalised": "Questa prova è già stata finalizzata.",
           "stale": "Questo suggerimento non è aggiornato. Esegui di nuovo per un nuovo suggerimento.",
@@ -3602,7 +3705,7 @@
           "busy": "Questa domanda è in fase di modifica altrove. Riprova tra un momento.",
           "unavailable": "I suggerimenti dell'IA non sono disponibili al momento. Correggi questa risposta manualmente.",
           "not_found": "Questa domanda non è stata trovata.",
-          "unknown": "I suggerimenti dell'IA non sono disponibili al momento. Correggi questa risposta manualmente."
+          "unknown": "Il risultato del suggerimento non è noto. Correggi questa risposta manualmente. Un'altra richiesta non viene inviata finché questa è aperta."
         }
       }
     },

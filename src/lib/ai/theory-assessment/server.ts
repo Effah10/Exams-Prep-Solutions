@@ -1,6 +1,6 @@
 import "server-only";
 
-import { mapTheoryAiError, parseTheoryAiRun, type TheoryAiError, type TheoryAiRun, type TheoryAiSettings } from "@/lib/admin/theory-ai-marking";
+import { mapTheoryAiError, parseTheoryAiRun, pendingTheoryAiRun, type TheoryAiError, type TheoryAiRun, type TheoryAiSettings } from "@/lib/admin/theory-ai-marking";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -9,6 +9,7 @@ import { parseGradingContext } from "./grading-input";
 import { assessGradingContext, type PipelineOutcome } from "./pipeline";
 import { createDeepSeekProvider } from "./providers/deepseek";
 import { createFakeProvider } from "./providers/fake";
+import { retryTheoryAiCompletion, theoryAiBeginAllowsProvider, theoryAiPersistsOutcome } from "./run-policy";
 import type { TheoryAssessmentProvider } from "./types";
 
 type EnabledConfig = Extract<TheoryAiConfig, { enabled: true }>;
@@ -65,7 +66,9 @@ function outcomePayload(config: EnabledConfig, outcome: PipelineOutcome) {
   };
 }
 
-export type RunTheoryAiResult = { ok: true; run: TheoryAiRun } | { ok: false; error: TheoryAiError };
+export type RunTheoryAiResult =
+  | { ok: true; run: TheoryAiRun }
+  | { ok: false; error: TheoryAiError; pendingRun?: TheoryAiRun };
 
 /**
  * Starts a run with the marker's own session (permission, duplicate and finalised checks
@@ -83,27 +86,44 @@ export async function runTheoryAiSuggestion(attemptId: string, attemptQuestionId
     p_provider: config.provider,
     p_model: config.model,
   });
-  if (beginError) {
-    const mapped = mapTheoryAiError(beginError.message, beginError.code);
-    if (mapped === "unknown") console.error("[theory-ai] begin", beginError.code, beginError.message);
+  if (!theoryAiBeginAllowsProvider(Boolean(beginError))) {
+    const mapped = mapTheoryAiError(beginError?.message, beginError?.code);
+    if (mapped === "unknown") console.error("[theory-ai] begin", beginError?.code, beginError?.message);
     return { ok: false, error: mapped === "unknown" ? "unavailable" : mapped };
   }
-  const runId = (begun as { runId?: unknown } | null)?.runId;
+  const started = begun as { runId?: unknown; runCount?: unknown } | null;
+  const runId = started?.runId;
   if (typeof runId !== "string") return { ok: false, error: "unavailable" };
+  const openRun = pendingTheoryAiRun({
+    id: runId,
+    attemptQuestionId,
+    provider: config.provider,
+    model: config.model,
+    runCount: Math.max(1, Math.trunc(Number(started?.runCount) || 1)),
+  });
 
   const outcome = await assessGradingContext(parseGradingContext(begun), providerFor(config), config);
+  if (!theoryAiPersistsOutcome(outcome)) {
+    console.error(`[theory-ai] run ${runId} ${config.provider}/${config.model} outcome unknown: timeout`);
+    return { ok: false, error: "unknown", pendingRun: openRun };
+  }
   if (outcome.status === "failed") {
     console.error(`[theory-ai] run ${runId} ${config.provider}/${config.model} failed: ${outcome.errorCode} ${outcome.detail ?? ""}`.trim());
   }
 
-  const { data, error } = await createSupabaseAdminClient().rpc("theory_ai_complete_run", {
-    p_run_id: runId,
-    p_outcome: outcomePayload(config, outcome),
+  const payload = outcomePayload(config, outcome);
+  const saved = await retryTheoryAiCompletion(async () => {
+    const { data, error } = await createSupabaseAdminClient().rpc("theory_ai_complete_run", {
+      p_run_id: runId,
+      p_outcome: payload,
+    });
+    if (error) return { ok: false as const, message: error.message ?? "" };
+    return { ok: true as const, value: data };
   });
-  if (error) {
-    console.error(`[theory-ai] complete ${runId}`, error.code, error.message);
-    return { ok: false, error: "unavailable" };
+  if (!saved.ok) {
+    console.error(`[theory-ai] complete ${runId}`, saved.message);
+    return { ok: false, error: "unknown", pendingRun: openRun };
   }
-  const run = parseTheoryAiRun(data);
-  return run ? { ok: true, run } : { ok: false, error: "unavailable" };
+  const run = parseTheoryAiRun(saved.value);
+  return run ? { ok: true, run } : { ok: false, error: "unknown", pendingRun: openRun };
 }

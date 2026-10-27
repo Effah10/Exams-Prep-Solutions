@@ -1,8 +1,11 @@
 "use client";
 
+import { useCallback, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 
 import { StudentExamWatermark, studentExamWatermarkHost } from "@/components/student/exam/student-exam-watermark";
+import { TheoryAutoStatus } from "@/components/student/past-papers/theory-auto-status";
+import type { TheoryAutoStudentState } from "@/lib/student/past-papers/auto-state";
 import { theoryPastPaperCounts, type TheoryPastPaperQuestion, type TheoryPastPaperSession } from "@/lib/student/past-papers/types";
 import { cn } from "@/utils/cn";
 
@@ -14,8 +17,9 @@ function responseLines(question: TheoryPastPaperQuestion) {
     .map((node) => ({
       key: node.key || question.attemptQuestionId,
       label: node.label,
+      prompt: node.prompt,
       text: question.responses[node.key]?.text.trim() ?? "",
-      awarded: node.key ? question.result?.marks[node.key] ?? null : null,
+      awarded: question.result?.marks[node.key] ?? null,
       maximum: node.marks,
     }));
 }
@@ -25,19 +29,24 @@ export function TheoryResultsView({
   subjectName,
   backHref,
   watermarkName,
+  autoMarking = null,
 }: {
   session: TheoryPastPaperSession;
   subjectName: string;
   backHref: string;
   watermarkName?: string;
+  autoMarking?: TheoryAutoStudentState | null;
 }) {
   const t = useTranslations("student.pastPapers");
   const format = useFormatter();
   const counts = theoryPastPaperCounts(session.questions);
+  const [liveAuto, setLiveAuto] = useState(autoMarking);
+  const onAutoChange = useCallback((next: TheoryAutoStudentState) => setLiveAuto(next), []);
   const when = (value: string | null) => (value ? format.dateTime(new Date(value), { dateStyle: "medium", timeStyle: "short" }) : null);
   const submitted = when(session.submittedAt);
   const assessment = session.assessment?.status === "marked" ? session.assessment : null;
   const markedOn = assessment ? when(assessment.assessedAt) : null;
+  const auto = liveAuto ?? autoMarking;
 
   return (
     <div className={styles.page}>
@@ -45,6 +54,7 @@ export function TheoryResultsView({
         <p className={styles.meta}><span className={styles.badge}>{t("theoryBadge")}</span><span>{subjectName}</span></p>
         <h1 className={styles.title}>{session.paper.title ?? t("fallbackTitle", { year: session.paper.year })}</h1>
       </header>
+
       {assessment ? (
         <section className={styles.assessed} data-testid="theory-assessed">
           <h2>{t("assessed.title")}</h2>
@@ -56,6 +66,8 @@ export function TheoryResultsView({
           {submitted ? <p>{t("submittedOn", { when: submitted })}</p> : null}
           <p>{t("theoryCounts", counts)}</p>
         </section>
+      ) : auto ? (
+        <TheoryAutoStatus key={session.attemptId} attemptId={session.attemptId} initial={auto} onChange={onAutoChange} />
       ) : (
         <section className={styles.awaiting} data-testid="theory-awaiting">
           <h2>{session.status === "auto_submitted" ? t("autoSubmitted") : t("submittedState")}</h2>
@@ -66,36 +78,63 @@ export function TheoryResultsView({
           <p>{t("paperLine", { year: session.paper.year, duration: session.paper.durationMinutes, count: session.questions.length })}</p>
         </section>
       )}
+
       <ol className={styles.responseList}>
         {session.questions.map((question, index) => {
+          const autoQuestion = auto?.questions.find((item) => item.attemptQuestionId === question.attemptQuestionId) ?? null;
           const result = assessment ? question.result ?? null : null;
+          const released = autoQuestion?.state === "released" ? autoQuestion : null;
+          const awarded = result?.awarded ?? released?.awarded ?? null;
+          const maximum = result?.maximum ?? released?.maximum ?? question.question.marks;
+          const feedback = result?.comment ?? released?.feedback ?? null;
+          const feedbackKnown = Boolean(result || released);
+          const lines = responseLines(question);
           return (
             <li
               key={question.attemptQuestionId}
-              className={cn(styles.responseItem, watermarkName && studentExamWatermarkHost)}
+              className={cn(styles.responseCard, watermarkName && studentExamWatermarkHost)}
+              data-testid="theory-result-card"
             >
               {watermarkName ? <StudentExamWatermark name={watermarkName} /> : null}
               <div className={styles.questionSurface}>
                 <div className={styles.responseHead}>
                   <h2 className={styles.responseTitle}>{t("progress", { current: question.question.sourceNumber ?? index + 1, total: session.questions.length })}</h2>
-                  {result && result.maximum !== null ? (
-                    <span className={styles.resultMarks}>{t("assessed.questionMarks", { awarded: format.number(result.awarded), maximum: format.number(result.maximum) })}</span>
+                  {awarded !== null && maximum !== null ? (
+                    <span className={styles.resultMarks}>{t("assessed.questionMarks", { awarded: format.number(awarded), maximum: format.number(maximum) })}</span>
+                  ) : autoQuestion?.state === "review" ? (
+                    <span className={styles.resultMarks}>{t("auto.pendingReview")}</span>
+                  ) : autoQuestion?.state === "queued" || autoQuestion?.state === "marking" ? (
+                    <span className={styles.resultMarks}>{t("auto.phase.marking")}</span>
                   ) : null}
                 </div>
+
+                <div className={styles.questionBlock}>
+                  <p className={styles.theoryLabel}>{t("questionPrompt")}</p>
+                  <p className={styles.questionPrompt}>{question.question.questionText}</p>
+                </div>
+
                 {question.included === false ? <p>{t("notSubmitted")}</p> : null}
-                {responseLines(question).map((line) => (
-                  <div key={line.key}>
-                    {line.label ? <p className={styles.theoryLabel}>{line.label}</p> : null}
+
+                {lines.map((line) => (
+                  <div key={line.key} className={styles.answerBlock}>
+                    <p className={styles.theoryLabel}>{line.label ? t("answerLabel", { part: line.label }) : t("yourAnswer")}</p>
+                    {line.prompt && line.prompt !== question.question.questionText ? <p className={styles.partPrompt}>{line.prompt}</p> : null}
                     <p className={styles.responseText}>{line.text || t("noResponse")}</p>
                     {result && line.awarded !== null && line.maximum !== null ? (
                       <p className={styles.partResult}>{t("assessed.partMarks", { awarded: format.number(line.awarded), maximum: format.number(line.maximum) })}</p>
                     ) : null}
                   </div>
                 ))}
-                {result?.comment ? (
+
+                {feedback ? (
                   <div className={styles.markerComment}>
                     <p className={styles.theoryLabel}>{t("assessed.comment")}</p>
-                    <p className={styles.responseText}>{result.comment}</p>
+                    <p className={styles.responseText}>{feedback}</p>
+                  </div>
+                ) : feedbackKnown && (result || released) ? (
+                  <div className={styles.markerComment}>
+                    <p className={styles.theoryLabel}>{t("assessed.comment")}</p>
+                    <p className={styles.responseText}>{t("assessed.noComment")}</p>
                   </div>
                 ) : null}
               </div>

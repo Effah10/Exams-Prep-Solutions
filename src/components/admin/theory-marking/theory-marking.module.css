@@ -643,3 +643,103 @@
     padding-left: 0.6rem;
   }
 }
+
+.autoGuide {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.85rem;
+  padding: 0.85rem;
+  border: 1px solid var(--admin-border);
+  border-radius: 0.75rem;
+  background: var(--admin-surface);
+}
+
+.autoHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.autoTitle {
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: 1rem;
+}
+
+.autoStatus {
+  margin: 0;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: var(--admin-soft);
+  color: var(--admin-navy-soft);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.autoStatus[data-status="configured"] {
+  background: var(--admin-green-soft);
+  color: var(--admin-green);
+}
+
+.autoStatus[data-status="renew"],
+.autoStatus[data-status="missing"] {
+  background: var(--admin-amber-soft);
+  color: var(--admin-amber);
+}
+
+.autoStatus[data-status="unsupported"] {
+  background: var(--admin-danger-soft);
+  color: var(--admin-danger);
+}
+
+.autoTotal[data-match="false"] {
+  color: var(--admin-danger);
+  font-weight: 700;
+}
+
+.autoList {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.autoList li,
+.autoCriterion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.8rem;
+}
+
+.autoFields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6.5rem;
+  gap: 0.6rem;
+}
+
+.autoCriterion {
+  align-items: start;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--admin-border);
+}
+
+.autoActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.requiredMark {
+  color: var(--admin-danger);
+}
+
+@media (max-width: 560px) {
+  .autoFields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

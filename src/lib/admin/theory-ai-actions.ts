@@ -7,7 +7,9 @@ import { mapTheoryAiError, type TheoryAiError, type TheoryAiRun } from "@/lib/ad
 import { runTheoryAiSuggestion } from "@/lib/ai/theory-assessment/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-export type RunTheoryAiActionResult = { ok: true; run: TheoryAiRun } | { ok: false; error: TheoryAiError };
+export type RunTheoryAiActionResult =
+  | { ok: true; run: TheoryAiRun }
+  | { ok: false; error: TheoryAiError; pendingRun?: TheoryAiRun };
 export type AcceptTheoryAiResult =
   | { ok: true; revision: number; marks: Record<string, number> }
   | { ok: false; error: TheoryAiError };
@@ -48,6 +50,16 @@ export async function acceptTheoryAiSuggestionAction(input: z.input<typeof accep
     revision: Number(row.revision) || 0,
     marks: Object.fromEntries(Object.entries(marks).flatMap(([key, value]) => (Number.isFinite(Number(value)) ? [[key, Number(value)]] : []))),
   };
+}
+
+export async function authoriseTheorySuggestionRetryAction(input: z.input<typeof dismissInput>): Promise<DismissTheoryAiResult> {
+  const gate = await requireAdminPermission("assessments.mark");
+  if (!gate.ok) return { ok: false, error: "forbidden" };
+  const parsed = dismissInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "not_found" };
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc("admin_authorise_theory_suggestion_retry", { p_run_id: parsed.data.runId });
+  return error ? { ok: false, error: mapTheoryAiError(error.message, error.code) } : { ok: true };
 }
 
 export async function dismissTheoryAiSuggestionAction(input: z.input<typeof dismissInput>): Promise<DismissTheoryAiResult> {

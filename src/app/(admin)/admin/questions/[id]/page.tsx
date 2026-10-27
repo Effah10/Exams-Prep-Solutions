@@ -6,6 +6,7 @@ import { adminQuestionRoutes } from "@/components/admin/content/content-routes";
 import { QuestionDetailView, QuestionLoadError } from "@/components/admin/content/question-views";
 import { getAdminContext } from "@/lib/admin/access";
 import { hasAdminPermission } from "@/lib/admin/permissions";
+import { loadTheoryAutoGuideAction } from "@/lib/admin/theory-auto-guide-actions";
 import { questionStatusAction, saveQuestionAction } from "@/lib/content/question-actions";
 import { parseQuestionNotice, sanitizeReturnQuery } from "@/lib/content/question-rules";
 import { getQuestionRecord, listQuestionChoices } from "@/lib/content/question-supabase";
@@ -30,11 +31,15 @@ export default async function AdminQuestionPage({
   const from = sanitizeReturnQuery(query.from);
   if (!record.ok) return <QuestionLoadError routes={adminQuestionRoutes} from={from} />;
   if (!record.data) notFound();
+  const canMark = hasAdminPermission(context.access, "assessments.mark");
+  const guide = canMark && record.data.questionType === "theory" ? await loadTheoryAutoGuideAction(record.data.id) : null;
 
   return (
     <QuestionDetailView
       record={record.data}
       choices={choices.ok ? choices.data : null}
+      autoGuide={guide?.ok ? guide.guide : null}
+      autoGuideUnavailable={Boolean(guide && !guide.ok)}
       permissions={{ edit: hasAdminPermission(context.access, "content.edit"), publish: hasAdminPermission(context.access, "content.publish") }}
       notice={parseQuestionNotice(query.notice)}
       from={from}

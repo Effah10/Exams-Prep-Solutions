@@ -33,9 +33,9 @@ export type TheoryAnswerNode = {
 
 export type TheoryResponseMap = Record<string, { text: string; revision: number }>;
 
-/** Present only after a marker finalises the assessment. */
+/** Present only after a marker finalises the assessment. Missing marks stay null. */
 export type TheoryQuestionResult = {
-  awarded: number;
+  awarded: number | null;
   maximum: number | null;
   marks: Record<string, number>;
   comment: string | null;

@@ -8,6 +8,7 @@ import { TheoryMarkingView } from "@/components/admin/theory-marking/theory-mark
 import { adminScopeLabel } from "@/lib/admin/labels";
 import { adminNavGroups } from "@/lib/admin/navigation";
 import { parseTheoryMarkingFilters, type MarkingQuestion, type TheoryAssessmentDetail, type TheoryQueue } from "@/lib/admin/theory-marking";
+import type { TheoryAutoGuideView } from "@/lib/admin/theory-auto-guide";
 import type { TheoryAiRun, TheoryAiSettings } from "@/lib/admin/theory-ai-marking";
 import { assessGradingContext } from "@/lib/ai/theory-assessment/pipeline";
 import { createFakeProvider, type FakeOutcome } from "@/lib/ai/theory-assessment/providers/fake";
@@ -47,6 +48,8 @@ export default async function AdminTheoryMarkingDevPreview({
         aiRuns={ai.runs}
         aiSettings={ai.settings}
         fixtureAiResults={ai.next}
+        autoGuides={fixtureGuides(detail)}
+        fixtureStale={params.stale === "1"}
       />
     );
   } else {
@@ -139,6 +142,65 @@ const Q2: MarkingQuestion = {
     { pointText: "Apply NPK / urea fertiliser; use compost or manure", marks: 6, partLabel: "b" },
   ],
 };
+
+function fixtureGuides(detail: TheoryAssessmentDetail): Record<string, TheoryAutoGuideView> {
+  const revision = "a".repeat(64);
+  const guides: Record<string, TheoryAutoGuideView> = {};
+  for (const question of detail.questions) {
+    if (question.attemptQuestionId === Q3.attemptQuestionId) {
+      guides[question.attemptQuestionId] = {
+        questionId: "f0000000-0000-4000-8000-0000000000b3",
+        attemptQuestionId: question.attemptQuestionId,
+        questionText: question.questionText,
+        status: "unsupported",
+        reason: "marks",
+        questionRevision: revision,
+        maximum: null,
+        allocations: [],
+        importedPoints: [],
+        guide: null,
+      };
+    } else if (question.attemptQuestionId === Q2.attemptQuestionId) {
+      guides[question.attemptQuestionId] = {
+        questionId: "f0000000-0000-4000-8000-0000000000b2",
+        attemptQuestionId: question.attemptQuestionId,
+        questionText: question.questionText,
+        status: "renew",
+        reason: "question_changed",
+        questionRevision: "b".repeat(64),
+        maximum: 10,
+        allocations: question.scheme.targets,
+        importedPoints: [],
+        guide: {
+          enabled: true,
+          criteria: [
+            { id: "nitrogen", partKey: "a", text: "Nitrogen", marks: 4, alternatives: ["magnesium"] },
+            { id: "correct", partKey: "b", text: "Add fertiliser", marks: 6, alternatives: [] },
+          ],
+          partialCreditRules: "Award each present point.",
+          units: null,
+          roundingRule: null,
+          questionRevision: revision,
+          contentRevision: "c".repeat(64),
+        },
+      };
+    } else {
+      guides[question.attemptQuestionId] = {
+        questionId: "f0000000-0000-4000-8000-0000000000b1",
+        attemptQuestionId: question.attemptQuestionId,
+        questionText: question.questionText,
+        status: "missing",
+        reason: null,
+        questionRevision: revision,
+        maximum: question.scheme.maximum,
+        allocations: question.scheme.targets,
+        importedPoints: question.guide.map((point) => ({ text: point.pointText, marks: point.marks, partKey: "" })),
+        guide: null,
+      };
+    }
+  }
+  return guides;
+}
 
 const Q3: MarkingQuestion = {
   attemptQuestionId: "f0000000-0000-4000-8000-0000000000a3",

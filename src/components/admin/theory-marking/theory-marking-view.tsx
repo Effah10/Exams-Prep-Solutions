@@ -8,13 +8,16 @@ import { useFormatter, useTranslations } from "next-intl";
 
 import { RichContent } from "@/components/content/rich-content";
 import { TheoryAiSuggestion, type TheoryAiBusy } from "@/components/admin/theory-marking/theory-ai-suggestion";
+import { TheoryAutoGuideForm } from "@/components/admin/theory-marking/theory-auto-guide-form";
 import { Dialog } from "@/components/ui/dialog";
 import {
   acceptTheoryAiSuggestionAction,
+  authoriseTheorySuggestionRetryAction,
   dismissTheoryAiSuggestionAction,
   runTheoryAiSuggestionAction,
 } from "@/lib/admin/theory-ai-actions";
 import { theoryAiAcceptable, type TheoryAiError, type TheoryAiRun, type TheoryAiSettings } from "@/lib/admin/theory-ai-marking";
+import type { TheoryAutoGuideView } from "@/lib/admin/theory-auto-guide";
 import { finaliseTheoryAssessmentAction, saveTheoryMarksAction } from "@/lib/admin/theory-marking-actions";
 import {
   THEORY_COMMENT_MAX,
@@ -82,6 +85,8 @@ export function TheoryMarkingView({
   fixture = false,
   fixtureConflict = false,
   fixtureAiResults,
+  autoGuides = null,
+  fixtureStale = false,
 }: {
   detail: TheoryAssessmentDetail;
   backHref: string;
@@ -93,6 +98,9 @@ export function TheoryMarkingView({
   fixtureConflict?: boolean;
   /** Visual fixture only: what "Run again" returns per question. */
   fixtureAiResults?: Record<string, TheoryAiRun | TheoryAiError>;
+  /** Automatic-marking guide for each answer, keyed by attempt question. */
+  autoGuides?: Record<string, TheoryAutoGuideView> | null;
+  fixtureStale?: boolean;
 }) {
   const t = useTranslations("admin.theoryMarking");
   const f = useFormatter();
@@ -275,6 +283,9 @@ export function TheoryMarkingView({
       setAi((current) => ({ ...current, [id]: result.run }));
       return aiState(id, null);
     }
+    if (result.pendingRun) {
+      setAi((current) => ({ ...current, [id]: result.pendingRun ?? current[id] }));
+    }
     if (result.error === "finalised") {
       blocked.current = true;
       setSaveState("finalised");
@@ -313,6 +324,17 @@ export function TheoryMarkingView({
     setLastSavedAt(new Date());
     setSaveState(dirtyIds().length > 0 ? "pending" : "saved");
     setAi((current) => ({ ...current, [id]: { ...run, markerAction: "accepted" } }));
+    aiState(id, null);
+  }
+
+  async function authoriseAi(question: MarkingQuestion) {
+    const id = question.attemptQuestionId;
+    const run = ai[id];
+    if (!run || run.status !== "pending") return;
+    aiState(id, "authorise");
+    const result = fixture ? { ok: true as const } : await authoriseTheorySuggestionRetryAction({ runId: run.id });
+    if (!result.ok) return aiState(id, null, result.error);
+    setAi((current) => ({ ...current, [id]: { ...run, status: "failed", errorCode: "authorised_retry", decision: null } }));
     aiState(id, null);
   }
 
@@ -475,6 +497,7 @@ export function TheoryMarkingView({
           {attemptBlockers.length > 0 ? (
             <p className={cn(team.status, team.statusError)} role="alert">{t("issue.selection_incomplete")}</p>
           ) : null}
+          {autoGuides === null && !fixture ? <p className={styles.note} role="status">{t("autoGuide.unavailable")}</p> : null}
 
           {questions.map((question) => {
             const draft = drafts[question.attemptQuestionId];
@@ -516,6 +539,7 @@ export function TheoryMarkingView({
                   onRun={() => void runAi(question)}
                   onAccept={() => void acceptAi(question)}
                   onDismiss={() => void dismissAi(question)}
+                  onAuthorise={() => void authoriseAi(question)}
                 />
                 <div className={styles.commentField}>
                   <label htmlFor={`comment-${question.attemptQuestionId}`} className={styles.markLabel}>{t("commentLabel")}</label>
@@ -532,6 +556,9 @@ export function TheoryMarkingView({
                   />
                   <p id={`comment-hint-${question.attemptQuestionId}`} className={styles.subtle}>{t("commentHint", { count: draft.comment.length, max: THEORY_COMMENT_MAX })}</p>
                 </div>
+                {autoGuides?.[question.attemptQuestionId] ? (
+                  <TheoryAutoGuideForm initial={autoGuides[question.attemptQuestionId]} fixture={fixture} fixtureStale={fixtureStale && question.attemptQuestionId === questions[0]?.attemptQuestionId} />
+                ) : null}
                 {question.guide.length > 0 ? (
                   <details className={styles.guide}>
                     <summary>{t("guideTitle", { count: question.guide.length })}</summary>

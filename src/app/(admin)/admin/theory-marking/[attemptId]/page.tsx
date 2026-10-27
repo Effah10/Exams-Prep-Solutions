@@ -6,6 +6,7 @@ import { getTranslations } from "next-intl/server";
 import { AdminAccessState } from "@/components/admin/admin-access-state";
 import { TheoryMarkingView } from "@/components/admin/theory-marking/theory-marking-view";
 import { requireAdminPermission } from "@/lib/admin/access";
+import { loadTheoryAutoGuides } from "@/lib/admin/theory-auto-guide-actions";
 import { loadTheoryAiRuns, loadTheoryAssessment } from "@/lib/admin/theory-marking-queries";
 import { getTheoryAiSettings } from "@/lib/ai/theory-assessment/server";
 import { adminRoutes } from "@/lib/constants/routes";
@@ -21,7 +22,7 @@ export default async function AdminTheoryAssessmentPage({ params }: { params: Pr
   const gate = await requireAdminPermission("assessments.mark");
   if (!gate.ok) return gate.reason === "denied" ? null : <AdminAccessState state="forbidden" />;
   const { attemptId } = await params;
-  const [result, aiRuns] = await Promise.all([loadTheoryAssessment(attemptId), loadTheoryAiRuns(attemptId)]);
+  const [result, aiRuns, autoGuides] = await Promise.all([loadTheoryAssessment(attemptId), loadTheoryAiRuns(attemptId), loadTheoryAutoGuides(attemptId)]);
   if (result.status !== "ok") {
     if (result.status === "not_found") notFound();
     const t = await getTranslations("admin.theoryMarking");
@@ -39,6 +40,7 @@ export default async function AdminTheoryAssessmentPage({ params }: { params: Pr
       backHref={adminRoutes.theoryMarking}
       aiRuns={aiRuns}
       aiSettings={getTheoryAiSettings()}
+      autoGuides={autoGuides}
     />
   );
 }

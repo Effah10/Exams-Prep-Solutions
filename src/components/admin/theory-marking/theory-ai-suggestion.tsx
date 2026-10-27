@@ -4,12 +4,12 @@ import { AlertTriangle, Check, RefreshCw, Sparkles, X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 
 import type { MarkingQuestion } from "@/lib/admin/theory-marking";
-import { theoryAiAcceptable, type TheoryAiError, type TheoryAiPoint, type TheoryAiRun, type TheoryAiSettings } from "@/lib/admin/theory-ai-marking";
+import { theoryAiAcceptable, theoryAiPendingBlocksRun, type TheoryAiError, type TheoryAiPoint, type TheoryAiRun, type TheoryAiSettings } from "@/lib/admin/theory-ai-marking";
 import { cn } from "@/utils/cn";
 import team from "@/components/admin/admin-team.module.css";
 import styles from "@/components/admin/theory-marking/theory-marking.module.css";
 
-export type TheoryAiBusy = "run" | "accept" | "dismiss" | null;
+export type TheoryAiBusy = "run" | "accept" | "dismiss" | "authorise" | null;
 
 function failureGroup(code: string | null) {
   if (code === "timeout") return "timeout";
@@ -30,6 +30,7 @@ export function TheoryAiSuggestion({
   onRun,
   onAccept,
   onDismiss,
+  onAuthorise,
 }: {
   question: MarkingQuestion;
   run: TheoryAiRun | null;
@@ -41,6 +42,7 @@ export function TheoryAiSuggestion({
   onRun: () => void;
   onAccept: () => void;
   onDismiss: () => void;
+  onAuthorise: () => void;
 }) {
   const t = useTranslations("admin.theoryMarking.ai");
   const f = useFormatter();
@@ -49,7 +51,7 @@ export function TheoryAiSuggestion({
   const headingId = `ai-${question.attemptQuestionId}`;
   const acceptable = theoryAiAcceptable(run);
   const runCount = run?.runCount ?? 0;
-  const canRun = settings.enabled && !readOnly && !locked && runCount < settings.runLimit && busy === null;
+  const canRun = settings.enabled && !readOnly && !locked && !theoryAiPendingBlocksRun(run?.status ?? "") && runCount < settings.runLimit && busy === null;
   const succeeded = run?.status === "succeeded" ? run : null;
   const band = succeeded?.confidence == null
     ? null
@@ -158,6 +160,9 @@ export function TheoryAiSuggestion({
           ) : null}
           {succeeded && succeeded.markerAction === null && !locked ? (
             <button type="button" className={team.secondary} disabled={busy !== null} onClick={onDismiss}>{t("ignore")}</button>
+          ) : null}
+          {settings.enabled && run?.status === "pending" ? (
+            <button type="button" className={team.secondary} disabled={busy !== null} onClick={onAuthorise}>{t("allowAgain")}</button>
           ) : null}
           {settings.enabled ? (
             <button type="button" className={team.secondary} disabled={!canRun} onClick={onRun}>

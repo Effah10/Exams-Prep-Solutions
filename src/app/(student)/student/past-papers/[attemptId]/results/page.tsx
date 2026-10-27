@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { requireStudent } from "@/lib/auth/require-student";
 import { listPublicSubjects } from "@/lib/content/queries";
+import { loadTheoryAutoState } from "@/lib/student/past-papers/auto-actions";
 import { loadPastPaperSession } from "@/lib/student/past-papers/queries";
 import { pastPaperAttemptHref } from "@/lib/student/past-papers/links";
 import { PracticeResultsView } from "@/components/student/practice/practice-results-view";
@@ -20,12 +21,14 @@ export default async function PastPaperResultsPage({params}:{params:Promise<{att
   const subject=subjects.find(item=>item.id===result.data.subjectId);
   const subjectHref=subject?studentSubjectDetailHref(subject.slug):studentRoutes.subjects;
   if(isTheoryPastPaper(result.data)) {
+    const autoMarking = await loadTheoryAutoState(attemptId);
     return (
       <TheoryResultsView
         session={result.data}
         subjectName={subject?.name??t("subjectFallback")}
         backHref={subjectHref}
         watermarkName={profile.fullName}
+        autoMarking={autoMarking}
       />
     );
   }

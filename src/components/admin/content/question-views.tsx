@@ -9,9 +9,11 @@ import { QuestionBankPaperNav } from "@/components/admin/content/question-bank-p
 import { QuestionBankFilters } from "@/components/admin/content/question-bank-filters";
 import { QuestionBatchWorkspace } from "@/components/admin/content/question-batch";
 import { QuestionEditor } from "@/components/admin/content/question-editor";
+import { TheoryAutoGuideForm } from "@/components/admin/theory-marking/theory-auto-guide-form";
 import { QuestionPreview } from "@/components/admin/content/question-preview";
 import { QuestionStatusControls } from "@/components/admin/content/question-status-controls";
 import { Button } from "@/components/ui/button";
+import type { TheoryAutoGuideView } from "@/lib/admin/theory-auto-guide";
 import { adminRoutes } from "@/lib/constants/routes";
 import {
   NO_TOPIC_FILTER,
@@ -499,6 +501,8 @@ export async function QuestionDetailView({
   routes,
   saveAction,
   statusAction,
+  autoGuide = null,
+  autoGuideUnavailable = false,
 }: {
   record: QuestionEditorRecord;
   choices: Choices | null;
@@ -508,8 +512,12 @@ export async function QuestionDetailView({
   routes: QuestionRoutes;
   saveAction: SaveAction;
   statusAction: StatusAction;
+  /** Present when this admin can mark and the guide could be read. */
+  autoGuide?: TheoryAutoGuideView | null;
+  autoGuideUnavailable?: boolean;
 }) {
   const t = await getTranslations("admin.questionBank");
+  const autoCopy = await getTranslations("admin.theoryMarking.autoGuide");
   const format = await getFormatter();
   const can = questionCapabilities(record.status, permissions);
   const editing = can.canEditContent && choices !== null;
@@ -604,6 +612,8 @@ export async function QuestionDetailView({
           </section>
         </div>
       )}
+      {record.questionType === "theory" && autoGuide ? <TheoryAutoGuideForm initial={autoGuide} /> : null}
+      {autoGuideUnavailable ? <p className={styles.previewNote} role="status">{autoCopy("unavailable")}</p> : null}
     </div>
   );
 }

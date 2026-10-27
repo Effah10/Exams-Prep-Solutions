@@ -3,6 +3,9 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
+import { useState } from "react";
+
+import { authoriseTheoryAutoRedispatch, type TheoryAutoException } from "@/lib/admin/theory-auto-actions";
 
 import { AdminSelectField, type AdminSelectOption } from "@/components/admin/content/admin-select";
 import { studentPageWindow } from "@/lib/admin/student-directory";
@@ -14,9 +17,46 @@ import styles from "@/components/admin/theory-marking/theory-marking.module.css"
 
 const STATUS_TONE: Record<TheoryMarkingStatus, AdminSelectOption["tone"]> = { awaiting: "amber", in_progress: "blue", marked: "green" };
 
-export function TheoryMarkingQueue({ queue, filters, basePath }: { queue: TheoryQueue | null; filters: TheoryMarkingFilters; basePath: string }) {
+export function TheoryMarkingQueue({
+  queue,
+  filters,
+  basePath,
+  exceptions = [],
+}: {
+  queue: TheoryQueue | null;
+  filters: TheoryMarkingFilters;
+  basePath: string;
+  exceptions?: TheoryAutoException[];
+}) {
   const t = useTranslations("admin.theoryMarking");
   const f = useFormatter();
+  const [pendingJob, setPendingJob] = useState<string | null>(null);
+  const reasonLabel = (reason: string | null) => {
+    switch (reason) {
+      case "missing_or_unapproved_guide":
+        return t("exceptions.reason.missing_or_unapproved_guide");
+      case "allocation_mismatch":
+        return t("exceptions.reason.allocation_mismatch");
+      case "unsupported_answer":
+        return t("exceptions.reason.unsupported_answer");
+      case "invalid_output":
+        return t("exceptions.reason.invalid_output");
+      case "possible_instructions":
+        return t("exceptions.reason.possible_instructions");
+      case "provider_timeout":
+        return t("exceptions.reason.provider_timeout");
+      case "provider_failure":
+        return t("exceptions.reason.provider_failure");
+      case "lease_expired_after_dispatch":
+        return t("exceptions.reason.lease_expired_after_dispatch");
+      case "question_changed":
+        return t("exceptions.reason.question_changed");
+      case "manual_intervention":
+        return t("exceptions.reason.manual_intervention");
+      default:
+        return t("exceptions.reason.other");
+    }
+  };
   const filtered = Boolean(filters.subject || filters.paper || filters.status);
   const subjects = queue?.subjects ?? [];
   const papers = (queue?.papers ?? []).filter((paper) => !filters.subject || paper.subjectId === filters.subject);
@@ -50,6 +90,34 @@ export function TheoryMarkingQueue({ queue, filters, basePath }: { queue: Theory
           <p className={team.subtitle}>{t("subtitle")}</p>
         </div>
       </header>
+
+      {exceptions.length > 0 ? (
+        <section className={team.card} aria-label={t("exceptions.title")}>
+          <h2>{t("exceptions.title")}</h2>
+          <p>{t("exceptions.body")}</p>
+          <ul>
+            {exceptions.map((item) => (
+              <li key={item.jobId}>
+                <Link href={`${basePath}/${item.attemptId}`}>{t("exceptions.open")}</Link>
+                <span>{reasonLabel(item.reason)}</span>
+                {item.status === "unknown" || item.status === "confirmed_failure" ? (
+                  <button
+                    type="button"
+                    disabled={pendingJob === item.jobId}
+                    onClick={async () => {
+                      setPendingJob(item.jobId);
+                      await authoriseTheoryAutoRedispatch(item.jobId);
+                      setPendingJob(null);
+                    }}
+                  >
+                    {t("exceptions.allowAgain")}
+                  </button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {queue ? (
         <ul className={styles.counts} aria-label={t("countsLabel")}>

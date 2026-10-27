@@ -1,10 +1,159 @@
+# Automatic theory marking
+
+An admin approves one marking guide and mark allocation for a question. A student submits. The submission is saved first. A database job then marks an eligible typed answer. A result that passes the structural checks is released without a per-answer Accept or Finalise click. Questions without an approved guide, and answers that need a diagram, handwriting, or an attachment, stay on the marking screen.
+
+`THEORY_AUTO_MARKING` defaults off and is separate from `TUTOR_AI_PROVIDER`. DeepSeek is used only when `THEORY_AI_PROVIDER=deepseek` as well. Hostinger has no resident worker. A scheduled request to `/api/internal/theory-auto-mark` can run one bounded batch. The default is 20 answers, four at a time, inside a 45-second budget. The route stays closed until `THEORY_AUTO_MARK_SECRET` is set.
+
+## Release preparation (27 October 2026) — not deployed yet
+
+Local DeepSeek validation under the approved capabilities test guide (two examples only; not a claim for every subject):
+
+| Local attempt | Assessment | Job | Provider operation |
+| --- | --- | --- | --- |
+| `3845a4a9-168b-41ca-a6b7-de61d1b18818` | **10 / 10 (100%)**, feedback saved | `successful`, DeepSeek | `successful` |
+| `848589f0-7540-48ad-972a-f81b0cb6c199` | **5 / 10 (50%)**, feedback saved | `successful`, DeepSeek | `successful` |
+
+Student UI blank-results bug was fixed locally (refresh + lift released marks). Typecheck after those fixes: `npx tsc --noEmit` passed. Migrations **053–067** stay unchanged. No paid calls, hosted SQL, commit, push or deployment were done in this preparation.
+
+### Final migration file
+
+Use exactly:
+
+`supabase/migrations/20261025120000_068_theory_auto_marking.sql`
+
+- SHA-256: `B224F9407A51BEB084E33556FF3DAEEC2A68E0828105F963925152553BD58717`
+- Size: 69062 bytes
+- Nothing in this file calls a provider. Apply it as one transaction in the hosted SQL Editor (`begin;` … file … `commit;`). Record it in migration history the same way as earlier SQL Editor applications. Do not use `db push` while history is uncertain.
+
+### Compatibility while the rollout is off
+
+The current production app remains compatible after 068 is applied **as long as `THEORY_AUTO_MARKING` is not `on`**:
+
+- Manual theory marking and the suggestion path keep working.
+- The worker route returns `{ "claimed": 0, "enabled": false }` when the secret matches and rollout is off; wrong/missing secret → HTTP 404.
+- Eligible theory submits may insert `theory_auto_jobs` rows (or `needs_review` when there is no approved guide). That is enqueue only. No provider call happens until rollout is on and the cron hits the route.
+- Do not approve live auto guides on hosted until the controlled test window.
+
+### Rollout switch order (resolves earlier contradictory notes)
+
+`THEORY_AUTO_MARKING` must stay **unset / not `on`** during migration and during app deployment. Enable it **only after** the deployed app and the Hostinger cron are configured and ready for a controlled test.
+
+### Hostinger scheduler (available for this Node.js site)
+
+Hostinger has no always-on worker. Use **hPanel → website dashboard → Advanced → Cron Jobs** (Node.js cron support documented since 8 October 2026). Prefer calling the app URL so the request runs inside the deployed Next process and reads Hostinger website environment variables. Do not assume a scheduled POST already exists — create this job.
+
+1. Generate a long secret (for example `openssl rand -hex 32`). Do not put it in git or chat.
+2. In Hostinger website environment variables, set:
+   - `THEORY_AUTO_MARK_SECRET` = that secret (app auth for the route)
+   - `THEORY_AI_PROVIDER=deepseek` (if not already set for theory AI)
+   - `THEORY_AUTO_DAILY_CAP=5` (controlled online test)
+   - leave `THEORY_AUTO_MARKING` unset
+   - optional later: `THEORY_AUTO_BATCH_LIMIT`, `THEORY_AUTO_CONCURRENCY`, `THEORY_AUTO_REQUEST_BUDGET_MS`
+3. Create the cron job:
+   - Schedule: every minute → `* * * * *` (UTC)
+   - Command (must be ≤ 255 characters; no `%`):
+
+```bash
+curl -sS -X POST -H "x-theory-auto-secret: PASTE_SAME_SECRET" https://examsprepsolutions.com/api/internal/theory-auto-mark
+```
+
+4. Secret storage: the **canonical** copy lives in Hostinger website env as `THEORY_AUTO_MARK_SECRET`. The cron command must also contain the same literal header value because hPanel cron does not inject website env into the curl command. Restrict who can view Cron Jobs. If the secret appears in cron output logs, rotate both the env var and the cron header together.
+5. Before enabling rollout, run the cron once (or curl manually) and expect `{"claimed":0,"enabled":false}`.
+
+### Disable processing without deleting queued jobs
+
+Any of these stop provider dispatch and leave `theory_auto_jobs` rows intact:
+
+- Unset `THEORY_AUTO_MARKING` or set it to anything other than `on` (preferred).
+- Pause or delete the Hostinger cron job.
+- Unset `THEORY_AUTO_MARK_SECRET` (route returns 404; prefer the rollout switch so a mistaken cron does not look like an outage).
+
+Do not `DELETE` from `theory_auto_jobs` / `theory_auto_operations` to pause.
+
+### Hosted verification queries (read-only before and after 068)
+
+Before apply:
+
+```sql
+select to_regclass('public.theory_auto_jobs') as theory_auto_jobs;
+-- expect null
+
+select version from supabase_migrations.schema_migrations
+where version in ('20261024120000','20261025120000')
+order by 1;
+-- confirm prior history practice; 068 must not already be listed
+```
+
+After apply:
+
+```sql
+select to_regclass('public.theory_auto_guides') as guides,
+       to_regclass('public.theory_auto_jobs') as jobs,
+       to_regclass('public.theory_auto_operations') as operations;
+
+select proname from pg_proc
+where pronamespace = 'public'::regnamespace
+  and proname in (
+    'theory_auto_enqueue_attempt',
+    'theory_auto_claim_jobs',
+    'theory_auto_mark_dispatched',
+    'theory_auto_complete_job',
+    'student_theory_auto_state',
+    'admin_approve_theory_auto_guide'
+  )
+order by 1;
+-- expect 6 rows
+
+select has_table_privilege('authenticated', 'public.theory_auto_jobs', 'select') as auth_jobs_select,
+       has_table_privilege('anon', 'public.theory_auto_jobs', 'select') as anon_jobs_select;
+-- expect false, false
+
+select status, count(*) from public.theory_auto_jobs group by 1 order by 1;
+```
+
+### Manual deployment order
+
+1. Hosted SQL pre-checks (queries above). Keep Hostinger `THEORY_AUTO_MARKING` unset.
+2. Apply `20261025120000_068_theory_auto_marking.sql` in one transaction. Record migration history. Run after-apply queries.
+3. Deploy the application build that includes the student results / Review-and-submit / nav-loader fixes. Env on deploy: `THEORY_AUTO_MARKING` unset; set `THEORY_AUTO_MARK_SECRET` and `THEORY_AUTO_DAILY_CAP=5` when you are ready to configure cron (still leave marking off).
+4. Create the Hostinger cron command above. Confirm `enabled: false`.
+5. Approve **one** controlled test guide only. Submit the test paper(s).
+6. Set `THEORY_AUTO_MARKING=on` and restart/redeploy as Hostinger requires for env changes. Watch the cron and the two-style outcomes (full and partial). Cap stays at 5 dispatches for this window.
+7. To stop the test: unset `THEORY_AUTO_MARKING`. Jobs remain. Review marks before any wider guide approval.
+
+### `tutor_pdf_extraction_seal` (separate from theory auto)
+
+Local advisor flagged RLS disabled on `public.tutor_pdf_extraction_seal`. Inspection (no ALTER applied):
+
+- Migration `057` creates the table and runs `revoke all … from public, anon, authenticated, service_role`.
+- Local privileges: only `postgres` is granted; `anon` / `authenticated` / `service_role` have **no** `SELECT`/`INSERT`.
+- Access is only through security definer functions `tutor_pdf_extraction_matches` and `tutor_curriculum_seal_matches` (and callers that use them). The table had **0** rows on the local isolated stack at inspection time.
+- The advisor text (“fully exposed to anon/authenticated”) is therefore **misleading on this database**: table grants already block PostgREST. Enabling RLS with no policies is optional defense-in-depth for the table owner path; it is **not** required to unblock theory auto release.
+- **Do not** run a blind `ALTER TABLE … ENABLE ROW LEVEL SECURITY` as part of 068. **Hosted:** run the same privilege checks below in the SQL Editor. If grants still match 057, no emergency change is needed for go-live. If hosted ever shows grants to `anon`/`authenticated`, fix that with a **separate** migration after review — not broad “allow all” policies.
+
+```sql
+select c.relrowsecurity, c.relforcerowsecurity
+from pg_class c join pg_namespace n on n.oid = c.relnamespace
+where n.nspname = 'public' and c.relname = 'tutor_pdf_extraction_seal';
+
+select has_table_privilege('anon','public.tutor_pdf_extraction_seal','select') as anon_select,
+       has_table_privilege('authenticated','public.tutor_pdf_extraction_seal','select') as auth_select,
+       has_table_privilege('service_role','public.tutor_pdf_extraction_seal','select') as service_select;
+```
+
+Migration `supabase/migrations/20261025120000_068_theory_auto_marking.sql` remains unapplied on hosted until the owner runs the order above. It does not edit migrations 053–067.
+
+One job is one submitted answer plus one frozen guide revision (`attempt_question_id`, `guide_revision`). It is not a limit of six students on a shared question. The six-run cap below belongs only to the older suggestion table and is counted per `attempt_question_id`. A dispatched automatic job that times out stays unknown. It is not queued again unless an admin with `assessments.mark` explicitly authorises a new operation. That decision is audited. The provider itself is not exactly-once.
+
+Structural checks do not prove that a mark is educationally right. Keep the rollout off until teacher-marked comparisons have been reviewed. Theory marks stay out of Academic Rank. This path does not write the student tutor allowance.
+
 # AI-assisted theory marking (pilot)
 
-An AI provider can suggest marks for one submitted theory answer. A suggestion is never a result:
+The sections below describe the manual suggestion path used for exceptions. An AI provider can suggest marks for one submitted theory answer. A suggestion on that path is never a result:
 
 - A marker with `assessments.mark` chooses **Accept into draft**, edits the marks by hand, or chooses **Ignore**.
 - Accepting writes the suggestion through the existing draft save (`admin_save_theory_assessment_question`), guarded by the assessment revision.
-- The existing **Finalise** step is still required. AI never finalises, and the student flow is unchanged: Submit, then Awaiting assessment, then manual finalisation, then Assessed.
+- On this suggestion path, **Finalise** is still required. The suggestion does not release a student result. Automatic release is the separate workflow above.
 
 Manual marking works whether AI is on, off, failing or out of credit.
 
@@ -145,7 +294,7 @@ Clients cannot read or write the table. Markers start runs and read them through
 
 `ai_usage_logs` is not reused for three reasons: students can read it, it blocks student deletion, and it has no model, token, cost or latency fields.
 
-Each question allows one pending run at a time; a pending run older than three minutes expires as `abandoned`. Each question allows at most 6 runs.
+Each question allows one pending run at a time. A pending run stays pending. Three minutes does not abandon it or permit another provider call. An admin can record an audited decision to close that pending run and then start another. Each question allows at most 6 runs.
 
 ## Failures
 
