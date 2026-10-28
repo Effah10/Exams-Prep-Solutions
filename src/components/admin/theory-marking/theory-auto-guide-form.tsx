@@ -16,6 +16,8 @@ import {
   type GuideDraft,
   type TheoryAutoGuideView,
 } from "@/lib/admin/theory-auto-guide";
+import type { TheoryAutoProcessingStatus } from "@/lib/admin/theory-auto-processing";
+import { TheoryAutoProcessingBanner } from "@/components/admin/theory-marking/theory-auto-processing-banner";
 import team from "@/components/admin/admin-team.module.css";
 import styles from "@/components/admin/theory-marking/theory-marking.module.css";
 
@@ -46,11 +48,16 @@ export function TheoryAutoGuideForm({
   initial,
   fixture = false,
   fixtureStale = false,
+  processing = null,
+  showProcessing = true,
 }: {
   initial: TheoryAutoGuideView;
   /** Visual fixture only. Approval stays in the browser. */
   fixture?: boolean;
   fixtureStale?: boolean;
+  processing?: TheoryAutoProcessingStatus | null;
+  /** When false, the parent already showed the processing banner. */
+  showProcessing?: boolean;
 }) {
   const t = useTranslations("admin.theoryMarking.autoGuide");
   const [view, setView] = useState(initial);
@@ -204,12 +211,15 @@ export function TheoryAutoGuideForm({
     : null;
 
   return (
-    <section className={styles.autoGuide} aria-labelledby={`auto-guide-${view.questionId}`} data-testid="theory-auto-guide">
+    <section className={styles.autoGuide} aria-labelledby={`auto-guide-${view.questionId}`} data-testid="theory-auto-guide" id={`auto-guide-${view.questionId}`}>
+      {showProcessing && processing ? <TheoryAutoProcessingBanner status={processing} /> : null}
       <div className={styles.autoHead}>
-        <h3 id={`auto-guide-${view.questionId}`} className={styles.autoTitle}>{t("title")}</h3>
+        <h3 id={`auto-guide-${view.questionId}-title`} className={styles.autoTitle}>{t("title")}</h3>
         <p className={styles.autoStatus} data-status={view.status}>{t(`status.${view.status}`)}</p>
       </div>
+      <p className={styles.subtle}>{t("guideStatusLabel")}: {t(`status.${view.status}`)}</p>
       <p className={styles.subtle}>{t("rollout")}</p>
+      <p className={styles.note}>{t("futureOnly")}</p>
       {reason ? <p className={styles.note}>{reason}</p> : null}
       {view.allocations.length > 0 ? (
         <div>

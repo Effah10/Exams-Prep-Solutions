@@ -7,6 +7,7 @@ import { AdminAccessState } from "@/components/admin/admin-access-state";
 import { TheoryMarkingView } from "@/components/admin/theory-marking/theory-marking-view";
 import { requireAdminPermission } from "@/lib/admin/access";
 import { loadTheoryAutoGuides } from "@/lib/admin/theory-auto-guide-actions";
+import { theoryAutoProcessingStatus } from "@/lib/admin/theory-auto-processing";
 import { loadTheoryAiRuns, loadTheoryAssessment } from "@/lib/admin/theory-marking-queries";
 import { getTheoryAiSettings } from "@/lib/ai/theory-assessment/server";
 import { adminRoutes } from "@/lib/constants/routes";
@@ -41,6 +42,7 @@ export default async function AdminTheoryAssessmentPage({ params }: { params: Pr
       aiRuns={aiRuns}
       aiSettings={getTheoryAiSettings()}
       autoGuides={autoGuides}
+      processing={theoryAutoProcessingStatus()}
     />
   );
 }

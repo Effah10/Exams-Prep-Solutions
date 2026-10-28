@@ -146,6 +146,7 @@ export async function QuestionBankView({
   filters,
   papers,
   canEdit,
+  canMark = false,
   routes,
 }: {
   page: QuestionBankPage | null;
@@ -153,9 +154,11 @@ export async function QuestionBankView({
   filters: QuestionFilters;
   papers: QuestionBankPaperTab[] | null;
   canEdit: boolean;
+  canMark?: boolean;
   routes: QuestionRoutes;
 }) {
   const t = await getTranslations("admin.questionBank");
+  const setupCopy = await getTranslations("admin.theoryMarking.setup");
   const paperTypes = await getTranslations("admin.examPapers.types");
   const format = await getFormatter();
   const from = questionFilterQuery({ ...filters, page: page?.page ?? filters.page });
@@ -292,13 +295,20 @@ export async function QuestionBankView({
                       </td>
                       <td className={dash.dateCell}>{format.dateTime(new Date(item.updatedAt), { dateStyle: "medium" })}</td>
                       <td className={c.actionsCol}>
-                        <Link
-                          href={routes.question(item.id, from)}
-                          className={c.buttonQuiet}
-                          aria-label={t(canEdit ? "openEditNamed" : "openViewNamed", { name: item.preview.slice(0, 60) })}
-                        >
-                          {canEdit ? t("open") : t("view")}
-                        </Link>
+                        <div className={styles.actionStack}>
+                          <Link
+                            href={routes.question(item.id, from)}
+                            className={c.buttonQuiet}
+                            aria-label={t(canEdit ? "openEditNamed" : "openViewNamed", { name: item.preview.slice(0, 60) })}
+                          >
+                            {canEdit ? t("open") : t("view")}
+                          </Link>
+                          {canMark && item.questionType === "theory" ? (
+                            <Link href={`${routes.question(item.id, from)}#automatic-marking`} className={c.buttonQuiet} data-testid="question-auto-setup-link">
+                              {setupCopy("bankLink")}
+                            </Link>
+                          ) : null}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -319,6 +329,11 @@ export async function QuestionBankView({
                       {item.subjectName} · {topicLabel(t, item.topicName)}
                     </span>
                     <span>{format.dateTime(new Date(item.updatedAt), { dateStyle: "medium" })}</span>
+                    {canMark && item.questionType === "theory" ? (
+                      <Link href={`${routes.question(item.id, from)}#automatic-marking`} className={c.buttonQuiet} data-testid="question-auto-setup-link">
+                        {setupCopy("bankLink")}
+                      </Link>
+                    ) : null}
                   </div>
                 </li>
               ))}
@@ -503,6 +518,8 @@ export async function QuestionDetailView({
   statusAction,
   autoGuide = null,
   autoGuideUnavailable = false,
+  autoProcessing = null,
+  autoSetupHref = null,
 }: {
   record: QuestionEditorRecord;
   choices: Choices | null;
@@ -515,9 +532,12 @@ export async function QuestionDetailView({
   /** Present when this admin can mark and the guide could be read. */
   autoGuide?: TheoryAutoGuideView | null;
   autoGuideUnavailable?: boolean;
+  autoProcessing?: import("@/lib/admin/theory-auto-processing").TheoryAutoProcessingStatus | null;
+  autoSetupHref?: string | null;
 }) {
   const t = await getTranslations("admin.questionBank");
   const autoCopy = await getTranslations("admin.theoryMarking.autoGuide");
+  const setupCopy = await getTranslations("admin.theoryMarking.setup");
   const format = await getFormatter();
   const can = questionCapabilities(record.status, permissions);
   const editing = can.canEditContent && choices !== null;
@@ -612,8 +632,20 @@ export async function QuestionDetailView({
           </section>
         </div>
       )}
-      {record.questionType === "theory" && autoGuide ? <TheoryAutoGuideForm initial={autoGuide} /> : null}
-      {autoGuideUnavailable ? <p className={styles.previewNote} role="status">{autoCopy("unavailable")}</p> : null}
+      {record.questionType === "theory" ? (
+        <section className={cn(dash.card, dash.panel, styles.sectionCard)} id="automatic-marking" aria-labelledby="automatic-marking-heading" data-testid="question-auto-marking">
+          <h2 id="automatic-marking-heading" className={dash.sectionTitle}>{autoCopy("sectionTitle")}</h2>
+          <p className={styles.previewNote}>{setupCopy("questionEditorLede")}</p>
+          {autoSetupHref ? (
+            <p className={styles.previewNote}>
+              <a href={autoSetupHref}>{setupCopy("fromQuestionList")}</a>
+            </p>
+          ) : null}
+          {autoGuide ? <TheoryAutoGuideForm initial={autoGuide} processing={autoProcessing} /> : null}
+          {autoGuideUnavailable ? <p className={styles.previewNote} role="status">{autoCopy("unavailable")}</p> : null}
+          {!autoGuide && !autoGuideUnavailable ? <p className={styles.previewNote} role="status">{setupCopy("markPermissionNeeded")}</p> : null}
+        </section>
+      ) : null}
     </div>
   );
 }

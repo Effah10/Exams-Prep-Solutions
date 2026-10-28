@@ -3435,7 +3435,54 @@
     "theoryMarking": {
       "title": "Correction des épreuves écrites",
       "detailTitle": "Corriger l'épreuve écrite",
-      "subtitle": "Examinez les épreuves qui demandent un enseignant. Les questions réglées pour la correction automatique sont publiées après vérification du résultat. Les élèves ne voient pas les barèmes.",
+      "subtitle": "Préparez les guides de correction automatique avant les soumissions, puis examinez les copies qui demandent un enseignant. Les élèves ne voient pas les barèmes.",
+      "tabs": {
+        "label": "Sections de correction écrite",
+        "submissions": "Copies",
+        "setup": "Réglage de la correction automatique"
+      },
+      "processing": {
+        "title": "Traitement serveur",
+        "enabled": "Activé",
+        "disabled": "Désactivé",
+        "guideVsServer": "Le guide de la question est distinct du traitement serveur. Approuver un guide ne modifie pas les variables d’environnement Hostinger.",
+        "enabledBody": "Les réponses tapées éligibles avec un guide approuvé peuvent être prises en charge par le worker planifié.",
+        "disabledBody": "Les guides peuvent encore être approuvés pour les soumissions futures. Aucune réponse n’est envoyée au fournisseur tant que le traitement serveur n’est pas activé et que le worker n’est pas planifié.",
+        "noUiSwitch": "Cette page ne contient aucun interrupteur qui active ou désactive le traitement Hostinger. Modifiez THEORY_AUTO_MARKING et le secret du worker sur l’hôte, puis planifiez la tâche cron.",
+        "steps": {
+          "switchOn": "THEORY_AUTO_MARKING est réglé sur on sur l’hôte.",
+          "switchOff": "Réglez THEORY_AUTO_MARKING=on sur l’hôte pour un test contrôlé.",
+          "providerReady": "Le fournisseur d’IA théorique est configuré.",
+          "providerMissing": "Réglez THEORY_AI_PROVIDER=deepseek (et la clé API) sur l’hôte.",
+          "secretReady": "THEORY_AUTO_MARK_SECRET est défini sur l’hôte.",
+          "secretMissing": "Définissez THEORY_AUTO_MARK_SECRET sur l’hôte pour la route du worker.",
+          "cron": "Ajoutez une tâche cron Hostinger qui envoie un POST vers /api/internal/theory-auto-mark avec l’en-tête secret."
+        }
+      },
+      "setup": {
+        "heading": "Réglage de la correction automatique",
+        "lede": "Trouvez les questions de théorie par matière et épreuve, voyez si chaque guide est approuvé, et ouvrez l’éditeur avant toute soumission.",
+        "futureOnly": "L’approbation d’un guide s’applique uniquement aux soumissions futures. Les réponses existantes ne sont pas retraitées automatiquement.",
+        "filtersLabel": "Filtrer les questions de théorie",
+        "question": "Question",
+        "guideStatus": "Guide de la question",
+        "actions": "Actions",
+        "openGuide": "Ouvrir le guide",
+        "openQuestion": "Ouvrir la question",
+        "closeGuide": "Fermer le guide",
+        "editorTitle": "Éditeur de guide",
+        "loadingGuide": "Chargement du guide…",
+        "loadError": "Les questions de théorie n’ont pas pu être chargées pour le réglage.",
+        "empty": "Aucune question de théorie ne correspond à ces filtres.",
+        "emptyAll": "Aucune question de théorie n’est encore disponible.",
+        "results": "{count, plural, one {# question de théorie} other {# questions de théorie}}",
+        "paginationLabel": "Pages de réglage",
+        "statusUnavailable": "Réglage indisponible",
+        "bankLink": "Correction automatique",
+        "questionEditorLede": "Approuvez ici un guide saisi avant que les élèves passent l’épreuve. C’est le même réglage que dans Correction des épreuves écrites.",
+        "fromQuestionList": "Parcourir toutes les questions de théorie à configurer",
+        "markPermissionNeeded": "La permission assessments.mark est requise pour configurer la correction automatique."
+      },
       "exceptions": {
         "title": "À corriger par un enseignant",
         "body": "Ces réponses sont enregistrées. La correction automatique n'a pas publié de résultat. Ouvrez la copie pour la corriger. Autoriser une nouvelle tentative peut entraîner un appel payant, et elle est enregistrée.",
@@ -3456,12 +3503,15 @@
         }
       },
       "autoGuide": {
-        "title": "Correction automatique",
-        "rollout": "Approuver un guide n’active pas la correction automatique. Ce réglage est séparé et reste éteint tant que les copies corrigées n’ont pas été comparées.",
+        "title": "Guide de la question",
+        "sectionTitle": "Réglage de la correction automatique",
+        "guideStatusLabel": "Guide de la question",
+        "rollout": "Approuver ce guide n’active pas le traitement serveur. Le traitement serveur est contrôlé par THEORY_AUTO_MARKING sur l’hôte, pas par ce formulaire.",
+        "futureOnly": "L’approbation s’applique uniquement aux soumissions futures. Les réponses existantes ne sont pas retraitées automatiquement.",
         "status": {
-          "configured": "La correction automatique est configurée",
+          "configured": "Approuvé",
           "renew": "Une nouvelle approbation est nécessaire",
-          "missing": "Non configurée",
+          "missing": "Non configuré",
           "unsupported": "Indisponible pour cette question"
         },
         "reason": {

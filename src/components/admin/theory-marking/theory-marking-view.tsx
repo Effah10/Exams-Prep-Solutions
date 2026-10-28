@@ -18,6 +18,7 @@ import {
 } from "@/lib/admin/theory-ai-actions";
 import { theoryAiAcceptable, type TheoryAiError, type TheoryAiRun, type TheoryAiSettings } from "@/lib/admin/theory-ai-marking";
 import type { TheoryAutoGuideView } from "@/lib/admin/theory-auto-guide";
+import type { TheoryAutoProcessingStatus } from "@/lib/admin/theory-auto-processing";
 import { finaliseTheoryAssessmentAction, saveTheoryMarksAction } from "@/lib/admin/theory-marking-actions";
 import {
   THEORY_COMMENT_MAX,
@@ -87,6 +88,7 @@ export function TheoryMarkingView({
   fixtureAiResults,
   autoGuides = null,
   fixtureStale = false,
+  processing = null,
 }: {
   detail: TheoryAssessmentDetail;
   backHref: string;
@@ -101,6 +103,7 @@ export function TheoryMarkingView({
   /** Automatic-marking guide for each answer, keyed by attempt question. */
   autoGuides?: Record<string, TheoryAutoGuideView> | null;
   fixtureStale?: boolean;
+  processing?: TheoryAutoProcessingStatus | null;
 }) {
   const t = useTranslations("admin.theoryMarking");
   const f = useFormatter();
@@ -557,7 +560,13 @@ export function TheoryMarkingView({
                   <p id={`comment-hint-${question.attemptQuestionId}`} className={styles.subtle}>{t("commentHint", { count: draft.comment.length, max: THEORY_COMMENT_MAX })}</p>
                 </div>
                 {autoGuides?.[question.attemptQuestionId] ? (
-                  <TheoryAutoGuideForm initial={autoGuides[question.attemptQuestionId]} fixture={fixture} fixtureStale={fixtureStale && question.attemptQuestionId === questions[0]?.attemptQuestionId} />
+                  <TheoryAutoGuideForm
+                    initial={autoGuides[question.attemptQuestionId]}
+                    fixture={fixture}
+                    fixtureStale={fixtureStale && question.attemptQuestionId === questions[0]?.attemptQuestionId}
+                    processing={processing}
+                    showProcessing={question === questions[0]}
+                  />
                 ) : null}
                 {question.guide.length > 0 ? (
                   <details className={styles.guide}>

@@ -7,9 +7,11 @@ import { QuestionDetailView, QuestionLoadError } from "@/components/admin/conten
 import { getAdminContext } from "@/lib/admin/access";
 import { hasAdminPermission } from "@/lib/admin/permissions";
 import { loadTheoryAutoGuideAction } from "@/lib/admin/theory-auto-guide-actions";
+import { theoryAutoProcessingStatus } from "@/lib/admin/theory-auto-processing";
 import { questionStatusAction, saveQuestionAction } from "@/lib/content/question-actions";
 import { parseQuestionNotice, sanitizeReturnQuery } from "@/lib/content/question-rules";
 import { getQuestionRecord, listQuestionChoices } from "@/lib/content/question-supabase";
+import { adminRoutes } from "@/lib/constants/routes";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("meta");
@@ -40,6 +42,8 @@ export default async function AdminQuestionPage({
       choices={choices.ok ? choices.data : null}
       autoGuide={guide?.ok ? guide.guide : null}
       autoGuideUnavailable={Boolean(guide && !guide.ok)}
+      autoProcessing={canMark ? theoryAutoProcessingStatus() : null}
+      autoSetupHref={canMark ? `${adminRoutes.theoryMarking}?tab=setup` : null}
       permissions={{ edit: hasAdminPermission(context.access, "content.edit"), publish: hasAdminPermission(context.access, "content.publish") }}
       notice={parseQuestionNotice(query.notice)}
       from={from}

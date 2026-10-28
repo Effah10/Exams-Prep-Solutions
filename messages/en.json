@@ -3435,7 +3435,54 @@
     "theoryMarking": {
       "title": "Theory marking",
       "detailTitle": "Mark theory paper",
-      "subtitle": "Review theory papers that need a teacher. Questions set up for automatic marking are released after the result is checked. Students do not see marking guides.",
+      "subtitle": "Set up automatic marking guides before students submit, then review papers that need a teacher. Students do not see marking guides.",
+      "tabs": {
+        "label": "Theory marking sections",
+        "submissions": "Submissions",
+        "setup": "Automatic marking setup"
+      },
+      "processing": {
+        "title": "Server processing",
+        "enabled": "Enabled",
+        "disabled": "Disabled",
+        "guideVsServer": "The question guide is separate from server processing. Approving a guide does not change Hostinger environment variables.",
+        "enabledBody": "Eligible typed answers with an approved guide can be claimed by the scheduled worker.",
+        "disabledBody": "Guides can still be approved for future submissions. No answers are sent to the provider until server processing is enabled and the worker is scheduled.",
+        "noUiSwitch": "There is no switch on this page that turns Hostinger processing on or off. Change THEORY_AUTO_MARKING and the worker secret on the host, then schedule the cron job.",
+        "steps": {
+          "switchOn": "THEORY_AUTO_MARKING is set to on on the host.",
+          "switchOff": "Set THEORY_AUTO_MARKING=on on the host when you are ready for a controlled test.",
+          "providerReady": "The theory AI provider is configured.",
+          "providerMissing": "Set THEORY_AI_PROVIDER=deepseek (and the API key) on the host.",
+          "secretReady": "THEORY_AUTO_MARK_SECRET is set on the host.",
+          "secretMissing": "Set THEORY_AUTO_MARK_SECRET on the host for the worker route.",
+          "cron": "Add a Hostinger cron job that POSTs to /api/internal/theory-auto-mark with the secret header."
+        }
+      },
+      "setup": {
+        "heading": "Automatic marking setup",
+        "lede": "Find theory questions by subject and paper, check whether each guide is approved, and open the guide editor before any student submits.",
+        "futureOnly": "Approving a guide applies to future submissions only. Existing answers are not reprocessed automatically.",
+        "filtersLabel": "Filter theory questions",
+        "question": "Question",
+        "guideStatus": "Question guide",
+        "actions": "Actions",
+        "openGuide": "Open guide",
+        "openQuestion": "Open question",
+        "closeGuide": "Close guide",
+        "editorTitle": "Guide editor",
+        "loadingGuide": "Loading guide…",
+        "loadError": "Theory questions could not be loaded for automatic marking setup.",
+        "empty": "No theory questions match these filters.",
+        "emptyAll": "No theory questions are available yet.",
+        "results": "{count, plural, one {# theory question} other {# theory questions}}",
+        "paginationLabel": "Setup pages",
+        "statusUnavailable": "Setup unavailable",
+        "bankLink": "Automatic marking",
+        "questionEditorLede": "Approve a typed marking guide here before students sit the paper. This is the same setup used on Theory marking.",
+        "fromQuestionList": "Browse all theory questions for setup",
+        "markPermissionNeeded": "You need assessments.mark permission to configure automatic marking."
+      },
       "exceptions": {
         "title": "Needs a teacher",
         "body": "These answers were saved. Automatic marking did not release a result. Open the paper to mark it. Allowing another attempt can spend a provider call, and it is recorded.",
@@ -3456,10 +3503,13 @@
         }
       },
       "autoGuide": {
-        "title": "Automatic marking",
-        "rollout": "Approving a guide does not turn automatic marking on. That switch is separate and stays off until marked work has been compared.",
+        "title": "Question guide",
+        "sectionTitle": "Automatic marking setup",
+        "guideStatusLabel": "Question guide",
+        "rollout": "Approving this guide does not enable server processing. Server processing is controlled by THEORY_AUTO_MARKING on the host, not by this form.",
+        "futureOnly": "Approval applies to future submissions only. Existing answers are not reprocessed automatically.",
         "status": {
-          "configured": "Automatic marking is configured",
+          "configured": "Approved",
           "renew": "Needs approval again",
           "missing": "Not configured",
           "unsupported": "Not available for this question"

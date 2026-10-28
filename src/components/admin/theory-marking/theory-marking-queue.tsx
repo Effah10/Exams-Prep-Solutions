@@ -6,6 +6,8 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { authoriseTheoryAutoRedispatch, type TheoryAutoException } from "@/lib/admin/theory-auto-actions";
+import type { TheoryAutoProcessingStatus } from "@/lib/admin/theory-auto-processing";
+import { TheoryAutoProcessingBanner } from "@/components/admin/theory-marking/theory-auto-processing-banner";
 
 import { AdminSelectField, type AdminSelectOption } from "@/components/admin/content/admin-select";
 import { studentPageWindow } from "@/lib/admin/student-directory";
@@ -22,11 +24,15 @@ export function TheoryMarkingQueue({
   filters,
   basePath,
   exceptions = [],
+  tabs = null,
+  processing = null,
 }: {
   queue: TheoryQueue | null;
   filters: TheoryMarkingFilters;
   basePath: string;
   exceptions?: TheoryAutoException[];
+  tabs?: React.ReactNode;
+  processing?: TheoryAutoProcessingStatus | null;
 }) {
   const t = useTranslations("admin.theoryMarking");
   const f = useFormatter();
@@ -90,6 +96,9 @@ export function TheoryMarkingQueue({
           <p className={team.subtitle}>{t("subtitle")}</p>
         </div>
       </header>
+
+      {tabs}
+      {processing ? <TheoryAutoProcessingBanner status={processing} /> : null}
 
       {exceptions.length > 0 ? (
         <section className={team.card} aria-label={t("exceptions.title")}>

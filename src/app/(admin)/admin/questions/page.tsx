@@ -24,6 +24,7 @@ export default async function AdminQuestionsPage({
 
   const filters = parseQuestionFilters(await searchParams);
   const canEdit = hasAdminPermission(context.access, "content.edit");
+  const canMark = hasAdminPermission(context.access, "assessments.mark");
 
   if (isQuestionBankOverview(filters)) {
     const subjects = await listManageSubjects();
@@ -49,6 +50,7 @@ export default async function AdminQuestionsPage({
       papers={papers.ok ? papers.data : null}
       filters={filters}
       canEdit={canEdit}
+      canMark={canMark}
       routes={adminQuestionRoutes}
     />
   );

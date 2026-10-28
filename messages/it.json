@@ -3435,7 +3435,54 @@
     "theoryMarking": {
       "title": "Correzione prove scritte",
       "detailTitle": "Correggi prova scritta",
-      "subtitle": "Esamina le prove che richiedono un insegnante. Le domande impostate per la correzione automatica vengono pubblicate dopo il controllo del risultato. Gli studenti non vedono le griglie.",
+      "subtitle": "Prepara le guide di correzione automatica prima delle consegne, poi esamina le prove che richiedono un insegnante. Gli studenti non vedono le griglie.",
+      "tabs": {
+        "label": "Sezioni correzione prove",
+        "submissions": "Consegne",
+        "setup": "Impostazione correzione automatica"
+      },
+      "processing": {
+        "title": "Elaborazione server",
+        "enabled": "Attiva",
+        "disabled": "Disattiva",
+        "guideVsServer": "La guida della domanda è distinta dall’elaborazione server. Approvare una guida non modifica le variabili d’ambiente Hostinger.",
+        "enabledBody": "Le risposte digitate idonee con una guida approvata possono essere prese in carico dal worker pianificato.",
+        "disabledBody": "Le guide si possono ancora approvare per le consegne future. Nessuna risposta viene inviata al provider finché l’elaborazione server non è attiva e il worker non è pianificato.",
+        "noUiSwitch": "In questa pagina non c’è un interruttore che attiva o disattiva l’elaborazione Hostinger. Modifica THEORY_AUTO_MARKING e il secret del worker sull’host, poi pianifica il cron.",
+        "steps": {
+          "switchOn": "THEORY_AUTO_MARKING è impostato su on sull’host.",
+          "switchOff": "Imposta THEORY_AUTO_MARKING=on sull’host per un test controllato.",
+          "providerReady": "Il provider di IA teorica è configurato.",
+          "providerMissing": "Imposta THEORY_AI_PROVIDER=deepseek (e la chiave API) sull’host.",
+          "secretReady": "THEORY_AUTO_MARK_SECRET è impostato sull’host.",
+          "secretMissing": "Imposta THEORY_AUTO_MARK_SECRET sull’host per la route del worker.",
+          "cron": "Aggiungi un cron Hostinger che fa POST a /api/internal/theory-auto-mark con l’header del secret."
+        }
+      },
+      "setup": {
+        "heading": "Impostazione correzione automatica",
+        "lede": "Trova le domande teoriche per materia e prova, vedi se ogni guida è approvata e apri l’editor prima di qualsiasi consegna.",
+        "futureOnly": "L’approvazione di una guida vale solo per le consegne future. Le risposte esistenti non vengono rielaborate automaticamente.",
+        "filtersLabel": "Filtra domande teoriche",
+        "question": "Domanda",
+        "guideStatus": "Guida della domanda",
+        "actions": "Azioni",
+        "openGuide": "Apri guida",
+        "openQuestion": "Apri domanda",
+        "closeGuide": "Chiudi guida",
+        "editorTitle": "Editor guida",
+        "loadingGuide": "Caricamento guida…",
+        "loadError": "Le domande teoriche non sono state caricate per l’impostazione.",
+        "empty": "Nessuna domanda teorica corrisponde a questi filtri.",
+        "emptyAll": "Non ci sono ancora domande teoriche disponibili.",
+        "results": "{count, plural, one {# domanda teorica} other {# domande teoriche}}",
+        "paginationLabel": "Pagine impostazione",
+        "statusUnavailable": "Impostazione non disponibile",
+        "bankLink": "Correzione automatica",
+        "questionEditorLede": "Approva qui una guida digitata prima che gli studenti svolgano la prova. È la stessa impostazione di Correzione prove scritte.",
+        "fromQuestionList": "Sfoglia tutte le domande teoriche da configurare",
+        "markPermissionNeeded": "Serve il permesso assessments.mark per configurare la correzione automatica."
+      },
       "exceptions": {
         "title": "Da correggere da un insegnante",
         "body": "Queste risposte sono salvate. La correzione automatica non ha pubblicato un risultato. Apri la prova per correggerla. Consentire un nuovo tentativo può comportare una chiamata a pagamento, ed è registrato.",
@@ -3456,10 +3503,13 @@
         }
       },
       "autoGuide": {
-        "title": "Correzione automatica",
-        "rollout": "Approvare una guida non attiva la correzione automatica. Quell’interruttore è separato e resta spento finché i compiti corretti non sono stati confrontati.",
+        "title": "Guida della domanda",
+        "sectionTitle": "Impostazione correzione automatica",
+        "guideStatusLabel": "Guida della domanda",
+        "rollout": "Approvare questa guida non attiva l’elaborazione server. L’elaborazione server è controllata da THEORY_AUTO_MARKING sull’host, non da questo modulo.",
+        "futureOnly": "L’approvazione vale solo per le consegne future. Le risposte esistenti non vengono rielaborate automaticamente.",
         "status": {
-          "configured": "La correzione automatica è configurata",
+          "configured": "Approvata",
           "renew": "Serve una nuova approvazione",
           "missing": "Non configurata",
           "unsupported": "Non disponibile per questa domanda"
