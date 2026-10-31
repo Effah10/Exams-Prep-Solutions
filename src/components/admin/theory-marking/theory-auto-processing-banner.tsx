@@ -2,34 +2,33 @@
 
 import { useTranslations } from "next-intl";
 
-import type { TheoryAutoProcessingStatus } from "@/lib/admin/theory-auto-processing";
+import { theoryAutoDisplayStatus, type TheoryAutoProcessingStatus } from "@/lib/admin/theory-auto-processing";
 import styles from "@/components/admin/theory-marking/theory-marking.module.css";
 
-export function TheoryAutoProcessingBanner({ status }: { status: TheoryAutoProcessingStatus }) {
+export function TheoryAutoProcessingBanner({
+  status,
+  setupRequired = false,
+}: {
+  status: TheoryAutoProcessingStatus;
+  /** True when any listed question still needs bank enable or guide setup. */
+  setupRequired?: boolean;
+}) {
   const t = useTranslations("admin.theoryMarking.processing");
+  const display = theoryAutoDisplayStatus(status, { setupRequired });
   return (
-    <section className={styles.processingBanner} data-testid="theory-auto-processing" data-enabled={status.processingEnabled ? "true" : "false"}>
+    <section
+      className={styles.processingBanner}
+      data-testid="theory-auto-processing"
+      data-status={display}
+      data-enabled={status.processingEnabled ? "true" : "false"}
+      aria-label={t("title")}
+    >
       <div className={styles.autoHead}>
         <h3 className={styles.autoTitle}>{t("title")}</h3>
-        <p className={styles.autoStatus} data-status={status.processingEnabled ? "configured" : "missing"}>
-          {status.processingEnabled ? t("enabled") : t("disabled")}
+        <p className={styles.autoStatus} data-status={display === "active" ? "configured" : display === "paused" ? "renew" : "missing"}>
+          {t(`badge.${display}`)}
         </p>
       </div>
-      <p className={styles.subtle}>{t("guideVsServer")}</p>
-      {status.processingEnabled ? (
-        <p className={styles.note}>{t("enabledBody")}</p>
-      ) : (
-        <>
-          <p className={styles.note}>{t("disabledBody")}</p>
-          <ol className={styles.processingSteps}>
-            <li>{status.markingSwitchOn ? t("steps.switchOn") : t("steps.switchOff")}</li>
-            <li>{status.providerReady ? t("steps.providerReady") : t("steps.providerMissing")}</li>
-            <li>{status.workerSecretConfigured ? t("steps.secretReady") : t("steps.secretMissing")}</li>
-            <li>{t("steps.cron")}</li>
-          </ol>
-          <p className={styles.subtle}>{t("noUiSwitch")}</p>
-        </>
-      )}
     </section>
   );
 }

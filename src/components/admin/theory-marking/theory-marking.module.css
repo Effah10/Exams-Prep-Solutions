@@ -832,6 +832,113 @@
   gap: 0.5rem;
 }
 
+.exceptionList {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.exceptionCard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius);
+  background: var(--admin-soft);
+}
+
+.exceptionMain {
+  display: grid;
+  gap: 0.35rem;
+  min-width: min(100%, 16rem);
+}
+
+.exceptionReason {
+  display: inline-flex;
+  width: fit-content;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: var(--admin-amber-soft);
+  color: var(--admin-amber);
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.bulkBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 0.75rem;
+  margin: 0 0 0.75rem;
+}
+
+.checkCol {
+  width: 2rem;
+  vertical-align: middle;
+}
+
+.mobileCheck {
+  display: flex;
+  align-items: center;
+  padding: 0.35rem 0.75rem 0;
+}
+
+.enableCard {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.5rem 0 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius);
+  background: var(--admin-soft);
+}
+
+.referenceExcerpt {
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: 0.9rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.setupIssues {
+  margin: 0.4rem 0 0.75rem;
+  padding-left: 1.15rem;
+  color: var(--admin-danger);
+  font-size: 0.86rem;
+}
+
+.advancedBlock {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.advancedSummary {
+  cursor: pointer;
+  color: var(--admin-navy-soft);
+  font-weight: 650;
+}
+
+.questionTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.questionCheck {
+  margin: 0;
+}
+
+.setupTable tr[data-open="true"] {
+  background: var(--admin-soft);
+}
+
 .cellStrong {
   margin: 0;
   color: var(--admin-ink);

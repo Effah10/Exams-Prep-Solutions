@@ -1,8 +1,32 @@
 # Automatic theory marking
 
-An admin approves one marking guide and mark allocation for a question. A student submits. The submission is saved first. A database job then marks an eligible typed answer. A result that passes the structural checks is released without a per-answer Accept or Finalise click. Questions without an approved guide, and answers that need a diagram, handwriting, or an attachment, stay on the marking screen.
+An admin enables automatic marking from the answer and marks already uploaded for a theory question. That action freezes authority into `theory_auto_guides` (criteria mode when typed marking points match the scheme; otherwise reference mode against approved suggestion text or `questions.model_answer`). A student submits. The submission is saved first. A database job then marks an eligible typed answer. A result that passes the structural checks is released without a per-answer Accept or Finalise click. Questions without an enabled guide, and answers that need a diagram, handwriting, or an attachment, stay on the marking screen.
+
+**Enable vs Hostinger switch:** Enable / Disable on admin screens only persist question guide settings. They do not change Hostinger env. `THEORY_AUTO_MARKING` remains the master switch for the worker. Ordinary admin UI shows Active / Paused / Setup required only — env names, cron, and provider steps stay in this document.
+
+**Default policy:** `theory_auto_default_policy_v1` (version 1). Custom partial-credit text is optional; when absent, the versioned default is frozen into each job snapshot as `effectivePartialCreditRules`. App constant `THEORY_AUTO_DEFAULT_POLICY_V1` must match SQL `theory_auto_default_policy_text()`.
+
+**Bulk marking:** Admins can queue existing unmarked submissions with **Mark selected automatically**. The request only inserts `theory_auto_jobs` (no provider call). Duplicate clicks for the same guide revision are idempotent. Manual drafts, already-marked papers, and leased/dispatched/unknown jobs are skipped.
 
 `THEORY_AUTO_MARKING` defaults off and is separate from `TUTOR_AI_PROVIDER`. DeepSeek is used only when `THEORY_AI_PROVIDER=deepseek` as well. Hostinger has no resident worker. A scheduled request to `/api/internal/theory-auto-mark` can run one bounded batch. The default is 20 answers, four at a time, inside a 45-second budget. The route stays closed until `THEORY_AUTO_MARK_SECRET` is set.
+
+## Migration 069 (local; not deployed yet)
+
+File: `supabase/migrations/20261028120000_069_theory_auto_reference_enable.sql`
+
+- Adds `marking_mode`, `reference_answer`, `policy_id`, `policy_version` on `theory_auto_guides`.
+- RPCs: `admin_enable_theory_auto_from_bank`, `admin_enable_theory_auto_from_bank_bulk`, `admin_theory_auto_setup_preview`, `admin_enqueue_theory_auto_bulk`, `admin_enqueue_theory_auto_bulk_attempts`.
+- Extends enqueue snapshots and `theory_auto_checked_result` for reference mode.
+- Migrations **053–068** stay immutable. Do not edit them.
+
+### Manual release steps for 069 (owner only)
+
+1. Keep Hostinger `THEORY_AUTO_MARKING` unset / not `on`.
+2. Apply 069 in the hosted SQL Editor as one transaction; record migration history the same way as earlier SQL Editor applications. Do not use `db push` while history is uncertain.
+3. Deploy the app build that includes enable-from-bank UI, compact status badges, bulk enqueue, and reference-mode worker validation.
+4. Confirm cron still returns `enabled: false` until you deliberately set `THEORY_AUTO_MARKING=on`.
+5. Enable guides from uploaded answers on a controlled paper; optionally **Mark selected automatically** for existing unmarked submissions.
+6. Turn the Hostinger switch on only for a capped test window, then unset it to pause without deleting jobs.
 
 ## Release preparation (27 October 2026) — not deployed yet
 

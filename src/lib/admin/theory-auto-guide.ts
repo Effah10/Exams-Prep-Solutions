@@ -1,12 +1,33 @@
 /** Guide setup shown to an admin. Pure: no database and no provider. */
 
-import { validateAutoGuide, type AutoCriterion } from "../ai/theory-assessment/auto-guide.ts";
+import {
+  THEORY_AUTO_DEFAULT_POLICY_ID,
+  THEORY_AUTO_DEFAULT_POLICY_VERSION,
+  validateAutoGuide,
+  type AutoCriterion,
+  type AutoMarkingMode,
+} from "../ai/theory-assessment/auto-guide.ts";
 
 export const AUTO_GUIDE_STATUSES = ["configured", "renew", "missing", "unsupported"] as const;
 export type AutoGuideStatus = (typeof AUTO_GUIDE_STATUSES)[number];
 
 export type AutoGuideAllocation = { key: string; label: string | null; maximum: number };
 export type AutoGuideImport = { text: string; marks: number | null; partKey: string };
+
+export type TheoryAutoSetupPreview = {
+  status: string;
+  markingMode: AutoMarkingMode | null;
+  proposedMode: AutoMarkingMode | null;
+  maximum: number | null;
+  referencePreview: string | null;
+  referenceSource: string | null;
+  setupIssues: string[];
+  questionRevision: string | null;
+  guideEnabled: boolean;
+  guideRevision: string | null;
+  policyId: string;
+  policyVersion: number;
+};
 
 export type TheoryAutoGuideView = {
   questionId: string;
@@ -18,6 +39,7 @@ export type TheoryAutoGuideView = {
   maximum: number | null;
   allocations: AutoGuideAllocation[];
   importedPoints: AutoGuideImport[];
+  setupPreview: TheoryAutoSetupPreview | null;
   guide: {
     enabled: boolean;
     criteria: AutoCriterion[];
@@ -26,6 +48,10 @@ export type TheoryAutoGuideView = {
     roundingRule: string | null;
     questionRevision: string;
     contentRevision: string;
+    markingMode: AutoMarkingMode;
+    referenceAnswer: string | null;
+    policyId: string;
+    policyVersion: number;
   } | null;
 };
 
@@ -58,6 +84,39 @@ function criterion(value: unknown): AutoCriterion | null {
   return { id: row.id, partKey: typeof row.partKey === "string" ? row.partKey : "", text: row.text, marks, alternatives };
 }
 
+function markingMode(value: unknown): AutoMarkingMode {
+  return value === "reference" ? "reference" : "criteria";
+}
+
+export function parseSetupPreview(raw: unknown): TheoryAutoSetupPreview | null {
+  const row = record(raw);
+  if (!row) return null;
+  const issues = Array.isArray(row.setupIssues)
+    ? row.setupIssues.filter((item): item is string => typeof item === "string")
+    : [];
+  return {
+    status: text(row.status) || "setup_required",
+    markingMode: row.markingMode === "reference" || row.markingMode === "criteria" ? row.markingMode : null,
+    proposedMode: row.proposedMode === "reference" || row.proposedMode === "criteria" ? row.proposedMode : null,
+    maximum: numberOrNull(row.maximum),
+    referencePreview: text(row.referencePreview) || null,
+    referenceSource: text(row.referenceSource) || null,
+    setupIssues: issues,
+    questionRevision: REVISION.test(text(row.questionRevision)) ? text(row.questionRevision) : null,
+    guideEnabled: row.guideEnabled === true,
+    guideRevision: REVISION.test(text(row.guideRevision)) ? text(row.guideRevision) : null,
+    policyId: text(row.policyId) || THEORY_AUTO_DEFAULT_POLICY_ID,
+    policyVersion: numberOrNull(row.policyVersion) ?? THEORY_AUTO_DEFAULT_POLICY_VERSION,
+  };
+}
+
+/** Whether bank content is ready to enable without retyping criteria. */
+export function canEnableFromBank(preview: TheoryAutoSetupPreview | null | undefined) {
+  if (!preview) return false;
+  if (preview.guideEnabled && preview.status === "configured") return false;
+  return preview.setupIssues.length === 0 && (preview.proposedMode === "criteria" || preview.proposedMode === "reference");
+}
+
 export function parseTheoryAutoGuide(raw: unknown): TheoryAutoGuideView | null {
   const row = record(raw);
   if (!row || !UUID.test(text(row.questionId))) return null;
@@ -88,6 +147,7 @@ export function parseTheoryAutoGuide(raw: unknown): TheoryAutoGuideView | null {
       if (!point || !text(point.text).trim()) return [];
       return [{ text: text(point.text), marks: numberOrNull(point.marks), partKey: text(point.partKey) }];
     }),
+    setupPreview: parseSetupPreview(row.setupPreview),
     guide: guide && typeof guide.contentRevision === "string" && REVISION.test(guide.contentRevision)
       ? {
           enabled: guide.enabled === true,
@@ -97,6 +157,10 @@ export function parseTheoryAutoGuide(raw: unknown): TheoryAutoGuideView | null {
           roundingRule: text(guide.roundingRule) || null,
           questionRevision: text(guide.questionRevision),
           contentRevision: guide.contentRevision,
+          markingMode: markingMode(guide.markingMode),
+          referenceAnswer: text(guide.referenceAnswer) || null,
+          policyId: text(guide.policyId) || THEORY_AUTO_DEFAULT_POLICY_ID,
+          policyVersion: numberOrNull(guide.policyVersion) ?? THEORY_AUTO_DEFAULT_POLICY_VERSION,
         }
       : null,
   };
@@ -160,6 +224,7 @@ export function guideDraftProblems(view: TheoryAutoGuideView, draft: GuideDraft)
   const checked = validateAutoGuide({
     answerKind: "typed",
     maximum: view.maximum,
+    markingMode: "criteria",
     partialCreditRules: draft.partialCreditRules,
     units: draft.units,
     roundingRule: draft.roundingRule,

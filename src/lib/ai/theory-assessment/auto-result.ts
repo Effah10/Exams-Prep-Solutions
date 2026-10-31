@@ -26,7 +26,11 @@ export function studentFacingFeedback(summary: unknown, criteria: Array<{ text: 
  * Checks a model payload against the frozen guide. Invalid numbers and unknown
  * criteria are rejected. Totals are computed here and nothing is clamped.
  */
-export function validateAutoOutput(guide: AutoGuide, output: unknown): { ok: true; result: AutoMarkResult } | { ok: false; reason: "invalid_output" } {
+export function validateAutoOutput(
+  guide: AutoGuide,
+  output: unknown,
+): { ok: true; result: AutoMarkResult } | { ok: false; reason: "invalid_output" | "needs_review" } {
+  if (guide.markingMode === "reference") return validateReferenceAutoOutput(guide, output);
   const body = output && typeof output === "object" ? output as Record<string, unknown> : null;
   const rows = body && Array.isArray(body.criteria) ? body.criteria : null;
   if (!body || !rows) return { ok: false, reason: "invalid_output" };
@@ -67,7 +71,54 @@ export function validateAutoOutput(guide: AutoGuide, output: unknown): { ok: tru
   };
 }
 
+/**
+ * Reference mode: whole-question mark only. Empty criteria. No invented criterion ids.
+ * Accepts awardedTotal + maximumTotal (+ optional summary/decision).
+ */
+export function validateReferenceAutoOutput(
+  guide: AutoGuide,
+  output: unknown,
+): { ok: true; result: AutoMarkResult } | { ok: false; reason: "invalid_output" | "needs_review" } {
+  if (guide.markingMode !== "reference") return { ok: false, reason: "invalid_output" };
+  const body = output && typeof output === "object" ? (output as Record<string, unknown>) : null;
+  if (!body) return { ok: false, reason: "invalid_output" };
+  if (body.decision === "needs_review") return { ok: false, reason: "needs_review" };
+  if (Array.isArray(body.criteria) && body.criteria.length > 0) return { ok: false, reason: "invalid_output" };
+  const awardedTotal = finiteNumber(body.awardedTotal);
+  const maximumTotal = finiteNumber(body.maximumTotal);
+  if (awardedTotal === null || maximumTotal === null) return { ok: false, reason: "invalid_output" };
+  if (maximumTotal !== guide.maximum) return { ok: false, reason: "invalid_output" };
+  if (awardedTotal < 0 || awardedTotal > guide.maximum) return { ok: false, reason: "invalid_output" };
+  if (body.nodeMarks !== undefined) {
+    if (!body.nodeMarks || typeof body.nodeMarks !== "object" || Array.isArray(body.nodeMarks)) return { ok: false, reason: "invalid_output" };
+    const nodes = body.nodeMarks as Record<string, unknown>;
+    const keys = Object.keys(nodes);
+    if (keys.length !== 1 || keys[0] !== "") return { ok: false, reason: "invalid_output" };
+    if (finiteNumber(nodes[""]) !== awardedTotal) return { ok: false, reason: "invalid_output" };
+  }
+  const summary = typeof body.summary === "string" ? body.summary : typeof body.feedback === "string" ? body.feedback : null;
+  return {
+    ok: true,
+    result: {
+      criteria: [],
+      nodeMarks: { "": awardedTotal },
+      awardedTotal,
+      maximumTotal: guide.maximum,
+      feedback: studentFacingFeedback(summary, guide.referenceAnswer ? [{ text: guide.referenceAnswer }] : []),
+    },
+  };
+}
+
 export function blankAutoResult(guide: AutoGuide): AutoMarkResult {
+  if (guide.markingMode === "reference") {
+    return {
+      criteria: [],
+      nodeMarks: { "": 0 },
+      awardedTotal: 0,
+      maximumTotal: guide.maximum,
+      feedback: null,
+    };
+  }
   const nodeMarks: Record<string, number> = {};
   for (const criterion of guide.criteria) nodeMarks[criterion.partKey] = 0;
   return {

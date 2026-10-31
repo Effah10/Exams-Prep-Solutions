@@ -3,9 +3,10 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { authoriseTheoryAutoRedispatch, type TheoryAutoException } from "@/lib/admin/theory-auto-actions";
+import { enqueueTheoryAutoBulkAttemptsAction } from "@/lib/admin/theory-auto-guide-actions";
 import type { TheoryAutoProcessingStatus } from "@/lib/admin/theory-auto-processing";
 import { TheoryAutoProcessingBanner } from "@/components/admin/theory-marking/theory-auto-processing-banner";
 
@@ -37,6 +38,38 @@ export function TheoryMarkingQueue({
   const t = useTranslations("admin.theoryMarking");
   const f = useFormatter();
   const [pendingJob, setPendingJob] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [bulkPending, setBulkPending] = useState(false);
+  const [bulkNotice, setBulkNotice] = useState<string | null>(null);
+  const eligible = useMemo(
+    () => (queue?.items ?? []).filter((item) => item.markingStatus === "awaiting" || item.markingStatus === "in_progress"),
+    [queue?.items],
+  );
+  const toggle = (attemptId: string) => {
+    setSelected((current) => (current.includes(attemptId) ? current.filter((id) => id !== attemptId) : [...current, attemptId]));
+    setBulkNotice(null);
+  };
+  const toggleAllEligible = () => {
+    const ids = eligible.map((item) => item.attemptId);
+    setSelected((current) => (current.length === ids.length ? [] : ids));
+    setBulkNotice(null);
+  };
+  const markSelected = async () => {
+    if (!selected.length || bulkPending) return;
+    const confirmed = window.confirm(t("bulkMark.confirm", { count: selected.length }));
+    if (!confirmed) return;
+    setBulkPending(true);
+    const result = await enqueueTheoryAutoBulkAttemptsAction(selected);
+    setBulkPending(false);
+    if (!result.ok) {
+      setBulkNotice(t("bulkMark.failed"));
+      return;
+    }
+    const queued = result.results.filter((item) => item.ok && !item.skipped).length;
+    const skipped = result.results.filter((item) => item.skipped).length;
+    setBulkNotice(t("bulkMark.done", { queued, skipped }));
+    setSelected([]);
+  };
   const reasonLabel = (reason: string | null) => {
     switch (reason) {
       case "missing_or_unapproved_guide":
@@ -101,17 +134,20 @@ export function TheoryMarkingQueue({
       {processing ? <TheoryAutoProcessingBanner status={processing} /> : null}
 
       {exceptions.length > 0 ? (
-        <section className={team.card} aria-label={t("exceptions.title")}>
-          <h2>{t("exceptions.title")}</h2>
-          <p>{t("exceptions.body")}</p>
-          <ul>
+        <section className={cn(team.card, styles.exceptionsPanel)} aria-label={t("exceptions.title")}>
+          <h2 className={styles.setupTitle}>{t("exceptions.title")}</h2>
+          <p className={styles.subtle}>{t("exceptions.body")}</p>
+          <ul className={styles.exceptionList}>
             {exceptions.map((item) => (
-              <li key={item.jobId}>
-                <Link href={`${basePath}/${item.attemptId}`}>{t("exceptions.open")}</Link>
-                <span>{reasonLabel(item.reason)}</span>
+              <li key={item.jobId} className={styles.exceptionCard}>
+                <div className={styles.exceptionMain}>
+                  <Link className={styles.rowAction} href={`${basePath}/${item.attemptId}`}>{t("exceptions.open")}</Link>
+                  <span className={styles.exceptionReason} data-reason={item.reason ?? "other"}>{reasonLabel(item.reason)}</span>
+                </div>
                 {item.status === "unknown" || item.status === "confirmed_failure" ? (
                   <button
                     type="button"
+                    className={team.secondary}
                     disabled={pendingJob === item.jobId}
                     onClick={async () => {
                       setPendingJob(item.jobId);
@@ -174,10 +210,22 @@ export function TheoryMarkingQueue({
       ) : (
         <>
           <p className={directory.resultMeta} aria-live="polite">{t("results", { count: queue.total })}</p>
+          {eligible.length > 0 ? (
+            <div className={styles.bulkBar}>
+              <button type="button" className={team.ghost} onClick={toggleAllEligible}>
+                {selected.length === eligible.length ? t("bulkMark.clear") : t("bulkMark.selectAll")}
+              </button>
+              <button type="button" className={team.primary} disabled={!selected.length || bulkPending} onClick={() => void markSelected()}>
+                {bulkPending ? t("bulkMark.working") : t("bulkMark.action", { count: selected.length })}
+              </button>
+              {bulkNotice ? <p className={styles.note} role="status">{bulkNotice}</p> : null}
+            </div>
+          ) : null}
           <section className={cn(team.card, team.desktopOnly, directory.tableWrap)}>
             <table className={team.table}>
               <thead>
                 <tr>
+                  <th className={styles.checkCol}><span className="sr-only">{t("bulkMark.select")}</span></th>
                   <th>{t("student")}</th>
                   <th>{t("subject")}</th>
                   <th>{t("paper")}</th>
@@ -189,6 +237,16 @@ export function TheoryMarkingQueue({
               <tbody>
                 {queue.items.map((item) => (
                   <tr key={item.attemptId}>
+                    <td className={styles.checkCol}>
+                      {item.markingStatus === "awaiting" || item.markingStatus === "in_progress" ? (
+                        <input
+                          type="checkbox"
+                          checked={selected.includes(item.attemptId)}
+                          onChange={() => toggle(item.attemptId)}
+                          aria-label={t("bulkMark.selectOne", { name: item.studentName })}
+                        />
+                      ) : null}
+                    </td>
                     <td>
                       <Link className={directory.nameLink} href={href(item)}>{item.studentName}</Link>
                     </td>
@@ -221,6 +279,16 @@ export function TheoryMarkingQueue({
             <ul className={directory.mobileCards}>
               {queue.items.map((item) => (
                 <li key={item.attemptId}>
+                  {item.markingStatus === "awaiting" || item.markingStatus === "in_progress" ? (
+                    <label className={styles.mobileCheck}>
+                      <input
+                        type="checkbox"
+                        checked={selected.includes(item.attemptId)}
+                        onChange={() => toggle(item.attemptId)}
+                        aria-label={t("bulkMark.selectOne", { name: item.studentName })}
+                      />
+                    </label>
+                  ) : null}
                   <Link className={directory.mobileCard} href={href(item)} aria-label={t("openFor", { name: item.studentName })}>
                     <div className={styles.mobileHead}>
                       <p className={team.personName}>{item.studentName}</p>

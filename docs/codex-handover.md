@@ -98,9 +98,11 @@ Retrieval and answer quality stay separate. No paid call was run for this stage.
 
 The synthetic plant note remains available only while `STUDENT_TUTOR_PILOT=allowlist`. It is not the content pilot for these four subjects.
 
-## Automatic theory marking (25 October 2026)
+## Automatic theory marking (25 October 2026; simplified enable path 28 October 2026)
 
-Students submit first. Eligible typed answers are marked from an approved guide and released without a teacher clicking Accept or Finalise. The marking screen remains for exceptions and for questions that are not set up for automatic marking. Manual scoring is unchanged. The tutor is unchanged.
+Students submit first. Eligible typed answers are marked from an enabled guide and released without a teacher clicking Accept or Finalise. The marking screen remains for exceptions and for questions that are not set up for automatic marking. Manual scoring is unchanged. The tutor is unchanged.
+
+**28 October 2026 local simplify (not hosted):** Migration `20261028120000_069_theory_auto_reference_enable.sql` adds reference-answer mode, enable-from-bank / bulk enable, bulk enqueue for existing unmarked submissions, and default policy `theory_auto_default_policy_v1`. Admin screens show Active / Paused / Setup required only (Hostinger/env/cron copy stays in `docs/theory-ai-marking-pilot.md`). Mark inputs stay hidden until **Mark manually**. Migrations 053–068 stay immutable. No hosted SQL, commit, push, deploy, or paid provider call in this stage.
 
 What is implemented locally:
 

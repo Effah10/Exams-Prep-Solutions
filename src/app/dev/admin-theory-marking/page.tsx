@@ -158,6 +158,7 @@ function fixtureGuides(detail: TheoryAssessmentDetail): Record<string, TheoryAut
         maximum: null,
         allocations: [],
         importedPoints: [],
+        setupPreview: null,
         guide: null,
       };
     } else if (question.attemptQuestionId === Q2.attemptQuestionId) {
@@ -171,6 +172,20 @@ function fixtureGuides(detail: TheoryAssessmentDetail): Record<string, TheoryAut
         maximum: 10,
         allocations: question.scheme.targets,
         importedPoints: [],
+        setupPreview: {
+          status: "renew",
+          markingMode: "criteria",
+          proposedMode: "criteria",
+          maximum: 10,
+          referencePreview: "Nitrogen and fertiliser application.",
+          referenceSource: "model_answer",
+          setupIssues: [],
+          questionRevision: "b".repeat(64),
+          guideEnabled: true,
+          guideRevision: "c".repeat(64),
+          policyId: "theory_auto_default_policy_v1",
+          policyVersion: 1,
+        },
         guide: {
           enabled: true,
           criteria: [
@@ -182,6 +197,10 @@ function fixtureGuides(detail: TheoryAssessmentDetail): Record<string, TheoryAut
           roundingRule: null,
           questionRevision: revision,
           contentRevision: "c".repeat(64),
+          markingMode: "criteria",
+          referenceAnswer: "Nitrogen and fertiliser application.",
+          policyId: "theory_auto_default_policy_v1",
+          policyVersion: 1,
         },
       };
     } else {
@@ -195,6 +214,20 @@ function fixtureGuides(detail: TheoryAssessmentDetail): Record<string, TheoryAut
         maximum: question.scheme.maximum,
         allocations: question.scheme.targets,
         importedPoints: question.guide.map((point) => ({ text: point.pointText, marks: point.marks, partKey: "" })),
+        setupPreview: {
+          status: "ready",
+          markingMode: null,
+          proposedMode: "reference",
+          maximum: question.scheme.maximum,
+          referencePreview: "Fixture reference answer.",
+          referenceSource: "model_answer",
+          setupIssues: [],
+          questionRevision: revision,
+          guideEnabled: false,
+          guideRevision: null,
+          policyId: "theory_auto_default_policy_v1",
+          policyVersion: 1,
+        },
         guide: null,
       };
     }

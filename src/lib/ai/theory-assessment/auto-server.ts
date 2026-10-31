@@ -2,6 +2,7 @@ import "server-only";
 
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
+import { parseFrozenAutoGuide } from "./auto-guide.ts";
 import { parseTheoryAutoConfig } from "./auto-config.ts";
 import { getTheoryAiConfig } from "./server.ts";
 import { createAutoFakeProvider, processAutoJobs, type AutoJobStore, type ClaimedAutoJob } from "./auto-worker.ts";
@@ -27,13 +28,13 @@ function store(): AutoJobStore {
         if (!item || typeof item !== "object") return [];
         const row = item as Record<string, unknown>;
         const snapshot = row.snapshot && typeof row.snapshot === "object" ? row.snapshot as Record<string, unknown> : {};
-        const guide = snapshot.guide && typeof snapshot.guide === "object" ? snapshot.guide : null;
+        const guide = parseFrozenAutoGuide(snapshot.guide);
         if (typeof row.id !== "string" || typeof row.operationId !== "string") return [];
         return [{
           id: row.id,
           operationId: row.operationId,
           snapshot: {
-            guide: guide as ClaimedAutoJob["snapshot"]["guide"],
+            guide,
             responses: snapshot.responses && typeof snapshot.responses === "object" ? snapshot.responses as ClaimedAutoJob["snapshot"]["responses"] : {},
           },
         }];

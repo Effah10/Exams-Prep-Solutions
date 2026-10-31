@@ -18,6 +18,7 @@ import {
 } from "@/lib/admin/theory-ai-actions";
 import { theoryAiAcceptable, type TheoryAiError, type TheoryAiRun, type TheoryAiSettings } from "@/lib/admin/theory-ai-marking";
 import type { TheoryAutoGuideView } from "@/lib/admin/theory-auto-guide";
+import { enqueueTheoryAutoBulkAction } from "@/lib/admin/theory-auto-guide-actions";
 import type { TheoryAutoProcessingStatus } from "@/lib/admin/theory-auto-processing";
 import { finaliseTheoryAssessmentAction, saveTheoryMarksAction } from "@/lib/admin/theory-marking-actions";
 import {
@@ -132,6 +133,16 @@ export function TheoryMarkingView({
   const [ai, setAi] = useState<Record<string, TheoryAiRun>>(aiRuns);
   const [aiBusy, setAiBusy] = useState<Record<string, TheoryAiBusy>>({});
   const [aiErrors, setAiErrors] = useState<Record<string, TheoryAiError | null>>({});
+  const [manualOpen, setManualOpen] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(questions.map((question) => {
+      const hasMarks = Object.keys(question.marks).length > 0;
+      const hasComment = Boolean(question.comment.trim());
+      return [question.attemptQuestionId, hasMarks || hasComment || detail.assessment.status === "marked"];
+    })),
+  );
+  const [bulkSelected, setBulkSelected] = useState<string[]>([]);
+  const [bulkPending, setBulkPending] = useState(false);
+  const [bulkNotice, setBulkNotice] = useState<string | null>(null);
 
   const readOnly = final !== null;
   const draftsRef = useRef(drafts);
@@ -426,7 +437,7 @@ export function TheoryMarkingView({
     );
   }
 
-  function renderNode(question: MarkingQuestion, node: TheoryAnswerNode) {
+  function renderNode(question: MarkingQuestion, node: TheoryAnswerNode, showMarks: boolean) {
     const nested = childrenOf(question.nodes, node.key);
     const target = question.scheme.mode === "parts" || question.scheme.mode === "conflict" ? question.scheme.targets.find((item) => item.key === node.key) : undefined;
     const response = question.responses[node.key]?.trim() ?? "";
@@ -441,11 +452,28 @@ export function TheoryMarkingView({
             {response ? <p className={styles.responseText}>{response}</p> : <p className={styles.noResponse}>{t("noResponse")}</p>}
           </div>
         ) : null}
-        {target ? markField(question, target.key, label ? t("marksForPart", { label: node.label ?? "" }) : t("marksAwarded"), target.maximum) : null}
-        {nested.map((child) => renderNode(question, child))}
+        {showMarks && target ? markField(question, target.key, label ? t("marksForPart", { label: node.label ?? "" }) : t("marksAwarded"), target.maximum) : null}
+        {nested.map((child) => renderNode(question, child, showMarks))}
       </div>
     );
   }
+
+  const markSelectedAutomatically = async () => {
+    if (!bulkSelected.length || bulkPending) return;
+    const confirmed = window.confirm(t("bulkMark.confirmQuestions", { count: bulkSelected.length }));
+    if (!confirmed) return;
+    setBulkPending(true);
+    const result = await enqueueTheoryAutoBulkAction(bulkSelected);
+    setBulkPending(false);
+    if (!result.ok) {
+      setBulkNotice(t("bulkMark.failed"));
+      return;
+    }
+    const queued = result.results.filter((item) => item.ok && !item.skipped).length;
+    const skipped = result.results.filter((item) => item.skipped).length;
+    setBulkNotice(t("bulkMark.done", { queued, skipped }));
+    setBulkSelected([]);
+  };
 
   return (
     <div className={team.page}>
@@ -502,15 +530,47 @@ export function TheoryMarkingView({
           ) : null}
           {autoGuides === null && !fixture ? <p className={styles.note} role="status">{t("autoGuide.unavailable")}</p> : null}
 
+          {!readOnly ? (
+            <div className={styles.bulkBar}>
+              <button
+                type="button"
+                className={team.ghost}
+                onClick={() => setBulkSelected(bulkSelected.length === questions.length ? [] : questions.map((q) => q.attemptQuestionId))}
+              >
+                {bulkSelected.length === questions.length ? t("bulkMark.clear") : t("bulkMark.selectAll")}
+              </button>
+              <button type="button" className={team.primary} disabled={!bulkSelected.length || bulkPending} onClick={() => void markSelectedAutomatically()}>
+                {bulkPending ? t("bulkMark.working") : t("bulkMark.actionQuestions", { count: bulkSelected.length })}
+              </button>
+              {bulkNotice ? <p className={styles.note} role="status">{bulkNotice}</p> : null}
+            </div>
+          ) : null}
+
           {questions.map((question) => {
             const draft = drafts[question.attemptQuestionId];
             const reviewed = questionReviewed(question.scheme, saved[question.attemptQuestionId]?.marks ?? {});
             const roots = childrenOf(question.nodes, null);
             const number = numberOf(question);
+            const showManual = Boolean(manualOpen[question.attemptQuestionId]) || readOnly;
             return (
               <section key={question.attemptQuestionId} id={`question-${question.attemptQuestionId}`} className={cn(team.card, styles.question)} aria-labelledby={`heading-${question.attemptQuestionId}`}>
                 <header className={styles.questionHead}>
-                  <h2 id={`heading-${question.attemptQuestionId}`} className={styles.questionTitle}>{t("questionNumber", { number })}</h2>
+                  <div className={styles.questionTitleRow}>
+                    {!readOnly ? (
+                      <input
+                        type="checkbox"
+                        className={styles.questionCheck}
+                        checked={bulkSelected.includes(question.attemptQuestionId)}
+                        onChange={() => setBulkSelected((current) =>
+                          current.includes(question.attemptQuestionId)
+                            ? current.filter((id) => id !== question.attemptQuestionId)
+                            : [...current, question.attemptQuestionId],
+                        )}
+                        aria-label={t("bulkMark.selectQuestion", { number })}
+                      />
+                    ) : null}
+                    <h2 id={`heading-${question.attemptQuestionId}`} className={styles.questionTitle}>{t("questionNumber", { number })}</h2>
+                  </div>
                   <div className={styles.questionMeta}>
                     {question.scheme.mode === "unconfigured" ? (
                       <span className={cn(team.badge, styles.warnBadge)}>{t("marksNotConfigured")}</span>
@@ -529,21 +589,33 @@ export function TheoryMarkingView({
                 ) : null}
                 {question.contentChanged ? <p className={styles.note}>{t("contentChanged")}</p> : null}
                 <RichContent source={question.questionText} className={styles.prompt} />
-                <div className={styles.tree}>{roots.map((node) => renderNode(question, node))}</div>
-                {question.scheme.mode === "whole" ? markField(question, "", t("marksAwarded"), question.scheme.maximum ?? 0) : null}
-                <TheoryAiSuggestion
-                  question={question}
-                  run={ai[question.attemptQuestionId] ?? null}
-                  settings={aiSettings}
-                  readOnly={readOnly}
-                  locked={saveState === "conflict" || saveState === "finalised"}
-                  busy={aiBusy[question.attemptQuestionId] ?? null}
-                  error={aiErrors[question.attemptQuestionId] ?? null}
-                  onRun={() => void runAi(question)}
-                  onAccept={() => void acceptAi(question)}
-                  onDismiss={() => void dismissAi(question)}
-                  onAuthorise={() => void authoriseAi(question)}
-                />
+                <div className={styles.tree}>{roots.map((node) => renderNode(question, node, showManual))}</div>
+                {showManual && question.scheme.mode === "whole" ? markField(question, "", t("marksAwarded"), question.scheme.maximum ?? 0) : null}
+                {!showManual && !readOnly ? (
+                  <button
+                    type="button"
+                    className={team.secondary}
+                    onClick={() => setManualOpen((current) => ({ ...current, [question.attemptQuestionId]: true }))}
+                  >
+                    {t("markManually")}
+                  </button>
+                ) : null}
+                {showManual ? (
+                  <TheoryAiSuggestion
+                    question={question}
+                    run={ai[question.attemptQuestionId] ?? null}
+                    settings={aiSettings}
+                    readOnly={readOnly}
+                    locked={saveState === "conflict" || saveState === "finalised"}
+                    busy={aiBusy[question.attemptQuestionId] ?? null}
+                    error={aiErrors[question.attemptQuestionId] ?? null}
+                    onRun={() => void runAi(question)}
+                    onAccept={() => void acceptAi(question)}
+                    onDismiss={() => void dismissAi(question)}
+                    onAuthorise={() => void authoriseAi(question)}
+                  />
+                ) : null}
+                {showManual ? (
                 <div className={styles.commentField}>
                   <label htmlFor={`comment-${question.attemptQuestionId}`} className={styles.markLabel}>{t("commentLabel")}</label>
                   <textarea
@@ -559,6 +631,7 @@ export function TheoryMarkingView({
                   />
                   <p id={`comment-hint-${question.attemptQuestionId}`} className={styles.subtle}>{t("commentHint", { count: draft.comment.length, max: THEORY_COMMENT_MAX })}</p>
                 </div>
+                ) : null}
                 {autoGuides?.[question.attemptQuestionId] ? (
                   <TheoryAutoGuideForm
                     initial={autoGuides[question.attemptQuestionId]}

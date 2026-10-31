@@ -3,10 +3,12 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { useMemo, useState } from "react";
 
 import { AdminSelectField, type AdminSelectOption } from "@/components/admin/content/admin-select";
 import { TheoryAutoGuideForm } from "@/components/admin/theory-marking/theory-auto-guide-form";
 import { TheoryAutoProcessingBanner } from "@/components/admin/theory-marking/theory-auto-processing-banner";
+import { enableTheoryAutoFromBankBulkAction } from "@/lib/admin/theory-auto-guide-actions";
 import type { TheoryAutoProcessingStatus } from "@/lib/admin/theory-auto-processing";
 import { theoryAutoSetupQuery, type TheoryAutoSetupFilters } from "@/lib/admin/theory-auto-setup";
 import type { TheoryAutoSetupPage } from "@/lib/admin/theory-auto-setup-queries";
@@ -43,15 +45,43 @@ export function TheoryAutoSetupView({
     if (status === "configured" || status === "renew" || status === "missing" || status === "unsupported") return t(`autoGuide.status.${status}`);
     return t("setup.statusUnavailable");
   };
+  const setupRequired = (page?.items ?? []).some((item) => item.status === "missing" || item.status === "renew");
+  const enableable = useMemo(
+    () => (page?.items ?? []).filter((item) => item.status === "missing" || item.status === "renew"),
+    [page?.items],
+  );
+  const [selected, setSelected] = useState<string[]>([]);
+  const [bulkPending, setBulkPending] = useState(false);
+  const [bulkNotice, setBulkNotice] = useState<string | null>(null);
+  const paperFilterActive = Boolean(filters.paper);
+
+  const toggle = (questionId: string) => {
+    setSelected((current) => (current.includes(questionId) ? current.filter((id) => id !== questionId) : [...current, questionId]));
+    setBulkNotice(null);
+  };
+
+  const enableSelected = async () => {
+    if (!selected.length || bulkPending) return;
+    setBulkPending(true);
+    const result = await enableTheoryAutoFromBankBulkAction({ questionIds: selected });
+    setBulkPending(false);
+    if (!result.ok) {
+      setBulkNotice(t("setup.bulkFailed"));
+      return;
+    }
+    const enabled = result.results.filter((item) => item.ok && !item.skipped).length;
+    const skipped = result.results.filter((item) => item.skipped || !item.ok).length;
+    setBulkNotice(t("setup.bulkDone", { enabled, skipped }));
+    setSelected([]);
+  };
 
   return (
     <div className={styles.setupPane}>
-      <TheoryAutoProcessingBanner status={processing} />
+      <TheoryAutoProcessingBanner status={processing} setupRequired={setupRequired} />
 
       <section className={team.card}>
         <h2 className={styles.setupTitle}>{t("setup.heading")}</h2>
         <p className={styles.subtle}>{t("setup.lede")}</p>
-        <p className={styles.note}>{t("setup.futureOnly")}</p>
       </section>
 
       <form method="get" action={basePath} className={cn(team.card, styles.toolbar)} aria-label={t("setup.filtersLabel")}>
@@ -79,10 +109,26 @@ export function TheoryAutoSetupView({
       ) : (
         <>
           <p className={directory.resultMeta} aria-live="polite">{t("setup.results", { count: page.total })}</p>
-          <section className={cn(team.card, directory.tableWrap)}>
+          {paperFilterActive && enableable.length > 0 ? (
+            <div className={styles.bulkBar}>
+              <button
+                type="button"
+                className={team.ghost}
+                onClick={() => setSelected(selected.length === enableable.length ? [] : enableable.map((item) => item.questionId))}
+              >
+                {selected.length === enableable.length ? t("setup.clearSelection") : t("setup.selectEnableable")}
+              </button>
+              <button type="button" className={team.primary} disabled={!selected.length || bulkPending} onClick={() => void enableSelected()}>
+                {bulkPending ? t("setup.enablingSelected") : t("setup.enableSelected", { count: selected.length })}
+              </button>
+              {bulkNotice ? <p className={styles.note} role="status">{bulkNotice}</p> : null}
+            </div>
+          ) : null}
+          <section className={cn(team.card, directory.tableWrap, styles.setupTable)}>
             <table className={team.table}>
               <thead>
                 <tr>
+                  {paperFilterActive ? <th className={styles.checkCol}><span className="sr-only">{t("setup.select")}</span></th> : null}
                   <th>{t("setup.question")}</th>
                   <th>{t("subject")}</th>
                   <th>{t("setup.guideStatus")}</th>
@@ -92,6 +138,18 @@ export function TheoryAutoSetupView({
               <tbody>
                 {page.items.map((item) => (
                   <tr key={item.questionId} data-open={filters.question === item.questionId ? "true" : undefined}>
+                    {paperFilterActive ? (
+                      <td className={styles.checkCol}>
+                        {item.status === "missing" || item.status === "renew" ? (
+                          <input
+                            type="checkbox"
+                            checked={selected.includes(item.questionId)}
+                            onChange={() => toggle(item.questionId)}
+                            aria-label={t("setup.selectQuestion")}
+                          />
+                        ) : null}
+                      </td>
+                    ) : null}
                     <td>
                       <p className={styles.cellStrong}>{item.preview.slice(0, 120)}</p>
                       {item.paperYear || item.paperTitle ? <span className={styles.subtle}>{paperName(item.paperTitle, item.paperYear)}</span> : null}

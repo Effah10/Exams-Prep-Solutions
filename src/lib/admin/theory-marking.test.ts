@@ -64,6 +64,24 @@ test("review state and totals follow the frozen scheme", () => {
   assert.deepEqual(totals, { awarded: 10, maximum: 20, reviewed: 2, total: 3, blocked: 1, percentage: 50 });
 });
 
+test("required_plus_any paper totals use only selected questions as the denominator", () => {
+  // 1 required + any 3 of 10 at 10 marks each → selected denominator 40.
+  const selected = Array.from({ length: 4 }, (_, index) => ({
+    attemptQuestionId: `sel-${index}`,
+    scheme: { mode: "whole" as const, maximum: 10, questionMaximum: 10, targets: [{ key: "", label: null, maximum: 10 }] },
+  }));
+  const totals = assessmentTotals(selected, {
+    "sel-0": { "": 8 },
+    "sel-1": { "": 7 },
+    "sel-2": { "": 9 },
+    "sel-3": { "": 6 },
+  });
+  assert.equal(totals.maximum, 40);
+  assert.equal(totals.awarded, 30);
+  assert.equal(totals.percentage, 75);
+  assert.equal(totals.total, 4);
+});
+
 test("marking errors map to stable codes and never to retry", () => {
   assert.equal(mapTheoryMarkingError("ASSESSMENT_CONFLICT"), "conflict");
   assert.equal(mapTheoryMarkingError("ASSESSMENT_MARK_ABOVE_MAXIMUM"), "above");

@@ -6,10 +6,12 @@ import { useTranslations } from "next-intl";
 import {
   approveTheoryAutoGuideAction,
   disableTheoryAutoGuideAction,
+  enableTheoryAutoFromBankAction,
   loadTheoryAutoGuideAction,
 } from "@/lib/admin/theory-auto-guide-actions";
 import {
   allocatedCents,
+  canEnableFromBank,
   guideAfterReload,
   guideDraftFromView,
   guideDraftProblems,
@@ -39,6 +41,14 @@ function problemMessage(t: ReturnType<typeof useTranslations<"admin.theoryMarkin
       return t("errors.forbidden");
     case "unavailable":
       return t("errors.unavailable");
+    case "reference_answer":
+      return t("errors.reference_answer");
+    case "answer_not_approved":
+      return t("errors.answer_not_approved");
+    case "missing_reference_answer":
+      return t("errors.missing_reference_answer");
+    case "structured_points_required":
+      return t("errors.structured_points_required");
     default:
       return t("errors.invalid");
   }
@@ -64,20 +74,84 @@ export function TheoryAutoGuideForm({
   const [draft, setDraft] = useState<GuideDraft>(() => guideDraftFromView(initial));
   const [baseline, setBaseline] = useState(() => JSON.stringify(guideDraftFromView(initial)));
   const [problems, setProblems] = useState<string[]>([]);
-  const [notice, setNotice] = useState<"saved" | "disabled" | "reloaded" | null>(null);
+  const [notice, setNotice] = useState<"saved" | "disabled" | "reloaded" | "enabled" | null>(null);
   const [stale, setStale] = useState(false);
-  const [pending, setPending] = useState<"approve" | "disable" | "reload" | null>(null);
+  const [pending, setPending] = useState<"approve" | "disable" | "reload" | "enable" | null>(null);
   const [staleOnce, setStaleOnce] = useState(fixtureStale);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const dirty = JSON.stringify(draft) !== baseline;
   const allocated = allocatedCents(draft) / 100;
   const maximum = view.maximum;
   const matched = maximum !== null && Math.round(allocated * 100) === Math.round(maximum * 100);
   const canApprove = view.status !== "unsupported" && view.questionRevision !== null && !stale && pending === null;
   const canDisable = view.guide?.enabled === true && view.guide.contentRevision !== "" && !stale && pending === null;
+  const bankReady = canEnableFromBank(view.setupPreview) && view.questionRevision !== null && !stale && pending === null;
+  const preview = view.setupPreview;
 
   const updateCriterion = (id: string, patch: Partial<GuideDraft["criteria"][number]>) => {
     setDraft((current) => ({ ...current, criteria: current.criteria.map((item) => item.id === id ? { ...item, ...patch } : item) }));
     setNotice(null);
+  };
+
+  const applyEnabledGuide = (guideRevision: string, questionRevision: string, markingMode: "criteria" | "reference") => {
+    setView((current) => ({
+      ...current,
+      status: "configured",
+      reason: null,
+      questionRevision,
+      guide: {
+        enabled: true,
+        criteria: markingMode === "criteria"
+          ? draft.criteria.map((item) => ({
+              id: item.id,
+              partKey: item.partKey,
+              text: item.text.trim(),
+              marks: Number(item.marks),
+              alternatives: item.alternatives.split("\n").map((line) => line.trim()).filter(Boolean),
+            }))
+          : [],
+        partialCreditRules: draft.partialCreditRules.trim(),
+        units: draft.units.trim() || null,
+        roundingRule: draft.roundingRule.trim() || null,
+        questionRevision,
+        contentRevision: guideRevision,
+        markingMode,
+        referenceAnswer: current.setupPreview?.referencePreview ?? current.guide?.referenceAnswer ?? null,
+        policyId: "theory_auto_default_policy_v1",
+        policyVersion: 1,
+      },
+      setupPreview: current.setupPreview
+        ? { ...current.setupPreview, status: "configured", guideEnabled: true, guideRevision, markingMode }
+        : current.setupPreview,
+    }));
+  };
+
+  const enableFromBank = async () => {
+    if (!view.questionRevision) return;
+    setPending("enable");
+    setProblems([]);
+    if (fixture) {
+      applyEnabledGuide("e".repeat(64), view.questionRevision, preview?.proposedMode ?? "criteria");
+      setNotice("enabled");
+      setPending(null);
+      return;
+    }
+    const result = await enableTheoryAutoFromBankAction({
+      questionId: view.questionId,
+      expectedQuestionRevision: view.questionRevision,
+      customPartialCreditRules: draft.partialCreditRules.trim() || null,
+      units: draft.units.trim() || null,
+      roundingRule: draft.roundingRule.trim() || null,
+    });
+    setPending(null);
+    if (!result.ok) {
+      if (result.error === "stale") setStale(true);
+      else setProblems([result.error]);
+      return;
+    }
+    applyEnabledGuide(result.guideRevision, result.questionRevision, result.markingMode === "reference" ? "reference" : "criteria");
+    setNotice("enabled");
   };
 
   const approve = async () => {
@@ -93,26 +167,7 @@ export function TheoryAutoGuideForm({
         return;
       }
       const guideRevision = "c".repeat(64);
-      setView((current) => ({
-        ...current,
-        status: "configured",
-        reason: null,
-        guide: {
-          enabled: true,
-          criteria: draft.criteria.map((item) => ({
-            id: item.id,
-            partKey: item.partKey,
-            text: item.text.trim(),
-            marks: Number(item.marks),
-            alternatives: item.alternatives.split("\n").map((line) => line.trim()).filter(Boolean),
-          })),
-          partialCreditRules: draft.partialCreditRules.trim(),
-          units: draft.units.trim() || null,
-          roundingRule: draft.roundingRule.trim() || null,
-          questionRevision: view.questionRevision ?? "",
-          contentRevision: guideRevision,
-        },
-      }));
+      applyEnabledGuide(guideRevision, view.questionRevision, "criteria");
       setBaseline(JSON.stringify(draft));
       setNotice("saved");
       setPending(null);
@@ -140,27 +195,7 @@ export function TheoryAutoGuideForm({
       else setProblems([result.error]);
       return;
     }
-    setView((current) => ({
-      ...current,
-      status: "configured",
-      reason: null,
-      questionRevision: result.questionRevision,
-      guide: {
-        enabled: true,
-        criteria: draft.criteria.map((item) => ({
-          id: item.id,
-          partKey: item.partKey,
-          text: item.text.trim(),
-          marks: Number(item.marks),
-          alternatives: item.alternatives.split("\n").map((line) => line.trim()).filter(Boolean),
-        })),
-        partialCreditRules: draft.partialCreditRules.trim(),
-        units: draft.units.trim() || null,
-        roundingRule: draft.roundingRule.trim() || null,
-        questionRevision: result.questionRevision,
-        contentRevision: result.guideRevision,
-      },
-    }));
+    applyEnabledGuide(result.guideRevision, result.questionRevision, "criteria");
     setBaseline(JSON.stringify(draft));
     setNotice("saved");
   };
@@ -209,44 +244,79 @@ export function TheoryAutoGuideForm({
   const reason = view.reason === "question_type" || view.reason === "papers_differ" || view.reason === "marks" || view.reason === "question_changed" || view.reason === "disabled"
     ? t(`reason.${view.reason}`)
     : null;
+  const setupIssues = preview?.setupIssues ?? [];
 
   return (
     <section className={styles.autoGuide} aria-labelledby={`auto-guide-${view.questionId}`} data-testid="theory-auto-guide" id={`auto-guide-${view.questionId}`}>
-      {showProcessing && processing ? <TheoryAutoProcessingBanner status={processing} /> : null}
+      {showProcessing && processing ? <TheoryAutoProcessingBanner status={processing} setupRequired={view.status !== "configured"} /> : null}
       <div className={styles.autoHead}>
         <h3 id={`auto-guide-${view.questionId}-title`} className={styles.autoTitle}>{t("title")}</h3>
         <p className={styles.autoStatus} data-status={view.status}>{t(`status.${view.status}`)}</p>
       </div>
-      <p className={styles.subtle}>{t("guideStatusLabel")}: {t(`status.${view.status}`)}</p>
-      <p className={styles.subtle}>{t("rollout")}</p>
-      <p className={styles.note}>{t("futureOnly")}</p>
+      {view.guide?.enabled ? (
+        <p className={styles.subtle}>
+          {t("modeLabel")}: {t(`mode.${view.guide.markingMode}`)}
+        </p>
+      ) : preview?.proposedMode ? (
+        <p className={styles.subtle}>
+          {t("modeLabel")}: {t(`mode.${preview.proposedMode}`)}
+        </p>
+      ) : null}
+      {preview?.referencePreview ? (
+        <div className={styles.enableCard}>
+          <p className={styles.markLabel}>{t("referencePreview")}</p>
+          <p className={styles.referenceExcerpt}>{preview.referencePreview}</p>
+          {preview.maximum != null ? <p className={styles.subtle}>{t("marksValue", { marks: preview.maximum })}</p> : null}
+        </div>
+      ) : null}
       {reason ? <p className={styles.note}>{reason}</p> : null}
-      {view.allocations.length > 0 ? (
-        <div>
-          <p className={styles.markLabel}>{t("allocations")}</p>
-          <ul className={styles.autoList}>
-            {view.allocations.map((target) => (
-              <li key={target.key || "whole"}>
-                <span>{target.label ? t("partName", { label: target.label }) : t("wholeQuestion")}</span>
-                <span>{t("marksValue", { marks: target.maximum })}</span>
-              </li>
-            ))}
-          </ul>
+      {setupIssues.length > 0 && view.status !== "configured" ? (
+        <ul className={styles.setupIssues}>
+          {setupIssues.map((issue) => (
+            <li key={issue}>{problemMessage(t, issue)}</li>
+          ))}
+        </ul>
+      ) : null}
+
+      {view.status !== "unsupported" && view.status !== "configured" ? (
+        <div className={styles.autoActions}>
+          <button type="button" className={team.primary} disabled={!bankReady} onClick={() => void enableFromBank()}>
+            {pending === "enable" ? t("enabling") : t("enable")}
+          </button>
+          <button type="button" className={team.ghost} onClick={() => setShowAdvanced((value) => !value)}>
+            {showAdvanced ? t("hideAdvanced") : t("showAdvanced")}
+          </button>
         </div>
       ) : null}
-      {view.status === "missing" && view.importedPoints.length > 0 ? (
-        <div>
-          <p className={styles.markLabel}>{t("importedTitle")}</p>
-          <p className={styles.subtle}>{t("importedNote")}</p>
-          <ul className={styles.autoList}>
-            {view.importedPoints.map((point, index) => (
-              <li key={`${point.partKey}-${index}`}><span>{point.text}</span>{point.marks !== null ? <span>{t("marksValue", { marks: point.marks })}</span> : null}</li>
-            ))}
-          </ul>
+
+      {view.status === "configured" && view.guide?.enabled ? (
+        <div className={styles.autoActions}>
+          <button type="button" className={team.secondary} disabled={!canDisable} onClick={() => void disable()}>
+            {pending === "disable" ? t("disabling") : t("disable")}
+          </button>
+          <button type="button" className={team.ghost} onClick={() => setShowAdvanced((value) => !value)}>
+            {showAdvanced ? t("hideAdvanced") : t("showAdvancedOverride")}
+          </button>
         </div>
       ) : null}
-      {view.status !== "unsupported" ? (
-        <>
+
+      {(showAdvanced || view.status === "configured") && view.status !== "unsupported" ? (
+        <details className={styles.advancedBlock} open={advancedOpen || showAdvanced} onToggle={(event) => setAdvancedOpen((event.target as HTMLDetailsElement).open)}>
+          <summary className={styles.advancedSummary}>{t("advancedTitle")}</summary>
+          <p className={styles.subtle}>{t("advancedLede")}</p>
+          {view.allocations.length > 0 ? (
+            <div>
+              <p className={styles.markLabel}>{t("allocations")}</p>
+              <ul className={styles.autoList}>
+                {view.allocations.map((target) => (
+                  <li key={target.key || "whole"}>
+                    <span>{target.label ? t("partName", { label: target.label }) : t("wholeQuestion")}</span>
+                    <span>{t("marksValue", { marks: target.maximum })}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           <p className={styles.autoTotal} data-match={matched ? "true" : "false"}>{maximum === null ? t("noMaximum") : t("allocated", { allocated, maximum })}</p>
           <div className={styles.autoList}>
             {draft.criteria.map((item, index) => (
@@ -281,31 +351,38 @@ export function TheoryAutoGuideForm({
             ))}
           </div>
           <button type="button" className={team.secondary} onClick={() => setDraft((current) => ({ ...current, criteria: [...current.criteria, { id: `c${current.criteria.length + 1}`, partKey: view.allocations[0]?.key ?? "", text: "", marks: "", alternatives: "" }] }))}>{t("addCriterion")}</button>
-          <label className={styles.markLabel} htmlFor={`auto-rules-${view.questionId}`}>
-            {t("partialCredit")} <span className={styles.requiredMark} aria-hidden="true">*</span>
-            <textarea id={`auto-rules-${view.questionId}`} className={styles.comment} rows={2} required value={draft.partialCreditRules} aria-invalid={problems.includes("partial_credit_rules") || undefined} onChange={(event) => { setDraft((current) => ({ ...current, partialCreditRules: event.target.value })); setNotice(null); }} />
-          </label>
-          <div className={styles.autoFields}>
-            <label className={styles.markLabel} htmlFor={`auto-units-${view.questionId}`}>
-              {t("units")} <span className={styles.subtle}>{t("optional")}</span>
-              <input id={`auto-units-${view.questionId}`} className={styles.markInput} value={draft.units} onChange={(event) => setDraft((current) => ({ ...current, units: event.target.value }))} />
+          <details className={styles.advancedBlock}>
+            <summary className={styles.advancedSummary}>{t("optionalMarkingOptions")}</summary>
+            <label className={styles.markLabel} htmlFor={`auto-rules-${view.questionId}`}>
+              {t("partialCredit")} <span className={styles.subtle}>{t("optionalDefaultPolicy")}</span>
+              <textarea id={`auto-rules-${view.questionId}`} className={styles.comment} rows={2} value={draft.partialCreditRules} aria-invalid={problems.includes("partial_credit_rules") || undefined} onChange={(event) => { setDraft((current) => ({ ...current, partialCreditRules: event.target.value })); setNotice(null); }} />
             </label>
-            <label className={styles.markLabel} htmlFor={`auto-rounding-${view.questionId}`}>
-              {t("rounding")} <span className={styles.subtle}>{t("optional")}</span>
-              <input id={`auto-rounding-${view.questionId}`} className={styles.markInput} value={draft.roundingRule} onChange={(event) => setDraft((current) => ({ ...current, roundingRule: event.target.value }))} />
-            </label>
-          </div>
-          {problems.length > 0 ? <p className={styles.fieldError} role="alert">{problemMessage(t, problems[0] ?? "invalid")}</p> : null}
-          {stale ? <p className={styles.fieldError} role="alert">{t("stale")}</p> : null}
-          {notice ? <p className={styles.note} role="status">{t(notice === "saved" ? "saved" : notice === "disabled" ? "disabledSaved" : "reloaded")}</p> : null}
+            <div className={styles.autoFields}>
+              <label className={styles.markLabel} htmlFor={`auto-units-${view.questionId}`}>
+                {t("units")} <span className={styles.subtle}>{t("optional")}</span>
+                <input id={`auto-units-${view.questionId}`} className={styles.markInput} value={draft.units} onChange={(event) => setDraft((current) => ({ ...current, units: event.target.value }))} />
+              </label>
+              <label className={styles.markLabel} htmlFor={`auto-rounding-${view.questionId}`}>
+                {t("rounding")} <span className={styles.subtle}>{t("optional")}</span>
+                <input id={`auto-rounding-${view.questionId}`} className={styles.markInput} value={draft.roundingRule} onChange={(event) => setDraft((current) => ({ ...current, roundingRule: event.target.value }))} />
+              </label>
+            </div>
+          </details>
           <div className={styles.autoActions}>
             <button type="button" className={team.primary} disabled={!canApprove} onClick={() => void approve()}>{pending === "approve" ? t("approving") : t("approve")}</button>
-            {view.guide?.enabled ? <button type="button" className={team.secondary} disabled={!canDisable} onClick={() => void disable()}>{pending === "disable" ? t("disabling") : t("disable")}</button> : null}
-            {stale ? <button type="button" className={team.secondary} disabled={pending !== null} onClick={() => void reload()}>{pending === "reload" ? t("reloading") : t("reload")}</button> : null}
           </div>
-          {view.guide?.enabled ? <p className={styles.subtle}>{t("disableNote")}</p> : null}
-        </>
+        </details>
       ) : null}
+
+      {problems.length > 0 ? <p className={styles.fieldError} role="alert">{problemMessage(t, problems[0] ?? "invalid")}</p> : null}
+      {stale ? <p className={styles.fieldError} role="alert">{t("stale")}</p> : null}
+      {notice ? (
+        <p className={styles.note} role="status">
+          {notice === "saved" ? t("saved") : notice === "disabled" ? t("disabledSaved") : notice === "enabled" ? t("enabledSaved") : t("reloaded")}
+        </p>
+      ) : null}
+      {stale ? <button type="button" className={team.secondary} disabled={pending !== null} onClick={() => void reload()}>{pending === "reload" ? t("reloading") : t("reload")}</button> : null}
+      {view.guide?.enabled ? <p className={styles.subtle}>{t("disableNote")}</p> : null}
     </section>
   );
 }

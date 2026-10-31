@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { guideAfterReload, guideDraftFromView, guideDraftProblems, prefillImportedCriteria, type TheoryAutoGuideView } from "./theory-auto-guide.ts";
+import { canEnableFromBank, guideAfterReload, guideDraftFromView, guideDraftProblems, prefillImportedCriteria, type TheoryAutoGuideView } from "./theory-auto-guide.ts";
 
 const revision = "a".repeat(64);
 
@@ -16,10 +16,30 @@ function view(overrides: Partial<TheoryAutoGuideView> = {}): TheoryAutoGuideView
     maximum: 4,
     allocations: [{ key: "", label: null, maximum: 4 }],
     importedPoints: [],
+    setupPreview: {
+      status: "ready",
+      markingMode: null,
+      proposedMode: "reference",
+      maximum: 4,
+      referencePreview: "Reference prose for the whole question.",
+      referenceSource: "model_answer",
+      setupIssues: [],
+      questionRevision: revision,
+      guideEnabled: false,
+      guideRevision: null,
+      policyId: "theory_auto_default_policy_v1",
+      policyVersion: 1,
+    },
     guide: null,
     ...overrides,
   };
 }
+
+test("bank enable is ready only when setup issues are clear and a mode is proposed", () => {
+  assert.equal(canEnableFromBank(view().setupPreview), true);
+  assert.equal(canEnableFromBank({ ...view().setupPreview!, setupIssues: ["missing_reference_answer"] }), false);
+  assert.equal(canEnableFromBank({ ...view().setupPreview!, status: "configured", guideEnabled: true }), false);
+});
 
 test("imported points fill the form only when their marks already match, and they are not approved", () => {
   const ready = view({

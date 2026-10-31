@@ -5,8 +5,14 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { parseTheoryAutoConfig, THEORY_AI_RUN_CAP_KEY, theoryAutoDrainEstimate, theoryAutoPoll } from "./auto-config.ts";
-import { frozenGuide, validateAutoGuide } from "./auto-guide.ts";
-import { studentFacingFeedback, validateAutoOutput } from "./auto-result.ts";
+import {
+  THEORY_AUTO_DEFAULT_POLICY_ID,
+  THEORY_AUTO_DEFAULT_POLICY_V1,
+  frozenGuide,
+  parseFrozenAutoGuide,
+  validateAutoGuide,
+} from "./auto-guide.ts";
+import { blankAutoResult, studentFacingFeedback, validateAutoOutput, validateReferenceAutoOutput } from "./auto-result.ts";
 import { createAutoFakeProvider, processAutoJobs, type AutoJobStore, type ClaimedAutoJob } from "./auto-worker.ts";
 import { parseTheoryAutoState } from "../../student/past-papers/auto-state.ts";
 
@@ -204,6 +210,114 @@ test("automatic marking does not write the tutor allowance or academic rank", ()
   assert.equal(sql.includes("error_code = 'abandoned'"), false);
   assert.match(sql, /theory_auto_operations/);
   assert.match(sql, /p_operation_id/);
+});
+
+test("reference mode freezes the default policy and rejects invented criteria", () => {
+  const reference = validateAutoGuide({
+    answerKind: "typed",
+    maximum: 10,
+    markingMode: "reference",
+    referenceAnswer: "Too few hospitals and a shortage of trained health workers.",
+    criteria: [],
+    partialCreditRules: "",
+  });
+  assert.equal(reference.ok, true);
+  if (!reference.ok) return;
+  assert.equal(reference.guide.policyId, THEORY_AUTO_DEFAULT_POLICY_ID);
+  assert.equal(reference.guide.effectivePartialCreditRules, THEORY_AUTO_DEFAULT_POLICY_V1);
+  assert.equal(validateReferenceAutoOutput(reference.guide, { awardedTotal: 7, maximumTotal: 10, summary: "Partial credit." }).ok, true);
+  assert.equal(validateReferenceAutoOutput(reference.guide, { awardedTotal: 7, maximumTotal: 10, criteria: [{ id: "invented", awarded: 7 }] }).ok, false);
+  assert.equal(validateReferenceAutoOutput(reference.guide, { decision: "needs_review" }).ok, false);
+  assert.equal(blankAutoResult(reference.guide).awardedTotal, 0);
+  const frozen = parseFrozenAutoGuide({
+    maximum: 10,
+    markingMode: "reference",
+    referenceAnswer: "Too few hospitals and a shortage of trained health workers.",
+    criteria: [],
+    effectivePartialCreditRules: THEORY_AUTO_DEFAULT_POLICY_V1,
+    policyId: THEORY_AUTO_DEFAULT_POLICY_ID,
+    policyVersion: 1,
+  });
+  assert.equal(frozen?.effectivePartialCreditRules, THEORY_AUTO_DEFAULT_POLICY_V1);
+});
+
+test("reference-mode fake provider awards paraphrase and zero for contradictions without inventing criteria", async () => {
+  const reference = validateAutoGuide({
+    answerKind: "typed",
+    maximum: 10,
+    markingMode: "reference",
+    referenceAnswer: "Too few hospitals and a shortage of trained health workers.",
+    criteria: [],
+  });
+  assert.equal(reference.ok, true);
+  if (!reference.ok) return;
+  const guideRef = reference.guide;
+  const paraphrase = await createAutoFakeProvider("ok").assess({
+    system: "",
+    user: JSON.stringify({ guide: { markingMode: "reference", maximum: 10, referenceAnswer: guideRef.referenceAnswer }, answer: { "": { text: "There are not enough hospitals. Trained health workers are scarce." } } }),
+    maxOutputTokens: 40,
+    signal: new AbortController().signal,
+  });
+  assert.equal(paraphrase.ok, true);
+  if (!paraphrase.ok) return;
+  const paraphraseMarks = validateAutoOutput(guideRef, JSON.parse(paraphrase.content));
+  assert.equal(paraphraseMarks.ok, true);
+  if (paraphraseMarks.ok) assert.ok(paraphraseMarks.result.awardedTotal > 0);
+
+  const wrong = await createAutoFakeProvider("ok").assess({
+    system: "",
+    user: JSON.stringify({ guide: { markingMode: "reference", maximum: 10, referenceAnswer: guideRef.referenceAnswer }, answer: { "": { text: "The weather was sunny and schools are excellent." } } }),
+    maxOutputTokens: 40,
+    signal: new AbortController().signal,
+  });
+  assert.equal(wrong.ok, true);
+  if (!wrong.ok) return;
+  const wrongMarks = validateAutoOutput(guideRef, JSON.parse(wrong.content));
+  assert.equal(wrongMarks.ok && wrongMarks.result.awardedTotal, 0);
+
+  const invalid = await createAutoFakeProvider("invalid").assess({
+    system: "",
+    user: JSON.stringify({ guide: { markingMode: "reference", maximum: 10, referenceAnswer: guideRef.referenceAnswer }, answer: { "": { text: "hospitals workers" } } }),
+    maxOutputTokens: 40,
+    signal: new AbortController().signal,
+  });
+  assert.equal(invalid.ok, true);
+  if (!invalid.ok) return;
+  assert.equal(validateAutoOutput(guideRef, JSON.parse(invalid.content)).ok, false);
+
+  const blank = memoryStore([job("", { snapshot: { guide: guideRef, responses: { "": { text: "" } } } })]);
+  await processAutoJobs({ store: blank.store, provider: createAutoFakeProvider("ok"), rollout: true, workerId: "w", limit: 1, concurrency: 1, budgetMs: 5000, timeoutMs: 1000, maxOutputTokens: 20 });
+  assert.equal(blank.jobs.get("job-1")?.status, "successful");
+  assert.deepEqual((blank.jobs.get("job-1")?.result as { awardedTotal?: number })?.awardedTotal, 0);
+});
+
+test("manual drafts block provider dispatch and duplicate queue claims stay idempotent in the worker store", async () => {
+  const manual = memoryStore([job("There are too few hospitals.")]);
+  const row = manual.jobs.get("job-1");
+  if (!row) throw new Error("missing");
+  row.manual = true;
+  const provider = createAutoFakeProvider("ok");
+  let calls = 0;
+  const counting = { ...provider, assess: async (...args: Parameters<typeof provider.assess>) => { calls += 1; return provider.assess(...args); } };
+  await processAutoJobs({ store: manual.store, provider: counting, rollout: true, workerId: "w", limit: 1, concurrency: 1, budgetMs: 5000, timeoutMs: 1000, maxOutputTokens: 20 });
+  assert.equal(calls, 0);
+  assert.equal(row.dispatched, false);
+
+  const once = memoryStore([job("There are too few hospitals. Trained health workers are scarce.")]);
+  await processAutoJobs({ store: once.store, provider: counting, rollout: true, workerId: "w", limit: 1, concurrency: 1, budgetMs: 5000, timeoutMs: 1000, maxOutputTokens: 20 });
+  assert.equal(calls, 1);
+  await processAutoJobs({ store: once.store, provider: counting, rollout: true, workerId: "w", limit: 1, concurrency: 1, budgetMs: 5000, timeoutMs: 1000, maxOutputTokens: 20 });
+  assert.equal(calls, 1);
+});
+
+test("migration 069 adds reference mode enable and bulk enqueue without provider calls", () => {
+  const sql = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../../../../supabase/migrations/20261028120000_069_theory_auto_reference_enable.sql"), "utf8");
+  assert.match(sql, /marking_mode/);
+  assert.match(sql, /admin_enable_theory_auto_from_bank/);
+  assert.match(sql, /admin_enqueue_theory_auto_bulk/);
+  assert.match(sql, /theory_auto_default_policy_v1/);
+  assert.equal(sql.includes("https://api.deepseek.com"), false);
+  assert.equal(sql.includes("fetch("), false);
 });
 
 test("a short request releases an unsent answer instead of calling the provider", async () => {
