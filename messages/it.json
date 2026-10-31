@@ -3446,12 +3446,25 @@
         "badge": {
           "active": "Attiva",
           "paused": "In pausa",
+          "unavailable": "Non disponibile",
           "setup_required": "Configurazione richiesta"
+        },
+        "explanation": {
+          "active": "L’elaborazione sul server è attiva. Le risposte in coda possono essere corrette automaticamente.",
+          "paused": "L’elaborazione sul server è in pausa. Puoi ancora configurare le guide e mettere in coda le risposte; la correzione attenderà la ripresa.",
+          "unavailable": "La correzione automatica è attivata, ma il fornitore di correzione non è ancora pronto."
+        },
+        "guides": {
+          "needsSetup": "Domande da configurare",
+          "needsSetupBody": "Alcune domande di teoria devono ancora avere una risposta e i punteggi approvati.",
+          "needsSetupCount": "{count, plural, one {# domanda deve ancora essere attivata.} other {# domande devono ancora essere attivate.}}",
+          "setUpQuestions": "Configura domande"
         }
       },
       "setup": {
         "heading": "Configurazione della correzione automatica",
         "lede": "Attiva la correzione automatica dalla risposta e dai punteggi già caricati. Filtra per prova per attivarne più di una.",
+        "ledeDetail": "Le regole personalizzate di credito parziale restano facoltative. Se sono vuote si usa la politica predefinita.",
         "filtersLabel": "Filtra le domande di teoria",
         "question": "Domanda",
         "guideStatus": "Guida della domanda",
@@ -3478,12 +3491,19 @@
         "enableSelected": "Attiva selezionate ({count})",
         "enablingSelected": "Attivazione…",
         "bulkDone": "Attivate: {enabled}. Saltate: {skipped}.",
-        "bulkFailed": "Impossibile attivare la correzione automatica per la selezione."
+        "bulkDoneDetail": "Attivate: {enabled}. Saltate: {skipped} ({detail}).",
+        "bulkFailed": "Impossibile attivare la correzione automatica per la selezione.",
+        "filterPaperHint": "Scegli materia e prova, poi Applica, per attivare più domande idonee insieme.",
+        "noneEnableable": "Nessuna domanda di questa prova è pronta da attivare. Apri una riga per vedere cosa manca.",
+        "cannotEnable": "Questa domanda non può ancora essere attivata."
       },
       "exceptions": {
         "title": "Serve un docente",
         "body": "Queste risposte sono salvate. La correzione automatica non ha pubblicato un risultato.",
         "open": "Apri elaborato",
+        "setUpQuestion": "Configura domanda",
+        "reviewAnswer": "Esamina risposta",
+        "unknownStudent": "Studente",
         "allowAgain": "Consenti di nuovo",
         "reason": {
           "missing_or_unapproved_guide": "Nessuna guida approvata",
@@ -3785,9 +3805,47 @@
         "selectQuestion": "Seleziona domanda {number}",
         "confirm": "Mettere in coda la correzione automatica per {count, plural, one {# elaborato} other {# elaborati}}? Nessuna chiamata al provider per ora.",
         "confirmQuestions": "Mettere in coda la correzione automatica per {count, plural, one {# domanda} other {# domande}}? Nessuna chiamata al provider per ora.",
+        "confirmTitle": "Metti in coda la correzione automatica",
+        "confirmBody": "Controlla cosa può essere messo in coda. Nessuna chiamata al provider per ora.",
+        "confirmAction": "Metti in coda {count, plural, one {# risposta idonea} other {# risposte idonee}}",
+        "outcomeTitle": "Esito della coda",
+        "outcomeActiveBody": "Le risposte idonee sono in coda per la correzione automatica.",
+        "outcomePausedBody": "Le risposte sono state messe in coda mentre l’elaborazione è in pausa. Attenderanno la ripresa.",
+        "summarySubmissions": "{count, plural, one {# elaborato selezionato} other {# elaborati selezionati}}",
+        "summaryAnswers": "{count, plural, one {# risposta nella selezione} other {# risposte nella selezione}}",
+        "summaryEligible": "{count, plural, one {# risposta idonea} other {# risposte idonee}}",
+        "summaryAlreadyActive": "{count, plural, one {# già in coda o in elaborazione} other {# già in coda o in elaborazione}}",
+        "blockedHeading": "Non ancora in coda",
+        "skippedHeading": "Saltate",
+        "openSetup": "Configura domande",
+        "queueWhilePaused": "L’elaborazione è in pausa. Le risposte idonee possono comunque essere messe in coda e attenderanno.",
+        "cancel": "Annulla",
+        "close": "Chiudi",
         "working": "Messa in coda…",
         "done": "In coda: {queued}. Saltate: {skipped}.",
-        "failed": "Impossibile mettere in coda la correzione automatica."
+        "donePaused": "In coda: {queued} (elaborazione in pausa). Saltate: {skipped}.",
+        "failed": "Impossibile mettere in coda la correzione automatica.",
+        "reason": {
+          "missing_or_unapproved_guide": "Nessuna guida approvata",
+          "allocation_mismatch": "Allocazione dei punti non corrispondente",
+          "unsupported_answer": "Risposta da correggere da un docente",
+          "already_marked": "Già valutata",
+          "manual_draft": "Un docente ha iniziato",
+          "already_queued": "Già in coda",
+          "already_successful": "Già corretta automaticamente",
+          "not_selected": "Non selezionata per la valutazione",
+          "not_submitted": "Non è una prova di teoria consegnata",
+          "not_found": "Risposta non trovata",
+          "needs_review": "Serve un docente",
+          "confirmed_failure": "Correzione precedente non riuscita",
+          "resolved_manual": "Risolta manualmente",
+          "superseded": "Processo sostituito",
+          "unknown": "Esito precedente sconosciuto",
+          "leased": "Già in elaborazione",
+          "dispatched": "Già in elaborazione",
+          "processing": "Già in elaborazione",
+          "other": "Saltata ({reason})"
+        }
       },
       "markManually": "Correggi manualmente"
     },

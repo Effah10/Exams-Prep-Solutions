@@ -3446,12 +3446,25 @@
         "badge": {
           "active": "Actif",
           "paused": "En pause",
+          "unavailable": "Indisponible",
           "setup_required": "Réglage requis"
+        },
+        "explanation": {
+          "active": "Le traitement serveur est actif. Les réponses en file peuvent être corrigées automatiquement.",
+          "paused": "Le traitement serveur est en pause. Vous pouvez encore préparer les guides et mettre des réponses en file ; la correction attendra le redémarrage.",
+          "unavailable": "La correction automatique est activée, mais le fournisseur de correction n’est pas prêt."
+        },
+        "guides": {
+          "needsSetup": "Questions à configurer",
+          "needsSetupBody": "Certaines questions de théorie doivent encore avoir une réponse et des points approuvés.",
+          "needsSetupCount": "{count, plural, one {# question doit encore être activée.} other {# questions doivent encore être activées.}}",
+          "setUpQuestions": "Configurer les questions"
         }
       },
       "setup": {
         "heading": "Réglage de la correction automatique",
         "lede": "Activez la correction automatique à partir de la réponse et des points déjà enregistrés. Filtrez par épreuve pour en activer plusieurs.",
+        "ledeDetail": "Les règles de crédit partiel personnalisées restent facultatives. La politique par défaut s’applique si elles sont vides.",
         "filtersLabel": "Filtrer les questions de théorie",
         "question": "Question",
         "guideStatus": "Guide de la question",
@@ -3478,12 +3491,19 @@
         "enableSelected": "Activer la sélection ({count})",
         "enablingSelected": "Activation…",
         "bulkDone": "Activées : {enabled}. Ignorées : {skipped}.",
-        "bulkFailed": "Impossible d’activer la correction automatique pour la sélection."
+        "bulkDoneDetail": "Activées : {enabled}. Ignorées : {skipped} ({detail}).",
+        "bulkFailed": "Impossible d’activer la correction automatique pour la sélection.",
+        "filterPaperHint": "Choisissez une matière et une épreuve, puis Appliquer, pour activer plusieurs questions éligibles.",
+        "noneEnableable": "Aucune question de cette épreuve n’est prête à être activée. Ouvrez une ligne pour voir ce qui manque.",
+        "cannotEnable": "Cette question ne peut pas encore être activée."
       },
       "exceptions": {
         "title": "À corriger par un enseignant",
         "body": "Ces réponses sont enregistrées. La correction automatique n’a pas publié de résultat.",
         "open": "Ouvrir la copie",
+        "setUpQuestion": "Configurer la question",
+        "reviewAnswer": "Examiner la réponse",
+        "unknownStudent": "Élève",
         "allowAgain": "Autoriser à nouveau",
         "reason": {
           "missing_or_unapproved_guide": "Aucun barème approuvé",
@@ -3785,9 +3805,47 @@
         "selectQuestion": "Sélectionner la question {number}",
         "confirm": "Mettre en file la correction automatique pour {count, plural, one {# copie} other {# copies}} ? Aucun appel fournisseur pour l’instant.",
         "confirmQuestions": "Mettre en file la correction automatique pour {count, plural, one {# question} other {# questions}} ? Aucun appel fournisseur pour l’instant.",
+        "confirmTitle": "Mettre en file la correction automatique",
+        "confirmBody": "Vérifiez ce qui peut être mis en file. Aucun appel fournisseur pour l’instant.",
+        "confirmAction": "Mettre en file {count, plural, one {# réponse éligible} other {# réponses éligibles}}",
+        "outcomeTitle": "Résultat de la mise en file",
+        "outcomeActiveBody": "Les réponses éligibles sont en file pour la correction automatique.",
+        "outcomePausedBody": "Des réponses ont été mises en file pendant que le traitement est en pause. Elles attendront le redémarrage.",
+        "summarySubmissions": "{count, plural, one {# copie sélectionnée} other {# copies sélectionnées}}",
+        "summaryAnswers": "{count, plural, one {# réponse dans la sélection} other {# réponses dans la sélection}}",
+        "summaryEligible": "{count, plural, one {# réponse éligible} other {# réponses éligibles}}",
+        "summaryAlreadyActive": "{count, plural, one {# déjà en file ou en cours} other {# déjà en file ou en cours}}",
+        "blockedHeading": "Pas encore en file",
+        "skippedHeading": "Ignorées",
+        "openSetup": "Configurer les questions",
+        "queueWhilePaused": "Le traitement est en pause. Les réponses éligibles peuvent tout de même être mises en file et attendront.",
+        "cancel": "Annuler",
+        "close": "Fermer",
         "working": "Mise en file…",
         "done": "Mises en file : {queued}. Ignorées : {skipped}.",
-        "failed": "La correction automatique n’a pas pu être mise en file."
+        "donePaused": "Mises en file : {queued} (traitement en pause). Ignorées : {skipped}.",
+        "failed": "La correction automatique n’a pas pu être mise en file.",
+        "reason": {
+          "missing_or_unapproved_guide": "Aucun barème approuvé",
+          "allocation_mismatch": "Répartition des points incorrecte",
+          "unsupported_answer": "Réponse à corriger par un enseignant",
+          "already_marked": "Déjà notée",
+          "manual_draft": "Un enseignant a commencé",
+          "already_queued": "Déjà en file",
+          "already_successful": "Déjà corrigée automatiquement",
+          "not_selected": "Non sélectionnée pour la notation",
+          "not_submitted": "Pas une copie de théorie soumise",
+          "not_found": "Réponse introuvable",
+          "needs_review": "À corriger par un enseignant",
+          "confirmed_failure": "Échec de correction antérieur",
+          "resolved_manual": "Résolue manuellement",
+          "superseded": "Tâche remplacée",
+          "unknown": "Résultat antérieur inconnu",
+          "leased": "Déjà en cours",
+          "dispatched": "Déjà en cours",
+          "processing": "Déjà en cours",
+          "other": "Ignorée ({reason})"
+        }
       },
       "markManually": "Corriger manuellement"
     },

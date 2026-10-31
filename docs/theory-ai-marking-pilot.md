@@ -2,7 +2,7 @@
 
 An admin enables automatic marking from the answer and marks already uploaded for a theory question. That action freezes authority into `theory_auto_guides` (criteria mode when typed marking points match the scheme; otherwise reference mode against approved suggestion text or `questions.model_answer`). A student submits. The submission is saved first. A database job then marks an eligible typed answer. A result that passes the structural checks is released without a per-answer Accept or Finalise click. Questions without an enabled guide, and answers that need a diagram, handwriting, or an attachment, stay on the marking screen.
 
-**Enable vs Hostinger switch:** Enable / Disable on admin screens only persist question guide settings. They do not change Hostinger env. `THEORY_AUTO_MARKING` remains the master switch for the worker. Ordinary admin UI shows Active / Paused / Setup required only — env names, cron, and provider steps stay in this document.
+**Enable vs Hostinger switch:** Enable / Disable on admin screens only persist question guide settings. They do not change Hostinger env. `THEORY_AUTO_MARKING` remains the master switch for the worker. Ordinary admin UI shows processing as Active / Paused / Unavailable (same on both tabs), and shows question-guide readiness separately (“Questions need setup”). Env names, cron, and provider steps stay in this document.
 
 **Default policy:** `theory_auto_default_policy_v1` (version 1). Custom partial-credit text is optional; when absent, the versioned default is frozen into each job snapshot as `effectivePartialCreditRules`. App constant `THEORY_AUTO_DEFAULT_POLICY_V1` must match SQL `theory_auto_default_policy_text()`.
 
@@ -10,9 +10,32 @@ An admin enables automatic marking from the answer and marks already uploaded fo
 
 `THEORY_AUTO_MARKING` defaults off and is separate from `TUTOR_AI_PROVIDER`. DeepSeek is used only when `THEORY_AI_PROVIDER=deepseek` as well. Hostinger has no resident worker. A scheduled request to `/api/internal/theory-auto-mark` can run one bounded batch. The default is 20 answers, four at a time, inside a 45-second budget. The route stays closed until `THEORY_AUTO_MARK_SECRET` is set.
 
-## Migration 069 (local; not deployed yet)
+## Migration 069 (applied on local isolated stack; hosted status must be confirmed read-only)
 
 File: `supabase/migrations/20261028120000_069_theory_auto_reference_enable.sql`
+
+**Hosted read-only checks (do not mutate):** in the SQL Editor, run only:
+
+```sql
+select version from supabase_migrations.schema_migrations
+where version in ('20261025120000', '20261028120000') order by 1;
+
+select proname from pg_proc
+where pronamespace = 'public'::regnamespace
+  and proname in (
+    'admin_enable_theory_auto_from_bank',
+    'admin_enqueue_theory_auto_bulk_attempts',
+    'admin_theory_auto_setup_preview'
+  )
+order by 1;
+
+select column_name from information_schema.columns
+where table_schema = 'public' and table_name = 'theory_auto_guides'
+  and column_name in ('marking_mode', 'reference_answer', 'policy_id', 'policy_version')
+order by 1;
+```
+
+If those rows/functions/columns are missing, apply 069 only after 068 is present and `THEORY_AUTO_MARKING` is not `on`. If they are present, do not re-run the migration.
 
 - Adds `marking_mode`, `reference_answer`, `policy_id`, `policy_version` on `theory_auto_guides`.
 - RPCs: `admin_enable_theory_auto_from_bank`, `admin_enable_theory_auto_from_bank_bulk`, `admin_theory_auto_setup_preview`, `admin_enqueue_theory_auto_bulk`, `admin_enqueue_theory_auto_bulk_attempts`.

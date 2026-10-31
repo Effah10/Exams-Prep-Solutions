@@ -2,17 +2,31 @@
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 
 import { authoriseTheoryAutoRedispatch, type TheoryAutoException } from "@/lib/admin/theory-auto-actions";
-import { enqueueTheoryAutoBulkAttemptsAction } from "@/lib/admin/theory-auto-guide-actions";
+import {
+  enqueueTheoryAutoBulkAttemptsAction,
+  previewTheoryAutoBulkAttemptsAction,
+} from "@/lib/admin/theory-auto-guide-actions";
 import type { TheoryAutoProcessingStatus } from "@/lib/admin/theory-auto-processing";
+import {
+  summariseTheoryAutoBulkPreview,
+  summariseTheoryAutoBulkResults,
+  theoryQuestionListPreview,
+  type TheoryAutoBulkPreviewSummary,
+  type TheoryAutoBulkReasonGroup,
+} from "@/lib/admin/theory-auto-preview";
 import { TheoryAutoProcessingBanner } from "@/components/admin/theory-marking/theory-auto-processing-banner";
+import { TheoryAutoBulkDialog } from "@/components/admin/theory-marking/theory-auto-bulk-dialog";
 
 import { AdminSelectField, type AdminSelectOption } from "@/components/admin/content/admin-select";
 import { studentPageWindow } from "@/lib/admin/student-directory";
 import { theoryMarkingQuery, type TheoryMarkingFilters, type TheoryMarkingStatus, type TheoryQueue, type TheoryQueueItem } from "@/lib/admin/theory-marking";
+import { theoryAutoSetupQuery } from "@/lib/admin/theory-auto-setup";
+import { adminRoutes } from "@/lib/constants/routes";
 import { cn } from "@/utils/cn";
 import team from "@/components/admin/admin-team.module.css";
 import directory from "@/components/admin/students/admin-students.module.css";
@@ -37,14 +51,22 @@ export function TheoryMarkingQueue({
 }) {
   const t = useTranslations("admin.theoryMarking");
   const f = useFormatter();
+  const router = useRouter();
   const [pendingJob, setPendingJob] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [bulkPending, setBulkPending] = useState(false);
   const [bulkNotice, setBulkNotice] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [dialogMode, setDialogMode] = useState<"confirm" | "outcome">("confirm");
+  const [preview, setPreview] = useState<TheoryAutoBulkPreviewSummary | null>(null);
+  const [outcomeGroups, setOutcomeGroups] = useState<TheoryAutoBulkReasonGroup[] | null>(null);
   const eligible = useMemo(
     () => (queue?.items ?? []).filter((item) => item.markingStatus === "awaiting" || item.markingStatus === "in_progress"),
     [queue?.items],
   );
+  const setupRequired = exceptions.some((item) => item.reason === "missing_or_unapproved_guide");
+  const setupHref = `${basePath}${theoryAutoSetupQuery({ subject: filters.subject, paper: filters.paper, page: 1, question: "" })}`;
+
   const toggle = (attemptId: string) => {
     setSelected((current) => (current.includes(attemptId) ? current.filter((id) => id !== attemptId) : [...current, attemptId]));
     setBulkNotice(null);
@@ -54,22 +76,54 @@ export function TheoryMarkingQueue({
     setSelected((current) => (current.length === ids.length ? [] : ids));
     setBulkNotice(null);
   };
-  const markSelected = async () => {
+
+  const openConfirm = async () => {
     if (!selected.length || bulkPending) return;
-    const confirmed = window.confirm(t("bulkMark.confirm", { count: selected.length }));
-    if (!confirmed) return;
     setBulkPending(true);
-    const result = await enqueueTheoryAutoBulkAttemptsAction(selected);
+    const result = await previewTheoryAutoBulkAttemptsAction(selected);
     setBulkPending(false);
     if (!result.ok) {
       setBulkNotice(t("bulkMark.failed"));
       return;
     }
-    const queued = result.results.filter((item) => item.ok && !item.skipped).length;
-    const skipped = result.results.filter((item) => item.skipped).length;
-    setBulkNotice(t("bulkMark.done", { queued, skipped }));
-    setSelected([]);
+    const summary = summariseTheoryAutoBulkPreview(result.rows, selected.length);
+    setPreview(summary);
+    setOutcomeGroups(null);
+    setDialogMode("confirm");
+    setConfirmOpen(true);
   };
+
+  const confirmQueue = async () => {
+    if (!selected.length || bulkPending) return;
+    setBulkPending(true);
+    const result = await enqueueTheoryAutoBulkAttemptsAction(selected);
+    setBulkPending(false);
+    if (!result.ok) {
+      setConfirmOpen(false);
+      setBulkNotice(t("bulkMark.failed"));
+      return;
+    }
+    const summary = summariseTheoryAutoBulkResults(result.results);
+    setOutcomeGroups(summary.groups);
+    setPreview((current) => current
+      ? { ...current, eligible: summary.queued, alreadyActive: summary.alreadyActive, groups: summary.groups, answers: result.results.length }
+      : {
+          submissions: selected.length,
+          answers: result.results.length,
+          eligible: summary.queued,
+          alreadyActive: summary.alreadyActive,
+          groups: summary.groups,
+        });
+    setDialogMode("outcome");
+    setBulkNotice(
+      processing && !processing.processingEnabled
+        ? t("bulkMark.donePaused", { queued: summary.queued, skipped: summary.skipped })
+        : t("bulkMark.done", { queued: summary.queued, skipped: summary.skipped }),
+    );
+    setSelected([]);
+    router.refresh();
+  };
+
   const reasonLabel = (reason: string | null) => {
     switch (reason) {
       case "missing_or_unapproved_guide":
@@ -96,6 +150,23 @@ export function TheoryMarkingQueue({
         return t("exceptions.reason.other");
     }
   };
+
+  const exceptionAction = (item: TheoryAutoException) => {
+    if (item.reason === "missing_or_unapproved_guide" && item.questionId) {
+      return {
+        href: `${adminRoutes.theoryMarking}${theoryAutoSetupQuery({ subject: "", paper: "", page: 1, question: item.questionId })}`,
+        label: t("exceptions.setUpQuestion"),
+      };
+    }
+    if (item.status === "unknown" || item.status === "confirmed_failure") {
+      return null;
+    }
+    return {
+      href: `${basePath}/${item.attemptId}`,
+      label: item.reason === "manual_intervention" ? t("exceptions.reviewAnswer") : t("exceptions.open"),
+    };
+  };
+
   const filtered = Boolean(filters.subject || filters.paper || filters.status);
   const subjects = queue?.subjects ?? [];
   const papers = (queue?.papers ?? []).filter((paper) => !filters.subject || paper.subjectId === filters.subject);
@@ -131,35 +202,55 @@ export function TheoryMarkingQueue({
       </header>
 
       {tabs}
-      {processing ? <TheoryAutoProcessingBanner status={processing} /> : null}
+      {processing ? (
+        <TheoryAutoProcessingBanner
+          status={processing}
+          setupRequired={setupRequired}
+          setupHref={setupRequired ? setupHref : null}
+          missingCount={exceptions.filter((item) => item.reason === "missing_or_unapproved_guide").length}
+        />
+      ) : null}
 
       {exceptions.length > 0 ? (
         <section className={cn(team.card, styles.exceptionsPanel)} aria-label={t("exceptions.title")}>
-          <h2 className={styles.setupTitle}>{t("exceptions.title")}</h2>
-          <p className={styles.subtle}>{t("exceptions.body")}</p>
+          <div className={styles.exceptionsHead}>
+            <h2 className={styles.setupTitle}>{t("exceptions.title")}</h2>
+            <p className={styles.subtle}>{t("exceptions.body")}</p>
+          </div>
           <ul className={styles.exceptionList}>
-            {exceptions.map((item) => (
-              <li key={item.jobId} className={styles.exceptionCard}>
-                <div className={styles.exceptionMain}>
-                  <Link className={styles.rowAction} href={`${basePath}/${item.attemptId}`}>{t("exceptions.open")}</Link>
-                  <span className={styles.exceptionReason} data-reason={item.reason ?? "other"}>{reasonLabel(item.reason)}</span>
-                </div>
-                {item.status === "unknown" || item.status === "confirmed_failure" ? (
-                  <button
-                    type="button"
-                    className={team.secondary}
-                    disabled={pendingJob === item.jobId}
-                    onClick={async () => {
-                      setPendingJob(item.jobId);
-                      await authoriseTheoryAutoRedispatch(item.jobId);
-                      setPendingJob(null);
-                    }}
-                  >
-                    {t("exceptions.allowAgain")}
-                  </button>
-                ) : null}
-              </li>
-            ))}
+            {exceptions.map((item) => {
+              const action = exceptionAction(item);
+              const preview = theoryQuestionListPreview({ questionText: item.questionPreview ?? "" });
+              return (
+                <li key={item.jobId} className={styles.exceptionCard}>
+                  <div className={styles.exceptionMain}>
+                    <p className={styles.cellStrong}>{item.studentName ?? t("exceptions.unknownStudent")}</p>
+                    <p className={styles.subtle}>{paperName(item.paperTitle, item.paperYear)}</p>
+                    {preview && preview !== "—" ? <p className={styles.exceptionQuestion}>{preview}</p> : null}
+                    <span className={styles.exceptionReason} data-reason={item.reason ?? "other"}>{reasonLabel(item.reason)}</span>
+                  </div>
+                  <div className={styles.exceptionActions}>
+                    {action ? <Link className={styles.rowAction} href={action.href}>{action.label}</Link> : null}
+                    <Link className={styles.rowAction} href={`${basePath}/${item.attemptId}`}>{t("exceptions.open")}</Link>
+                    {item.status === "unknown" || item.status === "confirmed_failure" ? (
+                      <button
+                        type="button"
+                        className={team.secondary}
+                        disabled={pendingJob === item.jobId}
+                        onClick={async () => {
+                          setPendingJob(item.jobId);
+                          await authoriseTheoryAutoRedispatch(item.jobId);
+                          setPendingJob(null);
+                          router.refresh();
+                        }}
+                      >
+                        {t("exceptions.allowAgain")}
+                      </button>
+                    ) : null}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         </section>
       ) : null}
@@ -215,10 +306,10 @@ export function TheoryMarkingQueue({
               <button type="button" className={team.ghost} onClick={toggleAllEligible}>
                 {selected.length === eligible.length ? t("bulkMark.clear") : t("bulkMark.selectAll")}
               </button>
-              <button type="button" className={team.primary} disabled={!selected.length || bulkPending} onClick={() => void markSelected()}>
+              <button type="button" className={team.primary} disabled={!selected.length || bulkPending} onClick={() => void openConfirm()}>
                 {bulkPending ? t("bulkMark.working") : t("bulkMark.action", { count: selected.length })}
               </button>
-              {bulkNotice ? <p className={styles.note} role="status">{bulkNotice}</p> : null}
+              {bulkNotice ? <p className={cn(styles.bulkFeedback, styles.note)} role="status">{bulkNotice}</p> : null}
             </div>
           ) : null}
           <section className={cn(team.card, team.desktopOnly, directory.tableWrap)}>
@@ -341,6 +432,17 @@ export function TheoryMarkingQueue({
           ) : null}
         </>
       )}
+
+      <TheoryAutoBulkDialog
+        open={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={() => void confirmQueue()}
+        pending={bulkPending}
+        processingEnabled={Boolean(processing?.processingEnabled)}
+        mode={dialogMode}
+        preview={preview}
+        outcomeGroups={outcomeGroups}
+      />
     </div>
   );
 }

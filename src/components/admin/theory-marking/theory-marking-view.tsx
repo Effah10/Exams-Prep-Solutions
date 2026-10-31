@@ -19,6 +19,8 @@ import {
 import { theoryAiAcceptable, type TheoryAiError, type TheoryAiRun, type TheoryAiSettings } from "@/lib/admin/theory-ai-marking";
 import type { TheoryAutoGuideView } from "@/lib/admin/theory-auto-guide";
 import { enqueueTheoryAutoBulkAction } from "@/lib/admin/theory-auto-guide-actions";
+import { summariseTheoryAutoBulkPreview, summariseTheoryAutoBulkResults, type TheoryAutoBulkPreviewSummary, type TheoryAutoBulkReasonGroup } from "@/lib/admin/theory-auto-preview";
+import { TheoryAutoBulkDialog } from "@/components/admin/theory-marking/theory-auto-bulk-dialog";
 import type { TheoryAutoProcessingStatus } from "@/lib/admin/theory-auto-processing";
 import { finaliseTheoryAssessmentAction, saveTheoryMarksAction } from "@/lib/admin/theory-marking-actions";
 import {
@@ -143,6 +145,10 @@ export function TheoryMarkingView({
   const [bulkSelected, setBulkSelected] = useState<string[]>([]);
   const [bulkPending, setBulkPending] = useState(false);
   const [bulkNotice, setBulkNotice] = useState<string | null>(null);
+  const [bulkDialogOpen, setBulkDialogOpen] = useState(false);
+  const [bulkDialogMode, setBulkDialogMode] = useState<"confirm" | "outcome">("confirm");
+  const [bulkPreview, setBulkPreview] = useState<TheoryAutoBulkPreviewSummary | null>(null);
+  const [bulkOutcomeGroups, setBulkOutcomeGroups] = useState<TheoryAutoBulkReasonGroup[] | null>(null);
 
   const readOnly = final !== null;
   const draftsRef = useRef(drafts);
@@ -458,20 +464,44 @@ export function TheoryMarkingView({
     );
   }
 
+  const openBulkConfirm = () => {
+    if (!bulkSelected.length || bulkPending) return;
+    // Detail view already selected attempt questions; treat unmarked as eligible until enqueue reports otherwise.
+    const summary = summariseTheoryAutoBulkPreview(
+      bulkSelected.map((id) => ({ eligible: true, reason: null, attemptQuestionId: id })),
+      1,
+    );
+    setBulkPreview({ ...summary, submissions: 1, answers: bulkSelected.length, eligible: bulkSelected.length });
+    setBulkOutcomeGroups(null);
+    setBulkDialogMode("confirm");
+    setBulkDialogOpen(true);
+  };
+
   const markSelectedAutomatically = async () => {
     if (!bulkSelected.length || bulkPending) return;
-    const confirmed = window.confirm(t("bulkMark.confirmQuestions", { count: bulkSelected.length }));
-    if (!confirmed) return;
     setBulkPending(true);
     const result = await enqueueTheoryAutoBulkAction(bulkSelected);
     setBulkPending(false);
     if (!result.ok) {
+      setBulkDialogOpen(false);
       setBulkNotice(t("bulkMark.failed"));
       return;
     }
-    const queued = result.results.filter((item) => item.ok && !item.skipped).length;
-    const skipped = result.results.filter((item) => item.skipped).length;
-    setBulkNotice(t("bulkMark.done", { queued, skipped }));
+    const summary = summariseTheoryAutoBulkResults(result.results);
+    setBulkOutcomeGroups(summary.groups);
+    setBulkPreview({
+      submissions: 1,
+      answers: result.results.length,
+      eligible: summary.queued,
+      alreadyActive: summary.alreadyActive,
+      groups: summary.groups,
+    });
+    setBulkDialogMode("outcome");
+    setBulkNotice(
+      processing?.processingEnabled
+        ? t("bulkMark.done", { queued: summary.queued, skipped: summary.skipped })
+        : t("bulkMark.donePaused", { queued: summary.queued, skipped: summary.skipped }),
+    );
     setBulkSelected([]);
   };
 
@@ -539,10 +569,10 @@ export function TheoryMarkingView({
               >
                 {bulkSelected.length === questions.length ? t("bulkMark.clear") : t("bulkMark.selectAll")}
               </button>
-              <button type="button" className={team.primary} disabled={!bulkSelected.length || bulkPending} onClick={() => void markSelectedAutomatically()}>
+              <button type="button" className={team.primary} disabled={!bulkSelected.length || bulkPending} onClick={openBulkConfirm}>
                 {bulkPending ? t("bulkMark.working") : t("bulkMark.actionQuestions", { count: bulkSelected.length })}
               </button>
-              {bulkNotice ? <p className={styles.note} role="status">{bulkNotice}</p> : null}
+              {bulkNotice ? <p className={cn(styles.bulkFeedback, styles.note)} role="status">{bulkNotice}</p> : null}
             </div>
           ) : null}
 
@@ -717,6 +747,17 @@ export function TheoryMarkingView({
           </div>
         </div>
       </Dialog>
+
+      <TheoryAutoBulkDialog
+        open={bulkDialogOpen}
+        onClose={() => setBulkDialogOpen(false)}
+        onConfirm={() => void markSelectedAutomatically()}
+        pending={bulkPending}
+        processingEnabled={Boolean(processing?.processingEnabled)}
+        mode={bulkDialogMode}
+        preview={bulkPreview}
+        outcomeGroups={bulkOutcomeGroups}
+      />
     </div>
   );
 }

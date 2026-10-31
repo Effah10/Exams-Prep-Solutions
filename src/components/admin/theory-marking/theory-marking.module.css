@@ -780,13 +780,112 @@
 
 .processingBanner {
   display: grid;
-  gap: 0.55rem;
+  gap: 0.75rem;
   margin: 0 0 1rem;
-  padding: 0.9rem 1rem;
+  padding: 1rem 1.15rem;
   border: 1px solid var(--admin-border);
   border-radius: var(--admin-radius);
   background: var(--admin-surface);
   box-shadow: var(--admin-shadow);
+}
+
+.guideReadiness {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.85rem 0.95rem;
+  border: 1px solid var(--admin-border);
+  border-radius: calc(var(--admin-radius) - 0.1rem);
+  background: var(--admin-soft);
+}
+
+.setupIntro {
+  padding: 1rem 1.15rem;
+}
+
+.setupIssueLine {
+  display: block;
+  margin-top: 0.35rem;
+  color: var(--admin-danger);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.exceptionsPanel {
+  padding: 1.05rem 1.15rem;
+}
+
+.exceptionsHead {
+  display: grid;
+  gap: 0.35rem;
+  margin-bottom: 0.25rem;
+}
+
+.exceptionQuestion {
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.exceptionActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.75rem;
+}
+
+.bulkFeedback {
+  flex: 1 1 12rem;
+  margin: 0;
+}
+
+.bulkSummary {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0 0 0.85rem;
+  padding-left: 1.15rem;
+  color: var(--admin-ink);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.bulkReasonBlock {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0 0 0.9rem;
+}
+
+.bulkReasonList {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bulkReasonList li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.75rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--admin-border);
+  border-radius: 0.55rem;
+  background: var(--admin-soft);
+  color: var(--admin-ink);
+  font-size: 0.86rem;
+}
+
+.dialogActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.55rem;
+  margin-top: 0.35rem;
 }
 
 .processingSteps {
@@ -843,19 +942,20 @@
 .exceptionCard {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 0.6rem 1rem;
-  padding: 0.75rem 0.9rem;
+  gap: 0.75rem 1.1rem;
+  padding: 0.95rem 1rem;
   border: 1px solid var(--admin-border);
   border-radius: var(--admin-radius);
-  background: var(--admin-soft);
+  background: var(--admin-surface);
 }
 
 .exceptionMain {
   display: grid;
   gap: 0.35rem;
-  min-width: min(100%, 16rem);
+  min-width: min(100%, 18rem);
+  flex: 1 1 16rem;
 }
 
 .exceptionReason {

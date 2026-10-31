@@ -214,6 +214,131 @@ export async function enqueueTheoryAutoBulkAttemptsAction(attemptIds: string[]):
   return { ok: true, results: parseBulkResults(data) };
 }
 
+export type TheoryAutoBulkPreviewRow = {
+  attemptQuestionId: string;
+  questionId: string;
+  attemptId: string;
+  eligible: boolean;
+  reason: string | null;
+};
+
+/** Read-only eligibility preview for selected submissions. Does not enqueue or call a provider. */
+export async function previewTheoryAutoBulkAttemptsAction(
+  attemptIds: string[],
+): Promise<{ ok: true; rows: TheoryAutoBulkPreviewRow[] } | { ok: false; error: TheoryAutoGuideError }> {
+  const gate = await requireAdminPermission("assessments.mark");
+  if (!gate.ok) return { ok: false, error: "forbidden" };
+  const ids = z.array(z.string().uuid()).min(1).max(100).safeParse(attemptIds);
+  if (!ids.success) return { ok: false, error: "invalid" };
+  const supabase = await createSupabaseServerClient();
+
+  const { data: questions, error: questionError } = await supabase
+    .from("attempt_questions")
+    .select("id, attempt_id, question_id, selected_for_submission, maximum_marks, exam_attempts!inner(status, practice_setup)")
+    .in("attempt_id", ids.data);
+  if (questionError || !questions) return { ok: false, error: "unavailable" };
+
+  const attemptQuestionIds = questions.map((row) => String(row.id));
+  const questionIds = [...new Set(questions.map((row) => String(row.question_id)))];
+
+  const [{ data: guides }, { data: jobs }, { data: marks }, { data: assessments }] = await Promise.all([
+    questionIds.length
+      ? supabase
+          .from("theory_auto_guides")
+          .select("question_id, enabled, approved_revision, content_revision, answer_kind")
+          .in("question_id", questionIds)
+      : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
+    attemptQuestionIds.length
+      ? supabase
+          .from("theory_auto_jobs")
+          .select("attempt_question_id, guide_revision, status")
+          .in("attempt_question_id", attemptQuestionIds)
+      : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
+    attemptQuestionIds.length
+      ? supabase
+          .from("theory_assessment_marks")
+          .select("attempt_question_id, updated_by")
+          .in("attempt_question_id", attemptQuestionIds)
+      : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
+    ids.data.length
+      ? supabase.from("theory_assessments").select("attempt_id, status").in("attempt_id", ids.data)
+      : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
+  ]);
+
+  const guideByQuestion = new Map(
+    (guides ?? []).map((row) => [String(row.question_id).toLowerCase(), row] as const),
+  );
+  const jobsByAnswer = new Map<string, Array<{ guide_revision: string; status: string }>>();
+  for (const row of jobs ?? []) {
+    const key = String(row.attempt_question_id).toLowerCase();
+    const list = jobsByAnswer.get(key) ?? [];
+    list.push({ guide_revision: String(row.guide_revision), status: String(row.status) });
+    jobsByAnswer.set(key, list);
+  }
+  const manual = new Set(
+    (marks ?? [])
+      .filter((row) => row.updated_by != null)
+      .map((row) => String(row.attempt_question_id).toLowerCase()),
+  );
+  const markedAttempts = new Set(
+    (assessments ?? [])
+      .filter((row) => row.status === "marked")
+      .map((row) => String(row.attempt_id).toLowerCase()),
+  );
+
+  const rows: TheoryAutoBulkPreviewRow[] = [];
+  for (const row of questions) {
+    const attemptQuestionId = String(row.id).toLowerCase();
+    const attemptId = String(row.attempt_id).toLowerCase();
+    const questionId = String(row.question_id).toLowerCase();
+    const attempt = Array.isArray(row.exam_attempts) ? row.exam_attempts[0] : row.exam_attempts;
+    const status = attempt && typeof attempt === "object" && "status" in attempt ? String(attempt.status) : "";
+    const questionType =
+      attempt && typeof attempt === "object" && attempt.practice_setup && typeof attempt.practice_setup === "object"
+        ? String((attempt.practice_setup as { questionType?: unknown }).questionType ?? "")
+        : "";
+
+    let reason: string | null = null;
+    if (!["submitted", "auto_submitted"].includes(status) || questionType !== "theory") reason = "not_submitted";
+    else if (!row.selected_for_submission) reason = "not_selected";
+    else if (markedAttempts.has(attemptId)) reason = "already_marked";
+    else if (manual.has(attemptQuestionId)) reason = "manual_draft";
+    else {
+      const guide = guideByQuestion.get(questionId);
+      const approved =
+        guide
+        && guide.enabled === true
+        && guide.answer_kind === "typed"
+        && guide.approved_revision
+        && guide.approved_revision === guide.content_revision;
+      if (!approved) reason = "missing_or_unapproved_guide";
+      else {
+        const existing = (jobsByAnswer.get(attemptQuestionId) ?? []).find(
+          (job) => job.guide_revision === String(guide.content_revision),
+        );
+        if (existing) {
+          if (existing.status === "queued") reason = "already_queued";
+          else if (existing.status === "successful") reason = "already_successful";
+          else if (["leased", "dispatched", "unknown"].includes(existing.status)) reason = existing.status;
+          else if (["needs_review", "confirmed_failure", "resolved_manual", "superseded"].includes(existing.status)) {
+            reason = existing.status;
+          }
+        }
+      }
+    }
+
+    rows.push({
+      attemptQuestionId,
+      questionId,
+      attemptId,
+      eligible: reason === null,
+      reason,
+    });
+  }
+
+  return { ok: true, rows };
+}
+
 export async function disableTheoryAutoGuideAction(questionId: string, expectedGuideRevision: string): Promise<TheoryAutoGuideResult> {
   const gate = await requireAdminPermission("assessments.mark");
   if (!gate.ok) return { ok: false, error: "forbidden" };

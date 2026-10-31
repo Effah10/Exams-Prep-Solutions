@@ -3446,7 +3446,19 @@
         "badge": {
           "active": "Active",
           "paused": "Paused",
+          "unavailable": "Unavailable",
           "setup_required": "Setup required"
+        },
+        "explanation": {
+          "active": "Server processing is on. Queued answers can be marked automatically.",
+          "paused": "Server processing is paused. You can still set up guides and queue answers; marking will wait until processing is turned on.",
+          "unavailable": "Automatic marking is switched on, but the marking provider is not ready yet."
+        },
+        "guides": {
+          "needsSetup": "Questions need setup",
+          "needsSetupBody": "Some theory questions still need an approved answer and marks before automatic marking can run.",
+          "needsSetupCount": "{count, plural, one {# question still needs enabling.} other {# questions still need enabling.}}",
+          "setUpQuestions": "Set up questions"
         }
       },
       "bulkMark": {
@@ -3459,14 +3471,53 @@
         "selectQuestion": "Select question {number}",
         "confirm": "Queue automatic marking for {count, plural, one {# submission} other {# submissions}}? This does not call the provider yet.",
         "confirmQuestions": "Queue automatic marking for {count, plural, one {# question} other {# questions}}? This does not call the provider yet.",
+        "confirmTitle": "Queue automatic marking",
+        "confirmBody": "Review what can be queued. This does not call the provider yet.",
+        "confirmAction": "Queue {count, plural, one {# eligible answer} other {# eligible answers}}",
+        "outcomeTitle": "Queue result",
+        "outcomeActiveBody": "Eligible answers are queued for automatic marking.",
+        "outcomePausedBody": "Answers were queued while processing is paused. They will wait until processing is turned on.",
+        "summarySubmissions": "{count, plural, one {# submission selected} other {# submissions selected}}",
+        "summaryAnswers": "{count, plural, one {# answer in selection} other {# answers in selection}}",
+        "summaryEligible": "{count, plural, one {# answer eligible to queue} other {# answers eligible to queue}}",
+        "summaryAlreadyActive": "{count, plural, one {# already queued or processing} other {# already queued or processing}}",
+        "blockedHeading": "Cannot queue yet",
+        "skippedHeading": "Skipped",
+        "openSetup": "Set up questions",
+        "queueWhilePaused": "Processing is paused. Eligible answers can still be queued and will wait.",
+        "cancel": "Cancel",
+        "close": "Close",
         "working": "Queuing…",
         "done": "Queued {queued}. Skipped {skipped}.",
-        "failed": "Automatic marking could not be queued. Try again shortly."
+        "donePaused": "Queued {queued} while processing is paused. Skipped {skipped}.",
+        "failed": "Automatic marking could not be queued. Try again shortly.",
+        "reason": {
+          "missing_or_unapproved_guide": "No approved marking guide",
+          "allocation_mismatch": "Mark allocation does not match",
+          "unsupported_answer": "Answer needs a teacher",
+          "already_marked": "Already marked",
+          "manual_draft": "Teacher has started marking",
+          "already_queued": "Already queued",
+          "already_successful": "Already marked automatically",
+          "not_selected": "Not selected for marking",
+          "not_submitted": "Not a submitted theory paper",
+          "not_found": "Answer not found",
+          "needs_review": "Needs a teacher",
+          "confirmed_failure": "Earlier marking failed",
+          "resolved_manual": "Resolved manually",
+          "superseded": "Superseded job",
+          "unknown": "Unknown earlier result",
+          "leased": "Already processing",
+          "dispatched": "Already processing",
+          "processing": "Already processing",
+          "other": "Skipped ({reason})"
+        }
       },
       "markManually": "Mark manually",
       "setup": {
         "heading": "Automatic marking setup",
         "lede": "Enable automatic marking from the uploaded answer and marks already on each question. Filter by paper to enable several at once.",
+        "ledeDetail": "Custom partial-credit rules stay optional. The default policy is used when they are left blank.",
         "filtersLabel": "Filter theory questions",
         "question": "Question",
         "guideStatus": "Question guide",
@@ -3493,12 +3544,19 @@
         "enableSelected": "Enable selected ({count})",
         "enablingSelected": "Enabling…",
         "bulkDone": "Enabled {enabled}. Skipped {skipped}.",
-        "bulkFailed": "Could not enable automatic marking for the selection."
+        "bulkDoneDetail": "Enabled {enabled}. Skipped {skipped} ({detail}).",
+        "bulkFailed": "Could not enable automatic marking for the selection.",
+        "filterPaperHint": "Choose a subject and paper, then Apply, to enable several eligible questions at once.",
+        "noneEnableable": "No questions on this paper are ready to enable yet. Open a row to see what is missing.",
+        "cannotEnable": "This question cannot be enabled yet."
       },
       "exceptions": {
         "title": "Needs a teacher",
         "body": "These answers were saved. Automatic marking did not release a result.",
         "open": "Open submission",
+        "setUpQuestion": "Set up question",
+        "reviewAnswer": "Review answer",
+        "unknownStudent": "Student",
         "allowAgain": "Allow again",
         "reason": {
           "missing_or_unapproved_guide": "No approved marking guide",

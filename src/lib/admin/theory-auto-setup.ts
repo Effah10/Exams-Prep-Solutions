@@ -24,6 +24,10 @@ export type TheoryAutoSetupListItem = {
   paperYear: number | null;
   status: AutoGuideStatus | "unavailable";
   publicationStatus: string;
+  /** First setup issue from bank preview, when enable is blocked. */
+  setupIssue: string | null;
+  enableable: boolean;
+  paperOrder: number | null;
 };
 
 export function parseTheoryMarkingTab(params: Record<string, string | string[] | undefined>): TheoryMarkingTab {
