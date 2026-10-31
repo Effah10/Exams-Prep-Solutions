@@ -1499,7 +1499,10 @@
       "unavailableTitle": "Aggiornamento del database necessario",
       "unavailableBody": "I progressi saranno disponibili dopo l’applicazione della migrazione.",
       "forbiddenTitle": "Progressi non disponibili",
-      "forbiddenBody": "Accedi con un account studente attivo per vedere i tuoi progressi."
+      "forbiddenBody": "Accedi con un account studente attivo per vedere i tuoi progressi.",
+      "progressNavUnreadAria": "{label}, {count} risultati non letti",
+      "resultReadyTitle": "Il tuo risultato di teoria è pronto",
+      "resultReadyAction": "Vedi risultato"
     },
     "exams": {
       "title": "Esami",
@@ -2040,20 +2043,30 @@
       "topicCountsUnavailable": "Conteggi domande non disponibili",
       "practiceTitle": "Pratica",
       "pastPapersTitle": "Prove passate",
-      "pastPapersDescription": "Prove a scelta multipla cronometrate nell’ordine originale. Il timer continua se esci.",
+      "pastPapersDescription": "Prove oggettive e di teoria a tempo nell’ordine originale. Il timer continua se esci.",
       "papersError": "Impossibile caricare le prove passate in questo momento.",
       "papersUnavailable": "Le prove passate saranno disponibili dopo l’aggiornamento locale del database.",
-      "papersEmpty": "Non sono ancora disponibili prove a scelta multipla pubblicate.",
-      "paperMeta": "{year} · {count} domande · {duration} minuti",
+      "papersEmpty": "Non sono ancora disponibili prove pubblicate.",
+      "paperMeta": "{count} domande · {duration} minuti",
+      "paperMetaTheory": "Rispondi a {answer} di {count} · {marks} punti · {duration} minuti",
+      "paperMetaTheorySimple": "{count} domande · {duration} minuti",
+      "paperRowTitle": "{year} · {type}",
+      "paperTypeObjective": "Obiettivo",
+      "paperTypeTheory": "Teoria",
       "startPaper": "Inizia prova",
       "paperUnavailable": "Non disponibile",
       "continueTitle": "Continua a imparare",
+      "recentResultsTitle": "Risultati recenti",
+      "recentResultsEmpty": "I tuoi risultati appariranno qui dopo la prima pratica.",
+      "recentResultScore": "{awarded} / {maximum} ({percentage}%)",
+      "recentResultNew": "Nuovo",
+      "recentResultView": "Vedi risultato",
       "modeNavigation": "Modalità di apprendimento",
       "learnTitle": "Impara",
       "learnDescription": "Pratica senza timer per materia o argomento, con feedback dopo ogni risposta.",
       "learnActionStart": "Inizia Learn",
       "learnActionContinue": "Continua Learn",
-      "pastPapersDescriptionShort": "Prove pubblicate a tempo nel loro ordine originale.",
+      "pastPapersDescriptionShort": "Prove oggettive e di teoria pubblicate a tempo nel loro ordine originale.",
       "mockTitle": "Simulazione",
       "mockDescription": "Una prova oggettiva generata. Scegli difficoltà, tempo e feedback.",
       "mockAction": "Inizia simulazione",
@@ -3504,7 +3517,7 @@
         "cannotEnable": "Questa domanda non può ancora essere attivata."
       },
       "exceptions": {
-        "title": "Serve un docente",
+        "title": "Da controllare",
         "body": "Queste risposte sono salvate. La correzione automatica non ha pubblicato un risultato.",
         "open": "Apri elaborato",
         "setUpQuestion": "Configura domanda",
@@ -3524,9 +3537,9 @@
           "manual_intervention": "Un docente ha iniziato a valutare questa risposta",
           "ambiguous_mark": "Il voto richiede una decisione del docente",
           "missing_reference_answer": "Manca la risposta di riferimento",
-          "other": "Serve un docente"
+          "other": "Da controllare"
         },
-        "bodySimple": "Queste risposte richiedono attenzione. Apri il compito e usa Correggi il compito, oppure valuta manualmente."
+        "bodySimple": "Questi compiti richiedono attenzione. Apri il compito e usa Correggi il compito, oppure valuta manualmente."
       },
       "autoGuide": {
         "title": "Correzione automatica",
@@ -3713,7 +3726,7 @@
         "above": "I punti non possono superare {maximum}."
       },
       "commentLabel": "Commento per lo studente (facoltativo)",
-      "commentHint": "Visibile allo studente solo dopo la finalizzazione. {count}/{max}",
+      "commentHint": "Mostrato con il risultato pubblicato. {count}/{max}",
       "guideTitle": "Guida alla correzione ({count, plural, one {# punto} other {# punti}})",
       "guideNote": "Visibile solo ai correttori. Mostra la guida attuale della banca domande.",
       "panelLabel": "Avanzamento della correzione",
@@ -3737,7 +3750,7 @@
         "selection": "L'invio non rispetta la regola di selezione.",
         "unsaved": "Salva le ultime modifiche."
       },
-      "draftPrivate": "Punteggi e commenti in bozza restano privati fino alla finalizzazione.",
+      "draftPrivate": "I punteggi manuali restano privati fino alla finalizzazione. Correggi il compito pubblica il risultato a fine valutazione.",
       "finaliseError": {
         "incomplete": "Non è ancora possibile finalizzare i punteggi:",
         "conflict": "Questi punteggi sono stati modificati altrove. Aggiorna prima di finalizzare.",
@@ -3877,19 +3890,33 @@
       },
       "markManually": "Correggi manualmente",
       "progress": {
-        "waiting": "In attesa",
-        "marking": "In correzione",
+        "waiting": "In attesa del processore",
+        "marking": "Correzione in corso",
+        "finishing": "Completamento risultati",
         "marked": "Corretto",
         "needsAttention": "Da controllare"
       },
       "markPaper": {
         "action": "Correggi il compito",
         "actionSelected": "Correggi i compiti selezionati ({count})",
+        "preparing": "Preparazione correzione…",
+        "preparingHint": "Guide e coda in preparazione.",
         "working": "Correzione…",
         "failed": "La correzione automatica non è partita. Riprova tra poco.",
         "released": "La correzione è completa e il risultato è pubblicato.",
         "progress": "Avanzamento: {phase}.",
+        "counts": "{marked} di {total} corretti · {waiting} in attesa",
+        "markingCounts": "Correzione · {marking} in corso · {waiting} in attesa · {marked} di {total} fatti",
+        "waitingHint": "Le risposte in coda attendono il processore di correzione.",
+        "finishing": "Completamento risultati…",
+        "finishingHint": "Le risposte sono corrette. Pubblicazione del risultato studente.",
+        "dailyCap": "Limite giornaliero di correzione raggiunto.",
+        "dailyCapNext": "Le nuove risposte restano in coda fino a domani. Il cron riprenderà allora.",
+        "dailyCapWhileMarking": "Limite raggiunto per le risposte ancora in coda. La correzione attiva continua.",
+        "workerUnavailable": "L’elaborazione automatica non è disponibile al momento.",
+        "workerUnavailableNext": "I lavori restano in coda per la prossima esecuzione pianificata. Verifica che la correzione automatica sia attiva.",
         "needsAttention": "Alcune risposte richiedono attenzione prima della pubblicazione.",
+        "needsAttentionNext": "Apri Correggi manualmente o risolvi il problema elencato, poi riprova Correggi il compito.",
         "done": "Completato. {marked} corretti, {waiting} in corso.",
         "doneProgress": "Correzione in corso per {waiting} compito/i. {marked} già corretti.",
         "doneAttention": "{marked} corretti, {waiting} in corso, {attention} da controllare.",
@@ -3903,7 +3930,8 @@
           "stale": "La domanda è cambiata. Ricarica e usa Correggi il compito.",
           "marks": "I punteggi non sono pronti per la correzione automatica.",
           "unequal_question_marks": "Questa prova mescola punteggi diversi mentre la regola di selezione richiede punti uguali. Correggi la configurazione prima di correggere.",
-          "paper_structure_invalid": "La regola di selezione o i punti di questa prova non consentono di definire un totale."
+          "paper_structure_invalid": "La regola di selezione o i punti di questa prova non consentono di definire un totale.",
+          "release_delayed": "Le risposte sono corrette ma il risultato non è ancora pubblicato. Controlla la struttura della prova o riprova Correggi il compito."
         }
       }
     },

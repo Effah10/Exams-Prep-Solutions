@@ -14,6 +14,7 @@ export type TheoryAutoException = {
   status: string;
   reason: string | null;
   studentName: string | null;
+  subjectName: string | null;
   paperTitle: string | null;
   paperYear: number | null;
   questionPreview: string | null;
@@ -53,7 +54,7 @@ export async function loadTheoryAutoExceptions(): Promise<TheoryAutoException[]>
     const [{ data: attempts }, { data: answerRows }] = await Promise.all([
       supabase
         .from("exam_attempts")
-        .select("id, paper_snapshot, profiles:student_id(full_name)")
+        .select("id, paper_snapshot, profiles:student_id(full_name), subjects:subject_id(name)")
         .in("id", attemptIds),
       attemptQuestionIds.length
         ? supabase
@@ -72,6 +73,9 @@ export async function loadTheoryAutoExceptions(): Promise<TheoryAutoException[]>
       const profile = attempt && typeof attempt === "object"
         ? (Array.isArray(attempt.profiles) ? attempt.profiles[0] : attempt.profiles)
         : null;
+      const subject = attempt && typeof attempt === "object"
+        ? (Array.isArray(attempt.subjects) ? attempt.subjects[0] : attempt.subjects)
+        : null;
       const paper = attempt && typeof attempt.paper_snapshot === "object" && attempt.paper_snapshot
         ? (attempt.paper_snapshot as Record<string, unknown>)
         : null;
@@ -88,6 +92,9 @@ export async function loadTheoryAutoExceptions(): Promise<TheoryAutoException[]>
         questionId: answer?.question_id ? String(answer.question_id) : null,
         studentName: profile && typeof profile === "object" && "full_name" in profile
           ? String(profile.full_name ?? "") || null
+          : null,
+        subjectName: subject && typeof subject === "object" && "name" in subject
+          ? String(subject.name ?? "") || null
           : null,
         paperTitle: typeof paper?.title === "string" ? paper.title : null,
         paperYear: typeof paper?.year === "number" ? paper.year : paper?.year != null ? Number(paper.year) : null,

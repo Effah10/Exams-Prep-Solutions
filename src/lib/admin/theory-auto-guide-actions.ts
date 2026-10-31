@@ -449,6 +449,177 @@ export async function markTheoryPaperAction(attemptId: string): Promise<MarkTheo
   return parsed;
 }
 
+export type MarkPaperProgressQuestion = {
+  attemptQuestionId: string;
+  displayOrder: number;
+  jobStatus: string | null;
+  reviewReason: string | null;
+  awarded: number | null;
+  maximum: number | null;
+  marks: Record<string, number>;
+  comment: string;
+};
+
+export type MarkPaperProgressIssue = {
+  code: string;
+  attemptQuestionId?: string;
+};
+
+export type MarkPaperProgress = {
+  attemptId: string;
+  phase: "waiting" | "marking" | "marked" | "needs_attention" | "daily_cap" | "finishing";
+  waiting: number;
+  marking: number;
+  completed: number;
+  needsAttention: number;
+  selected: number;
+  dailyCapReached: boolean;
+  structureMaximum: number | null;
+  assessment: {
+    status: string;
+    revision: number;
+    awardedTotal: number | null;
+    maximumTotal: number | null;
+    percentage: number | null;
+    assessedAt: string | null;
+  } | null;
+  questions: MarkPaperProgressQuestion[];
+  issues: MarkPaperProgressIssue[];
+};
+
+function parseMarkPaperProgress(data: unknown): MarkPaperProgress | null {
+  const row = data && typeof data === "object" ? (data as Record<string, unknown>) : null;
+  if (!row || typeof row.attemptId !== "string") return null;
+  const phase =
+    row.phase === "waiting" || row.phase === "marking" || row.phase === "marked"
+      || row.phase === "needs_attention" || row.phase === "daily_cap" || row.phase === "finishing"
+      ? row.phase
+      : "needs_attention";
+  const assessmentRaw = row.assessment && typeof row.assessment === "object"
+    ? (row.assessment as Record<string, unknown>)
+    : null;
+  const questions = Array.isArray(row.questions)
+    ? row.questions.flatMap((item): MarkPaperProgressQuestion[] => {
+        if (!item || typeof item !== "object") return [];
+        const q = item as Record<string, unknown>;
+        if (typeof q.attemptQuestionId !== "string") return [];
+        const marksRaw = q.marks && typeof q.marks === "object" ? (q.marks as Record<string, unknown>) : {};
+        const marks: Record<string, number> = {};
+        for (const [key, value] of Object.entries(marksRaw)) {
+          const num = typeof value === "number" ? value : Number(value);
+          if (Number.isFinite(num)) marks[key] = num;
+        }
+        return [{
+          attemptQuestionId: q.attemptQuestionId,
+          displayOrder: Number(q.displayOrder) || 0,
+          jobStatus: typeof q.jobStatus === "string" ? q.jobStatus : null,
+          reviewReason: typeof q.reviewReason === "string" ? q.reviewReason : null,
+          awarded: q.awarded == null ? null : Number(q.awarded),
+          maximum: q.maximum == null ? null : Number(q.maximum),
+          marks,
+          comment: typeof q.comment === "string" ? q.comment : "",
+        }];
+      })
+    : [];
+  const issues = Array.isArray(row.issues)
+    ? row.issues.flatMap((item): MarkPaperProgressIssue[] => {
+        if (!item || typeof item !== "object") return [];
+        const entry = item as Record<string, unknown>;
+        if (typeof entry.code !== "string") return [];
+        return [{
+          code: entry.code,
+          attemptQuestionId: typeof entry.attemptQuestionId === "string" ? entry.attemptQuestionId : undefined,
+        }];
+      })
+    : [];
+  const structureMaximum = row.structureMaximum == null ? null : Number(row.structureMaximum);
+  return {
+    attemptId: row.attemptId,
+    phase,
+    waiting: Number(row.waiting) || 0,
+    marking: Number(row.marking) || 0,
+    completed: Number(row.completed) || 0,
+    needsAttention: Number(row.needsAttention) || 0,
+    selected: Number(row.selected) || 0,
+    dailyCapReached: row.dailyCapReached === true,
+    structureMaximum: Number.isFinite(structureMaximum) ? structureMaximum : null,
+    assessment: assessmentRaw && typeof assessmentRaw.status === "string"
+      ? {
+          status: assessmentRaw.status,
+          revision: Number(assessmentRaw.revision) || 0,
+          awardedTotal: assessmentRaw.awardedTotal == null ? null : Number(assessmentRaw.awardedTotal),
+          maximumTotal: assessmentRaw.maximumTotal == null ? null : Number(assessmentRaw.maximumTotal),
+          percentage: assessmentRaw.percentage == null ? null : Number(assessmentRaw.percentage),
+          assessedAt: typeof assessmentRaw.assessedAt === "string" ? assessmentRaw.assessedAt : null,
+        }
+      : null,
+    questions,
+    issues,
+  };
+}
+
+/** Read-only Mark paper progress for polling (no enqueue side effects). */
+export async function loadMarkPaperProgressAction(attemptId: string): Promise<MarkPaperProgress | null> {
+  const gate = await requireAdminPermission("assessments.mark");
+  if (!gate.ok) return null;
+  if (!z.string().uuid().safeParse(attemptId).success) return null;
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc("admin_theory_mark_paper_progress", { p_attempt_id: attemptId });
+  if (error) return null;
+  return parseMarkPaperProgress(data);
+}
+
+/**
+ * Authenticated, awaited worker pass after Mark paper enqueue.
+ * Requires assessments.mark. Reuses claim / dispatch / cap / duplicate protection.
+ * Does not expose the cron secret.
+ */
+export async function processTheoryAutoNowAction(attemptId?: string): Promise<{
+  ok: true;
+  enabled: boolean;
+  claimed: number;
+  providerCalls: number;
+  dailyCapHits: number;
+} | { ok: false; error: TheoryAutoGuideError }> {
+  const gate = await requireAdminPermission("assessments.mark");
+  if (!gate.ok) return { ok: false, error: "forbidden" };
+  if (attemptId && !z.string().uuid().safeParse(attemptId).success) return { ok: false, error: "invalid" };
+  const { runTheoryAutoWorker } = await import("@/lib/ai/theory-assessment/auto-server");
+  const workerId = `admin-${gate.auth.user.id.replace(/-/g, "").slice(0, 12)}`;
+  const result = await runTheoryAutoWorker(workerId);
+  if (attemptId) revalidatePath(`${adminRoutes.theoryMarking}/${attemptId}`);
+  revalidatePath(adminRoutes.theoryMarking);
+  return {
+    ok: true,
+    enabled: result.enabled !== false,
+    claimed: result.claimed,
+    providerCalls: result.providerCalls,
+    dailyCapHits: result.dailyCapHits ?? 0,
+  };
+}
+
+/** Read-only queue snapshot for live list refresh (same shape as the page loader). */
+export async function loadTheoryMarkingQueueSnapshotAction(input: {
+  subjectId?: string | null;
+  paperId?: string | null;
+  status?: string | null;
+  limit?: number;
+  offset?: number;
+}): Promise<unknown | null> {
+  const gate = await requireAdminPermission("assessments.mark");
+  if (!gate.ok) return null;
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc("admin_theory_marking_queue_snapshot", {
+    p_subject_id: input.subjectId || null,
+    p_paper_id: input.paperId || null,
+    p_status: input.status || null,
+    p_limit: input.limit ?? 20,
+    p_offset: input.offset ?? 0,
+  });
+  if (error) return null;
+  return data;
+}
+
 /** Mark several papers from the submissions list. */
 export async function markTheoryPapersAction(attemptIds: string[]): Promise<
   { ok: true; results: MarkTheoryPaperResult[] } | { ok: false; error: TheoryAutoGuideError }
@@ -464,6 +635,11 @@ export async function markTheoryPapersAction(attemptIds: string[]): Promise<
   const results = Array.isArray(row?.results)
     ? row.results.map((item) => parseMarkPaperResult(item))
     : [];
+  const needsProcessing = results.some((item) => item.ok && (item.waiting > 0 || item.marking > 0));
+  if (needsProcessing) {
+    const { runTheoryAutoWorker } = await import("@/lib/ai/theory-assessment/auto-server");
+    await runTheoryAutoWorker(`admin-bulk-${gate.auth.user.id.replace(/-/g, "").slice(0, 12)}`);
+  }
   revalidatePath(adminRoutes.theoryMarking);
   return { ok: true, results };
 }

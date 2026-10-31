@@ -1,7 +1,15 @@
 import { parseTheoryAiConfig } from "./config.ts";
 
 export const THEORY_AUTO_POLL_MS = 8000;
-export const THEORY_AUTO_POLL_LIMIT = 8;
+/** Longer window so a fresh theory submission can reach release without admin clicks. */
+export const THEORY_AUTO_POLL_LIMIT = 30;
+/** Admin Mark paper live progress: shorter interval, longer overall window. */
+export const THEORY_MARK_PAPER_POLL_MS = 3000;
+export const THEORY_MARK_PAPER_POLL_LIMIT = 40;
+/** Bounded rechecks while answers are complete but release has not landed. */
+export const THEORY_MARK_PAPER_FINISHING_LIMIT = 8;
+/** Admin submissions list refresh while work is in flight. */
+export const THEORY_MARKING_QUEUE_POLL_MS = 5000;
 export const THEORY_AUTO_BATCH_LIMIT = 20;
 export const THEORY_AUTO_BATCH_MAX = 40;
 export const THEORY_AUTO_CONCURRENCY = 4;

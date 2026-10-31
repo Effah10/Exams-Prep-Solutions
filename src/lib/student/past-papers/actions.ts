@@ -87,11 +87,21 @@ export async function setTheorySelectionAction(input: { attemptId: string; attem
 }
 
 export async function submitPastPaperAction(attemptId:string) {
-  await requireStudent();
+  const { profile } = await requireStudent();
   try { const s=await createSupabaseServerClient(); const {data,error}=await s.rpc("student_learning_submit",{p_attempt_id:attemptId});
     if(error) return {status:"error" as const,code:mapRpcError(error.message)};
     const session=parsePastPaperSession(data);
     await reconcileRankingQuietly(attemptId);
+    // Theory jobs enqueue on submit via DB trigger. Ownership-checked kick only;
+    // reuses worker claims (no duplicate paid calls). Cron remains the fallback.
+    if (session.delivery === "theory") {
+      try {
+        const { scheduleTheoryAutoForStudentAttempt } = await import("./schedule-theory-auto");
+        await scheduleTheoryAutoForStudentAttempt(profile.id, attemptId);
+      } catch {
+        /* Cron will pick up queued jobs. */
+      }
+    }
     revalidatePath("/student/dashboard"); revalidatePath(pastPaperAttemptHref(attemptId));
     return {status:"ok" as const,data:session,href:pastPaperResultsHref(attemptId)};
   } catch { return {status:"error" as const,code:"submit_failed"}; }

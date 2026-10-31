@@ -8,6 +8,7 @@ import { parseStudentTutorPilot, studentTutorPilotAllows } from "@/lib/tutor/stu
 import { loadCachedStudentAvatarPath } from "@/lib/student/avatar/storage";
 import { loadStudentMobileNav } from "@/lib/student/mobile-nav-queries";
 import { loadStudentOnboarding } from "@/lib/student/onboarding-queries";
+import { getStudentUnreadResultCount } from "@/lib/student/results/unread-queries";
 import { getStudentUnreadTicketCount } from "@/lib/support/ticket-queries";
 import { STUDENT_THEME_COOKIE, parseStudentTheme } from "@/lib/student/theme";
 
@@ -20,10 +21,11 @@ const loadStudentShellData = cache(async () => {
 
   // Avatar signed URLs are resolved via /api/student/avatar so Storage latency
   // does not block shell/HTML for every navigation.
-  const [onboarding, avatarLookup, unreadTicketCount, mobileNav] = await Promise.all([
+  const [onboarding, avatarLookup, unreadTicketCount, unreadResultCount, mobileNav] = await Promise.all([
     loadStudentOnboarding(profile.id),
     loadCachedStudentAvatarPath(profile.id),
     getStudentUnreadTicketCount(),
+    getStudentUnreadResultCount(),
     loadStudentMobileNav(profile.id),
   ]);
 
@@ -35,12 +37,13 @@ const loadStudentShellData = cache(async () => {
     onboarding,
     avatarUrl: hasAvatar ? "/api/student/avatar" : null,
     unreadTicketCount,
+    unreadResultCount,
     bottomNav: mobileNav,
   };
 });
 
 export default async function StudentLayout({ children }: { children: ReactNode }) {
-  const { profile, theme, onboarding, avatarUrl, unreadTicketCount, bottomNav } = await loadStudentShellData();
+  const { profile, theme, onboarding, avatarUrl, unreadTicketCount, unreadResultCount, bottomNav } = await loadStudentShellData();
   const tutorIncluded = studentTutorPilotAllows(parseStudentTutorPilot(process.env), profile.id);
 
   return (
@@ -51,6 +54,7 @@ export default async function StudentLayout({ children }: { children: ReactNode 
       onboarding={onboarding}
       avatarUrl={avatarUrl}
       unreadTicketCount={unreadTicketCount}
+      unreadResultCount={unreadResultCount}
       bottomNav={bottomNav}
       tutorIncluded={tutorIncluded}
     >

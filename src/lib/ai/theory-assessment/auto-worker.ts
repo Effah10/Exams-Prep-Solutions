@@ -175,10 +175,13 @@ export async function processAutoJobs(input: {
   timeoutMs: number;
   maxOutputTokens: number;
 }) {
-  if (!input.rollout || !input.provider) return { claimed: 0, providerCalls: 0 };
+  if (!input.rollout || !input.provider) {
+    return { claimed: 0, providerCalls: 0, dailyCapHits: 0, enabled: false as const };
+  }
   const started = Date.now();
   const jobs = await input.store.claim(input.workerId, input.limit);
   let providerCalls = 0;
+  let dailyCapHits = 0;
   const provider = input.provider;
   let active = 0;
   const queue = [...jobs];
@@ -204,7 +207,10 @@ export async function processAutoJobs(input: {
       return;
     }
     const dispatched = await input.store.dispatch(job.id, job.operationId, input.workerId, provider.id, provider.model);
-    if (!dispatched.ok) return;
+    if (!dispatched.ok) {
+      if (dispatched.code === "daily_cap") dailyCapHits += 1;
+      return;
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), input.timeoutMs);
     let response;
@@ -256,5 +262,5 @@ export async function processAutoJobs(input: {
     };
     next();
   });
-  return { claimed: jobs.length, providerCalls };
+  return { claimed: jobs.length, providerCalls, dailyCapHits, enabled: true as const };
 }

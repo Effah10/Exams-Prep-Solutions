@@ -11,7 +11,23 @@ export async function loadSubjectPapers(subjectId: string): Promise<SubjectPaper
     if (error) return { status: error.code === "PGRST202" ? "unavailable" : "error" };
     const row = (data ?? {}) as Record<string, unknown>;
     return { status:"ok", entitled: row.entitled === true, papers: (Array.isArray(row.papers) ? row.papers : []).map((value) => {
-      const p=value as Record<string,unknown>; return { id:String(p.id), title:p.title?String(p.title):null, year:p.year==null?null:Number(p.year), paperType:String(p.paperType), paperNumber:p.paperNumber?String(p.paperNumber):null, durationMinutes:p.durationMinutes==null?null:Number(p.durationMinutes), instructions:p.instructions?String(p.instructions):null, questionCount:Number(p.questionCount)||0, startable:p.startable===true, reason:p.reason?String(p.reason):null };
+      const p=value as Record<string,unknown>;
+      const answerCount = p.answerCount == null ? null : Number(p.answerCount);
+      const totalMarks = p.totalMarks == null ? null : Number(p.totalMarks);
+      return {
+        id: String(p.id),
+        title: p.title ? String(p.title) : null,
+        year: p.year == null ? null : Number(p.year),
+        paperType: String(p.paperType),
+        paperNumber: p.paperNumber ? String(p.paperNumber) : null,
+        durationMinutes: p.durationMinutes == null ? null : Number(p.durationMinutes),
+        instructions: p.instructions ? String(p.instructions) : null,
+        questionCount: Number(p.questionCount) || 0,
+        answerCount: Number.isFinite(answerCount) ? answerCount : null,
+        totalMarks: Number.isFinite(totalMarks) ? totalMarks : null,
+        startable: p.startable === true,
+        reason: p.reason ? String(p.reason) : null,
+      };
     }) };
   } catch { return { status:"error" }; }
 }
@@ -37,5 +53,5 @@ export async function loadLatestPastPaper(subjectId:string): Promise<{status:"ok
 }
 
 export async function loadExamsCatalogue():Promise<{status:"ok";entitled:boolean;papers:StudentExamPaper[]}|{status:"unavailable"|"error"}>{
- try{const s=await createSupabaseServerClient();const {data,error}=await s.rpc("student_exams_catalogue");if(error)return{status:error.code==="PGRST202"?"unavailable":"error"};const row=(data??{}) as Record<string,unknown>;const papers=(Array.isArray(row.papers)?row.papers:[]).map(value=>{const p=value as Record<string,unknown>;return{id:String(p.id),title:p.title?String(p.title):null,year:p.year==null?null:Number(p.year),paperType:String(p.paperType),paperNumber:p.paperNumber?String(p.paperNumber):null,durationMinutes:p.durationMinutes==null?null:Number(p.durationMinutes),instructions:null,questionCount:Number(p.questionCount)||0,startable:p.startable===true,reason:p.reason?String(p.reason):null,subjectId:String(p.subjectId),subjectName:String(p.subjectName),subjectSlug:String(p.subjectSlug),resumeAttemptId:p.resumeAttemptId?String(p.resumeAttemptId):null};});return{status:"ok",entitled:row.entitled===true,papers};}catch{return{status:"error"};}
+ try{const s=await createSupabaseServerClient();const {data,error}=await s.rpc("student_exams_catalogue");if(error)return{status:error.code==="PGRST202"?"unavailable":"error"};const row=(data??{}) as Record<string,unknown>;const papers=(Array.isArray(row.papers)?row.papers:[]).map(value=>{const p=value as Record<string,unknown>;return{id:String(p.id),title:p.title?String(p.title):null,year:p.year==null?null:Number(p.year),paperType:String(p.paperType),paperNumber:p.paperNumber?String(p.paperNumber):null,durationMinutes:p.durationMinutes==null?null:Number(p.durationMinutes),instructions:null,questionCount:Number(p.questionCount)||0,answerCount:p.answerCount==null?null:Number(p.answerCount),totalMarks:p.totalMarks==null?null:Number(p.totalMarks),startable:p.startable===true,reason:p.reason?String(p.reason):null,subjectId:String(p.subjectId),subjectName:String(p.subjectName),subjectSlug:String(p.subjectSlug),resumeAttemptId:p.resumeAttemptId?String(p.resumeAttemptId):null};});return{status:"ok",entitled:row.entitled===true,papers};}catch{return{status:"error"};}
 }

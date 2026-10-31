@@ -1499,7 +1499,10 @@
       "unavailableTitle": "Mise à jour de la base requise",
       "unavailableBody": "Les progrès seront disponibles après l’application de leur migration.",
       "forbiddenTitle": "Progrès indisponibles",
-      "forbiddenBody": "Connectez-vous avec un compte élève actif pour voir vos progrès."
+      "forbiddenBody": "Connectez-vous avec un compte élève actif pour voir vos progrès.",
+      "progressNavUnreadAria": "{label}, {count} résultats non lus",
+      "resultReadyTitle": "Votre résultat de théorie est prêt",
+      "resultReadyAction": "Voir le résultat"
     },
     "exams": {
       "title": "Examens",
@@ -2040,20 +2043,30 @@
       "topicCountsUnavailable": "Comptes de questions indisponibles",
       "practiceTitle": "Entraînement",
       "pastPapersTitle": "Anciens sujets",
-      "pastPapersDescription": "Sujets objectifs chronométrés dans l’ordre original. Le minuteur continue si vous quittez la page.",
+      "pastPapersDescription": "Sujets objectifs et de théorie chronométrés dans l’ordre original. Le minuteur continue si vous quittez la page.",
       "papersError": "Impossible de charger les anciens sujets pour le moment.",
       "papersUnavailable": "Les anciens sujets seront disponibles après la mise à jour locale de la base.",
-      "papersEmpty": "Aucun sujet objectif publié n’est disponible.",
-      "paperMeta": "{year} · {count} questions · {duration} minutes",
+      "papersEmpty": "Aucun sujet publié n’est encore disponible.",
+      "paperMeta": "{count} questions · {duration} minutes",
+      "paperMetaTheory": "Répondre à {answer} sur {count} · {marks} points · {duration} minutes",
+      "paperMetaTheorySimple": "{count} questions · {duration} minutes",
+      "paperRowTitle": "{year} · {type}",
+      "paperTypeObjective": "Objectif",
+      "paperTypeTheory": "Théorie",
       "startPaper": "Commencer",
       "paperUnavailable": "Indisponible",
       "continueTitle": "Continuer à apprendre",
+      "recentResultsTitle": "Résultats récents",
+      "recentResultsEmpty": "Vos résultats apparaîtront ici après votre première pratique.",
+      "recentResultScore": "{awarded} / {maximum} ({percentage}%)",
+      "recentResultNew": "Nouveau",
+      "recentResultView": "Voir le résultat",
       "modeNavigation": "Modes d’apprentissage",
       "learnTitle": "Apprendre",
       "learnDescription": "Entraînement sans minuteur par matière ou thème, avec retour après chaque réponse.",
       "learnActionStart": "Commencer Learn",
       "learnActionContinue": "Continuer Learn",
-      "pastPapersDescriptionShort": "Sujets publiés chronométrés dans leur ordre original.",
+      "pastPapersDescriptionShort": "Sujets objectifs et de théorie publiés chronométrés dans leur ordre original.",
       "mockTitle": "Examen blanc",
       "mockDescription": "Une épreuve objective générée. Vous choisissez la difficulté, le temps et le retour.",
       "mockAction": "Commencer l'examen blanc",
@@ -3504,7 +3517,7 @@
         "cannotEnable": "Cette question ne peut pas encore être activée."
       },
       "exceptions": {
-        "title": "À corriger par un enseignant",
+        "title": "À traiter",
         "body": "Ces réponses sont enregistrées. La correction automatique n’a pas publié de résultat.",
         "open": "Ouvrir la copie",
         "setUpQuestion": "Configurer la question",
@@ -3524,9 +3537,9 @@
           "manual_intervention": "Un enseignant a commencé à noter cette réponse",
           "ambiguous_mark": "La note demande une décision enseignante",
           "missing_reference_answer": "La réponse de référence manque",
-          "other": "À corriger par un enseignant"
+          "other": "À traiter"
         },
-        "bodySimple": "Ces réponses demandent une attention. Ouvrez la copie et utilisez Corriger la copie, ou notez manuellement."
+        "bodySimple": "Ces copies demandent une attention. Ouvrez la copie et utilisez Corriger la copie, ou notez manuellement."
       },
       "autoGuide": {
         "title": "Correction automatique",
@@ -3713,7 +3726,7 @@
         "above": "Les points ne peuvent pas dépasser {maximum}."
       },
       "commentLabel": "Commentaire pour l'élève (facultatif)",
-      "commentHint": "Visible par l'élève uniquement après la finalisation. {count}/{max}",
+      "commentHint": "Affiché avec le résultat publié. {count}/{max}",
       "guideTitle": "Guide de correction ({count, plural, one {# élément} other {# éléments}})",
       "guideNote": "Visible uniquement par les correcteurs. Affiche le guide actuel de la banque de questions.",
       "panelLabel": "Progression de la correction",
@@ -3737,7 +3750,7 @@
         "selection": "La soumission ne respecte pas la règle de sélection.",
         "unsaved": "Enregistrez vos dernières modifications."
       },
-      "draftPrivate": "Les notes et commentaires en brouillon restent privés jusqu'à la finalisation.",
+      "draftPrivate": "Les notes manuelles restent privées jusqu’à la finalisation. Corriger la copie publie le résultat dès que la notation est terminée.",
       "finaliseError": {
         "incomplete": "Les notes ne peuvent pas encore être finalisées :",
         "conflict": "Ces notes ont été modifiées ailleurs. Actualisez avant de finaliser.",
@@ -3877,19 +3890,33 @@
       },
       "markManually": "Corriger manuellement",
       "progress": {
-        "waiting": "En attente",
-        "marking": "Correction",
+        "waiting": "En attente du processeur",
+        "marking": "Correction en cours",
+        "finishing": "Finalisation des résultats",
         "marked": "Corrigé",
         "needsAttention": "À traiter"
       },
       "markPaper": {
         "action": "Corriger la copie",
         "actionSelected": "Corriger les copies sélectionnées ({count})",
+        "preparing": "Préparation de la correction…",
+        "preparingHint": "Les guides et la file d’attente sont en cours de préparation.",
         "working": "Correction…",
         "failed": "La correction automatique n’a pas pu démarrer. Réessayez bientôt.",
         "released": "La correction est terminée et le résultat est publié.",
         "progress": "Progression : {phase}.",
+        "counts": "{marked} sur {total} corrigées · {waiting} en attente",
+        "markingCounts": "Correction · {marking} en cours · {waiting} en attente · {marked} sur {total} faites",
+        "waitingHint": "Les réponses en file attendent le processeur de correction.",
+        "finishing": "Finalisation des résultats…",
+        "finishingHint": "Les réponses sont corrigées. Publication du résultat élève.",
+        "dailyCap": "Limite quotidienne de correction atteinte.",
+        "dailyCapNext": "Les nouvelles réponses restent en file jusqu’à demain. Le cron reprendra alors.",
+        "dailyCapWhileMarking": "Limite atteinte pour les réponses encore en file. La correction en cours continue.",
+        "workerUnavailable": "Le traitement automatique n’est pas disponible pour le moment.",
+        "workerUnavailableNext": "Les tâches restent en file pour le prochain passage planifié. Vérifiez que la correction automatique est activée.",
         "needsAttention": "Certaines réponses demandent une attention avant publication.",
+        "needsAttentionNext": "Ouvrez Corriger manuellement ou corrigez le problème listé, puis réessayez Corriger la copie.",
         "done": "Terminé. {marked} corrigées, {waiting} en cours.",
         "doneProgress": "Correction en cours pour {waiting} copie(s). {marked} déjà corrigée(s).",
         "doneAttention": "{marked} corrigées, {waiting} en cours, {attention} à traiter.",
@@ -3903,7 +3930,8 @@
           "stale": "La question a changé. Rechargez puis utilisez Corriger la copie.",
           "marks": "Les points ne sont pas prêts pour la correction automatique.",
           "unequal_question_marks": "Cette épreuve mélange des barèmes différents alors que la règle de sélection exige des points égaux. Corrigez la configuration avant de corriger.",
-          "paper_structure_invalid": "La règle de sélection ou les points de cette épreuve ne permettent pas de définir un total."
+          "paper_structure_invalid": "La règle de sélection ou les points de cette épreuve ne permettent pas de définir un total.",
+          "release_delayed": "Les réponses sont corrigées mais le résultat n’est pas encore publié. Vérifiez la structure de l’épreuve ou réessayez Corriger la copie."
         }
       }
     },

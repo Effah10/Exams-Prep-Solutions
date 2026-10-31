@@ -67,7 +67,9 @@ function store(): AutoJobStore {
 export async function runTheoryAutoWorker(workerId: string) {
   const auto = parseTheoryAutoConfig(process.env);
   const theory = getTheoryAiConfig();
-  if (!auto.rollout || !theory.enabled) return { claimed: 0, providerCalls: 0 };
+  if (!auto.rollout || !theory.enabled) {
+    return { claimed: 0, providerCalls: 0, dailyCapHits: 0, enabled: false as const };
+  }
   const admin = createSupabaseAdminClient();
   await admin.rpc("theory_auto_set_runtime", { p_daily_cap: auto.dailyCap });
   return processAutoJobs({

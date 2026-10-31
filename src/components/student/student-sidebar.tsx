@@ -8,6 +8,7 @@ import { useEffect, useId, useRef } from "react";
 
 import { BrandLogo } from "@/components/layouts/brand-logo";
 import { useStudentSupportUnread } from "@/components/student/help/support-unread-provider";
+import { useStudentResultsUnread } from "@/components/student/results/results-unread-provider";
 import { logoutAction } from "@/lib/auth/actions";
 import { publicRoutes } from "@/lib/constants/routes";
 import {
@@ -117,8 +118,10 @@ function NavGroup({
   tutorIncluded?: boolean;
 }) {
   const items = getAvailableStudentNav(group, { tutorIncluded });
-  const unread = useStudentSupportUnread();
+  const helpUnread = useStudentSupportUnread();
+  const resultsUnread = useStudentResultsUnread();
   const tHelp = useTranslations("student.help");
+  const tProgress = useTranslations("student.progress");
 
   if (items.length === 0) {
     return null;
@@ -132,7 +135,17 @@ function NavGroup({
         const active = item.id === activeId;
         const itemLabel = tNav(item.id);
         const soonLabel = item.soon ? tNav("comingSoon") : "";
-        const showBadge = item.id === "help" && unread.count > 0;
+        const badgeCount = item.id === "help"
+          ? helpUnread.count
+          : item.id === "progress"
+            ? resultsUnread.count
+            : 0;
+        const showBadge = badgeCount > 0;
+        const unreadAria = item.id === "help"
+          ? tHelp("helpNavUnreadAria", { label: itemLabel, count: badgeCount })
+          : item.id === "progress"
+            ? tProgress("progressNavUnreadAria", { label: itemLabel, count: badgeCount })
+            : null;
 
         return (
           <Link
@@ -143,8 +156,8 @@ function NavGroup({
             aria-current={active ? "page" : undefined}
             title={collapsed ? (soonLabel ? `${itemLabel}. ${soonLabel}` : itemLabel) : undefined}
             aria-label={
-              showBadge
-                ? tHelp("helpNavUnreadAria", { label: itemLabel, count: unread.count })
+              showBadge && unreadAria
+                ? unreadAria
                 : soonLabel
                   ? `${itemLabel}. ${soonLabel}`
                   : undefined
@@ -162,7 +175,7 @@ function NavGroup({
             {item.soon && !collapsed ? <span className={styles.navSoon}>{soonLabel}</span> : null}
             {showBadge && !collapsed ? (
               <span className={styles.navBadge} aria-hidden="true">
-                {unread.count > 99 ? "99+" : unread.count}
+                {badgeCount > 99 ? "99+" : badgeCount}
               </span>
             ) : null}
           </Link>

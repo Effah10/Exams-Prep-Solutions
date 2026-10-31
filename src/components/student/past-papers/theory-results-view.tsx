@@ -1,12 +1,16 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 
 import { StudentExamWatermark, studentExamWatermarkHost } from "@/components/student/exam/student-exam-watermark";
 import { TheoryAutoStatus } from "@/components/student/past-papers/theory-auto-status";
+import { CompletionCelebration } from "@/components/student/results/completion-celebration";
+import { useStudentResultsUnread } from "@/components/student/results/results-unread-provider";
 import type { TheoryAutoStudentState } from "@/lib/student/past-papers/auto-state";
 import { theoryPastPaperCounts, type TheoryPastPaperQuestion, type TheoryPastPaperSession } from "@/lib/student/past-papers/types";
+import { consumeResultsCelebration } from "@/lib/student/results-celebration";
+import { markResultViewedAction } from "@/lib/student/results/viewed-actions";
 import { cn } from "@/utils/cn";
 
 import styles from "@/components/student/practice/practice.module.css";
@@ -38,15 +42,31 @@ export function TheoryResultsView({
   autoMarking?: TheoryAutoStudentState | null;
 }) {
   const t = useTranslations("student.pastPapers");
+  const tProgress = useTranslations("student.progress");
   const format = useFormatter();
   const counts = theoryPastPaperCounts(session.questions);
+  const { refresh: refreshUnread } = useStudentResultsUnread();
   const [liveAuto, setLiveAuto] = useState(autoMarking);
+  const [celebrateOpen, setCelebrateOpen] = useState(false);
   const onAutoChange = useCallback((next: TheoryAutoStudentState) => setLiveAuto(next), []);
   const when = (value: string | null) => (value ? format.dateTime(new Date(value), { dateStyle: "medium", timeStyle: "short" }) : null);
   const submitted = when(session.submittedAt);
   const assessment = session.assessment?.status === "marked" ? session.assessment : null;
   const markedOn = assessment ? when(assessment.assessedAt) : null;
   const auto = liveAuto ?? autoMarking;
+  const answered = Math.max(0, counts.answered);
+  const totalSelected = Math.max(answered + counts.unanswered, session.questions.filter((q) => q.included !== false).length);
+
+  useEffect(() => {
+    if (!assessment) return;
+    const timer = window.setTimeout(() => {
+      setCelebrateOpen(consumeResultsCelebration(session.attemptId));
+    }, 0);
+    void markResultViewedAction(session.attemptId).then((result) => {
+      if (result.ok) refreshUnread();
+    });
+    return () => window.clearTimeout(timer);
+  }, [assessment, refreshUnread, session.attemptId]);
 
   return (
     <div className={styles.page}>
@@ -57,7 +77,7 @@ export function TheoryResultsView({
 
       {assessment ? (
         <section className={styles.assessed} data-testid="theory-assessed">
-          <h2>{t("assessed.title")}</h2>
+          <h2>{tProgress("resultReadyTitle")}</h2>
           <p className={styles.assessedScore}>
             {t("assessed.score", { awarded: format.number(assessment.awarded), maximum: format.number(assessment.maximum) })}
             <span>{t("assessed.percentage", { percentage: format.number(assessment.percentage) })}</span>
@@ -143,6 +163,20 @@ export function TheoryResultsView({
         })}
       </ol>
       <p><a href={backHref}>{t("backToPapers")}</a></p>
+
+      {assessment ? (
+        <CompletionCelebration
+          open={celebrateOpen}
+          onDismiss={() => setCelebrateOpen(false)}
+          percentage={assessment.percentage}
+          correct={answered}
+          totalQuestions={Math.max(1, totalSelected)}
+          subjectName={subjectName}
+          modeLabel={t("theoryBadge")}
+          timedOut={session.status === "auto_submitted"}
+          empty={answered === 0}
+        />
+      ) : null}
     </div>
   );
 }

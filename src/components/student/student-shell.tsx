@@ -11,6 +11,7 @@ import {
   StudentOnboardingProvider,
 } from "@/components/student/tour/onboarding-provider";
 import { StudentSupportUnreadProvider } from "@/components/student/help/support-unread-provider";
+import { StudentResultsUnreadProvider } from "@/components/student/results/results-unread-provider";
 import { StudentDrawer, StudentSidebar } from "@/components/student/student-sidebar";
 import { StudentTopbar } from "@/components/student/student-topbar";
 import { studentRoutes } from "@/lib/constants/routes";
@@ -53,6 +54,7 @@ type StudentShellProps = {
   studyActionKind?: StudyActionKind;
   avatarUrl?: string | null;
   unreadTicketCount?: number;
+  unreadResultCount?: number;
   bottomNav?: readonly MobileNavChoice[];
   tutorIncluded?: boolean;
   children: ReactNode;
@@ -66,6 +68,7 @@ export function StudentShell({
   studyActionKind = "explore",
   avatarUrl = null,
   unreadTicketCount = 0,
+  unreadResultCount = 0,
   bottomNav,
   tutorIncluded = false,
   children,
@@ -135,39 +138,41 @@ export function StudentShell({
       studyActionKind={studyActionKind}
     >
       <StudentSupportUnreadProvider initialCount={unreadTicketCount}>
-        <div
-          className={cn(styles.shell, collapsed && styles.shellCollapsed)}
-          data-theme={resolvedTheme}
-          data-sidebar={collapsed ? "collapsed" : "expanded"}
-          data-bottom-nav={bottomNavVisible ? "visible" : "hidden"}
-          data-student-shell="true"
-        >
-          <StudentSidebar fullName={fullName} avatarUrl={liveAvatarUrl} collapsed={collapsed} mode="desktop" tutorIncluded={tutorIncluded} />
-          <div className={styles.frame}>
-            <StudentTopbar
+        <StudentResultsUnreadProvider initialCount={unreadResultCount}>
+          <div
+            className={cn(styles.shell, collapsed && styles.shellCollapsed)}
+            data-theme={resolvedTheme}
+            data-sidebar={collapsed ? "collapsed" : "expanded"}
+            data-bottom-nav={bottomNavVisible ? "visible" : "hidden"}
+            data-student-shell="true"
+          >
+            <StudentSidebar fullName={fullName} avatarUrl={liveAvatarUrl} collapsed={collapsed} mode="desktop" tutorIncluded={tutorIncluded} />
+            <div className={styles.frame}>
+              <StudentTopbar
+                fullName={fullName}
+                avatarUrl={liveAvatarUrl}
+                theme={resolvedTheme}
+                sidebarCollapsed={collapsed}
+                onToggleSidebar={toggleSidebar}
+                onOpenMenu={() => setMenuPath(pathname)}
+                pageTitle={pageTitle}
+                crumbs={crumbs}
+              />
+              <main id="main-content" tabIndex={-1} className={styles.main}>
+                <StudentCrumbsContext.Provider value={setCrumbs}>{children}</StudentCrumbsContext.Provider>
+              </main>
+            </div>
+            {bottomNavVisible ? <StudentBottomNav choices={bottomNav} /> : null}
+            <StudentDrawer
+              open={menuOpen}
               fullName={fullName}
               avatarUrl={liveAvatarUrl}
-              theme={resolvedTheme}
-              sidebarCollapsed={collapsed}
-              onToggleSidebar={toggleSidebar}
-              onOpenMenu={() => setMenuPath(pathname)}
-              pageTitle={pageTitle}
-              crumbs={crumbs}
+              onClose={() => setMenuPath(null)}
+              tutorIncluded={tutorIncluded}
             />
-            <main id="main-content" tabIndex={-1} className={styles.main}>
-              <StudentCrumbsContext.Provider value={setCrumbs}>{children}</StudentCrumbsContext.Provider>
-            </main>
+            <StudentOnboardingOverlays />
           </div>
-          {bottomNavVisible ? <StudentBottomNav choices={bottomNav} /> : null}
-          <StudentDrawer
-            open={menuOpen}
-            fullName={fullName}
-            avatarUrl={liveAvatarUrl}
-            onClose={() => setMenuPath(null)}
-            tutorIncluded={tutorIncluded}
-          />
-          <StudentOnboardingOverlays />
-        </div>
+        </StudentResultsUnreadProvider>
       </StudentSupportUnreadProvider>
     </StudentOnboardingProvider>
   );

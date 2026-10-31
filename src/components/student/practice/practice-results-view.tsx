@@ -12,9 +12,11 @@ import { formatNumber } from "@/i18n/display";
 import { RichContent, RichInline } from "@/components/content/rich-content";
 import { StudentExamWatermark, studentExamWatermarkHost } from "@/components/student/exam/student-exam-watermark";
 import { CompletionCelebration } from "@/components/student/results/completion-celebration";
+import { useStudentResultsUnread } from "@/components/student/results/results-unread-provider";
 import { StudentBreadcrumb } from "@/components/student/student-breadcrumb";
 import { Button } from "@/components/ui/button";
 import { consumeResultsCelebration } from "@/lib/student/results-celebration";
+import { markResultViewedAction } from "@/lib/student/results/viewed-actions";
 import { cn } from "@/utils/cn";
 import styles from "@/components/student/practice/practice.module.css";
 
@@ -73,6 +75,7 @@ export function PracticeResultsView({
   const empty = Math.max(0, total - unanswered) === 0;
   const timedOut = session.status === "auto_submitted";
 
+  const { refresh: refreshUnread } = useStudentResultsUnread();
   const [filter, setFilter] = useState<ReviewFilter>("all");
   const [celebrateOpen, setCelebrateOpen] = useState(forceCelebrate);
   const [open, setOpen] = useState<Set<string>>(
@@ -90,8 +93,13 @@ export function PracticeResultsView({
     const timer = window.setTimeout(() => {
       setCelebrateOpen(consumeResultsCelebration(session.attemptId));
     }, 0);
+    if (session.objectiveScore != null) {
+      void markResultViewedAction(session.attemptId).then((result) => {
+        if (result.ok) refreshUnread();
+      });
+    }
     return () => window.clearTimeout(timer);
-  }, [forceCelebrate, session.attemptId]);
+  }, [forceCelebrate, refreshUnread, session.attemptId, session.objectiveScore]);
 
   const filtered = useMemo(() => {
     if (filter === "all") return review;

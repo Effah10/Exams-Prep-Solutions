@@ -22,9 +22,11 @@ import { cn } from "@/utils/cn";
 import styles from "@/components/student/student-subjects.module.css";
 import type { SubjectPapersResult } from "@/lib/student/past-papers/queries";
 import { StartPaperButton } from "@/components/student/past-papers/start-paper-button";
-import { pastPaperAttemptHref } from "@/lib/student/past-papers/links";
+import { pastPaperAttemptHref, pastPaperResultsHref } from "@/lib/student/past-papers/links";
 import type { loadLatestPastPaper } from "@/lib/student/past-papers/queries";
 import type { loadLatestResumableMock } from "@/lib/student/mock/queries";
+import type { SubjectRecentResult } from "@/lib/student/results/unread-queries";
+import type { StudentPaper } from "@/lib/student/past-papers/types";
 
 /**
  * unavailable: no learning subject. empty: no eligible objective questions. error: the practice
@@ -42,9 +44,38 @@ type Props = {
   pinnedSlugs?: string[];
   practice: SubjectPracticeState;
   papers?: SubjectPapersResult;
+  recentResults?: SubjectRecentResult[];
   latestPaper?: Awaited<ReturnType<typeof loadLatestPastPaper>>;
   latestMock?: Awaited<ReturnType<typeof loadLatestResumableMock>>;
 };
+
+function paperRowTitle(paper: StudentPaper, typeLabel: string, yearLabel: string) {
+  return `${yearLabel} · ${typeLabel}`;
+}
+
+function paperMetaLine(
+  paper: StudentPaper,
+  labels: {
+    theory: (values: { answer: string; count: string; marks: string; duration: string | number }) => string;
+    theorySimple: (values: { count: string; duration: string | number }) => string;
+    objective: (values: { count: string; duration: string | number }) => string;
+  },
+  formatValue: (value: number) => string,
+) {
+  const duration = paper.durationMinutes ?? "—";
+  if (paper.paperType === "theory") {
+    if (paper.answerCount != null && paper.totalMarks != null) {
+      return labels.theory({
+        answer: formatValue(paper.answerCount),
+        count: formatValue(paper.questionCount),
+        marks: formatValue(paper.totalMarks),
+        duration,
+      });
+    }
+    return labels.theorySimple({ count: formatValue(paper.questionCount), duration });
+  }
+  return labels.objective({ count: formatValue(paper.questionCount), duration });
+}
 
 export async function StudentSubjectDetailView({
   result,
@@ -52,6 +83,7 @@ export async function StudentSubjectDetailView({
   pinnedSlugs = [],
   practice,
   papers = { status: "unavailable" },
+  recentResults = [],
   latestPaper = { status: "empty" },
   latestMock = { status: "empty" },
 }: Props) {
@@ -150,6 +182,40 @@ export async function StudentSubjectDetailView({
                 <Button href={latestMock.href}>{t("mockResumeNamed", { subject: label })}</Button>
               </div>
             ) : null}
+            <div className={styles.recentResults} data-testid="subject-recent-results">
+              <p className={styles.practiceLead}>{t("recentResultsTitle")}</p>
+              {recentResults.length === 0 ? (
+                <p className={styles.practiceNote}>{t("recentResultsEmpty")}</p>
+              ) : (
+                <ul className={styles.recentResultsList}>
+                  {recentResults.map((item) => {
+                    const typeLabel = item.paperType === "theory" ? t("paperTypeTheory") : t("paperTypeObjective");
+                    const year = item.year ?? "—";
+                    const score = item.awarded != null && item.maximum != null && item.percentage != null
+                      ? t("recentResultScore", {
+                          awarded: formatNumber(item.awarded, locale),
+                          maximum: formatNumber(item.maximum, locale),
+                          percentage: formatNumber(item.percentage, locale),
+                        })
+                      : null;
+                    return (
+                      <li key={item.attemptId} className={styles.recentResultRow}>
+                        <div className={styles.recentResultCopy}>
+                          <p className={styles.topicName}>
+                            {t("paperRowTitle", { year, type: typeLabel })}
+                            {item.unread ? <span className={styles.recentResultNew}>{t("recentResultNew")}</span> : null}
+                          </p>
+                          {score ? <p className={styles.topicMeta}>{score}</p> : null}
+                        </div>
+                        <Button href={pastPaperResultsHref(item.attemptId)} variant="secondary">
+                          {t("recentResultView")}
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
           </div>
         </section>
 
@@ -187,7 +253,27 @@ export async function StudentSubjectDetailView({
             {papers.status === "error" ? <p className={styles.practiceNote}>{t("papersError")}</p> : papers.status !== "ok" ? <p className={styles.practiceNote}>{t("papersUnavailable")}</p> : papers.papers.length === 0 ? <p className={styles.practiceNote}>{t("papersEmpty")}</p> : (
               <ul className={styles.topicList}>{papers.papers.map((paper) => (
                 <li key={paper.id} className={styles.topicRow}>
-                  <div className={styles.topicInfo}><p className={styles.topicName}>{paper.title ?? `${paper.year ?? ""} ${paper.paperNumber ?? ""}`}</p><p className={styles.topicMeta}>{t("paperMeta", { year: paper.year ?? "—", count: paper.questionCount, duration: paper.durationMinutes ?? "—" })}</p>{paper.instructions ? <p className={styles.practiceNote}>{paper.instructions}</p> : null}</div>
+                  <div className={styles.topicInfo}>
+                    <p className={styles.topicName}>
+                      {paperRowTitle(
+                        paper,
+                        paper.paperType === "theory" ? t("paperTypeTheory") : t("paperTypeObjective"),
+                        String(paper.year ?? "—"),
+                      )}
+                    </p>
+                    <p className={styles.topicMeta}>
+                      {paperMetaLine(
+                        paper,
+                        {
+                          theory: (values) => t("paperMetaTheory", values),
+                          theorySimple: (values) => t("paperMetaTheorySimple", values),
+                          objective: (values) => t("paperMeta", values),
+                        },
+                        (value) => formatNumber(value, locale),
+                      )}
+                    </p>
+                    {paper.instructions ? <p className={styles.practiceNote}>{paper.instructions}</p> : null}
+                  </div>
                   {paper.startable && papers.entitled && paper.durationMinutes ? <StartPaperButton paperId={paper.id} label={t("startPaper")} duration={paper.durationMinutes} instructions={paper.instructions} /> : <span className={styles.practiceNote}>{papers.entitled ? t("paperUnavailable") : t("practiceAccessTitle")}</span>}
                 </li>
               ))}</ul>

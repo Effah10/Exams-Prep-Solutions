@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowLeft, CheckCircle2, CircleDashed, RefreshCw } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, CircleDashed, Loader2, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -10,7 +10,13 @@ import { RichContent } from "@/components/content/rich-content";
 import { TheoryAutoGuideForm } from "@/components/admin/theory-marking/theory-auto-guide-form";
 import { Dialog } from "@/components/ui/dialog";
 import type { TheoryAutoGuideView } from "@/lib/admin/theory-auto-guide";
-import { markTheoryPaperAction, type MarkTheoryPaperBlocker } from "@/lib/admin/theory-auto-guide-actions";
+import {
+  loadMarkPaperProgressAction,
+  markTheoryPaperAction,
+  processTheoryAutoNowAction,
+  type MarkPaperProgress,
+  type MarkTheoryPaperBlocker,
+} from "@/lib/admin/theory-auto-guide-actions";
 import type { TheoryAutoProcessingStatus } from "@/lib/admin/theory-auto-processing";
 import { finaliseTheoryAssessmentAction, saveTheoryMarksAction } from "@/lib/admin/theory-marking-actions";
 import {
@@ -23,6 +29,11 @@ import {
   type TheoryAssessmentDetail,
   type TheoryMarkingError,
 } from "@/lib/admin/theory-marking";
+import {
+  THEORY_MARK_PAPER_FINISHING_LIMIT,
+  THEORY_MARK_PAPER_POLL_LIMIT,
+  THEORY_MARK_PAPER_POLL_MS,
+} from "@/lib/ai/theory-assessment/auto-config";
 import type { TheoryAnswerNode } from "@/lib/student/past-papers/types";
 import { cn } from "@/utils/cn";
 import team from "@/components/admin/admin-team.module.css";
@@ -30,13 +41,21 @@ import directory from "@/components/admin/students/admin-students.module.css";
 import styles from "@/components/admin/theory-marking/theory-marking.module.css";
 
 const SAVE_DELAY_MS = 800;
-const ISSUE_CODES = ["selection_incomplete", "nothing_selected", "marks_not_configured", "part_marks_conflict", "not_reviewed", "above_maximum"] as const;
+const ISSUE_CODES = ["selection_incomplete", "nothing_selected", "marks_not_configured", "part_marks_conflict", "not_reviewed", "above_maximum", "unequal_question_marks", "paper_structure_invalid"] as const;
 type IssueCode = (typeof ISSUE_CODES)[number];
 const isIssueCode = (code: string): code is IssueCode => (ISSUE_CODES as readonly string[]).includes(code);
 
 const MANUAL_FINALISE_ISSUE_CODES = new Set<IssueCode>(["marks_not_configured", "part_marks_conflict", "not_reviewed"]);
 
-type MarkPaperPhase = "waiting" | "marking" | "marked" | "needs_attention";
+type MarkPaperPhase =
+  | "preparing"
+  | "waiting"
+  | "marking"
+  | "finishing"
+  | "marked"
+  | "needs_attention"
+  | "daily_cap"
+  | "worker_unavailable";
 
 type Draft = { marks: Record<string, string>; comment: string };
 type Saved = { marks: Record<string, number>; comment: string };
@@ -116,6 +135,7 @@ export function TheoryMarkingView({
       : null,
   );
 
+  const [manualMode, setManualMode] = useState(false);
   const [manualOpen, setManualOpen] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(questions.map((question) => {
       const hasMarks = Object.keys(question.marks).length > 0;
@@ -124,10 +144,16 @@ export function TheoryMarkingView({
     })),
   );
   const [markPaperPending, setMarkPaperPending] = useState(false);
-  const [markPaperNotice, setMarkPaperNotice] = useState<string | null>(null);
   const [markPaperPhase, setMarkPaperPhase] = useState<MarkPaperPhase | null>(
     detail.assessment.status === "marked" ? "marked" : null,
   );
+  const [markPaperProgress, setMarkPaperProgress] = useState<MarkPaperProgress | null>(null);
+  const [markPaperBlockers, setMarkPaperBlockers] = useState<MarkTheoryPaperBlocker[]>([]);
+  const pollCountRef = useRef(0);
+  const finishingPollsRef = useRef(0);
+  const pollingRef = useRef(false);
+  const workerKickRef = useRef(false);
+  const tabHiddenRef = useRef(false);
 
   const readOnly = final !== null;
   const draftsRef = useRef(drafts);
@@ -283,37 +309,242 @@ export function TheoryMarkingView({
       case "missing_or_unapproved_guide":
       case "missing_reference_answer":
         return markPaperText("markPaper.blocker.missing_reference_answer");
+      case "release_delayed":
+        return markPaperText("markPaper.blocker.release_delayed");
+      case "not_reviewed":
+        return markPaperText("issue.not_reviewed");
+      case "unequal_question_marks":
+        return markPaperText("markPaper.blocker.unequal_question_marks");
+      case "paper_structure_invalid":
+        return markPaperText("markPaper.blocker.paper_structure_invalid");
       default: {
+        const issueKey = `issue.${code}`;
+        const issue = markPaperText(issueKey);
+        if (issue !== issueKey) return issue;
         const specific = markPaperText(`markPaper.blocker.${code}`);
         return specific !== `markPaper.blocker.${code}` ? specific : null;
       }
     }
   }, [markPaperText]);
 
-  const markPaperSuccessNotice = useCallback((phase: MarkPaperPhase, alreadyMarked: boolean, blockers: MarkTheoryPaperBlocker[]) => {
-    if (phase === "marked" || alreadyMarked) {
-      const released = markPaperText("markPaper.released");
-      return released !== "markPaper.released" ? released : markPaperText("progress.marked");
+  const applyProgress = useCallback((progress: MarkPaperProgress) => {
+    setMarkPaperProgress(progress);
+    if (progress.phase === "daily_cap") setMarkPaperPhase("daily_cap");
+    else if (progress.phase === "marked" || progress.assessment?.status === "marked") setMarkPaperPhase("marked");
+    else if (progress.phase === "finishing") setMarkPaperPhase("finishing");
+    else if (progress.phase === "marking") setMarkPaperPhase("marking");
+    else if (progress.phase === "waiting") setMarkPaperPhase("waiting");
+    else setMarkPaperPhase("needs_attention");
+
+    if (progress.issues.length > 0) {
+      setMarkPaperBlockers(progress.issues.map((issue) => ({
+        code: issue.code,
+        attemptQuestionId: issue.attemptQuestionId,
+      })));
     }
-    if (phase === "waiting" || phase === "marking") {
-      return markPaperText("markPaper.progress", { phase: markPaperText(`progress.${phase}`) });
-    }
-    if (phase === "needs_attention") {
-      if (blockers.length > 0) {
-        return markPaperBlockerMessage(blockers[0].code) ?? markPaperText("markPaper.needsAttention");
+
+    setSaved((current) => {
+      const next = { ...current };
+      for (const question of progress.questions) {
+        const prev = next[question.attemptQuestionId] ?? { marks: {}, comment: "" };
+        next[question.attemptQuestionId] = {
+          marks: Object.keys(question.marks).length > 0 ? question.marks : prev.marks,
+          comment: question.comment || prev.comment,
+        };
       }
-      return markPaperText("markPaper.needsAttention");
+      savedRef.current = next;
+      return next;
+    });
+    setDrafts((current) => {
+      const next = { ...current };
+      for (const question of progress.questions) {
+        if (Object.keys(question.marks).length === 0) continue;
+        const prev = next[question.attemptQuestionId] ?? { marks: {}, comment: "" };
+        next[question.attemptQuestionId] = {
+          marks: Object.fromEntries(Object.entries(question.marks).map(([key, value]) => [key, String(value)])),
+          comment: question.comment || prev.comment,
+        };
+      }
+      draftsRef.current = next;
+      return next;
+    });
+
+    if (progress.assessment?.status === "marked"
+      && progress.assessment.awardedTotal != null
+      && progress.assessment.maximumTotal != null) {
+      setFinal({
+        awarded: progress.assessment.awardedTotal,
+        maximum: progress.assessment.maximumTotal,
+        percentage: progress.assessment.percentage ?? 0,
+        assessedAt: progress.assessment.assessedAt,
+        assessedByName: null,
+      });
+      setSaveState("finalised");
+      revisionRef.current = progress.assessment.revision;
+    } else if (progress.assessment?.revision != null) {
+      revisionRef.current = progress.assessment.revision;
     }
-    return markPaperText("markPaper.failed");
-  }, [markPaperBlockerMessage, markPaperText]);
+  }, []);
+
+  const stopPolling = useCallback(() => {
+    pollingRef.current = false;
+    setMarkPaperPending(false);
+  }, []);
+
+  const kickWorker = useCallback(async () => {
+    if (fixture || workerKickRef.current || tabHiddenRef.current) return;
+    workerKickRef.current = true;
+    try {
+      const kick = await processTheoryAutoNowAction(detail.attemptId);
+      if (!pollingRef.current) return;
+      if (kick.ok && kick.enabled === false) {
+        setMarkPaperPhase("worker_unavailable");
+        stopPolling();
+        return;
+      }
+      if (kick.ok && kick.dailyCapHits > 0 && (markPaperProgress?.marking ?? 0) === 0) {
+        setMarkPaperPhase("daily_cap");
+        stopPolling();
+      }
+    } finally {
+      workerKickRef.current = false;
+    }
+  }, [detail.attemptId, fixture, markPaperProgress?.marking, stopPolling]);
+
+  const pollProgress = useCallback(async () => {
+    if (fixture || !pollingRef.current || tabHiddenRef.current) return;
+    const progress = await loadMarkPaperProgressAction(detail.attemptId);
+    pollCountRef.current += 1;
+    if (!progress) {
+      if (pollCountRef.current >= THEORY_MARK_PAPER_POLL_LIMIT) {
+        setMarkPaperPhase("needs_attention");
+        stopPolling();
+      }
+      return;
+    }
+    applyProgress(progress);
+
+    if (progress.phase === "marked" || progress.assessment?.status === "marked") {
+      stopPolling();
+      router.refresh();
+      return;
+    }
+
+    if (progress.phase === "finishing") {
+      finishingPollsRef.current += 1;
+      if (finishingPollsRef.current >= THEORY_MARK_PAPER_FINISHING_LIMIT) {
+        if (progress.issues.length > 0) {
+          setMarkPaperPhase("needs_attention");
+          setMarkPaperBlockers(progress.issues.map((issue) => ({
+            code: issue.code,
+            attemptQuestionId: issue.attemptQuestionId,
+          })));
+        } else {
+          setMarkPaperPhase("needs_attention");
+          setMarkPaperBlockers([{ code: "release_delayed" }]);
+        }
+        stopPolling();
+      }
+      return;
+    }
+
+    finishingPollsRef.current = 0;
+
+    if (progress.phase === "needs_attention") {
+      stopPolling();
+      return;
+    }
+
+    if (progress.phase === "daily_cap" && progress.marking === 0) {
+      stopPolling();
+      return;
+    }
+
+    const inFlight = progress.phase === "waiting" || progress.phase === "marking"
+      || progress.waiting + progress.marking > 0;
+    if (!inFlight || pollCountRef.current >= THEORY_MARK_PAPER_POLL_LIMIT) {
+      if (inFlight) setMarkPaperPhase(progress.marking > 0 ? "marking" : "waiting");
+      stopPolling();
+      return;
+    }
+
+    // Prompt the worker without blocking the next progress poll.
+    if (progress.waiting > 0 && pollCountRef.current % 2 === 0) {
+      void kickWorker();
+    }
+  }, [applyProgress, detail.attemptId, fixture, kickWorker, router, stopPolling]);
+
+  useEffect(() => {
+    if (fixture || readOnly || detail.assessment.status === "marked") return;
+    let cancelled = false;
+    void (async () => {
+      const progress = await loadMarkPaperProgressAction(detail.attemptId);
+      if (cancelled || !progress) return;
+      if (
+        progress.waiting + progress.marking === 0
+        && progress.phase !== "finishing"
+        && progress.assessment?.status !== "marked"
+        && progress.completed === 0
+      ) {
+        return;
+      }
+      applyProgress(progress);
+      if (progress.assessment?.status === "marked") return;
+      if (progress.waiting + progress.marking > 0 || progress.phase === "finishing") {
+        pollingRef.current = true;
+        setMarkPaperPending(true);
+        pollCountRef.current = 0;
+        finishingPollsRef.current = 0;
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [applyProgress, detail.attemptId, detail.assessment.status, fixture, readOnly]);
+
+  useEffect(() => {
+    if (!markPaperPending || !pollingRef.current || fixture) return;
+    let cancelled = false;
+    let timer = 0;
+    const tick = async () => {
+      if (cancelled || !pollingRef.current) return;
+      if (tabHiddenRef.current) {
+        timer = window.setTimeout(() => void tick(), THEORY_MARK_PAPER_POLL_MS);
+        return;
+      }
+      await pollProgress();
+      if (cancelled || !pollingRef.current) return;
+      timer = window.setTimeout(() => void tick(), THEORY_MARK_PAPER_POLL_MS);
+    };
+    timer = window.setTimeout(() => void tick(), 0);
+    const onVisibility = () => {
+      tabHiddenRef.current = document.visibilityState === "hidden";
+      if (!tabHiddenRef.current && pollingRef.current) {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => void tick(), 0);
+      }
+    };
+    tabHiddenRef.current = document.visibilityState === "hidden";
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [fixture, markPaperPending, pollProgress]);
 
   async function runMarkPaper() {
     if (markPaperPending || readOnly) return;
     setMarkPaperPending(true);
-    setMarkPaperNotice(null);
+    setMarkPaperPhase("preparing");
+    setMarkPaperBlockers([]);
+    setMarkPaperProgress(null);
+    pollCountRef.current = 0;
+    finishingPollsRef.current = 0;
     await flushAll();
     if (blocked.current) {
       setMarkPaperPending(false);
+      setMarkPaperPhase(null);
       return;
     }
     let result: Awaited<ReturnType<typeof markTheoryPaperAction>>;
@@ -324,11 +555,11 @@ export function TheoryMarkingView({
         attemptId: detail.attemptId,
         phase: "waiting",
         prepared: questions.length,
-        queued: questions.length,
+        queued: Math.max(0, questions.length - 2),
         retried: 0,
-        waiting: questions.length,
+        waiting: Math.max(0, questions.length - 2),
         marking: 0,
-        completed: 0,
+        completed: Math.min(2, questions.length),
         needsAttention: 0,
         blockers: [],
         structureMaximum: detail.structureMaximum,
@@ -337,15 +568,48 @@ export function TheoryMarkingView({
     } else {
       result = await markTheoryPaperAction(detail.attemptId);
     }
-    setMarkPaperPending(false);
     if (!result.ok) {
-      setMarkPaperNotice(markPaperText("markPaper.failed"));
-      setMarkPaperPhase(null);
+      setMarkPaperPending(false);
+      setMarkPaperPhase("needs_attention");
       return;
     }
-    setMarkPaperPhase(result.phase);
-    setMarkPaperNotice(markPaperSuccessNotice(result.phase, result.alreadyMarked, result.blockers));
-    if (!fixture) router.refresh();
+    setMarkPaperBlockers(result.blockers);
+    if (result.alreadyMarked || result.phase === "marked") {
+      setMarkPaperPhase("marked");
+      setMarkPaperPending(false);
+      if (!fixture) router.refresh();
+      return;
+    }
+    if (result.phase === "needs_attention" && result.waiting + result.marking === 0) {
+      setMarkPaperPhase("needs_attention");
+      setMarkPaperPending(false);
+      return;
+    }
+
+    setMarkPaperProgress({
+      attemptId: result.attemptId,
+      phase: result.phase === "waiting" || result.phase === "marking" ? result.phase : "waiting",
+      waiting: result.waiting,
+      marking: result.marking,
+      completed: result.completed,
+      needsAttention: result.needsAttention,
+      selected: questions.length,
+      dailyCapReached: false,
+      structureMaximum: result.structureMaximum,
+      assessment: null,
+      questions: [],
+      issues: [],
+    });
+    setMarkPaperPhase(result.phase === "marking" ? "marking" : "waiting");
+
+    if (fixture) {
+      setMarkPaperPending(false);
+      return;
+    }
+
+    // Start progress updates immediately; kick the worker in parallel (do not await first).
+    pollingRef.current = true;
+    void kickWorker();
   }
 
   async function openFinalise() {
@@ -535,7 +799,10 @@ export function TheoryMarkingView({
                   <button
                     type="button"
                     className={team.secondary}
-                    onClick={() => setManualOpen((current) => ({ ...current, [question.attemptQuestionId]: true }))}
+                    onClick={() => {
+                      setManualMode(true);
+                      setManualOpen((current) => ({ ...current, [question.attemptQuestionId]: true }));
+                    }}
                   >
                     {t("markManually")}
                   </button>
@@ -558,13 +825,16 @@ export function TheoryMarkingView({
                   </div>
                 ) : null}
                 {autoGuides?.[question.attemptQuestionId] ? (
-                  <TheoryAutoGuideForm
-                    initial={autoGuides[question.attemptQuestionId]}
-                    fixture={fixture}
-                    fixtureStale={fixtureStale && question.attemptQuestionId === questions[0]?.attemptQuestionId}
-                    processing={processing}
-                    showProcessing={question === questions[0]}
-                  />
+                  <details className={styles.guideSetup}>
+                    <summary>{t("autoGuide.sectionTitle")}</summary>
+                    <TheoryAutoGuideForm
+                      initial={autoGuides[question.attemptQuestionId]}
+                      fixture={fixture}
+                      fixtureStale={fixtureStale && question.attemptQuestionId === questions[0]?.attemptQuestionId}
+                      processing={processing}
+                      showProcessing={question === questions[0]}
+                    />
+                  </details>
                 ) : null}
                 {question.guide.length > 0 ? (
                   <details className={styles.guide}>
@@ -593,33 +863,130 @@ export function TheoryMarkingView({
             <p className={styles.subtle}>{t("reviewedCount", { reviewed: totals.reviewed, total: totals.total })}</p>
             {!readOnly ? (
               <>
-                <p className={styles.saveStatus} data-state={saveState} role="status" aria-live="polite">{saveLabel}</p>
-                <button type="button" className={team.secondary} disabled={saveState === "conflict" || saveState === "saving"} onClick={() => void flushAll()}>
-                  {t("saveProgress")}
-                </button>
                 <button
                   type="button"
                   className={team.primary}
                   disabled={markPaperPending || saveState === "conflict" || saveState === "saving"}
                   onClick={() => void runMarkPaper()}
                 >
-                  {markPaperPending ? markPaperText("markPaper.working") : markPaperText("markPaper.action")}
+                  {markPaperPending && markPaperPhase === "preparing" ? (
+                    <span className={styles.markPaperBusy}><Loader2 size={16} className={styles.spin} aria-hidden="true" />{markPaperText("markPaper.preparing")}</span>
+                  ) : markPaperPending ? (
+                    <span className={styles.markPaperBusy}><Loader2 size={16} className={styles.spin} aria-hidden="true" />{markPaperText("markPaper.working")}</span>
+                  ) : markPaperText("markPaper.action")}
                 </button>
-                {markPaperNotice ? (
-                  <p className={cn(styles.bulkFeedback, styles.note)} role="status" data-phase={markPaperPhase ?? undefined}>{markPaperNotice}</p>
+
+                {markPaperPhase ? (
+                  <div
+                    className={styles.progressCard}
+                    role="status"
+                    aria-live="polite"
+                    data-phase={markPaperPhase}
+                  >
+                    <div className={styles.progressCardHead}>
+                      {markPaperPhase === "marked" ? (
+                        <CheckCircle2 size={18} aria-hidden="true" />
+                      ) : markPaperPhase === "needs_attention" || markPaperPhase === "daily_cap" || markPaperPhase === "worker_unavailable" ? (
+                        <AlertTriangle size={18} aria-hidden="true" />
+                      ) : (
+                        <Loader2 size={18} className={markPaperPending || markPaperPhase === "finishing" ? styles.spin : undefined} aria-hidden="true" />
+                      )}
+                      <p className={styles.progressCardMessage}>
+                        {markPaperPhase === "preparing"
+                          ? markPaperText("markPaper.preparing")
+                          : markPaperPhase === "finishing"
+                            ? markPaperText("markPaper.finishing")
+                            : markPaperPhase === "daily_cap"
+                              ? markPaperText("markPaper.dailyCap")
+                              : markPaperPhase === "worker_unavailable"
+                                ? markPaperText("markPaper.workerUnavailable")
+                                : markPaperPhase === "marked"
+                                  ? markPaperText("markPaper.released")
+                                  : markPaperPhase === "needs_attention"
+                                    ? (markPaperBlockers[0] ? markPaperBlockerMessage(markPaperBlockers[0].code) : null) ?? markPaperText("markPaper.needsAttention")
+                                    : markPaperPhase === "marking"
+                                      ? markPaperText("markPaper.markingCounts", {
+                                          marking: markPaperProgress?.marking ?? 0,
+                                          waiting: markPaperProgress?.waiting ?? 0,
+                                          marked: markPaperProgress?.completed ?? 0,
+                                          total: markPaperProgress?.selected ?? questions.length,
+                                        })
+                                      : markPaperText("markPaper.counts", {
+                                          marked: markPaperProgress?.completed ?? 0,
+                                          waiting: markPaperProgress?.waiting ?? 0,
+                                          total: markPaperProgress?.selected ?? questions.length,
+                                        })}
+                      </p>
+                    </div>
+                    {markPaperPhase === "waiting" || markPaperPhase === "marking" || markPaperPhase === "preparing" || markPaperPhase === "finishing" ? (
+                      <>
+                        <div className={styles.progressTrack} aria-hidden="true">
+                          <span
+                            className={styles.progressFill}
+                            style={{
+                              width: `${Math.min(100, Math.round((100 * (markPaperProgress?.completed ?? 0)) / Math.max(1, markPaperProgress?.selected ?? questions.length)))}%`,
+                            }}
+                          />
+                        </div>
+                        <p className={styles.progressCardHint}>
+                          {markPaperPhase === "preparing"
+                            ? markPaperText("markPaper.preparingHint")
+                            : markPaperPhase === "finishing"
+                              ? markPaperText("markPaper.finishingHint")
+                              : markPaperPhase === "marking"
+                                ? markPaperText("progress.marking")
+                                : markPaperText("markPaper.waitingHint")}
+                        </p>
+                      </>
+                    ) : null}
+                    {markPaperPhase === "marking" && markPaperProgress?.dailyCapReached ? (
+                      <p className={styles.progressCardHint}>{markPaperText("markPaper.dailyCapWhileMarking")}</p>
+                    ) : null}
+                    {markPaperPhase === "daily_cap" ? (
+                      <p className={styles.progressCardHint}>{markPaperText("markPaper.dailyCapNext")}</p>
+                    ) : null}
+                    {markPaperPhase === "worker_unavailable" ? (
+                      <p className={styles.progressCardHint}>{markPaperText("markPaper.workerUnavailableNext")}</p>
+                    ) : null}
+                    {markPaperPhase === "needs_attention" ? (
+                      <div className={styles.needsAttentionCard}>
+                        {markPaperBlockers.length > 0 ? (
+                          <ul className={styles.blockers}>
+                            {markPaperBlockers.slice(0, 4).map((blocker, index) => (
+                              <li key={`${blocker.code}-${index}`}>{markPaperBlockerMessage(blocker.code) ?? blocker.code}</li>
+                            ))}
+                          </ul>
+                        ) : null}
+                        <p className={styles.progressCardHint}>{markPaperText("markPaper.needsAttentionNext")}</p>
+                      </div>
+                    ) : null}
+                  </div>
                 ) : null}
-                <button type="button" className={team.secondary} disabled={!ready || finalising} onClick={() => void openFinalise()}>
-                  {t("finalise")}
-                </button>
-                {!ready && saveState !== "conflict" ? (
-                  <ul className={styles.blockers}>
-                    {hasInvalid ? <li>{t("blocker.invalid")}</li> : null}
-                    {totals.reviewed < totals.total ? <li>{t("blocker.review", { count: totals.total - totals.reviewed })}</li> : null}
-                    {totals.blocked > 0 ? <li>{t("blocker.marks", { count: totals.blocked })}</li> : null}
-                    {!hasInvalid && hasUnsaved ? <li>{t("blocker.unsaved")}</li> : null}
-                  </ul>
-                ) : null}
-                <p className={styles.subtle}>{t("draftPrivate")}</p>
+
+                {manualMode ? (
+                  <>
+                    <p className={styles.saveStatus} data-state={saveState} role="status" aria-live="polite">{saveLabel}</p>
+                    <button type="button" className={team.secondary} disabled={saveState === "conflict" || saveState === "saving"} onClick={() => void flushAll()}>
+                      {t("saveProgress")}
+                    </button>
+                    <button type="button" className={team.secondary} disabled={!ready || finalising} onClick={() => void openFinalise()}>
+                      {t("finalise")}
+                    </button>
+                    {!ready && saveState !== "conflict" ? (
+                      <ul className={styles.blockers}>
+                        {hasInvalid ? <li>{t("blocker.invalid")}</li> : null}
+                        {totals.reviewed < totals.total ? <li>{t("blocker.review", { count: totals.total - totals.reviewed })}</li> : null}
+                        {totals.blocked > 0 ? <li>{t("blocker.marks", { count: totals.blocked })}</li> : null}
+                        {!hasInvalid && hasUnsaved ? <li>{t("blocker.unsaved")}</li> : null}
+                      </ul>
+                    ) : null}
+                    <p className={styles.subtle}>{t("draftPrivate")}</p>
+                  </>
+                ) : (
+                  <button type="button" className={team.ghost} onClick={() => setManualMode(true)}>
+                    {t("markManually")}
+                  </button>
+                )}
               </>
             ) : null}
             {finaliseError ? (

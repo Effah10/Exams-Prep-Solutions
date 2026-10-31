@@ -1499,7 +1499,10 @@
       "unavailableTitle": "Database update required",
       "unavailableBody": "Progress becomes available after its migration is applied.",
       "forbiddenTitle": "Progress is unavailable",
-      "forbiddenBody": "Sign in with an active student account to view your progress."
+      "forbiddenBody": "Sign in with an active student account to view your progress.",
+      "progressNavUnreadAria": "{label}, {count} unread results",
+      "resultReadyTitle": "Your theory result is ready",
+      "resultReadyAction": "View result"
     },
     "exams": {
       "title": "Exams",
@@ -2219,20 +2222,30 @@
       "topicCountsUnavailable": "Question counts unavailable",
       "practiceTitle": "Practice",
       "pastPapersTitle": "Past Papers",
-      "pastPapersDescription": "Timed objective papers in their original question order. The timer keeps running if you leave.",
+      "pastPapersDescription": "Timed objective and theory papers in their original order. The timer keeps running if you leave.",
       "papersError": "Past papers could not be loaded right now.",
       "papersUnavailable": "Past Papers will be available after the local database update.",
-      "papersEmpty": "No published objective papers are available yet.",
-      "paperMeta": "{year} · {count} questions · {duration} minutes",
+      "papersEmpty": "No published papers are available yet.",
+      "paperMeta": "{count} questions · {duration} minutes",
+      "paperMetaTheory": "Answer {answer} of {count} · {marks} marks · {duration} minutes",
+      "paperMetaTheorySimple": "{count} questions · {duration} minutes",
+      "paperRowTitle": "{year} · {type}",
+      "paperTypeObjective": "Objective",
+      "paperTypeTheory": "Theory",
       "startPaper": "Start paper",
       "paperUnavailable": "Not available to start",
       "continueTitle": "Continue learning",
+      "recentResultsTitle": "Recent results",
+      "recentResultsEmpty": "Your results will appear here after your first practice.",
+      "recentResultScore": "{awarded} / {maximum} ({percentage}%)",
+      "recentResultNew": "New",
+      "recentResultView": "View result",
       "modeNavigation": "Learning modes",
       "learnTitle": "Learn",
       "learnDescription": "Untimed subject or topic practice, with feedback after each answer.",
       "learnActionStart": "Start Learn",
       "learnActionContinue": "Continue Learn",
-      "pastPapersDescriptionShort": "Timed published papers in their original order.",
+      "pastPapersDescriptionShort": "Timed published objective and theory papers in their original order.",
       "mockTitle": "Mock",
       "mockDescription": "A generated objective test. You choose difficulty, timing and feedback.",
       "mockAction": "Start Mock",
@@ -3559,9 +3572,9 @@
         "cannotEnable": "This question cannot be enabled yet."
       },
       "exceptions": {
-        "title": "Needs a teacher",
+        "title": "Needs attention",
         "body": "These answers were saved. Automatic marking did not release a result.",
-        "bodySimple": "These answers need attention. Open the paper and use Mark paper, or mark manually.",
+        "bodySimple": "These submissions need attention. Open the paper and use Mark paper, or mark manually.",
         "open": "Open submission",
         "setUpQuestion": "Set up question",
         "reviewAnswer": "Review answer",
@@ -3580,7 +3593,7 @@
           "manual_intervention": "A teacher has started marking this answer",
           "ambiguous_mark": "The mark needs a teacher decision",
           "missing_reference_answer": "Reference answer is missing",
-          "other": "Needs a teacher"
+          "other": "Needs attention"
         }
       },
       "autoGuide": {
@@ -3737,19 +3750,33 @@
         "required": "{required} compulsory + any {additional}"
       },
       "progress": {
-        "waiting": "Waiting",
-        "marking": "Marking",
+        "waiting": "Waiting for processor",
+        "marking": "Marking answers",
+        "finishing": "Finishing results",
         "marked": "Marked",
         "needsAttention": "Needs attention"
       },
       "markPaper": {
         "action": "Mark paper",
         "actionSelected": "Mark selected papers ({count})",
+        "preparing": "Preparing marking…",
+        "preparingHint": "Guides and queue are being prepared.",
         "working": "Marking…",
         "failed": "Automatic marking could not start. Try again shortly.",
         "released": "Marking is complete and the result is published.",
         "progress": "Progress: {phase}.",
+        "counts": "{marked} of {total} marked · {waiting} waiting",
+        "markingCounts": "Marking · {marking} marking · {waiting} waiting · {marked} of {total} done",
+        "waitingHint": "Queued answers are waiting for the marking processor.",
+        "finishing": "Finishing results…",
+        "finishingHint": "Answers are marked. Publishing the student result.",
+        "dailyCap": "Daily marking limit reached.",
+        "dailyCapNext": "New answers stay queued until tomorrow. Cron will continue then.",
+        "dailyCapWhileMarking": "Daily limit reached for remaining queued answers. Active marking continues.",
+        "workerUnavailable": "Automatic processing is not available right now.",
+        "workerUnavailableNext": "Jobs stay queued for the next scheduled run. Check that automatic marking is on.",
         "needsAttention": "Some answers need attention before a result can be published.",
+        "needsAttentionNext": "Open Mark manually or fix the listed issue, then try Mark paper again.",
         "done": "Finished. {marked} marked, {waiting} in progress.",
         "doneProgress": "Marking is in progress for {waiting} paper(s). {marked} already marked.",
         "doneAttention": "{marked} marked, {waiting} in progress, {attention} need attention.",
@@ -3763,7 +3790,8 @@
           "stale": "The question changed. Reload and try Mark paper again.",
           "marks": "Marks are not ready for automatic marking.",
           "unequal_question_marks": "This paper mixes different question marks under a selection rule that needs equal marks. Fix the paper configuration before marking.",
-          "paper_structure_invalid": "This paper's selection rule or marks are not configured for a paper total."
+          "paper_structure_invalid": "This paper's selection rule or marks are not configured for a paper total.",
+          "release_delayed": "Answers are marked but the result has not published yet. Check paper structure issues or try Mark paper again."
         }
       },
       "issue": {
@@ -3798,7 +3826,7 @@
         "above": "Marks cannot be more than {maximum}."
       },
       "commentLabel": "Comment for the student (optional)",
-      "commentHint": "Only shown to the student after you finalise. {count}/{max}",
+      "commentHint": "Shown with the published result. {count}/{max}",
       "guideTitle": "Marking guide ({count, plural, one {# point} other {# points}})",
       "guideNote": "Visible to markers only. Shows the current Question Bank guide.",
       "panelLabel": "Marking progress",
@@ -3822,7 +3850,7 @@
         "selection": "The submission does not meet the selection rule.",
         "unsaved": "Save your latest changes."
       },
-      "draftPrivate": "Draft marks and comments are private until you finalise.",
+      "draftPrivate": "Manual draft marks stay private until you finalise. Automatic Mark paper publishes when scoring finishes.",
       "finaliseError": {
         "incomplete": "Marks could not be finalised yet:",
         "conflict": "These marks changed elsewhere. Refresh before finalising.",

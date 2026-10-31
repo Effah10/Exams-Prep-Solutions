@@ -119,6 +119,72 @@ export default async function StudentSubjectsDevPreview({
           }}
           returnQuery={{ q: params.q, group: params.group === "core" || params.group === "elective" ? params.group : "all" }}
           practice={fixturePractice(subject.hasLearningSubject, params.practice)}
+          papers={
+            subject.hasLearningSubject
+              ? {
+                  status: "ok",
+                  entitled: true,
+                  papers: [
+                    {
+                      id: "fixture-obj-2022",
+                      title: "2022",
+                      year: 2022,
+                      paperType: "objective",
+                      paperNumber: "1",
+                      durationMinutes: 60,
+                      instructions: null,
+                      questionCount: 50,
+                      answerCount: 50,
+                      totalMarks: 50,
+                      startable: true,
+                      reason: null,
+                    },
+                    {
+                      id: "fixture-theory-2022",
+                      title: "2022",
+                      year: 2022,
+                      paperType: "theory",
+                      paperNumber: "2",
+                      durationMinutes: 90,
+                      instructions: null,
+                      questionCount: 10,
+                      answerCount: 4,
+                      totalMarks: 40,
+                      startable: true,
+                      reason: null,
+                    },
+                  ],
+                }
+              : { status: "unavailable" }
+          }
+          recentResults={
+            subject.hasLearningSubject
+              ? [
+                  {
+                    attemptId: "fixture-recent-theory",
+                    title: "2022",
+                    year: 2022,
+                    paperType: "theory",
+                    awarded: 8,
+                    maximum: 40,
+                    percentage: 20,
+                    releasedAt: "2026-10-31T17:01:00.000Z",
+                    unread: true,
+                  },
+                  {
+                    attemptId: "fixture-recent-obj",
+                    title: "2022",
+                    year: 2022,
+                    paperType: "objective",
+                    awarded: 36,
+                    maximum: 50,
+                    percentage: 72,
+                    releasedAt: "2026-10-28T12:00:00.000Z",
+                    unread: false,
+                  },
+                ]
+              : []
+          }
         />
       </StudentShell>
     );

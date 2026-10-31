@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { TheoryAutoException } from "@/lib/admin/theory-auto-actions";
 import { markTheoryPapersAction } from "@/lib/admin/theory-auto-guide-actions";
@@ -16,19 +16,13 @@ import { AdminSelectField, type AdminSelectOption } from "@/components/admin/con
 import { studentPageWindow } from "@/lib/admin/student-directory";
 import { theoryMarkingQuery, type TheoryMarkingFilters, type TheoryMarkingStatus, type TheoryQueue, type TheoryQueueItem } from "@/lib/admin/theory-marking";
 import { theoryAutoSetupQuery } from "@/lib/admin/theory-auto-setup";
+import { THEORY_MARKING_QUEUE_POLL_MS } from "@/lib/ai/theory-assessment/auto-config";
 import { cn } from "@/utils/cn";
 import team from "@/components/admin/admin-team.module.css";
 import directory from "@/components/admin/students/admin-students.module.css";
 import styles from "@/components/admin/theory-marking/theory-marking.module.css";
 
 const STATUS_TONE: Record<TheoryMarkingStatus, AdminSelectOption["tone"]> = { awaiting: "amber", in_progress: "blue", marked: "green" };
-
-function phaseLabelKey(phase: string) {
-  if (phase === "waiting") return "progress.waiting";
-  if (phase === "marking") return "progress.marking";
-  if (phase === "marked") return "progress.marked";
-  return "progress.needsAttention";
-}
 
 export function TheoryMarkingQueue({
   queue,
@@ -57,6 +51,36 @@ export function TheoryMarkingQueue({
   );
   const setupRequired = exceptions.some((item) => item.reason === "missing_or_unapproved_guide");
   const setupHref = `${basePath}${theoryAutoSetupQuery({ subject: filters.subject, paper: filters.paper, page: 1, question: "" })}`;
+  const liveWork = (queue?.counts.awaiting ?? 0) + (queue?.counts.in_progress ?? 0) > 0
+    || (queue?.items ?? []).some((item) => item.markingStatus === "awaiting" || item.markingStatus === "in_progress");
+  const hiddenRef = useRef(false);
+
+  useEffect(() => {
+    if (!liveWork || bulkPending) return;
+    let timer = 0;
+    const tick = () => {
+      if (hiddenRef.current) {
+        timer = window.setTimeout(tick, THEORY_MARKING_QUEUE_POLL_MS);
+        return;
+      }
+      router.refresh();
+      timer = window.setTimeout(tick, THEORY_MARKING_QUEUE_POLL_MS);
+    };
+    const onVisibility = () => {
+      hiddenRef.current = document.visibilityState === "hidden";
+      if (!hiddenRef.current) {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(tick, 0);
+      }
+    };
+    hiddenRef.current = document.visibilityState === "hidden";
+    document.addEventListener("visibilitychange", onVisibility);
+    timer = window.setTimeout(tick, THEORY_MARKING_QUEUE_POLL_MS);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [bulkPending, liveWork, router]);
 
   const toggle = (attemptId: string) => {
     setSelected((current) => (current.includes(attemptId) ? current.filter((id) => id !== attemptId) : [...current, attemptId]));
@@ -170,31 +194,67 @@ export function TheoryMarkingQueue({
             <p className={styles.subtle}>{t("exceptions.bodySimple")}</p>
           </div>
           <ul className={styles.exceptionList}>
-            {exceptions.map((item) => {
-              const preview = theoryQuestionListPreview({ questionText: item.questionPreview ?? "" });
-              const progress =
-                item.status === "queued" ? "waiting"
-                  : item.status === "leased" || item.status === "dispatched" ? "marking"
-                    : item.status === "successful" || item.status === "resolved_manual" ? "marked"
-                      : "needs_attention";
-              return (
-                <li key={item.jobId} className={styles.exceptionCard}>
-                  <div className={styles.exceptionMain}>
-                    <p className={styles.cellStrong}>{item.studentName ?? t("exceptions.unknownStudent")}</p>
-                    <p className={styles.subtle}>{paperName(item.paperTitle, item.paperYear)}</p>
-                    {preview && preview !== "—" ? <p className={styles.exceptionQuestion}>{preview}</p> : null}
-                    <span className={styles.exceptionReason} data-reason={item.reason ?? "other"}>
-                      {item.status === "queued" || item.status === "leased" || item.status === "dispatched"
-                        ? t(phaseLabelKey(progress))
-                        : reasonLabel(item.reason)}
-                    </span>
-                  </div>
-                  <div className={styles.exceptionActions}>
-                    <Link className={styles.rowAction} href={`${basePath}/${item.attemptId}`}>{t("exceptions.open")}</Link>
-                  </div>
-                </li>
-              );
-            })}
+            {Object.values(
+              exceptions.reduce<Record<string, {
+                attemptId: string;
+                studentName: string | null;
+                subjectName: string | null;
+                paperTitle: string | null;
+                paperYear: number | null;
+                reason: string | null;
+                status: string;
+                questions: string[];
+                setup: boolean;
+              }>>((groups, item) => {
+                const key = item.attemptId;
+                const preview = theoryQuestionListPreview({ questionText: item.questionPreview ?? "" });
+                const existing = groups[key];
+                if (!existing) {
+                  groups[key] = {
+                    attemptId: item.attemptId,
+                    studentName: item.studentName,
+                    subjectName: item.subjectName,
+                    paperTitle: item.paperTitle,
+                    paperYear: item.paperYear,
+                    reason: item.reason,
+                    status: item.status,
+                    questions: preview && preview !== "—" ? [preview] : [],
+                    setup: item.reason === "missing_or_unapproved_guide" || item.reason === "missing_reference_answer",
+                  };
+                  return groups;
+                }
+                if (preview && preview !== "—" && !existing.questions.includes(preview)) existing.questions.push(preview);
+                if (!existing.reason && item.reason) existing.reason = item.reason;
+                if (item.reason === "missing_or_unapproved_guide" || item.reason === "missing_reference_answer") existing.setup = true;
+                return groups;
+              }, {}),
+            ).map((group) => (
+              <li key={group.attemptId} className={styles.exceptionCard}>
+                <div className={styles.exceptionMain}>
+                  <p className={styles.cellStrong}>{group.studentName ?? t("exceptions.unknownStudent")}</p>
+                  <p className={styles.subtle}>
+                    {[group.subjectName, paperName(group.paperTitle, group.paperYear)].filter(Boolean).join(" · ")}
+                  </p>
+                  {group.questions.length > 0 ? (
+                    <ul className={styles.exceptionQuestionList}>
+                      {group.questions.map((preview) => (
+                        <li key={preview} className={styles.exceptionQuestion}>{preview}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  <span className={styles.exceptionReason} data-reason={group.reason ?? "other"}>
+                    {reasonLabel(group.reason)}
+                  </span>
+                </div>
+                <div className={styles.exceptionActions}>
+                  {group.setup ? (
+                    <Link className={styles.rowAction} href={setupHref}>{t("exceptions.setUpQuestion")}</Link>
+                  ) : (
+                    <Link className={styles.rowAction} href={`${basePath}/${group.attemptId}`}>{t("exceptions.open")}</Link>
+                  )}
+                </div>
+              </li>
+            ))}
           </ul>
         </section>
       ) : null}

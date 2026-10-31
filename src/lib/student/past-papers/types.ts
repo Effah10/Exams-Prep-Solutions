@@ -3,7 +3,12 @@ import type { PracticeQuestionItem, PracticeReviewItem, PracticeSetupSnapshot } 
 export type StudentPaper = {
   id: string; title: string | null; year: number | null; paperType: string;
   paperNumber: string | null; durationMinutes: number | null; instructions: string | null;
-  questionCount: number; startable: boolean; reason: string | null;
+  questionCount: number;
+  /** How many answers the paper requires (from selection rule). */
+  answerCount: number | null;
+  /** Structure maximum marks when the paper config supports a single total. */
+  totalMarks: number | null;
+  startable: boolean; reason: string | null;
 };
 
 export type StudentExamPaper = StudentPaper & {
