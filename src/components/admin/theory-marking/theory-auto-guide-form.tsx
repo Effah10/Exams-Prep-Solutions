@@ -78,6 +78,7 @@ export function TheoryAutoGuideForm({
   const [stale, setStale] = useState(false);
   const [pending, setPending] = useState<"approve" | "disable" | "reload" | "enable" | null>(null);
   const [staleOnce, setStaleOnce] = useState(fixtureStale);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const dirty = JSON.stringify(draft) !== baseline;
@@ -267,6 +268,38 @@ export function TheoryAutoGuideForm({
           <p className={styles.markLabel}>{t("referencePreview")}</p>
           <p className={styles.referenceExcerpt}>{preview.referencePreview}</p>
           {preview.maximum != null ? <p className={styles.subtle}>{t("marksValue", { marks: preview.maximum })}</p> : null}
+        </div>
+      ) : null}
+      {view.referenceReviews.length > 0 ? (
+        <div className={styles.referenceReview}>
+          <button
+            type="button"
+            className={team.ghost}
+            aria-expanded={reviewOpen}
+            onClick={() => setReviewOpen((value) => !value)}
+          >
+            {reviewOpen ? t("hideReferenceReview") : t("reviewReference")}
+          </button>
+          {reviewOpen ? (
+            <ul className={styles.referenceReviewList}>
+              {view.referenceReviews.map((item) => (
+                <li key={item.suggestionId} className={styles.enableCard}>
+                  <p className={styles.autoStatus} data-status={item.approvalStatus === "approved" ? "configured" : "renew"}>
+                    {item.approvalStatus === "approved" ? t("referenceApproved") : t("referenceUnapproved")}
+                  </p>
+                  {item.partId ? <p className={styles.subtle}>{t("referencePartLinked")}</p> : <p className={styles.subtle}>{t("referenceWholeQuestion")}</p>}
+                  {item.plainText ? (
+                    <p className={styles.referenceExcerpt}>{item.plainText}</p>
+                  ) : (
+                    <p className={styles.note}>{t("referenceEmptyExtract")}</p>
+                  )}
+                  {item.approvalStatus === "unapproved" ? (
+                    <p className={styles.note}>{t("referenceNeedsExplicitApproval")}</p>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
       ) : null}
       {reason ? <p className={styles.note}>{reason}</p> : null}

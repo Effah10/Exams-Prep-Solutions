@@ -89,9 +89,19 @@ export async function loadTheoryAutoGuideAction(questionId: string): Promise<{ o
   if (!gate.ok) return { ok: false, error: "forbidden" };
   if (!z.string().uuid().safeParse(questionId).success) return { ok: false, error: "not_found" };
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase.rpc("admin_read_theory_auto_guide", { p_question_id: questionId });
+  const [{ data, error }, suggestions] = await Promise.all([
+    supabase.rpc("admin_read_theory_auto_guide", { p_question_id: questionId }),
+    supabase
+      .from("theory_suggested_solutions")
+      .select("id, part_id, stable_key, approval_status, working_content")
+      .eq("question_id", questionId)
+      .order("stable_key"),
+  ]);
   if (error) return { ok: false, error: mapError(error) };
-  const guide = parseTheoryAutoGuide(data);
+  const guide = parseTheoryAutoGuide({
+    ...(data && typeof data === "object" ? data : {}),
+    referenceReviews: suggestions.data ?? [],
+  });
   return guide ? { ok: true, guide } : { ok: false, error: "unavailable" };
 }
 

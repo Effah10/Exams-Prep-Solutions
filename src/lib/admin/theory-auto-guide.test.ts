@@ -30,6 +30,7 @@ function view(overrides: Partial<TheoryAutoGuideView> = {}): TheoryAutoGuideView
       policyId: "theory_auto_default_policy_v1",
       policyVersion: 1,
     },
+    referenceReviews: [],
     guide: null,
     ...overrides,
   };

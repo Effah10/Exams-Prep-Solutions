@@ -7,6 +7,7 @@ import {
   type AutoCriterion,
   type AutoMarkingMode,
 } from "../ai/theory-assessment/auto-guide.ts";
+import { parseTheoryReferenceReview, type TheoryReferenceReview } from "./theory-auto-reference.ts";
 
 export const AUTO_GUIDE_STATUSES = ["configured", "renew", "missing", "unsupported"] as const;
 export type AutoGuideStatus = (typeof AUTO_GUIDE_STATUSES)[number];
@@ -40,6 +41,8 @@ export type TheoryAutoGuideView = {
   allocations: AutoGuideAllocation[];
   importedPoints: AutoGuideImport[];
   setupPreview: TheoryAutoSetupPreview | null;
+  /** Existing imported / bank reference rows for review. Empty when none. */
+  referenceReviews: TheoryReferenceReview[];
   guide: {
     enabled: boolean;
     criteria: AutoCriterion[];
@@ -148,6 +151,12 @@ export function parseTheoryAutoGuide(raw: unknown): TheoryAutoGuideView | null {
       return [{ text: text(point.text), marks: numberOrNull(point.marks), partKey: text(point.partKey) }];
     }),
     setupPreview: parseSetupPreview(row.setupPreview),
+    referenceReviews: Array.isArray(row.referenceReviews)
+      ? row.referenceReviews.flatMap((item) => {
+          const parsed = parseTheoryReferenceReview(item);
+          return parsed ? [parsed] : [];
+        })
+      : [],
     guide: guide && typeof guide.contentRevision === "string" && REVISION.test(guide.contentRevision)
       ? {
           enabled: guide.enabled === true,

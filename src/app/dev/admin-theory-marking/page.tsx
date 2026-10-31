@@ -159,6 +159,7 @@ function fixtureGuides(detail: TheoryAssessmentDetail): Record<string, TheoryAut
         allocations: [],
         importedPoints: [],
         setupPreview: null,
+        referenceReviews: [],
         guide: null,
       };
     } else if (question.attemptQuestionId === Q2.attemptQuestionId) {
@@ -186,6 +187,7 @@ function fixtureGuides(detail: TheoryAssessmentDetail): Record<string, TheoryAut
           policyId: "theory_auto_default_policy_v1",
           policyVersion: 1,
         },
+        referenceReviews: [],
         guide: {
           enabled: true,
           criteria: [
@@ -228,6 +230,16 @@ function fixtureGuides(detail: TheoryAssessmentDetail): Record<string, TheoryAut
           policyId: "theory_auto_default_policy_v1",
           policyVersion: 1,
         },
+        referenceReviews: [
+          {
+            suggestionId: "f0000000-0000-4000-8000-0000000000c1",
+            partId: null,
+            stableKey: "",
+            approvalStatus: "approved",
+            plainText: "Fixture reference answer.",
+            usesRootBlocks: true,
+          },
+        ],
         guide: null,
       };
     }

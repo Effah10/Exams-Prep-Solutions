@@ -176,7 +176,7 @@ export function TheoryAutoSetupView({
                   <th>{t("setup.question")}</th>
                   <th>{t("subject")}</th>
                   <th>{t("setup.guideStatus")}</th>
-                  <th><span className="sr-only">{t("setup.actions")}</span></th>
+                  <th className={styles.actionsCol}><span className="sr-only">{t("setup.actions")}</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -207,7 +207,7 @@ export function TheoryAutoSetupView({
                         {statusLabel(item.status)}
                       </span>
                     </td>
-                    <td>
+                    <td className={styles.actionsCol}>
                       <div className={styles.setupActions}>
                         <Link className={styles.rowAction} href={openHref(item.questionId)}>{t("setup.openGuide")}</Link>
                         <Link className={styles.rowAction} href={questionHref(item.questionId)}>{t("setup.openQuestion")}</Link>

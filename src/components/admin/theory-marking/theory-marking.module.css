@@ -911,6 +911,42 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.45rem 0.75rem;
+  min-width: 8.5rem;
+}
+
+.setupTable {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.setupTable table {
+  width: 100%;
+  min-width: 40rem;
+}
+
+.setupTable .actionsCol {
+  width: 9.5rem;
+  min-width: 9.5rem;
+  white-space: nowrap;
+}
+
+.setupTable .cellStrong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.referenceReview {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.referenceReviewList {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .setupEditor {

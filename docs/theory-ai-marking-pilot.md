@@ -10,6 +10,21 @@ An admin enables automatic marking from the answer and marks already uploaded fo
 
 `THEORY_AUTO_MARKING` defaults off and is separate from `TUTOR_AI_PROVIDER`. DeepSeek is used only when `THEORY_AI_PROVIDER=deepseek` as well. Hostinger has no resident worker. A scheduled request to `/api/internal/theory-auto-mark` can run one bounded batch. The default is 20 answers, four at a time, inside a 45-second budget. The route stays closed until `THEORY_AUTO_MARK_SECRET` is set.
 
+## Migration 070 (import reference plain-text; local applied; hosted apply when ready)
+
+File: `supabase/migrations/20261031120000_070_theory_auto_suggestion_plain_text.sql`
+
+**Cause fixed:** imported `theory_suggested_solutions.working_content` uses `{ "blocks": [...] }`. Migration 069 only read `{ "suggestion": { "blocks": [...] } }`, so approved Social Studies 2022 answers (22/22 root-blocks) resolved as `missing_reference_answer` even though content existed and was approved on the parent question.
+
+**Owner apply (hosted, after review):** keep worker as-is; apply 070 once in SQL Editor; do not re-run 069. Verify with:
+
+```sql
+select public.theory_auto_resolve_reference('a9f0f2b5-4e22-4301-883d-31234a5cac1a');
+-- expect ok=true, source=approved_suggestion
+```
+
+No suggestion rows are rewritten. No silent re-approval.
+
 ## Migration 069 (applied on local isolated stack; hosted status must be confirmed read-only)
 
 File: `supabase/migrations/20261028120000_069_theory_auto_reference_enable.sql`
