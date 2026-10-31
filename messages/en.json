@@ -3561,6 +3561,7 @@
       "exceptions": {
         "title": "Needs a teacher",
         "body": "These answers were saved. Automatic marking did not release a result.",
+        "bodySimple": "These answers need attention. Open the paper and use Mark paper, or mark manually.",
         "open": "Open submission",
         "setUpQuestion": "Set up question",
         "reviewAnswer": "Review answer",
@@ -3735,9 +3736,41 @@
         "any": "Answer any {count}",
         "required": "{required} compulsory + any {additional}"
       },
+      "progress": {
+        "waiting": "Waiting",
+        "marking": "Marking",
+        "marked": "Marked",
+        "needsAttention": "Needs attention"
+      },
+      "markPaper": {
+        "action": "Mark paper",
+        "actionSelected": "Mark selected papers ({count})",
+        "working": "Marking…",
+        "failed": "Automatic marking could not start. Try again shortly.",
+        "released": "Marking is complete and the result is published.",
+        "progress": "Progress: {phase}.",
+        "needsAttention": "Some answers need attention before a result can be published.",
+        "done": "Finished. {marked} marked, {waiting} in progress.",
+        "doneProgress": "Marking is in progress for {waiting} paper(s). {marked} already marked.",
+        "doneAttention": "{marked} marked, {waiting} in progress, {attention} need attention.",
+        "blocker": {
+          "answer_not_approved": "An imported answer still needs approval before automatic marking.",
+          "missing_reference_answer": "This question needs an approved reference answer first.",
+          "papers_differ": "This question has different mark totals on different papers.",
+          "structured_points_required": "Part marks are incomplete for automatic marking.",
+          "provider_unknown": "A previous provider call finished in an unknown state. It was not retried automatically.",
+          "retry_refused": "An earlier review case could not be retried safely.",
+          "stale": "The question changed. Reload and try Mark paper again.",
+          "marks": "Marks are not ready for automatic marking.",
+          "unequal_question_marks": "This paper mixes different question marks under a selection rule that needs equal marks. Fix the paper configuration before marking.",
+          "paper_structure_invalid": "This paper's selection rule or marks are not configured for a paper total."
+        }
+      },
       "issue": {
-        "selection_incomplete": "This submission does not meet the paper's selection rule, so it cannot be finalised.",
+        "selection_incomplete": "The student did not complete the paper's selection rule. Missing slots count as zero toward the paper total.",
         "nothing_selected": "No questions were selected for marking.",
+        "unequal_question_marks": "This paper mixes different question marks under a selection rule that needs equal marks. Fix the paper configuration before finalising.",
+        "paper_structure_invalid": "This paper's selection rule or marks are not configured for a paper total.",
         "marks_not_configured": "Marks are not configured for this question.",
         "part_marks_conflict": "Part marks do not add up to the question marks.",
         "not_reviewed": "Not every mark has been entered.",

@@ -3525,7 +3525,8 @@
           "ambiguous_mark": "La note demande une décision enseignante",
           "missing_reference_answer": "La réponse de référence manque",
           "other": "À corriger par un enseignant"
-        }
+        },
+        "bodySimple": "Ces réponses demandent une attention. Ouvrez la copie et utilisez Corriger la copie, ou notez manuellement."
       },
       "autoGuide": {
         "title": "Correction automatique",
@@ -3681,8 +3682,10 @@
         "required": "{required} obligatoire(s) + {additional} au choix"
       },
       "issue": {
-        "selection_incomplete": "Cette soumission ne respecte pas la règle de sélection de l'épreuve et ne peut pas être finalisée.",
+        "selection_incomplete": "L’élève n’a pas respecté la règle de sélection. Les cases manquantes comptent zéro dans le total de l’épreuve.",
         "nothing_selected": "Aucune question n'a été sélectionnée pour la correction.",
+        "unequal_question_marks": "Cette épreuve mélange des barèmes différents alors que la règle de sélection exige des points égaux. Corrigez la configuration avant de finaliser.",
+        "paper_structure_invalid": "La règle de sélection ou les points de cette épreuve ne permettent pas de définir un total.",
         "marks_not_configured": "Les points ne sont pas configurés pour cette question.",
         "part_marks_conflict": "La somme des points des parties ne correspond pas aux points de la question.",
         "not_reviewed": "Toutes les notes n'ont pas été saisies.",
@@ -3872,7 +3875,37 @@
           "other": "Ignorée ({reason})"
         }
       },
-      "markManually": "Corriger manuellement"
+      "markManually": "Corriger manuellement",
+      "progress": {
+        "waiting": "En attente",
+        "marking": "Correction",
+        "marked": "Corrigé",
+        "needsAttention": "À traiter"
+      },
+      "markPaper": {
+        "action": "Corriger la copie",
+        "actionSelected": "Corriger les copies sélectionnées ({count})",
+        "working": "Correction…",
+        "failed": "La correction automatique n’a pas pu démarrer. Réessayez bientôt.",
+        "released": "La correction est terminée et le résultat est publié.",
+        "progress": "Progression : {phase}.",
+        "needsAttention": "Certaines réponses demandent une attention avant publication.",
+        "done": "Terminé. {marked} corrigées, {waiting} en cours.",
+        "doneProgress": "Correction en cours pour {waiting} copie(s). {marked} déjà corrigée(s).",
+        "doneAttention": "{marked} corrigées, {waiting} en cours, {attention} à traiter.",
+        "blocker": {
+          "answer_not_approved": "Une réponse importée doit encore être approuvée.",
+          "missing_reference_answer": "Cette question a besoin d’une réponse de référence approuvée.",
+          "papers_differ": "Cette question a des totaux différents selon les épreuves.",
+          "structured_points_required": "Les points par partie sont incomplets.",
+          "provider_unknown": "Un appel fournisseur précédent est resté inconnu. Il n’a pas été relancé automatiquement.",
+          "retry_refused": "Un cas en revue n’a pas pu être relancé en toute sécurité.",
+          "stale": "La question a changé. Rechargez puis utilisez Corriger la copie.",
+          "marks": "Les points ne sont pas prêts pour la correction automatique.",
+          "unequal_question_marks": "Cette épreuve mélange des barèmes différents alors que la règle de sélection exige des points égaux. Corrigez la configuration avant de corriger.",
+          "paper_structure_invalid": "La règle de sélection ou les points de cette épreuve ne permettent pas de définir un total."
+        }
+      }
     },
     "team": {
       "title": "Équipe et autorisations",

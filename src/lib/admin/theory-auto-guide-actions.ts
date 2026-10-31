@@ -365,40 +365,105 @@ export async function disableTheoryAutoGuideAction(questionId: string, expectedG
   return { ok: true, guideRevision: typeof row.revision === "string" ? row.revision : expectedGuideRevision, questionRevision: "" };
 }
 
-export type TheoryAutoPolicyUpgradeResult =
+export type MarkTheoryPaperBlocker = {
+  attemptQuestionId?: string;
+  questionId?: string;
+  jobId?: string;
+  code: string;
+};
+
+export type MarkTheoryPaperResult =
   | {
       ok: true;
-      skipped: boolean;
-      policyId: string;
-      policyVersion: number;
-      previousPolicyId: string;
-      previousPolicyVersion: number;
+      attemptId: string;
+      phase: "waiting" | "marking" | "marked" | "needs_attention";
+      prepared: number;
+      queued: number;
+      retried: number;
+      waiting: number;
+      marking: number;
+      completed: number;
+      needsAttention: number;
+      blockers: MarkTheoryPaperBlocker[];
+      structureMaximum: number | null;
+      alreadyMarked: boolean;
     }
   | { ok: false; error: TheoryAutoGuideError };
 
-/** Explicit audited upgrade of an existing guide to policy v2. Historical snapshots and marks stay unchanged. */
-export async function upgradeTheoryAutoPolicyToV2Action(questionId: string): Promise<TheoryAutoPolicyUpgradeResult> {
-  const gate = await requireAdminPermission("assessments.mark");
-  if (!gate.ok) return { ok: false, error: "forbidden" };
-  if (!z.string().uuid().safeParse(questionId).success) return { ok: false, error: "invalid" };
-  const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase.rpc("admin_upgrade_theory_auto_policy_to_v2", {
-    p_question_id: questionId,
-  });
-  if (error) return { ok: false, error: mapError(error) };
-  const row = (data ?? {}) as Record<string, unknown>;
-  const policyVersion = typeof row.policyVersion === "number" ? row.policyVersion : Number(row.policyVersion);
-  const previousPolicyVersion =
-    typeof row.previousPolicyVersion === "number" ? row.previousPolicyVersion : Number(row.previousPolicyVersion);
-  if (typeof row.policyId !== "string" || !Number.isFinite(policyVersion)) return { ok: false, error: "unavailable" };
-  revalidatePath(adminRoutes.theoryMarking);
-  revalidatePath(`${adminRoutes.questions}/${questionId}`);
+function parseMarkPaperPhase(value: unknown): "waiting" | "marking" | "marked" | "needs_attention" {
+  return value === "waiting" || value === "marking" || value === "marked" || value === "needs_attention"
+    ? value
+    : "needs_attention";
+}
+
+function parseMarkPaperResult(data: unknown): MarkTheoryPaperResult {
+  const row = data && typeof data === "object" ? (data as Record<string, unknown>) : null;
+  if (!row || row.ok === false) return { ok: false, error: "unavailable" };
+  const attemptId = typeof row.attemptId === "string" ? row.attemptId : "";
+  if (!attemptId) return { ok: false, error: "unavailable" };
+  const blockers = Array.isArray(row.blockers)
+    ? row.blockers.flatMap((item) => {
+        if (!item || typeof item !== "object") return [];
+        const entry = item as Record<string, unknown>;
+        if (typeof entry.code !== "string") return [];
+        return [{
+          attemptQuestionId: typeof entry.attemptQuestionId === "string" ? entry.attemptQuestionId : undefined,
+          questionId: typeof entry.questionId === "string" ? entry.questionId : undefined,
+          jobId: typeof entry.jobId === "string" ? entry.jobId : undefined,
+          code: entry.code,
+        }];
+      })
+    : [];
+  const structureMaximum = typeof row.structureMaximum === "number"
+    ? row.structureMaximum
+    : row.structureMaximum == null
+      ? null
+      : Number(row.structureMaximum);
   return {
     ok: true,
-    skipped: row.skipped === true,
-    policyId: row.policyId,
-    policyVersion,
-    previousPolicyId: typeof row.previousPolicyId === "string" ? row.previousPolicyId : row.policyId,
-    previousPolicyVersion: Number.isFinite(previousPolicyVersion) ? previousPolicyVersion : policyVersion,
+    attemptId,
+    phase: parseMarkPaperPhase(row.phase),
+    prepared: Number(row.prepared) || 0,
+    queued: Number(row.queued) || 0,
+    retried: Number(row.retried) || 0,
+    waiting: Number(row.waiting) || 0,
+    marking: Number(row.marking) || 0,
+    completed: Number(row.completed) || 0,
+    needsAttention: Number(row.needsAttention) || 0,
+    blockers,
+    structureMaximum: Number.isFinite(structureMaximum) ? structureMaximum : null,
+    alreadyMarked: row.alreadyMarked === true,
   };
+}
+
+/** One-click mark paper: prepare guides, queue unfinished answers, retry eligible review. */
+export async function markTheoryPaperAction(attemptId: string): Promise<MarkTheoryPaperResult> {
+  const gate = await requireAdminPermission("assessments.mark");
+  if (!gate.ok) return { ok: false, error: "forbidden" };
+  if (!z.string().uuid().safeParse(attemptId).success) return { ok: false, error: "invalid" };
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc("admin_mark_theory_paper", { p_attempt_id: attemptId });
+  if (error) return { ok: false, error: mapError(error) };
+  const parsed = parseMarkPaperResult(data);
+  if (parsed.ok) revalidatePath(adminRoutes.theoryMarking);
+  return parsed;
+}
+
+/** Mark several papers from the submissions list. */
+export async function markTheoryPapersAction(attemptIds: string[]): Promise<
+  { ok: true; results: MarkTheoryPaperResult[] } | { ok: false; error: TheoryAutoGuideError }
+> {
+  const gate = await requireAdminPermission("assessments.mark");
+  if (!gate.ok) return { ok: false, error: "forbidden" };
+  const ids = z.array(z.string().uuid()).min(1).max(100).safeParse(attemptIds);
+  if (!ids.success) return { ok: false, error: "invalid" };
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc("admin_mark_theory_papers", { p_attempt_ids: ids.data });
+  if (error) return { ok: false, error: mapError(error) };
+  const row = data && typeof data === "object" ? (data as { results?: unknown }) : null;
+  const results = Array.isArray(row?.results)
+    ? row.results.map((item) => parseMarkPaperResult(item))
+    : [];
+  revalidatePath(adminRoutes.theoryMarking);
+  return { ok: true, results };
 }

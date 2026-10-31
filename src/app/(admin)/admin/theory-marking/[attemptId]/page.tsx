@@ -8,8 +8,7 @@ import { TheoryMarkingView } from "@/components/admin/theory-marking/theory-mark
 import { requireAdminPermission } from "@/lib/admin/access";
 import { loadTheoryAutoGuides } from "@/lib/admin/theory-auto-guide-actions";
 import { theoryAutoProcessingStatus } from "@/lib/admin/theory-auto-processing";
-import { loadTheoryAiRuns, loadTheoryAssessment } from "@/lib/admin/theory-marking-queries";
-import { getTheoryAiSettings } from "@/lib/ai/theory-assessment/server";
+import { loadTheoryAssessment } from "@/lib/admin/theory-marking-queries";
 import { adminRoutes } from "@/lib/constants/routes";
 import { cn } from "@/utils/cn";
 import team from "@/components/admin/admin-team.module.css";
@@ -23,7 +22,7 @@ export default async function AdminTheoryAssessmentPage({ params }: { params: Pr
   const gate = await requireAdminPermission("assessments.mark");
   if (!gate.ok) return gate.reason === "denied" ? null : <AdminAccessState state="forbidden" />;
   const { attemptId } = await params;
-  const [result, aiRuns, autoGuides] = await Promise.all([loadTheoryAssessment(attemptId), loadTheoryAiRuns(attemptId), loadTheoryAutoGuides(attemptId)]);
+  const [result, autoGuides] = await Promise.all([loadTheoryAssessment(attemptId), loadTheoryAutoGuides(attemptId)]);
   if (result.status !== "ok") {
     if (result.status === "not_found") notFound();
     const t = await getTranslations("admin.theoryMarking");
@@ -39,8 +38,6 @@ export default async function AdminTheoryAssessmentPage({ params }: { params: Pr
       key={`${result.data.attemptId}:${result.data.assessment.revision}`}
       detail={result.data}
       backHref={adminRoutes.theoryMarking}
-      aiRuns={aiRuns}
-      aiSettings={getTheoryAiSettings()}
       autoGuides={autoGuides}
       processing={theoryAutoProcessingStatus()}
     />

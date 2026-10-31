@@ -3525,7 +3525,8 @@
           "ambiguous_mark": "Il voto richiede una decisione del docente",
           "missing_reference_answer": "Manca la risposta di riferimento",
           "other": "Serve un docente"
-        }
+        },
+        "bodySimple": "Queste risposte richiedono attenzione. Apri il compito e usa Correggi il compito, oppure valuta manualmente."
       },
       "autoGuide": {
         "title": "Correzione automatica",
@@ -3681,8 +3682,10 @@
         "required": "{required} obbligatorie + {additional} a scelta"
       },
       "issue": {
-        "selection_incomplete": "Questo invio non rispetta la regola di selezione della prova, quindi non può essere finalizzato.",
+        "selection_incomplete": "Lo studente non ha completato la regola di selezione. Gli slot mancanti contano zero sul totale della prova.",
         "nothing_selected": "Nessuna domanda è stata selezionata per la correzione.",
+        "unequal_question_marks": "Questa prova mescola punteggi diversi mentre la regola di selezione richiede punti uguali. Correggi la configurazione prima di finalizzare.",
+        "paper_structure_invalid": "La regola di selezione o i punti di questa prova non consentono di definire un totale.",
         "marks_not_configured": "I punti non sono configurati per questa domanda.",
         "part_marks_conflict": "La somma dei punti delle parti non corrisponde ai punti della domanda.",
         "not_reviewed": "Non tutti i punteggi sono stati inseriti.",
@@ -3872,7 +3875,37 @@
           "other": "Saltata ({reason})"
         }
       },
-      "markManually": "Correggi manualmente"
+      "markManually": "Correggi manualmente",
+      "progress": {
+        "waiting": "In attesa",
+        "marking": "In correzione",
+        "marked": "Corretto",
+        "needsAttention": "Da controllare"
+      },
+      "markPaper": {
+        "action": "Correggi il compito",
+        "actionSelected": "Correggi i compiti selezionati ({count})",
+        "working": "Correzione…",
+        "failed": "La correzione automatica non è partita. Riprova tra poco.",
+        "released": "La correzione è completa e il risultato è pubblicato.",
+        "progress": "Avanzamento: {phase}.",
+        "needsAttention": "Alcune risposte richiedono attenzione prima della pubblicazione.",
+        "done": "Completato. {marked} corretti, {waiting} in corso.",
+        "doneProgress": "Correzione in corso per {waiting} compito/i. {marked} già corretti.",
+        "doneAttention": "{marked} corretti, {waiting} in corso, {attention} da controllare.",
+        "blocker": {
+          "answer_not_approved": "Una risposta importata deve ancora essere approvata.",
+          "missing_reference_answer": "Questa domanda richiede una risposta di riferimento approvata.",
+          "papers_differ": "Questa domanda ha totali diversi su prove diverse.",
+          "structured_points_required": "I punteggi per parte sono incompleti.",
+          "provider_unknown": "Una chiamata precedente al provider è rimasta sconosciuta. Non è stata ritentata automaticamente.",
+          "retry_refused": "Un caso in revisione non poteva essere ritentato in sicurezza.",
+          "stale": "La domanda è cambiata. Ricarica e usa Correggi il compito.",
+          "marks": "I punteggi non sono pronti per la correzione automatica.",
+          "unequal_question_marks": "Questa prova mescola punteggi diversi mentre la regola di selezione richiede punti uguali. Correggi la configurazione prima di correggere.",
+          "paper_structure_invalid": "La regola di selezione o i punti di questa prova non consentono di definire un totale."
+        }
+      }
     },
     "team": {
       "title": "Team e permessi",

@@ -7,20 +7,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 
 import { RichContent } from "@/components/content/rich-content";
-import { TheoryAiSuggestion, type TheoryAiBusy } from "@/components/admin/theory-marking/theory-ai-suggestion";
 import { TheoryAutoGuideForm } from "@/components/admin/theory-marking/theory-auto-guide-form";
 import { Dialog } from "@/components/ui/dialog";
-import {
-  acceptTheoryAiSuggestionAction,
-  authoriseTheorySuggestionRetryAction,
-  dismissTheoryAiSuggestionAction,
-  runTheoryAiSuggestionAction,
-} from "@/lib/admin/theory-ai-actions";
-import { theoryAiAcceptable, type TheoryAiError, type TheoryAiRun, type TheoryAiSettings } from "@/lib/admin/theory-ai-marking";
 import type { TheoryAutoGuideView } from "@/lib/admin/theory-auto-guide";
-import { enqueueTheoryAutoBulkAction } from "@/lib/admin/theory-auto-guide-actions";
-import { summariseTheoryAutoBulkPreview, summariseTheoryAutoBulkResults, type TheoryAutoBulkPreviewSummary, type TheoryAutoBulkReasonGroup } from "@/lib/admin/theory-auto-preview";
-import { TheoryAutoBulkDialog } from "@/components/admin/theory-marking/theory-auto-bulk-dialog";
+import { markTheoryPaperAction, type MarkTheoryPaperBlocker } from "@/lib/admin/theory-auto-guide-actions";
 import type { TheoryAutoProcessingStatus } from "@/lib/admin/theory-auto-processing";
 import { finaliseTheoryAssessmentAction, saveTheoryMarksAction } from "@/lib/admin/theory-marking-actions";
 import {
@@ -43,6 +33,10 @@ const SAVE_DELAY_MS = 800;
 const ISSUE_CODES = ["selection_incomplete", "nothing_selected", "marks_not_configured", "part_marks_conflict", "not_reviewed", "above_maximum"] as const;
 type IssueCode = (typeof ISSUE_CODES)[number];
 const isIssueCode = (code: string): code is IssueCode => (ISSUE_CODES as readonly string[]).includes(code);
+
+const MANUAL_FINALISE_ISSUE_CODES = new Set<IssueCode>(["marks_not_configured", "part_marks_conflict", "not_reviewed"]);
+
+type MarkPaperPhase = "waiting" | "marking" | "marked" | "needs_attention";
 
 type Draft = { marks: Record<string, string>; comment: string };
 type Saved = { marks: Record<string, number>; comment: string };
@@ -79,30 +73,20 @@ function sameSaved(left: Saved, right: Saved) {
   return left.comment.trim() === right.comment.trim();
 }
 
-const AI_OFF: TheoryAiSettings = { enabled: false, runLimit: 0, suggestMinimum: 0.8 };
-
 export function TheoryMarkingView({
   detail,
   backHref,
-  aiRuns = {},
-  aiSettings = AI_OFF,
   fixture = false,
   fixtureConflict = false,
-  fixtureAiResults,
   autoGuides = null,
   fixtureStale = false,
   processing = null,
 }: {
   detail: TheoryAssessmentDetail;
   backHref: string;
-  /** Latest AI suggestion per attempt question. */
-  aiRuns?: Record<string, TheoryAiRun>;
-  aiSettings?: TheoryAiSettings;
   /** Visual fixture only: saves stay in the browser. */
   fixture?: boolean;
   fixtureConflict?: boolean;
-  /** Visual fixture only: what "Run again" returns per question. */
-  fixtureAiResults?: Record<string, TheoryAiRun | TheoryAiError>;
   /** Automatic-marking guide for each answer, keyed by attempt question. */
   autoGuides?: Record<string, TheoryAutoGuideView> | null;
   fixtureStale?: boolean;
@@ -132,9 +116,6 @@ export function TheoryMarkingView({
       : null,
   );
 
-  const [ai, setAi] = useState<Record<string, TheoryAiRun>>(aiRuns);
-  const [aiBusy, setAiBusy] = useState<Record<string, TheoryAiBusy>>({});
-  const [aiErrors, setAiErrors] = useState<Record<string, TheoryAiError | null>>({});
   const [manualOpen, setManualOpen] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(questions.map((question) => {
       const hasMarks = Object.keys(question.marks).length > 0;
@@ -142,13 +123,11 @@ export function TheoryMarkingView({
       return [question.attemptQuestionId, hasMarks || hasComment || detail.assessment.status === "marked"];
     })),
   );
-  const [bulkSelected, setBulkSelected] = useState<string[]>([]);
-  const [bulkPending, setBulkPending] = useState(false);
-  const [bulkNotice, setBulkNotice] = useState<string | null>(null);
-  const [bulkDialogOpen, setBulkDialogOpen] = useState(false);
-  const [bulkDialogMode, setBulkDialogMode] = useState<"confirm" | "outcome">("confirm");
-  const [bulkPreview, setBulkPreview] = useState<TheoryAutoBulkPreviewSummary | null>(null);
-  const [bulkOutcomeGroups, setBulkOutcomeGroups] = useState<TheoryAutoBulkReasonGroup[] | null>(null);
+  const [markPaperPending, setMarkPaperPending] = useState(false);
+  const [markPaperNotice, setMarkPaperNotice] = useState<string | null>(null);
+  const [markPaperPhase, setMarkPaperPhase] = useState<MarkPaperPhase | null>(
+    detail.assessment.status === "marked" ? "marked" : null,
+  );
 
   const readOnly = final !== null;
   const draftsRef = useRef(drafts);
@@ -272,101 +251,101 @@ export function TheoryMarkingView({
   }, []);
 
   const savedMarks = useMemo(() => Object.fromEntries(questions.map((question) => [question.attemptQuestionId, saved[question.attemptQuestionId]?.marks ?? {}])), [questions, saved]);
-  const totals = assessmentTotals(questions, savedMarks);
-  const attemptBlockers = detail.issues.filter((issue) => issue.code === "selection_incomplete" || issue.code === "nothing_selected");
-  const ready = !readOnly && totals.reviewed === totals.total && totals.blocked === 0 && attemptBlockers.length === 0 && !hasUnsaved && saveState !== "conflict";
+  const totals = assessmentTotals(questions, savedMarks, detail.structureMaximum);
+
+  const selectionWarnings = detail.issues.filter((issue) => issue.code === "selection_incomplete" || issue.code === "nothing_selected");
+  const manualFinaliseIssues = detail.issues.filter((issue) => isIssueCode(issue.code) && MANUAL_FINALISE_ISSUE_CODES.has(issue.code));
+
+  const ready = !readOnly
+    && totals.reviewed === totals.total
+    && totals.blocked === 0
+    && manualFinaliseIssues.length === 0
+    && !hasUnsaved
+    && !hasInvalid
+    && saveState !== "conflict";
+
   const numberOf = (question: MarkingQuestion) => question.sourceNumber ?? questions.indexOf(question) + 1;
   const questionNumberById = (id: string | null) => {
     const question = questions.find((item) => item.attemptQuestionId === id);
     return question ? numberOf(question) : null;
   };
 
-  function aiState(id: string, busy: TheoryAiBusy, error: TheoryAiError | null = null) {
-    setAiBusy((current) => ({ ...current, [id]: busy }));
-    setAiErrors((current) => ({ ...current, [id]: error }));
-  }
+  const markPaperText = useCallback((key: string, values?: Record<string, string | number>) => {
+    return (t as (messageKey: string, messageValues?: Record<string, string | number>) => string)(key, values);
+  }, [t]);
 
-  async function runAi(question: MarkingQuestion) {
-    const id = question.attemptQuestionId;
-    aiState(id, "run");
-    await flushAll();
-    if (blocked.current) return aiState(id, null);
-    let result: Awaited<ReturnType<typeof runTheoryAiSuggestionAction>>;
-    if (fixture) {
-      await new Promise((resolve) => window.setTimeout(resolve, 600));
-      const next = fixtureAiResults?.[id];
-      result = !next ? { ok: false, error: "not_configured" } : typeof next === "string" ? { ok: false, error: next } : { ok: true, run: { ...next, runCount: (ai[id]?.runCount ?? 0) + 1 } };
-    } else {
-      result = await runTheoryAiSuggestionAction({ attemptId: detail.attemptId, attemptQuestionId: id });
-    }
-    if (result.ok) {
-      setAi((current) => ({ ...current, [id]: result.run }));
-      return aiState(id, null);
-    }
-    if (result.pendingRun) {
-      setAi((current) => ({ ...current, [id]: result.pendingRun ?? current[id] }));
-    }
-    if (result.error === "finalised") {
-      blocked.current = true;
-      setSaveState("finalised");
-    }
-    aiState(id, null, result.error);
-  }
-
-  /** Writes the suggestion through the normal draft save. Finalising stays a separate step. */
-  async function acceptAi(question: MarkingQuestion) {
-    const id = question.attemptQuestionId;
-    const run = ai[id];
-    if (!theoryAiAcceptable(run)) return;
-    aiState(id, "accept");
-    await flushAll();
-    if (blocked.current) return aiState(id, null);
-    const result = fixture
-      ? { ok: true as const, revision: revisionRef.current + 1, marks: run.suggestedMarks ?? {} }
-      : await acceptTheoryAiSuggestionAction({ runId: run.id, revision: revisionRef.current });
-    if (!result.ok) {
-      if (result.error === "conflict" || result.error === "finalised") {
-        blocked.current = true;
-        setSaveState(result.error === "finalised" ? "finalised" : "conflict");
+  const markPaperBlockerMessage = useCallback((code: string) => {
+    switch (code) {
+      case "answer_not_approved":
+        return markPaperText("markPaper.blocker.answer_not_approved");
+      case "provider_unknown":
+        return markPaperText("markPaper.blocker.provider_unknown");
+      case "missing_or_unapproved_guide":
+      case "missing_reference_answer":
+        return markPaperText("markPaper.blocker.missing_reference_answer");
+      default: {
+        const specific = markPaperText(`markPaper.blocker.${code}`);
+        return specific !== `markPaper.blocker.${code}` ? specific : null;
       }
-      if (result.error === "stale") setAi((current) => ({ ...current, [id]: { ...run, marksChanged: true } }));
-      return aiState(id, null, result.error);
     }
-    revisionRef.current = result.revision;
-    const marks = Object.fromEntries(question.scheme.targets.flatMap((target) => (result.marks[target.key] === undefined ? [] : [[target.key, result.marks[target.key]]])));
-    const comment = savedRef.current[id]?.comment ?? "";
-    const nextSaved = { ...savedRef.current, [id]: { marks, comment } };
-    savedRef.current = nextSaved;
-    setSaved(nextSaved);
-    const nextDrafts = { ...draftsRef.current, [id]: { marks: Object.fromEntries(Object.entries(marks).map(([key, value]) => [key, String(value)])), comment } };
-    draftsRef.current = nextDrafts;
-    setDrafts(nextDrafts);
-    setLastSavedAt(new Date());
-    setSaveState(dirtyIds().length > 0 ? "pending" : "saved");
-    setAi((current) => ({ ...current, [id]: { ...run, markerAction: "accepted" } }));
-    aiState(id, null);
-  }
+  }, [markPaperText]);
 
-  async function authoriseAi(question: MarkingQuestion) {
-    const id = question.attemptQuestionId;
-    const run = ai[id];
-    if (!run || run.status !== "pending") return;
-    aiState(id, "authorise");
-    const result = fixture ? { ok: true as const } : await authoriseTheorySuggestionRetryAction({ runId: run.id });
-    if (!result.ok) return aiState(id, null, result.error);
-    setAi((current) => ({ ...current, [id]: { ...run, status: "failed", errorCode: "authorised_retry", decision: null } }));
-    aiState(id, null);
-  }
+  const markPaperSuccessNotice = useCallback((phase: MarkPaperPhase, alreadyMarked: boolean, blockers: MarkTheoryPaperBlocker[]) => {
+    if (phase === "marked" || alreadyMarked) {
+      const released = markPaperText("markPaper.released");
+      return released !== "markPaper.released" ? released : markPaperText("progress.marked");
+    }
+    if (phase === "waiting" || phase === "marking") {
+      return markPaperText("markPaper.progress", { phase: markPaperText(`progress.${phase}`) });
+    }
+    if (phase === "needs_attention") {
+      if (blockers.length > 0) {
+        return markPaperBlockerMessage(blockers[0].code) ?? markPaperText("markPaper.needsAttention");
+      }
+      return markPaperText("markPaper.needsAttention");
+    }
+    return markPaperText("markPaper.failed");
+  }, [markPaperBlockerMessage, markPaperText]);
 
-  async function dismissAi(question: MarkingQuestion) {
-    const id = question.attemptQuestionId;
-    const run = ai[id];
-    if (!run) return;
-    aiState(id, "dismiss");
-    const result = fixture ? { ok: true as const } : await dismissTheoryAiSuggestionAction({ runId: run.id });
-    if (!result.ok) return aiState(id, null, result.error);
-    setAi((current) => ({ ...current, [id]: { ...run, markerAction: "dismissed" } }));
-    aiState(id, null);
+  async function runMarkPaper() {
+    if (markPaperPending || readOnly) return;
+    setMarkPaperPending(true);
+    setMarkPaperNotice(null);
+    await flushAll();
+    if (blocked.current) {
+      setMarkPaperPending(false);
+      return;
+    }
+    let result: Awaited<ReturnType<typeof markTheoryPaperAction>>;
+    if (fixture) {
+      await new Promise((resolve) => window.setTimeout(resolve, 400));
+      result = {
+        ok: true,
+        attemptId: detail.attemptId,
+        phase: "waiting",
+        prepared: questions.length,
+        queued: questions.length,
+        retried: 0,
+        waiting: questions.length,
+        marking: 0,
+        completed: 0,
+        needsAttention: 0,
+        blockers: [],
+        structureMaximum: detail.structureMaximum,
+        alreadyMarked: false,
+      };
+    } else {
+      result = await markTheoryPaperAction(detail.attemptId);
+    }
+    setMarkPaperPending(false);
+    if (!result.ok) {
+      setMarkPaperNotice(markPaperText("markPaper.failed"));
+      setMarkPaperPhase(null);
+      return;
+    }
+    setMarkPaperPhase(result.phase);
+    setMarkPaperNotice(markPaperSuccessNotice(result.phase, result.alreadyMarked, result.blockers));
+    if (!fixture) router.refresh();
   }
 
   async function openFinalise() {
@@ -395,6 +374,7 @@ export function TheoryMarkingView({
     setConfirm(false);
     setFinal({ awarded: result.awardedTotal, maximum: result.maximumTotal, percentage: result.percentage, assessedAt: new Date().toISOString(), assessedByName: null });
     setSaveState("finalised");
+    setMarkPaperPhase("marked");
     if (!fixture) router.refresh();
   }
 
@@ -464,47 +444,6 @@ export function TheoryMarkingView({
     );
   }
 
-  const openBulkConfirm = () => {
-    if (!bulkSelected.length || bulkPending) return;
-    // Detail view already selected attempt questions; treat unmarked as eligible until enqueue reports otherwise.
-    const summary = summariseTheoryAutoBulkPreview(
-      bulkSelected.map((id) => ({ eligible: true, reason: null, attemptQuestionId: id })),
-      1,
-    );
-    setBulkPreview({ ...summary, submissions: 1, answers: bulkSelected.length, eligible: bulkSelected.length });
-    setBulkOutcomeGroups(null);
-    setBulkDialogMode("confirm");
-    setBulkDialogOpen(true);
-  };
-
-  const markSelectedAutomatically = async () => {
-    if (!bulkSelected.length || bulkPending) return;
-    setBulkPending(true);
-    const result = await enqueueTheoryAutoBulkAction(bulkSelected);
-    setBulkPending(false);
-    if (!result.ok) {
-      setBulkDialogOpen(false);
-      setBulkNotice(t("bulkMark.failed"));
-      return;
-    }
-    const summary = summariseTheoryAutoBulkResults(result.results);
-    setBulkOutcomeGroups(summary.groups);
-    setBulkPreview({
-      submissions: 1,
-      answers: result.results.length,
-      eligible: summary.queued,
-      alreadyActive: summary.alreadyActive,
-      groups: summary.groups,
-    });
-    setBulkDialogMode("outcome");
-    setBulkNotice(
-      processing?.processingEnabled
-        ? t("bulkMark.done", { queued: summary.queued, skipped: summary.skipped })
-        : t("bulkMark.donePaused", { queued: summary.queued, skipped: summary.skipped }),
-    );
-    setBulkSelected([]);
-  };
-
   return (
     <div className={team.page}>
       <Link href={backHref} className={cn(team.ghost, directory.backLink)}><ArrowLeft size={15} aria-hidden="true" />{t("backToQueue")}</Link>
@@ -555,26 +494,10 @@ export function TheoryMarkingView({
             </dl>
           </section>
 
-          {attemptBlockers.length > 0 ? (
+          {selectionWarnings.length > 0 ? (
             <p className={cn(team.status, team.statusError)} role="alert">{t("issue.selection_incomplete")}</p>
           ) : null}
           {autoGuides === null && !fixture ? <p className={styles.note} role="status">{t("autoGuide.unavailable")}</p> : null}
-
-          {!readOnly ? (
-            <div className={styles.bulkBar}>
-              <button
-                type="button"
-                className={team.ghost}
-                onClick={() => setBulkSelected(bulkSelected.length === questions.length ? [] : questions.map((q) => q.attemptQuestionId))}
-              >
-                {bulkSelected.length === questions.length ? t("bulkMark.clear") : t("bulkMark.selectAll")}
-              </button>
-              <button type="button" className={team.primary} disabled={!bulkSelected.length || bulkPending} onClick={openBulkConfirm}>
-                {bulkPending ? t("bulkMark.working") : t("bulkMark.actionQuestions", { count: bulkSelected.length })}
-              </button>
-              {bulkNotice ? <p className={cn(styles.bulkFeedback, styles.note)} role="status">{bulkNotice}</p> : null}
-            </div>
-          ) : null}
 
           {questions.map((question) => {
             const draft = drafts[question.attemptQuestionId];
@@ -586,19 +509,6 @@ export function TheoryMarkingView({
               <section key={question.attemptQuestionId} id={`question-${question.attemptQuestionId}`} className={cn(team.card, styles.question)} aria-labelledby={`heading-${question.attemptQuestionId}`}>
                 <header className={styles.questionHead}>
                   <div className={styles.questionTitleRow}>
-                    {!readOnly ? (
-                      <input
-                        type="checkbox"
-                        className={styles.questionCheck}
-                        checked={bulkSelected.includes(question.attemptQuestionId)}
-                        onChange={() => setBulkSelected((current) =>
-                          current.includes(question.attemptQuestionId)
-                            ? current.filter((id) => id !== question.attemptQuestionId)
-                            : [...current, question.attemptQuestionId],
-                        )}
-                        aria-label={t("bulkMark.selectQuestion", { number })}
-                      />
-                    ) : null}
                     <h2 id={`heading-${question.attemptQuestionId}`} className={styles.questionTitle}>{t("questionNumber", { number })}</h2>
                   </div>
                   <div className={styles.questionMeta}>
@@ -631,36 +541,21 @@ export function TheoryMarkingView({
                   </button>
                 ) : null}
                 {showManual ? (
-                  <TheoryAiSuggestion
-                    question={question}
-                    run={ai[question.attemptQuestionId] ?? null}
-                    settings={aiSettings}
-                    readOnly={readOnly}
-                    locked={saveState === "conflict" || saveState === "finalised"}
-                    busy={aiBusy[question.attemptQuestionId] ?? null}
-                    error={aiErrors[question.attemptQuestionId] ?? null}
-                    onRun={() => void runAi(question)}
-                    onAccept={() => void acceptAi(question)}
-                    onDismiss={() => void dismissAi(question)}
-                    onAuthorise={() => void authoriseAi(question)}
-                  />
-                ) : null}
-                {showManual ? (
-                <div className={styles.commentField}>
-                  <label htmlFor={`comment-${question.attemptQuestionId}`} className={styles.markLabel}>{t("commentLabel")}</label>
-                  <textarea
-                    id={`comment-${question.attemptQuestionId}`}
-                    className={styles.comment}
-                    maxLength={THEORY_COMMENT_MAX}
-                    rows={2}
-                    value={draft.comment}
-                    disabled={readOnly || saveState === "conflict"}
-                    aria-describedby={`comment-hint-${question.attemptQuestionId}`}
-                    onChange={(event) => updateComment(question, event.target.value)}
-                    onBlur={() => void enqueue(question.attemptQuestionId)}
-                  />
-                  <p id={`comment-hint-${question.attemptQuestionId}`} className={styles.subtle}>{t("commentHint", { count: draft.comment.length, max: THEORY_COMMENT_MAX })}</p>
-                </div>
+                  <div className={styles.commentField}>
+                    <label htmlFor={`comment-${question.attemptQuestionId}`} className={styles.markLabel}>{t("commentLabel")}</label>
+                    <textarea
+                      id={`comment-${question.attemptQuestionId}`}
+                      className={styles.comment}
+                      maxLength={THEORY_COMMENT_MAX}
+                      rows={2}
+                      value={draft.comment}
+                      disabled={readOnly || saveState === "conflict"}
+                      aria-describedby={`comment-hint-${question.attemptQuestionId}`}
+                      onChange={(event) => updateComment(question, event.target.value)}
+                      onBlur={() => void enqueue(question.attemptQuestionId)}
+                    />
+                    <p id={`comment-hint-${question.attemptQuestionId}`} className={styles.subtle}>{t("commentHint", { count: draft.comment.length, max: THEORY_COMMENT_MAX })}</p>
+                  </div>
                 ) : null}
                 {autoGuides?.[question.attemptQuestionId] ? (
                   <TheoryAutoGuideForm
@@ -702,7 +597,18 @@ export function TheoryMarkingView({
                 <button type="button" className={team.secondary} disabled={saveState === "conflict" || saveState === "saving"} onClick={() => void flushAll()}>
                   {t("saveProgress")}
                 </button>
-                <button type="button" className={team.primary} disabled={!ready || finalising} onClick={() => void openFinalise()}>
+                <button
+                  type="button"
+                  className={team.primary}
+                  disabled={markPaperPending || saveState === "conflict" || saveState === "saving"}
+                  onClick={() => void runMarkPaper()}
+                >
+                  {markPaperPending ? markPaperText("markPaper.working") : markPaperText("markPaper.action")}
+                </button>
+                {markPaperNotice ? (
+                  <p className={cn(styles.bulkFeedback, styles.note)} role="status" data-phase={markPaperPhase ?? undefined}>{markPaperNotice}</p>
+                ) : null}
+                <button type="button" className={team.secondary} disabled={!ready || finalising} onClick={() => void openFinalise()}>
                   {t("finalise")}
                 </button>
                 {!ready && saveState !== "conflict" ? (
@@ -710,7 +616,6 @@ export function TheoryMarkingView({
                     {hasInvalid ? <li>{t("blocker.invalid")}</li> : null}
                     {totals.reviewed < totals.total ? <li>{t("blocker.review", { count: totals.total - totals.reviewed })}</li> : null}
                     {totals.blocked > 0 ? <li>{t("blocker.marks", { count: totals.blocked })}</li> : null}
-                    {attemptBlockers.length > 0 ? <li>{t("blocker.selection")}</li> : null}
                     {!hasInvalid && hasUnsaved ? <li>{t("blocker.unsaved")}</li> : null}
                   </ul>
                 ) : null}
@@ -747,17 +652,6 @@ export function TheoryMarkingView({
           </div>
         </div>
       </Dialog>
-
-      <TheoryAutoBulkDialog
-        open={bulkDialogOpen}
-        onClose={() => setBulkDialogOpen(false)}
-        onConfirm={() => void markSelectedAutomatically()}
-        pending={bulkPending}
-        processingEnabled={Boolean(processing?.processingEnabled)}
-        mode={bulkDialogMode}
-        preview={bulkPreview}
-        outcomeGroups={bulkOutcomeGroups}
-      />
     </div>
   );
 }

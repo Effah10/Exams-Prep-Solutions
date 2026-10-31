@@ -64,22 +64,30 @@ test("review state and totals follow the frozen scheme", () => {
   assert.deepEqual(totals, { awarded: 10, maximum: 20, reviewed: 2, total: 3, blocked: 1, percentage: 50 });
 });
 
-test("required_plus_any paper totals use only selected questions as the denominator", () => {
-  // 1 required + any 3 of 10 at 10 marks each → selected denominator 40.
-  const selected = Array.from({ length: 4 }, (_, index) => ({
+test("required_plus_any paper totals prefer the structure maximum over selected schemes", () => {
+  // 1 required + any 3 at 10 marks → structure maximum 40 even when only one answer is present.
+  const selected = [{
+    attemptQuestionId: "sel-0",
+    scheme: { mode: "whole" as const, maximum: 10, questionMaximum: 10, targets: [{ key: "", label: null, maximum: 10 }] },
+  }];
+  const incomplete = assessmentTotals(selected, { "sel-0": { "": 8 } }, 40);
+  assert.equal(incomplete.maximum, 40);
+  assert.equal(incomplete.awarded, 8);
+  assert.equal(incomplete.percentage, 20);
+
+  const four = Array.from({ length: 4 }, (_, index) => ({
     attemptQuestionId: `sel-${index}`,
     scheme: { mode: "whole" as const, maximum: 10, questionMaximum: 10, targets: [{ key: "", label: null, maximum: 10 }] },
   }));
-  const totals = assessmentTotals(selected, {
+  const complete = assessmentTotals(four, {
     "sel-0": { "": 8 },
-    "sel-1": { "": 7 },
-    "sel-2": { "": 9 },
-    "sel-3": { "": 6 },
-  });
-  assert.equal(totals.maximum, 40);
-  assert.equal(totals.awarded, 30);
-  assert.equal(totals.percentage, 75);
-  assert.equal(totals.total, 4);
+    "sel-1": { "": 0 },
+    "sel-2": { "": 0 },
+    "sel-3": { "": 0 },
+  }, 40);
+  assert.equal(complete.maximum, 40);
+  assert.equal(complete.awarded, 8);
+  assert.equal(complete.percentage, 20);
 });
 
 test("marking errors map to stable codes and never to retry", () => {

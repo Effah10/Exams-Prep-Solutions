@@ -181,6 +181,8 @@ export type TheoryAssessmentDetail = {
   selected: number;
   answered: number;
   unanswered: number;
+  /** Required paper-structure maximum (e.g. 1+3×10 → 40). Null when the rule cannot be resolved. */
+  structureMaximum: number | null;
   assessment: {
     status: TheoryMarkingStatus;
     revision: number;
@@ -244,6 +246,7 @@ export function parseTheoryAssessment(raw: unknown): TheoryAssessmentDetail | nu
     selected: count(row.selected),
     answered: count(counts?.answered),
     unanswered: count(counts?.unanswered),
+    structureMaximum: num(row.structureMaximum),
     assessment: {
       status: status(assessment?.status),
       revision: count(assessment?.revision),
@@ -319,20 +322,25 @@ export function questionAwarded(scheme: MarkScheme, marks: Record<string, number
   return scheme.targets.reduce((sum, target) => sum + (marks[target.key] ?? 0), 0);
 }
 
-/** Running totals. A total is only final when every question is reviewed and configured. */
-export function assessmentTotals(questions: Pick<MarkingQuestion, "attemptQuestionId" | "scheme">[], marks: Record<string, Record<string, number>>) {
+/** Running totals. Prefer the paper-structure maximum when the payload provides one. */
+export function assessmentTotals(
+  questions: Pick<MarkingQuestion, "attemptQuestionId" | "scheme">[],
+  marks: Record<string, Record<string, number>>,
+  structureMaximum: number | null = null,
+) {
   let awarded = 0;
-  let maximum = 0;
+  let selectedMaximum = 0;
   let reviewed = 0;
   let blocked = 0;
   for (const question of questions) {
     const current = marks[question.attemptQuestionId] ?? {};
     awarded += questionAwarded(question.scheme, current);
-    maximum += question.scheme.mode === "unconfigured" ? 0 : question.scheme.maximum ?? 0;
+    selectedMaximum += question.scheme.mode === "unconfigured" ? 0 : question.scheme.maximum ?? 0;
     if (questionReviewed(question.scheme, current)) reviewed += 1;
     if (question.scheme.mode === "unconfigured" || question.scheme.mode === "conflict") blocked += 1;
   }
   const round = (value: number) => Math.round(value * 100) / 100;
+  const maximum = structureMaximum != null && structureMaximum > 0 ? structureMaximum : selectedMaximum;
   return {
     awarded: round(awarded),
     maximum: round(maximum),
