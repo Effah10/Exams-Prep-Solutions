@@ -87,8 +87,17 @@ export function TheoryAutoBulkDialog({
         <ul className={styles.bulkSummary}>
           <li>{t("bulkMark.summarySubmissions", { count: preview.submissions })}</li>
           <li>{t("bulkMark.summaryAnswers", { count: preview.answers })}</li>
-          <li>{t("bulkMark.summaryEligible", { count: preview.eligible })}</li>
-          <li>{t("bulkMark.summaryAlreadyActive", { count: preview.alreadyActive })}</li>
+          {mode === "outcome" ? (
+            <>
+              <li>{t("bulkMark.summaryQueued", { count: preview.eligible })}</li>
+              <li>{t("bulkMark.summarySkipped", { count: Math.max(0, preview.answers - preview.eligible) })}</li>
+            </>
+          ) : (
+            <>
+              <li>{t("bulkMark.summaryEligible", { count: preview.eligible })}</li>
+              <li>{t("bulkMark.summaryAlreadyActive", { count: preview.alreadyActive })}</li>
+            </>
+          )}
         </ul>
       ) : null}
 

@@ -146,6 +146,10 @@ export function TheoryMarkingQueue({
         return t("exceptions.reason.question_changed");
       case "manual_intervention":
         return t("exceptions.reason.manual_intervention");
+      case "ambiguous_mark":
+        return t("exceptions.reason.ambiguous_mark");
+      case "missing_reference_answer":
+        return t("exceptions.reason.missing_reference_answer");
       default:
         return t("exceptions.reason.other");
     }
@@ -158,7 +162,7 @@ export function TheoryMarkingQueue({
         label: t("exceptions.setUpQuestion"),
       };
     }
-    if (item.status === "unknown" || item.status === "confirmed_failure") {
+    if (item.status === "unknown" || item.status === "confirmed_failure" || item.status === "needs_review") {
       return null;
     }
     return {
@@ -231,8 +235,12 @@ export function TheoryMarkingQueue({
                   </div>
                   <div className={styles.exceptionActions}>
                     {action ? <Link className={styles.rowAction} href={action.href}>{action.label}</Link> : null}
-                    <Link className={styles.rowAction} href={`${basePath}/${item.attemptId}`}>{t("exceptions.open")}</Link>
-                    {item.status === "unknown" || item.status === "confirmed_failure" ? (
+                    {!action || action.label !== t("exceptions.open") ? (
+                      <Link className={styles.rowAction} href={`${basePath}/${item.attemptId}`}>{t("exceptions.open")}</Link>
+                    ) : null}
+                    {item.status === "unknown"
+                      || item.status === "confirmed_failure"
+                      || (item.status === "needs_review" && item.reason !== "manual_intervention") ? (
                       <button
                         type="button"
                         className={team.secondary}

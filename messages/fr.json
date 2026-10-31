@@ -2140,6 +2140,12 @@
         "pendingReview": "Résultat en attente de vérification",
         "stillWorking": "Vous pouvez quitter cette page et revenir. La correction continue, sans délai annoncé.",
         "queued": "{count, plural, one {# réponse attend d’être notée.} other {# réponses attendent d’être notées.}}",
+        "counts": {
+          "queued": "{count, plural, one {# en file} other {# en file}}",
+          "marking": "{count, plural, one {# en cours} other {# en cours}}",
+          "completed": "{count, plural, one {# terminée} other {# terminées}}",
+          "review": "{count, plural, one {# à vérifier} other {# à vérifier}}"
+        },
         "checkAgain": "Vérifier à nouveau",
         "checking": "Vérification…",
         "phase": {
@@ -3600,14 +3606,23 @@
         "referenceNeedsExplicitApproval": "Approuvez cette suggestion dans la revue d’import avant d’activer la correction automatique. Le réglage ne l’approuve pas automatiquement.",
         "enable": "Activer la correction automatique",
         "enabling": "Activation…",
+        "enabledSaved": "La correction automatique est activée pour cette question.",
+        "policyLabel": "Politique de notation",
+        "policy": {
+          "v1": "Version 1 (ancienne)",
+          "v2": "Version 2 (zéro pour réponse vide ou sans sens)"
+        },
+        "upgradePolicy": "Passer la politique de notation en v2",
+        "upgradingPolicy": "Mise à niveau…",
+        "upgradePolicyNote": "La mise à niveau s’applique uniquement aux prochains envois. Les notes terminées et les instantanés des tâches restent inchangés.",
+        "upgradedSaved": "Les prochains envois utiliseront la politique de notation v2. Les notes historiques restent inchangées.",
         "showAdvanced": "Options avancées",
         "showAdvancedOverride": "Resaisir les critères",
         "hideAdvanced": "Masquer les options avancées",
         "advancedTitle": "Remplacement avancé des critères",
         "advancedLede": "Préférez Activer la correction automatique lorsque la banque a déjà une réponse et des points. Utilisez ceci seulement pour resaisir les critères.",
         "optionalMarkingOptions": "Options de notation facultatives",
-        "optionalDefaultPolicy": "Facultatif — politique par défaut si vide",
-        "enabledSaved": "La correction automatique est activée pour cette question."
+        "optionalDefaultPolicy": "Facultatif — politique par défaut si vide"
       },
       "countsLabel": "Totaux par statut de correction",
       "status": {
@@ -3817,11 +3832,13 @@
         "confirmBody": "Vérifiez ce qui peut être mis en file. Aucun appel fournisseur pour l’instant.",
         "confirmAction": "Mettre en file {count, plural, one {# réponse éligible} other {# réponses éligibles}}",
         "outcomeTitle": "Résultat de la mise en file",
-        "outcomeActiveBody": "Les réponses éligibles sont en file pour la correction automatique.",
-        "outcomePausedBody": "Des réponses ont été mises en file pendant que le traitement est en pause. Elles attendront le redémarrage.",
+        "outcomeActiveBody": "Mise en file terminée. Les réponses en file seront corrigées automatiquement lorsque le traitement est actif.",
+        "outcomePausedBody": "Mise en file terminée. Les réponses en file attendront le redémarrage du traitement.",
         "summarySubmissions": "{count, plural, one {# copie sélectionnée} other {# copies sélectionnées}}",
         "summaryAnswers": "{count, plural, one {# réponse dans la sélection} other {# réponses dans la sélection}}",
         "summaryEligible": "{count, plural, one {# réponse éligible} other {# réponses éligibles}}",
+        "summaryQueued": "{count, plural, one {# réponse mise en file} other {# réponses mises en file}}",
+        "summarySkipped": "{count, plural, one {# réponse ignorée} other {# réponses ignorées}}",
         "summaryAlreadyActive": "{count, plural, one {# déjà en file ou en cours} other {# déjà en file ou en cours}}",
         "blockedHeading": "Pas encore en file",
         "skippedHeading": "Ignorées",

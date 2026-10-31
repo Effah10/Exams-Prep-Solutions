@@ -9,6 +9,9 @@ export type TheoryAutoQuestionState = {
 export type TheoryAutoStudentState = {
   phase: "marking" | "partial" | "review" | "complete";
   completed: number;
+  queued: number;
+  marking: number;
+  review: number;
   submitted: number;
   questions: TheoryAutoQuestionState[];
 };
@@ -41,14 +44,21 @@ export function parseTheoryAutoState(raw: unknown): TheoryAutoStudentState | nul
       feedback: typeof row.feedback === "string" ? row.feedback : null,
     }];
   }) : [];
+  const completed = numberOrNull(body.completed) ?? questions.filter((item) => item.state === "released").length;
+  const queued = numberOrNull(body.queued) ?? questions.filter((item) => item.state === "queued").length;
+  const marking = numberOrNull(body.marking) ?? questions.filter((item) => item.state === "marking").length;
+  const review = numberOrNull(body.review) ?? questions.filter((item) => item.state === "review").length;
   return {
     phase,
-    completed: numberOrNull(body.completed) ?? 0,
+    completed,
+    queued,
+    marking,
+    review,
     submitted: numberOrNull(body.submitted) ?? questions.length,
     questions,
   };
 }
 
 export function theoryAutoInFlight(state: TheoryAutoStudentState | null) {
-  return Boolean(state && state.questions.some((item) => item.state === "queued" || item.state === "marking"));
+  return Boolean(state && (state.queued > 0 || state.marking > 0 || state.questions.some((item) => item.state === "queued" || item.state === "marking")));
 }

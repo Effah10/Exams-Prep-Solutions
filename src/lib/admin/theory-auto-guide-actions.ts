@@ -364,3 +364,41 @@ export async function disableTheoryAutoGuideAction(questionId: string, expectedG
   revalidatePath(`${adminRoutes.questions}/${questionId}`);
   return { ok: true, guideRevision: typeof row.revision === "string" ? row.revision : expectedGuideRevision, questionRevision: "" };
 }
+
+export type TheoryAutoPolicyUpgradeResult =
+  | {
+      ok: true;
+      skipped: boolean;
+      policyId: string;
+      policyVersion: number;
+      previousPolicyId: string;
+      previousPolicyVersion: number;
+    }
+  | { ok: false; error: TheoryAutoGuideError };
+
+/** Explicit audited upgrade of an existing guide to policy v2. Historical snapshots and marks stay unchanged. */
+export async function upgradeTheoryAutoPolicyToV2Action(questionId: string): Promise<TheoryAutoPolicyUpgradeResult> {
+  const gate = await requireAdminPermission("assessments.mark");
+  if (!gate.ok) return { ok: false, error: "forbidden" };
+  if (!z.string().uuid().safeParse(questionId).success) return { ok: false, error: "invalid" };
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc("admin_upgrade_theory_auto_policy_to_v2", {
+    p_question_id: questionId,
+  });
+  if (error) return { ok: false, error: mapError(error) };
+  const row = (data ?? {}) as Record<string, unknown>;
+  const policyVersion = typeof row.policyVersion === "number" ? row.policyVersion : Number(row.policyVersion);
+  const previousPolicyVersion =
+    typeof row.previousPolicyVersion === "number" ? row.previousPolicyVersion : Number(row.previousPolicyVersion);
+  if (typeof row.policyId !== "string" || !Number.isFinite(policyVersion)) return { ok: false, error: "unavailable" };
+  revalidatePath(adminRoutes.theoryMarking);
+  revalidatePath(`${adminRoutes.questions}/${questionId}`);
+  return {
+    ok: true,
+    skipped: row.skipped === true,
+    policyId: row.policyId,
+    policyVersion,
+    previousPolicyId: typeof row.previousPolicyId === "string" ? row.previousPolicyId : row.policyId,
+    previousPolicyVersion: Number.isFinite(previousPolicyVersion) ? previousPolicyVersion : policyVersion,
+  };
+}

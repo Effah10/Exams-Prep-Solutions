@@ -7,7 +7,9 @@ import { fileURLToPath } from "node:url";
 import { parseTheoryAutoConfig, THEORY_AI_RUN_CAP_KEY, theoryAutoDrainEstimate, theoryAutoPoll } from "./auto-config.ts";
 import {
   THEORY_AUTO_DEFAULT_POLICY_ID,
+  THEORY_AUTO_DEFAULT_POLICY_ID_V1,
   THEORY_AUTO_DEFAULT_POLICY_V1,
+  THEORY_AUTO_DEFAULT_POLICY_V2,
   frozenGuide,
   parseFrozenAutoGuide,
   validateAutoGuide,
@@ -79,19 +81,41 @@ function memoryStore(seed: ClaimedAutoJob[]) {
   return { store, jobs, providerCalls: () => providerCalls, note(calls: number) { providerCalls = calls; } };
 }
 
-test("student auto-state accepts numeric strings and keeps zero marks", () => {
+test("student auto-state accepts numeric strings, keeps zero marks, and separates queue counts", () => {
   const state = parseTheoryAutoState({
     phase: "complete",
     completed: "1",
+    queued: "0",
+    marking: "0",
+    review: "0",
     submitted: "1",
     questions: [{ attemptQuestionId: "aq", state: "released", awarded: "0", maximum: "10", feedback: "Needs more detail." }],
   });
   assert.deepEqual(state, {
     phase: "complete",
     completed: 1,
+    queued: 0,
+    marking: 0,
+    review: 0,
     submitted: 1,
     questions: [{ attemptQuestionId: "aq", state: "released", awarded: 0, maximum: 10, feedback: "Needs more detail." }],
   });
+  const blocked = parseTheoryAutoState({
+    phase: "review",
+    completed: 1,
+    queued: 0,
+    marking: 0,
+    review: 3,
+    submitted: 4,
+    questions: [
+      { attemptQuestionId: "a", state: "released", awarded: 8, maximum: 10, feedback: null },
+      { attemptQuestionId: "b", state: "review", awarded: null, maximum: null, feedback: null },
+      { attemptQuestionId: "c", state: "review", awarded: null, maximum: null, feedback: null },
+      { attemptQuestionId: "d", state: "review", awarded: null, maximum: null, feedback: null },
+    ],
+  });
+  assert.equal(blocked?.phase, "review");
+  assert.equal(blocked?.review, 3);
   assert.equal(theoryAutoPoll({ phase: "complete", inFlight: false, hidden: false, polls: 0 }), false);
   assert.equal(theoryAutoPoll({ phase: "marking", inFlight: true, hidden: true, polls: 0 }), false);
 });
@@ -193,7 +217,7 @@ test("a guide edited after submission does not replace the frozen snapshot", () 
 });
 
 test("the same parsed result is what a student sees after leaving and returning", () => {
-  const raw = { phase: "partial", completed: 1, submitted: 2, questions: [{ attemptQuestionId: "aq", state: "released", awarded: 2, maximum: 4, feedback: "Synthetic feedback about the answer." }, { attemptQuestionId: "aq2", state: "review", awarded: null, maximum: null, feedback: null }] };
+  const raw = { phase: "partial", completed: 1, queued: 0, marking: 0, review: 1, submitted: 2, questions: [{ attemptQuestionId: "aq", state: "released", awarded: 2, maximum: 4, feedback: "Synthetic feedback about the answer." }, { attemptQuestionId: "aq2", state: "review", awarded: null, maximum: null, feedback: null }] };
   assert.deepEqual(parseTheoryAutoState(raw), parseTheoryAutoState(JSON.parse(JSON.stringify(raw))));
   assert.equal(theoryAutoPoll({ phase: "marking", inFlight: true, hidden: false, polls: 0 }), true);
   assert.equal(theoryAutoPoll({ phase: "marking", inFlight: true, hidden: true, polls: 0 }), false);
@@ -224,7 +248,7 @@ test("reference mode freezes the default policy and rejects invented criteria", 
   assert.equal(reference.ok, true);
   if (!reference.ok) return;
   assert.equal(reference.guide.policyId, THEORY_AUTO_DEFAULT_POLICY_ID);
-  assert.equal(reference.guide.effectivePartialCreditRules, THEORY_AUTO_DEFAULT_POLICY_V1);
+  assert.equal(reference.guide.effectivePartialCreditRules, THEORY_AUTO_DEFAULT_POLICY_V2);
   assert.equal(validateReferenceAutoOutput(reference.guide, { awardedTotal: 7, maximumTotal: 10, summary: "Partial credit." }).ok, true);
   assert.equal(validateReferenceAutoOutput(reference.guide, { awardedTotal: 7, maximumTotal: 10, criteria: [{ id: "invented", awarded: 7 }] }).ok, false);
   assert.equal(validateReferenceAutoOutput(reference.guide, { decision: "needs_review" }).ok, false);
@@ -234,11 +258,31 @@ test("reference mode freezes the default policy and rejects invented criteria", 
     markingMode: "reference",
     referenceAnswer: "Too few hospitals and a shortage of trained health workers.",
     criteria: [],
-    effectivePartialCreditRules: THEORY_AUTO_DEFAULT_POLICY_V1,
+    effectivePartialCreditRules: THEORY_AUTO_DEFAULT_POLICY_V2,
     policyId: THEORY_AUTO_DEFAULT_POLICY_ID,
+    policyVersion: 2,
+  });
+  assert.equal(frozen?.effectivePartialCreditRules, THEORY_AUTO_DEFAULT_POLICY_V2);
+  const legacy = parseFrozenAutoGuide({
+    answerKind: "typed",
+    maximum: 10,
+    markingMode: "reference",
+    referenceAnswer: "hospitals",
+    criteria: [],
+    effectivePartialCreditRules: THEORY_AUTO_DEFAULT_POLICY_V1,
+    policyId: THEORY_AUTO_DEFAULT_POLICY_ID_V1,
     policyVersion: 1,
   });
-  assert.equal(frozen?.effectivePartialCreditRules, THEORY_AUTO_DEFAULT_POLICY_V1);
+  assert.equal(legacy?.effectivePartialCreditRules, THEORY_AUTO_DEFAULT_POLICY_V1);
+  const missingPolicy = parseFrozenAutoGuide({
+    maximum: 10,
+    markingMode: "reference",
+    referenceAnswer: "hospitals",
+    criteria: [],
+    effectivePartialCreditRules: THEORY_AUTO_DEFAULT_POLICY_V1,
+  });
+  assert.equal(missingPolicy?.policyId, THEORY_AUTO_DEFAULT_POLICY_ID_V1);
+  assert.equal(missingPolicy?.effectivePartialCreditRules, THEORY_AUTO_DEFAULT_POLICY_V1);
 });
 
 test("reference-mode fake provider awards paraphrase and zero for contradictions without inventing criteria", async () => {
@@ -356,4 +400,98 @@ test("provider calls stay inside the concurrency bound, and the fake drain is se
   assert.equal(drain.jobsPerRequest, 20);
   assert.equal(drain.requests, 13);
   assert.ok(drain.minutes < 15);
+});
+
+test("migration 071 versions policy v2 and keeps v1 text for legacy jobs", () => {
+  const sql = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../../../../supabase/migrations/20261031130000_071_theory_auto_scoring_policy_v2.sql"), "utf8");
+  assert.match(sql, /theory_auto_default_policy_v2/);
+  assert.match(sql, /theory_auto_default_policy_text_for/);
+  assert.match(sql, /needs_review/);
+  assert.match(sql, /'queued'/);
+  assert.match(sql, /'marking'/);
+  assert.match(sql, /'review'/);
+  assert.equal(sql.includes("https://api.deepseek.com"), false);
+});
+
+test("meaningless, blank, short paraphrase, multipart partial, and timeout stay on the intended paths", async () => {
+  const reference = validateAutoGuide({
+    answerKind: "typed",
+    maximum: 10,
+    markingMode: "reference",
+    referenceAnswer: "Community forums build peace. Mediation settles disputes. Traditional rulers help. Courts enforce law.",
+    criteria: [],
+  });
+  assert.equal(reference.ok, true);
+  if (!reference.ok) return;
+  const guideRef = reference.guide;
+
+  const nonsense = memoryStore([job("sacad casca", { snapshot: { guide: guideRef, responses: { a: { text: "sacad" }, b: { text: "casca" } } } })]);
+  await processAutoJobs({ store: nonsense.store, provider: createAutoFakeProvider("ok"), rollout: true, workerId: "w", limit: 1, concurrency: 1, budgetMs: 5000, timeoutMs: 1000, maxOutputTokens: 40 });
+  const nonsenseResult = nonsense.jobs.get("job-1")?.result as { awardedTotal?: number; feedback?: string | null };
+  assert.equal(nonsense.jobs.get("job-1")?.status, "successful");
+  assert.equal(nonsenseResult?.awardedTotal, 0);
+  assert.ok(typeof nonsenseResult?.feedback === "string" && nonsenseResult.feedback.length > 0);
+
+  const blank = memoryStore([job("", { snapshot: { guide: guideRef, responses: { a: { text: "" }, b: { text: "   " } } } })]);
+  await processAutoJobs({ store: blank.store, provider: createAutoFakeProvider("ok"), rollout: true, workerId: "w", limit: 1, concurrency: 1, budgetMs: 5000, timeoutMs: 1000, maxOutputTokens: 40 });
+  assert.equal(blank.jobs.get("job-1")?.status, "successful");
+  assert.equal((blank.jobs.get("job-1")?.result as { awardedTotal?: number })?.awardedTotal, 0);
+  assert.equal(blank.jobs.get("job-1")?.dispatched, false);
+
+  const short = await createAutoFakeProvider("ok").assess({
+    system: "",
+    user: JSON.stringify({ guide: { markingMode: "reference", maximum: 10, referenceAnswer: guideRef.referenceAnswer }, answer: { a: { text: "mediation" }, b: { text: "courts" } } }),
+    maxOutputTokens: 40,
+    signal: new AbortController().signal,
+  });
+  assert.equal(short.ok, true);
+  if (!short.ok) return;
+  const shortMarks = validateAutoOutput(guideRef, JSON.parse(short.content));
+  assert.equal(shortMarks.ok, true);
+  if (shortMarks.ok) assert.ok(shortMarks.result.awardedTotal > 0 && shortMarks.result.awardedTotal < 10);
+
+  const timeout = memoryStore([job("mediation courts", { snapshot: { guide: guideRef, responses: { "": { text: "mediation courts" } } } })]);
+  await processAutoJobs({ store: timeout.store, provider: createAutoFakeProvider("timeout"), rollout: true, workerId: "w", limit: 1, concurrency: 1, budgetMs: 5000, timeoutMs: 1000, maxOutputTokens: 40 });
+  assert.equal(timeout.jobs.get("job-1")?.status, "unknown");
+  assert.equal((timeout.jobs.get("job-1")?.result as { awardedTotal?: number })?.awardedTotal, undefined);
+});
+
+test("a four-question 40-mark paper with scores 8,0,0,0 is ready to release without Finalise", async () => {
+  const reference = validateAutoGuide({
+    answerKind: "typed",
+    maximum: 10,
+    markingMode: "reference",
+    referenceAnswer: "Time management reading research mentorship networking self-reflection skill training healthy living.",
+    criteria: [],
+  });
+  assert.equal(reference.ok, true);
+  if (!reference.ok) return;
+  const guideRef = reference.guide;
+  const answers = [
+    { id: "job-a", operationId: "op-a", text: "Continuous learning mentorship networking self-reflection reading research" },
+    { id: "job-b", operationId: "op-b", text: "sacad" },
+    { id: "job-c", operationId: "op-c", text: "acca" },
+    { id: "job-d", operationId: "op-d", text: "acsdds" },
+  ];
+  const paper = memoryStore(answers.map((item) => ({
+    id: item.id,
+    operationId: item.operationId,
+    snapshot: { guide: guideRef, responses: { "": { text: item.text } } },
+  })));
+  await processAutoJobs({ store: paper.store, provider: createAutoFakeProvider("ok"), rollout: true, workerId: "w", limit: 4, concurrency: 2, budgetMs: 5000, timeoutMs: 1000, maxOutputTokens: 40 });
+  const totals = answers.map((item) => {
+    const row = paper.jobs.get(item.id);
+    assert.equal(row?.status, "successful");
+    return Number((row?.result as { awardedTotal?: number })?.awardedTotal ?? NaN);
+  });
+  assert.ok(totals[0]! >= 6);
+  assert.deepEqual(totals.slice(1), [0, 0, 0]);
+  const awarded = totals.reduce((sum, value) => sum + value, 0);
+  const maximum = 40;
+  const percentage = Math.round((10000 * awarded) / maximum) / 100;
+  assert.ok(awarded >= 6 && awarded <= 10);
+  assert.equal(maximum, 40);
+  assert.ok(percentage >= 15 && percentage <= 25);
+  // Release readiness mirrors SQL: every selected target successful (including zero).
+  assert.equal(answers.every((item) => paper.jobs.get(item.id)?.status === "successful"), true);
 });

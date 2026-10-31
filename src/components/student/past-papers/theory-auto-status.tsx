@@ -78,7 +78,6 @@ export function TheoryAutoStatus({
   }, [attemptId, router]);
 
   const inFlight = theoryAutoInFlight(state);
-  const waiting = Math.max(0, state.submitted - state.completed);
   const stopped = inFlight && polls >= THEORY_AUTO_POLL_LIMIT;
   const showCheckAgain = inFlight || state.phase === "partial" || state.phase === "review" || stopped;
 
@@ -107,7 +106,12 @@ export function TheoryAutoStatus({
       <h2>{t(`auto.phase.${state.phase}`)}</h2>
       <p>{t(`auto.body.${state.phase}`)}</p>
       <p>{t("auto.progress", { completed: state.completed, submitted: state.submitted })}</p>
-      {waiting > 0 ? <p>{t("auto.queued", { count: waiting })}</p> : null}
+      <ul className={styles.localStatus} data-testid="theory-auto-counts">
+        {state.queued > 0 ? <li>{t("auto.counts.queued", { count: state.queued })}</li> : null}
+        {state.marking > 0 ? <li>{t("auto.counts.marking", { count: state.marking })}</li> : null}
+        {state.completed > 0 ? <li>{t("auto.counts.completed", { count: state.completed })}</li> : null}
+        {state.review > 0 ? <li>{t("auto.counts.review", { count: state.review })}</li> : null}
+      </ul>
       {stopped ? <p>{t("auto.stillWorking")}</p> : null}
       {showCheckAgain ? (
         <p className={styles.localStatus}>

@@ -10,11 +10,16 @@ export type AutoCriterion = {
 
 export type AutoMarkingMode = "criteria" | "reference";
 
-/** Versioned default partial-credit policy. Keep in sync with SQL theory_auto_default_policy_text(). */
-export const THEORY_AUTO_DEFAULT_POLICY_ID = "theory_auto_default_policy_v1";
-export const THEORY_AUTO_DEFAULT_POLICY_VERSION = 1;
+/** Versioned default partial-credit policy. Keep in sync with SQL theory_auto_default_policy_text_for(). */
+export const THEORY_AUTO_DEFAULT_POLICY_ID_V1 = "theory_auto_default_policy_v1";
 export const THEORY_AUTO_DEFAULT_POLICY_V1 =
   "Award marks for demonstrated understanding against the reference answer and the question maximum. Accept correct ideas in the student's own words; do not score by wording similarity. Credit completeness, reasoning, and response to the command word. Do not award marks for contradictions of the reference, irrelevant material, or repeated points. If the answer is blank, award zero. If the mark cannot be decided fairly from the evidence, mark the item for human review instead of guessing.";
+
+/** Current default for newly enabled guides. Existing frozen jobs keep their snapshot policy. */
+export const THEORY_AUTO_DEFAULT_POLICY_ID = "theory_auto_default_policy_v2";
+export const THEORY_AUTO_DEFAULT_POLICY_VERSION = 2;
+export const THEORY_AUTO_DEFAULT_POLICY_V2 =
+  "Award marks for demonstrated understanding against the reference answer and the question maximum, using any part allocations described in the reference. Accept correct ideas in the student's own words, short valid answers, common abbreviations, and mathematical notation; do not score by wording similarity or answer length. Credit completeness, reasoning, and response to the command word. For multipart answers, credit each correct part and leave wrong or blank parts at zero; do not withhold credit from a correct part because another part failed. Do not award marks for contradictions of the reference, irrelevant material, repeated points, or clearly meaningless text. If the answer is blank, award zero. Clearly incorrect, irrelevant, or meaningless responses must receive awardedTotal 0 with short respectful feedback — not human review. Reserve needs_review only when two fair marks are genuinely plausible from the evidence. Never invent a mark for missing guides, missing answers, timeouts, or invalid model output.";
 
 export type AutoGuide = {
   answerKind: "typed";
@@ -33,9 +38,12 @@ export type AutoGuide = {
 const ID = /^[a-z0-9][a-z0-9_-]{0,40}$/;
 const PART = /^[a-z0-9][a-z0-9/_-]{0,79}$/;
 
-export function effectivePartialCreditRules(custom: string | null | undefined) {
+export function effectivePartialCreditRules(custom: string | null | undefined, policyId?: string | null) {
   const trimmed = custom?.trim() ?? "";
-  return trimmed.length >= 1 ? trimmed : THEORY_AUTO_DEFAULT_POLICY_V1;
+  if (trimmed.length >= 1) return trimmed;
+  return policyId === THEORY_AUTO_DEFAULT_POLICY_ID_V1 || policyId === "theory_auto_default_policy_v1"
+    ? THEORY_AUTO_DEFAULT_POLICY_V1
+    : THEORY_AUTO_DEFAULT_POLICY_V2;
 }
 
 export function validateAutoGuide(input: {
@@ -101,7 +109,7 @@ export function validateAutoGuide(input: {
     ? Math.floor(input.policyVersion as number)
     : THEORY_AUTO_DEFAULT_POLICY_VERSION;
   if (problems.length) return { ok: false, problems: [...new Set(problems)] };
-  const effective = effectivePartialCreditRules(custom || null);
+  const effective = effectivePartialCreditRules(custom || null, policyId);
   return {
     ok: true,
     guide: {
@@ -120,33 +128,44 @@ export function validateAutoGuide(input: {
   };
 }
 
-/** Parse a frozen job snapshot guide (criteria or reference). */
+/** Parse a frozen job snapshot guide (criteria or reference).
+ * Missing policy id on historical snapshots defaults to v1 — never silently upgrade to v2.
+ */
 export function parseFrozenAutoGuide(raw: unknown): AutoGuide | null {
   if (!raw || typeof raw !== "object") return null;
   const row = raw as Record<string, unknown>;
   const mode = row.markingMode === "reference" ? "reference" : "criteria";
   const criteria = Array.isArray(row.criteria) ? row.criteria : [];
+  const frozenEffective = typeof row.effectivePartialCreditRules === "string" && row.effectivePartialCreditRules.trim()
+    ? row.effectivePartialCreditRules.trim()
+    : null;
+  const policyId = typeof row.policyId === "string" && row.policyId.trim()
+    ? row.policyId.trim()
+    : THEORY_AUTO_DEFAULT_POLICY_ID_V1;
+  const policyVersion = typeof row.policyVersion === "number" && Number.isFinite(row.policyVersion)
+    ? Math.floor(row.policyVersion)
+    : policyId === THEORY_AUTO_DEFAULT_POLICY_ID ? THEORY_AUTO_DEFAULT_POLICY_VERSION : 1;
   const checked = validateAutoGuide({
     answerKind: "typed",
     maximum: typeof row.maximum === "number" ? row.maximum : Number(row.maximum),
     criteria: criteria as AutoGuide["criteria"],
     partialCreditRules: typeof row.partialCreditRules === "string"
       ? row.partialCreditRules
-      : typeof row.effectivePartialCreditRules === "string"
-        ? row.effectivePartialCreditRules
-        : "",
+      : frozenEffective ?? "",
     units: typeof row.units === "string" ? row.units : null,
     roundingRule: typeof row.roundingRule === "string" ? row.roundingRule : null,
     markingMode: mode,
     referenceAnswer: typeof row.referenceAnswer === "string" ? row.referenceAnswer : null,
-    policyId: typeof row.policyId === "string" ? row.policyId : THEORY_AUTO_DEFAULT_POLICY_ID,
-    policyVersion: typeof row.policyVersion === "number" ? row.policyVersion : THEORY_AUTO_DEFAULT_POLICY_VERSION,
+    policyId,
+    policyVersion,
   });
   if (!checked.ok) return null;
-  const effective = typeof row.effectivePartialCreditRules === "string" && row.effectivePartialCreditRules.trim()
-    ? row.effectivePartialCreditRules.trim()
-    : checked.guide.effectivePartialCreditRules;
-  return { ...checked.guide, effectivePartialCreditRules: effective };
+  return {
+    ...checked.guide,
+    policyId,
+    policyVersion,
+    effectivePartialCreditRules: frozenEffective ?? checked.guide.effectivePartialCreditRules,
+  };
 }
 
 /** A later edit of the live guide must not replace the snapshot stored with the submission. */

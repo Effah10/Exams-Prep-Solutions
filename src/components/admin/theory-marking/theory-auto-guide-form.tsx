@@ -8,6 +8,7 @@ import {
   disableTheoryAutoGuideAction,
   enableTheoryAutoFromBankAction,
   loadTheoryAutoGuideAction,
+  upgradeTheoryAutoPolicyToV2Action,
 } from "@/lib/admin/theory-auto-guide-actions";
 import {
   allocatedCents,
@@ -18,6 +19,11 @@ import {
   type GuideDraft,
   type TheoryAutoGuideView,
 } from "@/lib/admin/theory-auto-guide";
+import {
+  THEORY_AUTO_DEFAULT_POLICY_ID,
+  THEORY_AUTO_DEFAULT_POLICY_ID_V1,
+  THEORY_AUTO_DEFAULT_POLICY_VERSION,
+} from "@/lib/ai/theory-assessment/auto-guide";
 import type { TheoryAutoProcessingStatus } from "@/lib/admin/theory-auto-processing";
 import { TheoryAutoProcessingBanner } from "@/components/admin/theory-marking/theory-auto-processing-banner";
 import team from "@/components/admin/admin-team.module.css";
@@ -74,9 +80,9 @@ export function TheoryAutoGuideForm({
   const [draft, setDraft] = useState<GuideDraft>(() => guideDraftFromView(initial));
   const [baseline, setBaseline] = useState(() => JSON.stringify(guideDraftFromView(initial)));
   const [problems, setProblems] = useState<string[]>([]);
-  const [notice, setNotice] = useState<"saved" | "disabled" | "reloaded" | "enabled" | null>(null);
+  const [notice, setNotice] = useState<"saved" | "disabled" | "reloaded" | "enabled" | "upgraded" | null>(null);
   const [stale, setStale] = useState(false);
-  const [pending, setPending] = useState<"approve" | "disable" | "reload" | "enable" | null>(null);
+  const [pending, setPending] = useState<"approve" | "disable" | "reload" | "enable" | "upgrade" | null>(null);
   const [staleOnce, setStaleOnce] = useState(fixtureStale);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -95,7 +101,13 @@ export function TheoryAutoGuideForm({
     setNotice(null);
   };
 
-  const applyEnabledGuide = (guideRevision: string, questionRevision: string, markingMode: "criteria" | "reference") => {
+  const applyEnabledGuide = (
+    guideRevision: string,
+    questionRevision: string,
+    markingMode: "criteria" | "reference",
+    policyId: string = THEORY_AUTO_DEFAULT_POLICY_ID,
+    policyVersion: number = THEORY_AUTO_DEFAULT_POLICY_VERSION,
+  ) => {
     setView((current) => ({
       ...current,
       status: "configured",
@@ -119,14 +131,26 @@ export function TheoryAutoGuideForm({
         contentRevision: guideRevision,
         markingMode,
         referenceAnswer: current.setupPreview?.referencePreview ?? current.guide?.referenceAnswer ?? null,
-        policyId: "theory_auto_default_policy_v1",
-        policyVersion: 1,
+        policyId,
+        policyVersion,
       },
       setupPreview: current.setupPreview
-        ? { ...current.setupPreview, status: "configured", guideEnabled: true, guideRevision, markingMode }
+        ? {
+            ...current.setupPreview,
+            status: "configured",
+            guideEnabled: true,
+            guideRevision,
+            markingMode,
+            policyId,
+            policyVersion,
+          }
         : current.setupPreview,
     }));
   };
+
+  const needsPolicyUpgrade =
+    view.guide?.enabled === true
+    && (view.guide.policyId === THEORY_AUTO_DEFAULT_POLICY_ID_V1 || view.guide.policyVersion < THEORY_AUTO_DEFAULT_POLICY_VERSION);
 
   const enableFromBank = async () => {
     if (!view.questionRevision) return;
@@ -151,7 +175,13 @@ export function TheoryAutoGuideForm({
       else setProblems([result.error]);
       return;
     }
-    applyEnabledGuide(result.guideRevision, result.questionRevision, result.markingMode === "reference" ? "reference" : "criteria");
+    const loaded = await loadTheoryAutoGuideAction(view.questionId);
+    if (loaded.ok) {
+      setView(loaded.guide);
+      if (!dirty) setBaseline(JSON.stringify(guideDraftFromView(loaded.guide)));
+    } else {
+      applyEnabledGuide(result.guideRevision, result.questionRevision, result.markingMode === "reference" ? "reference" : "criteria");
+    }
     setNotice("enabled");
   };
 
@@ -242,6 +272,41 @@ export function TheoryAutoGuideForm({
     setNotice("reloaded");
   };
 
+  const upgradePolicy = async () => {
+    setPending("upgrade");
+    setProblems([]);
+    if (fixture) {
+      setView((current) => ({
+        ...current,
+        guide: current.guide
+          ? { ...current.guide, policyId: THEORY_AUTO_DEFAULT_POLICY_ID, policyVersion: THEORY_AUTO_DEFAULT_POLICY_VERSION }
+          : null,
+        setupPreview: current.setupPreview
+          ? { ...current.setupPreview, policyId: THEORY_AUTO_DEFAULT_POLICY_ID, policyVersion: THEORY_AUTO_DEFAULT_POLICY_VERSION }
+          : current.setupPreview,
+      }));
+      setNotice("upgraded");
+      setPending(null);
+      return;
+    }
+    const result = await upgradeTheoryAutoPolicyToV2Action(view.questionId);
+    setPending(null);
+    if (!result.ok) {
+      setProblems([result.error]);
+      return;
+    }
+    setView((current) => ({
+      ...current,
+      guide: current.guide
+        ? { ...current.guide, policyId: result.policyId, policyVersion: result.policyVersion }
+        : null,
+      setupPreview: current.setupPreview
+        ? { ...current.setupPreview, policyId: result.policyId, policyVersion: result.policyVersion }
+        : current.setupPreview,
+    }));
+    setNotice("upgraded");
+  };
+
   const reason = view.reason === "question_type" || view.reason === "papers_differ" || view.reason === "marks" || view.reason === "question_changed" || view.reason === "disabled"
     ? t(`reason.${view.reason}`)
     : null;
@@ -327,11 +392,22 @@ export function TheoryAutoGuideForm({
           <button type="button" className={team.secondary} disabled={!canDisable} onClick={() => void disable()}>
             {pending === "disable" ? t("disabling") : t("disable")}
           </button>
+          {needsPolicyUpgrade ? (
+            <button type="button" className={team.primary} disabled={pending !== null} onClick={() => void upgradePolicy()} data-testid="theory-auto-upgrade-policy">
+              {pending === "upgrade" ? t("upgradingPolicy") : t("upgradePolicy")}
+            </button>
+          ) : null}
           <button type="button" className={team.ghost} onClick={() => setShowAdvanced((value) => !value)}>
             {showAdvanced ? t("hideAdvanced") : t("showAdvancedOverride")}
           </button>
         </div>
       ) : null}
+      {view.guide?.enabled ? (
+        <p className={styles.subtle} data-testid="theory-auto-policy-label">
+          {t("policyLabel")}: {t(view.guide.policyId === THEORY_AUTO_DEFAULT_POLICY_ID_V1 ? "policy.v1" : "policy.v2")}
+        </p>
+      ) : null}
+      {needsPolicyUpgrade ? <p className={styles.note}>{t("upgradePolicyNote")}</p> : null}
 
       {(showAdvanced || view.status === "configured") && view.status !== "unsupported" ? (
         <details className={styles.advancedBlock} open={advancedOpen || showAdvanced} onToggle={(event) => setAdvancedOpen((event.target as HTMLDetailsElement).open)}>
@@ -411,7 +487,15 @@ export function TheoryAutoGuideForm({
       {stale ? <p className={styles.fieldError} role="alert">{t("stale")}</p> : null}
       {notice ? (
         <p className={styles.note} role="status">
-          {notice === "saved" ? t("saved") : notice === "disabled" ? t("disabledSaved") : notice === "enabled" ? t("enabledSaved") : t("reloaded")}
+          {notice === "saved"
+            ? t("saved")
+            : notice === "disabled"
+              ? t("disabledSaved")
+              : notice === "enabled"
+                ? t("enabledSaved")
+                : notice === "upgraded"
+                  ? t("upgradedSaved")
+                  : t("reloaded")}
         </p>
       ) : null}
       {stale ? <button type="button" className={team.secondary} disabled={pending !== null} onClick={() => void reload()}>{pending === "reload" ? t("reloading") : t("reload")}</button> : null}
