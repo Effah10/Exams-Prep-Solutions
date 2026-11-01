@@ -1,12 +1,16 @@
 import type { TutorCitation, TutorPassage } from "../knowledge/types.ts";
+import type { TutorAnswerMode } from "./modes.ts";
 
 export type TutorAnswerStatus = "answered" | "insufficient_evidence";
+export type { TutorAnswerMode };
 
 /** Model output after validation. Titles and pages come from server metadata, not the model. */
 export type TutorAnswerModelPayload = {
   status: TutorAnswerStatus;
   answer: string | null;
   citationIds: string[];
+  /** Optional labelled general explanation beside cited source material. */
+  supplementaryAnswer?: string | null;
 };
 
 export type TutorAnswerCitation = TutorCitation & {
@@ -15,12 +19,21 @@ export type TutorAnswerCitation = TutorCitation & {
 
 export type TutorAnswerResult = {
   status: TutorAnswerStatus;
+  /**
+   * Stage A modes. `verified_external` is reserved and must not appear unless a
+   * configured server search actually returned evidence.
+   */
+  answerMode: TutorAnswerMode;
   answer: string | null;
   /** Always false. Valid citations do not verify the answer. */
   answerVerified: false;
   citations: TutorAnswerCitation[];
   syllabusContext: TutorAnswerCitation[];
+  /** Extra general explanation when combined with cited source material. */
+  supplementaryAnswer: string | null;
   insufficientReason: string | null;
+  /** Suspected disagreement between approved passages; does not change sources. */
+  contentConflictSuspected: boolean;
   providerCalled: boolean;
   limitations: readonly string[];
 };

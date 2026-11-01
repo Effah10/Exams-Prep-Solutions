@@ -24,7 +24,8 @@ import {
   type TutorCompletion,
   type TutorRunSnapshot,
 } from "../answer/orchestrate.ts";
-import { answerFromDocuments } from "../answer/pipeline.ts";
+import { answerModeFromStored } from "../answer/modes.ts";
+import { answerFromDocuments, tutorAnswerNeedsProvider } from "../answer/pipeline.ts";
 import type { TutorAnswerErrorCode, TutorAnswerRequest, TutorAnswerResult } from "../answer/types.ts";
 import { TUTOR_MAX_PASSAGES, TUTOR_RETRIEVAL_LIMITATIONS } from "../knowledge/limits.ts";
 import { retrieveTutorAnswerEvidence, toCitation, tutorHasApprovedTeaching } from "../knowledge/retrieve.ts";
@@ -120,26 +121,36 @@ export function studentResultFromRun(documents: readonly TutorKnowledgeDocument[
     if (!wanted.has(document.sectionId) || document.status !== "approved" || document.resourceKind !== "teaching_explanation") return [];
     return [{ ...toCitation(passageFrom(document)), excerpt: document.bodyText.slice(0, 700) }];
   });
+  const answerMode = answerModeFromStored({ answerStatus: run.answerStatus, citationCount: citations.length });
   if (run.answerStatus === "insufficient_evidence") {
     return {
       status: "insufficient_evidence",
+      answerMode: "insufficient_evidence",
       answer: null,
       answerVerified: false,
       citations: [],
       syllabusContext: [],
+      supplementaryAnswer: null,
       insufficientReason: run.insufficientReason,
+      contentConflictSuspected: false,
       providerCalled: run.providerCalled,
       limitations: TUTOR_RETRIEVAL_LIMITATIONS,
     };
   }
-  if (!run.answerText || wanted.size === 0 || citations.length !== wanted.size) return null;
+  if (!run.answerText) return null;
+  if (wanted.size > 0 && citations.length !== wanted.size) return null;
+  if (answerMode === "source_supported" && citations.length === 0) return null;
+  if (answerMode === "verified_external") return null;
   return {
     status: "answered",
+    answerMode,
     answer: run.answerText,
     answerVerified: false,
     citations,
     syllabusContext: [],
+    supplementaryAnswer: null,
     insufficientReason: null,
+    contentConflictSuspected: false,
     providerCalled: run.providerCalled,
     limitations: TUTOR_RETRIEVAL_LIMITATIONS,
   };
@@ -272,6 +283,8 @@ export async function askStudentTutor(input: {
   } catch (error) {
     return { ok: false, error: mapStoreError(error), operationId: input.operationId };
   }
+  // Stage A: labelled general explanations stay behind the restricted allowlist only.
+  const allowSupplementary = input.mode === "allowlist";
   const decision =
     first.evidence.teaching.length > 0
       ? "already_matched"
@@ -280,7 +293,11 @@ export async function askStudentTutor(input: {
         : !first.approvedTeaching
           ? "missing_content"
           : "expand";
-  const providerOptions = { timeoutMs: input.config.timeoutMs, maxOutputTokens: input.config.maxOutputTokens };
+  const providerOptions = {
+    timeoutMs: input.config.timeoutMs,
+    maxOutputTokens: input.config.maxOutputTokens,
+    allowSupplementary,
+  };
   const questionHash = sha256(request.question.toLocaleLowerCase("en"));
   const inputHash = sha256(JSON.stringify({ ...request, operationId: input.operationId, documentCount: documents.length }));
   const runStore = asStore(input.store, input.studentId, request, questionHash, inputHash, input.config);
@@ -308,7 +325,10 @@ export async function askStudentTutor(input: {
     return { ok: false, error: "unknown_outcome", operationId: existing.runId };
   }
 
-  if (decision !== "expand" && first.evidence.teaching.length === 0) {
+  const needsProvider =
+    decision === "expand" || tutorAnswerNeedsProvider(request, first.evidence, providerOptions);
+
+  if (!needsProvider) {
     const skipped = await answerFromDocuments(documents, request, input.provider, providerOptions, null, first.evidence);
     if (skipped.providerCalled) return { ok: false, error: "unavailable", operationId: null };
     return present(skipped, input.operationId);
@@ -381,15 +401,18 @@ export async function askStudentTutor(input: {
       prepared = resolved.evidence;
     }
     if (prepared.teaching.length === 0) {
-      const missed = await answerFromDocuments([], request, input.provider, providerOptions, null, prepared);
-      if (missed.providerCalled || missed.status === "failed") return { ok: false, error: "unavailable", operationId: opened.runId };
-      try {
-        await input.store.complete(opened.runId, completionFromOutcome(missed, meta(missed)));
-      } catch (error) {
-        if (isTutorConflict(error)) return { ok: false, error: "conflict", operationId: opened.runId };
-        return { ok: false, error: "unknown_outcome", operationId: opened.runId };
+      if (!tutorAnswerNeedsProvider(request, prepared, providerOptions)) {
+        const missed = await answerFromDocuments([], request, input.provider, providerOptions, null, prepared);
+        if (missed.providerCalled || missed.status === "failed") return { ok: false, error: "unavailable", operationId: opened.runId };
+        try {
+          await input.store.complete(opened.runId, completionFromOutcome(missed, meta(missed)));
+        } catch (error) {
+          if (isTutorConflict(error)) return { ok: false, error: "conflict", operationId: opened.runId };
+          return { ok: false, error: "unknown_outcome", operationId: opened.runId };
+        }
+        return present(missed, opened.runId);
       }
-      return present(missed, opened.runId);
+      // Fall through to the metered answer dispatch for a labelled supplementary explanation.
     }
   }
 

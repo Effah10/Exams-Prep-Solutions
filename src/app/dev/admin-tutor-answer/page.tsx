@@ -15,6 +15,7 @@ import type { TutorAnswerErrorCode, TutorAnswerResult } from "@/lib/tutor/answer
  */
 const ANSWER: TutorAnswerResult = {
   status: "answered",
+  answerMode: "source_supported",
   answer: "Plants make food using light in their leaves.\n\nThis sentence is a synthetic fixture for the screen. It is not a curriculum document.",
   answerVerified: false,
   citations: [
@@ -38,7 +39,9 @@ const ANSWER: TutorAnswerResult = {
     },
   ],
   syllabusContext: [],
+  supplementaryAnswer: null,
   insufficientReason: null,
+  contentConflictSuspected: false,
   providerCalled: false,
   limitations: [],
 };
@@ -46,9 +49,12 @@ const ANSWER: TutorAnswerResult = {
 const INSUFFICIENT: TutorAnswerResult = {
   ...ANSWER,
   status: "insufficient_evidence",
+  answerMode: "insufficient_evidence",
   answer: null,
   citations: [],
+  supplementaryAnswer: null,
   insufficientReason: "no_approved_match",
+  contentConflictSuspected: false,
 };
 
 export default async function AdminTutorAnswerDevPreview({

@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 
 import { StudentRankingsView } from "@/components/student/rankings/student-rankings-view";
 import { requireStudent } from "@/lib/auth/require-student";
+import { loadMotivationSummary } from "@/lib/student/motivation/queries";
 import { parseRankingQuery } from "@/lib/student/rankings/links";
 import { loadRankingPage } from "@/lib/student/rankings/queries";
 
@@ -21,12 +22,13 @@ export default async function StudentRankingsPage({
 }) {
   await requireStudent();
   const query = parseRankingQuery(await searchParams);
-  const result = await loadRankingPage(query);
+  const [result, motivation] = await Promise.all([loadRankingPage(query), loadMotivationSummary()]);
   return (
     <StudentRankingsView
       status={result.status}
       initial={result.status === "ok" ? result.data : null}
       query={query}
+      motivation={motivation.status === "ok" ? motivation.data : null}
     />
   );
 }

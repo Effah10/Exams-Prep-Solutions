@@ -60,6 +60,76 @@
   font-size: 0.75rem;
 }
 
+.challengeCard {
+  display: grid;
+  gap: 0.55rem;
+  min-width: 0;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--student-border);
+  border-radius: 0.85rem;
+  background: var(--student-surface);
+}
+
+.challengeHead {
+  display: flex;
+  gap: 0.65rem;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.challengeCopy {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.challengeCopy h2 {
+  margin: 0;
+  color: var(--student-ink);
+  font-size: 1rem;
+  font-weight: 750;
+  line-height: 1.25;
+}
+
+.challengeTarget {
+  margin: 0;
+  color: var(--student-ink);
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.challengeTrack {
+  height: 0.4rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--student-border) 70%, transparent);
+  overflow: hidden;
+}
+
+.challengeFill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--student-navy);
+  transition: width 240ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .challengeFill {
+    transition: none;
+  }
+}
+
+.challengeMeta {
+  margin: 0;
+  color: var(--student-muted);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.challengeAction {
+  justify-self: start;
+}
+
 .summaryStrip {
   display: grid;
   grid-template-columns: 1fr;

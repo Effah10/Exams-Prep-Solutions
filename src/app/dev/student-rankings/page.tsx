@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 
 import { StudentRankingsView } from "@/components/student/rankings/student-rankings-view";
 import { StudentShell } from "@/components/student/student-shell";
+import { FIXTURE_MOTIVATION } from "@/app/dev/student-dashboard/motivation-fixture";
 import { parseRankingQuery } from "@/lib/student/rankings/links";
 import { emptyOnboardingRecord } from "@/lib/student/tours/dashboard-tour";
 
@@ -51,6 +52,7 @@ export default async function StudentRankingsFixture({
         status="ok"
         initial={initial}
         query={query}
+        motivation={empty ? null : FIXTURE_MOTIVATION}
         fixture
         fixtureBoards={empty ? {} : FIXTURE_BOARDS}
       />

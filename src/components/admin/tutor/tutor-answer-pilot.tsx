@@ -290,17 +290,29 @@ export function TutorAnswerPilot({ subjects, configured, fixture = false, initia
                   {paragraph}
                 </p>
               ))}
+              {result.supplementaryAnswer ? (
+                <div>
+                  <p className={styles.paragraph}>{result.supplementaryAnswer}</p>
+                  <p className={styles.notice}>{t("supplementaryNotice")}</p>
+                </div>
+              ) : null}
             </div>
           ) : (
             <p className={styles.paragraph} role="status">
-              {result.insufficientReason === "syllabus_only"
-                ? t("insufficient.syllabus_only")
-                : result.insufficientReason === "model_insufficient"
-                  ? t("insufficient.model_insufficient")
-                  : t("insufficient.no_approved_match")}
+              {result.insufficientReason === "syllabus_only" ||
+              result.insufficientReason === "model_insufficient" ||
+              result.insufficientReason === "exam_policy_unavailable" ||
+              result.insufficientReason === "out_of_subject" ||
+              result.insufficientReason === "insufficient_passage_support"
+                ? t(`insufficient.${result.insufficientReason}`)
+                : t("insufficient.no_approved_match")}
             </p>
           )}
-          {result.status === "answered" ? <p className={styles.notice}>{t("notVerified")}</p> : null}
+          {result.status === "answered" ? (
+            <p className={styles.notice}>
+              {result.answerMode === "supplementary_explanation" ? t("supplementaryNotice") : t("notVerified")}
+            </p>
+          ) : null}
           {result.citations.length > 0 ? (
             <div>
               <h3 className={styles.cardTitle}>{t("sources")}</h3>

@@ -223,7 +223,7 @@ test("a missing entitlement is rejected before a provider call", async () => {
   assert.equal(counted.calls(), 0);
 });
 
-test("syllabus-only evidence does not call the provider or reserve a slot", async () => {
+test("syllabus-only evidence on the allowlist uses a labelled supplementary explanation", async () => {
   const counted = counting("ok");
   const store = new MemoryStudentTutorStore(5);
   const asked = await askStudentTutor({
@@ -238,10 +238,41 @@ test("syllabus-only evidence does not call the provider or reserve a slot", asyn
   });
   assert.equal(asked.ok, true);
   if (!asked.ok) return;
+  assert.equal(asked.result.status, "answered");
+  assert.equal(asked.result.answerMode, "supplementary_explanation");
+  assert.equal(asked.result.citations.length, 0);
+  assert.equal(asked.result.providerCalled, true);
+  assert.equal(counted.calls(), 1);
+  assert.equal(store.runs.length, 1);
+  assert.equal(store.allowance.length, 1);
+});
+
+test("syllabus-only evidence without supplementary remains insufficient and free", async () => {
+  const counted = counting("ok");
+  const store = new MemoryStudentTutorStore(5);
+  // mode "on" does not enable Stage A supplementary explanations.
+  const asked = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "on",
+    request: request(),
+    documents: [
+      {
+        ...TUTOR_ANSWER_TEACHING_FIXTURES[1],
+        documentTitle: "Plant nutrition syllabus",
+        provenanceLabel: "School syllabus",
+        bodyText: "Learners should describe how plants make food.",
+      },
+    ],
+    config: config(),
+    provider: counted.provider,
+    store,
+    operationId: OPERATION,
+  });
+  assert.equal(asked.ok, true);
+  if (!asked.ok) return;
   assert.equal(asked.result.status, "insufficient_evidence");
   assert.equal(asked.result.insufficientReason, "syllabus_only");
   assert.equal(asked.result.providerCalled, false);
-  assert.equal(asked.result.answer, null);
   assert.equal(counted.calls(), 0);
   assert.equal(store.runs.length, 0);
 });
@@ -365,7 +396,7 @@ test("expansion and the answer share one operation and two usage rows", async ()
     model: "fake-tutor-v1",
     async assess({ user }) {
       calls += 1;
-      const body = JSON.parse(user) as { instruction?: string; passages?: { id: string }[] };
+      const body = JSON.parse(user) as { instruction?: string; passages?: { id: string; text?: string }[] };
       if (body.instruction?.includes("search phrases")) {
         return {
           ok: true,
@@ -373,13 +404,14 @@ test("expansion and the answer share one operation and two usage rows", async ()
           content: JSON.stringify({ phrases: ["plants make food using light"] }),
         };
       }
+      const first = body.passages?.[0];
       return {
         ok: true,
         usage: { inputTokens: 12, outputTokens: 12, cachedInputTokens: 0 },
         content: JSON.stringify({
           status: "answered",
-          answer: "From the approved note.",
-          citationIds: [body.passages?.[0]?.id],
+          answer: `From the approved note: ${String(first?.text ?? "").slice(0, 160)}`,
+          citationIds: first?.id ? [first.id] : [],
         }),
       };
     },
@@ -397,6 +429,7 @@ test("expansion and the answer share one operation and two usage rows", async ()
   });
   assert.equal(asked.ok, true);
   if (asked.ok) {
+    assert.equal(asked.result.answerMode, "source_supported");
     assert.equal(asked.result.answerVerified, false);
     assert.equal(asked.result.citations[0]?.documentTitle, "Synthetic plant teaching note");
   }
@@ -470,14 +503,19 @@ test("retrieval uses the full scope search rather than a truncated candidate lis
     model: "fake-tutor-v1",
     async assess({ user }) {
       calls += 1;
-      const body = JSON.parse(user) as { instruction?: string; passages?: { id: string }[] };
+      const body = JSON.parse(user) as { instruction?: string; passages?: { id: string; text?: string }[] };
       if (body.instruction?.includes("search phrases")) {
         return { ok: true, usage: { inputTokens: 8, outputTokens: 8, cachedInputTokens: 0 }, content: JSON.stringify({ phrases: ["plants make food using light"] }) };
       }
+      const first = body.passages?.[0];
       return {
         ok: true,
         usage: { inputTokens: 12, outputTokens: 12, cachedInputTokens: 0 },
-        content: JSON.stringify({ status: "answered", answer: "From the later note.", citationIds: [body.passages?.[0]?.id] }),
+        content: JSON.stringify({
+          status: "answered",
+          answer: `From the approved note: ${String(first?.text ?? "").slice(0, 160)}`,
+          citationIds: first?.id ? [first.id] : [],
+        }),
       };
     },
   };
@@ -495,6 +533,7 @@ test("retrieval uses the full scope search rather than a truncated candidate lis
   });
   assert.equal(asked.ok, true);
   if (!asked.ok) return;
+  assert.equal(asked.result.answerMode, "source_supported");
   assert.equal(asked.result.citations[0]?.documentTitle, "Z photosynthesis note");
   assert.equal(asked.result.citations[0]?.pageStart, 12);
   assert.equal(asked.result.citations[0]?.pageEnd, 13);
@@ -630,4 +669,50 @@ test("general launch does not answer from the synthetic plant note", async () =>
   assert.equal(store.runs.length, 0);
   assert.equal(asked.ok, true);
   if (asked.ok) assert.equal(asked.result.providerCalled, false);
+});
+
+test("allowlist Stage A may return a labelled supplementary explanation when notes are missing", async () => {
+  const counted = counting("ok");
+  const store = new MemoryStudentTutorStore(5);
+  const asked = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: request("Explain subject-verb concord in a short paragraph."),
+    documents: [],
+    config: config(),
+    provider: counted.provider,
+    store,
+    operationId: OPERATION,
+  });
+  assert.equal(asked.ok, true);
+  assert.equal(counted.calls(), 1);
+  assert.equal(store.runs.length, 1);
+  assert.equal(store.allowance.length, 1);
+  if (asked.ok) {
+    assert.equal(asked.result.answerMode, "supplementary_explanation");
+    assert.equal(asked.result.citations.length, 0);
+    assert.equal(asked.result.providerCalled, true);
+  }
+});
+
+test("allowlist Stage A refuses examination policy questions without a provider call", async () => {
+  const counted = counting("ok");
+  const store = new MemoryStudentTutorStore(5);
+  const asked = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: request("What is the official marking scheme for the current examination?"),
+    documents: TUTOR_ANSWER_TEACHING_FIXTURES,
+    config: config(),
+    provider: counted.provider,
+    store,
+    operationId: OPERATION,
+  });
+  assert.equal(counted.calls(), 0);
+  assert.equal(store.runs.length, 0);
+  assert.equal(asked.ok, true);
+  if (asked.ok) {
+    assert.equal(asked.result.answerMode, "insufficient_evidence");
+    assert.equal(asked.result.insufficientReason, "exam_policy_unavailable");
+  }
 });

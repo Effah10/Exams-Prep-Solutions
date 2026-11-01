@@ -36,11 +36,30 @@ export function createTutorFakeProvider(outcome: TutorFakeOutcome = "ok", model 
       if (outcome === "malformed") return { ok: true, content: '{"status":"answered","answer":', usage };
 
       const input = JSON.parse(user) as {
+        mode?: string;
         question?: string;
         passages?: { id: string; text: string }[];
       };
       const first = input.passages?.[0];
-      if (outcome === "insufficient" || !first) {
+      if (outcome === "insufficient") {
+        return {
+          ok: true,
+          usage,
+          content: JSON.stringify({ status: "insufficient_evidence", answer: null, citationIds: [] }),
+        };
+      }
+      if (input.mode === "supplementary_explanation") {
+        return {
+          ok: true,
+          usage,
+          content: JSON.stringify({
+            status: "answered",
+            answer: `General SHS explanation for: ${String(input.question ?? "").slice(0, 120)}`,
+            citationIds: [],
+          }),
+        };
+      }
+      if (!first) {
         return {
           ok: true,
           usage,

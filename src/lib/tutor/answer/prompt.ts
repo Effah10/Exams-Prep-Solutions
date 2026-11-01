@@ -2,28 +2,60 @@ import { TUTOR_SYSTEM_BOUNDARY } from "../knowledge/limits.ts";
 import type { TutorPassage } from "../knowledge/types.ts";
 
 /**
- * Fixed instruction for the tutor answer call. Passage text is never copied into this string.
+ * Fixed instruction for a source-supported tutor answer. Passage text is never copied into this string.
  */
 export const TUTOR_ANSWER_SYSTEM = [
   TUTOR_SYSTEM_BOUNDARY,
-  "Return one JSON object only with keys status, answer and citationIds.",
+  "Return one JSON object only with keys status, answer, citationIds and optional supplementaryAnswer.",
   'status must be "answered" or "insufficient_evidence".',
   "citationIds must be an array of passage id strings taken only from the supplied passages.",
-  "If status is answered, answer must be a short plain-text explanation that uses only the supplied passages.",
-  "If status is insufficient_evidence, answer must be null and citationIds must be [].",
-  "Do not invent diagrams, table relationships, pages, titles or sources.",
+  "If status is answered, answer must be a short plain-text explanation supported by the supplied passages, and citationIds must name every passage used.",
+  "Do not cite a passage for a claim it does not support.",
+  "If the passages are relevant but not enough, set status to insufficient_evidence.",
+  "If status is insufficient_evidence, answer must be null, citationIds must be [], and supplementaryAnswer must be null or omitted.",
+  "Do not invent diagrams, table relationships, pages, titles, sources, examination rules, prescribed texts or official marking policies.",
   "Do not claim the answer is verified, correct or curriculum-aligned.",
+  "Curriculum objectives are scope only. They are not teaching evidence.",
 ].join("\n");
 
-/** Question and passage data for the model. Metadata for display stays on the server. */
+/**
+ * Fixed instruction for a clearly labelled supplementary explanation when approved notes are missing or insufficient.
+ */
+export const TUTOR_SUPPLEMENTARY_SYSTEM = [
+  "You are the Exam Preparation Solutions tutor giving a temporary general explanation.",
+  "Approved teaching notes are missing or insufficient for this question.",
+  "Return one JSON object only with keys status, answer and citationIds.",
+  'status must be "answered" or "insufficient_evidence".',
+  "citationIds must be [].",
+  "If status is answered, answer must be a short plain-text SHS-level explanation.",
+  "If status is insufficient_evidence, answer must be null.",
+  "Do not invent current examination rules, prescribed texts, official marking policies, page numbers, document titles or sources.",
+  "Do not claim the explanation was checked against approved teaching notes.",
+  "Do not claim a web search occurred.",
+  "If the question is outside the subject, unclear, or needs a rule you do not have, return insufficient_evidence.",
+].join("\n");
+
+/** Question and passage data for a source-supported model call. */
 export function buildTutorAnswerUserPrompt(question: string, teaching: readonly TutorPassage[]) {
   return JSON.stringify({
+    mode: "source_supported",
     question,
     passages: teaching.map((passage) => ({
       id: passage.sectionId,
       text: passage.text,
     })),
     instruction:
-      "Use only these passages. Cite only their id values. Titles and pages are assigned by the server.",
+      "Use only these passages. Cite only their id values. Titles and pages are assigned by the server. If they do not support the answer, return insufficient_evidence.",
+  });
+}
+
+/** Question data for a supplementary explanation. No teaching passages are supplied. */
+export function buildTutorSupplementaryUserPrompt(question: string) {
+  return JSON.stringify({
+    mode: "supplementary_explanation",
+    question,
+    passages: [],
+    instruction:
+      "Give a clearly general SHS-level explanation only if the question is a learning question in scope. citationIds must be []. Do not invent exam rules, prescribed texts or sources.",
   });
 }

@@ -1138,6 +1138,10 @@
       "answerTitle": "Réponse du tuteur",
       "generated": "Généré par l'IA",
       "notice": "Généré par l'IA · Vérifiez avec les sources",
+      "supplementaryBadge": "Explication IA · Non vérifiée avec les notes d'enseignement approuvées",
+      "supplementaryNotice": "Explication IA · Non vérifiée avec les notes d'enseignement approuvées",
+      "supplementarySection": "Explication IA supplémentaire",
+      "conflictReview": "Les notes approuvées peuvent diverger sur ce sujet. Le conflit est signalé pour révision ; les sources n'ont pas été modifiées.",
       "sources": "Sources",
       "viewPassage": "Voir le passage",
       "page": "Page {page}",
@@ -1214,7 +1218,10 @@
       "insufficient": {
         "no_approved_match": "Aucune note d'enseignement approuvée ne correspond à cette question.",
         "syllabus_only": "Seul un objectif du programme correspond. Une note d'enseignement est nécessaire.",
-        "model_insufficient": "Les notes trouvées ne suffisent pas pour répondre."
+        "model_insufficient": "Les notes trouvées ne suffisent pas pour répondre.",
+        "exam_policy_unavailable": "Le tuteur ne peut pas inventer les règles d'examen actuelles, les textes prescrits ou les barèmes officiels.",
+        "out_of_subject": "Cette question semble hors de la matière sélectionnée. Choisissez la matière correspondante ou reformulez.",
+        "insufficient_passage_support": "Une note a été trouvée, mais elle ne permet pas de répondre de façon fiable."
       }
     },
     "revisionPlan": {
@@ -1419,7 +1426,22 @@
       "rankedPapersEmpty": "Aucun sujet classe pour le moment.",
       "leaderboardTitle": "Classement",
       "viewFullRankings": "Voir le classement complet",
-      "compactStanding": "Votre place : #{rank} · {score} %"
+      "compactStanding": "Votre place : #{rank} · {score} %",
+      "challengeTitle": "Votre prochain défi",
+      "challengeProgressLabel": "Progression du défi",
+      "challengeProgressValue": "{value} % de ce défi",
+      "challengeWeeklyTarget": "Pratique hebdomadaire · {met} sur {target} jours",
+      "challengeWeeklyBody": "Gardez un rythme d’étude régulier cette semaine. Seuls vos vrais jours de pratique comptent.",
+      "challengeWeeklyDone": "Vous avez atteint l’objectif de pratique de cette semaine ({met} sur {target} jours). Consultez vos résultats quand vous voulez.",
+      "challengeWaitingTarget": "Résultats éligibles · {count} sur {needed}",
+      "challengeWaitingBody": "Votre score enregistré est de {score} %. Le classement apparaît lorsque {needed} élèves ont des résultats éligibles pour cette épreuve.",
+      "challengePersonalBestTarget": "Votre score enregistré · {score} %",
+      "challengePersonalBestBody": "Ce score reste sur votre dossier pour {subject}. Entraînez-vous dans la matière pour continuer à progresser.",
+      "challengeStartTarget": "Commencer une séance de pratique",
+      "challengeStartBody": "Terminez des Past Papers avec le classement activé pour apparaître sur un classement.",
+      "challengeActionContinue": "Continuer la pratique",
+      "challengeActionReview": "Voir les commentaires",
+      "challengeActionPractiseSubject": "S’entraîner dans cette matière"
     },
     "progress": {
       "title": "Progrès",
@@ -5584,6 +5606,7 @@
       "sources": "Sources",
       "showPassage": "Afficher le passage",
       "notVerified": "Généré par IA · Vérifier avec les sources",
+      "supplementaryNotice": "Explication IA · Non vérifiée avec les notes d'enseignement approuvées",
       "syllabusContext": "Contexte du programme (pas une explication pédagogique)",
       "page": "Page {page}",
       "pages": "Pages {start}–{end}",
@@ -5624,7 +5647,10 @@
       "insufficient": {
         "no_approved_match": "Aucune explication pédagogique approuvée ne correspond à cette question dans la portée choisie.",
         "syllabus_only": "Seuls des objectifs du programme correspondent. Une explication pédagogique est requise avant une réponse.",
-        "model_insufficient": "Le tuteur a trouvé des passages pédagogiques mais a indiqué qu’ils ne suffisaient pas."
+        "model_insufficient": "Le tuteur a trouvé des passages pédagogiques mais a indiqué qu’ils ne suffisaient pas.",
+        "exam_policy_unavailable": "Le tuteur ne peut pas inventer les règles d'examen actuelles, les textes prescrits ou les barèmes officiels.",
+        "out_of_subject": "Cette question semble hors de la matière sélectionnée.",
+        "insufficient_passage_support": "Une note a été trouvée, mais elle ne permet pas de répondre de façon fiable."
       }
     }
   },

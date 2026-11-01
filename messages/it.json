@@ -1138,6 +1138,10 @@
       "answerTitle": "Risposta del tutor",
       "generated": "Generato dall'IA",
       "notice": "Generato dall'IA · Controlla le fonti",
+      "supplementaryBadge": "Spiegazione IA · Non verificata rispetto alle note didattiche approvate",
+      "supplementaryNotice": "Spiegazione IA · Non verificata rispetto alle note didattiche approvate",
+      "supplementarySection": "Spiegazione IA aggiuntiva",
+      "conflictReview": "Le note approvate potrebbero non concordare su questo argomento. Il conflitto è segnalato per revisione; le fonti non sono state modificate.",
       "sources": "Fonti",
       "viewPassage": "Vedi il brano",
       "page": "Pagina {page}",
@@ -1214,7 +1218,10 @@
       "insufficient": {
         "no_approved_match": "Nessuna nota didattica approvata corrisponde a questa domanda.",
         "syllabus_only": "Corrisponde solo un obiettivo del programma. Serve una nota didattica.",
-        "model_insufficient": "Le note trovate non bastano per rispondere."
+        "model_insufficient": "Le note trovate non bastano per rispondere.",
+        "exam_policy_unavailable": "Il tutor non può inventare regole d'esame attuali, testi prescritti o griglie ufficiali.",
+        "out_of_subject": "Questa domanda sembra fuori dalla materia selezionata. Scegli la materia corretta o riformula.",
+        "insufficient_passage_support": "È stata trovata una nota, ma non supporta una risposta affidabile a questa domanda."
       }
     },
     "revisionPlan": {
@@ -1419,7 +1426,22 @@
       "rankedPapersEmpty": "Nessun compito in classifica ancora.",
       "leaderboardTitle": "Classifica",
       "viewFullRankings": "Vedi la classifica completa",
-      "compactStanding": "Il tuo posto: #{rank} · {score}%"
+      "compactStanding": "Il tuo posto: #{rank} · {score}%",
+      "challengeTitle": "La tua prossima sfida",
+      "challengeProgressLabel": "Progresso della sfida",
+      "challengeProgressValue": "{value}% di questa sfida",
+      "challengeWeeklyTarget": "Pratica settimanale · {met} di {target} giorni",
+      "challengeWeeklyBody": "Mantieni un ritmo di studio costante questa settimana. Contano solo i tuoi veri giorni di pratica.",
+      "challengeWeeklyDone": "Hai raggiunto l’obiettivo di pratica di questa settimana ({met} di {target} giorni). Rivedi i risultati quando vuoi.",
+      "challengeWaitingTarget": "Risultati idonei · {count} di {needed}",
+      "challengeWaitingBody": "Il tuo punteggio registrato è {score}%. Le classifiche appaiono quando {needed} studenti hanno risultati idonei per questa prova.",
+      "challengePersonalBestTarget": "Il tuo punteggio registrato · {score}%",
+      "challengePersonalBestBody": "Quel punteggio resta nel tuo record per {subject}. Esercitati nella materia per continuare a migliorare.",
+      "challengeStartTarget": "Inizia una sessione di pratica",
+      "challengeStartBody": "Completa i Past Paper con le classifiche attive per entrare in una classifica.",
+      "challengeActionContinue": "Continua a esercitarti",
+      "challengeActionReview": "Rivedi il feedback",
+      "challengeActionPractiseSubject": "Esercitati in questa materia"
     },
     "progress": {
       "title": "Progressi",
@@ -5624,8 +5646,12 @@
       "insufficient": {
         "no_approved_match": "Nessuna spiegazione didattica approvata corrisponde a questa domanda nell’ambito selezionato.",
         "syllabus_only": "Sono risultati solo obiettivi del programma. Serve una spiegazione didattica prima di rispondere.",
-        "model_insufficient": "Il tutor ha trovato passaggi didattici ma ha indicato che non bastavano."
-      }
+        "model_insufficient": "Il tutor ha trovato passaggi didattici ma ha indicato che non bastavano.",
+        "exam_policy_unavailable": "Il tutor non può inventare regole d'esame attuali, testi prescritti o griglie ufficiali.",
+        "out_of_subject": "Questa domanda sembra fuori dalla materia selezionata.",
+        "insufficient_passage_support": "È stata trovata una nota, ma non supporta una risposta affidabile a questa domanda."
+      },
+      "supplementaryNotice": "Spiegazione IA · Non verificata rispetto alle note didattiche approvate"
     }
   },
   "validation": {

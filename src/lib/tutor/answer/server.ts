@@ -239,23 +239,30 @@ function resultFromSnapshot(documents: readonly TutorKnowledgeDocument[], snapsh
   if (snapshot.answerStatus === "insufficient_evidence") {
     return {
       status: "insufficient_evidence",
+      answerMode: "insufficient_evidence",
       answer: null,
       answerVerified: false,
       citations: [],
       syllabusContext: [],
+      supplementaryAnswer: null,
       insufficientReason: snapshot.insufficientReason,
+      contentConflictSuspected: false,
       providerCalled: snapshot.providerCalled,
       limitations: TUTOR_RETRIEVAL_LIMITATIONS,
     };
   }
   if (!snapshot.answerText) return null;
+  if (citations.length === 0) return null;
   return {
     status: "answered",
+    answerMode: "source_supported",
     answer: snapshot.answerText,
     answerVerified: false,
     citations,
     syllabusContext: [],
+    supplementaryAnswer: null,
     insufficientReason: null,
+    contentConflictSuspected: false,
     providerCalled: snapshot.providerCalled,
     limitations: TUTOR_RETRIEVAL_LIMITATIONS,
   };

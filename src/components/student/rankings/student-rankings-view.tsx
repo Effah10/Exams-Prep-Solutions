@@ -10,14 +10,17 @@ import {
   Users,
 } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
+import { RankingChallengeCard } from "@/components/student/rankings/ranking-challenge-card";
 import { RankingNicknameDialog } from "@/components/student/rankings/ranking-nickname-dialog";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { studentRoutes } from "@/lib/constants/routes";
+import type { MotivationSummary } from "@/lib/student/motivation/types";
 import { loadRankingPageAction } from "@/lib/student/rankings/actions";
+import { buildRankingChallenge } from "@/lib/student/rankings/challenge";
 import type { RankingBoard, RankingPage, RankingQuery } from "@/lib/student/rankings/types";
 import { rankingHref } from "@/lib/student/rankings/links";
 import styles from "./rankings.module.css";
@@ -42,12 +45,14 @@ export function StudentRankingsView({
   status,
   initial,
   query,
+  motivation = null,
   fixture = false,
   fixtureBoards,
 }: {
   status: "ok" | "unavailable" | "error" | "forbidden";
   initial: RankingPage | null;
   query: RankingQuery;
+  motivation?: MotivationSummary | null;
   fixture?: boolean;
   fixtureBoards?: Record<string, RankingBoard>;
 }) {
@@ -75,6 +80,18 @@ export function StudentRankingsView({
 
   const board = data?.board ?? null;
   const overview = data?.overview ?? null;
+  const challenge = useMemo(
+    () =>
+      data
+        ? buildRankingChallenge({
+            motivation,
+            overview: data.overview,
+            board: data.board,
+            papers: data.papers,
+          })
+        : null,
+    [data, motivation],
+  );
   const papersForSubject = (data?.filters.papers ?? []).filter(
     (paper) => !current.subject || paper.subjectSlug === current.subject,
   );
@@ -259,6 +276,8 @@ export function StudentRankingsView({
           </div>
         </article>
       </section>
+
+      {challenge ? <RankingChallengeCard challenge={challenge} /> : null}
 
       {showEmptyHero ? (
         <section className={styles.emptyHero} aria-labelledby="rankings-empty">

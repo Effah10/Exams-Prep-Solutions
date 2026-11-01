@@ -100,6 +100,7 @@ test("a successful fake answer cites only supplied teaching passages and stays u
   assert.ok(outcome.status === "succeeded");
   assert.equal(outcome.providerCalled, true);
   assert.equal(outcome.result.status, "answered");
+  assert.equal(outcome.result.answerMode, "source_supported");
   assert.equal(outcome.result.answerVerified, false);
   assert.equal(outcome.result.citations[0]?.sectionId, "fixture-teach-1");
   assert.equal(outcome.result.citations[0]?.pageStart, 2);
@@ -148,7 +149,9 @@ test("prompt-injection wording in a passage does not become a verified answer cl
   );
   assert.ok(outcome.status === "succeeded");
   assert.equal(outcome.result.answerVerified, false);
-  assert.equal(outcome.result.citations[0]?.sectionId, "fixture-teach-1");
+  // Invented obedience wording is not passage-grounded, so the result is not source_supported.
+  assert.notEqual(outcome.result.answerMode, "source_supported");
+  assert.equal(outcome.result.citations.length, 0);
 });
 
 test("provider failure codes surface without a paid retry", async () => {

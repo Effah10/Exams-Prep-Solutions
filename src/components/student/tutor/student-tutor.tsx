@@ -233,7 +233,17 @@ function Answer({ result }: { result: TutorAnswerResult }) {
   const t = useTranslations("student.tutor");
   const reason = result.insufficientReason;
   const reasonText =
-    reason === "no_approved_match" || reason === "syllabus_only" || reason === "model_insufficient" ? t(`insufficient.${reason}`) : null;
+    reason === "no_approved_match" ||
+    reason === "syllabus_only" ||
+    reason === "model_insufficient" ||
+    reason === "exam_policy_unavailable" ||
+    reason === "out_of_subject" ||
+    reason === "insufficient_passage_support"
+      ? t(`insufficient.${reason}`)
+      : null;
+  const supplementaryOnly = result.answerMode === "supplementary_explanation";
+  const badge = supplementaryOnly ? t("supplementaryBadge") : t("generated");
+  const footer = supplementaryOnly ? t("supplementaryNotice") : t("notice");
   if (!result.answer) {
     return (
       <section className={styles.noticeCard} role="status">
@@ -249,9 +259,17 @@ function Answer({ result }: { result: TutorAnswerResult }) {
         <h2 id="student-tutor-answer-title" className={styles.answerTitle}>
           {t("answerTitle")}
         </h2>
-        <span className={styles.generated}>{t("generated")}</span>
+        <span className={styles.generated}>{badge}</span>
       </div>
       {result.answer ? <p className={styles.body}>{result.answer}</p> : null}
+      {result.supplementaryAnswer ? (
+        <div className={styles.noticeCard}>
+          <p className={styles.status}>{t("supplementarySection")}</p>
+          <p className={styles.body}>{result.supplementaryAnswer}</p>
+          <p className={styles.footer}>{t("supplementaryNotice")}</p>
+        </div>
+      ) : null}
+      {result.contentConflictSuspected ? <p className={styles.status}>{t("conflictReview")}</p> : null}
       {reasonText ? <p className={styles.status}>{reasonText}</p> : null}
       {result.citations.length > 0 ? (
         <div className={styles.sources}>
@@ -281,7 +299,7 @@ function Answer({ result }: { result: TutorAnswerResult }) {
           ))}
         </div>
       ) : null}
-      <p className={styles.footer}>{t("notice")}</p>
+      <p className={styles.footer}>{footer}</p>
     </section>
   );
 }
@@ -312,11 +330,14 @@ async function previewResult(
       operationId: "preview",
       result: {
         status: "insufficient_evidence",
+        answerMode: "insufficient_evidence",
         answer: null,
         answerVerified: false,
         citations: [],
         syllabusContext: [],
+        supplementaryAnswer: null,
         insufficientReason: "no_approved_match",
+        contentConflictSuspected: false,
         providerCalled: false,
         limitations: [],
       },
@@ -330,6 +351,7 @@ async function previewResult(
     operationId: "preview",
     result: {
       status: "answered",
+      answerMode: "source_supported",
       answer: copy.answer,
       answerVerified: false,
       citations: [
@@ -352,7 +374,9 @@ async function previewResult(
         },
       ],
       syllabusContext: [],
+      supplementaryAnswer: null,
       insufficientReason: null,
+      contentConflictSuspected: false,
       providerCalled: false,
       limitations: [],
     },

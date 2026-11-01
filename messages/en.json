@@ -1138,6 +1138,10 @@
       "answerTitle": "Tutor answer",
       "generated": "AI generated",
       "notice": "AI generated · Check against sources",
+      "supplementaryBadge": "AI explanation · Not verified against approved teaching notes",
+      "supplementaryNotice": "AI explanation · Not verified against approved teaching notes",
+      "supplementarySection": "Additional AI explanation",
+      "conflictReview": "Approved notes may disagree on this topic. The conflict is flagged for review; sources were not changed.",
       "sources": "Sources",
       "viewPassage": "View passage",
       "page": "Page {page}",
@@ -1214,7 +1218,10 @@
       "insufficient": {
         "no_approved_match": "No approved teaching note matched this question.",
         "syllabus_only": "Only a syllabus objective matched. A teaching note is needed before the tutor can answer.",
-        "model_insufficient": "The teaching notes found were not enough to answer."
+        "model_insufficient": "The teaching notes found were not enough to answer.",
+        "exam_policy_unavailable": "The tutor cannot invent current examination rules, prescribed texts or official marking policies.",
+        "out_of_subject": "That question looks outside the selected subject. Choose the matching subject or rephrase.",
+        "insufficient_passage_support": "A teaching note was found, but it does not support a reliable answer to this question."
       }
     },
     "revisionPlan": {
@@ -1419,7 +1426,22 @@
       "rankedPapersEmpty": "No ranked papers yet.",
       "leaderboardTitle": "Leaderboard",
       "viewFullRankings": "View full rankings",
-      "compactStanding": "Your standing: #{rank} · {score}%"
+      "compactStanding": "Your standing: #{rank} · {score}%",
+      "challengeTitle": "Your next challenge",
+      "challengeProgressLabel": "Challenge progress",
+      "challengeProgressValue": "{value}% of this challenge",
+      "challengeWeeklyTarget": "Weekly practice · {met} of {target} days",
+      "challengeWeeklyBody": "Keep a steady study rhythm this week. Only your real practice days count.",
+      "challengeWeeklyDone": "You met this week’s practice goal ({met} of {target} days). Review your results when you are ready.",
+      "challengeWaitingTarget": "Eligible results · {count} of {needed}",
+      "challengeWaitingBody": "Your recorded score is {score}%. Rankings appear when {needed} students have eligible results for this paper.",
+      "challengePersonalBestTarget": "Your recorded score · {score}%",
+      "challengePersonalBestBody": "That score stays on your record for {subject}. Practise the subject to keep improving.",
+      "challengeStartTarget": "Start a practice session",
+      "challengeStartBody": "Complete Past Papers with rankings on to earn a place on a paper leaderboard.",
+      "challengeActionContinue": "Continue practice",
+      "challengeActionReview": "Review feedback",
+      "challengeActionPractiseSubject": "Practise this subject"
     },
     "progress": {
       "title": "Progress",
@@ -5584,6 +5606,7 @@
       "sources": "Sources",
       "showPassage": "Show passage",
       "notVerified": "AI generated · Check against sources",
+      "supplementaryNotice": "AI explanation · Not verified against approved teaching notes",
       "syllabusContext": "Syllabus context (not used as the teaching answer)",
       "page": "Page {page}",
       "pages": "Pages {start}–{end}",
@@ -5624,7 +5647,10 @@
       "insufficient": {
         "no_approved_match": "No approved teaching explanation matched this question in the selected scope.",
         "syllabus_only": "Only syllabus objectives matched. A teaching explanation is required before the tutor can answer.",
-        "model_insufficient": "The tutor found teaching passages but reported that they were not enough to answer."
+        "model_insufficient": "The tutor found teaching passages but reported that they were not enough to answer.",
+        "exam_policy_unavailable": "The tutor cannot invent current examination rules, prescribed texts or official marking policies.",
+        "out_of_subject": "That question looks outside the selected subject.",
+        "insufficient_passage_support": "A teaching note was found, but it does not support a reliable answer to this question."
       }
     }
   },
