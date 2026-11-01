@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowRight, BookOpen, Sparkles } from "lucide-react";
+import { ArrowRight, BookOpen, Info, Sparkles } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useRef, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type KeyboardEvent } from "react";
 
 import { StudentBreadcrumb } from "@/components/student/student-breadcrumb";
 import { Select } from "@/components/ui/select";
@@ -229,6 +229,60 @@ export function StudentTutorScreen({
   );
 }
 
+function AnswerOriginInfo({ message }: { message: string }) {
+  const t = useTranslations("student.tutor");
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(event: PointerEvent) {
+      if (!wrapRef.current?.contains(event.target as Node)) setOpen(false);
+    }
+    function onKeyDown(event: globalThis.KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setOpen(false);
+      }
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  function onButtonKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    if (event.key === "Escape" && open) {
+      event.preventDefault();
+      setOpen(false);
+    }
+  }
+
+  return (
+    <div ref={wrapRef} className={styles.infoWrap}>
+      <button
+        type="button"
+        className={styles.infoButton}
+        aria-expanded={open}
+        aria-controls={panelId}
+        aria-label={t("infoAria")}
+        onClick={() => setOpen((value) => !value)}
+        onKeyDown={onButtonKeyDown}
+      >
+        <Info aria-hidden="true" size={15} strokeWidth={2.25} />
+      </button>
+      {open ? (
+        <p id={panelId} role="region" aria-label={t("infoAria")} className={styles.infoPanel}>
+          {message}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function Answer({ result }: { result: TutorAnswerResult }) {
   const t = useTranslations("student.tutor");
   const reason = result.insufficientReason;
@@ -241,9 +295,8 @@ function Answer({ result }: { result: TutorAnswerResult }) {
     reason === "insufficient_passage_support"
       ? t(`insufficient.${reason}`)
       : null;
-  const supplementaryOnly = result.answerMode === "supplementary_explanation";
-  const badge = supplementaryOnly ? t("supplementaryBadge") : t("generated");
-  const footer = supplementaryOnly ? t("supplementaryNotice") : t("notice");
+  const sourceSupported = result.answerMode === "source_supported";
+  const infoMessage = sourceSupported ? t("infoSourceSupported") : t("infoSupplementary");
   if (!result.answer) {
     return (
       <section className={styles.noticeCard} role="status">
@@ -259,14 +312,14 @@ function Answer({ result }: { result: TutorAnswerResult }) {
         <h2 id="student-tutor-answer-title" className={styles.answerTitle}>
           {t("answerTitle")}
         </h2>
-        <span className={styles.generated}>{badge}</span>
+        <span className={styles.generated}>{t("aiBadge")}</span>
+        <AnswerOriginInfo key={result.answerMode} message={infoMessage} />
       </div>
       {result.answer ? <p className={styles.body}>{result.answer}</p> : null}
       {result.supplementaryAnswer ? (
         <div className={styles.noticeCard}>
           <p className={styles.status}>{t("supplementarySection")}</p>
           <p className={styles.body}>{result.supplementaryAnswer}</p>
-          <p className={styles.footer}>{t("supplementaryNotice")}</p>
         </div>
       ) : null}
       {result.contentConflictSuspected ? <p className={styles.status}>{t("conflictReview")}</p> : null}
@@ -299,7 +352,6 @@ function Answer({ result }: { result: TutorAnswerResult }) {
           ))}
         </div>
       ) : null}
-      <p className={styles.footer}>{footer}</p>
     </section>
   );
 }
