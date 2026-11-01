@@ -126,9 +126,10 @@ test("reset password uses the shared composition policy", () => {
 test("mocked recovery completion stays successful after the reset session is gone", () => {
   assert.equal(resetPasswordView({ passwordUpdated: true, allowed: false }), "updated");
   assert.equal(resetPasswordView({ passwordUpdated: true, allowed: true }), "form");
-  assert.equal(resetPasswordView({ passwordUpdated: true, allowed: false, freshLink: true }), "missing");
+  assert.equal(resetPasswordView({ passwordUpdated: true, allowed: false, freshLink: true }), "updated");
   assert.equal(resetPasswordView({ passwordUpdated: false, allowed: true }), "form");
   assert.equal(resetPasswordView({ passwordUpdated: false, allowed: false }), "missing");
+  assert.equal(resetPasswordView({ passwordUpdated: false, allowed: false, freshLink: true }), "missing");
   assert.equal(hasFreshRecoveryLink({ code: "another-link" }), true);
   assert.equal(hasFreshRecoveryLink({}), false);
   assert.equal(canResetPassword({ hasIntent: false, hasUser: false }), false);
@@ -278,10 +279,12 @@ test("login pages do not write cookies while rendering", () => {
   assert.equal(route.includes("request.url"), false);
   assert.equal(route.includes("signOut"), false);
   const notice = readFileSync("src/components/auth/password-updated-notice.tsx", "utf8");
-  assert.equal(notice.includes("router.replace"), false);
+  // Confirmed success navigates to the public login path (relative / withAuthNotice), not a Host-derived URL.
+  assert.equal(notice.includes("router.replace"), true);
   assert.equal(notice.includes("clearPasswordUpdatedAction"), true);
   assert.equal(notice.includes("withAuthNotice"), true);
-  assert.equal(notice.includes("backToLogin"), true);
+  assert.equal(notice.includes("continueToSignIn"), true);
+  assert.equal(notice.includes("request.url"), false);
 });
 
 test("live recovery email delivery is skipped without isolated fixtures", { skip: true }, () => {

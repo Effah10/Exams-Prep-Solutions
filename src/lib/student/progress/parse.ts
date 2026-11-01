@@ -70,6 +70,8 @@ export type ProgressHistoryItem = {
   percentage: number | null;
   theory: boolean;
   awaitingAssessment: boolean;
+  /** Released past-paper result detail not yet opened. */
+  resultUnread: boolean;
   href: string;
 };
 
@@ -211,6 +213,7 @@ export function parseProgressHistory(data: unknown): ProgressHistory | null {
       percentage: accuracy(item.percentage),
       theory: item.questionType === "theory",
       awaitingAssessment: item.questionType === "theory" && item.assessmentStatus !== "marked",
+      resultUnread: item.resultUnread === true,
       href: progressResultsHref(item.learningMode, item.id),
     }];
   });

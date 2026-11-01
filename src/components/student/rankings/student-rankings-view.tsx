@@ -332,11 +332,20 @@ export function StudentRankingsView({
             }
           >
             {papers.length === 0 ? <option value="">{t("choosePaper")}</option> : null}
-            {papers.map((paper) => (
-              <option key={paper.id} value={paper.id}>
-                {paper.title || t("paperFallback", { year: paper.year ?? "—" })}
-              </option>
-            ))}
+            {papers.map((paper) => {
+              const title = paper.title || t("paperFallback", { year: paper.year ?? "—" });
+              const typeLabel =
+                paper.paperType === "theory"
+                  ? t("paperTypeTheory")
+                  : paper.paperType === "objective"
+                    ? t("paperTypeObjective")
+                    : null;
+              return (
+                <option key={paper.id} value={paper.id}>
+                  {typeLabel ? t("paperOption", { title, type: typeLabel }) : title}
+                </option>
+              );
+            })}
           </Select>
         </label>
         {cohorts.length > 1 ? (
@@ -447,14 +456,17 @@ export function StudentRankingsView({
               <p className={styles.note}>{t(`visibility.${board.you.visibility}`)}</p>
             ) : null}
             {!board.ready ? (
-              <p className={styles.note}>
-                {board.you
-                  ? t("waitingWithScore", {
-                      count: board.participants,
-                      score: formatScore(board.you.score, locale),
-                    })
-                  : t("waiting", { count: board.participants })}
-              </p>
+              <>
+                <p className={styles.note}>
+                  {board.you
+                    ? t("waitingWithScore", {
+                        count: board.participants,
+                        score: formatScore(board.you.score, locale),
+                      })
+                    : t("waiting", { count: board.participants })}
+                </p>
+                <p className={styles.note}>{t("waitingThreshold")}</p>
+              </>
             ) : null}
             {board.you && !board.you.onThisCohort ? (
               <p className={styles.note}>{t("otherVersion", { version: board.you.version })}</p>
@@ -482,6 +494,7 @@ export function StudentRankingsView({
                         })
                       : t("waiting", { count: board.participants })}
                   </p>
+                  <p>{t("waitingThreshold")}</p>
                 </div>
               ) : board.rows.length === 0 ? (
                 <p className={styles.note}>{t("pageEmpty")}</p>
@@ -575,13 +588,21 @@ export function StudentRankingsView({
                     paper: paper.paperId,
                     cohort: paper.cohortId,
                   });
+                  const filterPaper = data.filters.papers.find((item) => item.id === paper.paperId);
+                  const paperTitle = paper.title || t("paperFallback", { year: paper.year ?? "—" });
+                  const typeLabel =
+                    filterPaper?.paperType === "theory"
+                      ? t("paperTypeTheory")
+                      : filterPaper?.paperType === "objective"
+                        ? t("paperTypeObjective")
+                        : null;
                   return (
                     <tr key={paper.entryId}>
                       <td>{paper.subjectName}</td>
                       <td>{paper.year ?? t("none")}</td>
                       <td>
                         <Link href={href} className={styles.paperLink}>
-                          {paper.title || t("paperFallback", { year: paper.year ?? "—" })}
+                          {typeLabel ? t("paperOption", { title: paperTitle, type: typeLabel }) : paperTitle}
                         </Link>
                       </td>
                       <td className={styles.scoreCell}>

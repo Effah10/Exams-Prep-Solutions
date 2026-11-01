@@ -14,6 +14,7 @@ import {
 
 import { Dialog } from "@/components/ui/dialog";
 import { formatNumber } from "@/i18n/display";
+import { celebrationScoreBand } from "@/lib/student/results/celebration-bands";
 import { cn } from "@/utils/cn";
 
 import styles from "./completion-celebration.module.css";
@@ -47,6 +48,10 @@ export type CompletionCelebrationProps = {
   modeLabel: string;
   timedOut: boolean;
   empty: boolean;
+  /** Released theory (or similar): marks line + score-band titles; never “correct answers”. */
+  resultKind?: "session" | "released";
+  awarded?: number | null;
+  maximum?: number | null;
   /** Dev/fixture: keep the dialog open for visual QA (no auto-dismiss). */
   holdOpen?: boolean;
 };
@@ -61,6 +66,9 @@ export function CompletionCelebration({
   modeLabel,
   timedOut,
   empty,
+  resultKind = "session",
+  awarded = null,
+  maximum = null,
   holdOpen = false,
 }: CompletionCelebrationProps) {
   const t = useTranslations("student.practice.celebration");
@@ -75,10 +83,35 @@ export function CompletionCelebration({
   const startedAt = useRef<number | null>(null);
   const beginExitRef = useRef<() => void>(() => undefined);
 
+  const released = resultKind === "released";
   const score = percentage == null || empty ? null : Math.max(0, Math.min(100, Math.round(percentage)));
   const offset = score == null ? CIRCUMFERENCE : CIRCUMFERENCE * (1 - score / 100);
-  const title = timedOut ? t("timeUpTitle") : t("completeTitle");
-  const lede = timedOut ? t("timeUpLede") : empty ? t("emptyLede") : t("encourageLede");
+  const band = celebrationScoreBand(score);
+  const title = released
+    ? band === "high"
+      ? t("excellentTitle")
+      : t("resultsReadyTitle")
+    : timedOut
+      ? t("timeUpTitle")
+      : t("completeTitle");
+  const lede = released
+    ? band === "high"
+      ? t("encourageLede")
+      : t("resultsReadyLede")
+    : timedOut
+      ? t("timeUpLede")
+      : empty
+        ? t("emptyLede")
+        : t("encourageLede");
+  const showMarks =
+    released &&
+    !empty &&
+    awarded != null &&
+    maximum != null &&
+    Number.isFinite(awarded) &&
+    Number.isFinite(maximum) &&
+    maximum > 0;
+  const showCorrect = !released && !empty && totalQuestions > 0;
 
   const clearDismissTimer = useCallback(() => {
     if (dismissTimer.current != null) {
@@ -243,6 +276,7 @@ export function CompletionCelebration({
           {lede}
         </p>
         <p className={styles.meta}>{t("sessionMeta", { subject: subjectName, mode: modeLabel })}</p>
+        {released && timedOut ? <p className={styles.lede}>{t("autoSubmittedNote")}</p> : null}
 
         <div className={styles.ringBlock}>
           <div className={styles.ringWrap} aria-hidden="true">
@@ -270,7 +304,15 @@ export function CompletionCelebration({
               {score == null ? "—" : t("percent", { percent: formatNumber(score, locale) })}
             </p>
           </div>
-          {!empty && totalQuestions > 0 ? (
+          {showMarks ? (
+            <p className={styles.correctLine}>
+              {t("marksLine", {
+                awarded: formatNumber(awarded ?? 0, locale),
+                maximum: formatNumber(maximum ?? 0, locale),
+              })}
+            </p>
+          ) : null}
+          {showCorrect ? (
             <p className={styles.correctLine}>
               {t("correctLine", {
                 correct: formatNumber(correct, locale),

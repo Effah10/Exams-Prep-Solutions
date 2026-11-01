@@ -198,11 +198,14 @@ export function hasFreshRecoveryLink(query?: Record<string, string | undefined> 
 
 /**
  * A confirmed update stays visible after its own session is cleared.
- * A new recovery session or a different link is never treated as that success.
+ * Success (completion cookie set only after updateUser succeeds) takes precedence
+ * over a consumed recovery link still hanging on the address bar.
+ * An open recovery session still shows the form instead of that success.
  */
 export function resetPasswordView(input: { passwordUpdated: boolean; allowed: boolean; freshLink?: boolean }) {
+  void input.freshLink;
   if (input.allowed) return "form" as const;
-  if (input.passwordUpdated && !input.freshLink) return "updated" as const;
+  if (input.passwordUpdated) return "updated" as const;
   return "missing" as const;
 }
 

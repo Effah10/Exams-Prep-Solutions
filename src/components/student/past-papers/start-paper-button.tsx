@@ -37,13 +37,18 @@ export function StartPaperButton({
       setError(true);
     }
   });
-  const rankingNote = paperType === "theory"
-    ? t("rankingTheory")
-    : ranking?.participate && ranking.nickname
-      ? t("rankingOn", { nickname: ranking.nickname })
-      : ranking
-        ? t("rankingOff")
-        : null;
+  const rankingNote =
+    paperType === "theory"
+      ? ranking?.participate && ranking.nickname
+        ? t("rankingOn", { nickname: ranking.nickname })
+        : ranking
+          ? t("rankingOff")
+          : t("rankingTheory")
+      : ranking?.participate && ranking.nickname
+        ? t("rankingOn", { nickname: ranking.nickname })
+        : ranking
+          ? t("rankingOff")
+          : null;
 
   return (
     <div>

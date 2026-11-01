@@ -155,7 +155,7 @@ export function authFailureUserMessage(kind: AuthFailureKind) {
     case "connection":
       return "We could not connect just now. Check your connection and try again.";
     case "same_password":
-      return "Choose a password different from your current password.";
+      return "This password cannot be used. Please choose another password.";
     case "password_policy":
       return "Choose a password that meets every requirement.";
     default:

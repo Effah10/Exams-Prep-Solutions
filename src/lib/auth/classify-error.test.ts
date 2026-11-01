@@ -44,7 +44,7 @@ test("maps a reused password and a dead recovery session to safe messages", () =
   });
   assert.equal(same, "same_password");
   assert.equal(passwordUpdateErrorCode(same), "samePassword");
-  assert.equal(authFailureUserMessage(same), "Choose a password different from your current password.");
+  assert.equal(authFailureUserMessage(same), "This password cannot be used. Please choose another password.");
 
   const weak = classifyAuthFailure({ code: "weak_password", message: "Password should be at least 8 characters" });
   assert.equal(weak, "password_policy");

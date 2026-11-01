@@ -63,7 +63,6 @@ export function TheoryResultsView({
   const assessment = session.assessment?.status === "marked" ? session.assessment : null;
   const markedOn = assessment ? when(assessment.assessedAt) : null;
   const auto = liveAuto ?? autoMarking;
-  const answered = Math.max(0, counts.answered);
   const omittedRequired = submittedQuestions.filter((question) => {
     const lines = responseLines(question);
     return question.required && lines.some((line) => !line.text);
@@ -193,12 +192,15 @@ export function TheoryResultsView({
           open={celebrateOpen}
           onDismiss={() => setCelebrateOpen(false)}
           percentage={assessment.percentage}
-          correct={answered}
-          totalQuestions={Math.max(1, submittedQuestions.length)}
+          correct={0}
+          totalQuestions={0}
+          awarded={assessment.awarded}
+          maximum={assessment.maximum}
           subjectName={subjectName}
           modeLabel={t("theoryBadge")}
           timedOut={session.status === "auto_submitted"}
-          empty={answered === 0}
+          empty={assessment.maximum <= 0}
+          resultKind="released"
         />
       ) : null}
     </div>

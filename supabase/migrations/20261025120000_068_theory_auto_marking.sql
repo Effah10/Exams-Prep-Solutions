@@ -1616,3 +1616,4 @@ $$;
 revoke all on function public.admin_disable_theory_auto_guide(uuid, text) from public, anon;
 grant execute on function public.admin_disable_theory_auto_guide(uuid, text) to authenticated;
 alter function public.admin_disable_theory_auto_guide(uuid, text) set lock_timeout = '5s';
+  

@@ -202,8 +202,18 @@ export function ProgressHistory({
       {rows.items.length === 0 ? <p className={styles.note}>{query.hidden ? t("hiddenEmpty") : t("historyEmpty")}</p> : (
         <ul className={pending ? styles.listPending : styles.attemptList}>
           {rows.items.map((item) => (
-            <li key={item.id} className={styles.attempt}>
-              <h3>{item.subjectName}</h3>
+            <li
+              key={item.id}
+              className={item.resultUnread ? styles.attemptNew : styles.attempt}
+              data-new-result={item.resultUnread ? "true" : "false"}
+            >
+              <h3>
+                {item.resultUnread ? <span className={styles.newResultDot} aria-hidden="true" /> : null}
+                {item.subjectName}
+                {item.resultUnread ? (
+                  <span className={styles.newResultLabel}>{t("historyNewResult")}</span>
+                ) : null}
+              </h3>
               <p className={styles.meta}>{item.theory ? t("historyTheory") : t(progressModeLabelKey(item.learningMode, item.feedbackMode))}</p>
               <p className={styles.meta}>{item.submittedAt ? formatDate(item.submittedAt, locale) : t("none")}</p>
               <p className={styles.score}>

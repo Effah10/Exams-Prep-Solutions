@@ -166,7 +166,8 @@
 .panel h2,
 .history h2,
 .topic h3,
-.attempt h3 {
+.attempt h3,
+.attemptNew h3 {
   margin: 0;
   color: var(--student-ink);
   line-height: 1.3;
@@ -180,7 +181,8 @@
 .panel h2,
 .history h2,
 .topic h3,
-.attempt h3 {
+.attempt h3,
+.attemptNew h3 {
   font-size: 1rem;
   font-weight: 700;
 }
@@ -440,6 +442,7 @@
 }
 
 .attempt,
+.attemptNew,
 .topic {
   display: grid;
   gap: 0.15rem 0.65rem;
@@ -448,8 +451,39 @@
   border-top: 1px solid var(--student-border);
 }
 
-.attempt {
+.attempt,
+.attemptNew {
   grid-template-columns: minmax(7rem, 1.4fr) minmax(6rem, 1fr) minmax(6rem, 0.8fr) minmax(5rem, auto) auto;
+}
+
+.attemptNew {
+  background: color-mix(in srgb, var(--student-navy) 6%, transparent);
+  box-shadow: inset 0.2rem 0 0 color-mix(in srgb, var(--student-navy) 55%, transparent);
+  padding-inline: 0.55rem 0;
+  border-radius: 0.2rem;
+}
+
+.newResultDot {
+  display: inline-block;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-right: 0.4rem;
+  border-radius: 999px;
+  background: var(--student-navy);
+  vertical-align: middle;
+}
+
+.newResultLabel {
+  display: inline-flex;
+  margin-left: 0.45rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: 0.35rem;
+  background: color-mix(in srgb, var(--student-navy) 12%, var(--student-surface));
+  color: var(--student-navy);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
 }
 
 .topic {
@@ -590,7 +624,8 @@
 }
 
 @media (max-width: 720px) {
-  .attempt {
+  .attempt,
+  .attemptNew {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       "subject score"
@@ -598,9 +633,14 @@
       "date results";
   }
 
-  .attempt h3 { grid-area: subject; }
-  .attempt .meta:nth-of-type(1) { grid-area: mode; }
-  .attempt .meta:nth-of-type(2) { grid-area: date; }
-  .attempt .score { grid-area: score; align-self: start; }
-  .attempt .rowActions { grid-area: results; justify-self: end; }
+  .attempt h3,
+  .attemptNew h3 { grid-area: subject; }
+  .attempt .meta:nth-of-type(1),
+  .attemptNew .meta:nth-of-type(1) { grid-area: mode; }
+  .attempt .meta:nth-of-type(2),
+  .attemptNew .meta:nth-of-type(2) { grid-area: date; }
+  .attempt .score,
+  .attemptNew .score { grid-area: score; align-self: start; }
+  .attempt .rowActions,
+  .attemptNew .rowActions { grid-area: results; justify-self: end; }
 }

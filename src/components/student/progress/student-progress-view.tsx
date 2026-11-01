@@ -1,7 +1,7 @@
 import { getLocale, getTranslations } from "next-intl/server";
 
 import { ProgressRankingControls } from "@/components/student/rankings/progress-ranking-controls";
-import { ProgressNewResults } from "@/components/student/progress/progress-new-results";
+import { ProgressResultsAck } from "@/components/student/progress/progress-results-ack";
 import { Button } from "@/components/ui/button";
 import { formatNumber } from "@/i18n/display";
 import { studentRoutes } from "@/lib/constants/routes";
@@ -111,7 +111,7 @@ async function ProgressBody({
         </div>
       </header>
 
-      {!fixture ? <ProgressNewResults results={newResults} locale={locale} /> : null}
+      {!fixture ? <ProgressResultsAck results={newResults} /> : null}
 
       <section className={styles.stats} aria-label={t("totalsLabel")}>
         <article className={styles.stat}>

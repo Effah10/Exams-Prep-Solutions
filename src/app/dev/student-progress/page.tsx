@@ -46,6 +46,7 @@ const HISTORY: ProgressHistory = {
       percentage: null,
       theory: true,
       awaitingAssessment: true,
+      resultUnread: false,
       href: "/student/past-papers/fixture-theory-awaiting/results",
     },
     {
@@ -59,6 +60,7 @@ const HISTORY: ProgressHistory = {
       percentage: 70,
       theory: true,
       awaitingAssessment: false,
+      resultUnread: true,
       href: "/student/past-papers/fixture-theory-marked/results",
     },
     {
@@ -72,6 +74,7 @@ const HISTORY: ProgressHistory = {
       percentage: 40,
       theory: false,
       awaitingAssessment: false,
+      resultUnread: false,
       href: "/student/mock/fixture-instant/results",
     },
     {
@@ -85,6 +88,7 @@ const HISTORY: ProgressHistory = {
       percentage: 80,
       theory: false,
       awaitingAssessment: false,
+      resultUnread: false,
       href: "/student/mock/fixture-end/results",
     },
     {
@@ -98,6 +102,7 @@ const HISTORY: ProgressHistory = {
       percentage: 60,
       theory: false,
       awaitingAssessment: false,
+      resultUnread: false,
       href: "/student/practice/fixture-learn-1/results",
     },
     {
@@ -111,6 +116,7 @@ const HISTORY: ProgressHistory = {
       percentage: 20,
       theory: false,
       awaitingAssessment: false,
+      resultUnread: false,
       href: "/student/practice/fixture-learn-2/results",
     },
     {
@@ -124,6 +130,7 @@ const HISTORY: ProgressHistory = {
       percentage: 90,
       theory: false,
       awaitingAssessment: false,
+      resultUnread: false,
       href: "/student/practice/fixture-learn-3/results",
     },
   ],
