@@ -1,12 +1,14 @@
 import { getLocale, getTranslations } from "next-intl/server";
 
 import { ProgressRankingControls } from "@/components/student/rankings/progress-ranking-controls";
+import { ProgressNewResults } from "@/components/student/progress/progress-new-results";
 import { Button } from "@/components/ui/button";
 import { formatNumber } from "@/i18n/display";
 import { studentRoutes } from "@/lib/constants/routes";
 import { progressPracticeHref, type ProgressMode } from "@/lib/student/progress/links";
 import type { RankingSummary } from "@/lib/student/rankings/types";
 import type { ProgressHistory, ProgressSummary, ProgressTopic } from "@/lib/student/progress/parse";
+import type { ProgressNewResult } from "@/lib/student/results/progress-notifications";
 import { ProgressHistory as ProgressHistoryPanel } from "./progress-history";
 import styles from "./student-progress.module.css";
 
@@ -20,6 +22,7 @@ export function StudentProgressView({
   status,
   fixture = false,
   ranking = null,
+  newResults = [],
 }: {
   summary: ProgressSummary | null;
   history: ProgressHistory | null;
@@ -30,9 +33,21 @@ export function StudentProgressView({
   status: "ok" | "unavailable" | "error" | "forbidden";
   fixture?: boolean;
   ranking?: RankingSummary | null;
+  newResults?: ProgressNewResult[];
 }) {
   return (
-    <ProgressBody summary={summary} history={history} mode={mode} subject={subject} page={page} hidden={hidden} status={status} fixture={fixture} ranking={ranking} />
+    <ProgressBody
+      summary={summary}
+      history={history}
+      mode={mode}
+      subject={subject}
+      page={page}
+      hidden={hidden}
+      status={status}
+      fixture={fixture}
+      ranking={ranking}
+      newResults={newResults}
+    />
   );
 }
 
@@ -46,6 +61,7 @@ async function ProgressBody({
   status,
   fixture,
   ranking,
+  newResults,
 }: {
   summary: ProgressSummary | null;
   history: ProgressHistory | null;
@@ -56,6 +72,7 @@ async function ProgressBody({
   status: "ok" | "unavailable" | "error" | "forbidden";
   fixture: boolean;
   ranking: RankingSummary | null;
+  newResults: ProgressNewResult[];
 }) {
   const t = await getTranslations("student.progress");
   const locale = await getLocale();
@@ -93,6 +110,8 @@ async function ProgressBody({
           </div>
         </div>
       </header>
+
+      {!fixture ? <ProgressNewResults results={newResults} locale={locale} /> : null}
 
       <section className={styles.stats} aria-label={t("totalsLabel")}>
         <article className={styles.stat}>

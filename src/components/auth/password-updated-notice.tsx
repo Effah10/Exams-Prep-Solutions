@@ -2,13 +2,12 @@
 
 import { ArrowRight, Lock } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { withAuthNotice } from "@/lib/auth/links";
-import { PASSWORD_UPDATED_PATH } from "@/lib/auth/recovery";
+import { clearPasswordUpdatedAction } from "@/lib/auth/password-updated-action";
 import { cn } from "@/utils/cn";
 
 import styles from "@/components/forms/login-form.module.css";
@@ -19,7 +18,6 @@ type PasswordUpdatedNoticeProps = {
 };
 
 export function PasswordUpdatedNotice({ loginPath, portal = "student" }: PasswordUpdatedNoticeProps) {
-  const router = useRouter();
   const t = useTranslations("auth.reset");
   const messages = useTranslations("errors");
   const started = useRef(false);
@@ -28,8 +26,9 @@ export function PasswordUpdatedNotice({ loginPath, portal = "student" }: Passwor
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    router.replace(PASSWORD_UPDATED_PATH);
-  }, [router]);
+    // Clear the completion cookie without navigating through the proxy's internal origin.
+    void clearPasswordUpdatedAction();
+  }, []);
 
   return (
     <div className={styles.form}>
@@ -45,7 +44,7 @@ export function PasswordUpdatedNotice({ loginPath, portal = "student" }: Passwor
         </div>
         <Alert variant="success">{messages("passwordUpdated")}</Alert>
         <Link href={signInHref} className={styles.submit}>
-          {t("signIn")}
+          {t("backToLogin")}
           <ArrowRight aria-hidden="true" size={18} className={styles.submitArrow} />
         </Link>
       </div>

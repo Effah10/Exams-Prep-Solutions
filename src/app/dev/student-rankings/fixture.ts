@@ -538,6 +538,7 @@ export function fixtureRankingPage(paper: string, cohort: string): RankingPage {
           subjectName: "Social Studies",
           title: "2022 Paper 1",
           year: 2022,
+          paperType: "objective",
           cohorts: [{ id: "cohort-social", version: 1, durationMinutes: 50, questionCount: 40 }],
         },
         {
@@ -546,6 +547,7 @@ export function fixtureRankingPage(paper: string, cohort: string): RankingPage {
           subjectName: "Mathematics",
           title: "2024 Paper 1",
           year: 2024,
+          paperType: "objective",
           cohorts: [
             { id: FIXTURE_COHORT_V2, version: 2, durationMinutes: 45, questionCount: 40 },
             { id: FIXTURE_COHORT_V1, version: 1, durationMinutes: 60, questionCount: 40 },
@@ -557,6 +559,7 @@ export function fixtureRankingPage(paper: string, cohort: string): RankingPage {
           subjectName: "Social Studies",
           title: "2023 Social Studies Paper 1",
           year: 2023,
+          paperType: "objective",
           cohorts: [{ id: "cohort-wait", version: 1, durationMinutes: 50, questionCount: 40 }],
         },
       ],
@@ -584,6 +587,7 @@ export function fixtureEmptyRankingPage(): RankingPage {
           subjectName: "Social Studies",
           title: "2022 Paper 1",
           year: 2022,
+          paperType: "objective",
           cohorts: [{ id: "cohort-social", version: 1, durationMinutes: 50, questionCount: 40 }],
         },
       ],

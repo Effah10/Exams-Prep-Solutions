@@ -157,6 +157,9 @@ export function StudentRankingsView({
     board?.you && board.average !== null ? Number((board.you.score - board.average).toFixed(2)) : null;
   const papersRanked = overview?.papersRanked ?? data.papers.length;
   const showEmptyHero = papersRanked === 0 && !board;
+  const emptyBody = !data.participation.participate || data.participation.withdrawn || !data.participation.nickname
+    ? t("emptyReasonOptOut")
+    : t("emptyBoardBody");
   const leaderboardRows = board?.rows ?? [];
   const youIndex = leaderboardRows.findIndex((entry) => entry.isYou);
   const headLimit = 5;
@@ -263,7 +266,7 @@ export function StudentRankingsView({
             <Trophy size={28} strokeWidth={1.75} />
           </span>
           <h2 id="rankings-empty">{t("emptyBoardTitle")}</h2>
-          <p>{t("emptyBoardBody")}</p>
+          <p>{emptyBody}</p>
           <Button href={studentRoutes.exams} className="!min-h-10">
             {t("openExams")}
           </Button>
@@ -407,7 +410,9 @@ export function StudentRankingsView({
                   <p className={styles.metricValue}>
                     {board.you?.ready && board.you.rank !== null
                       ? t("rankOf", { rank: board.you.rank, count: board.participants })
-                      : t("none")}
+                      : board.you && !board.ready
+                        ? t("rankWaiting")
+                        : t("none")}
                   </p>
                 </div>
               </article>
@@ -442,7 +447,14 @@ export function StudentRankingsView({
               <p className={styles.note}>{t(`visibility.${board.you.visibility}`)}</p>
             ) : null}
             {!board.ready ? (
-              <p className={styles.note}>{t("waiting", { count: board.participants })}</p>
+              <p className={styles.note}>
+                {board.you
+                  ? t("waitingWithScore", {
+                      count: board.participants,
+                      score: formatScore(board.you.score, locale),
+                    })
+                  : t("waiting", { count: board.participants })}
+              </p>
             ) : null}
             {board.you && !board.you.onThisCohort ? (
               <p className={styles.note}>{t("otherVersion", { version: board.you.version })}</p>
@@ -458,7 +470,19 @@ export function StudentRankingsView({
                 </p>
               </div>
               {!board.ready ? (
-                <p className={styles.note}>{t("waiting", { count: board.participants })}</p>
+                <div className={styles.note} role="status">
+                  <p>
+                    <strong>{t("waitingTitle")}</strong>
+                  </p>
+                  <p>
+                    {board.you
+                      ? t("waitingWithScore", {
+                          count: board.participants,
+                          score: formatScore(board.you.score, locale),
+                        })
+                      : t("waiting", { count: board.participants })}
+                  </p>
+                </div>
               ) : board.rows.length === 0 ? (
                 <p className={styles.note}>{t("pageEmpty")}</p>
               ) : (
@@ -569,7 +593,7 @@ export function StudentRankingsView({
                             #{paper.rank}
                           </Link>
                         ) : (
-                          t("none")
+                          t("rankWaiting")
                         )}
                       </td>
                       <td>{paper.participants}</td>

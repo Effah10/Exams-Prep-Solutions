@@ -94,7 +94,28 @@ export async function DashboardLeaderboard({
       ) : null}
 
       {board && !board.ready ? (
-        <p className={dash.dashLeaderboardNote}>{t("waiting", { count: board.participants })}</p>
+        <p className={dash.dashLeaderboardNote}>
+          {board.you
+            ? t("waitingWithScore", {
+                count: board.participants,
+                score: formatScore(board.you.score, locale),
+              })
+            : recent
+              ? t("waitingWithScore", {
+                  count: board.participants,
+                  score: formatScore(recent.score, locale),
+                })
+              : t("waiting", { count: board.participants })}
+        </p>
+      ) : null}
+
+      {!board && recent && recent.visibility === "visible" && !recent.ready ? (
+        <p className={dash.dashLeaderboardNote}>
+          {t("waitingWithScore", {
+            count: recent.participants,
+            score: formatScore(recent.score, locale),
+          })}
+        </p>
       ) : null}
 
       {recent && recent.visibility !== "visible" ? (

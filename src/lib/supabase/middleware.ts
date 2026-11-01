@@ -1,7 +1,12 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-import { RECOVERY_INTENT_COOKIE, parseRecoveryIntent, recoverySessionRedirect } from "@/lib/auth/recovery";
+import {
+  RECOVERY_INTENT_COOKIE,
+  parseRecoveryIntent,
+  recoverySessionRedirect,
+  trustedAppRedirectLocation,
+} from "@/lib/auth/recovery";
 import { getAnonymousLoginPath } from "@/lib/auth/safe-redirect";
 import { getPublicEnv } from "@/lib/env";
 
@@ -60,20 +65,16 @@ export async function updateSession(request: NextRequest) {
   const recoveryPath = recoverySessionRedirect(pathname, Boolean(recoveryIntent && user));
 
   if (recoveryPath) {
-    const resetUrl = request.nextUrl.clone();
-    resetUrl.pathname = recoveryPath;
-    resetUrl.search = "";
-    return copyCookies(response, NextResponse.redirect(resetUrl));
+    const location = trustedAppRedirectLocation(recoveryPath, env.NEXT_PUBLIC_APP_URL);
+    return copyCookies(response, NextResponse.redirect(location, 307));
   }
 
   const loginPath = getAnonymousLoginPath(pathname);
 
   if (!user && loginPath) {
-    const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = loginPath;
-    loginUrl.search = "";
-    loginUrl.searchParams.set("next", pathname);
-    return copyCookies(response, NextResponse.redirect(loginUrl));
+    const next = new URLSearchParams({ next: pathname });
+    const location = trustedAppRedirectLocation(`${loginPath}?${next.toString()}`, env.NEXT_PUBLIC_APP_URL);
+    return copyCookies(response, NextResponse.redirect(location, 307));
   }
 
   return response;

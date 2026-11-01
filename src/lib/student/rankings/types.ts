@@ -27,6 +27,7 @@ export type RankingPaperOption = {
   subjectName: string;
   title: string | null;
   year: number | null;
+  paperType: "objective" | "theory" | null;
   cohorts: RankingCohortOption[];
 };
 

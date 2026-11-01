@@ -6,6 +6,7 @@ import { requireStudent } from "@/lib/auth/require-student";
 import { parseProgressHidden, parseProgressMode, parseProgressPage } from "@/lib/student/progress/links";
 import { loadRankingSummary } from "@/lib/student/rankings/queries";
 import { loadProgressHistory, loadProgressSummary } from "@/lib/student/progress/queries";
+import { loadProgressNewResults } from "@/lib/student/results/progress-notifications";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("meta");
@@ -24,6 +25,7 @@ export default async function StudentProgressPage({
   const page = parseProgressPage(query.page);
   const hidden = parseProgressHidden(query.history);
   const summary = await loadProgressSummary();
+  const newResults = summary.status === "ok" ? await loadProgressNewResults() : [];
   const requested = query.subject?.trim() ?? "";
   const subject = summary.status === "ok" ? summary.data.subjects.find((item) => item.slug === requested) : undefined;
   const history = summary.status === "ok"
@@ -46,6 +48,7 @@ export default async function StudentProgressPage({
       page={page}
       hidden={hidden}
       ranking={ranking.status === "ok" ? ranking.data : null}
+      newResults={newResults}
     />
   );
 }

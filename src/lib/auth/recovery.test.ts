@@ -19,6 +19,9 @@ import {
   parseRecoveryIntent,
   passwordUpdatedCookieOptions,
   passwordUpdatedLoginDestination,
+  passwordUpdatedRedirectLocation,
+  passwordUpdatedRedirectOrigin,
+  trustedAppRedirectLocation,
   recoveryCallbackUrl,
   recoveryForgotPath,
   recoveryLoginBounce,
@@ -132,6 +135,17 @@ test("mocked recovery completion stays successful after the reset session is gon
   assert.equal(passwordUpdatedLoginDestination(null), "/login");
   assert.equal(passwordUpdatedLoginDestination("student"), "/login?notice=passwordUpdated");
   assert.equal(passwordUpdatedLoginDestination("admin"), "/admin/login?notice=passwordUpdated");
+  assert.equal(passwordUpdatedRedirectOrigin("https://examprepsolutions.com"), "https://examprepsolutions.com");
+  assert.equal(passwordUpdatedRedirectOrigin("https://0.0.0.0:3000"), null);
+  assert.equal(passwordUpdatedRedirectOrigin("http://0.0.0.0:3000/"), null);
+  assert.equal(
+    passwordUpdatedRedirectLocation("student", "https://examprepsolutions.com"),
+    "https://examprepsolutions.com/login?notice=passwordUpdated",
+  );
+  assert.equal(passwordUpdatedRedirectLocation("student", "https://0.0.0.0:3000"), "/login?notice=passwordUpdated");
+  assert.equal(passwordUpdatedRedirectLocation(null, null), "/login");
+  assert.equal(trustedAppRedirectLocation("/reset-password", "https://examprepsolutions.com"), "https://examprepsolutions.com/reset-password");
+  assert.equal(trustedAppRedirectLocation("/reset-password", "https://0.0.0.0:3000"), "/reset-password");
   assert.equal(recoveryLoginBounce({ hasRecoveryUser: true, passwordUpdated: true }), null);
   assert.equal(recoveryLoginBounce({ hasRecoveryUser: false, passwordUpdated: true }), null);
   assert.equal(recoveryLoginBounce({ hasRecoveryUser: true, passwordUpdated: false }), "/reset-password");
@@ -167,7 +181,7 @@ test("password requirements follow the composition policy without trimming or a 
   assert.equal(loginSchema.safeParse({ email: "ama@example.com", password: "short" }).success, true);
 });
 
-const renderedSuccess = 'bg-success-soft text-success">Password updated. Sign in with your new password.';
+const renderedSuccess = 'bg-success-soft text-success">Password updated successfully. Sign in with your new password.';
 const renderedMissing = 'bg-danger-soft text-danger">This reset link is missing, expired, or already used.';
 
 test("rendered login pages do not write cookies", { skip: !process.env.PASSWORD_PAGE_BASE_URL }, async () => {
@@ -205,28 +219,50 @@ test("rendered login pages do not write cookies", { skip: !process.env.PASSWORD_
   assert.equal(expired.response.status, 200);
   assert.equal(expired.text.includes(renderedMissing), true);
 
+  function assertLoginLocation(location: string | null, path: string) {
+    assert.ok(location);
+    assert.equal(
+      location === path || location === new URL(path, base).href || location.endsWith(path),
+      true,
+      `unexpected location ${location} for ${path}`,
+    );
+    assert.equal(location.includes("0.0.0.0"), false);
+  }
+
   const bare = await body("/auth/password-updated");
   assert.equal(bare.response.status, 303);
-  assert.equal(bare.response.headers.get("location"), new URL("/login", base).href);
+  assertLoginLocation(bare.response.headers.get("location"), "/login");
 
   const studentCookie = await body("/auth/password-updated", {
     headers: { cookie: "eps_password_updated=student" },
   });
   assert.equal(studentCookie.response.status, 303);
-  assert.equal(studentCookie.response.headers.get("location"), new URL("/login?notice=passwordUpdated", base).href);
+  assertLoginLocation(studentCookie.response.headers.get("location"), "/login?notice=passwordUpdated");
   assert.match(studentCookie.response.headers.get("set-cookie") ?? "", /eps_password_updated=; Path=\/; Max-Age=0/);
 
   const adminCookie = await body("/auth/password-updated", {
     headers: { cookie: "eps_password_updated=admin" },
   });
-  assert.equal(adminCookie.response.headers.get("location"), new URL("/admin/login?notice=passwordUpdated", base).href);
+  assertLoginLocation(adminCookie.response.headers.get("location"), "/admin/login?notice=passwordUpdated");
   assert.match(adminCookie.response.headers.get("set-cookie") ?? "", /Max-Age=0/);
 
   const forged = await body("/auth/password-updated", {
     headers: { cookie: "eps_password_updated=session" },
   });
-  assert.equal(forged.response.headers.get("location"), new URL("/login", base).href);
+  assertLoginLocation(forged.response.headers.get("location"), "/login");
   assert.equal(forged.response.headers.get("set-cookie"), null);
+
+  // Proxy-style Host must never become the Location origin.
+  const proxied = await body("/auth/password-updated", {
+    headers: {
+      cookie: "eps_password_updated=student",
+      host: "0.0.0.0:3000",
+      "x-forwarded-host": "0.0.0.0:3000",
+      "x-forwarded-proto": "https",
+    },
+  });
+  assert.equal(proxied.response.status, 303);
+  assertLoginLocation(proxied.response.headers.get("location"), "/login?notice=passwordUpdated");
 });
 
 test("login pages do not write cookies while rendering", () => {
@@ -239,10 +275,13 @@ test("login pages do not write cookies while rendering", () => {
   }
   const route = readFileSync("src/app/auth/password-updated/route.ts", "utf8");
   assert.equal(route.includes("clearPasswordUpdated"), true);
+  assert.equal(route.includes("request.url"), false);
   assert.equal(route.includes("signOut"), false);
   const notice = readFileSync("src/components/auth/password-updated-notice.tsx", "utf8");
-  assert.equal(notice.includes("router.replace(PASSWORD_UPDATED_PATH)"), true);
+  assert.equal(notice.includes("router.replace"), false);
+  assert.equal(notice.includes("clearPasswordUpdatedAction"), true);
   assert.equal(notice.includes("withAuthNotice"), true);
+  assert.equal(notice.includes("backToLogin"), true);
 });
 
 test("live recovery email delivery is skipped without isolated fixtures", { skip: true }, () => {

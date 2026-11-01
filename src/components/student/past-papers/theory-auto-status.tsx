@@ -7,8 +7,6 @@ import { useTranslations } from "next-intl";
 import { THEORY_AUTO_POLL_LIMIT, THEORY_AUTO_POLL_MS, theoryAutoPoll } from "@/lib/ai/theory-assessment/auto-config";
 import { loadTheoryAutoState } from "@/lib/student/past-papers/auto-actions";
 import { theoryAutoInFlight, type TheoryAutoStudentState } from "@/lib/student/past-papers/auto-state";
-import { markResultsCelebration } from "@/lib/student/results-celebration";
-
 import styles from "@/components/student/practice/practice.module.css";
 
 export function TheoryAutoStatus({
@@ -43,12 +41,9 @@ export function TheoryAutoStatus({
       stateRef.current = next;
       setState(next);
       onChangeRef.current?.(next);
-      if (next.phase === "complete" && !refreshed.current) {
+      if ((next.phase === "complete" || next.phase === "partial") && !refreshed.current) {
         refreshed.current = true;
-        markResultsCelebration(attemptId);
-        router.refresh();
-      } else if (next.phase === "partial" && !refreshed.current) {
-        refreshed.current = true;
+        // Celebration is consumed on the results view after refresh (DB one-shot, not sessionStorage).
         router.refresh();
       }
     };
@@ -96,11 +91,7 @@ export function TheoryAutoStatus({
         stateRef.current = next;
         setState(next);
         onChangeRef.current?.(next);
-        if (next.phase === "complete" && !refreshed.current) {
-          refreshed.current = true;
-          markResultsCelebration(attemptId);
-          router.refresh();
-        } else if (next.phase === "partial" && !refreshed.current) {
+        if ((next.phase === "complete" || next.phase === "partial") && !refreshed.current) {
           refreshed.current = true;
           router.refresh();
         }

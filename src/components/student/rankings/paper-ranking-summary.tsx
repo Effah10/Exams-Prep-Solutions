@@ -31,7 +31,12 @@ export async function PaperRankingSummary({
         <p className={styles.note}>{t(`visibility.${recent.visibility}`)}</p>
       ) : null}
       {recent && recent.visibility === "visible" && !recent.ready ? (
-        <p className={styles.note}>{t("waiting", { count: recent.participants })}</p>
+        <p className={styles.note}>
+          {t("waitingWithScore", {
+            count: recent.participants,
+            score: formatScore(recent.score, locale),
+          })}
+        </p>
       ) : null}
       {recent ? (
         <dl>
@@ -39,6 +44,8 @@ export async function PaperRankingSummary({
           <div><dt>{t("score")}</dt><dd>{t("percent", { value: formatScore(recent.score, locale) })}</dd></div>
           {recent.visibility === "visible" && recent.ready && recent.rank !== null ? (
             <div><dt>{t("rank")}</dt><dd>{recent.rank}</dd></div>
+          ) : recent.visibility === "visible" && !recent.ready ? (
+            <div><dt>{t("rank")}</dt><dd>{t("rankWaiting")}</dd></div>
           ) : null}
           {recent.visibility === "visible" && recent.ready && recent.topPercent !== null ? (
             <div><dt>{t("topPercent")}</dt><dd>{t("topPercentValue", { value: recent.topPercent })}</dd></div>

@@ -141,6 +141,44 @@ export function passwordUpdatedLoginDestination(portal: RecoveryPortal | null) {
   return `${recoveryLoginPath(portal)}?notice=passwordUpdated`;
 }
 
+/**
+ * Absolute origin for post-reset redirects behind reverse proxies.
+ * Uses the configured public app URL only — never request.url / Host / X-Forwarded-*.
+ * Returns null when the configured URL is missing or is an internal listen address.
+ */
+export function passwordUpdatedRedirectOrigin(configuredAppUrl: string | undefined | null): string | null {
+  if (!configuredAppUrl) return null;
+  try {
+    const url = new URL(configuredAppUrl);
+    const host = url.hostname.toLowerCase();
+    if (host === "0.0.0.0" || host === "::" || host === "[::]") return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
+/** Prefer a trusted absolute login URL; otherwise a same-origin relative Location. */
+export function passwordUpdatedRedirectLocation(
+  portal: RecoveryPortal | null,
+  configuredAppUrl: string | undefined | null,
+): string {
+  return trustedAppRedirectLocation(passwordUpdatedLoginDestination(portal), configuredAppUrl);
+}
+
+/**
+ * Absolute Location from NEXT_PUBLIC_APP_URL when safe; otherwise a relative path
+ * so Hostinger/proxy internal hosts (0.0.0.0) never become the browser target.
+ */
+export function trustedAppRedirectLocation(
+  pathWithSearch: string,
+  configuredAppUrl: string | undefined | null,
+): string {
+  const path = pathWithSearch.startsWith("/") ? pathWithSearch : `/${pathWithSearch}`;
+  const origin = passwordUpdatedRedirectOrigin(configuredAppUrl);
+  return origin ? new URL(path, `${origin}/`).href : path;
+}
+
 /** The completion cookie is a two-minute notice. It is not a session. */
 export function passwordUpdatedCookieOptions(nodeEnv: string | undefined = process.env.NODE_ENV) {
   return {

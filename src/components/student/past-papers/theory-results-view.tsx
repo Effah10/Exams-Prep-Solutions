@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 
 import { StudentExamWatermark, studentExamWatermarkHost } from "@/components/student/exam/student-exam-watermark";
@@ -8,8 +8,13 @@ import { TheoryAutoStatus } from "@/components/student/past-papers/theory-auto-s
 import { CompletionCelebration } from "@/components/student/results/completion-celebration";
 import { useStudentResultsUnread } from "@/components/student/results/results-unread-provider";
 import type { TheoryAutoStudentState } from "@/lib/student/past-papers/auto-state";
-import { theoryPastPaperCounts, type TheoryPastPaperQuestion, type TheoryPastPaperSession } from "@/lib/student/past-papers/types";
-import { consumeResultsCelebration } from "@/lib/student/results-celebration";
+import {
+  theoryPastPaperCounts,
+  theoryQuestionIncluded,
+  type TheoryPastPaperQuestion,
+  type TheoryPastPaperSession,
+} from "@/lib/student/past-papers/types";
+import { consumeResultCelebrationAction } from "@/lib/student/results/celebration-actions";
 import { markResultViewedAction } from "@/lib/student/results/viewed-actions";
 import { cn } from "@/utils/cn";
 
@@ -44,6 +49,10 @@ export function TheoryResultsView({
   const t = useTranslations("student.pastPapers");
   const tProgress = useTranslations("student.progress");
   const format = useFormatter();
+  const submittedQuestions = useMemo(
+    () => session.questions.filter((question) => theoryQuestionIncluded(question)),
+    [session.questions],
+  );
   const counts = theoryPastPaperCounts(session.questions);
   const { refresh: refreshUnread } = useStudentResultsUnread();
   const [liveAuto, setLiveAuto] = useState(autoMarking);
@@ -55,17 +64,26 @@ export function TheoryResultsView({
   const markedOn = assessment ? when(assessment.assessedAt) : null;
   const auto = liveAuto ?? autoMarking;
   const answered = Math.max(0, counts.answered);
-  const totalSelected = Math.max(answered + counts.unanswered, session.questions.filter((q) => q.included !== false).length);
+  const omittedRequired = submittedQuestions.filter((question) => {
+    const lines = responseLines(question);
+    return question.required && lines.some((line) => !line.text);
+  }).length;
 
   useEffect(() => {
     if (!assessment) return;
+    let cancelled = false;
     const timer = window.setTimeout(() => {
-      setCelebrateOpen(consumeResultsCelebration(session.attemptId));
+      void consumeResultCelebrationAction(session.attemptId).then((result) => {
+        if (!cancelled && result.ok && result.celebrate) setCelebrateOpen(true);
+      });
     }, 0);
     void markResultViewedAction(session.attemptId).then((result) => {
       if (result.ok) refreshUnread();
     });
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [assessment, refreshUnread, session.attemptId]);
 
   return (
@@ -85,6 +103,12 @@ export function TheoryResultsView({
           {markedOn ? <p>{t("assessed.markedOn", { when: markedOn })}</p> : null}
           {submitted ? <p>{t("submittedOn", { when: submitted })}</p> : null}
           <p>{t("theoryCounts", counts)}</p>
+          <p data-testid="theory-submitted-summary">
+            {t("submittedReviewSummary", { count: submittedQuestions.length })}
+          </p>
+          {omittedRequired > 0 ? (
+            <p>{t("submittedOmittedRequired", { count: omittedRequired })}</p>
+          ) : null}
         </section>
       ) : auto ? (
         <TheoryAutoStatus key={session.attemptId} attemptId={session.attemptId} initial={auto} onChange={onAutoChange} />
@@ -100,7 +124,7 @@ export function TheoryResultsView({
       )}
 
       <ol className={styles.responseList}>
-        {session.questions.map((question, index) => {
+        {submittedQuestions.map((question, index) => {
           const autoQuestion = auto?.questions.find((item) => item.attemptQuestionId === question.attemptQuestionId) ?? null;
           const result = assessment ? question.result ?? null : null;
           const released = autoQuestion?.state === "released" ? autoQuestion : null;
@@ -109,16 +133,18 @@ export function TheoryResultsView({
           const feedback = result?.comment ?? released?.feedback ?? null;
           const feedbackKnown = Boolean(result || released);
           const lines = responseLines(question);
+          const sourceNumber = question.question.sourceNumber ?? index + 1;
           return (
             <li
               key={question.attemptQuestionId}
               className={cn(styles.responseCard, watermarkName && studentExamWatermarkHost)}
               data-testid="theory-result-card"
+              data-source-number={sourceNumber}
             >
               {watermarkName ? <StudentExamWatermark name={watermarkName} /> : null}
               <div className={styles.questionSurface}>
                 <div className={styles.responseHead}>
-                  <h2 className={styles.responseTitle}>{t("progress", { current: question.question.sourceNumber ?? index + 1, total: session.questions.length })}</h2>
+                  <h2 className={styles.responseTitle}>{t("questionLabel", { number: sourceNumber })}</h2>
                   {awarded !== null && maximum !== null ? (
                     <span className={styles.resultMarks}>{t("assessed.questionMarks", { awarded: format.number(awarded), maximum: format.number(maximum) })}</span>
                   ) : autoQuestion?.state === "review" ? (
@@ -132,8 +158,6 @@ export function TheoryResultsView({
                   <p className={styles.theoryLabel}>{t("questionPrompt")}</p>
                   <p className={styles.questionPrompt}>{question.question.questionText}</p>
                 </div>
-
-                {question.included === false ? <p>{t("notSubmitted")}</p> : null}
 
                 {lines.map((line) => (
                   <div key={line.key} className={styles.answerBlock}>
@@ -170,7 +194,7 @@ export function TheoryResultsView({
           onDismiss={() => setCelebrateOpen(false)}
           percentage={assessment.percentage}
           correct={answered}
-          totalQuestions={Math.max(1, totalSelected)}
+          totalQuestions={Math.max(1, submittedQuestions.length)}
           subjectName={subjectName}
           modeLabel={t("theoryBadge")}
           timedOut={session.status === "auto_submitted"}

@@ -4,6 +4,7 @@ import type {
   RankingFilters,
   RankingOverview,
   RankingPage,
+  RankingPaperOption,
   RankingPaperStanding,
   RankingParticipation,
   RankingPodiumPlace,
@@ -212,6 +213,11 @@ function filters(value: unknown): RankingFilters {
           subjectName,
           title: text(rowItem?.title),
           year: integer(rowItem?.year),
+          paperType: (rowItem?.paperType === "theory"
+            ? "theory"
+            : rowItem?.paperType === "objective"
+              ? "objective"
+              : null) as RankingPaperOption["paperType"],
           cohorts,
         }];
       })
