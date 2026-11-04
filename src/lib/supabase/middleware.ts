@@ -32,6 +32,16 @@ function copyCookies(from: NextResponse, to: NextResponse) {
 export async function updateSession(request: NextRequest) {
   const env = getPublicEnv();
   const { pathname } = request.nextUrl;
+
+  // Disposable import harness must not be reachable in production, even when
+  // EPS_ALLOW_DEV_FIXTURES=1. Return a real HTTP 404 before page render.
+  if (process.env.NODE_ENV === "production" && pathname.startsWith("/dev/import-save-harness")) {
+    return new NextResponse("Not Found", {
+      status: 404,
+      headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+    });
+  }
+
   let response = nextWithPath(request, pathname);
 
   const supabase = createServerClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {

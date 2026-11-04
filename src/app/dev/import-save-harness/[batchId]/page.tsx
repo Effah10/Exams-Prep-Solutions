@@ -6,6 +6,7 @@ import { AdminShell } from "@/components/admin/admin-shell";
 import { ImportWorkspaceView } from "@/components/admin/import/import-views";
 import { adminScopeLabel } from "@/lib/admin/labels";
 import { adminNavGroups } from "@/lib/admin/navigation";
+import { isImportHarnessActive, loadHarnessDb } from "@/lib/import/harness-loader";
 
 export const dynamic = "force-dynamic";
 
@@ -16,8 +17,8 @@ export default async function ImportSaveHarnessBatchPage({
   params: Promise<{ batchId: string }>;
   searchParams: Promise<{ resume?: string; theme?: string }>;
 }) {
-  if (!allowDevFixtures() || !process.env.EPS_IMPORT_HARNESS_URL) notFound();
-  const { harnessEditor, loadHarnessBatch, loadHarnessDraftPapers, loadHarnessSubjects } = await import("@/lib/import/harness-db");
+  if (process.env.NODE_ENV === "production" || !allowDevFixtures() || !isImportHarnessActive()) notFound();
+  const { harnessEditor, loadHarnessBatch, loadHarnessDraftPapers, loadHarnessSubjects } = await loadHarnessDb();
   const { batchId } = await params;
   const { resume, theme } = await searchParams;
   const batch = await loadHarnessBatch(batchId);

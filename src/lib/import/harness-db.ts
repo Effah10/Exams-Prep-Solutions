@@ -32,8 +32,18 @@ type Pg = {
 
 let pg: Pg | null = null;
 
+function assertHarnessAllowed() {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("The isolated import harness is not available in production.");
+  }
+  if (!process.env.EPS_IMPORT_HARNESS_URL) {
+    throw new Error("EPS_IMPORT_HARNESS_URL is not set");
+  }
+}
+
 /** pg lives in the isolated verify scripts, not in the production install. Load it only when a harness query runs. */
 function postgres() {
+  assertHarnessAllowed();
   if (pg) return pg;
   const packageJson = path.join(process.cwd(), "scripts", "local-016-ticket-reads-verify", "package.json");
   if (!fs.existsSync(packageJson)) {
@@ -55,9 +65,8 @@ type Queryable = {
 };
 
 function connectionString() {
-  const url = process.env.EPS_IMPORT_HARNESS_URL;
-  if (!url) throw new Error("EPS_IMPORT_HARNESS_URL is not set");
-  return url;
+  assertHarnessAllowed();
+  return process.env.EPS_IMPORT_HARNESS_URL as string;
 }
 
 async function withEditor<T>(run: (db: Queryable) => Promise<T>): Promise<T> {

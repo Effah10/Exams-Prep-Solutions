@@ -13,9 +13,54 @@ import type { TheoryAssessmentProvider } from "../../ai/theory-assessment/types.
 import type { TutorAnswerRequest } from "../answer/types.ts";
 import type { TutorKnowledgeDocument } from "../knowledge/types.ts";
 
+import { TUTOR_EXTERNAL_DOMAIN_POLICY_VERSION } from "../external/policy.ts";
+import type { TutorExternalRuntime } from "../external/runtime-types.ts";
+import { createMemoryExternalBudgetStore, createMemoryExternalCacheStore, createMemoryProviderQuotaStore } from "../external/memory-store.ts";
+
 import { decideStudentTutorAccess, documentsForStudentPilot, isSyntheticTutorFixture } from "./access.ts";
-import { askStudentTutor, searchFromDocuments, studentResultFromRun } from "./ask.ts";
+import {
+  askStudentTutor,
+  isObsoleteStageAPolicyReplay,
+  searchFromDocuments,
+  studentResultFromRun,
+  TUTOR_EXAM_POLICY_QUESTION_HASH_PREFIX,
+} from "./ask.ts";
 import { MemoryStudentTutorStore } from "./memory-store.ts";
+
+function enabledExternal(searchCalls: { n: number }): TutorExternalRuntime {
+  return {
+    config: {
+      enabled: true,
+      preferredProvider: "tavily",
+      deepseekFallbackEnabled: false,
+      tavilyApiKey: "test-tavily",
+      deepseekApiKey: null,
+      deepseekBaseUrl: "https://api.deepseek.com",
+      maxResults: 3,
+      timeoutMs: 8000,
+      maxBytes: 250000,
+      cacheTtlHours: 24,
+      studentDayLimit: 5,
+      appDayLimit: 25,
+      monthLimit: 300,
+      deepseekMonthlySpendCapUsd: 5,
+      domainPolicyVersion: TUTOR_EXTERNAL_DOMAIN_POLICY_VERSION,
+      allowPaidExtraction: false,
+    },
+    providers: {
+      tavily: {
+        id: "tavily",
+        async search() {
+          searchCalls.n += 1;
+          return { ok: true, hits: [], provider: "tavily", latencyMs: 1 };
+        },
+      },
+    },
+    budget: createMemoryExternalBudgetStore({ studentDayLimit: 5, appDayLimit: 25, monthLimit: 300 }),
+    cache: createMemoryExternalCacheStore(),
+    quota: createMemoryProviderQuotaStore(),
+  };
+}
 
 const STUDENT = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222233";
@@ -382,6 +427,7 @@ test("an invalid citation is dropped and no title is invented", async () => {
     answerStatus: "answered",
     answerText: "Invented answer with a forged citation.",
     citationIds: ["not-a-real-passage"],
+    externalCitations: [],
     insufficientReason: null,
     errorCode: null,
     providerCalled: true,
@@ -715,4 +761,154 @@ test("allowlist Stage A refuses examination policy questions without a provider 
     assert.equal(asked.result.answerMode, "insufficient_evidence");
     assert.equal(asked.result.insufficientReason, "exam_policy_unavailable");
   }
+});
+
+test("undated exam_policy with external search asks for a year before begin or providers", async () => {
+  const counted = counting("ok");
+  const store = new MemoryStudentTutorStore(5);
+  const searchCalls = { n: 0 };
+  const undated = "What are the official WASSCE rules about mobile phones in the examination hall?";
+  const asked = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: request(undated),
+    documents: [],
+    config: config(),
+    provider: counted.provider,
+    store,
+    operationId: OPERATION,
+    external: enabledExternal(searchCalls),
+  });
+  assert.equal(asked.ok, true);
+  assert.equal(counted.calls(), 0);
+  assert.equal(searchCalls.n, 0);
+  assert.equal(store.runs.length, 0);
+  assert.equal(store.allowance.length, 0);
+  if (asked.ok) {
+    assert.equal(asked.result.insufficientReason, "exam_period_unclear");
+    assert.equal(asked.result.providerCalled, false);
+    assert.equal(asked.result.answer, null);
+  }
+});
+
+test("same-day Stage A model_insufficient does not block undated exam_policy year prompt", async () => {
+  const counted = counting("ok");
+  const store = new MemoryStudentTutorStore(5);
+  const searchCalls = { n: 0 };
+  const undated = "What are the official WASSCE rules about mobile phones in the examination hall?";
+  const { createHash } = await import("node:crypto");
+  const oldHash = createHash("sha256").update(undated.toLocaleLowerCase("en")).digest("hex");
+  store.runs.push({
+    runId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    studentId: STUDENT,
+    status: "succeeded",
+    resumed: false,
+    answerStatus: "insufficient_evidence",
+    answerText: null,
+    citationIds: [],
+    externalCitations: [],
+    insufficientReason: "model_insufficient",
+    errorCode: null,
+    providerCalled: true,
+    questionHash: oldHash,
+    scopeKey: `GH|wassce|${TUTOR_ANSWER_FIXTURE_SUBJECT}|shs|en`,
+    provider: "fake",
+    model: "fake-tutor-v1",
+    outcomeHash: "old",
+    createdAt: Date.now(),
+  });
+  store.allowance.push(STUDENT);
+  assert.equal(
+    isObsoleteStageAPolicyReplay({
+      question: undated,
+      subjectId: TUTOR_ANSWER_FIXTURE_SUBJECT,
+      allowExternalSearch: true,
+      answerStatus: "insufficient_evidence",
+      insufficientReason: "model_insufficient",
+    }),
+    true,
+  );
+  assert.match(TUTOR_EXAM_POLICY_QUESTION_HASH_PREFIX, /^b2-exam-policy-v2:/);
+  const asked = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: request(undated, "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"),
+    documents: [],
+    config: config(),
+    provider: counted.provider,
+    store,
+    operationId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    external: enabledExternal(searchCalls),
+  });
+  assert.equal(asked.ok, true);
+  assert.equal(counted.calls(), 0);
+  assert.equal(searchCalls.n, 0);
+  assert.equal(store.runs.length, 1);
+  assert.equal(store.runs[0]?.insufficientReason, "model_insufficient");
+  if (asked.ok) {
+    assert.equal(asked.result.insufficientReason, "exam_period_unclear");
+    assert.equal(asked.result.providerCalled, false);
+  }
+});
+
+test("b2-exam-policy-v2 hash does not resume earlier external_no_official_evidence finals", async () => {
+  const counted = counting("ok");
+  const store = new MemoryStudentTutorStore(5);
+  const searchCalls = { n: 0 };
+  const dated =
+    "For Ghana WASSCE private candidates in 2026, what are the official rules about taking mobile phones into the examination hall?";
+  const { createHash } = await import("node:crypto");
+  const obsoleteHash = createHash("sha256").update(`b2-exam-policy-v1:${dated.toLocaleLowerCase("en")}`).digest("hex");
+  const currentHash = createHash("sha256")
+    .update(`${TUTOR_EXAM_POLICY_QUESTION_HASH_PREFIX}${dated.toLocaleLowerCase("en")}`)
+    .digest("hex");
+  assert.notEqual(obsoleteHash, currentHash);
+  store.runs.push({
+    runId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    studentId: STUDENT,
+    status: "succeeded",
+    resumed: false,
+    answerStatus: "insufficient_evidence",
+    answerText: null,
+    citationIds: [],
+    externalCitations: [],
+    insufficientReason: "external_no_official_evidence",
+    errorCode: null,
+    providerCalled: false,
+    questionHash: obsoleteHash,
+    scopeKey: `GH|wassce|${TUTOR_ANSWER_FIXTURE_SUBJECT}|shs|en`,
+    provider: "fake",
+    model: "fake-tutor-v1",
+    outcomeHash: "old-b2",
+    createdAt: Date.now(),
+  });
+  store.allowance.push(STUDENT);
+  assert.equal(
+    isObsoleteStageAPolicyReplay({
+      question: dated,
+      subjectId: TUTOR_ANSWER_FIXTURE_SUBJECT,
+      allowExternalSearch: true,
+      answerStatus: "insufficient_evidence",
+      insufficientReason: "external_no_official_evidence",
+    }),
+    false,
+  );
+  const external = enabledExternal(searchCalls);
+  external.fetchPage = async () => ({ ok: false, reason: "skipped_in_unit_test" });
+  const asked = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: request(dated, "dddddddd-dddd-4ddd-8ddd-dddddddddddd"),
+    documents: [],
+    config: config(),
+    provider: counted.provider,
+    store,
+    operationId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    external,
+  });
+  assert.equal(asked.ok, true);
+  assert.equal(searchCalls.n, 1);
+  assert.equal(store.runs.length, 2);
+  assert.equal(store.runs[0]?.insufficientReason, "external_no_official_evidence");
+  assert.equal(store.runs[1]?.questionHash, currentHash);
 });

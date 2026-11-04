@@ -154,6 +154,22 @@ test("an in-scope learning question with no teaching notes may use a labelled su
   assert.equal(tutorAnswerNeedsProvider({ ...scope, question: "Explain subject-verb concord." }, { teaching: [] }, allowlistOptions), true);
 });
 
+test("official WASSCE examination-hall rules classify as exam_policy", () => {
+  const english = "11111111-1111-4111-8111-111111111111";
+  assert.equal(
+    classifyTutorQuestion(
+      "For Ghana WASSCE school candidates in 2026, what are the official rules about taking mobile phones into the examination hall?",
+      english,
+    ),
+    "exam_policy",
+  );
+  assert.equal(
+    classifyTutorQuestion("What are the official WASSCE rules about mobile phones in the examination hall?", english),
+    "exam_policy",
+  );
+  assert.equal(classifyTutorQuestion("Explain subject and verb agreement with two examples.", english), "learning");
+});
+
 test("unsupported examination policy questions stay insufficient without a provider call", async () => {
   assert.equal(classifyTutorQuestion("What is the current WAEC marking policy for essay questions?", mathSubject), "exam_policy");
   const outcome = await answerFromDocuments(
@@ -166,6 +182,18 @@ test("unsupported examination policy questions stay insufficient without a provi
   assert.equal(outcome.providerCalled, false);
   assert.equal(outcome.result.answerMode, "insufficient_evidence");
   assert.equal(outcome.result.insufficientReason, "exam_policy_unavailable");
+  assert.equal(
+    tutorAnswerNeedsProvider({ ...scope, question: "What is the official marking scheme for the current examination?" }, { teaching: [] }, allowlistOptions),
+    false,
+  );
+  assert.equal(
+    tutorAnswerNeedsProvider(
+      { ...scope, question: "What is the official marking scheme for the current examination?" },
+      { teaching: [] },
+      { ...allowlistOptions, allowExternalSearch: true },
+    ),
+    true,
+  );
 });
 
 test("unrelated subject questions stay insufficient without a provider call", async () => {
@@ -216,6 +244,41 @@ test("draft teaching notes stay out of retrieval and never enter the model conte
   } else {
     assert.equal(outcome.result.insufficientReason, "no_approved_match");
   }
+});
+
+test("exam_policy with external search asks for a year before any provider call", async () => {
+  const outcome = await answerFromDocuments(
+    [],
+    { ...scope, question: "What are the official WASSCE rules about mobile phones in the examination hall?" },
+    createTutorFakeProvider("ok"),
+    {
+      ...allowlistOptions,
+      allowExternalSearch: true,
+      runExternalSearch: async () => ({
+        status: "insufficient_evidence",
+        reason: "exam_period_unclear",
+        provider: null,
+        searchCalled: false,
+        cacheHit: false,
+        diagnostics: {
+          cacheHit: false,
+          searchCalled: false,
+          provider: null,
+          hitCount: 0,
+          authorityHitCount: 0,
+          hosts: [],
+          fetch: [],
+          assessmentLevel: null,
+          rejectReason: "exam_period_unclear",
+        },
+      }),
+    },
+  );
+  assert.ok(outcome.status === "succeeded");
+  assert.equal(outcome.providerCalled, false);
+  assert.equal(outcome.result.insufficientReason, "exam_period_unclear");
+  assert.equal(outcome.result.answer, null);
+  assert.equal(outcome.result.externalCitations.length, 0);
 });
 
 test("external search mode is never selected from pipeline options while disabled", async () => {

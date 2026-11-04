@@ -26,6 +26,7 @@ type Row = {
   answerStatus: TutorRunSnapshot["answerStatus"];
   answerText: string | null;
   citationIds: string[];
+  externalCitations: TutorRunSnapshot["externalCitations"];
   insufficientReason: string | null;
   errorCode: string | null;
   providerDetail: string | null;
@@ -41,6 +42,7 @@ function snapshot(row: Row, resumed: boolean): TutorRunSnapshot {
     answerStatus: row.answerStatus,
     answerText: row.answerText,
     citationIds: row.citationIds,
+    externalCitations: row.externalCitations,
     insufficientReason: row.insufficientReason,
     errorCode: row.errorCode,
     providerDetail: row.providerDetail,
@@ -92,6 +94,7 @@ function createMemoryStore(limit: number) {
           answerStatus: null,
           answerText: null,
           citationIds: [],
+          externalCitations: [],
           insufficientReason: null,
           errorCode: null,
           providerDetail: null,
@@ -130,6 +133,7 @@ function createMemoryStore(limit: number) {
           row.answerStatus = completion.answerStatus;
           row.answerText = completion.answerText;
           row.citationIds = completion.citationIds;
+          row.externalCitations = completion.externalCitations;
           row.insufficientReason = completion.insufficientReason;
           row.errorCode = completion.status === "succeeded" ? null : completion.errorCode;
           return { idempotent: false };
@@ -140,6 +144,7 @@ function createMemoryStore(limit: number) {
         row.answerStatus = completion.answerStatus;
         row.answerText = completion.answerText;
         row.citationIds = completion.citationIds;
+        row.externalCitations = completion.externalCitations;
         row.insufficientReason = completion.insufficientReason;
         row.errorCode = completion.errorCode;
         row.providerDetail = completion.status === "unknown" ? (completion.providerDetail ?? completion.errorCode) : completion.providerDetail;
@@ -166,6 +171,7 @@ function answered(text = "Plants make food using light."): TutorAnswerPipelineOu
       answer: text,
       answerVerified: false,
       citations: [],
+      externalCitations: [],
       syllabusContext: [],
       supplementaryAnswer: null,
       insufficientReason: null,

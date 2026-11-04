@@ -24,14 +24,62 @@ import {
   type TutorCompletion,
   type TutorRunSnapshot,
 } from "../answer/orchestrate.ts";
-import { answerModeFromStored } from "../answer/modes.ts";
+import { answerModeFromStored, classifyTutorQuestion } from "../answer/modes.ts";
 import { answerFromDocuments, tutorAnswerNeedsProvider } from "../answer/pipeline.ts";
 import type { TutorAnswerErrorCode, TutorAnswerRequest, TutorAnswerResult } from "../answer/types.ts";
 import { TUTOR_MAX_PASSAGES, TUTOR_RETRIEVAL_LIMITATIONS } from "../knowledge/limits.ts";
 import { retrieveTutorAnswerEvidence, toCitation, tutorHasApprovedTeaching } from "../knowledge/retrieve.ts";
 import type { TutorKnowledgeDocument, TutorPassage } from "../knowledge/types.ts";
 
+import { parseExamScopeFromQuestion } from "../external/period.ts";
+import type { TutorExternalCitation } from "../external/types.ts";
+import { runExamPolicyExternalSearch } from "../external/search.ts";
+import type { TutorExternalRuntime } from "../external/runtime-types.ts";
 import { documentsForStudentPilot } from "./access.ts";
+
+/** Same-day Stage A misses must not block the B2 exam_policy path after classification fixes. */
+const OBSOLETE_STAGE_A_POLICY_REASONS = new Set([
+  "model_insufficient",
+  "no_approved_match",
+  "insufficient_passage_support",
+  "syllabus_only",
+]);
+
+/**
+ * Isolates B2 policy asks from earlier same-day insufficient rows without deleting them.
+ * v2 retires same-day resumes of pre-PDF-discovery external_no_official_evidence finals (v1 hash).
+ */
+export const TUTOR_EXAM_POLICY_QUESTION_HASH_PREFIX = "b2-exam-policy-v2:";
+
+export function isObsoleteStageAPolicyReplay(input: {
+  question: string;
+  subjectId: string;
+  allowExternalSearch: boolean;
+  answerStatus: "answered" | "insufficient_evidence" | null;
+  insufficientReason: string | null;
+}): boolean {
+  if (!input.allowExternalSearch) return false;
+  if (input.answerStatus !== "insufficient_evidence") return false;
+  if (!input.insufficientReason || !OBSOLETE_STAGE_A_POLICY_REASONS.has(input.insufficientReason)) return false;
+  return classifyTutorQuestion(input.question, input.subjectId) === "exam_policy";
+}
+
+function periodUnclearResult(): TutorAnswerResult {
+  return {
+    status: "insufficient_evidence",
+    answerMode: "insufficient_evidence",
+    answer: null,
+    answerVerified: false,
+    citations: [],
+    externalCitations: [],
+    syllabusContext: [],
+    supplementaryAnswer: null,
+    insufficientReason: "exam_period_unclear",
+    contentConflictSuspected: false,
+    providerCalled: false,
+    limitations: TUTOR_RETRIEVAL_LIMITATIONS,
+  };
+}
 
 type EnabledConfig = Extract<TutorAiConfig, { enabled: true }>;
 
@@ -42,6 +90,7 @@ export type StudentRunView = {
   answerStatus: "answered" | "insufficient_evidence" | null;
   answerText: string | null;
   citationIds: string[];
+  externalCitations: TutorExternalCitation[];
   insufficientReason: string | null;
   errorCode: string | null;
   providerCalled: boolean;
@@ -121,7 +170,12 @@ export function studentResultFromRun(documents: readonly TutorKnowledgeDocument[
     if (!wanted.has(document.sectionId) || document.status !== "approved" || document.resourceKind !== "teaching_explanation") return [];
     return [{ ...toCitation(passageFrom(document)), excerpt: document.bodyText.slice(0, 700) }];
   });
-  const answerMode = answerModeFromStored({ answerStatus: run.answerStatus, citationCount: citations.length });
+  const externalCitations = run.externalCitations ?? [];
+  const answerMode = answerModeFromStored({
+    answerStatus: run.answerStatus,
+    citationCount: citations.length,
+    externalCitationCount: externalCitations.length,
+  });
   if (run.answerStatus === "insufficient_evidence") {
     return {
       status: "insufficient_evidence",
@@ -129,6 +183,7 @@ export function studentResultFromRun(documents: readonly TutorKnowledgeDocument[
       answer: null,
       answerVerified: false,
       citations: [],
+      externalCitations: [],
       syllabusContext: [],
       supplementaryAnswer: null,
       insufficientReason: run.insufficientReason,
@@ -140,13 +195,14 @@ export function studentResultFromRun(documents: readonly TutorKnowledgeDocument[
   if (!run.answerText) return null;
   if (wanted.size > 0 && citations.length !== wanted.size) return null;
   if (answerMode === "source_supported" && citations.length === 0) return null;
-  if (answerMode === "verified_external") return null;
+  if (answerMode === "verified_external" && externalCitations.length === 0) return null;
   return {
     status: "answered",
     answerMode,
     answer: run.answerText,
     answerVerified: false,
     citations,
+    externalCitations,
     syllabusContext: [],
     supplementaryAnswer: null,
     insufficientReason: null,
@@ -197,6 +253,7 @@ function asStore(
         answerStatus: view.answerStatus,
         answerText: view.answerText,
         citationIds: view.citationIds,
+        externalCitations: view.externalCitations,
         insufficientReason: view.insufficientReason,
         errorCode: view.errorCode,
         providerDetail: null,
@@ -270,6 +327,8 @@ export async function askStudentTutor(input: {
   provider: TheoryAssessmentProvider;
   store: StudentTutorStore;
   operationId: string;
+  /** Stage B2 external search. Off unless allowlist + enabled config + runner/providers. */
+  external?: TutorExternalRuntime | null;
 }): Promise<StudentTutorAskResult> {
   const question = input.request.question.trim();
   if (!question) return { ok: false, error: "empty_question", operationId: null };
@@ -285,6 +344,8 @@ export async function askStudentTutor(input: {
   }
   // Stage A: labelled general explanations stay behind the restricted allowlist only.
   const allowSupplementary = input.mode === "allowlist";
+  const externalEnabled =
+    input.mode === "allowlist" && input.external?.config.enabled === true && Object.keys(input.external.providers).length > 0;
   const decision =
     first.evidence.teaching.length > 0
       ? "already_matched"
@@ -293,13 +354,65 @@ export async function askStudentTutor(input: {
         : !first.approvedTeaching
           ? "missing_content"
           : "expand";
+  const questionKind = classifyTutorQuestion(request.question, request.subjectId);
   const providerOptions = {
     timeoutMs: input.config.timeoutMs,
     maxOutputTokens: input.config.maxOutputTokens,
     allowSupplementary,
+    allowExternalSearch: externalEnabled,
+    runExternalSearch: externalEnabled
+      ? () =>
+          runExamPolicyExternalSearch({
+            studentId: input.studentId,
+            operationId: input.operationId,
+            question: request.question,
+            countryCode: request.countryCode,
+            curriculumCode: request.curriculumCode,
+            subjectId: request.subjectId,
+            config: input.external!.config.enabled
+              ? input.external!.config
+              : (() => {
+                  throw new Error("external_search_disabled");
+                })(),
+            providers: input.external!.providers,
+            budget: input.external!.budget,
+            cache: input.external!.cache,
+            quota: input.external!.quota,
+            // SSRF-safe official page fetch (not paid Tavily Extract). Required because
+            // Tavily basic search returns discovery snippets with empty content.
+            fetchPages: true,
+            fetchPage: input.external!.fetchPage,
+          })
+      : undefined,
   };
-  const questionHash = sha256(request.question.toLocaleLowerCase("en"));
-  const inputHash = sha256(JSON.stringify({ ...request, operationId: input.operationId, documentCount: documents.length }));
+
+  // Missing year: answer immediately with no AI provider call and no search spend.
+  if (questionKind === "exam_policy" && externalEnabled) {
+    const examScope = parseExamScopeFromQuestion({
+      question: request.question,
+      countryCode: request.countryCode,
+      curriculumCode: request.curriculumCode,
+      subjectId: request.subjectId,
+    });
+    if (examScope.unclearReason === "exam_period_unclear" || examScope.examinationPeriod == null) {
+      return { ok: true, result: periodUnclearResult(), operationId: input.operationId };
+    }
+  }
+
+  // Namespace exam_policy hashes so same-day Stage A model_insufficient rows are not replayed.
+  const questionHashMaterial =
+    questionKind === "exam_policy" && externalEnabled
+      ? `${TUTOR_EXAM_POLICY_QUESTION_HASH_PREFIX}${request.question.toLocaleLowerCase("en")}`
+      : request.question.toLocaleLowerCase("en");
+  const questionHash = sha256(questionHashMaterial);
+  const inputHash = sha256(
+    JSON.stringify({
+      ...request,
+      operationId: input.operationId,
+      documentCount: documents.length,
+      examPolicyPath: questionKind === "exam_policy" && externalEnabled ? "b2-v2" : "stage-a",
+    }),
+  );
   const runStore = asStore(input.store, input.studentId, request, questionHash, inputHash, input.config);
   const meta = (outcome: Awaited<ReturnType<typeof answerFromDocuments>>) => ({
     provider: input.config.provider,
@@ -314,9 +427,21 @@ export async function askStudentTutor(input: {
     return { ok: false, error: mapStoreError(error), operationId: input.operationId };
   }
   if (existing?.status === "succeeded") {
-    const rebuilt = studentResultFromRun(await scope.citations(existing.citationIds), existing);
-    if (!rebuilt) return { ok: false, error: "unavailable", operationId: existing.runId };
-    return { ok: true, result: rebuilt, operationId: existing.runId };
+    if (
+      isObsoleteStageAPolicyReplay({
+        question: request.question,
+        subjectId: request.subjectId,
+        allowExternalSearch: externalEnabled,
+        answerStatus: existing.answerStatus,
+        insufficientReason: existing.insufficientReason,
+      })
+    ) {
+      // Fall through: same operation id should not keep a pre-B2 Stage A miss.
+    } else {
+      const rebuilt = studentResultFromRun(await scope.citations(existing.citationIds), existing);
+      if (!rebuilt) return { ok: false, error: "unavailable", operationId: existing.runId };
+      return { ok: true, result: rebuilt, operationId: existing.runId };
+    }
   }
   if (existing?.status === "failed") {
     return { ok: false, error: (existing.errorCode as TutorAnswerErrorCode) || "provider_error", operationId: existing.runId };
@@ -354,6 +479,22 @@ export async function askStudentTutor(input: {
   }
 
   if (opened.status === "succeeded") {
+    if (
+      isObsoleteStageAPolicyReplay({
+        question: request.question,
+        subjectId: request.subjectId,
+        allowExternalSearch: externalEnabled,
+        answerStatus: opened.answerStatus,
+        insufficientReason: opened.insufficientReason,
+      })
+    ) {
+      // Namespaced question hashes normally avoid this. If an obsolete Stage A miss is still
+      // returned, replace the presentation with a fresh exam_policy pipeline result without
+      // mutating the immutable historical row (usage stays recorded).
+      const refreshed = await answerFromDocuments([], request, input.provider, providerOptions, null, first.evidence);
+      if (refreshed.status === "failed") return { ok: false, error: refreshed.errorCode, operationId: opened.runId };
+      return present(refreshed, opened.runId);
+    }
     const rebuilt = studentResultFromRun(await scope.citations(opened.citationIds), opened);
     if (!rebuilt) return { ok: false, error: "unavailable", operationId: opened.runId };
     return { ok: true, result: rebuilt, operationId: opened.runId };
@@ -444,6 +585,7 @@ export async function askStudentTutor(input: {
       answerStatus: executed.snapshot.answerStatus,
       answerText: executed.snapshot.answerText,
       citationIds: executed.snapshot.citationIds,
+      externalCitations: executed.snapshot.externalCitations,
       insufficientReason: executed.snapshot.insufficientReason,
       errorCode: executed.snapshot.errorCode,
       providerCalled: executed.snapshot.providerCalled,

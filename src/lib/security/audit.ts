@@ -1,5 +1,6 @@
 import "server-only";
 
+import { isImportHarnessActive, loadHarnessDb } from "@/lib/import/harness-loader";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export type AuditAction = {
@@ -12,8 +13,8 @@ export type AuditAction = {
 };
 
 export async function writeAuditLog(action: AuditAction): Promise<void> {
-  if (process.env.NODE_ENV !== "production" && process.env.EPS_IMPORT_HARNESS_URL) {
-    const { harnessWriteAuditLog } = await import("@/lib/import/harness-db");
+  if (isImportHarnessActive()) {
+    const { harnessWriteAuditLog } = await loadHarnessDb();
     await harnessWriteAuditLog(action);
     return;
   }

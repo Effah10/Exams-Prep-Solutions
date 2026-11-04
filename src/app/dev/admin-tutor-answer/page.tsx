@@ -39,6 +39,7 @@ const ANSWER: TutorAnswerResult = {
     },
   ],
   syllabusContext: [],
+  externalCitations: [],
   supplementaryAnswer: null,
   insufficientReason: null,
   contentConflictSuspected: false,

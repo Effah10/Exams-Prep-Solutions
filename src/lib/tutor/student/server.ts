@@ -12,6 +12,9 @@ import type { TutorResourceKind } from "@/lib/tutor/knowledge/limits";
 import { referenceLooksLikeInstructions } from "@/lib/tutor/knowledge/retrieve";
 import type { TutorKnowledgeDocument, TutorPassage } from "@/lib/tutor/knowledge/types";
 
+import { buildTutorExternalRuntime } from "@/lib/tutor/external/runtime";
+import type { TutorExternalCitation } from "@/lib/tutor/external/types";
+
 import { askStudentTutor, type StudentRunView, type StudentScopeHit, type StudentScopeSearch, type StudentTutorAskResult, type StudentTutorStore } from "./ask";
 
 function providerFor(config: Extract<ReturnType<typeof parseTutorAiConfig>, { enabled: true }>): TheoryAssessmentProvider {
@@ -40,10 +43,54 @@ function asView(value: unknown): StudentRunView {
     answerStatus,
     answerText: typeof row?.answerText === "string" ? row.answerText : null,
     citationIds: Array.isArray(row?.citationIds) ? row.citationIds.filter((id): id is string => typeof id === "string") : [],
+    externalCitations: parseExternalCitations(row?.externalCitations),
     insufficientReason: typeof row?.insufficientReason === "string" ? row.insufficientReason : null,
     errorCode: typeof row?.errorCode === "string" ? row.errorCode : null,
     providerCalled: row?.providerCalled === true,
   };
+}
+
+function parseExternalCitations(value: unknown): TutorExternalCitation[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+    const row = item as Record<string, unknown>;
+    if (
+      typeof row.url !== "string" ||
+      typeof row.title !== "string" ||
+      typeof row.host !== "string" ||
+      typeof row.excerpt !== "string" ||
+      typeof row.retrievedAt !== "string"
+    ) {
+      return [];
+    }
+    const pages = Array.isArray(row.pages)
+      ? row.pages.filter((page): page is number => typeof page === "number" && Number.isInteger(page) && page > 0)
+      : undefined;
+    const passages = Array.isArray(row.passages)
+      ? row.passages.flatMap((passage) => {
+          if (!passage || typeof passage !== "object" || Array.isArray(passage)) return [];
+          const part = passage as Record<string, unknown>;
+          if (typeof part.text !== "string") return [];
+          const page = typeof part.page === "number" && Number.isInteger(part.page) && part.page > 0 ? part.page : null;
+          return [{ page, text: part.text }];
+        })
+      : undefined;
+    return [
+      {
+        url: row.url,
+        title: row.title,
+        host: row.host,
+        excerpt: row.excerpt,
+        publishedAt: typeof row.publishedAt === "string" ? row.publishedAt : null,
+        retrievedAt: row.retrievedAt,
+        pages,
+        scopeLabel: typeof row.scopeLabel === "string" ? row.scopeLabel : row.scopeLabel === null ? null : undefined,
+        preview: typeof row.preview === "string" ? row.preview : row.preview === null ? null : undefined,
+        passages,
+      },
+    ];
+  });
 }
 
 function asStage(value: unknown): ExpansionStage {
@@ -334,5 +381,7 @@ export async function runStudentTutorAsk(input: {
     provider: providerFor(config),
     store: studentStore(input.studentId, input.request),
     operationId,
+    // Off by default. Live keys are never required for ordinary learning questions.
+    external: buildTutorExternalRuntime(process.env),
   });
 }

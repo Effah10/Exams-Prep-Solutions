@@ -9,6 +9,8 @@ import { Select } from "@/components/ui/select";
 import { studentRoutes } from "@/lib/constants/routes";
 import { askStudentTutorAction, type StudentTutorActionResult } from "@/lib/student/tutor-actions";
 import type { TutorAnswerResult } from "@/lib/tutor/answer/types";
+import { formatCitationPagesLabel } from "@/lib/tutor/external/citation-format";
+import type { TutorExternalCitation } from "@/lib/tutor/external/types";
 import type { StudentTutorBlock } from "@/lib/tutor/student/access";
 import styles from "./student-tutor.module.css";
 
@@ -65,15 +67,18 @@ export function StudentTutorScreen({
   access,
   subjects,
   preview,
+  initialQuestion = "",
 }: {
   access: Access;
   subjects: StudentTutorSubject[];
   preview?: StudentTutorPreview;
+  /** Optional prefill (for example deep-link / automation). */
+  initialQuestion?: string;
 }) {
   const t = useTranslations("student.tutor");
   const tNav = useTranslations("student.nav");
   const [subjectId, setSubjectId] = useState(subjects[0]?.id ?? "");
-  const [question, setQuestion] = useState("");
+  const [question, setQuestion] = useState(initialQuestion);
   const [result, setResult] = useState<TutorAnswerResult | null>(null);
   const [error, setError] = useState<(typeof ERRORS)[number] | null>(null);
   const [pending, startTransition] = useTransition();
@@ -144,7 +149,7 @@ export function StudentTutorScreen({
       </header>
 
       {access.ok ? (
-        <form className={styles.card} onSubmit={onSubmit} aria-busy={pending}>
+        <form className={styles.card} method="post" onSubmit={onSubmit} aria-busy={pending}>
           <h2 className={styles.cardTitle}>{t("promptTitle")}</h2>
           <div className={styles.controls}>
             <label className="sr-only" htmlFor="student-tutor-subject">
@@ -283,24 +288,55 @@ function AnswerOriginInfo({ message }: { message: string }) {
   );
 }
 
+const INSUFFICIENT_REASONS = [
+  "no_approved_match",
+  "syllabus_only",
+  "model_insufficient",
+  "exam_policy_unavailable",
+  "out_of_subject",
+  "insufficient_passage_support",
+  "exam_period_unclear",
+  "external_search_unavailable",
+  "external_budget_exhausted",
+  "external_no_official_evidence",
+  "external_wrong_period",
+  "external_conflict",
+] as const;
+
+function insufficientTitleKey(reason: string | null): "noMatchTitle" | "policyUnavailableTitle" | "periodUnclearTitle" | "officialCheckTitle" {
+  if (reason === "exam_period_unclear") return "periodUnclearTitle";
+  if (
+    reason === "exam_policy_unavailable" ||
+    reason === "external_search_unavailable" ||
+    reason === "external_budget_exhausted" ||
+    reason === "external_no_official_evidence" ||
+    reason === "external_wrong_period" ||
+    reason === "external_conflict"
+  ) {
+    return reason === "exam_policy_unavailable" || reason === "external_search_unavailable" || reason === "external_budget_exhausted"
+      ? "officialCheckTitle"
+      : "policyUnavailableTitle";
+  }
+  return "noMatchTitle";
+}
+
 function Answer({ result }: { result: TutorAnswerResult }) {
   const t = useTranslations("student.tutor");
   const reason = result.insufficientReason;
   const reasonText =
-    reason === "no_approved_match" ||
-    reason === "syllabus_only" ||
-    reason === "model_insufficient" ||
-    reason === "exam_policy_unavailable" ||
-    reason === "out_of_subject" ||
-    reason === "insufficient_passage_support"
-      ? t(`insufficient.${reason}`)
+    reason && (INSUFFICIENT_REASONS as readonly string[]).includes(reason)
+      ? t(`insufficient.${reason as (typeof INSUFFICIENT_REASONS)[number]}`)
       : null;
-  const sourceSupported = result.answerMode === "source_supported";
-  const infoMessage = sourceSupported ? t("infoSourceSupported") : t("infoSupplementary");
+  const infoMessage =
+    result.answerMode === "source_supported"
+      ? t("infoSourceSupported")
+      : result.answerMode === "verified_external"
+        ? t("infoVerifiedExternal")
+        : t("infoSupplementary");
   if (!result.answer) {
     return (
       <section className={styles.noticeCard} role="status">
-        <h2 className={styles.closedTitle}>{t("noMatchTitle")}</h2>
+        <h2 className={styles.closedTitle}>{t(insufficientTitleKey(reason))}</h2>
         <p className={styles.closedBody}>{reasonText ?? t("insufficient.no_approved_match")}</p>
       </section>
     );
@@ -352,7 +388,71 @@ function Answer({ result }: { result: TutorAnswerResult }) {
           ))}
         </div>
       ) : null}
+      {result.externalCitations.length > 0 ? (
+        <div className={styles.sources}>
+          <h3 className={styles.sourcesTitle}>
+            <BookOpen aria-hidden="true" size={16} />
+            {t("officialSources")}
+          </h3>
+          {result.externalCitations.map((citation) => (
+            <ExternalCitationCard key={citation.url} citation={citation} viewLabel={t("viewPassage")} />
+          ))}
+        </div>
+      ) : null}
     </section>
+  );
+}
+
+function ExternalCitationCard({ citation, viewLabel }: { citation: TutorExternalCitation; viewLabel: string }) {
+  const pagesLabel = formatCitationPagesLabel(citation.pages);
+  const preview = (citation.preview || citation.excerpt || "").trim();
+  const passages =
+    citation.passages && citation.passages.length > 0
+      ? citation.passages
+      : [{ page: citation.pages?.[0] ?? null, text: citation.excerpt }];
+  const showSeparated = passages.length > 1 || (passages[0]?.page != null && Boolean(citation.scopeLabel));
+
+  return (
+    <details className={styles.passage}>
+      <summary>
+        <span className={styles.sourceCopy}>
+          <a
+            className={styles.sourceName}
+            href={citation.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(event) => event.stopPropagation()}
+          >
+            {citation.title}
+          </a>
+          <span className={styles.sourceMeta}>
+            {citation.host}
+            {pagesLabel ? ` · ${pagesLabel}` : ""}
+          </span>
+          {citation.scopeLabel ? <span className={styles.sourceScope}>{citation.scopeLabel}</span> : null}
+          {preview ? <span className={styles.sourcePreview}>{preview}</span> : null}
+        </span>
+        <span className={styles.view}>{viewLabel}</span>
+      </summary>
+      {showSeparated ? (
+        <div className={styles.excerptStack}>
+          {citation.scopeLabel ? <p className={styles.sourceScope}>{citation.scopeLabel}</p> : null}
+          {passages.map((passage, index) => (
+            <div key={`${citation.url}-${passage.page ?? "x"}-${index}`} className={styles.excerptBlock}>
+              {passage.page != null ? <p className={styles.sourceMeta}>{formatCitationPagesLabel([passage.page])}</p> : null}
+              <p className={styles.excerpt}>{passage.text}</p>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className={styles.excerpt}>{preview || citation.excerpt}</p>
+      )}
+      <p className={styles.sourceMeta}>
+        <a href={citation.url} target="_blank" rel="noopener noreferrer">
+          {citation.url}
+        </a>
+      </p>
+    </details>
   );
 }
 
@@ -386,6 +486,7 @@ async function previewResult(
         answer: null,
         answerVerified: false,
         citations: [],
+        externalCitations: [],
         syllabusContext: [],
         supplementaryAnswer: null,
         insufficientReason: "no_approved_match",
@@ -425,6 +526,7 @@ async function previewResult(
           excerpt: copy.excerpt,
         },
       ],
+      externalCitations: [],
       syllabusContext: [],
       supplementaryAnswer: null,
       insufficientReason: null,

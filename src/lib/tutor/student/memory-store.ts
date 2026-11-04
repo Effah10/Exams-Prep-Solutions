@@ -80,6 +80,7 @@ export class MemoryStudentTutorStore implements StudentTutorStore {
       answerStatus: null,
       answerText: null,
       citationIds: [],
+      externalCitations: [],
       insufficientReason: null,
       errorCode: null,
       providerCalled: false,
@@ -120,6 +121,7 @@ export class MemoryStudentTutorStore implements StudentTutorStore {
     run.answerStatus = completion.answerStatus;
     run.answerText = completion.answerText;
     run.citationIds = completion.citationIds;
+    run.externalCitations = completion.externalCitations;
     run.insufficientReason = completion.insufficientReason;
     run.errorCode = completion.errorCode;
     run.providerCalled = completion.providerCalled;

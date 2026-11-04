@@ -1,8 +1,10 @@
+import type { TutorExternalCitation } from "../external/types.ts";
 import type { TutorCitation, TutorPassage } from "../knowledge/types.ts";
 import type { TutorAnswerMode } from "./modes.ts";
 
 export type TutorAnswerStatus = "answered" | "insufficient_evidence";
 export type { TutorAnswerMode };
+export type { TutorExternalCitation };
 
 /** Model output after validation. Titles and pages come from server metadata, not the model. */
 export type TutorAnswerModelPayload = {
@@ -28,6 +30,8 @@ export type TutorAnswerResult = {
   /** Always false. Valid citations do not verify the answer. */
   answerVerified: false;
   citations: TutorAnswerCitation[];
+  /** Official web pages retrieved and used for verified_external answers. */
+  externalCitations: TutorExternalCitation[];
   syllabusContext: TutorAnswerCitation[];
   /** Extra general explanation when combined with cited source material. */
   supplementaryAnswer: string | null;

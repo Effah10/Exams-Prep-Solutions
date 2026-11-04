@@ -1142,11 +1142,13 @@
       "infoAria": "À propos de cette réponse du tuteur",
       "infoSupplementary": "Générée à partir de connaissances générales de l'IA, et non de vos notes de cours.\nL'IA peut se tromper.",
       "infoSourceSupported": "Générée avec l'appui des sources indiquées ci-dessous.\nL'IA peut se tromper.",
+      "infoVerifiedExternal": "Générée avec l'appui de pages d'examen officielles indiquées ci-dessous.\nLes contrôles automatiques ne prouvent pas que les règles sont à jour ou complètes.\nL'IA peut se tromper.",
       "supplementaryBadge": "Explication IA · Non vérifiée avec les notes d'enseignement approuvées",
       "supplementaryNotice": "Explication IA · Non vérifiée avec les notes d'enseignement approuvées",
       "supplementarySection": "Explication IA supplémentaire",
       "conflictReview": "Les notes approuvées peuvent diverger sur ce sujet. Le conflit est signalé pour révision ; les sources n'ont pas été modifiées.",
       "sources": "Sources",
+      "officialSources": "Sources officielles",
       "viewPassage": "Voir le passage",
       "page": "Page {page}",
       "pages": "Pages {start}–{end}",
@@ -1158,6 +1160,9 @@
       "soonTitle": "Bientôt disponible",
       "planTitle": "Une formule active est nécessaire",
       "noMatchTitle": "Aucune note d'enseignement ne correspond",
+      "periodUnclearTitle": "Année d'examen requise",
+      "officialCheckTitle": "Sources officielles indisponibles",
+      "policyUnavailableTitle": "Règle officielle non confirmée",
       "previewAnswer": "Aperçu seulement. Cet exemple de mise en page n'est pas une note d'enseignement approuvée.",
       "previewSource": "Note d'enseignement d'aperçu",
       "previewExcerpt": "Ce passage est une maquette. Une vraie réponse cite une explication approuvée.",
@@ -1225,7 +1230,13 @@
         "model_insufficient": "Les notes trouvées ne suffisent pas pour répondre.",
         "exam_policy_unavailable": "Le tuteur ne peut pas inventer les règles d'examen actuelles, les textes prescrits ou les barèmes officiels.",
         "out_of_subject": "Cette question semble hors de la matière sélectionnée. Choisissez la matière correspondante ou reformulez.",
-        "insufficient_passage_support": "Une note a été trouvée, mais elle ne permet pas de répondre de façon fiable."
+        "insufficient_passage_support": "Une note a été trouvée, mais elle ne permet pas de répondre de façon fiable.",
+        "exam_period_unclear": "Indiquez l'année d'examen (par exemple 2026) pour que le tuteur puisse vérifier les règles officielles de cette session.",
+        "external_search_unavailable": "Les sources officielles d'examen n'ont pas pu être vérifiées pour le moment. Réessayez plus tard.",
+        "external_budget_exhausted": "La recherche de sources officielles est temporairement limitée. Réessayez plus tard aujourd'hui.",
+        "external_no_official_evidence": "Le tuteur n'a pas pu confirmer cette règle à partir de pages officielles pour l'examen indiqué.",
+        "external_wrong_period": "Les pages officielles trouvées ne couvrent pas l'année d'examen demandée.",
+        "external_conflict": "Les pages officielles ne sont pas d'accord sur cette règle, donc le tuteur n'inventera pas de réponse."
       }
     },
     "revisionPlan": {

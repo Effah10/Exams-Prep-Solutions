@@ -21,13 +21,14 @@ import { importSaveError, type ImportSaveError } from "@/lib/import/rpc-errors";
 import { extractPaperDocx } from "@/lib/import/docx";
 import { buildPaperImportPlan, paperHasTheorySection } from "@/lib/import/theory-stage";
 import { classifyImportUploadFailure } from "@/lib/import/upload-errors";
+import { isImportHarnessActive, loadHarnessDb } from "@/lib/import/harness-loader";
 import { writeAuditLog } from "@/lib/security/audit";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const importRoot = `${adminRoutes.questions}/import`;
 
 function importHome() {
-  return process.env.NODE_ENV !== "production" && process.env.EPS_IMPORT_HARNESS_URL ? "/dev/import-save-harness" : importRoot;
+  return isImportHarnessActive() ? "/dev/import-save-harness" : importRoot;
 }
 
 function importPath(batchId: string, query?: Record<string, string>) {
@@ -38,8 +39,8 @@ function importPath(batchId: string, query?: Record<string, string>) {
 }
 
 async function editor(): Promise<{ supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>; adminId: string } | null> {
-  if (process.env.NODE_ENV !== "production" && process.env.EPS_IMPORT_HARNESS_URL) {
-    const { harnessEditor } = await import("@/lib/import/harness-db");
+  if (isImportHarnessActive()) {
+    const { harnessEditor } = await loadHarnessDb();
     return harnessEditor() as unknown as { supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>; adminId: string };
   }
   const gate = await requireAdminPermission("content.edit");

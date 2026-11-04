@@ -456,12 +456,44 @@
 .sourceName {
   margin: 0;
   font-weight: 700;
+  color: inherit;
+  text-decoration: none;
+}
+
+a.sourceName:hover,
+a.sourceName:focus-visible {
+  text-decoration: underline;
+}
+
+.sourceMeta a {
+  color: inherit;
+  word-break: break-all;
 }
 
 .sourceMeta {
   margin: 0.15rem 0 0;
   color: var(--student-muted);
   font-size: 0.88rem;
+}
+
+.sourceScope {
+  display: block;
+  margin: 0.35rem 0 0;
+  color: var(--student-muted);
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+
+.sourcePreview {
+  display: -webkit-box;
+  margin: 0.4rem 0 0;
+  overflow: hidden;
+  color: var(--student-ink);
+  font-size: 0.9rem;
+  font-weight: 500;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 
 .view {
@@ -474,6 +506,21 @@
 .excerpt {
   margin: 0.75rem 0 0;
   line-height: 1.5;
+}
+
+.excerptStack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-top: 0.75rem;
+}
+
+.excerptBlock {
+  padding-top: 0.15rem;
+}
+
+.excerptBlock .excerpt {
+  margin-top: 0.25rem;
 }
 
 .footer {

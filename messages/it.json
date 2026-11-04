@@ -1142,11 +1142,13 @@
       "infoAria": "Informazioni su questa risposta del tutor",
       "infoSupplementary": "Generata con conoscenze generali di IA, non con le tue note di corso.\nL'IA può sbagliare.",
       "infoSourceSupported": "Generata con il supporto delle fonti indicate sotto.\nL'IA può sbagliare.",
+      "infoVerifiedExternal": "Generata con il supporto di pagine d'esame ufficiali indicate sotto.\nI controlli automatici non dimostrano che le regole siano aggiornate o complete.\nL'IA può sbagliare.",
       "supplementaryBadge": "Spiegazione IA · Non verificata rispetto alle note didattiche approvate",
       "supplementaryNotice": "Spiegazione IA · Non verificata rispetto alle note didattiche approvate",
       "supplementarySection": "Spiegazione IA aggiuntiva",
       "conflictReview": "Le note approvate potrebbero non concordare su questo argomento. Il conflitto è segnalato per revisione; le fonti non sono state modificate.",
       "sources": "Fonti",
+      "officialSources": "Fonti ufficiali",
       "viewPassage": "Vedi il brano",
       "page": "Pagina {page}",
       "pages": "Pagine {start}–{end}",
@@ -1158,6 +1160,9 @@
       "soonTitle": "In arrivo",
       "planTitle": "Serve un piano attivo",
       "noMatchTitle": "Nessuna nota didattica corrisponde",
+      "periodUnclearTitle": "Anno d'esame necessario",
+      "officialCheckTitle": "Indicazioni ufficiali non disponibili",
+      "policyUnavailableTitle": "Regola ufficiale non confermata",
       "previewAnswer": "Solo anteprima. Questo esempio di layout non è una nota didattica approvata.",
       "previewSource": "Nota didattica di anteprima",
       "previewExcerpt": "Questo brano è un modello. Una risposta vera cita una spiegazione approvata.",
@@ -1225,7 +1230,13 @@
         "model_insufficient": "Le note trovate non bastano per rispondere.",
         "exam_policy_unavailable": "Il tutor non può inventare regole d'esame attuali, testi prescritti o griglie ufficiali.",
         "out_of_subject": "Questa domanda sembra fuori dalla materia selezionata. Scegli la materia corretta o riformula.",
-        "insufficient_passage_support": "È stata trovata una nota, ma non supporta una risposta affidabile a questa domanda."
+        "insufficient_passage_support": "È stata trovata una nota, ma non supporta una risposta affidabile a questa domanda.",
+        "exam_period_unclear": "Indica l'anno d'esame (ad esempio 2026) così il tutor può controllare le regole ufficiali di quella sessione.",
+        "external_search_unavailable": "Le indicazioni ufficiali d'esame non possono essere verificate in questo momento. Riprova più tardi.",
+        "external_budget_exhausted": "La ricerca sulle fonti ufficiali è temporaneamente limitata. Riprova più tardi oggi.",
+        "external_no_official_evidence": "Il tutor non ha potuto confermare questa regola dalle pagine ufficiali per l'esame indicato.",
+        "external_wrong_period": "Le pagine ufficiali trovate non riguardano l'anno d'esame richiesto.",
+        "external_conflict": "Le pagine ufficiali non concordano su questa regola, quindi il tutor non inventerà una risposta."
       }
     },
     "revisionPlan": {

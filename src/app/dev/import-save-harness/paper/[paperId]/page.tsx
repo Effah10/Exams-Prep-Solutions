@@ -16,6 +16,7 @@ import {
   setExamPaperMarksAction,
   setExamPaperStatusAction,
 } from "@/lib/content/exam-paper-actions";
+import { isImportHarnessActive, loadHarnessDb } from "@/lib/import/harness-loader";
 
 export const dynamic = "force-dynamic";
 
@@ -26,8 +27,8 @@ export default async function ImportHarnessPaperPage({
   params: Promise<{ paperId: string }>;
   searchParams: Promise<{ tab?: string; theme?: string; edit?: string; show?: string }>;
 }) {
-  if (!allowDevFixtures() || !process.env.EPS_IMPORT_HARNESS_URL) notFound();
-  const { loadHarnessExamPaper, loadHarnessSubjects } = await import("@/lib/import/harness-db");
+  if (process.env.NODE_ENV === "production" || !allowDevFixtures() || !isImportHarnessActive()) notFound();
+  const { loadHarnessExamPaper, loadHarnessSubjects } = await loadHarnessDb();
   const [{ paperId }, query] = await Promise.all([params, searchParams]);
   const [paper, subjects] = await Promise.all([loadHarnessExamPaper(paperId), loadHarnessSubjects()]);
   if (!paper) notFound();

@@ -62,6 +62,7 @@ pids
 .env*
 !.env.example
 !.env.vercel.example
+!.env.security-test.example
 
 # vercel
 .vercel

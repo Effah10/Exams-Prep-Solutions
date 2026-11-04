@@ -11,8 +11,13 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("aiSupport") };
 }
 
-export default async function StudentAiTutorPage() {
+export default async function StudentAiTutorPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
   const { profile } = await requireStudent();
+  const params = await searchParams;
   const client = await createSupabaseServerClient();
   const entitlement = await client.rpc("student_has_active_entitlement");
   const access = decideStudentTutorAccess({
@@ -34,10 +39,13 @@ export default async function StudentAiTutorPage() {
     }
   }
 
+  const initialQuestion = typeof params.q === "string" ? params.q.slice(0, 500) : "";
+
   return (
     <StudentTutorScreen
       access={access.ok ? { ok: true, scope: access.scope } : { ok: false, reason: access.reason }}
       subjects={subjects}
+      initialQuestion={initialQuestion}
     />
   );
 }

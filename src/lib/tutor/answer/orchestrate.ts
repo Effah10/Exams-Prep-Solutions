@@ -11,6 +11,7 @@
 
 import { createHash } from "node:crypto";
 
+import type { TutorExternalCitation } from "../external/types.ts";
 import { providerFailureCertainty, type TutorAnswerPipelineOutcome } from "./pipeline.ts";
 import type { TutorAnswerErrorCode } from "./types.ts";
 
@@ -23,6 +24,7 @@ export type TutorRunSnapshot = {
   answerStatus: "answered" | "insufficient_evidence" | null;
   answerText: string | null;
   citationIds: string[];
+  externalCitations: TutorExternalCitation[];
   insufficientReason: string | null;
   errorCode: string | null;
   providerDetail: string | null;
@@ -40,6 +42,8 @@ export type TutorCompletion = {
   answerStatus: "answered" | "insufficient_evidence" | null;
   answerText: string | null;
   citationIds: string[];
+  /** Official pages used for verified_external; never shared through the public search cache. */
+  externalCitations: TutorExternalCitation[];
   teachingIds: string[];
   syllabusIds: string[];
   insufficientReason: string | null;
@@ -87,6 +91,7 @@ export function completionFromOutcome(
     answerStatus: outcome.status === "succeeded" ? outcome.result.status : null,
     answerText: outcome.status === "succeeded" ? outcome.result.answer : null,
     citationIds: outcome.status === "succeeded" ? outcome.result.citations.map((citation) => citation.sectionId) : [],
+    externalCitations: outcome.status === "succeeded" ? [...outcome.result.externalCitations] : [],
     teachingIds: outcome.teachingIds,
     syllabusIds: outcome.syllabusIds,
     insufficientReason: outcome.status === "succeeded" ? outcome.result.insufficientReason : null,
@@ -111,6 +116,7 @@ function stableCompletion(completion: TutorCompletion) {
     answerStatus: completion.answerStatus,
     answerText: completion.answerText,
     citationIds: completion.citationIds,
+    externalCitations: completion.externalCitations,
     teachingIds: completion.teachingIds,
     syllabusIds: completion.syllabusIds,
     insufficientReason: completion.insufficientReason,

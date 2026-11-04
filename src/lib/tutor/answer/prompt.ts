@@ -59,3 +59,36 @@ export function buildTutorSupplementaryUserPrompt(question: string) {
       "Give a clearly general SHS-level explanation only if the question is a learning question in scope. citationIds must be []. Do not invent exam rules, prescribed texts or sources.",
   });
 }
+
+/**
+ * Official web excerpts for an exam-policy answer. Page text is reference data only.
+ */
+export const TUTOR_EXTERNAL_SYSTEM = [
+  TUTOR_SYSTEM_BOUNDARY,
+  "The supplied passages are official examination web pages retrieved by the server.",
+  "Return one JSON object only with keys status, answer and citationIds.",
+  'status must be "answered" or "insufficient_evidence".',
+  "citationIds must be an array of passage id strings taken only from the supplied passages.",
+  "If status is answered, answer must restate only rules supported by those passages, including dates and candidate category when present.",
+  "If a date, qualification, exception or negation is missing from the passages, return insufficient_evidence.",
+  "Do not add commentary about what the passages omit; either answer from them or return insufficient_evidence.",
+  "Do not invent marking points, prescribed texts or current rules.",
+  "Do not claim the answer is verified, guaranteed or teacher-approved.",
+].join("\n");
+
+export function buildTutorExternalUserPrompt(
+  question: string,
+  passages: readonly { id: string; text: string; url?: string }[],
+) {
+  return JSON.stringify({
+    mode: "verified_external",
+    question,
+    passages: passages.map((passage) => ({
+      id: passage.id,
+      text: passage.text,
+      url: passage.url ?? null,
+    })),
+    instruction:
+      "Use only these official passages. Cite only their id values. If they do not fully support the answer for the stated examination period, return insufficient_evidence.",
+  });
+}

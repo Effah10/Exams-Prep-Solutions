@@ -10,6 +10,8 @@ import { retrieveTutorAnswerEvidence, toCitation } from "../knowledge/retrieve.t
 import type { TutorKnowledgeDocument, TutorPassage } from "../knowledge/types.ts";
 import type { TutorExpansionEvidence } from "./expansion.ts";
 
+import type { TutorExternalSearchOutcome } from "../external/search.ts";
+import type { TutorExternalCitation } from "../external/types.ts";
 import {
   assessAnswerClaimSupport,
   canReturnVerifiedExternal,
@@ -21,7 +23,14 @@ import {
   TUTOR_EXTERNAL_SEARCH_DISABLED,
   type TutorExternalSearchState,
 } from "./modes.ts";
-import { TUTOR_ANSWER_SYSTEM, TUTOR_SUPPLEMENTARY_SYSTEM, buildTutorAnswerUserPrompt, buildTutorSupplementaryUserPrompt } from "./prompt.ts";
+import {
+  TUTOR_ANSWER_SYSTEM,
+  TUTOR_EXTERNAL_SYSTEM,
+  TUTOR_SUPPLEMENTARY_SYSTEM,
+  buildTutorAnswerUserPrompt,
+  buildTutorExternalUserPrompt,
+  buildTutorSupplementaryUserPrompt,
+} from "./prompt.ts";
 import type { TutorEmbeddingHit } from "../knowledge/embedding.ts";
 import type { TutorAnswerErrorCode, TutorAnswerRequest, TutorAnswerResult } from "./types.ts";
 import { parseTutorAnswerModelOutput } from "./validate.ts";
@@ -29,6 +38,8 @@ import { parseTutorAnswerModelOutput } from "./validate.ts";
 const UNKNOWN_PROVIDER_DETAILS = new Set(["network error", "request aborted", "response aborted", "AbortError", "TypeError"]);
 const CONFLICT_NOTE =
   "Suspected disagreement between approved teaching passages. Flagged for review; approved sources were not changed.";
+const EXTERNAL_NOTE =
+  "Official web excerpts are reference material only. Automated checks do not guarantee factual accuracy or that rules are current.";
 
 /** A finished HTTP response is confirmed. A timeout or a dropped connection is unknown. */
 export function providerFailureCertainty(errorCode: string, detail?: string): "confirmed" | "unknown" {
@@ -40,9 +51,16 @@ export function providerFailureCertainty(errorCode: string, detail?: string): "c
 export type TutorAnswerPipelineOptions = {
   timeoutMs: number;
   maxOutputTokens: number;
-  /** Allowlist/on pilot may request a labelled general explanation when notes are missing or insufficient. */
+  /** Allowlist pilot may request a labelled general explanation when notes are missing or insufficient. */
   allowSupplementary?: boolean;
-  /** Reserved. Must stay disabled unless a server search is configured and returns evidence. */
+  /**
+   * When true, exam_policy questions may run the injected external search runner.
+   * Ordinary learning supplementary answers must not trigger search.
+   */
+  allowExternalSearch?: boolean;
+  /** Injected Stage B2 runner (mocked in tests). Absent means search stays off. */
+  runExternalSearch?: () => Promise<TutorExternalSearchOutcome>;
+  /** Reserved state for mode resolution after a real search returns evidence. */
   externalSearch?: TutorExternalSearchState;
 };
 
@@ -74,9 +92,14 @@ function citationFrom(passage: TutorPassage) {
   return { ...toCitation(passage), excerpt: passage.text };
 }
 
-function limitationsFor(input: { conflict?: boolean; sourceSupported?: boolean }): readonly string[] {
+function limitationsFor(input: {
+  conflict?: boolean;
+  sourceSupported?: boolean;
+  verifiedExternal?: boolean;
+}): readonly string[] {
   const notes: string[] = [...TUTOR_RETRIEVAL_LIMITATIONS];
-  if (input.sourceSupported) notes.push(TUTOR_CLAIM_SUPPORT_LIMITATION);
+  if (input.sourceSupported || input.verifiedExternal) notes.push(TUTOR_CLAIM_SUPPORT_LIMITATION);
+  if (input.verifiedExternal) notes.push(EXTERNAL_NOTE);
   if (input.conflict) notes.push(CONFLICT_NOTE);
   return notes;
 }
@@ -92,6 +115,7 @@ function insufficient(
     answer: null,
     answerVerified: false,
     citations: [],
+    externalCitations: [],
     syllabusContext: syllabus.map(citationFrom),
     supplementaryAnswer: null,
     insufficientReason: reason,
@@ -104,6 +128,7 @@ function insufficient(
 function succeededResult(input: {
   answer: string;
   citations: TutorAnswerResult["citations"];
+  externalCitations?: TutorExternalCitation[];
   syllabus: TutorPassage[];
   supplementaryAnswer: string | null;
   usedSupplementary: boolean;
@@ -112,11 +137,13 @@ function succeededResult(input: {
   providerCalled: boolean;
   externalSearch: TutorExternalSearchState;
 }): TutorAnswerResult {
+  const externalCitations = input.externalCitations ?? [];
   let answerMode = resolveTutorAnswerMode({
     status: "answered",
     citationCount: input.citations.length,
     usedSupplementary: input.usedSupplementary,
     claimsSupported: input.claimsSupported,
+    externalCitationCount: externalCitations.length,
     externalSearch: input.externalSearch,
   });
   // Never surface verified_external without a configured search that returned evidence.
@@ -129,6 +156,7 @@ function succeededResult(input: {
     answer: input.answer,
     answerVerified: false,
     citations: input.citations,
+    externalCitations,
     syllabusContext: input.syllabus.map(citationFrom),
     supplementaryAnswer: input.supplementaryAnswer,
     insufficientReason: null,
@@ -137,6 +165,7 @@ function succeededResult(input: {
     limitations: limitationsFor({
       conflict: input.conflict,
       sourceSupported: answerMode === "source_supported",
+      verifiedExternal: answerMode === "verified_external",
     }),
   };
 }
@@ -377,14 +406,127 @@ export async function answerFromDocuments(
   }
 
   if (kind === "exam_policy") {
+    // Never fall back to a general AI guess for examination policies.
+    if (!options.allowExternalSearch || !options.runExternalSearch) {
+      return {
+        status: "succeeded",
+        providerCalled: false,
+        usage: null,
+        latencyMs: null,
+        teachingIds,
+        syllabusIds,
+        result: insufficient("exam_policy_unavailable", evidence.syllabus, { conflict }),
+      };
+    }
+    const external = await options.runExternalSearch();
+    if (external.status !== "verified_external") {
+      return {
+        status: "succeeded",
+        providerCalled: false,
+        usage: null,
+        latencyMs: null,
+        teachingIds,
+        syllabusIds,
+        result: insufficient(external.reason, evidence.syllabus, { conflict }),
+      };
+    }
+
+    const externalIds = external.citations.map((_, index) => `ext-${index}`);
+    const called = await callProvider(
+      provider,
+      options,
+      TUTOR_EXTERNAL_SYSTEM,
+      buildTutorExternalUserPrompt(
+        request.question,
+        external.citations.map((citation, index) => ({
+          id: `ext-${index}`,
+          text: citation.excerpt,
+          url: citation.url,
+        })),
+      ),
+    );
+    if (!called.ok) {
+      return {
+        status: "failed",
+        providerCalled: true,
+        errorCode: called.errorCode,
+        certainty: called.certainty,
+        usage: called.usage,
+        latencyMs: called.latencyMs,
+        detail: called.detail,
+        teachingIds,
+        syllabusIds,
+      };
+    }
+    const parsed = parseTutorAnswerModelOutput(called.content, externalIds, { allowEmptyCitations: false });
+    if (!parsed.ok || parsed.value.status === "insufficient_evidence" || !parsed.value.answer) {
+      return {
+        status: "succeeded",
+        providerCalled: true,
+        usage: called.usage,
+        latencyMs: called.latencyMs,
+        teachingIds,
+        syllabusIds,
+        result: insufficient("external_no_official_evidence", evidence.syllabus, {
+          providerCalled: true,
+          conflict,
+        }),
+      };
+    }
+    const used = new Set(parsed.value.citationIds);
+    const usedCitations = external.citations.filter((_, index) => used.has(`ext-${index}`));
+    if (usedCitations.length === 0) {
+      return {
+        status: "succeeded",
+        providerCalled: true,
+        usage: called.usage,
+        latencyMs: called.latencyMs,
+        teachingIds,
+        syllabusIds,
+        result: insufficient("external_no_official_evidence", evidence.syllabus, {
+          providerCalled: true,
+          conflict,
+        }),
+      };
+    }
+    const grounded = assessAnswerClaimSupport(
+      request.question,
+      parsed.value.answer,
+      usedCitations.map((citation) => ({ text: citation.excerpt, sectionLabel: citation.title })),
+    );
+    if (grounded.level !== "full") {
+      return {
+        status: "succeeded",
+        providerCalled: true,
+        usage: called.usage,
+        latencyMs: called.latencyMs,
+        teachingIds,
+        syllabusIds,
+        result: insufficient("external_no_official_evidence", evidence.syllabus, {
+          providerCalled: true,
+          conflict,
+        }),
+      };
+    }
     return {
       status: "succeeded",
-      providerCalled: false,
-      usage: null,
-      latencyMs: null,
+      providerCalled: true,
+      usage: called.usage,
+      latencyMs: called.latencyMs,
       teachingIds,
       syllabusIds,
-      result: insufficient("exam_policy_unavailable", evidence.syllabus, { conflict }),
+      result: succeededResult({
+        answer: parsed.value.answer,
+        citations: [],
+        externalCitations: usedCitations,
+        syllabus: evidence.syllabus,
+        supplementaryAnswer: null,
+        usedSupplementary: false,
+        claimsSupported: true,
+        conflict,
+        providerCalled: true,
+        externalSearch: { enabled: true, retrievedEvidence: true },
+      }),
     };
   }
 
@@ -547,14 +689,16 @@ export async function answerFromDocuments(
   };
 }
 
-/** Free-path check: a metered call is needed when supplementary or source answering may call the provider. */
+/** Free-path check: a metered call is needed when supplementary, external policy, or source answering may call the provider. */
 export function tutorAnswerNeedsProvider(
   request: TutorAnswerRequest,
   evidence: Pick<TutorExpansionEvidence, "teaching">,
-  options: Pick<TutorAnswerPipelineOptions, "allowSupplementary">,
+  options: Pick<TutorAnswerPipelineOptions, "allowSupplementary" | "allowExternalSearch">,
 ): boolean {
   const kind = classifyTutorQuestion(request.question, request.subjectId);
-  if (kind === "exam_policy" || kind === "off_subject") return false;
+  if (kind === "off_subject") return false;
+  // Exam-policy answers never invent rules; only a configured external search path may call the model.
+  if (kind === "exam_policy") return options.allowExternalSearch === true;
   if (evidence.teaching.length > 0 && passagesRelevantToQuestion(request.question, evidence.teaching)) return true;
   return tutorMayAttemptSupplementary(request, options);
 }

@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 
 const nextConfig: NextConfig = {
+  // Local browser automation sometimes opens 127.0.0.1 while `next dev` advertises localhost.
+  allowedDevOrigins: ["127.0.0.1"],
   serverExternalPackages: ["pdfjs-dist", "@napi-rs/canvas"],
   // pdf.js reads these font files by path after the build. They are not imported,
   // so the tracer would otherwise omit them from a traced deployment.

@@ -36,12 +36,16 @@ export const TUTOR_CLAIM_SUPPORT_LIMITATION =
 
 const EXAM_POLICY_PATTERNS = [
   /\bmarking\s+(scheme|policy|guide|point)/i,
-  /\bofficial\s+(marking|waec|examination)\b/i,
+  /\bofficial\s+(marking|waec|wassce|bece|examination|exam|rules?|regulations?)\b/i,
   /\bprescribed\s+texts?\b/i,
-  /\bexamination\s+(rule|rules|regulation|policy|policies)\b/i,
-  /\bwaec\s+(says|require|requires|regulation|rule)\b/i,
+  /\bexamination\s+(rule|rules|regulation|regulations|policy|policies|hall)\b/i,
+  /\bexam(ination)?\s+hall\b/i,
+  /\b(waec|wassce|bece)\s+(says|require|requires|regulation|regulations|rule|rules)\b/i,
+  /\b(official|current)\s+(exam(ination)?\s+)?(rule|rules|regulation|regulations)\b/i,
   /\bcurrent\s+exam(ination)?\s+rule/i,
   /\bsyllabus\s+says\s+students\s+must\b/i,
+  /\b(mobile\s+phones?|cell\s+phones?|calculators?)\b.*\b(examination|exam)\b/i,
+  /\b(examination|exam)\b.*\b(mobile\s+phones?|cell\s+phones?|calculators?)\b/i,
 ];
 
 const SUBJECT_MARKERS: Record<string, { id: string; markers: string[] }> = {
@@ -86,6 +90,10 @@ const ANSWER_FRAME_WORDS = new Set([
   "students",
   "learner",
   "learners",
+  // Directive modality restatements of official "should" / "shall" / "must not" wording.
+  "must",
+  "shall",
+  "should",
 ]);
 
 export type TutorExternalSearchState = {
@@ -253,24 +261,31 @@ export function resolveTutorAnswerMode(input: {
   usedSupplementary: boolean;
   /** True only when assessAnswerClaimSupport returned full support. */
   claimsSupported?: boolean;
+  externalCitationCount?: number;
   externalSearch?: TutorExternalSearchState;
 }): TutorAnswerMode {
   if (input.status === "insufficient_evidence") return "insufficient_evidence";
-  if (input.usedSupplementary && input.citationCount === 0) return "supplementary_explanation";
+  const externalOk =
+    (input.externalCitationCount ?? 0) > 0 && canReturnVerifiedExternal(input.externalSearch ?? TUTOR_EXTERNAL_SEARCH_DISABLED);
+  if (externalOk && input.claimsSupported === true && !input.usedSupplementary) return "verified_external";
+  if (input.usedSupplementary && input.citationCount === 0 && (input.externalCitationCount ?? 0) === 0) {
+    return "supplementary_explanation";
+  }
   if (input.citationCount > 0 && input.claimsSupported === true && !input.usedSupplementary) return "source_supported";
   if (input.citationCount > 0 && input.claimsSupported === true && input.usedSupplementary) return "source_supported";
   if (input.citationCount > 0 && input.claimsSupported !== true) {
     return input.usedSupplementary ? "supplementary_explanation" : "insufficient_evidence";
   }
-  if (canReturnVerifiedExternal(input.externalSearch ?? TUTOR_EXTERNAL_SEARCH_DISABLED)) return "verified_external";
   return "insufficient_evidence";
 }
 
 export function answerModeFromStored(input: {
   answerStatus: "answered" | "insufficient_evidence" | null;
   citationCount: number;
+  externalCitationCount?: number;
 }): TutorAnswerMode {
   if (input.answerStatus === "insufficient_evidence") return "insufficient_evidence";
+  if (input.answerStatus === "answered" && (input.externalCitationCount ?? 0) > 0) return "verified_external";
   if (input.answerStatus === "answered" && input.citationCount > 0) return "source_supported";
   if (input.answerStatus === "answered" && input.citationCount === 0) return "supplementary_explanation";
   return "insufficient_evidence";

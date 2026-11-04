@@ -16,10 +16,11 @@ import {
   type ExamPaperStatusState,
 } from "@/lib/content/exam-paper-rules";
 import { isUuid } from "@/lib/content/question-rules";
+import { isImportHarnessActive, loadHarnessDb } from "@/lib/import/harness-loader";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 function harness() {
-  return process.env.NODE_ENV !== "production" && Boolean(process.env.EPS_IMPORT_HARNESS_URL);
+  return isImportHarnessActive();
 }
 
 /** Where a paper lives. The isolated harness mounts the same views under /dev. */
@@ -32,7 +33,7 @@ type Client = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 /** The real client, or the isolated database the harness runs the same RPCs against. */
 async function client(permission: "content.edit" | "content.publish"): Promise<Client | null> {
   if (harness()) {
-    const { harnessEditor } = await import("@/lib/import/harness-db");
+    const { harnessEditor } = await loadHarnessDb();
     return harnessEditor().supabase as unknown as Client;
   }
   const gate = await requireAdminPermission(permission);

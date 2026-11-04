@@ -8,13 +8,14 @@ import { applyTheoryReadiness, mapImportItemRow, type ImportSectionRecord } from
 import { importSaveError, type ImportSaveError } from "@/lib/import/rpc-errors";
 import { pendingSuggestionKeys, theoryDisplayStatus, theoryReviewBlocked } from "@/lib/import/theory-review-status";
 import { correctionTree, storedMark, type TheoryContentTree, type TheoryRubricPoint } from "@/lib/import/theory-stage";
+import { isImportHarnessActive, loadHarnessDb } from "@/lib/import/harness-loader";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const importRoot = `${adminRoutes.questions}/import`;
 
 async function editor() {
-  if (process.env.NODE_ENV !== "production" && process.env.EPS_IMPORT_HARNESS_URL) {
-    const { harnessEditor } = await import("@/lib/import/harness-db");
+  if (isImportHarnessActive()) {
+    const { harnessEditor } = await loadHarnessDb();
     return harnessEditor() as unknown as { supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>; adminId: string };
   }
   const gate = await requireAdminPermission("content.edit");
@@ -24,7 +25,7 @@ async function editor() {
 }
 
 function batchPath(batchId: string) {
-  const root = process.env.NODE_ENV !== "production" && process.env.EPS_IMPORT_HARNESS_URL ? "/dev/import-save-harness" : importRoot;
+  const root = isImportHarnessActive() ? "/dev/import-save-harness" : importRoot;
   return `${root}/${batchId}`;
 }
 

@@ -1142,11 +1142,13 @@
       "infoAria": "About this tutor answer",
       "infoSupplementary": "Generated using general AI knowledge, rather than your course notes.\nAI can make mistakes.",
       "infoSourceSupported": "Generated with support from the sources shown below.\nAI can make mistakes.",
+      "infoVerifiedExternal": "Generated with support from official examination pages shown below.\nAutomated checks do not prove that rules are current or complete.\nAI can make mistakes.",
       "supplementaryBadge": "AI explanation · Not verified against approved teaching notes",
       "supplementaryNotice": "AI explanation · Not verified against approved teaching notes",
       "supplementarySection": "Additional AI explanation",
       "conflictReview": "Approved notes may disagree on this topic. The conflict is flagged for review; sources were not changed.",
       "sources": "Sources",
+      "officialSources": "Official sources",
       "viewPassage": "View passage",
       "page": "Page {page}",
       "pages": "Pages {start}–{end}",
@@ -1158,6 +1160,9 @@
       "soonTitle": "Coming soon",
       "planTitle": "An active plan is needed",
       "noMatchTitle": "No teaching note matched",
+      "periodUnclearTitle": "Examination year needed",
+      "officialCheckTitle": "Official guidance unavailable",
+      "policyUnavailableTitle": "Official rule not confirmed",
       "previewAnswer": "Preview only. This layout sample is not an approved teaching answer.",
       "previewSource": "Preview teaching note",
       "previewExcerpt": "This passage is a layout fixture. A real answer cites an approved teaching explanation.",
@@ -1225,7 +1230,13 @@
         "model_insufficient": "The teaching notes found were not enough to answer.",
         "exam_policy_unavailable": "The tutor cannot invent current examination rules, prescribed texts or official marking policies.",
         "out_of_subject": "That question looks outside the selected subject. Choose the matching subject or rephrase.",
-        "insufficient_passage_support": "A teaching note was found, but it does not support a reliable answer to this question."
+        "insufficient_passage_support": "A teaching note was found, but it does not support a reliable answer to this question.",
+        "exam_period_unclear": "Include the examination year (for example 2026) so the tutor can check official rules for that sitting.",
+        "external_search_unavailable": "Official examination guidance could not be checked right now. Try again later.",
+        "external_budget_exhausted": "Official-source search is temporarily limited. Try again later today.",
+        "external_no_official_evidence": "The tutor could not confirm this rule from official pages for the examination you specified.",
+        "external_wrong_period": "Official pages found do not cover the examination year you asked about.",
+        "external_conflict": "Official pages disagree on this rule, so the tutor will not invent an answer."
       }
     },
     "revisionPlan": {

@@ -5,10 +5,11 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { IMPORT_BUCKET, MAX_IMPORT_BYTES } from "@/lib/import/batch-rules";
+import { isImportHarnessActive } from "@/lib/import/harness-flags";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 function harnessStorageEnabled() {
-  return process.env.NODE_ENV !== "production" && Boolean(process.env.EPS_IMPORT_HARNESS_URL);
+  return isImportHarnessActive();
 }
 
 function harnessFile(objectPath: string) {
