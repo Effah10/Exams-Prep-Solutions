@@ -126,6 +126,9 @@ function insufficient(
     contentConflictSuspected: extras?.conflict === true,
     providerCalled: extras?.providerCalled === true,
     limitations: limitationsFor({ conflict: extras?.conflict === true }),
+    resolvedSubject: null,
+    subjectSelection: null,
+    subjectCandidates: [],
   };
 }
 
@@ -171,6 +174,9 @@ function succeededResult(input: {
       sourceSupported: answerMode === "source_supported",
       verifiedExternal: answerMode === "verified_external",
     }),
+    resolvedSubject: null,
+    subjectSelection: null,
+    subjectCandidates: [],
   };
 }
 
@@ -305,7 +311,12 @@ async function answerSupplementary(
   priorLatency: number | null,
   externalSearch: TutorExternalSearchState,
 ): Promise<TutorAnswerPipelineOutcome> {
-  const called = await callProvider(provider, options, TUTOR_SUPPLEMENTARY_SYSTEM, buildTutorSupplementaryUserPrompt(request.question));
+  const called = await callProvider(
+    provider,
+    options,
+    TUTOR_SUPPLEMENTARY_SYSTEM,
+    buildTutorSupplementaryUserPrompt(request.question, request.subjectLabel),
+  );
   const teachingIds: string[] = [];
   const syllabusIds = syllabus.map((passage) => passage.sectionId);
   const usage = mergeUsage(priorUsage, called.ok ? called.usage : called.usage);
@@ -332,7 +343,7 @@ async function answerSupplementary(
       certainty: "confirmed",
       usage,
       latencyMs,
-      detail: "model output failed validation",
+      detail: `model output failed validation:${parsed.reason}`,
       teachingIds,
       syllabusIds,
     };
@@ -567,7 +578,12 @@ export async function answerFromDocuments(
   const relevant = passagesRelevantToQuestion(request.question, evidence.teaching);
 
   if (evidence.teaching.length > 0 && relevant) {
-    const called = await callProvider(provider, options, TUTOR_ANSWER_SYSTEM, buildTutorAnswerUserPrompt(request.question, evidence.teaching));
+    const called = await callProvider(
+      provider,
+      options,
+      TUTOR_ANSWER_SYSTEM,
+      buildTutorAnswerUserPrompt(request.question, evidence.teaching, request.subjectLabel),
+    );
     if (!called.ok) {
       return {
         status: "failed",
@@ -591,7 +607,7 @@ export async function answerFromDocuments(
         certainty: "confirmed",
         usage: called.usage,
         latencyMs: called.latencyMs,
-        detail: "model output failed validation",
+        detail: `model output failed validation:${parsed.reason}`,
         teachingIds,
         syllabusIds,
       };

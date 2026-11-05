@@ -26,6 +26,13 @@ import {
 } from "../answer/orchestrate.ts";
 import { answerModeFromStored, classifyTutorQuestion } from "../answer/modes.ts";
 import { answerFromDocuments, tutorAnswerNeedsProvider } from "../answer/pipeline.ts";
+import {
+  clarificationReasonForRoute,
+  isTutorAutoSubjectSelection,
+  resolveTutorSubjectSelection,
+  type TutorRoutableSubject,
+  type TutorSubjectSelectionMode,
+} from "../answer/subject-route.ts";
 import type { TutorAnswerErrorCode, TutorAnswerRequest, TutorAnswerResult } from "../answer/types.ts";
 import { TUTOR_MAX_PASSAGES, TUTOR_RETRIEVAL_LIMITATIONS } from "../knowledge/limits.ts";
 import { retrieveTutorAnswerEvidence, toCitation, tutorHasApprovedTeaching } from "../knowledge/retrieve.ts";
@@ -78,6 +85,46 @@ function periodUnclearResult(): TutorAnswerResult {
     contentConflictSuspected: false,
     providerCalled: false,
     limitations: TUTOR_RETRIEVAL_LIMITATIONS,
+    resolvedSubject: null,
+    subjectSelection: null,
+    subjectCandidates: [],
+  };
+}
+
+function subjectClarificationResult(input: {
+  reason: "subject_ambiguous" | "subject_mixed" | "subject_unsupported";
+  candidates: readonly TutorRoutableSubject[];
+  selection: TutorSubjectSelectionMode;
+}): TutorAnswerResult {
+  return {
+    status: "insufficient_evidence",
+    answerMode: "insufficient_evidence",
+    answer: null,
+    answerVerified: false,
+    citations: [],
+    externalCitations: [],
+    syllabusContext: [],
+    supplementaryAnswer: null,
+    insufficientReason: input.reason,
+    contentConflictSuspected: false,
+    providerCalled: false,
+    limitations: TUTOR_RETRIEVAL_LIMITATIONS,
+    resolvedSubject: null,
+    subjectSelection: input.selection,
+    subjectCandidates: [...input.candidates],
+  };
+}
+
+function withSubjectMeta(
+  result: TutorAnswerResult,
+  subject: TutorRoutableSubject | null,
+  selection: TutorSubjectSelectionMode | null,
+): TutorAnswerResult {
+  return {
+    ...result,
+    resolvedSubject: subject,
+    subjectSelection: selection,
+    subjectCandidates: result.subjectCandidates ?? [],
   };
 }
 
@@ -191,6 +238,9 @@ export function studentResultFromRun(documents: readonly TutorKnowledgeDocument[
       contentConflictSuspected: false,
       providerCalled: run.providerCalled,
       limitations: TUTOR_RETRIEVAL_LIMITATIONS,
+      resolvedSubject: null,
+      subjectSelection: null,
+      subjectCandidates: [],
     };
   }
   if (!run.answerText) return null;
@@ -210,6 +260,9 @@ export function studentResultFromRun(documents: readonly TutorKnowledgeDocument[
     contentConflictSuspected: false,
     providerCalled: run.providerCalled,
     limitations: TUTOR_RETRIEVAL_LIMITATIONS,
+    resolvedSubject: null,
+    subjectSelection: null,
+    subjectCandidates: [],
   };
 }
 
@@ -266,9 +319,14 @@ function asStore(
   };
 }
 
-function present(outcome: Awaited<ReturnType<typeof answerFromDocuments>>, operationId: string): StudentTutorAskResult {
+function present(
+  outcome: Awaited<ReturnType<typeof answerFromDocuments>>,
+  operationId: string,
+  subject: TutorRoutableSubject | null = null,
+  selection: TutorSubjectSelectionMode | null = null,
+): StudentTutorAskResult {
   if (outcome.status === "failed") return { ok: false, error: outcome.errorCode, operationId };
-  return { ok: true, result: outcome.result, operationId };
+  return { ok: true, result: withSubjectMeta(outcome.result, subject, selection), operationId };
 }
 
 export function searchFromDocuments(documents: readonly TutorKnowledgeDocument[], request: TutorAnswerRequest): StudentScopeSearch {
@@ -330,12 +388,67 @@ export async function askStudentTutor(input: {
   operationId: string;
   /** Stage B2 external search. Off unless allowlist + enabled config + runner/providers. */
   external?: TutorExternalRuntime | null;
+  /**
+   * Permitted active subjects for Stage C1 routing. When provided, auto-detect or
+   * manual authorization runs before subject-scoped retrieval. Clarification returns
+   * without a provider call and without reserving an allowance unit.
+   */
+  subjects?: readonly TutorRoutableSubject[];
+  /** Defaults to auto when request.subjectId is empty/"auto"; otherwise manual. */
+  subjectMode?: TutorSubjectSelectionMode;
 }): Promise<StudentTutorAskResult> {
   const question = input.request.question.trim();
   if (!question) return { ok: false, error: "empty_question", operationId: null };
   if (question.length > TUTOR_AI_MAX_QUESTION_CHARS) return { ok: false, error: "question_too_long", operationId: null };
+
+  const selectionMode: TutorSubjectSelectionMode =
+    input.subjectMode ?? (isTutorAutoSubjectSelection(input.request.subjectId) ? "auto" : "manual");
+  let resolvedSubject: TutorRoutableSubject | null = null;
+  let request: TutorAnswerRequest = { ...input.request, question };
+
+  if (input.subjects) {
+    const routed = resolveTutorSubjectSelection({
+      question,
+      subjectId: selectionMode === "auto" ? null : input.request.subjectId,
+      permitted: input.subjects,
+    });
+    if (routed.kind === "unauthorized") {
+      return { ok: false, error: "invalid_scope", operationId: input.operationId };
+    }
+    if (routed.kind === "ambiguous" || routed.kind === "mixed" || routed.kind === "unsupported") {
+      // Exam-policy asks without a subject signal must not be forced into English (or any core).
+      const examPolicyWithoutSubject =
+        routed.kind === "unsupported" && classifyTutorQuestion(question, input.subjects[0]?.id ?? "") === "exam_policy";
+      return {
+        ok: true,
+        result: subjectClarificationResult({
+          reason: clarificationReasonForRoute(examPolicyWithoutSubject ? "ambiguous" : routed.kind),
+          candidates:
+            routed.kind === "unsupported"
+              ? examPolicyWithoutSubject
+                ? [...input.subjects]
+                : []
+              : routed.candidates,
+          selection: selectionMode,
+        }),
+        operationId: input.operationId,
+      };
+    }
+    if (routed.kind !== "resolved") {
+      return { ok: false, error: "invalid_scope", operationId: input.operationId };
+    }
+    resolvedSubject = routed.subject;
+    // Mutate the shared request object so server search/store closures see the resolved id.
+    input.request.subjectId = routed.subject.id;
+    input.request.subjectLabel = routed.subject.name;
+    request = {
+      ...request,
+      subjectId: routed.subject.id,
+      subjectLabel: routed.subject.name,
+    };
+  }
+
   const documents = documentsForStudentPilot(input.documents, input.mode);
-  const request = { ...input.request, question };
   const scope = input.search ?? searchFromDocuments(documents, request);
   let first: StudentScopeHit;
   try {
@@ -396,7 +509,11 @@ export async function askStudentTutor(input: {
       subjectId: request.subjectId,
     });
     if (examScope.unclearReason === "exam_period_unclear" || examScope.examinationPeriod == null) {
-      return { ok: true, result: periodUnclearResult(), operationId: input.operationId };
+      return {
+        ok: true,
+        result: withSubjectMeta(periodUnclearResult(), resolvedSubject, selectionMode),
+        operationId: input.operationId,
+      };
     }
   }
 
@@ -441,7 +558,11 @@ export async function askStudentTutor(input: {
     } else {
       const rebuilt = studentResultFromRun(await scope.citations(existing.citationIds), existing);
       if (!rebuilt) return { ok: false, error: "unavailable", operationId: existing.runId };
-      return { ok: true, result: rebuilt, operationId: existing.runId };
+      return {
+        ok: true,
+        result: withSubjectMeta(rebuilt, resolvedSubject, selectionMode),
+        operationId: existing.runId,
+      };
     }
   }
   if (existing?.status === "failed") {
@@ -457,7 +578,7 @@ export async function askStudentTutor(input: {
   if (!needsProvider) {
     const skipped = await answerFromDocuments(documents, request, input.provider, providerOptions, null, first.evidence);
     if (skipped.providerCalled) return { ok: false, error: "unavailable", operationId: null };
-    return present(skipped, input.operationId);
+    return present(skipped, input.operationId, resolvedSubject, selectionMode);
   }
 
   let opened: StudentRunView;
@@ -494,11 +615,15 @@ export async function askStudentTutor(input: {
       // mutating the immutable historical row (usage stays recorded).
       const refreshed = await answerFromDocuments([], request, input.provider, providerOptions, null, first.evidence);
       if (refreshed.status === "failed") return { ok: false, error: refreshed.errorCode, operationId: opened.runId };
-      return present(refreshed, opened.runId);
+      return present(refreshed, opened.runId, resolvedSubject, selectionMode);
     }
     const rebuilt = studentResultFromRun(await scope.citations(opened.citationIds), opened);
     if (!rebuilt) return { ok: false, error: "unavailable", operationId: opened.runId };
-    return { ok: true, result: rebuilt, operationId: opened.runId };
+    return {
+      ok: true,
+      result: withSubjectMeta(rebuilt, resolvedSubject, selectionMode),
+      operationId: opened.runId,
+    };
   }
   if (opened.status === "failed") return { ok: false, error: (opened.errorCode as TutorAnswerErrorCode) || "provider_error", operationId: opened.runId };
   if (opened.status === "unknown" || opened.status === "dispatched") {
@@ -552,7 +677,7 @@ export async function askStudentTutor(input: {
           if (isTutorConflict(error)) return { ok: false, error: "conflict", operationId: opened.runId };
           return { ok: false, error: "unknown_outcome", operationId: opened.runId };
         }
-        return present(missed, opened.runId);
+        return present(missed, opened.runId, resolvedSubject, selectionMode);
       }
       // Fall through to the metered answer dispatch for a labelled supplementary explanation.
     }
@@ -592,7 +717,11 @@ export async function askStudentTutor(input: {
       providerCalled: executed.snapshot.providerCalled,
     });
     if (!rebuilt) return { ok: false, error: "unavailable", operationId: executed.snapshot.runId };
-    return { ok: true, result: rebuilt, operationId: executed.snapshot.runId };
+    return {
+      ok: true,
+      result: withSubjectMeta(rebuilt, resolvedSubject, selectionMode),
+      operationId: executed.snapshot.runId,
+    };
   }
   if (executed.kind === "needs_completion") {
     try {
@@ -602,5 +731,5 @@ export async function askStudentTutor(input: {
       return { ok: false, error: "unknown_outcome", operationId: executed.runId };
     }
   }
-  return present(executed.outcome, executed.runId);
+  return present(executed.outcome, executed.runId, resolvedSubject, selectionMode);
 }

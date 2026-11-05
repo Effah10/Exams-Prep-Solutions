@@ -6,10 +6,10 @@ import { emptyOnboardingRecord } from "@/lib/student/tours/dashboard-tour";
 
 const STUDENT = "00000000-0000-4000-8000-000000000067";
 const SUBJECTS = [
-  { id: "11111111-1111-4111-8111-111111111111", name: "English Language" },
-  { id: "22222222-2222-4222-8222-222222222222", name: "Mathematics" },
-  { id: "33333333-3333-4333-8333-333333333333", name: "Integrated Science" },
-  { id: "44444444-4444-4444-8444-444444444444", name: "Social Studies" },
+  { id: "11111111-1111-4111-8111-111111111111", name: "English Language", slug: "english-language" },
+  { id: "22222222-2222-4222-8222-222222222222", name: "Mathematics", slug: "mathematics" },
+  { id: "33333333-3333-4333-8333-333333333333", name: "Integrated Science", slug: "integrated-science" },
+  { id: "44444444-4444-4444-8444-444444444444", name: "Social Studies", slug: "social-studies" },
 ] as const;
 
 /**

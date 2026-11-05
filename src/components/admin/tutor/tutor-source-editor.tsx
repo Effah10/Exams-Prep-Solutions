@@ -16,13 +16,15 @@ import { Button } from "@/components/ui/button";
 import { COUNTRIES } from "@/lib/constants/countries";
 import { displayCountryName } from "@/i18n/display";
 import {
-  approveTutorKnowledgeVersionAction,
   previewTutorDeskAction,
   readTutorDeskVersionAction,
   saveTutorSourceDeskAction,
   saveTutorWorkspaceAction,
-  withdrawTutorKnowledgeVersionAction,
 } from "@/lib/admin/tutor-desk-actions";
+import {
+  approveTutorKnowledgeVersionAction,
+  withdrawTutorKnowledgeVersionAction,
+} from "@/lib/admin/tutor-knowledge-actions";
 import {
   canApproveDisplayed,
   canStartCorrection,

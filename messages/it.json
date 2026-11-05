@@ -1131,6 +1131,11 @@
       "lede": "Fai una domanda. Comprendi la risposta. Consulta le fonti.",
       "promptTitle": "Che cosa vuoi capire?",
       "subject": "Materia",
+      "autoDetect": "Rilevamento automatico",
+      "resolvedSubject": "Materia: {subject}",
+      "changeSubject": "Cambia",
+      "subjectChoicesLabel": "Scegli una materia",
+      "subjectClarifyTitle": "Scegli una materia",
       "question": "Domanda",
       "questionPlaceholder": "Scrivi la domanda da spiegare",
       "ask": "Chiedi al tutor",
@@ -1236,7 +1241,10 @@
         "external_budget_exhausted": "La ricerca sulle fonti ufficiali è temporaneamente limitata. Riprova più tardi oggi.",
         "external_no_official_evidence": "Il tutor non ha potuto confermare questa regola dalle pagine ufficiali per l'esame indicato.",
         "external_wrong_period": "Le pagine ufficiali trovate non riguardano l'anno d'esame richiesto.",
-        "external_conflict": "Le pagine ufficiali non concordano su questa regola, quindi il tutor non inventerà una risposta."
+        "external_conflict": "Le pagine ufficiali non concordano su questa regola, quindi il tutor non inventerà una risposta.",
+        "subject_ambiguous": "Più materie potrebbero adattarsi a questa domanda. Scegli la materia da trattare.",
+        "subject_mixed": "Questa domanda riguarda più materie. Scegli quale parte affrontare per prima.",
+        "subject_unsupported": "Questa domanda è fuori dalle materie disponibili nel pilota del tutor IA. Scegli una materia supportata o riformula."
       }
     },
     "revisionPlan": {

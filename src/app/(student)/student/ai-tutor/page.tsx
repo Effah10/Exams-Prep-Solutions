@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { StudentTutorScreen, type StudentTutorSubject } from "@/components/student/tutor/student-tutor";
 import { requireStudent } from "@/lib/auth/require-student";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { filterTutorRoutableSubjects } from "@/lib/tutor/answer/subject-route";
 import { decideStudentTutorAccess } from "@/lib/tutor/student/access";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -30,12 +31,15 @@ export default async function StudentAiTutorPage({
 
   let subjects: StudentTutorSubject[] = [];
   if (access.ok) {
-    const listed = await client.from("subjects").select("id, name").eq("is_active", true).order("display_order");
+    const listed = await client.from("subjects").select("id, name, slug").eq("is_active", true).order("display_order");
     if (!listed.error && Array.isArray(listed.data)) {
-      subjects = listed.data.flatMap((row) => {
-        const item = row as { id?: unknown; name?: unknown };
-        return typeof item.id === "string" && typeof item.name === "string" ? [{ id: item.id, name: item.name }] : [];
+      const rows = listed.data.flatMap((row) => {
+        const item = row as { id?: unknown; name?: unknown; slug?: unknown };
+        return typeof item.id === "string" && typeof item.name === "string" && typeof item.slug === "string"
+          ? [{ id: item.id, name: item.name, slug: item.slug }]
+          : [];
       });
+      subjects = filterTutorRoutableSubjects(rows);
     }
   }
 

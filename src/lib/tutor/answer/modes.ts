@@ -49,21 +49,29 @@ const EXAM_POLICY_PATTERNS = [
   /\b(examination|exam)\b.*\b(mobile\s+phones?|cell\s+phones?|calculators?)\b/i,
 ];
 
-const SUBJECT_MARKERS: Record<string, { id: string; markers: string[] }> = {
+/**
+ * Off-subject checks for a manually selected subject. Marker lists stay topic-based;
+ * IDs are optional fallbacks for fixture tests when no live catalog is passed.
+ */
+const SUBJECT_MARKERS: Record<string, { id?: string; slug: string; markers: string[] }> = {
   english: {
     id: "11111111-1111-4111-8111-111111111111",
+    slug: "english-language",
     markers: ["english", "comprehension", "concord", "essay", "grammar", "letter", "literature", "summary", "lexis"],
   },
   mathematics: {
     id: "22222222-2222-4222-8222-222222222222",
+    slug: "mathematics",
     markers: ["mathematics", "algebra", "geometry", "calculus", "trigonometry", "equation", "quadratic", "fraction"],
   },
   science: {
     id: "33333333-3333-4333-8333-333333333333",
+    slug: "integrated-science",
     markers: ["biology", "photosynthesis", "respiration", "chemistry", "physics", "molecule", "force", "electricity", "krebs"],
   },
   social: {
     id: "44444444-4444-4444-8444-444444444444",
+    slug: "social-studies",
     markers: ["citizenship", "democracy", "constitution", "governance", "culture", "environment", "population"],
   },
 };
@@ -140,17 +148,27 @@ export function canReturnVerifiedExternal(search: TutorExternalSearchState): boo
   return search.enabled === true && search.retrievedEvidence === true;
 }
 
-export function classifyTutorQuestion(question: string, subjectId: string): TutorQuestionKind {
+export function classifyTutorQuestion(
+  question: string,
+  subjectId: string,
+  /** Optional live catalog so off-subject checks use record IDs, not fixture UUIDs alone. */
+  subjects?: readonly { id: string; slug?: string }[],
+): TutorQuestionKind {
   const text = question.trim();
   if (!text) return "unclear";
   if (EXAM_POLICY_PATTERNS.some((pattern) => pattern.test(text))) return "exam_policy";
 
   const tokens = new Set(tutorTokens(text));
+  const selected = subjectId.toLocaleLowerCase("en");
+  const selectedSlug = subjects?.find((subject) => subject.id.toLocaleLowerCase("en") === selected)?.slug?.toLocaleLowerCase("en");
   let bestOther = 0;
   let own = 0;
   for (const subject of Object.values(SUBJECT_MARKERS)) {
     const hits = subject.markers.filter((marker) => tokens.has(marker) || text.toLocaleLowerCase("en").includes(marker)).length;
-    if (subject.id === subjectId.toLocaleLowerCase("en")) own = hits;
+    const isOwn =
+      (subject.id != null && subject.id === selected) ||
+      (selectedSlug != null && subject.slug === selectedSlug);
+    if (isOwn) own = hits;
     else if (hits > bestOther) bestOther = hits;
   }
   if (bestOther >= 2 && bestOther > own) return "off_subject";
@@ -331,13 +349,51 @@ export function assessAnswerClaimSupport(
   return { level: "full", unsupportedAnswerTokens, uncoveredQuestionParts };
 }
 
+/** Practice / worked-example pages often share little wording with the rule page without disagreeing. */
+function looksLikeExercisePassage(passage: TutorPassage): boolean {
+  const haystack = `${passage.sectionLabel}\n${passage.supportText ?? passage.text}`.toLocaleLowerCase("en");
+  return (
+    /\bworked\s+examples?\b/.test(haystack) ||
+    /\bpractice\s+questions?\b/.test(haystack) ||
+    /\boriginal\s+practice\b/.test(haystack) ||
+    /\bchoose\s+the\s+correct\b/.test(haystack) ||
+    /\bexercise\s+\d+\b/.test(haystack) ||
+    /\btry\s+these\b/.test(haystack)
+  );
+}
+
+function passageContentTokenSets(left: TutorPassage, right: TutorPassage) {
+  return {
+    left: new Set(contentTokens(left.supportText ?? left.text)),
+    right: new Set(contentTokens(right.supportText ?? right.text)),
+  };
+}
+
+function passageContentJaccard(left: TutorPassage, right: TutorPassage): number {
+  const { left: leftTokens, right: rightTokens } = passageContentTokenSets(left, right);
+  if (leftTokens.size === 0 || rightTokens.size === 0) return 1;
+  let shared = 0;
+  for (const token of leftTokens) if (rightTokens.has(token)) shared += 1;
+  const union = leftTokens.size + rightTokens.size - shared;
+  return union === 0 ? 1 : shared / union;
+}
+
+function sharedContentTokenCount(left: TutorPassage, right: TutorPassage): number {
+  const { left: leftTokens, right: rightTokens } = passageContentTokenSets(left, right);
+  let shared = 0;
+  for (const token of leftTokens) if (rightTokens.has(token)) shared += 1;
+  return shared;
+}
+
 /**
  * Two relevant approved excerpts that share almost no content wording may disagree.
  * Flag for review; never auto-edit sources or claim a conclusive error.
  *
- * Only the strongest retrieval band is compared, so a weak secondary hit cannot
- * invent a conflict against the top notes. Same-source IDs are not exempt: genuine
- * contradictions inside one manual are still flagged when both sit in that band.
+ * Contenders include the peak retrieval band and passages one point below when they
+ * were retrieved for the model. Exact peak alone must not hide a near-peak contradiction.
+ * Compatible rule-vs-practice pages may share little overall wording; they are exempted
+ * only when one side is exercise-like and they still share substantive content tokens.
+ * A contradictory “worked example” label alone does not exempt a conflict.
  * Prefer revision bodies (`supportText`) when the search RPC supplied them.
  */
 export function suspectTeachingConflict(teaching: readonly TutorPassage[]): boolean {
@@ -347,24 +403,19 @@ export function suspectTeachingConflict(teaching: readonly TutorPassage[]): bool
     if (passage.overlap > peak) peak = passage.overlap;
   }
   if (peak < TUTOR_SOURCE_RELEVANCE_MIN_OVERLAP) return false;
-  const contenders = teaching.filter(
-    (passage) => passage.overlap >= peak - 1 && passage.overlap >= TUTOR_SOURCE_RELEVANCE_MIN_OVERLAP,
-  );
+  const floor = Math.max(peak - 1, TUTOR_SOURCE_RELEVANCE_MIN_OVERLAP);
+  const contenders = teaching.filter((passage) => passage.overlap >= floor);
   if (contenders.length < 2) return false;
   for (let i = 0; i < contenders.length; i += 1) {
     for (let j = i + 1; j < contenders.length; j += 1) {
-      const first = contenders[i];
-      const second = contenders[j];
-      // Prefer unclipped revision bodies so excerpt windows alone cannot invent a conflict.
-      const left = new Set(contentTokens(first.supportText ?? first.text));
-      const right = new Set(contentTokens(second.supportText ?? second.text));
-      if (left.size === 0 || right.size === 0) continue;
-      let shared = 0;
-      for (const token of left) if (right.has(token)) shared += 1;
-      const union = left.size + right.size - shared;
-      const jaccard = union === 0 ? 1 : shared / union;
-      // Low content overlap between top-band hits is treated as a suspected conflict.
-      if (jaccard < 0.18) return true;
+      const first = contenders[i]!;
+      const second = contenders[j]!;
+      const jaccard = passageContentJaccard(first, second);
+      if (jaccard >= 0.18) continue;
+      const exercisePair = looksLikeExercisePassage(first) || looksLikeExercisePassage(second);
+      // Label alone is not enough: contradictory practice must still be assessed.
+      if (exercisePair && sharedContentTokenCount(first, second) >= 3) continue;
+      return true;
     }
   }
   return false;

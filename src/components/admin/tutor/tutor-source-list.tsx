@@ -8,11 +8,8 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 
 import { AdminSelect, type AdminSelectOption } from "@/components/admin/content/admin-select";
 import { ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
-import {
-  approveTutorKnowledgeVersionsBulkAction,
-  deleteTutorDeskItemAction,
-  deleteUnusedTutorCurriculumFileAction,
-} from "@/lib/admin/tutor-desk-actions";
+import { deleteTutorDeskItemAction, deleteUnusedTutorCurriculumFileAction } from "@/lib/admin/tutor-desk-actions";
+import { approveTutorKnowledgeVersionsBulkAction } from "@/lib/admin/tutor-knowledge-actions";
 import { Button } from "@/components/ui/button";
 import { COUNTRIES } from "@/lib/constants/countries";
 import { displayCountryName } from "@/i18n/display";

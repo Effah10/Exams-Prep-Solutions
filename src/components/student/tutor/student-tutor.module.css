@@ -238,6 +238,78 @@
   gap: 0.45rem 0.55rem;
 }
 
+.resolvedSubject {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.75rem;
+  margin: 0.55rem 0 0;
+  color: var(--student-muted);
+  font-size: 0.92rem;
+}
+
+.changeSubject {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--student-navy);
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+
+.changeSubject:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.changeSubject:focus-visible {
+  outline: 3px solid var(--student-focus);
+  outline-offset: 2px;
+}
+
+.subjectChoices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-top: 0.85rem;
+}
+
+.subjectChoice {
+  min-height: 2.4rem;
+  border: 1px solid var(--student-border);
+  border-radius: 0.75rem;
+  background: var(--student-surface);
+  color: var(--student-navy);
+  padding: 0.35rem 0.85rem;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.subjectChoice:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--student-navy) 28%, var(--student-border));
+  background: var(--student-soft);
+}
+
+.subjectChoice:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.subjectChoice:focus-visible {
+  outline: 3px solid var(--student-focus);
+  outline-offset: 2px;
+}
+
+:global([data-theme="dark"]) .changeSubject,
+:global([data-theme="dark"]) .subjectChoice {
+  color: var(--student-ink);
+}
+
 .generated {
   border-radius: 999px;
   background: var(--student-soft);

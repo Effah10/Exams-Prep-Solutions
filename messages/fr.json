@@ -1131,6 +1131,11 @@
       "lede": "Posez une question. Comprenez la réponse. Consultez vos sources.",
       "promptTitle": "Que voulez-vous comprendre ?",
       "subject": "Matière",
+      "autoDetect": "Détection auto",
+      "resolvedSubject": "Matière : {subject}",
+      "changeSubject": "Modifier",
+      "subjectChoicesLabel": "Choisir une matière",
+      "subjectClarifyTitle": "Choisir une matière",
       "question": "Question",
       "questionPlaceholder": "Écrivez la question à expliquer",
       "ask": "Demander au tuteur",
@@ -1236,7 +1241,10 @@
         "external_budget_exhausted": "La recherche de sources officielles est temporairement limitée. Réessayez plus tard aujourd'hui.",
         "external_no_official_evidence": "Le tuteur n'a pas pu confirmer cette règle à partir de pages officielles pour l'examen indiqué.",
         "external_wrong_period": "Les pages officielles trouvées ne couvrent pas l'année d'examen demandée.",
-        "external_conflict": "Les pages officielles ne sont pas d'accord sur cette règle, donc le tuteur n'inventera pas de réponse."
+        "external_conflict": "Les pages officielles ne sont pas d'accord sur cette règle, donc le tuteur n'inventera pas de réponse.",
+        "subject_ambiguous": "Plusieurs matières peuvent correspondre à cette question. Choisissez la matière à traiter.",
+        "subject_mixed": "Cette question porte sur plusieurs matières. Choisissez d'abord la partie à traiter.",
+        "subject_unsupported": "Cette question est hors des matières disponibles dans le pilote du tuteur IA. Choisissez une matière prise en charge ou reformulez."
       }
     },
     "revisionPlan": {

@@ -546,6 +546,92 @@ test("same-source continuation pages in a weaker retrieval band do not invent a 
   assert.equal(suspectTeachingConflict([primary, secondary]), false);
 });
 
+test("near-peak complementary concord pages do not invent a conflict against the peak note", () => {
+  const page14 = passageFrom(
+    {
+      ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+      sectionId: "78567b92-64aa-4b21-96b5-680b017abac7",
+      bodyText: CONCORD_LIVE_PAGE_14_BODY,
+      pageStart: 14,
+      pageEnd: 14,
+    },
+    4,
+    clipPassage(CONCORD_LIVE_PAGE_14_BODY, tutorQueryTokens("Explain concord with either/or and neither/nor.")).text,
+  );
+  const page15 = passageFrom(
+    {
+      ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+      sectionId: "4ccf1883-e40a-4f64-971c-f9b6980cc85e",
+      bodyText: CONCORD_LIVE_PAGE_15_BODY,
+      pageStart: 15,
+      pageEnd: 15,
+    },
+    3,
+    clipPassage(CONCORD_LIVE_PAGE_15_BODY, tutorQueryTokens("Explain concord with either/or and neither/nor.")).text,
+  );
+  const page16 = passageFrom(
+    {
+      ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+      sectionId: "c204dc81-14a7-495f-a845-570a232157f5",
+      bodyText:
+        "Original Practice Questions Choose the correct form: Either the boys or the girl ___ coming. Neither the books nor the pen ___ on the table.",
+      pageStart: 16,
+      pageEnd: 16,
+    },
+    3,
+  );
+  assert.equal(suspectTeachingConflict([page14, page15, page16]), false);
+});
+
+test("a contradictory passage one point below the peak is still assessed", () => {
+  const peak = passageFrom(
+    {
+      ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+      sectionId: "fixture-peak-claim",
+      bodyText: "SYNTHETIC_TEACHING Plants make food using light only inside green leaves at noon.",
+      pageStart: 2,
+      pageEnd: 2,
+    },
+    4,
+  );
+  const nearPeakContradiction = passageFrom(
+    {
+      ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+      sectionId: "fixture-near-peak-alt",
+      bodyText: "SYNTHETIC_ALT Animals digest starch using enzymes exclusively during night metabolism.",
+      pageStart: 20,
+      pageEnd: 20,
+    },
+    3,
+  );
+  assert.equal(suspectTeachingConflict([peak, nearPeakContradiction]), true);
+});
+
+test("a contradictory worked example is not exempted merely by a practice label", () => {
+  const peak = passageFrom(
+    {
+      ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+      sectionId: "fixture-peak-rule",
+      bodyText: "SYNTHETIC_TEACHING Plants make food using light only inside green leaves at noon.",
+      pageStart: 2,
+      pageEnd: 2,
+    },
+    4,
+  );
+  const labelledContradiction = passageFrom(
+    {
+      ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+      sectionId: "fixture-practice-contradiction",
+      bodyText:
+        "Worked Examples Animals digest starch using enzymes exclusively during night metabolism. Practice Questions Choose the correct form.",
+      pageStart: 20,
+      pageEnd: 20,
+    },
+    3,
+  );
+  assert.equal(suspectTeachingConflict([peak, labelledContradiction]), true);
+});
+
 test("genuine contradictory passages in the same source are still flagged", () => {
   const left = passageFrom(
     {

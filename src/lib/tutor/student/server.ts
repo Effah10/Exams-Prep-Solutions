@@ -7,6 +7,7 @@ import { parseTutorAiConfig } from "@/lib/tutor/answer/config";
 import type { ExpansionCompletion, ExpansionDispatch, ExpansionStage } from "@/lib/tutor/answer/expansion-flow";
 import type { TutorCompletion } from "@/lib/tutor/answer/orchestrate";
 import { createTutorFakeProvider } from "@/lib/tutor/answer/providers/fake";
+import type { TutorRoutableSubject, TutorSubjectSelectionMode } from "@/lib/tutor/answer/subject-route";
 import type { TutorAnswerRequest } from "@/lib/tutor/answer/types";
 import type { TutorResourceKind } from "@/lib/tutor/knowledge/limits";
 import { realignTutorPassageExcerpts, referenceLooksLikeInstructions } from "@/lib/tutor/knowledge/retrieve";
@@ -134,6 +135,8 @@ function studentStore(studentId: string, request: TutorAnswerRequest): StudentTu
     async begin(input) {
       const { data, error } = await admin.rpc("student_tutor_begin", {
         ...scope,
+        // Prefer the begin payload so Stage C1 can resolve auto-detect after store creation.
+        p_subject_id: input.subjectId || scope.p_subject_id,
         p_question_hash: input.questionHash,
         p_input_hash: input.inputHash,
         p_provider: input.provider,
@@ -335,6 +338,8 @@ export async function runStudentTutorAsk(input: {
   studentId: string;
   mode: "allowlist" | "on";
   request: TutorAnswerRequest;
+  subjects?: TutorRoutableSubject[];
+  subjectMode?: TutorSubjectSelectionMode;
 }): Promise<StudentTutorAskResult> {
   const config = parseTutorAiConfig(process.env);
   if (!config.enabled) return { ok: false, error: "not_configured", operationId: input.request.operationId ?? null };
@@ -342,17 +347,19 @@ export async function runStudentTutorAsk(input: {
   if (!operationId) return { ok: false, error: "invalid_scope", operationId: null };
   const admin = createSupabaseAdminClient();
   const includeSynthetic = input.mode === "allowlist";
-  const scopeArgs = {
-    p_student_id: input.studentId,
-    p_country_code: input.request.countryCode,
-    p_curriculum_code: input.request.curriculumCode,
-    p_subject_id: input.request.subjectId,
-    p_level_code: input.request.levelCode,
-    p_language_code: input.request.languageCode,
-    p_include_synthetic: includeSynthetic,
-  };
+  // Subject may still be empty in auto mode; askStudentTutor resolves it before search().
   const search: StudentScopeSearch = {
     async search(query) {
+      // Bound to the request subject at call time (after C1 resolution mutates request.subjectId).
+      const scopeArgs = {
+        p_student_id: input.studentId,
+        p_country_code: input.request.countryCode,
+        p_curriculum_code: input.request.curriculumCode,
+        p_subject_id: input.request.subjectId,
+        p_level_code: input.request.levelCode,
+        p_language_code: input.request.languageCode,
+        p_include_synthetic: includeSynthetic,
+      };
       const { data, error } = await admin.rpc("student_tutor_search_scope", { ...scopeArgs, p_query: query });
       if (error) throw searchError(error);
       const hit = parseScopeHit(data);
@@ -369,6 +376,15 @@ export async function runStudentTutorAsk(input: {
       };
     },
     async citations(sectionIds) {
+      const scopeArgs = {
+        p_student_id: input.studentId,
+        p_country_code: input.request.countryCode,
+        p_curriculum_code: input.request.curriculumCode,
+        p_subject_id: input.request.subjectId,
+        p_level_code: input.request.levelCode,
+        p_language_code: input.request.languageCode,
+        p_include_synthetic: includeSynthetic,
+      };
       const { data, error } = await admin.rpc("student_tutor_read_citations", {
         ...scopeArgs,
         p_section_ids: [...sectionIds],
@@ -393,5 +409,7 @@ export async function runStudentTutorAsk(input: {
     operationId,
     // Off by default. Live keys are never required for ordinary learning questions.
     external: buildTutorExternalRuntime(process.env),
+    subjects: input.subjects,
+    subjectMode: input.subjectMode,
   });
 }

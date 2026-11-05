@@ -28,7 +28,8 @@ export const TUTOR_SUPPLEMENTARY_SYSTEM = [
   "Return one JSON object only with keys status, answer and citationIds.",
   'status must be "answered" or "insufficient_evidence".',
   "citationIds must be [].",
-  "If status is answered, answer must be a short plain-text SHS-level explanation.",
+  "If status is answered, answer must be a short plain-text SHS-level explanation for the stated subject only.",
+  "When a subject is provided, stay inside that subject. Do not redefine the question under a different subject.",
   "If status is insufficient_evidence, answer must be null.",
   "Do not invent current examination rules, prescribed texts, official marking policies, page numbers, document titles or sources.",
   "Do not claim the explanation was checked against approved teaching notes.",
@@ -37,27 +38,37 @@ export const TUTOR_SUPPLEMENTARY_SYSTEM = [
 ].join("\n");
 
 /** Question and passage data for a source-supported model call. */
-export function buildTutorAnswerUserPrompt(question: string, teaching: readonly TutorPassage[]) {
+export function buildTutorAnswerUserPrompt(
+  question: string,
+  teaching: readonly TutorPassage[],
+  subjectLabel?: string | null,
+) {
+  const subject = subjectLabel?.trim() || null;
   return JSON.stringify({
     mode: "source_supported",
+    subject,
     question,
     passages: teaching.map((passage) => ({
       id: passage.sectionId,
       text: passage.text,
     })),
-    instruction:
-      "Use only these passages. Cite only their id values. Titles and pages are assigned by the server. If they do not support the answer, return insufficient_evidence.",
+    instruction: subject
+      ? `Answer only for ${subject}. Use only these passages. Cite only their id values. Titles and pages are assigned by the server. If they do not support the answer, return insufficient_evidence.`
+      : "Use only these passages. Cite only their id values. Titles and pages are assigned by the server. If they do not support the answer, return insufficient_evidence.",
   });
 }
 
 /** Question data for a supplementary explanation. No teaching passages are supplied. */
-export function buildTutorSupplementaryUserPrompt(question: string) {
+export function buildTutorSupplementaryUserPrompt(question: string, subjectLabel?: string | null) {
+  const subject = subjectLabel?.trim() || null;
   return JSON.stringify({
     mode: "supplementary_explanation",
+    subject,
     question,
     passages: [],
-    instruction:
-      "Give a clearly general SHS-level explanation only if the question is a learning question in scope. citationIds must be []. Do not invent exam rules, prescribed texts or sources.",
+    instruction: subject
+      ? `Give a clearly general SHS-level explanation for ${subject} only if the question is a learning question in that subject. Do not answer from another subject. citationIds must be []. Do not invent exam rules, prescribed texts or sources.`
+      : "Give a clearly general SHS-level explanation only if the question is a learning question in scope. citationIds must be []. Do not invent exam rules, prescribed texts or sources.",
   });
 }
 

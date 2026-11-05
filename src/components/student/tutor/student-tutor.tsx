@@ -14,7 +14,10 @@ import type { TutorExternalCitation } from "@/lib/tutor/external/types";
 import type { StudentTutorBlock } from "@/lib/tutor/student/access";
 import styles from "./student-tutor.module.css";
 
-export type StudentTutorSubject = { id: string; name: string };
+export type StudentTutorSubject = { id: string; name: string; slug: string };
+
+/** Sentinel for Stage C1 auto-detect. Not a database subject id. */
+export const STUDENT_TUTOR_AUTO_SUBJECT = "auto";
 
 export type StudentTutorScopeCodes = {
   countryCode: string;
@@ -77,7 +80,7 @@ export function StudentTutorScreen({
 }) {
   const t = useTranslations("student.tutor");
   const tNav = useTranslations("student.nav");
-  const [subjectId, setSubjectId] = useState(subjects[0]?.id ?? "");
+  const [subjectId, setSubjectId] = useState(STUDENT_TUTOR_AUTO_SUBJECT);
   const [question, setQuestion] = useState(initialQuestion);
   const [result, setResult] = useState<TutorAnswerResult | null>(null);
   const [error, setError] = useState<(typeof ERRORS)[number] | null>(null);
@@ -103,34 +106,63 @@ export function StudentTutorScreen({
       ].join(" · ")
     : "";
 
-  function operationId() {
-    const key = `${subjectId}\n${question}`;
+  function operationId(nextSubject = subjectId, nextQuestion = question) {
+    const key = `${nextSubject}\n${nextQuestion}`;
     if (operation.current.key !== key) operation.current = { key, id: crypto.randomUUID() };
     return operation.current.id;
   }
 
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function submitAsk(nextSubject: string, nextQuestion: string) {
     if (!access.ok || pending) return;
-    const currentQuestion = question;
-    const currentSubject = subjectId;
-    const currentOperation = operationId();
+    const currentOperation = operationId(nextSubject, nextQuestion);
     setError(null);
     setResult(null);
     startTransition(async () => {
       const response = preview
-        ? await previewResult(preview, currentQuestion, {
+        ? await previewResult(preview, nextQuestion, {
             answer: t("previewAnswer"),
             title: t("previewSource"),
             excerpt: t("previewExcerpt"),
           })
-        : await askStudentTutorAction({ subjectId: currentSubject, question: currentQuestion, operationId: currentOperation });
+        : await askStudentTutorAction({
+            subjectId: nextSubject,
+            question: nextQuestion,
+            operationId: currentOperation,
+          });
       if (response.status === "error") {
         setError(knownError(response.code));
         return;
       }
       setResult(response.result);
+      // Sync the control after a successful auto resolution so Change can return to Auto detect.
+      // The answer card always reads subject from result.resolvedSubject, never from this dropdown.
+      if (
+        nextSubject === STUDENT_TUTOR_AUTO_SUBJECT &&
+        response.result.resolvedSubject?.id &&
+        response.result.insufficientReason !== "subject_ambiguous" &&
+        response.result.insufficientReason !== "subject_mixed" &&
+        response.result.insufficientReason !== "subject_unsupported"
+      ) {
+        setSubjectId(response.result.resolvedSubject.id);
+      }
     });
+  }
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    submitAsk(subjectId, question);
+  }
+
+  function onChangeSubject() {
+    setSubjectId(STUDENT_TUTOR_AUTO_SUBJECT);
+    setResult(null);
+    setError(null);
+  }
+
+  function onPickCandidate(id: string) {
+    // Pass the chosen id directly into submit (do not wait for React state).
+    setSubjectId(id);
+    submitAsk(id, question);
   }
 
   return (
@@ -161,11 +193,13 @@ export function StudentTutorScreen({
                 value={subjectId}
                 disabled={pending || subjects.length === 0}
                 onChange={(event) => {
+                  // Clearing the answer prevents the dropdown from relabelling a prior response.
                   setSubjectId(event.target.value);
                   setResult(null);
                   setError(null);
                 }}
               >
+                <option value={STUDENT_TUTOR_AUTO_SUBJECT}>{t("autoDetect")}</option>
                 {subjects.length === 0 ? <option value="">{t("emptySubjects")}</option> : null}
                 {subjects.map((subject) => (
                   <option key={subject.id} value={subject.id}>
@@ -229,7 +263,9 @@ export function StudentTutorScreen({
           {t(`errors.${error}`)}
         </p>
       ) : null}
-      {result ? <Answer result={result} /> : null}
+      {result ? (
+        <Answer result={result} onChangeSubject={onChangeSubject} onPickCandidate={onPickCandidate} pending={pending} />
+      ) : null}
     </div>
   );
 }
@@ -301,10 +337,18 @@ const INSUFFICIENT_REASONS = [
   "external_no_official_evidence",
   "external_wrong_period",
   "external_conflict",
+  "subject_ambiguous",
+  "subject_mixed",
+  "subject_unsupported",
 ] as const;
 
-function insufficientTitleKey(reason: string | null): "noMatchTitle" | "policyUnavailableTitle" | "periodUnclearTitle" | "officialCheckTitle" {
+function insufficientTitleKey(
+  reason: string | null,
+): "noMatchTitle" | "policyUnavailableTitle" | "periodUnclearTitle" | "officialCheckTitle" | "subjectClarifyTitle" {
   if (reason === "exam_period_unclear") return "periodUnclearTitle";
+  if (reason === "subject_ambiguous" || reason === "subject_mixed" || reason === "subject_unsupported") {
+    return "subjectClarifyTitle";
+  }
   if (
     reason === "exam_policy_unavailable" ||
     reason === "external_search_unavailable" ||
@@ -320,7 +364,17 @@ function insufficientTitleKey(reason: string | null): "noMatchTitle" | "policyUn
   return "noMatchTitle";
 }
 
-function Answer({ result }: { result: TutorAnswerResult }) {
+function Answer({
+  result,
+  onChangeSubject,
+  onPickCandidate,
+  pending,
+}: {
+  result: TutorAnswerResult;
+  onChangeSubject: () => void;
+  onPickCandidate: (subjectId: string) => void;
+  pending: boolean;
+}) {
   const t = useTranslations("student.tutor");
   const reason = result.insufficientReason;
   const reasonText =
@@ -333,11 +387,30 @@ function Answer({ result }: { result: TutorAnswerResult }) {
       : result.answerMode === "verified_external"
         ? t("infoVerifiedExternal")
         : t("infoSupplementary");
+  const candidates = result.subjectCandidates ?? [];
+  const needsSubjectPick =
+    reason === "subject_ambiguous" || reason === "subject_mixed" || reason === "subject_unsupported";
+
   if (!result.answer) {
     return (
       <section className={styles.noticeCard} role="status">
         <h2 className={styles.closedTitle}>{t(insufficientTitleKey(reason))}</h2>
         <p className={styles.closedBody}>{reasonText ?? t("insufficient.no_approved_match")}</p>
+        {needsSubjectPick && candidates.length > 0 ? (
+          <div className={styles.subjectChoices} role="group" aria-label={t("subjectChoicesLabel")}>
+            {candidates.map((candidate) => (
+              <button
+                key={candidate.id}
+                type="button"
+                className={styles.subjectChoice}
+                disabled={pending}
+                onClick={() => onPickCandidate(candidate.id)}
+              >
+                {candidate.name}
+              </button>
+            ))}
+          </div>
+        ) : null}
       </section>
     );
   }
@@ -351,6 +424,16 @@ function Answer({ result }: { result: TutorAnswerResult }) {
         <span className={styles.generated}>{t("aiBadge")}</span>
         <AnswerOriginInfo key={result.answerMode} message={infoMessage} />
       </div>
+      {result.resolvedSubject ? (
+        <p className={styles.resolvedSubject}>
+          <span>
+            {t("resolvedSubject", { subject: result.resolvedSubject.name })}
+          </span>
+          <button type="button" className={styles.changeSubject} onClick={onChangeSubject} disabled={pending}>
+            {t("changeSubject")}
+          </button>
+        </p>
+      ) : null}
       {result.answer ? <p className={styles.body}>{result.answer}</p> : null}
       {result.supplementaryAnswer ? (
         <div className={styles.noticeCard}>

@@ -132,6 +132,23 @@ test("invalid citations and malformed output fail without inventing a source", a
     parseTutorAnswerModelOutput('{"status":"answered","answer":"From the note.","citationIds":["fixture-teach-1"]}', ["fixture-teach-1"]).ok,
     true,
   );
+  const supplementaryInvented = parseTutorAnswerModelOutput(
+    '{"status":"answered","answer":"In Social Studies, power is influence over others.","citationIds":["invented-note"]}',
+    [],
+    { allowEmptyCitations: true },
+  );
+  assert.equal(supplementaryInvented.ok, true);
+  if (supplementaryInvented.ok) {
+    assert.deepEqual(supplementaryInvented.value.citationIds, []);
+    assert.match(supplementaryInvented.value.answer ?? "", /Social Studies/);
+  }
+  const supplementaryMissingIds = parseTutorAnswerModelOutput(
+    '{"status":"answered","answer":"In Social Studies, power is influence over others."}',
+    [],
+    { allowEmptyCitations: true },
+  );
+  assert.equal(supplementaryMissingIds.ok, true);
+  if (supplementaryMissingIds.ok) assert.deepEqual(supplementaryMissingIds.value.citationIds, []);
 });
 
 test("prompt-injection wording in a passage does not become a verified answer claim", async () => {

@@ -1,10 +1,12 @@
 import type { TutorExternalCitation } from "../external/types.ts";
 import type { TutorCitation, TutorPassage } from "../knowledge/types.ts";
 import type { TutorAnswerMode } from "./modes.ts";
+import type { TutorRoutableSubject, TutorSubjectSelectionMode } from "./subject-route.ts";
 
 export type TutorAnswerStatus = "answered" | "insufficient_evidence";
 export type { TutorAnswerMode };
 export type { TutorExternalCitation };
+export type { TutorRoutableSubject, TutorSubjectSelectionMode };
 
 /** Model output after validation. Titles and pages come from server metadata, not the model. */
 export type TutorAnswerModelPayload = {
@@ -40,6 +42,12 @@ export type TutorAnswerResult = {
   contentConflictSuspected: boolean;
   providerCalled: boolean;
   limitations: readonly string[];
+  /** Subject used for retrieval after auto-detect or manual choice. */
+  resolvedSubject?: TutorRoutableSubject | null;
+  /** How the subject was chosen for this ask. */
+  subjectSelection?: TutorSubjectSelectionMode | null;
+  /** When subject clarification is required, the permitted options to offer. */
+  subjectCandidates?: TutorRoutableSubject[];
 };
 
 export type TutorAnswerErrorCode =
@@ -71,6 +79,11 @@ export type TutorAnswerRequest = {
   question: string;
   /** Stable id for this ask. Retries of the same ask reuse it. */
   operationId?: string | null;
+  /**
+   * Display name of the resolved academic subject (not UI language).
+   * Used to keep model generation inside the selected subject on every path.
+   */
+  subjectLabel?: string | null;
 };
 
 export type TutorAnswerEvidence = {

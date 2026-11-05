@@ -1131,6 +1131,11 @@
       "lede": "Ask a question. Understand the answer. Explore your sources.",
       "promptTitle": "What would you like to understand?",
       "subject": "Subject",
+      "autoDetect": "Auto detect",
+      "resolvedSubject": "Subject: {subject}",
+      "changeSubject": "Change",
+      "subjectChoicesLabel": "Choose a subject",
+      "subjectClarifyTitle": "Choose a subject",
       "question": "Question",
       "questionPlaceholder": "Type the question you want explained",
       "ask": "Ask tutor",
@@ -1236,7 +1241,10 @@
         "external_budget_exhausted": "Official-source search is temporarily limited. Try again later today.",
         "external_no_official_evidence": "The tutor could not confirm this rule from official pages for the examination you specified.",
         "external_wrong_period": "Official pages found do not cover the examination year you asked about.",
-        "external_conflict": "Official pages disagree on this rule, so the tutor will not invent an answer."
+        "external_conflict": "Official pages disagree on this rule, so the tutor will not invent an answer.",
+        "subject_ambiguous": "More than one subject could fit this question. Choose the subject you want answered.",
+        "subject_mixed": "This question covers more than one subject. Choose which part to address first.",
+        "subject_unsupported": "This question is outside the subjects available in the AI Tutor pilot. Choose a supported subject or rephrase."
       }
     },
     "revisionPlan": {

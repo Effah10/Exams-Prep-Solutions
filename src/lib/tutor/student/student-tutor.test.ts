@@ -922,3 +922,467 @@ test("b2-exam-policy-v2 hash does not resume earlier external_no_official_eviden
   assert.equal(store.runs[0]?.insufficientReason, "external_no_official_evidence");
   assert.equal(store.runs[1]?.questionHash, currentHash);
 });
+
+const PILOT_SUBJECTS = [
+  { id: "11111111-1111-4111-8111-111111111111", slug: "english-language", name: "English Language" },
+  { id: "22222222-2222-4222-8222-222222222222", slug: "mathematics", name: "Mathematics" },
+  { id: "33333333-3333-4333-8333-333333333333", slug: "integrated-science", name: "Integrated Science" },
+  { id: "44444444-4444-4444-8444-444444444444", slug: "social-studies", name: "Social Studies" },
+] as const;
+
+test("Stage C1 auto-detect clarifies ambiguous subjects with zero model calls and zero allowance", async () => {
+  const counted = counting("ok");
+  const store = new MemoryStudentTutorStore(5);
+  const searchCalls = { n: 0 };
+  const asked = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: {
+      ...request("Explain power", "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c1c1"),
+      subjectId: "",
+    },
+    documents: TUTOR_ANSWER_TEACHING_FIXTURES,
+    search: {
+      async search() {
+        searchCalls.n += 1;
+        return { evidence: { teaching: [], syllabus: [], queryTruncated: false, teachingOmitted: false, reason: null }, approvedTeaching: false };
+      },
+      async citations() {
+        return [];
+      },
+    },
+    config: config(),
+    provider: counted.provider,
+    store,
+    operationId: "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c1c1",
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "auto",
+  });
+  assert.equal(asked.ok, true);
+  if (!asked.ok) return;
+  assert.equal(asked.result.insufficientReason, "subject_ambiguous");
+  assert.ok((asked.result.subjectCandidates?.length ?? 0) >= 2);
+  assert.equal(asked.result.providerCalled, false);
+  assert.equal(counted.calls(), 0);
+  assert.equal(store.runs.length, 0);
+  assert.equal(store.allowance.length, 0);
+  assert.equal(searchCalls.n, 0);
+});
+
+test("Stage C1 unsupported subjects stay out of core subjects without consuming allowance", async () => {
+  const counted = counting("ok");
+  const store = new MemoryStudentTutorStore(5);
+  const asked = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: {
+      ...request("Explain French irregular verbs", "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c102"),
+      subjectId: "auto",
+    },
+    documents: TUTOR_ANSWER_TEACHING_FIXTURES,
+    config: config(),
+    provider: counted.provider,
+    store,
+    operationId: "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c102",
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "auto",
+  });
+  assert.equal(asked.ok, true);
+  if (!asked.ok) return;
+  assert.equal(asked.result.insufficientReason, "subject_unsupported");
+  assert.equal(asked.result.subjectCandidates?.length ?? 0, 0);
+  assert.equal(counted.calls(), 0);
+  assert.equal(store.allowance.length, 0);
+});
+
+test("Stage C1 rejects unauthorised manual subject ids before retrieval", async () => {
+  const counted = counting("ok");
+  const store = new MemoryStudentTutorStore(5);
+  const asked = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: {
+      ...request("Explain photosynthesis", "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c103"),
+      subjectId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    },
+    documents: TUTOR_ANSWER_TEACHING_FIXTURES,
+    config: config(),
+    provider: counted.provider,
+    store,
+    operationId: "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c103",
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "manual",
+  });
+  assert.equal(asked.ok, false);
+  if (!asked.ok) assert.equal(asked.error, "invalid_scope");
+  assert.equal(counted.calls(), 0);
+  assert.equal(store.allowance.length, 0);
+});
+
+test("Stage C1 manual override uses the chosen subject and does not replay another subject's answer", async () => {
+  let calls = 0;
+  const provider: TheoryAssessmentProvider = {
+    id: "fake",
+    model: "fake-tutor-v1",
+    async assess() {
+      calls += 1;
+      return {
+        ok: true,
+        usage: { inputTokens: 10, outputTokens: 20, cachedInputTokens: 0 },
+        content: JSON.stringify({
+          status: "answered",
+          answer: "A general SHS explanation of power for the selected subject.",
+          citationIds: [],
+        }),
+      };
+    },
+  };
+  const store = new MemoryStudentTutorStore(5);
+  const mathsOp = "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c104";
+  const scienceOp = "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c105";
+  const question = "Explain power";
+  const maths = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: { ...request(question, mathsOp), subjectId: PILOT_SUBJECTS[1].id },
+    documents: [],
+    config: config(),
+    provider,
+    store,
+    operationId: mathsOp,
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "manual",
+  });
+  assert.equal(maths.ok, true);
+  if (!maths.ok) return;
+  assert.equal(maths.result.resolvedSubject?.slug, "mathematics");
+
+  const science = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: { ...request(question, scienceOp), subjectId: PILOT_SUBJECTS[2].id },
+    documents: [],
+    config: config(),
+    provider,
+    store,
+    operationId: scienceOp,
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "manual",
+  });
+  assert.equal(science.ok, true);
+  if (!science.ok) return;
+  assert.equal(science.result.resolvedSubject?.slug, "integrated-science");
+  assert.notEqual(maths.operationId, science.operationId);
+  assert.equal(store.runs.length, 2);
+  assert.ok(store.runs[0]?.scopeKey.includes(PILOT_SUBJECTS[1].id));
+  assert.ok(store.runs[1]?.scopeKey.includes(PILOT_SUBJECTS[2].id));
+  assert.notEqual(store.runs[0]?.scopeKey, store.runs[1]?.scopeKey);
+  assert.equal(calls, 2);
+});
+test("Stage C1 ordinary learning after auto-resolve makes zero external search calls", async () => {
+  const counted = counting("ok");
+  const store = new MemoryStudentTutorStore(5);
+  const searchCalls = { n: 0 };
+  const englishNote: TutorKnowledgeDocument = {
+    ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+    subjectId: PILOT_SUBJECTS[0].id,
+    sectionId: "english-concord-1",
+    documentTitle: "English concord notes",
+    bodyText:
+      "Subjects joined by either or or neither nor agree with the nearer subject. Neither the books nor the pen is on the table.",
+  };
+  const asked = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: {
+      ...request("Explain the nearer subject rule for neither nor", "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c106"),
+      subjectId: "",
+    },
+    documents: [englishNote],
+    config: config(),
+    provider: counted.provider,
+    store,
+    operationId: "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c106",
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "auto",
+    external: enabledExternal(searchCalls),
+  });
+  assert.equal(asked.ok, true);
+  if (!asked.ok) return;
+  assert.equal(asked.result.resolvedSubject?.slug, "english-language");
+  assert.equal(searchCalls.n, 0);
+});
+
+test("Stage C1 exam-policy without subject signal asks for a subject instead of defaulting to English", async () => {
+  const counted = counting("ok");
+  const store = new MemoryStudentTutorStore(5);
+  const asked = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: {
+      ...request("Are mobile phones allowed in the 2026 WASSCE examination hall?", "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c107"),
+      subjectId: "auto",
+    },
+    documents: [],
+    config: config(),
+    provider: counted.provider,
+    store,
+    operationId: "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c107",
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "auto",
+  });
+  assert.equal(asked.ok, true);
+  if (!asked.ok) return;
+  assert.equal(asked.result.insufficientReason, "subject_ambiguous");
+  assert.equal(asked.result.subjectCandidates?.length, 4);
+  assert.equal(counted.calls(), 0);
+  assert.equal(store.allowance.length, 0);
+});
+
+test("Stage C1 maths notation auto-resolves without treating bare solve as Maths", async () => {
+  const counted = counting("ok");
+  const store = new MemoryStudentTutorStore(5);
+  const req = {
+    ...request("Solve 2x + 5 = 13.", "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c108"),
+    subjectId: "auto",
+  };
+  const searchedWithSubject: string[] = [];
+  const asked = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: req,
+    documents: [],
+    config: config(),
+    provider: counted.provider,
+    store,
+    operationId: "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c108",
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "auto",
+    search: {
+      async search() {
+        // Auto-detect mutates the shared request before the first retrieval call.
+        searchedWithSubject.push(req.subjectId);
+        return {
+          evidence: { teaching: [], syllabus: [], queryTruncated: false, teachingOmitted: false, reason: null },
+          approvedTeaching: false,
+        };
+      },
+      async citations() {
+        return [];
+      },
+    },
+  });
+  assert.equal(asked.ok, true);
+  if (!asked.ok) return;
+  assert.equal(asked.result.resolvedSubject?.slug, "mathematics");
+  assert.notEqual(asked.result.insufficientReason, "subject_unsupported");
+  assert.deepEqual(searchedWithSubject, [PILOT_SUBJECTS[1].id]);
+  assert.equal(store.runs[0]?.scopeKey.includes(PILOT_SUBJECTS[1].id), true);
+});
+
+test("Stage C1 clarification pick binds subject into supplementary generation and result label", async () => {
+  let seenUser = "";
+  const provider: TheoryAssessmentProvider = {
+    id: "fake",
+    model: "fake-tutor-v1",
+    async assess(input) {
+      seenUser = input.user;
+      return {
+        ok: true,
+        usage: { inputTokens: 8, outputTokens: 20, cachedInputTokens: 0 },
+        content: JSON.stringify({
+          status: "answered",
+          answer: "In integrated science, power is the rate of doing work or transferring energy.",
+          citationIds: [],
+        }),
+      };
+    },
+  };
+  const store = new MemoryStudentTutorStore(5);
+  const op = "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c109";
+  const asked = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: {
+      ...request("Explain power", op),
+      subjectId: PILOT_SUBJECTS[2].id,
+    },
+    documents: [],
+    config: config(),
+    provider,
+    store,
+    operationId: op,
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "manual",
+  });
+  assert.equal(asked.ok, true);
+  if (!asked.ok) return;
+  assert.equal(asked.result.resolvedSubject?.slug, "integrated-science");
+  assert.equal(asked.result.resolvedSubject?.name, "Integrated Science");
+  assert.match(seenUser, /Integrated Science/);
+  assert.doesNotMatch(asked.result.answer ?? "", /social studies/i);
+  assert.equal(store.runs[0]?.scopeKey.includes(PILOT_SUBJECTS[2].id), true);
+});
+
+test("Stage C1 Social Studies supplementary discards invented citations and stays usable", async () => {
+  const provider: TheoryAssessmentProvider = {
+    id: "fake",
+    model: "fake-tutor-v1",
+    async assess(input) {
+      const body = JSON.parse(input.user) as { subject?: string; mode?: string };
+      assert.equal(body.mode, "supplementary_explanation");
+      assert.equal(body.subject, "Social Studies");
+      return {
+        ok: true,
+        usage: { inputTokens: 10, outputTokens: 24, cachedInputTokens: 0 },
+        content: JSON.stringify({
+          status: "answered",
+          answer:
+            "In Social Studies, power is the ability of a person or group to influence the actions or decisions of others.",
+          // Observed failure mode: model invents passage ids when no teaching notes were supplied.
+          citationIds: ["19937891-2016-405d-b414-0d09ea882e1e"],
+        }),
+      };
+    },
+  };
+  const store = new MemoryStudentTutorStore(5);
+  const op = "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c10c";
+  const asked = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: { ...request("Explain power", op), subjectId: PILOT_SUBJECTS[3].id },
+    documents: [],
+    config: config(),
+    provider,
+    store,
+    operationId: op,
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "manual",
+  });
+  assert.equal(asked.ok, true);
+  if (!asked.ok) return;
+  assert.equal(asked.result.resolvedSubject?.slug, "social-studies");
+  assert.equal(asked.result.answerMode, "supplementary_explanation");
+  assert.equal(asked.result.citations.length, 0);
+  assert.match(asked.result.answer ?? "", /Social Studies/i);
+  assert.equal(store.runs[0]?.status, "succeeded");
+});
+
+test("Stage C1 Science replay stays isolated from a later Social Studies answer", async () => {
+  const provider: TheoryAssessmentProvider = {
+    id: "fake",
+    model: "fake-tutor-v1",
+    async assess(input) {
+      const body = JSON.parse(input.user) as { subject?: string };
+      return {
+        ok: true,
+        usage: { inputTokens: 8, outputTokens: 18, cachedInputTokens: 0 },
+        content: JSON.stringify({
+          status: "answered",
+          answer: `Subject-bound explanation for ${body.subject}.`,
+          citationIds: [],
+        }),
+      };
+    },
+  };
+  const store = new MemoryStudentTutorStore(5);
+  const scienceOp = "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c10d";
+  const socialOp = "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c10e";
+  const science = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: { ...request("Explain power", scienceOp), subjectId: PILOT_SUBJECTS[2].id },
+    documents: [],
+    config: config(),
+    provider,
+    store,
+    operationId: scienceOp,
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "manual",
+  });
+  const social = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: { ...request("Explain power", socialOp), subjectId: PILOT_SUBJECTS[3].id },
+    documents: [],
+    config: config(),
+    provider,
+    store,
+    operationId: socialOp,
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "manual",
+  });
+  const scienceReplay = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: { ...request("Explain power", "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c10f"), subjectId: PILOT_SUBJECTS[2].id },
+    documents: [],
+    config: config(),
+    provider,
+    store,
+    operationId: "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c10f",
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "manual",
+  });
+  assert.equal(science.ok && social.ok && scienceReplay.ok, true);
+  if (!science.ok || !social.ok || !scienceReplay.ok) return;
+  assert.equal(scienceReplay.result.answer, science.result.answer);
+  assert.equal(scienceReplay.result.resolvedSubject?.slug, "integrated-science");
+  assert.notEqual(scienceReplay.result.answer, social.result.answer);
+  assert.match(scienceReplay.result.answer ?? "", /Integrated Science/);
+});
+
+test("Stage C1 changing subject after clarification does not replay the previous subject answer", async () => {
+  let calls = 0;
+  const provider: TheoryAssessmentProvider = {
+    id: "fake",
+    model: "fake-tutor-v1",
+    async assess(input) {
+      calls += 1;
+      const body = JSON.parse(input.user) as { subject?: string };
+      return {
+        ok: true,
+        usage: { inputTokens: 8, outputTokens: 16, cachedInputTokens: 0 },
+        content: JSON.stringify({
+          status: "answered",
+          answer: `Bound for ${body.subject ?? "unknown"}.`,
+          citationIds: [],
+        }),
+      };
+    },
+  };
+  const store = new MemoryStudentTutorStore(5);
+  const scienceOp = "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c10a";
+  const socialOp = "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c10b";
+  const science = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: { ...request("Explain power", scienceOp), subjectId: PILOT_SUBJECTS[2].id },
+    documents: [],
+    config: config(),
+    provider,
+    store,
+    operationId: scienceOp,
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "manual",
+  });
+  const social = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: { ...request("Explain power", socialOp), subjectId: PILOT_SUBJECTS[3].id },
+    documents: [],
+    config: config(),
+    provider,
+    store,
+    operationId: socialOp,
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "manual",
+  });
+  assert.equal(science.ok && social.ok, true);
+  if (!science.ok || !social.ok) return;
+  assert.equal(science.result.resolvedSubject?.slug, "integrated-science");
+  assert.equal(social.result.resolvedSubject?.slug, "social-studies");
+  assert.notEqual(science.result.answer, social.result.answer);
+  assert.equal(calls, 2);
+  assert.notEqual(store.runs[0]?.scopeKey, store.runs[1]?.scopeKey);
+});

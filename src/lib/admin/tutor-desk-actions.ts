@@ -469,9 +469,3 @@ export async function replaceUnlinkedTutorOriginalAction(originalId: string, for
     return { status: "error" as const, code: "generic" };
   }
 }
-
-export {
-  approveTutorKnowledgeVersionAction,
-  approveTutorKnowledgeVersionsBulkAction,
-  withdrawTutorKnowledgeVersionAction,
-} from "@/lib/admin/tutor-knowledge-actions";
