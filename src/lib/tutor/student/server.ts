@@ -9,7 +9,7 @@ import type { TutorCompletion } from "@/lib/tutor/answer/orchestrate";
 import { createTutorFakeProvider } from "@/lib/tutor/answer/providers/fake";
 import type { TutorAnswerRequest } from "@/lib/tutor/answer/types";
 import type { TutorResourceKind } from "@/lib/tutor/knowledge/limits";
-import { referenceLooksLikeInstructions } from "@/lib/tutor/knowledge/retrieve";
+import { realignTutorPassageExcerpts, referenceLooksLikeInstructions } from "@/lib/tutor/knowledge/retrieve";
 import type { TutorKnowledgeDocument, TutorPassage } from "@/lib/tutor/knowledge/types";
 
 import { buildTutorExternalRuntime } from "@/lib/tutor/external/runtime";
@@ -249,6 +249,7 @@ function passageFrom(value: unknown): TutorPassage | null {
     provenanceLabel: text(row.provenanceLabel)!,
     overlap: whole(row.overlap)!,
     text: text(row.text)!,
+    ...(text(row.supportText) ? { supportText: text(row.supportText)! } : {}),
     truncated: row.truncated === true,
   };
 }
@@ -356,7 +357,16 @@ export async function runStudentTutorAsk(input: {
       if (error) throw searchError(error);
       const hit = parseScopeHit(data);
       if (!hit) throw new Error("TUTOR_INVALID");
-      return hit;
+      // supportText comes only from student_tutor_search_scope (approved + scoped).
+      // Never SELECT tutor_knowledge_sections — service_role has no table grants.
+      return {
+        ...hit,
+        evidence: {
+          ...hit.evidence,
+          teaching: realignTutorPassageExcerpts(hit.evidence.teaching, query),
+          syllabus: realignTutorPassageExcerpts(hit.evidence.syllabus, query),
+        },
+      };
     },
     async citations(sectionIds) {
       const { data, error } = await admin.rpc("student_tutor_read_citations", {

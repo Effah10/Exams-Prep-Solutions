@@ -159,6 +159,7 @@ function passageFrom(document: TutorKnowledgeDocument): TutorPassage {
     provenanceLabel: document.provenanceLabel,
     overlap: 0,
     text: document.bodyText.slice(0, 700),
+    supportText: document.bodyText,
     truncated: document.bodyText.length > 700,
   };
 }

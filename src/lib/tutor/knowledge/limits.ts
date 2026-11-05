@@ -10,6 +10,11 @@ export const TUTOR_MAX_QUERY_CHARS = 500;
 export const TUTOR_MAX_QUERY_TOKENS = 12;
 export const TUTOR_MIN_TOKEN_CHARS = 3;
 export const TUTOR_MAX_PASSAGES = 4;
+/**
+ * Preferred shared query tokens before a section is returned as a retrieval hit.
+ * One-word queries may still match on that single token.
+ */
+export const TUTOR_MIN_PASSAGE_OVERLAP = 2;
 export const TUTOR_MAX_PASSAGE_CHARS = 700;
 export const TUTOR_MAX_SECTIONS = 40;
 export const TUTOR_MAX_SECTION_CHARS = 8000;

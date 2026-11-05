@@ -2866,6 +2866,31 @@
       "stepsLabel": "Étapes d'ajout",
       "retrievalNote": "Les sources approuvées peuvent être retrouvées par le tuteur. Elles ne sont pas ajoutées aux examens.",
       "approveNote": "Vérifiez les sections et les détails avant d'approuver.",
+      "bulk": {
+        "columnSelect": "Sélection",
+        "selectAllPage": "Tout sélectionner sur cette page",
+        "selectRow": "Sélectionner {title}",
+        "selectedCount": "{count} sélectionné(s)",
+        "approveSelected": "Approuver la sélection",
+        "retryFailed": "Réessayer les échecs",
+        "approving": "Approbation",
+        "rowApproving": "Approbation",
+        "confirmTitle": "Approuver les brouillons sélectionnés ?",
+        "confirmBody": "Chaque brouillon sélectionné est approuvé avec son empreinte de révision exacte. Une révision modifiée est refusée.",
+        "confirmApprove": "Approuver la sélection",
+        "reviewedConfirm": "J’ai relu ces titres et révisions et je confirme qu’ils sont prêts à être approuvés.",
+        "revision": "Révision du brouillon",
+        "revisionNumber": "Révision du brouillon {number}",
+        "result": "{approved} approuvé(s) · {failed} échec(s)",
+        "errors": {
+          "forbidden": "Vous n’avez pas l’autorisation d’approuver les sources du tuteur.",
+          "stale": "Cette révision a changé depuis la sélection. Elle n’a pas été approuvée.",
+          "busy": "L’approbation est occupée. Réessayez bientôt.",
+          "invalid": "La sélection n’est pas valide pour l’approbation.",
+          "approvedExists": "Une révision déjà approuvée existe pour cette source.",
+          "generic": "L’approbation a échoué pour ce brouillon."
+        }
+      },
       "editDetails": "Modifier les détails",
       "steps": {
         "document": "Document",

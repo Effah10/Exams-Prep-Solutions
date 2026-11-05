@@ -4,14 +4,27 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { ChevronDown, FileText, Plus, Search, Trash2 } from "lucide-react";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 
 import { AdminSelect, type AdminSelectOption } from "@/components/admin/content/admin-select";
 import { ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
-import { deleteTutorDeskItemAction, deleteUnusedTutorCurriculumFileAction } from "@/lib/admin/tutor-desk-actions";
+import {
+  approveTutorKnowledgeVersionsBulkAction,
+  deleteTutorDeskItemAction,
+  deleteUnusedTutorCurriculumFileAction,
+} from "@/lib/admin/tutor-desk-actions";
 import { Button } from "@/components/ui/button";
 import { COUNTRIES } from "@/lib/constants/countries";
 import { displayCountryName } from "@/i18n/display";
+import {
+  applyTutorBulkApproveToRow,
+  summarizeTutorBulkApprove,
+  tutorBulkApproveEligible,
+  tutorBulkApproveRetryTargets,
+  tutorBulkApproveSelectionKey,
+  tutorBulkApproveTarget,
+  type TutorBulkApproveTarget,
+} from "@/lib/tutor/knowledge/bulk-approve.ts";
 import { TUTOR_SOURCE_PAGE_SIZE, type TutorSourceFilters } from "@/lib/tutor/knowledge/desk-state.ts";
 import { TUTOR_CURRICULUM_OPTIONS, TUTOR_LEVEL_OPTIONS } from "@/lib/tutor/knowledge/scope-options.ts";
 import type { TutorSourceListItem } from "@/lib/tutor/knowledge/desk-parse.ts";
@@ -30,6 +43,10 @@ function listHref(basePath: string, next: TutorSourceFilters, nextPage: number) 
   return queryString ? `${basePath}?${queryString}` : basePath;
 }
 
+function selectionFingerprint(filters: TutorSourceFilters, page: number) {
+  return JSON.stringify({ ...filters, page });
+}
+
 export function TutorSourceList({
   items,
   total,
@@ -38,6 +55,7 @@ export function TutorSourceList({
   subjects,
   basePath,
   canEdit,
+  canPublish,
   failed,
 }: {
   items: TutorSourceListItem[] | null;
@@ -47,6 +65,7 @@ export function TutorSourceList({
   subjects: { id: string; name: string }[];
   basePath: string;
   canEdit: boolean;
+  canPublish: boolean;
   failed: boolean;
 }) {
   const t = useTranslations("admin.tutorSources");
@@ -59,9 +78,36 @@ export function TutorSourceList({
   const [deleting, setDeleting] = useState(false);
   const [query, setQuery] = useState(filters.q);
   const [querySource, setQuerySource] = useState(filters.q);
+  const [rows, setRows] = useState<TutorSourceListItem[]>(items ?? []);
+  const [rowsSource, setRowsSource] = useState(items);
+  const [selected, setSelected] = useState<Record<string, TutorBulkApproveTarget>>({});
+  const [selectionScope, setSelectionScope] = useState(selectionFingerprint(filters, page));
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [reviewed, setReviewed] = useState(false);
+  const [approving, setApproving] = useState(false);
+  const [pendingKeys, setPendingKeys] = useState<Record<string, true>>({});
+  const [bulkError, setBulkError] = useState<string | null>(null);
+  const [bulkSummary, setBulkSummary] = useState<{ approvedCount: number; failedCount: number } | null>(null);
+  const [failedReasons, setFailedReasons] = useState<Record<string, string>>({});
+
   if (filters.q !== querySource) {
     setQuerySource(filters.q);
     setQuery(filters.q);
+  }
+  if (items !== rowsSource) {
+    setRowsSource(items);
+    setRows(items ?? []);
+  }
+
+  const scopeKey = selectionFingerprint(filters, page);
+  if (scopeKey !== selectionScope) {
+    setSelectionScope(scopeKey);
+    setSelected({});
+    setConfirmOpen(false);
+    setReviewed(false);
+    setBulkError(null);
+    setBulkSummary(null);
+    setFailedReasons({});
   }
 
   function push(next: TutorSourceFilters, nextPage = 1) {
@@ -86,7 +132,6 @@ export function TutorSourceList({
     ...subjects.map((subject) => ({ value: subject.id, label: subject.name })),
   ];
   const choice = (value: string, label: string): AdminSelectOption => ({ value, label });
-  const rows = items ?? [];
   const from = total === 0 ? 0 : (page - 1) * TUTOR_SOURCE_PAGE_SIZE + 1;
   const to = total === 0 ? 0 : from + rows.length - 1;
   const pages = Math.max(1, Math.ceil(total / TUTOR_SOURCE_PAGE_SIZE));
@@ -95,6 +140,90 @@ export function TutorSourceList({
     if (current && !list.some((option) => option.value === current)) list.push(choice(current, current));
     return [choice("", t("filters.all")), ...list];
   };
+
+  const eligible = useMemo(() => rows.flatMap((item) => {
+    const target = tutorBulkApproveTarget(item);
+    return target ? [target] : [];
+  }), [rows]);
+  const selectedList = Object.values(selected);
+  const selectedCount = selectedList.length;
+  const allEligibleSelected = eligible.length > 0 && eligible.every((item) => selected[tutorBulkApproveSelectionKey(item)]);
+  const showBulk = canPublish && (eligible.length > 0 || selectedCount > 0 || bulkSummary !== null);
+
+  function toggleTarget(target: TutorBulkApproveTarget, on: boolean) {
+    const key = tutorBulkApproveSelectionKey(target);
+    setSelected((current) => {
+      const next = { ...current };
+      if (on) next[key] = target;
+      else delete next[key];
+      return next;
+    });
+    setBulkSummary(null);
+    setBulkError(null);
+  }
+
+  function toggleSelectAll(on: boolean) {
+    setSelected((current) => {
+      const next = { ...current };
+      for (const target of eligible) {
+        const key = tutorBulkApproveSelectionKey(target);
+        if (on) next[key] = target;
+        else delete next[key];
+      }
+      return next;
+    });
+    setBulkSummary(null);
+    setBulkError(null);
+  }
+
+  function bulkErrorText(code: string) {
+    if (code === "forbidden") return t("bulk.errors.forbidden");
+    if (code === "stale") return t("bulk.errors.stale");
+    if (code === "busy") return t("bulk.errors.busy");
+    if (code === "invalid" || code === "empty") return t("bulk.errors.invalid");
+    if (code === "approved_exists") return t("bulk.errors.approvedExists");
+    return t("bulk.errors.generic");
+  }
+
+  async function runBulkApprove(targets: TutorBulkApproveTarget[]) {
+    if (approving || targets.length === 0) return;
+    const pending = Object.fromEntries(targets.map((target) => [tutorBulkApproveSelectionKey(target), true as const]));
+    setApproving(true);
+    setPendingKeys(pending);
+    setBulkError(null);
+    setBulkSummary(null);
+    setFailedReasons({});
+    const result = await approveTutorKnowledgeVersionsBulkAction(targets);
+    setApproving(false);
+    setPendingKeys({});
+    if (result.status === "error") {
+      setBulkError(bulkErrorText(result.code));
+      return;
+    }
+    const summary = summarizeTutorBulkApprove(result.results);
+    setBulkSummary({ approvedCount: summary.approvedCount, failedCount: summary.failedCount });
+    // Approved only after each server-confirmed success; failed rows stay draft with reasons.
+    setRows((current) => {
+      let next = current;
+      for (const item of summary.approved) {
+        next = next.map((row) => applyTutorBulkApproveToRow(row, item));
+      }
+      return next;
+    });
+    const reasons: Record<string, string> = {};
+    for (const item of summary.failed) {
+      reasons[tutorBulkApproveSelectionKey(item)] = bulkErrorText(item.code);
+    }
+    setFailedReasons(reasons);
+    setSelected(
+      Object.fromEntries(
+        tutorBulkApproveRetryTargets(summary.failed).map((target) => [tutorBulkApproveSelectionKey(target), target]),
+      ),
+    );
+    setConfirmOpen(false);
+    setReviewed(false);
+    startTransition(() => router.refresh());
+  }
 
   return (
     <div className={styles.page}>
@@ -169,14 +298,54 @@ export function TutorSourceList({
         ) : null}
       </form>
 
-      <section className={cn(styles.card, pending && styles.busy)} aria-busy={pending || undefined}>
+      {showBulk ? (
+        <div className={cn(styles.card, styles.bulkBar)} aria-live="polite">
+          <div className={styles.bulkMeta}>
+            <label className={styles.bulkSelectAll}>
+              <input
+                type="checkbox"
+                checked={allEligibleSelected}
+                disabled={approving || eligible.length === 0}
+                onChange={(event) => toggleSelectAll(event.target.checked)}
+              />
+              <span>{t("bulk.selectAllPage")}</span>
+            </label>
+            <span>{t("bulk.selectedCount", { count: selectedCount })}</span>
+          </div>
+          <div className={styles.bulkActions}>
+            {bulkSummary ? (
+              <p className={styles.bulkResult}>
+                {t("bulk.result", { approved: bulkSummary.approvedCount, failed: bulkSummary.failedCount })}
+              </p>
+            ) : null}
+            {bulkError ? <p className={cn(team.status, team.statusError)} role="alert">{bulkError}</p> : null}
+            <Button
+              type="button"
+              variant="brand"
+              disabled={selectedCount === 0 || approving || pending}
+              pending={approving}
+              pendingLabel={t("bulk.approving")}
+              onClick={() => {
+                setReviewed(false);
+                setBulkError(null);
+                setConfirmOpen(true);
+              }}
+            >
+              {selectedCount > 0 && Object.keys(failedReasons).length === selectedCount ? t("bulk.retryFailed") : t("bulk.approveSelected")}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      <section className={cn(styles.card, pending && styles.busy)} aria-busy={pending || approving || undefined}>
         {failed || items === null ? (
           <p className={cn(team.status, team.statusError)} role="alert">{t("loadError")}</p>
         ) : rows.length === 0 ? (
           <p className={styles.empty}>{t("empty")}</p>
         ) : (
-          <div className={styles.table}>
+          <div className={styles.table} data-bulk={canPublish || undefined}>
             <div className={styles.columns}>
+              {canPublish ? <span className={styles.selectCol}>{t("bulk.columnSelect")}</span> : null}
               <span>{t("columns.source")}</span>
               <span>{t("columns.subject")}</span>
               <span>{t("columns.status")}</span>
@@ -189,8 +358,36 @@ export function TutorSourceList({
               const title = item.rowKind === "unused" ? item.originalFilename || t("unusedFile") : item.documentTitle || item.originalFilename || t("untitled");
               const kind = item.resourceKind === "syllabus_objective" ? "syllabus" : item.resourceKind === "teaching_explanation" ? "teaching" : null;
               const details = item.rowKind === "unused" ? "none" : item.details;
+              const target = tutorBulkApproveTarget(item);
+              const selectKey = target
+                ? tutorBulkApproveSelectionKey(target)
+                : item.status === "draft" && item.draftVersionId && item.draftSha
+                  ? tutorBulkApproveSelectionKey({ versionId: item.draftVersionId, expectedRevision: item.draftSha })
+                  : item.approvedVersionId
+                    ? `approved:${item.approvedVersionId}`
+                    : null;
+              const checked = Boolean(selectKey && selected[selectKey]);
+              const failReason = selectKey ? failedReasons[selectKey] : null;
+              const rowPending = Boolean(selectKey && pendingKeys[selectKey]);
+              const statusLabel = rowPending ? t("bulk.rowApproving") : t(`status.${item.status}`);
+              const statusValue = rowPending ? "approving" : item.status;
               return (
                 <div key={item.sourceId ?? item.originalId ?? item.curriculumFileId ?? title} className={styles.row}>
+                  {canPublish ? (
+                    <span className={styles.selectCol}>
+                      {target && tutorBulkApproveEligible(item) ? (
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={approving}
+                          aria-label={t("bulk.selectRow", { title })}
+                          onChange={(event) => toggleTarget(target, event.target.checked)}
+                        />
+                      ) : (
+                        <span className={styles.selectPlaceholder} aria-hidden="true" />
+                      )}
+                    </span>
+                  ) : null}
                   <Link className={styles.source} href={rowHref}>
                     <span className={styles.icon} data-kind={item.resourceKind ?? item.status}>
                       <FileText aria-hidden="true" size={16} />
@@ -203,12 +400,13 @@ export function TutorSourceList({
                       {item.rowKind === "batch" && details === "unsaved" ? <span className={styles.kind}>{t("unsavedDetails")}</span> : null}
                       {item.rowKind === "batch" && details === "none" ? <span className={styles.kind}>{t("noSavedDetails")}</span> : null}
                       {kind ? <span className={styles.kind}>{t(`kind.${kind}`)}</span> : null}
+                      {failReason ? <span className={styles.bulkFail} role="status">{failReason}</span> : null}
                     </span>
                   </Link>
                   <span className={styles.subject}>{item.subjectId ? subjectName.get(item.subjectId) ?? t("subjectMissing") : t("subjectMissing")}</span>
-                  <span className={styles.badge} data-status={item.status}>
+                  <span className={styles.badge} data-status={statusValue} aria-live={rowPending ? "polite" : undefined}>
                     <span className={styles.dot} aria-hidden="true" />
-                    {t(`status.${item.status}`)}
+                    {statusLabel}
                   </span>
                   <span className={styles.rowActions}>
                     <Link className={styles.openButton} href={rowHref}>{t("open")}</Link>
@@ -237,15 +435,47 @@ export function TutorSourceList({
             <span>{t("range", { from, to, count: total })}</span>
             {pages > 1 ? (
               <div className={styles.pager}>
-                <button type="button" aria-label={t("previous")} disabled={page <= 1 || pending} onClick={() => push(filters, page - 1)}>‹</button>
+                <button type="button" aria-label={t("previous")} disabled={page <= 1 || pending || approving} onClick={() => push(filters, page - 1)}>‹</button>
                 <span aria-current="page">{page}</span>
-                <button type="button" aria-label={t("next")} disabled={page >= pages || pending} onClick={() => push(filters, page + 1)}>›</button>
+                <button type="button" aria-label={t("next")} disabled={page >= pages || pending || approving} onClick={() => push(filters, page + 1)}>›</button>
               </div>
             ) : null}
           </div>
         ) : null}
         {pending ? <p className={styles.updating}>{t("updating")}</p> : null}
       </section>
+      <ConfirmDialog
+        open={confirmOpen}
+        title={t("bulk.confirmTitle")}
+        description={t("bulk.confirmBody")}
+        cancelLabel={t("cancel")}
+        confirmLabel={t("bulk.confirmApprove")}
+        pendingLabel={t("bulk.approving")}
+        pending={approving}
+        confirmDisabled={!reviewed || selectedCount === 0}
+        error={bulkError}
+        onCancel={() => {
+          if (!approving) setConfirmOpen(false);
+        }}
+        onConfirm={() => void runBulkApprove(selectedList)}
+      >
+        <ul className={styles.bulkConfirmList}>
+          {selectedList.map((target) => (
+            <li key={tutorBulkApproveSelectionKey(target)}>
+              <strong>{target.documentTitle}</strong>
+              <span>
+                {target.draftNumber ? t("bulk.revisionNumber", { number: target.draftNumber }) : t("bulk.revision")}
+                {" · "}
+                <code>{target.expectedRevision.slice(0, 12)}…</code>
+              </span>
+            </li>
+          ))}
+        </ul>
+        <label className={styles.bulkReview}>
+          <input type="checkbox" checked={reviewed} disabled={approving} onChange={(event) => setReviewed(event.target.checked)} />
+          <span>{t("bulk.reviewedConfirm")}</span>
+        </label>
+      </ConfirmDialog>
       <ConfirmDialog
         open={deleteTarget !== null}
         title={deleteTarget?.rowKind === "unused" ? t("deleteUnusedTitle") : deleteTarget && (deleteTarget.status === "approved" || deleteTarget.status === "withdrawn" || deleteTarget.approvedNumber) ? t("protectedTitle") : t("deleteTitle")}

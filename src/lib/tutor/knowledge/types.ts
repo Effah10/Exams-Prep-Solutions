@@ -82,7 +82,13 @@ export type TutorPassage = {
   overlap: number;
   /** Retrieval cosine when an embedding added this passage. Not answer confidence. */
   similarity?: number | null;
+  /** Prompt / citation excerpt. May be clipped around query tokens. Claim grounding uses this text only. */
   text: string;
+  /**
+   * Unclipped body of the same approved revision, for conflict checks only.
+   * Must not widen claim support beyond `text` (what the model and citation show).
+   */
+  supportText?: string;
   truncated: boolean;
 };
 

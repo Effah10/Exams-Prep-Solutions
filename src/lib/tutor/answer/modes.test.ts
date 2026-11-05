@@ -2,14 +2,29 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { TutorKnowledgeDocument, TutorPassage } from "../knowledge/types.ts";
+import { clipPassage, tutorQueryTokens } from "../knowledge/retrieve.ts";
+import {
+  CONCORD_FRESH_QUESTION,
+  CONCORD_LIVE_ANSWER,
+  CONCORD_LIVE_BOOKS_ANSWER,
+  CONCORD_LIVE_PAGE_14_BODY,
+  CONCORD_LIVE_PAGE_15_BODY,
+  CONCORD_LIVE_QUESTION,
+  CONCORD_MANUAL_EXAMPLE_ANSWER,
+  CONCORD_MANUAL_EXAMPLE_QUESTION,
+} from "./concord-live-fixture.ts";
 import { TUTOR_ANSWER_FIXTURE_SUBJECT, TUTOR_ANSWER_TEACHING_FIXTURES } from "./fixtures.ts";
 import type { TheoryAssessmentProvider } from "../../ai/theory-assessment/types.ts";
 import {
   assessAnswerClaimSupport,
+  buildTutorGroundingDiagnostics,
   canReturnVerifiedExternal,
   classifyTutorQuestion,
   passagesRelevantToQuestion,
   resolveTutorAnswerMode,
+  splitTutorQuestionParts,
+  stripUnvalidatedApprovedSourceAttribution,
+  suspectTeachingConflict,
   TUTOR_CLAIM_SUPPORT_LIMITATION,
   TUTOR_EXTERNAL_SEARCH_DISABLED,
 } from "./modes.ts";
@@ -30,7 +45,7 @@ const scope = {
 const options = { timeoutMs: 5_000, maxOutputTokens: 400 };
 const allowlistOptions = { ...options, allowSupplementary: true };
 
-function passageFrom(document: TutorKnowledgeDocument, overlap = 1): TutorPassage {
+function passageFrom(document: TutorKnowledgeDocument, overlap = 1, text = document.bodyText.slice(0, 700)): TutorPassage {
   return {
     role: "reference",
     untrusted: true,
@@ -51,8 +66,9 @@ function passageFrom(document: TutorKnowledgeDocument, overlap = 1): TutorPassag
     versionNumber: document.versionNumber,
     provenanceLabel: document.provenanceLabel,
     overlap,
-    text: document.bodyText.slice(0, 700),
-    truncated: document.bodyText.length > 700,
+    text,
+    supportText: document.bodyText,
+    truncated: document.bodyText.length > text.length,
   };
 }
 
@@ -447,11 +463,13 @@ test("conflicting retrieved passages are flagged and not returned as source_supp
   const left: TutorKnowledgeDocument = {
     ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
     sectionId: "fixture-conflict-a",
+    sourceId: "fixture-source-conflict-a",
     bodyText: "SYNTHETIC_TEACHING Plants make food using light only inside green leaves at noon.",
   };
   const right: TutorKnowledgeDocument = {
     ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
     sectionId: "fixture-conflict-b",
+    sourceId: "fixture-source-conflict-b",
     bodyText: "SYNTHETIC_ALT Animals digest starch using enzymes exclusively during night metabolism.",
   };
   const prepared = {
@@ -502,4 +520,496 @@ test("a fully grounded answer stays source_supported and states the check is not
   assert.ok(outcome.status === "succeeded");
   assert.equal(outcome.result.answerMode, "source_supported");
   assert.ok(outcome.result.limitations.includes(TUTOR_CLAIM_SUPPORT_LIMITATION));
+});
+
+test("same-source continuation pages in a weaker retrieval band do not invent a conflict", () => {
+  const primary = passageFrom(
+    {
+      ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+      sectionId: "fixture-same-a",
+      bodyText: "SYNTHETIC_TEACHING Concord: subjects joined by either or neither agree with the nearer noun.",
+      pageStart: 14,
+      pageEnd: 14,
+    },
+    6,
+  );
+  const secondary = passageFrom(
+    {
+      ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+      sectionId: "fixture-same-b",
+      bodyText: "SYNTHETIC_TEACHING Reading clubs and library visits help students write better articles over time.",
+      pageStart: 21,
+      pageEnd: 21,
+    },
+    2,
+  );
+  assert.equal(suspectTeachingConflict([primary, secondary]), false);
+});
+
+test("genuine contradictory passages in the same source are still flagged", () => {
+  const left = passageFrom(
+    {
+      ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+      sectionId: "fixture-same-conflict-a",
+      bodyText: "SYNTHETIC_TEACHING Plants make food using light only inside green leaves at noon.",
+      pageStart: 2,
+      pageEnd: 2,
+    },
+    4,
+  );
+  const right = passageFrom(
+    {
+      ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+      sectionId: "fixture-same-conflict-b",
+      bodyText: "SYNTHETIC_ALT Animals digest starch using enzymes exclusively during night metabolism.",
+      pageStart: 20,
+      pageEnd: 20,
+    },
+    4,
+  );
+  assert.equal(suspectTeachingConflict([left, right]), true);
+});
+
+test("contradictory adjacent pages in the same revision are flagged from revision bodies", () => {
+  const left = passageFrom(
+    {
+      ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+      sectionId: "fixture-adj-conflict-a",
+      bodyText: "SYNTHETIC_TEACHING Plants make food using light only inside green leaves at noon.",
+      pageStart: 14,
+      pageEnd: 14,
+    },
+    6,
+    "Plants make food using light only inside green leaves.",
+  );
+  const right = passageFrom(
+    {
+      ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+      sectionId: "fixture-adj-conflict-b",
+      bodyText: "SYNTHETIC_ALT Animals digest starch using enzymes exclusively during night metabolism.",
+      pageStart: 15,
+      pageEnd: 15,
+    },
+    6,
+    "Sequence of tenses When the reporting verb is in the past, shift the subordinate verb.",
+  );
+  assert.equal(suspectTeachingConflict([left, right]), true);
+});
+
+test("generic single-token overlaps are not relevant enough for source support", () => {
+  const weak = passageFrom(
+    {
+      ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+      sectionId: "fixture-weak-overlap",
+      bodyText: "SYNTHETIC_TEACHING Students should explain their answers clearly in class.",
+    },
+    1,
+  );
+  assert.equal(passagesRelevantToQuestion("Explain the Krebs cycle in cellular respiration for biology", [weak]), false);
+});
+
+test("short content queries stay relevant while generic framing alone does not", () => {
+  const note = passageFrom(TUTOR_ANSWER_TEACHING_FIXTURES[0], 2);
+  assert.equal(passagesRelevantToQuestion("plants food", [note]), true);
+  assert.equal(passagesRelevantToQuestion("plants make food light", [note]), true);
+  const genericOnly = passageFrom(
+    {
+      ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+      sectionId: "fixture-generic-only",
+      bodyText: "SYNTHETIC_TEACHING Teachers explain answers briefly for students in class.",
+    },
+    1,
+  );
+  assert.equal(passagesRelevantToQuestion("Explain the Krebs cycle in cellular respiration for biology", [genericOnly]), false);
+});
+
+test("compatible adjacent excerpts do not conflict when revision bodies are related", () => {
+  const queryTokens = tutorQueryTokens(CONCORD_LIVE_QUESTION);
+  const clippedLeft = clipPassage(CONCORD_LIVE_PAGE_14_BODY, queryTokens).text;
+  const clippedRight = clipPassage(CONCORD_LIVE_PAGE_15_BODY, queryTokens).text;
+  const left = passageFrom(
+    {
+      ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+      sectionId: "78567b92-64aa-4b21-96b5-680b017abac7",
+      bodyText: CONCORD_LIVE_PAGE_14_BODY,
+      pageStart: 14,
+      pageEnd: 14,
+    },
+    6,
+    clippedLeft,
+  );
+  const right = passageFrom(
+    {
+      ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+      sectionId: "4ccf1883-e40a-4f64-971c-f9b6980cc85e",
+      bodyText: CONCORD_LIVE_PAGE_15_BODY,
+      pageStart: 15,
+      pageEnd: 15,
+    },
+    6,
+    clippedRight,
+  );
+  assert.match(clippedLeft, /nearer subject/i);
+  assert.equal(suspectTeachingConflict([left, right]), false);
+  // Divergent clipped windows alone (no revision bodies) can still look contradictory.
+  assert.equal(
+    suspectTeachingConflict([
+      { ...left, supportText: undefined, text: clippedLeft },
+      {
+        ...right,
+        supportText: undefined,
+        text: "Sequence of tenses When the reporting verb is in the past, a subordinate verb is often shifted back in time.",
+      },
+    ]),
+    true,
+  );
+});
+
+test("observed concord paraphrase stays claim-supported against the prompt excerpt", () => {
+  const clipped = clipPassage(CONCORD_LIVE_PAGE_14_BODY, tutorQueryTokens(CONCORD_LIVE_QUESTION)).text;
+  const passage = passageFrom(
+    {
+      ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+      sectionId: "78567b92-64aa-4b21-96b5-680b017abac7",
+      resourceKind: "teaching_explanation",
+      bodyText: CONCORD_LIVE_PAGE_14_BODY,
+      pageStart: 14,
+      pageEnd: 14,
+    },
+    6,
+    clipped,
+  );
+  assert.match(passage.text, /either/i);
+  assert.match(passage.text, /nearer subject/i);
+  const assessment = assessAnswerClaimSupport(CONCORD_LIVE_QUESTION, CONCORD_LIVE_ANSWER, [passage]);
+  assert.equal(assessment.level, "full");
+  assert.deepEqual(assessment.unsupportedAnswerTokens, []);
+});
+
+test("claim support ignores wording that exists only outside the prompt excerpt", () => {
+  const clipped =
+    "Subjects joined by either or neither agree with the nearer subject. Either the teacher or the students are responsible.";
+  const hiddenTail =
+    `${clipped} ${"padding ".repeat(40)} UNIQUE_SECRET_GROUNDING_TOKEN appears only in the unclipped tail.`;
+  const passage = passageFrom(
+    {
+      ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+      sectionId: "fixture-hidden-tail",
+      bodyText: hiddenTail,
+      pageStart: 14,
+      pageEnd: 14,
+    },
+    6,
+    clipped,
+  );
+  const assessment = assessAnswerClaimSupport(
+    "How does either or neither concord work?",
+    "The verb agrees with the nearer subject. UNIQUE_SECRET_GROUNDING_TOKEN is required.",
+    [passage],
+  );
+  assert.notEqual(assessment.level, "full");
+  assert.ok(assessment.unsupportedAnswerTokens.some((token) => token.includes("secret")));
+});
+
+test("original concord question retrieves the nearer-subject rule without a permission path", async () => {
+  const queryTokens = tutorQueryTokens(CONCORD_LIVE_QUESTION);
+  const teaching = [
+    passageFrom(
+      {
+        ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+        sectionId: "78567b92-64aa-4b21-96b5-680b017abac7",
+        bodyText: CONCORD_LIVE_PAGE_14_BODY,
+        pageStart: 14,
+        pageEnd: 14,
+      },
+      6,
+      clipPassage(CONCORD_LIVE_PAGE_14_BODY, queryTokens).text,
+    ),
+    passageFrom(
+      {
+        ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+        sectionId: "4ccf1883-e40a-4f64-971c-f9b6980cc85e",
+        bodyText: CONCORD_LIVE_PAGE_15_BODY,
+        pageStart: 15,
+        pageEnd: 15,
+      },
+      6,
+      clipPassage(CONCORD_LIVE_PAGE_15_BODY, queryTokens).text,
+    ),
+  ];
+  assert.match(teaching[0].text, /nearer subject/i);
+  assert.match(teaching[0].text, /either/i);
+  assert.equal(suspectTeachingConflict(teaching), false);
+  const prepared = {
+    teaching,
+    syllabus: [],
+    queryTruncated: false,
+    teachingOmitted: false,
+    reason: null as null,
+  };
+
+  const outcome = await answerFromDocuments(
+    TUTOR_ANSWER_TEACHING_FIXTURES,
+    { ...scope, subjectId: TUTOR_ANSWER_TEACHING_FIXTURES[0].subjectId, question: CONCORD_LIVE_QUESTION },
+    {
+      id: "fake",
+      model: "fake-tutor-v1",
+      async assess() {
+        return {
+          ok: true,
+          usage: { inputTokens: 20, outputTokens: 40, cachedInputTokens: 0 },
+          content: JSON.stringify({
+            status: "answered",
+            answer: CONCORD_LIVE_ANSWER,
+            citationIds: [teaching[0].sectionId],
+          }),
+        };
+      },
+    },
+    options,
+    null,
+    prepared,
+  );
+  assert.ok(outcome.status === "succeeded");
+  assert.equal(outcome.result.answerMode, "source_supported");
+  assert.equal(outcome.result.citations.length, 1);
+  assert.equal(outcome.result.citations[0]?.sectionId, teaching[0].sectionId);
+  assert.match(outcome.result.citations[0]?.excerpt ?? "", /nearer subject/i);
+  assert.equal(outcome.result.contentConflictSuspected, false);
+});
+
+test("books/pen concord answer keeps citations when both supporting excerpts are cited", async () => {
+  const queryTokens = tutorQueryTokens(CONCORD_FRESH_QUESTION);
+  const page14 = passageFrom(
+    {
+      ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+      sectionId: "78567b92-64aa-4b21-96b5-680b017abac7",
+      bodyText: CONCORD_LIVE_PAGE_14_BODY,
+      pageStart: 14,
+      pageEnd: 14,
+    },
+    8,
+    clipPassage(CONCORD_LIVE_PAGE_14_BODY, queryTokens).text,
+  );
+  const page15 = passageFrom(
+    {
+      ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+      sectionId: "4ccf1883-e40a-4f64-971c-f9b6980cc85e",
+      bodyText: CONCORD_LIVE_PAGE_15_BODY,
+      pageStart: 15,
+      pageEnd: 15,
+    },
+    7,
+    clipPassage(CONCORD_LIVE_PAGE_15_BODY, queryTokens).text,
+  );
+  assert.match(page15.text, /books/i);
+  assert.equal(suspectTeachingConflict([page14, page15]), false);
+  assert.equal(assessAnswerClaimSupport(CONCORD_FRESH_QUESTION, CONCORD_LIVE_BOOKS_ANSWER, [page14]).level, "none");
+  assert.equal(
+    assessAnswerClaimSupport(CONCORD_FRESH_QUESTION, CONCORD_LIVE_BOOKS_ANSWER, [page14, page15]).level,
+    "full",
+  );
+
+  const demoted = await answerFromDocuments(
+    TUTOR_ANSWER_TEACHING_FIXTURES,
+    { ...scope, subjectId: TUTOR_ANSWER_TEACHING_FIXTURES[0].subjectId, question: CONCORD_FRESH_QUESTION },
+    {
+      id: "fake",
+      model: "fake-tutor-v1",
+      async assess() {
+        return {
+          ok: true,
+          usage: { inputTokens: 20, outputTokens: 40, cachedInputTokens: 0 },
+          content: JSON.stringify({
+            status: "answered",
+            answer: CONCORD_LIVE_BOOKS_ANSWER,
+            citationIds: [page14.sectionId],
+          }),
+        };
+      },
+    },
+    allowlistOptions,
+    null,
+    { teaching: [page14, page15], syllabus: [], queryTruncated: false, teachingOmitted: false, reason: null },
+  );
+  assert.ok(demoted.status === "succeeded");
+  assert.equal(demoted.result.answerMode, "supplementary_explanation");
+  assert.equal(demoted.result.citations.length, 0);
+
+  const grounded = await answerFromDocuments(
+    TUTOR_ANSWER_TEACHING_FIXTURES,
+    { ...scope, subjectId: TUTOR_ANSWER_TEACHING_FIXTURES[0].subjectId, question: CONCORD_FRESH_QUESTION },
+    {
+      id: "fake",
+      model: "fake-tutor-v1",
+      async assess() {
+        return {
+          ok: true,
+          usage: { inputTokens: 20, outputTokens: 40, cachedInputTokens: 0 },
+          content: JSON.stringify({
+            status: "answered",
+            answer: CONCORD_LIVE_BOOKS_ANSWER,
+            citationIds: [page14.sectionId, page15.sectionId],
+          }),
+        };
+      },
+    },
+    options,
+    null,
+    { teaching: [page14, page15], syllabus: [], queryTruncated: false, teachingOmitted: false, reason: null },
+  );
+  assert.ok(grounded.status === "succeeded");
+  assert.equal(grounded.result.answerMode, "source_supported");
+  assert.equal(grounded.result.citations.length, 2);
+  assert.equal(grounded.result.contentConflictSuspected, false);
+});
+
+test("either/or questions stay a single claim part (slash compounds do not invent uncovered parts)", () => {
+  const parts = splitTutorQuestionParts(CONCORD_MANUAL_EXAMPLE_QUESTION);
+  assert.equal(parts.length, 1);
+  assert.equal(parts[0], CONCORD_MANUAL_EXAMPLE_QUESTION);
+});
+
+test("unvalidated approved-manual attribution is stripped for demoted answers", () => {
+  const scrubbed = stripUnvalidatedApprovedSourceAttribution(CONCORD_MANUAL_EXAMPLE_ANSWER);
+  assert.doesNotMatch(scrubbed, /\bmanual\b/i);
+  assert.match(scrubbed, /Neither the books nor the pen is on the table/i);
+  assert.match(scrubbed, /nearer subject/i);
+});
+
+test("manual-example ask keeps source_supported when the answer is passage-backed without invented attribution", async () => {
+  const queryTokens = tutorQueryTokens(CONCORD_MANUAL_EXAMPLE_QUESTION);
+  const page14 = passageFrom(
+    {
+      ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+      sectionId: "78567b92-64aa-4b21-96b5-680b017abac7",
+      bodyText: CONCORD_LIVE_PAGE_14_BODY,
+      pageStart: 14,
+      pageEnd: 14,
+    },
+    8,
+    clipPassage(CONCORD_LIVE_PAGE_14_BODY, queryTokens).text,
+  );
+  const page15 = passageFrom(
+    {
+      ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+      sectionId: "4ccf1883-e40a-4f64-971c-f9b6980cc85e",
+      bodyText: CONCORD_LIVE_PAGE_15_BODY,
+      pageStart: 15,
+      pageEnd: 15,
+    },
+    7,
+    clipPassage(CONCORD_LIVE_PAGE_15_BODY, queryTokens).text,
+  );
+  assert.equal(
+    assessAnswerClaimSupport(CONCORD_MANUAL_EXAMPLE_QUESTION, CONCORD_LIVE_BOOKS_ANSWER, [page14, page15]).level,
+    "full",
+  );
+
+  const grounded = await answerFromDocuments(
+    TUTOR_ANSWER_TEACHING_FIXTURES,
+    {
+      ...scope,
+      subjectId: TUTOR_ANSWER_TEACHING_FIXTURES[0].subjectId,
+      question: CONCORD_MANUAL_EXAMPLE_QUESTION,
+    },
+    {
+      id: "fake",
+      model: "fake-tutor-v1",
+      async assess() {
+        return {
+          ok: true,
+          usage: { inputTokens: 20, outputTokens: 40, cachedInputTokens: 0 },
+          content: JSON.stringify({
+            status: "answered",
+            answer: CONCORD_LIVE_BOOKS_ANSWER,
+            citationIds: [page14.sectionId, page15.sectionId],
+          }),
+        };
+      },
+    },
+    options,
+    null,
+    { teaching: [page14, page15], syllabus: [], queryTruncated: false, teachingOmitted: false, reason: null },
+  );
+  assert.ok(grounded.status === "succeeded");
+  assert.equal(grounded.result.answerMode, "source_supported");
+  assert.equal(grounded.result.citations.length, 2);
+});
+
+test("observed manual-attribution answer demotes without claiming approved-manual support", async () => {
+  const queryTokens = tutorQueryTokens(CONCORD_MANUAL_EXAMPLE_QUESTION);
+  const page14 = passageFrom(
+    {
+      ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+      sectionId: "78567b92-64aa-4b21-96b5-680b017abac7",
+      bodyText: CONCORD_LIVE_PAGE_14_BODY,
+      pageStart: 14,
+      pageEnd: 14,
+    },
+    8,
+    clipPassage(CONCORD_LIVE_PAGE_14_BODY, queryTokens).text,
+  );
+  const page15 = passageFrom(
+    {
+      ...TUTOR_ANSWER_TEACHING_FIXTURES[0],
+      sectionId: "4ccf1883-e40a-4f64-971c-f9b6980cc85e",
+      bodyText: CONCORD_LIVE_PAGE_15_BODY,
+      pageStart: 15,
+      pageEnd: 15,
+    },
+    7,
+    clipPassage(CONCORD_LIVE_PAGE_15_BODY, queryTokens).text,
+  );
+
+  const claim = assessAnswerClaimSupport(CONCORD_MANUAL_EXAMPLE_QUESTION, CONCORD_MANUAL_EXAMPLE_ANSWER, [
+    page14,
+    page15,
+  ]);
+  assert.notEqual(claim.level, "full");
+  assert.ok(claim.unsupportedAnswerTokens.includes("manual"));
+
+  const diagnostics = buildTutorGroundingDiagnostics({
+    modelCitationCount: 2,
+    validatedCitationCount: 2,
+    claimSupport: claim,
+    conflict: false,
+    demoted: true,
+  });
+  assert.equal(diagnostics.demotionReason, "claim_none");
+  assert.equal(diagnostics.claimLevel, "none");
+  assert.ok(diagnostics.unsupportedTokenSample.includes("manual"));
+
+  const demoted = await answerFromDocuments(
+    TUTOR_ANSWER_TEACHING_FIXTURES,
+    {
+      ...scope,
+      subjectId: TUTOR_ANSWER_TEACHING_FIXTURES[0].subjectId,
+      question: CONCORD_MANUAL_EXAMPLE_QUESTION,
+    },
+    {
+      id: "fake",
+      model: "fake-tutor-v1",
+      async assess() {
+        return {
+          ok: true,
+          usage: { inputTokens: 20, outputTokens: 40, cachedInputTokens: 0 },
+          content: JSON.stringify({
+            status: "answered",
+            answer: CONCORD_MANUAL_EXAMPLE_ANSWER,
+            citationIds: [page14.sectionId, page15.sectionId],
+          }),
+        };
+      },
+    },
+    allowlistOptions,
+    null,
+    { teaching: [page14, page15], syllabus: [], queryTruncated: false, teachingOmitted: false, reason: null },
+  );
+  assert.ok(demoted.status === "succeeded");
+  assert.equal(demoted.result.answerMode, "supplementary_explanation");
+  assert.equal(demoted.result.citations.length, 0);
+  assert.ok(demoted.result.answer);
+  assert.doesNotMatch(demoted.result.answer, /\bmanual\b/i);
+  assert.match(demoted.result.answer, /Neither the books nor the pen is on the table/i);
 });

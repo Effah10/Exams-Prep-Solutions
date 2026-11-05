@@ -45,6 +45,7 @@ export default async function TutorSourcesPage({
       subjects={subjects.ok ? subjects.data.map((subject) => ({ id: subject.id, name: subject.name })) : []}
       basePath={adminRoutes.tutorSources}
       canEdit={hasAdminPermission(context.access, "content.edit")}
+      canPublish={hasAdminPermission(context.access, "content.publish")}
       failed={listed.status !== "ok"}
     />
   );

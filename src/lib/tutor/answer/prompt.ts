@@ -14,6 +14,7 @@ export const TUTOR_ANSWER_SYSTEM = [
   "If the passages are relevant but not enough, set status to insufficient_evidence.",
   "If status is insufficient_evidence, answer must be null, citationIds must be [], and supplementaryAnswer must be null or omitted.",
   "Do not invent diagrams, table relationships, pages, titles, sources, examination rules, prescribed texts or official marking policies.",
+  "Do not attribute claims to a manual, notes, pages or titles unless that wording appears in the cited passages.",
   "Do not claim the answer is verified, correct or curriculum-aligned.",
   "Curriculum objectives are scope only. They are not teaching evidence.",
 ].join("\n");

@@ -1,10 +1,23 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
+
 import { requireAdminPermission } from "@/lib/admin/access";
+import { adminRoutes } from "@/lib/constants/routes";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  chunkTutorBulkApproveTargets,
+  parseTutorBulkApproveRequest,
+  type TutorBulkApproveItemResult,
+} from "@/lib/tutor/knowledge/bulk-approve.ts";
 import { validateTutorDraft, validateWithdrawalReason } from "@/lib/tutor/knowledge/validate.ts";
 import { tutorActionCode } from "@/lib/tutor/knowledge/action-code.ts";
 import type { TutorKnowledgeActionResult } from "@/lib/tutor/knowledge/types.ts";
+
+function revalidateTutorSourcePaths(sourceId?: string | null) {
+  revalidatePath(adminRoutes.tutorSources);
+  if (sourceId) revalidatePath(`${adminRoutes.tutorSources}/${sourceId}`);
+}
 
 function saved(value: unknown): TutorKnowledgeActionResult {
   const row = value && typeof value === "object" ? (value as Record<string, unknown>) : null;
@@ -72,7 +85,74 @@ export async function approveTutorKnowledgeVersionAction(
       p_expected_revision: revision,
     });
     if (error) return { status: "error", code: tutorActionCode(error.message) };
-    return saved(data);
+    const result = saved(data);
+    if (result.status === "ok") revalidateTutorSourcePaths(result.sourceId);
+    return result;
+  } catch {
+    return { status: "error", code: "generic" };
+  }
+}
+
+/**
+ * Approves each selected draft with the existing single-version RPC, exact revision hash,
+ * content.publish gate, and audit trail. Never substitutes a newer revision on stale.
+ */
+export async function approveTutorKnowledgeVersionsBulkAction(
+  input: unknown,
+): Promise<
+  | { status: "ok"; results: TutorBulkApproveItemResult[] }
+  | { status: "error"; code: "forbidden" | "invalid" | "empty" | "busy" | "generic" }
+> {
+  const gate = await requireAdminPermission("content.publish");
+  if (!gate.ok) return { status: "error", code: "forbidden" };
+  const parsed = parseTutorBulkApproveRequest(input);
+  if (!parsed.ok) return { status: "error", code: parsed.code };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const results: TutorBulkApproveItemResult[] = [];
+    for (const batch of chunkTutorBulkApproveTargets(parsed.targets)) {
+      for (const target of batch) {
+        const { data, error } = await supabase.rpc("admin_approve_tutor_knowledge_version", {
+          p_version_id: target.versionId,
+          p_expected_revision: target.expectedRevision,
+        });
+        if (error) {
+          results.push({
+            status: "error",
+            sourceId: target.sourceId,
+            versionId: target.versionId,
+            expectedRevision: target.expectedRevision,
+            documentTitle: target.documentTitle,
+            draftNumber: target.draftNumber,
+            code: tutorActionCode(error.message),
+          });
+          continue;
+        }
+        const ok = saved(data);
+        if (ok.status !== "ok") {
+          results.push({
+            status: "error",
+            sourceId: target.sourceId,
+            versionId: target.versionId,
+            expectedRevision: target.expectedRevision,
+            documentTitle: target.documentTitle,
+            draftNumber: target.draftNumber,
+            code: ok.code,
+          });
+          continue;
+        }
+        results.push({
+          status: "ok",
+          sourceId: ok.sourceId,
+          versionId: ok.versionId,
+          versionNumber: ok.versionNumber,
+          contentSha256: ok.contentSha256,
+        });
+        revalidateTutorSourcePaths(ok.sourceId);
+      }
+    }
+    revalidatePath(adminRoutes.tutorSources);
+    return { status: "ok", results };
   } catch {
     return { status: "error", code: "generic" };
   }

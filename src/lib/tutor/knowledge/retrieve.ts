@@ -4,6 +4,7 @@ import {
   TUTOR_MAX_PASSAGES,
   TUTOR_MAX_QUERY_CHARS,
   TUTOR_MAX_QUERY_TOKENS,
+  TUTOR_MIN_PASSAGE_OVERLAP,
   TUTOR_MIN_TOKEN_CHARS,
   TUTOR_RETRIEVAL_LIMITATIONS,
   TUTOR_RETRIEVAL_METHOD,
@@ -23,6 +24,11 @@ import type {
 
 const STOP = new Set<string>(TUTOR_STOP_WORDS);
 const MATH_TERMS = new Set<string>(TUTOR_MATH_TERMS);
+
+/** Prefer two shared tokens; a one-word query may still match on that single token. */
+function passageOverlapEnough(overlap: number, queryTokenCount: number) {
+  return overlap >= Math.min(TUTOR_MIN_PASSAGE_OVERLAP, Math.max(queryTokenCount, 1));
+}
 const SUPERSCRIPTS: Record<string, string> = {
   "⁰": "0",
   "¹": "1",
@@ -139,24 +145,40 @@ export function tutorMatchAt(text: string, token: string) {
 }
 
 /**
- * Up to 700 characters around the earliest complete matched word.
- * A heading-only match stays at the start. The stored page is unchanged.
+ * Up to 700 characters around the densest complete query-token window.
+ * Tie-break prefers the earlier start. A heading-only miss stays at the start.
  */
 export function clipPassage(text: string, tokens: readonly string[] = []) {
   if (text.length <= TUTOR_MAX_PASSAGE_CHARS) return { text, truncated: false };
-  let at = -1;
-  for (const token of tokens) {
-    const found = tutorMatchAt(text, token);
-    if (found >= 0 && (at < 0 || found < at)) at = found;
+  if (tokens.length === 0) return { text: text.slice(0, TUTOR_MAX_PASSAGE_CHARS), truncated: true };
+
+  const wanted = new Set(tokens);
+  const matchStarts: number[] = [];
+  for (const span of tutorTokenSpans(text)) {
+    const stem = stemOf(span.form);
+    if (wanted.has(span.form) || (stem != null && wanted.has(stem))) matchStarts.push(span.start);
   }
-  if (at < 0) return { text: text.slice(0, TUTOR_MAX_PASSAGE_CHARS), truncated: true };
-  let start = Math.max(0, at - 80);
-  if (start > 0) {
-    const space = text.slice(start, start + 40).indexOf(" ");
-    if (space >= 0) start += space + 1;
+  if (matchStarts.length === 0) return { text: text.slice(0, TUTOR_MAX_PASSAGE_CHARS), truncated: true };
+
+  let bestStart = 0;
+  let bestScore = -1;
+  for (const at of matchStarts) {
+    let start = Math.max(0, at - 80);
+    if (start > 0) {
+      const space = text.slice(start, start + 40).indexOf(" ");
+      if (space >= 0) start += space + 1;
+    }
+    const window = text.slice(start, Math.min(text.length, start + TUTOR_MAX_PASSAGE_CHARS));
+    const windowTokens = new Set(tutorTokens(window));
+    let score = 0;
+    for (const token of tokens) if (windowTokens.has(token)) score += 1;
+    if (score > bestScore || (score === bestScore && start < bestStart)) {
+      bestScore = score;
+      bestStart = start;
+    }
   }
-  const end = Math.min(text.length, start + TUTOR_MAX_PASSAGE_CHARS);
-  return { text: text.slice(start, end), truncated: start > 0 || end < text.length };
+  const end = Math.min(text.length, bestStart + TUTOR_MAX_PASSAGE_CHARS);
+  return { text: text.slice(bestStart, end), truncated: bestStart > 0 || end < text.length };
 }
 
 function inScope(document: TutorKnowledgeDocument, request: TutorRetrievalRequest) {
@@ -176,6 +198,42 @@ export function tutorHasApprovedTeaching(
   request: TutorRetrievalRequest,
 ) {
   return documents.some((document) => document.resourceKind === "teaching_explanation" && inScope(document, request));
+}
+
+export type TutorPassageSupportBody = {
+  bodyText: string;
+  versionId: string;
+};
+
+/**
+ * Attach unclipped bodies for conflict checks only.
+ * Bodies must match the retrieved section id and version, and contain the clipped excerpt.
+ */
+export function attachTutorPassageSupportText(
+  passages: readonly TutorPassage[],
+  bodiesBySectionId: ReadonlyMap<string, TutorPassageSupportBody>,
+): TutorPassage[] {
+  return passages.map((passage) => {
+    const row = bodiesBySectionId.get(passage.sectionId);
+    if (!row || row.versionId !== passage.versionId) return passage;
+    if (passage.text.length > 0 && !row.bodyText.includes(passage.text)) return passage;
+    if (passage.supportText === row.bodyText) return passage;
+    return { ...passage, supportText: row.bodyText };
+  });
+}
+
+/**
+ * Rebuild prompt/citation excerpts from the version-bound body so the model,
+ * citation, and claim check share the same window.
+ */
+export function realignTutorPassageExcerpts(passages: readonly TutorPassage[], query: string): TutorPassage[] {
+  const tokens = tutorQueryTokens(query);
+  return passages.map((passage) => {
+    if (!passage.supportText) return passage;
+    const clipped = clipPassage(passage.supportText, tokens);
+    if (clipped.text === passage.text && clipped.truncated === passage.truncated) return passage;
+    return { ...passage, text: clipped.text, truncated: clipped.truncated };
+  });
 }
 
 /**
@@ -202,7 +260,7 @@ export function retrieveTutorPassages(
       ...tutorTokens(document.sectionLabel),
     ]);
     const overlap = used.filter((token) => sectionTokens.has(token)).length;
-    if (overlap === 0) return [];
+    if (!passageOverlapEnough(overlap, used.length)) return [];
     const clipped = clipPassage(document.bodyText, used);
     const passage: TutorPassage = {
       role: "reference",
@@ -225,6 +283,7 @@ export function retrieveTutorPassages(
       provenanceLabel: document.provenanceLabel,
       overlap,
       text: clipped.text,
+      supportText: document.bodyText,
       truncated: clipped.truncated,
     };
     return [passage];
@@ -291,7 +350,7 @@ export function retrieveTutorAnswerEvidence(
       ...tutorTokens(document.sectionLabel),
     ]);
     const overlap = used.filter((token) => sectionTokens.has(token)).length;
-    if (overlap === 0) continue;
+    if (!passageOverlapEnough(overlap, used.length)) continue;
     const clipped = clipPassage(document.bodyText, used);
     const passage: TutorPassage = {
       role: "reference",
@@ -314,6 +373,7 @@ export function retrieveTutorAnswerEvidence(
       provenanceLabel: document.provenanceLabel,
       overlap,
       text: clipped.text,
+      supportText: document.bodyText,
       truncated: clipped.truncated,
     };
     if (document.resourceKind === "teaching_explanation") teachingAll.push(passage);
@@ -352,6 +412,7 @@ export function retrieveTutorAnswerEvidence(
       overlap: 0,
       similarity: hit.similarity,
       text,
+      supportText: document.bodyText,
       truncated: document.bodyText !== text,
     });
     seen.add(hit.sectionId);

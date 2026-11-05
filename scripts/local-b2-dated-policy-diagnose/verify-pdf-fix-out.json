@@ -1,0 +1,32 @@
+{
+  "maxPdfPages": 40,
+  "scope": {
+    "countryCode": "GH",
+    "curriculumCode": "wassce",
+    "qualification": "wassce",
+    "examinationPeriod": 2026,
+    "candidateCategory": "private",
+    "subjectId": "11111111-1111-4111-8111-111111111111",
+    "unclearReason": null
+  },
+  "pdf": {
+    "ok": true,
+    "url": "https://waecgh.org/wp-content/uploads/2026/08/UPDATED-2026-PC-2-REG.-MANUAL.pdf",
+    "textLen": 43120,
+    "supports2026": true,
+    "hasSpecialWarning": true,
+    "hasClause32": true,
+    "privateSitting": true,
+    "mobileSnippet": "SPECIAL WARNING ON MOBILE PHONES 32. Under no circumstance should mobile phones be brought into the examination hall. Where a candidate is found with a mobile phone or any other electronic communication device in the examination hall, the entire results of the candidate shall be withheld pending the cancellatio"
+  },
+  "hub": {
+    "ok": true,
+    "url": "https://waecgh.org/home/wassce-private/",
+    "linkedPdfUrls": [
+      "https://waecgh.org/wp-content/uploads/2026/08/UPDATED-2026-PC-2-REG.-MANUAL.pdf"
+    ],
+    "discoversTargetPdf": true
+  },
+  "assessmentLevel": "full",
+  "unsupported": []
+}

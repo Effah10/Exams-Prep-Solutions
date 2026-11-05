@@ -4,7 +4,10 @@
  */
 
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { TUTOR_ANSWER_FIXTURE_SUBJECT, TUTOR_ANSWER_SMOKE_QUESTION, TUTOR_ANSWER_TEACHING_FIXTURES } from "../answer/fixtures.ts";
 import type { TutorAiConfig } from "../answer/config.ts";
@@ -26,6 +29,13 @@ import {
   TUTOR_EXAM_POLICY_QUESTION_HASH_PREFIX,
 } from "./ask.ts";
 import { MemoryStudentTutorStore } from "./memory-store.ts";
+
+test("student tutor search never selects tutor_knowledge_sections over PostgREST", () => {
+  const serverPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "server.ts");
+  const source = fs.readFileSync(serverPath, "utf8");
+  assert.equal(source.includes('from("tutor_knowledge_sections")'), false);
+  assert.equal(source.includes("hydrateScopeSupportText"), false);
+});
 
 function enabledExternal(searchCalls: { n: number }): TutorExternalRuntime {
   return {

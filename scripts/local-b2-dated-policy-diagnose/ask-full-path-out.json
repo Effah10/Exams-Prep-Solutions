@@ -1,0 +1,20 @@
+{
+  "classification": "exam_policy",
+  "hashPrefix": "b2-exam-policy-v2:",
+  "questionHashPrefix": "48ea204452d4",
+  "deepseekFallback": false,
+  "maxBytes": 400000,
+  "ask": {
+    "ok": true,
+    "status": "answered",
+    "insufficientReason": null,
+    "answerMode": "verified_external",
+    "answerVerified": false,
+    "providerCalled": true,
+    "answerPreview": "Under the 2026 WASSCE for Private Candidates (Second Series) rules, mobile phones must not be brought into the examination hall under any circumstance. If a candidate is found with a mobile phone or any other electronic communication device in the examination hall, the candidate's entire results shall be withheld pending cancellation of his/her entire results by the appropriate Committee of Council.",
+    "externalCitationUrls": [
+      "https://waecgh.org/wp-content/uploads/2026/08/UPDATED-2026-PC-2-REG.-MANUAL.pdf"
+    ],
+    "externalExcerptPreview": "WASSCE. WEST AFRICAN SENIOR SCHOOL CERTIFICATE EXAMINATION FOR PRIVATE CANDIDATES, 2026 - SECOND SERIES MANUAL FOR REGISTRATION Please read these i. result(s) processed . SPECIAL WARNING ON MOBILE PHONES 32. Under no cir"
+  }
+}

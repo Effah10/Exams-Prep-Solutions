@@ -7,7 +7,9 @@ import { TUTOR_RETRIEVAL_LIMITATIONS, TUTOR_STOP_WORDS, TUTOR_SYSTEM_BOUNDARY } 
 import { parseTutorRetrieval } from "./parse.ts";
 import {
   assembleTutorResponse,
+  attachTutorPassageSupportText,
   buildTutorEvidenceEnvelope,
+  clipPassage,
   referenceLooksLikeInstructions,
   retrieveTutorAnswerEvidence,
   retrieveTutorPassages,
@@ -74,10 +76,88 @@ test("shared words match and a missing word does not", () => {
   assert.equal(hit.passages[0].pageStart, 2);
   assert.equal(hit.passages[0].pageEnd, 3);
   assert.equal(hit.passages[0].documentTitle, "Synthetic plant note");
+  assert.equal(hit.passages[0].supportText, documents[0].bodyText);
 
   const miss = retrieveTutorPassages(documents, request({ query: "chlorophyll" }));
   assert.equal(miss.reason, "no_approved_match");
   assert.deepEqual(miss.passages, []);
+});
+
+test("a single generic token is not enough for a retrieval hit", () => {
+  const documents = [doc({ bodyText: "Students should explain their answers carefully in class." })];
+  const miss = retrieveTutorPassages(documents, request({ query: "Explain the Krebs cycle in cellular respiration for biology" }));
+  assert.equal(miss.reason, "no_approved_match");
+  assert.deepEqual(miss.passages, []);
+});
+
+test("clipped RPC excerpts regain the same revision body for conflict checks only", () => {
+  const documents = [doc({ bodyText: `${"x".repeat(800)} plants make food using light.` })];
+  const hit = retrieveTutorPassages(documents, request());
+  assert.equal(hit.passages[0]?.truncated, true);
+  assert.ok((hit.passages[0]?.text.length ?? 0) <= 700);
+  assert.equal(hit.passages[0]?.supportText, documents[0].bodyText);
+  const stripped = hit.passages.map((passage) => ({ ...passage, supportText: undefined }));
+  const restored = attachTutorPassageSupportText(
+    stripped,
+    new Map([
+      [
+        documents[0].sectionId,
+        { bodyText: documents[0].bodyText, versionId: documents[0].versionId },
+      ],
+    ]),
+  );
+  assert.equal(restored[0]?.supportText, documents[0].bodyText);
+  const wrongVersion = attachTutorPassageSupportText(
+    stripped,
+    new Map([
+      [
+        documents[0].sectionId,
+        { bodyText: documents[0].bodyText, versionId: "00000000-0000-4000-8000-000000000099" },
+      ],
+    ]),
+  );
+  assert.equal(wrongVersion[0]?.supportText, undefined);
+});
+
+test("draft and mismatched revisions stay inaccessible to supportText attachment", () => {
+  const approved = doc({
+    sectionId: "approved-sec",
+    versionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    bodyText: "Approved plants make food using light in their leaves.",
+  });
+  const hit = retrieveTutorPassages([approved], request());
+  const stripped = hit.passages.map((passage) => ({ ...passage, supportText: undefined }));
+  const draftBody = "Draft plants make food using light. DRAFT_ONLY_SECRET";
+  const draftAttach = attachTutorPassageSupportText(
+    stripped,
+    new Map([[approved.sectionId, { bodyText: draftBody, versionId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" }]]),
+  );
+  assert.equal(draftAttach[0]?.supportText, undefined);
+  const mismatchedExcerpt = attachTutorPassageSupportText(
+    [{ ...stripped[0]!, text: "this clipped excerpt is not in the supplied body" }],
+    new Map([[approved.sectionId, { bodyText: approved.bodyText, versionId: approved.versionId }]]),
+  );
+  assert.equal(mismatchedExcerpt[0]?.supportText, undefined);
+  assert.equal(retrieveTutorPassages([{ ...approved, status: "draft" }], request()).passages.length, 0);
+});
+
+test("densest excerpt selection keeps the query-rich teaching rule window", () => {
+  const pad = "padding ".repeat(80);
+  const body = `OPENING_FILLER neither alone. ${pad} Concord either or neither nor: the verb agrees with the nearer subject.`;
+  const clipped = clipPassage(body, ["concord", "either", "neither", "nor", "subject", "verb"]);
+  assert.match(clipped.text, /nearer subject/i);
+  assert.match(clipped.text, /either/i);
+  assert.doesNotMatch(clipped.text, /OPENING_FILLER/);
+});
+
+test("short queries and close paraphrases still retrieve approved notes", () => {
+  const documents = [doc()];
+  const short = retrieveTutorPassages(documents, request({ query: "plants food" }));
+  assert.equal(short.passages.length, 1);
+  assert.equal(short.passages[0]?.sectionId, "section-1");
+  const paraphrase = retrieveTutorPassages(documents, request({ query: "plants make food using light" }));
+  assert.equal(paraphrase.passages.length, 1);
+  assert.ok((paraphrase.passages[0]?.overlap ?? 0) >= 2);
 });
 
 test("draft, withdrawn and other scopes stay out of retrieval", () => {
@@ -219,8 +299,8 @@ test("empty queries, the token cap and the passage cap stay bounded", () => {
 
   const tokens = retrieveTutorPassages(
     [
-      doc({ sectionId: "apple", bodyText: "apple grows on a synthetic tree." }),
-      doc({ sectionId: "zebra", bodyText: "zebra grazes on a synthetic plain." }),
+      doc({ sectionId: "apple", bodyText: "apple banana grows on a synthetic tree." }),
+      doc({ sectionId: "zebra", bodyText: "zebra hotel grazes on a synthetic plain." }),
     ],
     request({ query: "apple banana cherry delta echo foxtrot golf hotel india juliet kilo lima zebra" }),
   );

@@ -1,0 +1,58 @@
+{
+  "status": 200,
+  "len": 62774,
+  "firstIdx": 50062,
+  "windows": [
+    {
+      "re": "/UPDATED-2026-PC[\\s\\S]{0,200}/gi",
+      "matches": [
+        "UPDATED-2026-PC-2-REG.-MANUAL.pdf\",\"wpOptions\":\"true\"}; if(window.DFLIP && window.DFLIP.parseBooks){window.DFLIP.parseBooks();}</script>\n\t\t\t</div>\n</article>\n\t\t\t</main><!-- /main -->\n\t\t</div>\n\t</div><!-- /content --"
+      ]
+    },
+    {
+      "re": "/REG\\.-MANUAL[\\s\\S]{0,200}/gi",
+      "matches": [
+        "REG.-MANUAL.pdf\",\"wpOptions\":\"true\"}; if(window.DFLIP && window.DFLIP.parseBooks){window.DFLIP.parseBooks();}</script>\n\t\t\t</div>\n</article>\n\t\t\t</main><!-- /main -->\n\t\t</div>\n\t</div><!-- /content -->\n\n\n\t\n\t<footer"
+      ]
+    },
+    {
+      "re": "/wp-content\\/uploads[^\"'<\\s]+/gi",
+      "matches": [
+        "wp-content/uploads/font-awesome/v6.3.0/css/svg-with-js.css",
+        "wp-content/uploads/2023/02/cropped-favicon-32x32.png",
+        "wp-content/uploads/2023/02/cropped-favicon-192x192.png",
+        "wp-content/uploads/2023/02/cropped-favicon-180x180.png",
+        "wp-content/uploads/2023/02/cropped-favicon-270x270.png",
+        "wp-content/uploads/2024/04/WAEC-Logo2.png",
+        "wp-content/uploads/2024/04/WAEC-Logo2.png",
+        "wp-content/uploads/2026/10/WAEC-Important-Notice-for-Candidates.png",
+        "wp-content/uploads/2026/08/ChatGPT-Image-Aug-21-2026-02_11_59-PM.png",
+        "wp-content/uploads/*"
+      ]
+    },
+    {
+      "re": "/href=[\"'][^\"']+/gi",
+      "matches": [
+        "href=\"http://gmpg.org/xfn/11",
+        "href=\"https://waecgh.org/xmlrpc.php",
+        "href='//www.googletagmanager.com",
+        "href='//use.fontawesome.com",
+        "href='//fonts.googleapis.com",
+        "href='//cdnjs.cloudflare.com",
+        "href=\"https://waecgh.org/feed/",
+        "href=\"https://waecgh.org/comments/feed/",
+        "href=\"https://waecgh.org/wp-json/oembed/1.0/embed?url=https%3A%2F%2Fwaecgh.org%2Fhome%2Fwassce-private%2F",
+        "href=\"https://waecgh.org/wp-json/oembed/1.0/embed?url=https%3A%2F%2Fwaecgh.org%2Fhome%2Fwassce-private%2F&#038;format=xml",
+        "href='https://waecgh.org/wp-content/uploads/font-awesome/v6.3.0/css/svg-with-js.css",
+        "href='https://use.fontawesome.com/releases/v6.3.0/css/all.css",
+        "href='https://use.fontawesome.com/releases/v6.3.0/css/v4-shims.css",
+        "href='https://waecgh.org/wp-content/plugins/contact-form-7/includes/css/styles.css?ver=6.1.7",
+        "href='https://waecgh.org/wp-content/plugins/bridhy-addons-for-contact-form-7/assets/css/select2.min.css?ver=7.0.3"
+      ]
+    }
+  ],
+  "contexts": [
+    "utoEnableOutline\":\"false\",\"autoEnableThumbnail\":\"false\",\"overwritePDFOutline\":\"false\",\"direction\":\"1\",\"pageSize\":\"0\",\"source\":\"https:\\/\\/waecgh.org\\/wp-content\\/uploads\\/2026\\/08\\/UPDATED-2026-PC-2-REG.-MANUAL.pdf\",\"wpOptions\":\"true\"}; if(window.DFLIP && window.DFLIP.parseBooks){window.DFLIP.parseBooks();}</script> </div> </article> </main><!-- /main --> </div> </div><!-- /content --> ",
+    "toEnableThumbnail\":\"false\",\"overwritePDFOutline\":\"false\",\"direction\":\"1\",\"pageSize\":\"0\",\"source\":\"https:\\/\\/waecgh.org\\/wp-content\\/uploads\\/2026\\/08\\/UPDATED-2026-PC-2-REG.-MANUAL.pdf\",\"wpOptions\":\"true\"}; if(window.DFLIP && window.DFLIP.parseBooks){window.DFLIP.parseBooks();}</script> </div> </article> </main><!-- /main --> </div> </div><!-- /content --> <footer id=\"colophon\" class"
+  ]
+}

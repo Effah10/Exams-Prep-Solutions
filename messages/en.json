@@ -2866,6 +2866,31 @@
       "stepsLabel": "Add source steps",
       "retrievalNote": "Approved sources can be retrieved by the tutor. They are not added to exams.",
       "approveNote": "Review the sections and details before approving.",
+      "bulk": {
+        "columnSelect": "Select",
+        "selectAllPage": "Select all on this page",
+        "selectRow": "Select {title}",
+        "selectedCount": "{count} selected",
+        "approveSelected": "Approve selected",
+        "retryFailed": "Retry failed",
+        "approving": "Approving",
+        "rowApproving": "Approving",
+        "confirmTitle": "Approve selected drafts?",
+        "confirmBody": "Each selected draft is approved with its exact revision hash. A changed revision is rejected.",
+        "confirmApprove": "Approve selected",
+        "reviewedConfirm": "I have reviewed these titles and revisions and confirm they are ready to approve.",
+        "revision": "Draft revision",
+        "revisionNumber": "Draft revision {number}",
+        "result": "{approved} approved · {failed} failed",
+        "errors": {
+          "forbidden": "You do not have permission to approve tutor sources.",
+          "stale": "This revision changed since selection. It was not approved.",
+          "busy": "Approval is busy. Try again shortly.",
+          "invalid": "The selection is not valid for approval.",
+          "approvedExists": "An approved revision already exists for this source.",
+          "generic": "Approval failed for this draft."
+        }
+      },
       "editDetails": "Edit details",
       "steps": {
         "document": "Document",

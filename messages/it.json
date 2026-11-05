@@ -2866,6 +2866,31 @@
       "stepsLabel": "Passaggi di aggiunta",
       "retrievalNote": "Le fonti approvate possono essere recuperate dal tutor. Non vengono inserite negli esami.",
       "approveNote": "Controlla sezioni e dettagli prima di approvare.",
+      "bulk": {
+        "columnSelect": "Selezione",
+        "selectAllPage": "Seleziona tutto in questa pagina",
+        "selectRow": "Seleziona {title}",
+        "selectedCount": "{count} selezionati",
+        "approveSelected": "Approva selezionati",
+        "retryFailed": "Riprova i falliti",
+        "approving": "Approvazione",
+        "rowApproving": "Approvazione",
+        "confirmTitle": "Approvare le bozze selezionate?",
+        "confirmBody": "Ogni bozza selezionata viene approvata con il suo hash di revisione esatto. Una revisione modificata viene rifiutata.",
+        "confirmApprove": "Approva selezionati",
+        "reviewedConfirm": "Ho rivisto questi titoli e revisioni e confermo che sono pronti per l’approvazione.",
+        "revision": "Revisione della bozza",
+        "revisionNumber": "Revisione della bozza {number}",
+        "result": "{approved} approvati · {failed} non riusciti",
+        "errors": {
+          "forbidden": "Non hai l’autorizzazione per approvare le fonti del tutor.",
+          "stale": "Questa revisione è cambiata dopo la selezione. Non è stata approvata.",
+          "busy": "L’approvazione è occupata. Riprova a breve.",
+          "invalid": "La selezione non è valida per l’approvazione.",
+          "approvedExists": "Esiste già una revisione approvata per questa fonte.",
+          "generic": "Approvazione non riuscita per questa bozza."
+        }
+      },
       "editDetails": "Modifica dettagli",
       "steps": {
         "document": "Documento",

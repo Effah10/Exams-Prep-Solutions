@@ -14,13 +14,17 @@ import type { TutorExternalSearchOutcome } from "../external/search.ts";
 import type { TutorExternalCitation } from "../external/types.ts";
 import {
   assessAnswerClaimSupport,
+  buildTutorGroundingDiagnostics,
   canReturnVerifiedExternal,
   classifyTutorQuestion,
+  logTutorGroundingDiagnostics,
   passagesRelevantToQuestion,
   resolveTutorAnswerMode,
+  stripUnvalidatedApprovedSourceAttribution,
   suspectTeachingConflict,
   TUTOR_CLAIM_SUPPORT_LIMITATION,
   TUTOR_EXTERNAL_SEARCH_DISABLED,
+  type TutorClaimSupportAssessment,
   type TutorExternalSearchState,
 } from "./modes.ts";
 import {
@@ -183,9 +187,26 @@ function demoteUngroundedAnswer(input: {
   latencyMs: number | null;
   teachingIds: string[];
   syllabusIds: string[];
+  modelCitationCount: number;
+  validatedCitationCount: number;
+  claimSupport: TutorClaimSupportAssessment | null;
 }): TutorAnswerPipelineOutcome {
+  logTutorGroundingDiagnostics(
+    buildTutorGroundingDiagnostics({
+      modelCitationCount: input.modelCitationCount,
+      validatedCitationCount: input.validatedCitationCount,
+      claimSupport: input.claimSupport,
+      conflict: input.conflict,
+      demoted: true,
+    }),
+  );
+  // Citations did not validate: never keep approved-manual attribution in the surfaced text.
+  const answer = stripUnvalidatedApprovedSourceAttribution(input.answer);
   if (input.allowSupplementary) {
-    const supplementaryAnswer = input.modelSupplementary?.trim() ? input.modelSupplementary.trim() : null;
+    const rawSupplementary = input.modelSupplementary?.trim() ? input.modelSupplementary.trim() : null;
+    const supplementaryAnswer = rawSupplementary
+      ? stripUnvalidatedApprovedSourceAttribution(rawSupplementary)
+      : null;
     return {
       status: "succeeded",
       providerCalled: input.providerCalled,
@@ -195,7 +216,7 @@ function demoteUngroundedAnswer(input: {
       syllabusIds: input.syllabusIds,
       result: succeededResult({
         // Keep any model-split supplementary text distinct from the main explanation.
-        answer: input.answer,
+        answer,
         citations: [],
         syllabus: input.syllabus,
         supplementaryAnswer,
@@ -592,7 +613,8 @@ export async function answerFromDocuments(
     }
 
     const byId = new Map(evidence.teaching.map((passage) => [passage.sectionId, passage]));
-    const citedPassages = parsed.value.citationIds.flatMap((id) => {
+    const modelCitationIds = parsed.value.citationIds;
+    const citedPassages = modelCitationIds.flatMap((id) => {
       const passage = byId.get(id);
       return passage ? [passage] : [];
     });
@@ -600,6 +622,11 @@ export async function answerFromDocuments(
     const answer = parsed.value.answer ?? "";
     const modelSupplementary = parsed.value.supplementaryAnswer?.trim() ? parsed.value.supplementaryAnswer.trim() : null;
     const claimSupport = assessAnswerClaimSupport(request.question, answer, citedPassages);
+    const groundingMeta = {
+      modelCitationCount: modelCitationIds.length,
+      validatedCitationCount: citations.length,
+      claimSupport,
+    };
 
     // Conflicting retrieved notes: flag for review; do not claim source_supported.
     if (conflict) {
@@ -615,10 +642,18 @@ export async function answerFromDocuments(
         latencyMs: called.latencyMs,
         teachingIds,
         syllabusIds,
+        ...groundingMeta,
       });
     }
 
     if (claimSupport.level === "full" && citations.length > 0) {
+      logTutorGroundingDiagnostics(
+        buildTutorGroundingDiagnostics({
+          ...groundingMeta,
+          conflict: false,
+          demoted: false,
+        }),
+      );
       return {
         status: "succeeded",
         providerCalled: true,
@@ -654,6 +689,7 @@ export async function answerFromDocuments(
       latencyMs: called.latencyMs,
       teachingIds,
       syllabusIds,
+      ...groundingMeta,
     });
   }
 

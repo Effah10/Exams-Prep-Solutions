@@ -3,11 +3,7 @@
 import { redirect } from "next/navigation";
 
 import { requireAdminPermission } from "@/lib/admin/access";
-import {
-  saveTutorKnowledgeDraftAction,
-  withdrawTutorKnowledgeVersionAction,
-  approveTutorKnowledgeVersionAction,
-} from "@/lib/admin/tutor-knowledge-actions";
+import { saveTutorKnowledgeDraftAction } from "@/lib/admin/tutor-knowledge-actions";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { tutorActionCode } from "@/lib/tutor/knowledge/action-code.ts";
 import { parseTutorDeskVersion, parseTutorOriginal, parseTutorSourceList, parseTutorWorkspace } from "@/lib/tutor/knowledge/desk-parse.ts";
@@ -474,4 +470,8 @@ export async function replaceUnlinkedTutorOriginalAction(originalId: string, for
   }
 }
 
-export { approveTutorKnowledgeVersionAction, withdrawTutorKnowledgeVersionAction };
+export {
+  approveTutorKnowledgeVersionAction,
+  approveTutorKnowledgeVersionsBulkAction,
+  withdrawTutorKnowledgeVersionAction,
+} from "@/lib/admin/tutor-knowledge-actions";

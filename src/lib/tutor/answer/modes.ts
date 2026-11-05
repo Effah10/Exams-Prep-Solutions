@@ -7,6 +7,7 @@
  * present in the cited passages. That check does not prove factual accuracy.
  */
 
+import { TUTOR_MIN_PASSAGE_OVERLAP } from "../knowledge/limits.ts";
 import { tutorQueryTokens, tutorTokens } from "../knowledge/retrieve.ts";
 import type { TutorPassage } from "../knowledge/types.ts";
 
@@ -22,7 +23,7 @@ export type TutorAnswerMode = (typeof TUTOR_ANSWER_MODES)[number];
 export type TutorQuestionKind = "learning" | "exam_policy" | "off_subject" | "unclear";
 
 /** Minimum shared query tokens before a retrieved teaching passage counts as relevant. */
-export const TUTOR_SOURCE_RELEVANCE_MIN_OVERLAP = 2;
+export const TUTOR_SOURCE_RELEVANCE_MIN_OVERLAP = TUTOR_MIN_PASSAGE_OVERLAP;
 
 /** @deprecated Use TUTOR_SOURCE_RELEVANCE_MIN_OVERLAP. Overlap alone never proves support. */
 export const TUTOR_SOURCE_SUPPORT_MIN_OVERLAP = TUTOR_SOURCE_RELEVANCE_MIN_OVERLAP;
@@ -81,6 +82,8 @@ const ANSWER_FRAME_WORDS = new Set([
   "called",
   "using",
   "used",
+  "use",
+  "uses",
   "make",
   "makes",
   "made",
@@ -90,11 +93,37 @@ const ANSWER_FRAME_WORDS = new Set([
   "students",
   "learner",
   "learners",
+  // Light discourse connectives used when restating a supported rule.
+  "because",
+  "since",
+  "therefore",
+  "thus",
+  "example",
+  "examples",
   // Directive modality restatements of official "should" / "shall" / "must not" wording.
   "must",
   "shall",
   "should",
 ]);
+
+/**
+ * Claim grounding uses only the prompt/citation excerpt (`text`).
+ * Full-section `supportText` is reserved for conflict checks and must not
+ * silently ground claims the model was never shown.
+ */
+function claimCorpus(passages: readonly Pick<TutorPassage, "text" | "sectionLabel">[]): string {
+  return passages.map((passage) => `${passage.sectionLabel}\n${passage.text}`).join("\n");
+}
+
+/** True when the answer token, or its simple singular/plural twin, appears in the notes. */
+function answerTokenGrounded(token: string, passageTokens: Set<string>) {
+  if (passageTokens.has(token)) return true;
+  if (token.length >= 5 && token.endsWith("s") && !token.endsWith("ss") && passageTokens.has(token.slice(0, -1))) {
+    return true;
+  }
+  if (passageTokens.has(`${token}s`)) return true;
+  return false;
+}
 
 export type TutorExternalSearchState = {
   enabled: boolean;
@@ -134,16 +163,17 @@ export function classifyTutorQuestion(question: string, subjectId: string): Tuto
  */
 export function passagesRelevantToQuestion(question: string, teaching: readonly TutorPassage[]): boolean {
   if (teaching.length === 0) return false;
-  if (teaching.some((passage) => passage.overlap >= TUTOR_SOURCE_RELEVANCE_MIN_OVERLAP)) return true;
   const query = tutorQueryTokens(question);
   if (query.length === 0) return false;
+  const needed = Math.min(TUTOR_SOURCE_RELEVANCE_MIN_OVERLAP, query.length);
+  if (teaching.some((passage) => passage.overlap >= needed)) return true;
   let best = 0;
   for (const passage of teaching) {
     const hay = new Set([...tutorTokens(passage.text), ...tutorTokens(passage.sectionLabel)]);
     const overlap = query.filter((token) => hay.has(token)).length;
     if (overlap > best) best = overlap;
   }
-  return best >= TUTOR_SOURCE_RELEVANCE_MIN_OVERLAP;
+  return best >= needed;
 }
 
 /** @deprecated Name kept for call sites; this is relevance only, not claim support. */
@@ -155,24 +185,95 @@ function contentTokens(text: string): string[] {
   return tutorTokens(text).filter((token) => token.length >= 4 && !ANSWER_FRAME_WORDS.has(token));
 }
 
-function passageTokenSet(passages: readonly Pick<TutorPassage, "text" | "sectionLabel">[]): Set<string> {
-  const tokens = new Set<string>();
-  for (const passage of passages) {
-    for (const token of tutorTokens(passage.text)) tokens.add(token);
-    for (const token of tutorTokens(passage.sectionLabel)) tokens.add(token);
-  }
-  return tokens;
-}
-
-/** Split a question into coarse parts so a one-sided note cannot cover a multipart ask. */
+/**
+ * Split a question into coarse parts so a one-sided note cannot cover a multipart ask.
+ * Do not split on bare "/" or "and": those break slash-compounds (either/or) and
+ * paired grammar topics (either/or and neither/nor), inventing false uncovered parts.
+ */
 export function splitTutorQuestionParts(question: string): string[] {
   const cleaned = question.trim();
   if (!cleaned) return [];
   const raw = cleaned
-    .split(/\?(?=\s|$)|;+|\/|\band\b|\balso\b|\bthen\b|(?:^|\n)\s*(?:\d+[.)]|[-*])\s+/i)
+    .split(/\?(?=\s|$)|;+|\band\salso\b|\balso\b|\band\sthen\b|\bthen\b|(?:^|\n)\s*(?:\d+[.)]|[-*])\s+/i)
     .map((part) => part.trim())
     .filter((part) => contentTokens(part).length > 0);
   return raw.length > 1 ? raw : [cleaned];
+}
+
+/**
+ * When citations are cleared, drop wording that attributes the explanation to an
+ * approved manual or notes. Keeps the educational content; removes unvalidated sourcing claims.
+ */
+export function stripUnvalidatedApprovedSourceAttribution(answer: string): string {
+  const trimmed = answer.trim();
+  if (!trimmed) return trimmed;
+  let text = trimmed
+    .replace(/\bthe\s+manual(?:'s)?\s+worked\s+example\s+is\b/gi, "A worked example is")
+    .replace(/\ba\s+manual(?:'s)?\s+worked\s+example\s+is\b/gi, "A worked example is")
+    .replace(/\b(?:according\s+to|from|in)\s+the\s+approved\s+(?:english\s+)?(?:teaching\s+)?(?:manual|notes?|passages?|sources?)\b/gi, "")
+    .replace(/\bthe\s+approved\s+(?:english\s+)?(?:teaching\s+)?(?:manual|notes?|passages?|sources?)\b/gi, "study material")
+    .replace(/\b(?:the\s+)?(?:english\s+)?(?:teaching\s+)?manual(?:'s)?\s+(?=worked\s+example)/gi, "a ")
+    .replace(/\b(?:the\s+)?(?:teaching\s+)?manual\s+(?:states?|says|shows|explains|warns|advises)\b/gi, "one explanation")
+    .replace(/\bfrom\s+the\s+(?:teaching\s+)?manual\b/gi, "")
+    .replace(/\bin\s+the\s+(?:teaching\s+)?manual\b/gi, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\s+([,.;:])/g, "$1")
+    .replace(/\(\s+/g, "(")
+    .replace(/\s+\)/g, ")")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  // If scrubbing left a dangling source claim token, drop remaining isolated "manual" attributions.
+  if (/\bmanual\b/i.test(text) && !/\bworked\s+example\b/i.test(text)) {
+    text = text.replace(/\b(?:the\s+)?(?:approved\s+)?(?:english\s+)?(?:teaching\s+)?manual(?:'s)?\b/gi, "study material");
+    text = text.replace(/[ \t]{2,}/g, " ").replace(/\s+([,.;:])/g, "$1").trim();
+  }
+  return text.length > 0 ? text : trimmed;
+}
+
+/** Bounded grounding demotion diagnostics. No secrets, student ids, or passage bodies. */
+export type TutorGroundingDiagnostics = {
+  stage: "source_path";
+  modelCitationCount: number;
+  validatedCitationCount: number;
+  claimLevel: TutorClaimSupportLevel | null;
+  unsupportedTokenCount: number;
+  /** Cap sample size so logs stay small. */
+  unsupportedTokenSample: string[];
+  uncoveredPartCount: number;
+  conflict: boolean;
+  demotionReason: "conflict" | "claim_partial" | "claim_none" | "empty_citations" | null;
+};
+
+export function buildTutorGroundingDiagnostics(input: {
+  modelCitationCount: number;
+  validatedCitationCount: number;
+  claimSupport: TutorClaimSupportAssessment | null;
+  conflict: boolean;
+  demoted: boolean;
+}): TutorGroundingDiagnostics {
+  const unsupported = input.claimSupport?.unsupportedAnswerTokens ?? [];
+  let demotionReason: TutorGroundingDiagnostics["demotionReason"] = null;
+  if (input.demoted) {
+    if (input.conflict) demotionReason = "conflict";
+    else if (input.validatedCitationCount === 0) demotionReason = "empty_citations";
+    else if (input.claimSupport?.level === "partial") demotionReason = "claim_partial";
+    else demotionReason = "claim_none";
+  }
+  return {
+    stage: "source_path",
+    modelCitationCount: input.modelCitationCount,
+    validatedCitationCount: input.validatedCitationCount,
+    claimLevel: input.claimSupport?.level ?? null,
+    unsupportedTokenCount: unsupported.length,
+    unsupportedTokenSample: unsupported.slice(0, 8),
+    uncoveredPartCount: input.claimSupport?.uncoveredQuestionParts.length ?? 0,
+    conflict: input.conflict,
+    demotionReason,
+  };
+}
+
+export function logTutorGroundingDiagnostics(diagnostics: TutorGroundingDiagnostics) {
+  console.info("[tutor-grounding]", JSON.stringify(diagnostics));
 }
 
 export type TutorClaimSupportLevel = "full" | "partial" | "none";
@@ -198,10 +299,10 @@ export function assessAnswerClaimSupport(
     return { level: "none", unsupportedAnswerTokens: [], uncoveredQuestionParts: splitTutorQuestionParts(question) };
   }
 
-  const passageTokens = passageTokenSet(citedPassages);
+  const passageTokens = new Set(tutorTokens(claimCorpus(citedPassages)));
   const answerTokens = contentTokens(answer);
   const answerTokenSet = new Set(answerTokens);
-  const unsupportedAnswerTokens = answerTokens.filter((token) => !passageTokens.has(token));
+  const unsupportedAnswerTokens = answerTokens.filter((token) => !answerTokenGrounded(token, passageTokens));
   const grounded = answerTokens.length - unsupportedAnswerTokens.length;
   const groundedRatio = answerTokens.length === 0 ? 0 : grounded / answerTokens.length;
 
@@ -214,7 +315,7 @@ export function assessAnswerClaimSupport(
       : parts.filter((part) => {
           const partTokens = contentTokens(part);
           if (partTokens.length === 0) return false;
-          const passageHits = partTokens.filter((token) => passageTokens.has(token)).length;
+          const passageHits = partTokens.filter((token) => answerTokenGrounded(token, passageTokens)).length;
           if (passageHits >= Math.min(2, partTokens.length)) return false;
           const answerHits = partTokens.filter((token) => answerTokenSet.has(token)).length;
           // Asked part is missing from the notes and not answered with grounded wording.
@@ -233,22 +334,36 @@ export function assessAnswerClaimSupport(
 /**
  * Two relevant approved excerpts that share almost no content wording may disagree.
  * Flag for review; never auto-edit sources or claim a conclusive error.
+ *
+ * Only the strongest retrieval band is compared, so a weak secondary hit cannot
+ * invent a conflict against the top notes. Same-source IDs are not exempt: genuine
+ * contradictions inside one manual are still flagged when both sit in that band.
+ * Prefer revision bodies (`supportText`) when the search RPC supplied them.
  */
 export function suspectTeachingConflict(teaching: readonly TutorPassage[]): boolean {
   if (teaching.length < 2) return false;
-  for (let i = 0; i < teaching.length; i += 1) {
-    for (let j = i + 1; j < teaching.length; j += 1) {
-      const first = teaching[i];
-      const second = teaching[j];
-      if (first.overlap <= 0 || second.overlap <= 0) continue;
-      const left = new Set(contentTokens(first.text));
-      const right = new Set(contentTokens(second.text));
+  let peak = 0;
+  for (const passage of teaching) {
+    if (passage.overlap > peak) peak = passage.overlap;
+  }
+  if (peak < TUTOR_SOURCE_RELEVANCE_MIN_OVERLAP) return false;
+  const contenders = teaching.filter(
+    (passage) => passage.overlap >= peak - 1 && passage.overlap >= TUTOR_SOURCE_RELEVANCE_MIN_OVERLAP,
+  );
+  if (contenders.length < 2) return false;
+  for (let i = 0; i < contenders.length; i += 1) {
+    for (let j = i + 1; j < contenders.length; j += 1) {
+      const first = contenders[i];
+      const second = contenders[j];
+      // Prefer unclipped revision bodies so excerpt windows alone cannot invent a conflict.
+      const left = new Set(contentTokens(first.supportText ?? first.text));
+      const right = new Set(contentTokens(second.supportText ?? second.text));
       if (left.size === 0 || right.size === 0) continue;
       let shared = 0;
       for (const token of left) if (right.has(token)) shared += 1;
       const union = left.size + right.size - shared;
       const jaccard = union === 0 ? 1 : shared / union;
-      // Low content overlap between two query-relevant hits is treated as a suspected conflict.
+      // Low content overlap between top-band hits is treated as a suspected conflict.
       if (jaccard < 0.18) return true;
     }
   }

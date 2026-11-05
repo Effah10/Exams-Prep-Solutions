@@ -1,0 +1,33 @@
+{
+  "hashPrefix": "b2-exam-policy-v2:",
+  "deepseekFallback": false,
+  "maxBytes": 400000,
+  "domainPolicyVersion": "gh-waec-v2",
+  "status": "verified_external",
+  "reason": null,
+  "cacheHit": true,
+  "searchCalled": false,
+  "provider": "tavily",
+  "diagnostics": {
+    "cacheHit": true,
+    "searchCalled": false,
+    "provider": "tavily",
+    "hitCount": 5,
+    "authorityHitCount": 5,
+    "hosts": [
+      "waecgh.org"
+    ],
+    "fetch": [],
+    "assessmentLevel": "full",
+    "rejectReason": null
+  },
+  "citations": [
+    {
+      "url": "https://waecgh.org/wp-content/uploads/2026/08/UPDATED-2026-PC-2-REG.-MANUAL.pdf",
+      "title": "PDF page 1",
+      "excerpt": "--- pdf-page 1 --- # PDF page 1 THE WEST AFRICAN EXAMINATIONS COUNCIL ACCRA WEST AFRICAN SENIOR SCHOOL CERTIFICATE EXAMINATION FOR PRIVATE CANDIDATES, 2026 - SECOND SERIES MANUAL FOR REGISTRATION Please read these instructions carefully bef"
+    }
+  ],
+  "evidenceHasSpecialWarning": true,
+  "evidenceHasHallBan": true
+}

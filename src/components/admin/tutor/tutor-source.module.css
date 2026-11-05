@@ -183,6 +183,92 @@
   align-items: center;
 }
 
+.selectCol {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+}
+
+.selectPlaceholder {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+}
+
+.bulkBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.bulkMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.85rem;
+  color: var(--admin-muted, #5b6b82);
+  font-size: 0.9rem;
+}
+
+.bulkSelectAll,
+.bulkReview {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  color: var(--admin-ink, #12233f);
+  font-size: 0.9rem;
+}
+
+.bulkActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.bulkResult {
+  margin: 0;
+  color: var(--admin-ink, #12233f);
+  font-size: 0.9rem;
+}
+
+.bulkFail {
+  display: block;
+  margin-top: 0.2rem;
+  color: #9b1c1c;
+  font-size: 0.78rem;
+}
+
+.bulkConfirmList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.55rem;
+  max-height: 12rem;
+  overflow: auto;
+}
+
+.bulkConfirmList li {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--admin-border, #dde5f1);
+  border-radius: 0.55rem;
+}
+
+.bulkConfirmList span {
+  color: var(--admin-muted, #5b6b82);
+  font-size: 0.82rem;
+}
+
+.bulkConfirmList code {
+  font-size: 0.78rem;
+}
+
 .columns {
   display: none;
   padding: 0.15rem 0.2rem 0.55rem;
@@ -268,7 +354,8 @@
 }
 
 .badge[data-status="draft"],
-.badge[data-status="staged"] {
+.badge[data-status="staged"],
+.badge[data-status="approving"] {
   background: var(--admin-amber-soft, #fbf3dd);
   color: #8a6412;
 }
@@ -619,6 +706,11 @@
   .columns,
   .row {
     grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) 7.5rem auto;
+  }
+
+  .table[data-bulk] .columns,
+  .table[data-bulk] .row {
+    grid-template-columns: 1.5rem minmax(0, 1.7fr) minmax(0, 1fr) 7.5rem auto;
   }
 
   .grid {

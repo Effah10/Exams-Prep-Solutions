@@ -1,0 +1,132 @@
+{
+  "queryWouldBe": "GH WASSCE 2026 private candidates For Ghana WASSCE private candidates in 2026, what are the official rules about taking mobi",
+  "scope": {
+    "countryCode": "GH",
+    "curriculumCode": "wassce",
+    "qualification": "wassce",
+    "examinationPeriod": 2026,
+    "candidateCategory": "private",
+    "subjectId": "11111111-1111-4111-8111-111111111111",
+    "unclearReason": null
+  },
+  "runtimeFetch": {
+    "ok": true,
+    "url": "https://waecgh.org/wp-content/uploads/2026/08/UPDATED-2026-PC-2-REG.-MANUAL.pdf",
+    "title": "PDF page 1",
+    "textLen": 13339,
+    "supports2026": true,
+    "categoryHints": {
+      "private": true,
+      "pc2": false,
+      "school": false
+    },
+    "mobileSnippets": [
+      "ll be notified of the actual dates and time of the Practical/Oral through their mobile phones using Short Message Service (SMS). 9 --- pdf-page 10 --- # PDF page 10 13. BARRED CANDIDATES Barred candidates who register for the examina"
+    ],
+    "hallSnippets": []
+  },
+  "deep": {
+    "httpStatus": 200,
+    "byteCount": 274747,
+    "pageCount": 29,
+    "runtimePagesCap": 12,
+    "fullExtractPages": 29,
+    "fullExtractLen": 43120,
+    "runtimeTextLen": 13339,
+    "banishedSnippets": [
+      "fied of the actual dates and time of the Practical/Oral through their mobile phones using Short Message Service (SMS). 9 --- pdf-page 10 --- # PDF page 10 13. BARRED CANDIDATES Barred candidates who register for the examination before the expiration of their sanc",
+      "re being used. 12. Under no circumstances should any candidate take a Mobile Phone/Smart watch or any electronic communication devices into the examination room. The punishment for bringing any such gadget into the examination room is the cancellation of the can",
+      "gned them will not get their result(s) processed . SPECIAL WARNING ON MOBILE PHONES 32. Under no circumstance should mobile phones be brought into the examination hall. Where a candidate is found with a mobile phone or any other electronic communication device in",
+      "terial or any other printed material, in the examination hall (except mobile phone or any other electronic communication device), the following shall apply: (a) where it is confirmed or there is evidence to show that the candidate is involved in examination malp",
+      " be cancelled by the Committee. (3) Where a candidate is found with a mobile phone or any other electronic communication device in the examination hall, the entire results of the candidate shall be withheld pending the outcome of investigation by the appropriate"
+    ],
+    "ruleChunks": [
+      "re being used. 12. Under no circumstances should any candidate take a Mobile Phone/Smart watch or any electronic communication devices into the examination room. The punishment for bringing any such gadget into the examination room is the cancellation of the can",
+      "gned them will not get their result(s) processed . SPECIAL WARNING ON MOBILE PHONES 32. Under no circumstance should mobile phones be brought into the examination hall. Where a candidate is found with a mobile phone or any other electronic communication device in",
+      "terial or any other printed material, in the examination hall (except mobile phone or any other electronic communication device), the following shall apply: (a) where it is confirmed or there is evidence to show that the candidate is involved in examination malp",
+      " be cancelled by the Committee. (3) Where a candidate is found with a mobile phone or any other electronic communication device in the examination hall, the entire results of the candidate shall be withheld pending the outcome of investigation by the appropriate"
+    ],
+    "assessmentRuntime": {
+      "level": "none",
+      "unsupported": [
+        "being",
+        "bringing",
+        "cancellation",
+        "circumstance",
+        "circumstances",
+        "device",
+        "devices",
+        "gadget",
+        "punishment",
+        "room",
+        "smart",
+        "such",
+        "used",
+        "watch"
+      ]
+    },
+    "assessmentFull": {
+      "level": "full",
+      "unsupported": []
+    },
+    "specialWarningRuntime": null,
+    "specialWarningFull": "SPECIAL WARNING ON STARTING AND ENDING A PAPER 29. When question papers are given out, no candidate should start work before the order to start is given. Furthermore, when the order “stop work!” is given, candidates should immediately put down their pens or pencils. Any candidate found working before the order is given to start work or order to stop work is given, will be deemed/considered as having committed an irregularity and will be penalized accordingly. SPECIAL WARNING ON CENTRE ARRANGEMENT 30. Candidate"
+  },
+  "htmlProbes": [
+    {
+      "url": "https://waecgh.org/home/wassce-private/",
+      "trustedOk": true,
+      "trustedLinked": [],
+      "textLen": 2725,
+      "hrefFromRaw": [],
+      "barePdfUrls": [],
+      "pdfMentions": [
+        "UPDATED-2026-PC",
+        "REG.-MANUAL",
+        ".pdf"
+      ]
+    },
+    {
+      "url": "https://waecgh.org/category/wassce/",
+      "trustedOk": true,
+      "trustedLinked": [],
+      "textLen": 4350,
+      "hrefFromRaw": [],
+      "barePdfUrls": [],
+      "pdfMentions": []
+    },
+    {
+      "url": "https://waecgh.org/",
+      "trustedOk": true,
+      "trustedLinked": [],
+      "textLen": 4452,
+      "hrefFromRaw": [],
+      "barePdfUrls": [],
+      "pdfMentions": [
+        ".pdf"
+      ]
+    },
+    {
+      "url": "https://waecgh.org/home/wassce-school/",
+      "trustedOk": true,
+      "trustedLinked": [],
+      "textLen": 6806,
+      "hrefFromRaw": [],
+      "barePdfUrls": [],
+      "pdfMentions": []
+    }
+  ],
+  "cacheSummary": [
+    {
+      "createdAt": "2026-11-04T11:23:47.462774+00:00",
+      "provider": "tavily",
+      "urls": [
+        "https://waecgh.org/category/wassce/",
+        "https://waecgh.org/home/wassce-school/",
+        "https://waecgh.org/"
+      ],
+      "hasTargetPdf": false,
+      "anyPdf": false
+    }
+  ]
+}

@@ -72,6 +72,7 @@ function passage(value: unknown): TutorPassage | null {
     return null;
   }
   if (kind !== "syllabus_objective" && kind !== "teaching_explanation") return null;
+  const supportText = text(row.supportText);
   return {
     role: "reference",
     untrusted: referenceLooksLikeInstructions(body),
@@ -93,6 +94,7 @@ function passage(value: unknown): TutorPassage | null {
     provenanceLabel,
     overlap,
     text: body,
+    ...(supportText ? { supportText } : {}),
     truncated: row.truncated === true,
   };
 }

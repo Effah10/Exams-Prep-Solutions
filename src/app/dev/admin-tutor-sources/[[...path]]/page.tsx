@@ -35,9 +35,9 @@ function row(index: number, title: string, subjectId: string, kind: TutorSourceL
     languageCode: language,
     resourceKind: kind,
     status,
-    draftVersionId: status === "draft" ? "f0540000-0000-4000-8000-0000000000d1" : null,
+    draftVersionId: status === "draft" ? `f0540000-0000-4000-8000-${index.toString(16).padStart(12, "0")}` : null,
     draftNumber: status === "draft" ? 1 : null,
-    draftSha: null,
+    draftSha: status === "draft" ? `${index.toString(16).padStart(2, "0")}${"a".repeat(62)}` : null,
     approvedVersionId: status === "approved" ? "f0540000-0000-4000-8000-0000000000a1" : null,
     approvedNumber: status === "approved" ? 1 : null,
     originalId: null,
@@ -121,6 +121,7 @@ export default async function TutorDeskDevPreview({
       ]}
       basePath={basePath}
       canEdit={hasAdminPermission(access, "content.edit")}
+      canPublish={hasAdminPermission(access, "content.publish")}
       failed={query.fail === "1"}
     />
   );

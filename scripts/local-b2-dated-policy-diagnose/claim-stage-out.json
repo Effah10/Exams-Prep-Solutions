@@ -1,0 +1,25 @@
+{
+  "searchCitations": [
+    {
+      "url": "https://waecgh.org/wp-content/uploads/2026/08/UPDATED-2026-PC-2-REG.-MANUAL.pdf",
+      "excerpt": "WASSCE. WEST AFRICAN SENIOR SCHOOL CERTIFICATE EXAMINATION FOR PRIVATE CANDIDATES, 2026 - SECOND SERIES MANUAL FOR REGISTRATION Please read these i. result(s) processed . SPECIAL WARNING ON MOBILE PHONES 32. Under no circumstance should mob"
+    }
+  ],
+  "rawModel": "{\"status\":\"answered\",\"answer\":\"For the 2026 WASSCE for Private Candidates (Second Series), the rule is that under no circumstance should mobile phones be brought into the examination hall. Where a candidate is found with a mobile phone or any other electronic communication device in the examination hall, the entire results of the candidate shall be withheld pending the cancellation of his/her entire results by the appropriate Committee of Council.\",\"citationIds\":[\"ext-0\"]}",
+  "parsedOk": true,
+  "parsed": {
+    "status": "answered",
+    "answer": "For the 2026 WASSCE for Private Candidates (Second Series), the rule is that under no circumstance should mobile phones be brought into the examination hall. Where a candidate is found with a mobile phone or any other electronic communication device in the examination hall, the entire results of the candidate shall be withheld pending the cancellation of his/her entire results by the appropriate Committee of Council.",
+    "citationIds": [
+      "ext-0"
+    ]
+  },
+  "usedCount": 1,
+  "grounded": {
+    "level": "full",
+    "unsupportedAnswerTokens": [],
+    "uncoveredQuestionParts": []
+  },
+  "failStage": null,
+  "success": true
+}
