@@ -1153,6 +1153,8 @@
       "closeChats": "Chiudi le chat",
       "untitledChat": "Chat senza titolo",
       "emptyRecent": "Nessuna chat salvata ancora.",
+      "loadingChat": "Caricamento chat",
+      "retryLoadChat": "Riprova",
       "loadEarlier": "Carica i messaggi precedenti",
       "youAsked": "Hai chiesto",
       "askPlaceholder": "Fai una domanda",

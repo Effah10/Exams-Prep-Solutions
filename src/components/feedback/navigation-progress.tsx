@@ -3,6 +3,8 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { subscribeNavigationHold } from "@/components/feedback/navigation-hold";
+
 const STUCK_MS = 8_000;
 
 /** Indeterminate bar for an in-app route change. It hides when the new route is ready, fails, or stalls. */
@@ -10,14 +12,20 @@ export function NavigationProgress() {
   const pathname = usePathname();
   const search = useSearchParams();
   const [pendingPath, setPendingPath] = useState<string | null>(null);
+  const [contentHold, setContentHold] = useState(false);
   const here = `${pathname}?${search.toString()}`;
-  const active = pendingPath !== null && pendingPath !== here;
+  const routePending = pendingPath !== null && pendingPath !== here;
+  const active = routePending || contentHold;
+
+  useEffect(() => subscribeNavigationHold(setContentHold), []);
 
   useEffect(() => {
     if (!active) return undefined;
+    // Route-change stalls clear the URL pending marker. Content holds are owned by the destination screen.
+    if (!routePending) return undefined;
     const timer = window.setTimeout(() => setPendingPath(null), STUCK_MS);
     return () => window.clearTimeout(timer);
-  }, [active, pendingPath]);
+  }, [active, routePending, pendingPath]);
 
   useEffect(() => {
     const clear = () => setPendingPath(null);

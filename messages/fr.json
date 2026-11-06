@@ -1153,6 +1153,8 @@
       "closeChats": "Fermer les chats",
       "untitledChat": "Chat sans titre",
       "emptyRecent": "Aucun chat enregistré pour le moment.",
+      "loadingChat": "Chargement de la chat",
+      "retryLoadChat": "Réessayer",
       "loadEarlier": "Charger les messages précédents",
       "youAsked": "Vous avez demandé",
       "askPlaceholder": "Posez une question",

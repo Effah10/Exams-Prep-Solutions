@@ -17,6 +17,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, useTransition, type FormEvent, type KeyboardEvent } from "react";
 
+import { holdNavigationProgress, releaseNavigationProgress } from "@/components/feedback/navigation-hold";
 import { StudentBreadcrumb } from "@/components/student/student-breadcrumb";
 import { Select } from "@/components/ui/select";
 import { studentRoutes } from "@/lib/constants/routes";
@@ -221,6 +222,8 @@ export function StudentTutorScreen({
   const [allowance, setAllowance] = useState<AllowanceStatus | null>(null);
   const [editingUserTurnId, setEditingUserTurnId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState("");
+  const [chatLoadFailed, setChatLoadFailed] = useState(false);
+  const [chatLoadRetry, setChatLoadRetry] = useState(0);
   const operation = useRef({ key: "", id: "" });
   const askGen = useRef(0);
   const viewId = useRef<string | null>(initialConversationId);
@@ -329,25 +332,46 @@ export function StudentTutorScreen({
   }, [chatsOpen, laptopChatsOpen]);
 
   useEffect(() => {
-    if (preview || !initialConversationId) return;
-    if (readyIdRef.current === initialConversationId && entriesRef.current.length > 0) return;
+    if (preview || !initialConversationId) {
+      setChatLoadFailed(false);
+      return;
+    }
+    if (readyIdRef.current === initialConversationId && entriesRef.current.length > 0 && chatLoadRetry === 0) {
+      return;
+    }
     let cancelled = false;
-    const switching = conversationIdRef.current !== initialConversationId;
+    const targetId = initialConversationId;
+    const holdKey = `tutor-chat:${targetId}`;
+    const switching = conversationIdRef.current !== targetId;
     if (switching) askGen.current += 1;
-    viewId.current = initialConversationId;
+    viewId.current = targetId;
+    setChatLoadFailed(false);
+    holdNavigationProgress(holdKey);
+
+    function finishReady() {
+      if (cancelled || viewId.current !== targetId) return;
+      // Wait until the transcript commit can paint before releasing the top loader.
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (cancelled || viewId.current !== targetId) return;
+          markReady(targetId);
+          releaseNavigationProgress(holdKey);
+        });
+      });
+    }
 
     void (async () => {
       await Promise.resolve();
-      if (cancelled || viewId.current !== initialConversationId) return;
+      if (cancelled || viewId.current !== targetId) return;
       if (switching) {
-        commitConversation(initialConversationId);
+        commitConversation(targetId);
         commitEntries([], false, null);
         setQuestion("");
         setError(null);
         setEditingUserTurnId(null);
         setEditDraft("");
       }
-      const handoff = readTutorConversationHandoff(initialConversationId);
+      const handoff = readTutorConversationHandoff(targetId);
       if (handoff) {
         commitConversation(handoff.conversationId);
         commitEntries(
@@ -372,8 +396,15 @@ export function StudentTutorScreen({
         clearTutorConversationHandoff();
       }
       try {
-        const response = await loadStudentTutorConversationAction(initialConversationId);
-        if (cancelled || viewId.current !== initialConversationId) return;
+        // Optional local QA delay: sessionStorage eps-tutor-chat-load-delay-ms (milliseconds).
+        const delayRaw = window.sessionStorage.getItem("eps-tutor-chat-load-delay-ms");
+        const delayMs = delayRaw ? Number(delayRaw) : 0;
+        if (Number.isFinite(delayMs) && delayMs > 0) {
+          await new Promise((resolve) => window.setTimeout(resolve, delayMs));
+          if (cancelled || viewId.current !== targetId) return;
+        }
+        const response = await loadStudentTutorConversationAction(targetId);
+        if (cancelled || viewId.current !== targetId) return;
         if (response.status === "ok") {
           commitConversation(response.conversationId);
           if (response.entries.length > 0) {
@@ -383,20 +414,26 @@ export function StudentTutorScreen({
           } else if (!handoff && entriesRef.current.length === 0) {
             commitEntries([], response.hasMore, response.oldestSeq);
           }
+          setChatLoadFailed(false);
         } else if (!handoff) {
           setError(response.code === "not_found" ? "forbidden" : knownError(response.code));
+          setChatLoadFailed(true);
         }
       } catch {
-        if (!cancelled && viewId.current === initialConversationId && !handoff) setError("unavailable");
+        if (!cancelled && viewId.current === targetId && !handoff) {
+          setError("unavailable");
+          setChatLoadFailed(true);
+        }
       } finally {
-        if (!cancelled && viewId.current === initialConversationId) markReady(initialConversationId);
+        finishReady();
       }
     })();
 
     return () => {
       cancelled = true;
+      releaseNavigationProgress(holdKey);
     };
-  }, [initialConversationId, preview]);
+  }, [initialConversationId, preview, chatLoadRetry]);
 
   useEffect(() => {
     const field = questionRef.current;
@@ -647,7 +684,21 @@ export function StudentTutorScreen({
   function onOpenChat(id: string) {
     setChatsOpen(false);
     setLaptopChatsOpen(false);
+    setChatLoadFailed(false);
+    if (readyIdRef.current !== id) {
+      // Keep the existing top loader until this conversation's transcript is readable.
+      holdNavigationProgress(`tutor-chat:${id}`);
+    }
     router.push(tutorConversationHref(id));
+  }
+
+  function onRetryLoadChat() {
+    if (!initialConversationId) return;
+    readyIdRef.current = null;
+    setReadyId(null);
+    setChatLoadFailed(false);
+    setError(null);
+    setChatLoadRetry((value) => value + 1);
   }
 
   async function onLoadEarlier() {
@@ -958,13 +1009,28 @@ export function StudentTutorScreen({
             <p className="sr-only" aria-live="polite">
               {pending ? t("asking") : ""}
             </p>
-            {error ? (
+            {error && !(chatLoadFailed && entries.length === 0) ? (
               <p className={styles.alert} role="alert">
                 {t(`errors.${error}`)}
               </p>
             ) : null}
             <div ref={transcriptRef} className={styles.transcript} aria-busy={busy}>
-              {showWelcome ? (
+              {restoring ? (
+                <div className={styles.chatLoading} role="status" aria-live="polite" aria-label={t("loadingChat")}>
+                  <div className={styles.chatLoadingLine} style={{ width: "38%" }} />
+                  <div className={styles.chatLoadingBubble} />
+                  <div className={styles.chatLoadingCard} />
+                  <div className={styles.chatLoadingBubble} />
+                  <div className={styles.chatLoadingCard} />
+                </div>
+              ) : chatLoadFailed && entries.length === 0 ? (
+                <div className={styles.chatLoadError} role="alert">
+                  <p className={styles.chatLoadErrorBody}>{error ? t(`errors.${error}`) : t("errors.unavailable")}</p>
+                  <button type="button" className={styles.toolButton} onClick={onRetryLoadChat}>
+                    {t("retryLoadChat")}
+                  </button>
+                </div>
+              ) : showWelcome ? (
                 <div className={styles.welcome}>
                   <h1 className={styles.welcomeTitle}>{t("welcomeTitle")}</h1>
                   <div className={styles.examples}>
@@ -984,7 +1050,7 @@ export function StudentTutorScreen({
               ) : (
                 <h1 className="sr-only">{t("title")}</h1>
               )}
-              {hasMore ? (
+              {!restoring && hasMore ? (
                 <button
                   type="button"
                   className={styles.loadEarlier}
@@ -994,7 +1060,7 @@ export function StudentTutorScreen({
                   {t("loadEarlier")}
                 </button>
               ) : null}
-              {entries.map((entry, index) => {
+              {!restoring && entries.map((entry, index) => {
                 const editing = Boolean(entry.userTurnId) && editingUserTurnId === entry.userTurnId;
                 const versionCount = entry.result.versionCount ?? 0;
                 return (

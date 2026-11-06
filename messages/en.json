@@ -1153,6 +1153,8 @@
       "closeChats": "Close chats",
       "untitledChat": "Untitled chat",
       "emptyRecent": "No saved chats yet.",
+      "loadingChat": "Loading chat",
+      "retryLoadChat": "Retry",
       "loadEarlier": "Load earlier messages",
       "youAsked": "You asked",
       "askPlaceholder": "Ask a question",

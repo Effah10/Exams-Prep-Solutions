@@ -3,9 +3,9 @@
  * Question text stays in sessionStorage — never in the URL.
  */
 
-import { studentRoutes } from "@/lib/constants/routes";
-import type { TutorAnswerResult } from "@/lib/tutor/answer/types";
-import { shouldHideStudentBottomNav } from "@/lib/student/navigation";
+import { studentRoutes } from "../constants/routes.ts";
+import type { TutorAnswerResult } from "../tutor/answer/types.ts";
+import { shouldHideStudentBottomNav } from "./navigation.ts";
 
 export const TUTOR_FAB_POSITION_KEY = "eps-ask-tutor-fab-pos";
 export const TUTOR_HANDOFF_KEY = "eps-tutor-conversation-handoff";
