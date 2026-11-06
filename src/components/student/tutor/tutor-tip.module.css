@@ -1,0 +1,46 @@
+.host {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.hostBlock {
+  display: block;
+  min-width: 0;
+  width: 100%;
+}
+
+.tip {
+  position: fixed;
+  z-index: 66;
+  box-sizing: border-box;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid rgb(18 35 63 / 0.12);
+  border-radius: 0.55rem;
+  background: var(--student-navy, #002b5b);
+  color: #f5f8fc;
+  box-shadow: 0 8px 20px rgb(18 35 63 / 0.18);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tipWrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  font-weight: 550;
+  line-height: 1.4;
+}
+
+:global([data-theme="dark"]) .tip {
+  border-color: rgb(232 238 248 / 0.14);
+  background: #1a2434;
+  color: #e8eef8;
+  box-shadow: 0 8px 20px rgb(0 0 0 / 0.35);
+}

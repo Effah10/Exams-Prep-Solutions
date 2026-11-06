@@ -12,10 +12,12 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("aiSupport") };
 }
 
+const CONVERSATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 export default async function StudentAiTutorPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ c?: string; q?: string }>;
 }) {
   const { profile } = await requireStudent();
   const params = await searchParams;
@@ -43,13 +45,17 @@ export default async function StudentAiTutorPage({
     }
   }
 
-  const initialQuestion = typeof params.q === "string" ? params.q.slice(0, 500) : "";
+  const conversationId =
+    typeof params.c === "string" && CONVERSATION_ID.test(params.c.trim()) ? params.c.trim() : null;
+  // Legacy ?q= prefills only; floating Ask never puts question text in the URL.
+  const initialQuestion = !conversationId && typeof params.q === "string" ? params.q.slice(0, 500) : "";
 
   return (
     <StudentTutorScreen
       access={access.ok ? { ok: true, scope: access.scope } : { ok: false, reason: access.reason }}
       subjects={subjects}
       initialQuestion={initialQuestion}
+      initialConversationId={conversationId}
     />
   );
 }

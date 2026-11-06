@@ -28,6 +28,7 @@ import {
   studentResultFromRun,
   TUTOR_EXAM_POLICY_QUESTION_HASH_PREFIX,
 } from "./ask.ts";
+import { MemoryTutorConversationStore } from "./memory-conversation-store.ts";
 import { MemoryStudentTutorStore } from "./memory-store.ts";
 
 test("student tutor search never selects tutor_knowledge_sections over PostgREST", () => {
@@ -1385,4 +1386,363 @@ test("Stage C1 changing subject after clarification does not replay the previous
   assert.notEqual(science.result.answer, social.result.answer);
   assert.equal(calls, 2);
   assert.notEqual(store.runs[0]?.scopeKey, store.runs[1]?.scopeKey);
+});
+
+test("Stage C2.1 follow-up why uses the previous equation and keeps Mathematics", async () => {
+  const seen: {
+    question?: string;
+    subject?: string | null;
+    priorTurns?: unknown;
+    followUpOf?: string | null;
+  }[] = [];
+  const provider: TheoryAssessmentProvider = {
+    id: "fake",
+    model: "fake-tutor-v1",
+    async assess(input) {
+      const body = JSON.parse(input.user) as {
+        question?: string;
+        subject?: string | null;
+        priorTurns?: unknown;
+        followUpOf?: string | null;
+      };
+      seen.push(body);
+      return {
+        ok: true,
+        usage: { inputTokens: 12, outputTokens: 30, cachedInputTokens: 0 },
+        content: JSON.stringify({
+          status: "answered",
+          answer:
+            body.followUpOf && /subtract/i.test(String(body.question))
+              ? "I subtracted 6 to isolate the term with x on the left side."
+              : "Subtract 6 from both sides: 3x = 12. Then divide by 3: x = 4.",
+          citationIds: [],
+        }),
+      };
+    },
+  };
+  const store = new MemoryStudentTutorStore(5);
+  const conversations = new MemoryTutorConversationStore();
+  const rootOp = "c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c201";
+  const followOp = "c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c202";
+  const root = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: { ...request("Solve 3x + 6 = 18.", rootOp), subjectId: "auto" },
+    documents: [],
+    config: config(),
+    provider,
+    store,
+    operationId: rootOp,
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "auto",
+    conversations,
+  });
+  assert.equal(root.ok, true);
+  if (!root.ok) return;
+  assert.equal(root.result.resolvedSubject?.slug, "mathematics");
+  assert.ok(root.result.conversationId);
+  assert.ok(root.result.turnId);
+  const follow = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: { ...request("Why did you subtract 6?", followOp), subjectId: "auto" },
+    documents: [],
+    config: config(),
+    provider,
+    store,
+    operationId: followOp,
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "auto",
+    conversations,
+    conversationId: root.result.conversationId,
+    parentTurnId: root.result.turnId,
+  });
+  assert.equal(follow.ok, true);
+  if (!follow.ok) return;
+  assert.equal(follow.result.resolvedSubject?.slug, "mathematics");
+  assert.match(follow.result.answer ?? "", /subtracted 6/i);
+  assert.equal(follow.result.citations.length, 0);
+  assert.equal(seen.length, 2);
+  assert.equal(seen[1]?.followUpOf, "Solve 3x + 6 = 18.");
+  assert.equal(store.allowance.length, 2);
+});
+
+test("Stage C2.1 another example keeps the conversation subject", async () => {
+  const subjectsSeen: string[] = [];
+  const provider: TheoryAssessmentProvider = {
+    id: "fake",
+    model: "fake-tutor-v1",
+    async assess(input) {
+      const body = JSON.parse(input.user) as { subject?: string };
+      subjectsSeen.push(String(body.subject ?? ""));
+      return {
+        ok: true,
+        usage: { inputTokens: 8, outputTokens: 20, cachedInputTokens: 0 },
+        content: JSON.stringify({
+          status: "answered",
+          answer: `Explanation for ${body.subject}.`,
+          citationIds: [],
+        }),
+      };
+    },
+  };
+  const store = new MemoryStudentTutorStore(5);
+  const conversations = new MemoryTutorConversationStore();
+  const rootOp = "c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c203";
+  const followOp = "c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c204";
+  const root = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: { ...request("Explain concord with either/or.", rootOp), subjectId: PILOT_SUBJECTS[0].id },
+    documents: [],
+    config: config(),
+    provider,
+    store,
+    operationId: rootOp,
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "manual",
+    conversations,
+  });
+  assert.equal(root.ok, true);
+  if (!root.ok) return;
+  const follow = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: { ...request("Show another example", followOp), subjectId: "auto" },
+    documents: [],
+    config: config(),
+    provider,
+    store,
+    operationId: followOp,
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "auto",
+    conversations,
+    conversationId: root.result.conversationId,
+    parentTurnId: root.result.turnId,
+  });
+  assert.equal(follow.ok, true);
+  if (!follow.ok) return;
+  assert.equal(follow.result.resolvedSubject?.slug, "english-language");
+  assert.deepEqual(subjectsSeen, ["English Language", "English Language"]);
+});
+
+test("Stage C2.1 identical follow-ups stay isolated across conversations", async () => {
+  const provider = createTutorFakeProvider("ok");
+  const store = new MemoryStudentTutorStore(5);
+  const conversations = new MemoryTutorConversationStore();
+  const firstRoot = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: { ...request("Solve 2x + 4 = 10.", "c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c205"), subjectId: PILOT_SUBJECTS[1].id },
+    documents: [],
+    config: config(),
+    provider,
+    store,
+    operationId: "c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c205",
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "manual",
+    conversations,
+  });
+  const secondRoot = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: { ...request("Solve 5x - 1 = 14.", "c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c206"), subjectId: PILOT_SUBJECTS[1].id },
+    documents: [],
+    config: config(),
+    provider,
+    store,
+    operationId: "c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c206",
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "manual",
+    conversations,
+  });
+  assert.equal(firstRoot.ok && secondRoot.ok, true);
+  if (!firstRoot.ok || !secondRoot.ok) return;
+  assert.notEqual(firstRoot.result.conversationId, secondRoot.result.conversationId);
+  const firstFollow = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: { ...request("Why?", "c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c207"), subjectId: "auto" },
+    documents: [],
+    config: config(),
+    provider,
+    store,
+    operationId: "c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c207",
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "auto",
+    conversations,
+    conversationId: firstRoot.result.conversationId,
+    parentTurnId: firstRoot.result.turnId,
+  });
+  const secondFollow = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: { ...request("Why?", "c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c208"), subjectId: "auto" },
+    documents: [],
+    config: config(),
+    provider,
+    store,
+    operationId: "c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c208",
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "auto",
+    conversations,
+    conversationId: secondRoot.result.conversationId,
+    parentTurnId: secondRoot.result.turnId,
+  });
+  assert.equal(firstFollow.ok && secondFollow.ok, true);
+  if (!firstFollow.ok || !secondFollow.ok) return;
+  assert.notEqual(firstFollow.operationId, secondFollow.operationId);
+  assert.equal(store.runs.length, 4);
+});
+
+test("Stage C2.1 another student cannot read the conversation", async () => {
+  const conversations = new MemoryTutorConversationStore();
+  const created = await conversations.create(STUDENT);
+  await assert.rejects(() => conversations.getOwned(OTHER, created.id), /TUTOR_FORBIDDEN/);
+});
+
+test("Stage C2.1 follow-up retry with the same operation id does not call the provider again", async () => {
+  let calls = 0;
+  const provider: TheoryAssessmentProvider = {
+    id: "fake",
+    model: "fake-tutor-v1",
+    async assess() {
+      calls += 1;
+      return {
+        ok: true,
+        usage: { inputTokens: 6, outputTokens: 12, cachedInputTokens: 0 },
+        content: JSON.stringify({ status: "answered", answer: "Because both sides stay equal.", citationIds: [] }),
+      };
+    },
+  };
+  const store = new MemoryStudentTutorStore(5);
+  const conversations = new MemoryTutorConversationStore();
+  const root = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: { ...request("Solve x + 2 = 5.", "c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c209"), subjectId: PILOT_SUBJECTS[1].id },
+    documents: [],
+    config: config(),
+    provider,
+    store,
+    operationId: "c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c209",
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "manual",
+    conversations,
+  });
+  assert.equal(root.ok, true);
+  if (!root.ok) return;
+  const followOp = "c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c20a";
+  const first = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: { ...request("Why?", followOp), subjectId: "auto" },
+    documents: [],
+    config: config(),
+    provider,
+    store,
+    operationId: followOp,
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "auto",
+    conversations,
+    conversationId: root.result.conversationId,
+    parentTurnId: root.result.turnId,
+  });
+  const retry = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: { ...request("Why?", followOp), subjectId: "auto" },
+    documents: [],
+    config: config(),
+    provider,
+    store,
+    operationId: followOp,
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "auto",
+    conversations,
+    conversationId: root.result.conversationId,
+    parentTurnId: root.result.turnId,
+  });
+  assert.equal(first.ok && retry.ok, true);
+  assert.equal(calls, 2);
+  assert.equal(store.allowance.length, 2);
+});
+
+test("Stage C2.2 regenerate adds a version without a new user turn and retries reuse allowance", async () => {
+  let calls = 0;
+  const provider: TheoryAssessmentProvider = {
+    id: "fake",
+    model: "fake-tutor-v1",
+    async assess() {
+      calls += 1;
+      return {
+        ok: true,
+        usage: { inputTokens: 6, outputTokens: 12, cachedInputTokens: 0 },
+        content: JSON.stringify({
+          status: "answered",
+          answer: calls === 1 ? "First wording." : "Alternative wording.",
+          citationIds: [],
+        }),
+      };
+    },
+  };
+  const store = new MemoryStudentTutorStore(5);
+  const conversations = new MemoryTutorConversationStore();
+  const rootOp = "c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c2b1";
+  const regenOp = "c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c2b2";
+  const root = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: { ...request("Define force.", rootOp), subjectId: PILOT_SUBJECTS[1].id },
+    documents: [],
+    config: config(),
+    provider,
+    store,
+    operationId: rootOp,
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "manual",
+    conversations,
+  });
+  assert.equal(root.ok, true);
+  if (!root.ok || !root.result.turnId || !root.result.conversationId) return;
+  const first = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: { ...request("", regenOp), subjectId: "auto" },
+    documents: [],
+    config: config(),
+    provider,
+    store,
+    operationId: regenOp,
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "auto",
+    conversations,
+    conversationId: root.result.conversationId,
+    regenerateAssistantTurnId: root.result.turnId,
+  });
+  const retry = await askStudentTutor({
+    studentId: STUDENT,
+    mode: "allowlist",
+    request: { ...request("", regenOp), subjectId: "auto" },
+    documents: [],
+    config: config(),
+    provider,
+    store,
+    operationId: regenOp,
+    subjects: [...PILOT_SUBJECTS],
+    subjectMode: "auto",
+    conversations,
+    conversationId: root.result.conversationId,
+    regenerateAssistantTurnId: root.result.turnId,
+  });
+  assert.equal(first.ok && retry.ok, true);
+  if (!first.ok || !retry.ok) return;
+  assert.equal(calls, 2);
+  assert.equal(store.allowance.length, 2);
+  assert.equal(first.result.activeVersion, 2);
+  assert.equal(first.result.versionCount, 2);
+  assert.equal(first.result.answer, "Alternative wording.");
+  const listed = await conversations.listTurns(STUDENT, root.result.conversationId!);
+  assert.equal(listed.turns.filter((turn) => turn.role === "user").length, 1);
+  assert.equal(listed.turns.filter((turn) => turn.role === "assistant").length, 1);
 });

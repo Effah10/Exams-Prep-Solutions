@@ -27,6 +27,7 @@ import {
 import { answerModeFromStored, classifyTutorQuestion } from "../answer/modes.ts";
 import { answerFromDocuments, tutorAnswerNeedsProvider } from "../answer/pipeline.ts";
 import {
+  authorizeTutorSubjectSelection,
   clarificationReasonForRoute,
   isTutorAutoSubjectSelection,
   resolveTutorSubjectSelection,
@@ -43,6 +44,18 @@ import type { TutorExternalCitation } from "../external/types.ts";
 import { runExamPolicyExternalSearch } from "../external/search.ts";
 import type { TutorExternalRuntime } from "../external/runtime-types.ts";
 import { documentsForStudentPilot } from "./access.ts";
+import {
+  boundTutorConversationContext,
+  TUTOR_CONVERSATION_CONTEXT_TURN_LIMIT,
+  formatTutorConversationContextForPrompt,
+  resolveTutorFollowUpRetrievalQuestion,
+  tutorAnswerVersionIdForOperation,
+  tutorConversationQuestionHashMaterial,
+  tutorRegenerateQuestionHashMaterial,
+  tutorTurnIdsForOperation,
+  type TutorConversationStore,
+  type TutorConversationTurn,
+} from "./conversation.ts";
 
 /** Same-day Stage A misses must not block the B2 exam_policy path after classification fixes. */
 const OBSOLETE_STAGE_A_POLICY_REASONS = new Set([
@@ -272,7 +285,8 @@ function mapStoreError(error: unknown): TutorAnswerErrorCode {
   if (message.includes("TUTOR_NOT_ENTITLED")) return "forbidden";
   if (message.includes("TUTOR_FORBIDDEN")) return "forbidden";
   if (message.includes("TUTOR_BUSY")) return "busy";
-  if (message.includes("TUTOR_AI_CONFLICT")) return "conflict";
+  if (message.includes("TUTOR_AI_CONFLICT") || message.includes("TUTOR_CONFLICT")) return "conflict";
+  if (message.includes("TUTOR_STALE_PARENT")) return "conflict";
   if (message.includes("TUTOR_INVALID")) return "invalid_scope";
   return "unavailable";
 }
@@ -324,9 +338,39 @@ function present(
   operationId: string,
   subject: TutorRoutableSubject | null = null,
   selection: TutorSubjectSelectionMode | null = null,
+  conversationMeta: { conversationId?: string | null; turnId?: string | null; parentTurnId?: string | null } = {},
 ): StudentTutorAskResult {
   if (outcome.status === "failed") return { ok: false, error: outcome.errorCode, operationId };
-  return { ok: true, result: withSubjectMeta(outcome.result, subject, selection), operationId };
+  return {
+    ok: true,
+    result: {
+      ...withSubjectMeta(outcome.result, subject, selection),
+      conversationId: conversationMeta.conversationId ?? null,
+      turnId: conversationMeta.turnId ?? null,
+      parentTurnId: conversationMeta.parentTurnId ?? null,
+    },
+    operationId,
+  };
+}
+
+function withConversationMeta(
+  result: TutorAnswerResult,
+  conversationMeta: {
+    conversationId?: string | null;
+    turnId?: string | null;
+    parentTurnId?: string | null;
+    activeVersion?: number | null;
+    versionCount?: number | null;
+  },
+): TutorAnswerResult {
+  return {
+    ...result,
+    conversationId: conversationMeta.conversationId ?? result.conversationId ?? null,
+    turnId: conversationMeta.turnId ?? result.turnId ?? null,
+    parentTurnId: conversationMeta.parentTurnId ?? result.parentTurnId ?? null,
+    activeVersion: conversationMeta.activeVersion ?? result.activeVersion ?? null,
+    versionCount: conversationMeta.versionCount ?? result.versionCount ?? null,
+  };
 }
 
 export function searchFromDocuments(documents: readonly TutorKnowledgeDocument[], request: TutorAnswerRequest): StudentScopeSearch {
@@ -396,41 +440,170 @@ export async function askStudentTutor(input: {
   subjects?: readonly TutorRoutableSubject[];
   /** Defaults to auto when request.subjectId is empty/"auto"; otherwise manual. */
   subjectMode?: TutorSubjectSelectionMode;
+  /** Stage C2.1 conversation persistence. Ownership is verified on every read/write. */
+  conversations?: TutorConversationStore | null;
+  conversationId?: string | null;
+  parentTurnId?: string | null;
+  /**
+   * Stage C2.2 regenerate: create an alternative answer for an existing assistant turn.
+   * Reuses operation-id retry protection. Does not append a new user turn.
+   */
+  regenerateAssistantTurnId?: string | null;
 }): Promise<StudentTutorAskResult> {
-  const question = input.request.question.trim();
-  if (!question) return { ok: false, error: "empty_question", operationId: null };
+  const regenerateAssistantTurnId = input.regenerateAssistantTurnId?.trim() || null;
+  let question = input.request.question.trim();
+  if (!regenerateAssistantTurnId && !question) return { ok: false, error: "empty_question", operationId: null };
   if (question.length > TUTOR_AI_MAX_QUESTION_CHARS) return { ok: false, error: "question_too_long", operationId: null };
 
   const selectionMode: TutorSubjectSelectionMode =
     input.subjectMode ?? (isTutorAutoSubjectSelection(input.request.subjectId) ? "auto" : "manual");
   let resolvedSubject: TutorRoutableSubject | null = null;
   let request: TutorAnswerRequest = { ...input.request, question };
+  let conversationId: string | null = input.conversationId?.trim() || null;
+  let parentTurnId = input.parentTurnId?.trim() || null;
+  let parentUserQuestion: string | null = null;
+  let parentSubject: TutorRoutableSubject | null = null;
+  let priorTurns: TutorConversationTurn[] = [];
+  let regenerateUserTurnId: string | null = null;
+  const conversationMeta = () => ({ conversationId, turnId: null as string | null, parentTurnId });
+
+  if (input.conversations) {
+    try {
+      if (regenerateAssistantTurnId) {
+        if (!conversationId) return { ok: false, error: "invalid_scope", operationId: input.operationId };
+        const owned = await input.conversations.getOwned(input.studentId, conversationId);
+        if (!owned) return { ok: false, error: "forbidden", operationId: input.operationId };
+        // Page until the assistant turn is found (regenerate stays ownership-checked).
+        let beforeSeq: number | null = null;
+        let found: TutorConversationTurn | null = null;
+        const history: TutorConversationTurn[] = [];
+        for (let page = 0; page < 12; page += 1) {
+          const listed = await input.conversations.listTurns(input.studentId, conversationId, {
+            limit: 40,
+            beforeSeq,
+          });
+          history.unshift(...listed.turns);
+          found = history.find((turn) => turn.id === regenerateAssistantTurnId) ?? null;
+          if (found || !listed.hasMore || listed.turns.length === 0) break;
+          beforeSeq = listed.turns[0]?.seq ?? null;
+          if (beforeSeq == null) break;
+        }
+        if (!found || found.role !== "assistant" || found.studentId !== input.studentId) {
+          return { ok: false, error: "forbidden", operationId: input.operationId };
+        }
+        const userTurn =
+          (found.parentTurnId && history.find((turn) => turn.id === found.parentTurnId)) ||
+          [...history].reverse().find((turn) => turn.role === "user" && (turn.seq ?? 0) < (found.seq ?? 0)) ||
+          null;
+        if (!userTurn) return { ok: false, error: "invalid_scope", operationId: input.operationId };
+        regenerateUserTurnId = userTurn.id;
+        question = userTurn.questionText;
+        request = { ...request, question };
+        parentTurnId = userTurn.parentTurnId;
+        priorTurns = history.filter((turn) => (turn.seq ?? 0) < (userTurn.seq ?? 0));
+        parentUserQuestion = null;
+        if (userTurn.subjectId && input.subjects) {
+          resolvedSubject = input.subjects.find((subject) => subject.id === userTurn.subjectId) ?? null;
+          parentSubject = resolvedSubject;
+        }
+      } else if (conversationId) {
+        const owned = await input.conversations.getOwned(input.studentId, conversationId);
+        if (!owned) return { ok: false, error: "forbidden", operationId: input.operationId };
+        const listed = await input.conversations.listTurns(input.studentId, conversationId, {
+          limit: Math.max(TUTOR_CONVERSATION_CONTEXT_TURN_LIMIT, 16),
+        });
+        priorTurns = listed.turns;
+        if (parentTurnId) {
+          const parent = priorTurns.find((turn) => turn.id === parentTurnId);
+          if (!parent || parent.studentId !== input.studentId) {
+            return { ok: false, error: "forbidden", operationId: input.operationId };
+          }
+          // Prefer the nearest prior user question for follow-up resolution.
+          if (parent.role === "user") {
+            parentUserQuestion = parent.retrievalQuestion || parent.questionText;
+            if (parent.subjectId && input.subjects) {
+              parentSubject = input.subjects.find((subject) => subject.id === parent.subjectId) ?? null;
+            }
+          } else {
+            const priorUser = [...priorTurns].reverse().find((turn) => turn.role === "user");
+            parentUserQuestion = priorUser?.retrievalQuestion || priorUser?.questionText || null;
+            if (priorUser?.subjectId && input.subjects) {
+              parentSubject = input.subjects.find((subject) => subject.id === priorUser.subjectId) ?? null;
+            }
+          }
+        }
+      } else {
+        const created = await input.conversations.create(input.studentId);
+        conversationId = created.id;
+      }
+    } catch (error) {
+      return { ok: false, error: mapStoreError(error), operationId: input.operationId };
+    }
+  } else if (regenerateAssistantTurnId) {
+    return { ok: false, error: "not_configured", operationId: input.operationId };
+  }
+
+  const followUp = resolveTutorFollowUpRetrievalQuestion({
+    question,
+    parentUserQuestion,
+  });
+  const retrievalQuestion = followUp.retrievalQuestion;
+  const contextPayload = formatTutorConversationContextForPrompt(boundTutorConversationContext(priorTurns));
+  request = {
+    ...request,
+    conversationContext: contextPayload
+      ? { ...contextPayload, followUpOf: parentUserQuestion }
+      : null,
+  };
 
   if (input.subjects) {
-    const routed = resolveTutorSubjectSelection({
-      question,
+    if (regenerateAssistantTurnId && resolvedSubject) {
+      input.request.subjectId = resolvedSubject.id;
+      input.request.subjectLabel = resolvedSubject.name;
+      request = {
+        ...request,
+        subjectId: resolvedSubject.id,
+        subjectLabel: resolvedSubject.name,
+      };
+    } else {
+    let routed = resolveTutorSubjectSelection({
+      question: followUp.shortFollowUp ? retrievalQuestion : question,
       subjectId: selectionMode === "auto" ? null : input.request.subjectId,
       permitted: input.subjects,
     });
+    // Short follow-ups keep the prior resolved subject when Auto detect would otherwise wander.
+    if (
+      followUp.shortFollowUp &&
+      parentSubject &&
+      selectionMode === "auto" &&
+      (routed.kind !== "resolved" || routed.subject.id !== parentSubject.id)
+    ) {
+      routed = authorizeTutorSubjectSelection({ subjectId: parentSubject.id, permitted: input.subjects });
+    }
     if (routed.kind === "unauthorized") {
       return { ok: false, error: "invalid_scope", operationId: input.operationId };
     }
     if (routed.kind === "ambiguous" || routed.kind === "mixed" || routed.kind === "unsupported") {
       // Exam-policy asks without a subject signal must not be forced into English (or any core).
       const examPolicyWithoutSubject =
-        routed.kind === "unsupported" && classifyTutorQuestion(question, input.subjects[0]?.id ?? "") === "exam_policy";
+        routed.kind === "unsupported" &&
+        classifyTutorQuestion(followUp.shortFollowUp ? retrievalQuestion : question, input.subjects[0]?.id ?? "") ===
+          "exam_policy";
       return {
         ok: true,
-        result: subjectClarificationResult({
-          reason: clarificationReasonForRoute(examPolicyWithoutSubject ? "ambiguous" : routed.kind),
-          candidates:
-            routed.kind === "unsupported"
-              ? examPolicyWithoutSubject
-                ? [...input.subjects]
-                : []
-              : routed.candidates,
-          selection: selectionMode,
-        }),
+        result: withConversationMeta(
+          subjectClarificationResult({
+            reason: clarificationReasonForRoute(examPolicyWithoutSubject ? "ambiguous" : routed.kind),
+            candidates:
+              routed.kind === "unsupported"
+                ? examPolicyWithoutSubject
+                  ? [...input.subjects]
+                  : []
+                : routed.candidates,
+            selection: selectionMode,
+          }),
+          conversationMeta(),
+        ),
         operationId: input.operationId,
       };
     }
@@ -446,13 +619,15 @@ export async function askStudentTutor(input: {
       subjectId: routed.subject.id,
       subjectLabel: routed.subject.name,
     };
+    }
   }
 
   const documents = documentsForStudentPilot(input.documents, input.mode);
   const scope = input.search ?? searchFromDocuments(documents, request);
   let first: StudentScopeHit;
   try {
-    first = await scope.search(request.question);
+    // Retrieve from the resolved follow-up target (prior question), not bare "Why?".
+    first = await scope.search(retrievalQuestion);
   } catch (error) {
     return { ok: false, error: mapStoreError(error), operationId: input.operationId };
   }
@@ -511,17 +686,32 @@ export async function askStudentTutor(input: {
     if (examScope.unclearReason === "exam_period_unclear" || examScope.examinationPeriod == null) {
       return {
         ok: true,
-        result: withSubjectMeta(periodUnclearResult(), resolvedSubject, selectionMode),
+        result: withConversationMeta(
+          withSubjectMeta(periodUnclearResult(), resolvedSubject, selectionMode),
+          conversationMeta(),
+        ),
         operationId: input.operationId,
       };
     }
   }
 
   // Namespace exam_policy hashes so same-day Stage A model_insufficient rows are not replayed.
+  // Conversation + parent turn keep identical follow-up wording from colliding across threads.
+  // Regenerations use a distinct material so they do not collide with the original ask run.
   const questionHashMaterial =
-    questionKind === "exam_policy" && externalEnabled
-      ? `${TUTOR_EXAM_POLICY_QUESTION_HASH_PREFIX}${request.question.toLocaleLowerCase("en")}`
-      : request.question.toLocaleLowerCase("en");
+    regenerateAssistantTurnId && conversationId
+      ? tutorRegenerateQuestionHashMaterial({
+          question,
+          conversationId,
+          assistantTurnId: regenerateAssistantTurnId,
+        })
+      : tutorConversationQuestionHashMaterial({
+          question,
+          conversationId,
+          parentTurnId,
+          examPolicyPrefix:
+            questionKind === "exam_policy" && externalEnabled ? TUTOR_EXAM_POLICY_QUESTION_HASH_PREFIX : null,
+        });
   const questionHash = sha256(questionHashMaterial);
   const inputHash = sha256(
     JSON.stringify({
@@ -529,6 +719,10 @@ export async function askStudentTutor(input: {
       operationId: input.operationId,
       documentCount: documents.length,
       examPolicyPath: questionKind === "exam_policy" && externalEnabled ? "b2-v2" : "stage-a",
+      conversationId,
+      parentTurnId,
+      retrievalQuestion,
+      regenerateAssistantTurnId,
     }),
   );
   const runStore = asStore(input.store, input.studentId, request, questionHash, inputHash, input.config);
@@ -537,6 +731,88 @@ export async function askStudentTutor(input: {
     model: input.config.model,
     estimatedCostUsd: estimateTutorCostUsd(input.config.pricing, outcome.usage),
   });
+
+  async function finishOk(
+    result: TutorAnswerResult,
+    operationId: string,
+    runId: string | null,
+  ): Promise<StudentTutorAskResult> {
+    let turnId: string | null = null;
+    let activeVersion: number | null = null;
+    let versionCount: number | null = null;
+    if (input.conversations && conversationId && result.answer) {
+      try {
+        if (regenerateAssistantTurnId) {
+          if (!input.conversations.appendAnswerVersion || !input.conversations.listAnswerVersions) {
+            return { ok: false, error: "not_configured", operationId };
+          }
+          const versionId = tutorAnswerVersionIdForOperation(operationId);
+          const saved = await input.conversations.appendAnswerVersion(input.studentId, conversationId, {
+            assistantTurnId: regenerateAssistantTurnId,
+            versionId,
+            runId,
+            answerText: result.answer,
+            citationIds: result.citations.map((citation) => citation.sectionId),
+          });
+          turnId = regenerateAssistantTurnId;
+          activeVersion = saved.versionNumber;
+          const listed = await input.conversations.listAnswerVersions(input.studentId, regenerateAssistantTurnId);
+          versionCount = listed.versions.length;
+          parentTurnId = regenerateUserTurnId;
+        } else {
+          // Stable ids for this operation so a lost append response can be retried safely.
+          const { userTurnId, assistantTurnId } = tutorTurnIdsForOperation(operationId);
+          await input.conversations.appendTurns(input.studentId, conversationId, [
+            {
+              id: userTurnId,
+              role: "user",
+              questionText: question,
+              retrievalQuestion,
+              subjectId: resolvedSubject?.id ?? null,
+              subjectSlug: resolvedSubject?.slug ?? null,
+              subjectName: resolvedSubject?.name ?? null,
+              parentTurnId,
+              runId: null,
+              answerText: null,
+              citationIds: [],
+              result: null,
+            },
+            {
+              id: assistantTurnId,
+              role: "assistant",
+              questionText: question,
+              retrievalQuestion,
+              subjectId: resolvedSubject?.id ?? null,
+              subjectSlug: resolvedSubject?.slug ?? null,
+              subjectName: resolvedSubject?.name ?? null,
+              parentTurnId: userTurnId,
+              runId,
+              answerText: result.answer,
+              // Citations belong to this answer only — never inherited from the parent turn.
+              citationIds: result.citations.map((citation) => citation.sectionId),
+              result,
+            },
+          ]);
+          turnId = assistantTurnId;
+          activeVersion = 1;
+          versionCount = 1;
+        }
+      } catch (error) {
+        return { ok: false, error: mapStoreError(error), operationId };
+      }
+    }
+    return {
+      ok: true,
+      result: withConversationMeta(withSubjectMeta(result, resolvedSubject, selectionMode), {
+        conversationId,
+        turnId,
+        parentTurnId,
+        activeVersion,
+        versionCount,
+      }),
+      operationId,
+    };
+  }
 
   let existing: StudentRunView | null = null;
   try {
@@ -560,7 +836,10 @@ export async function askStudentTutor(input: {
       if (!rebuilt) return { ok: false, error: "unavailable", operationId: existing.runId };
       return {
         ok: true,
-        result: withSubjectMeta(rebuilt, resolvedSubject, selectionMode),
+        result: withConversationMeta(
+          withSubjectMeta(rebuilt, resolvedSubject, selectionMode),
+          conversationMeta(),
+        ),
         operationId: existing.runId,
       };
     }
@@ -578,7 +857,8 @@ export async function askStudentTutor(input: {
   if (!needsProvider) {
     const skipped = await answerFromDocuments(documents, request, input.provider, providerOptions, null, first.evidence);
     if (skipped.providerCalled) return { ok: false, error: "unavailable", operationId: null };
-    return present(skipped, input.operationId, resolvedSubject, selectionMode);
+    if (skipped.status === "failed") return { ok: false, error: skipped.errorCode, operationId: input.operationId };
+    return finishOk(skipped.result, input.operationId, null);
   }
 
   let opened: StudentRunView;
@@ -615,13 +895,16 @@ export async function askStudentTutor(input: {
       // mutating the immutable historical row (usage stays recorded).
       const refreshed = await answerFromDocuments([], request, input.provider, providerOptions, null, first.evidence);
       if (refreshed.status === "failed") return { ok: false, error: refreshed.errorCode, operationId: opened.runId };
-      return present(refreshed, opened.runId, resolvedSubject, selectionMode);
+      return finishOk(refreshed.result, opened.runId, opened.runId);
     }
     const rebuilt = studentResultFromRun(await scope.citations(opened.citationIds), opened);
     if (!rebuilt) return { ok: false, error: "unavailable", operationId: opened.runId };
     return {
       ok: true,
-      result: withSubjectMeta(rebuilt, resolvedSubject, selectionMode),
+      result: withConversationMeta(
+        withSubjectMeta(rebuilt, resolvedSubject, selectionMode),
+        conversationMeta(),
+      ),
       operationId: opened.runId,
     };
   }
@@ -677,7 +960,7 @@ export async function askStudentTutor(input: {
           if (isTutorConflict(error)) return { ok: false, error: "conflict", operationId: opened.runId };
           return { ok: false, error: "unknown_outcome", operationId: opened.runId };
         }
-        return present(missed, opened.runId, resolvedSubject, selectionMode);
+        return finishOk(missed.result, opened.runId, opened.runId);
       }
       // Fall through to the metered answer dispatch for a labelled supplementary explanation.
     }
@@ -719,7 +1002,10 @@ export async function askStudentTutor(input: {
     if (!rebuilt) return { ok: false, error: "unavailable", operationId: executed.snapshot.runId };
     return {
       ok: true,
-      result: withSubjectMeta(rebuilt, resolvedSubject, selectionMode),
+      result: withConversationMeta(
+        withSubjectMeta(rebuilt, resolvedSubject, selectionMode),
+        conversationMeta(),
+      ),
       operationId: executed.snapshot.runId,
     };
   }
@@ -731,5 +1017,8 @@ export async function askStudentTutor(input: {
       return { ok: false, error: "unknown_outcome", operationId: executed.runId };
     }
   }
-  return present(executed.outcome, executed.runId, resolvedSubject, selectionMode);
+  if (executed.outcome.status === "failed") {
+    return { ok: false, error: executed.outcome.errorCode, operationId: executed.runId };
+  }
+  return finishOk(executed.outcome.result, executed.runId, executed.runId);
 }

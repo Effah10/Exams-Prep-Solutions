@@ -315,7 +315,7 @@ async function answerSupplementary(
     provider,
     options,
     TUTOR_SUPPLEMENTARY_SYSTEM,
-    buildTutorSupplementaryUserPrompt(request.question, request.subjectLabel),
+    buildTutorSupplementaryUserPrompt(request.question, request.subjectLabel, request.conversationContext),
   );
   const teachingIds: string[] = [];
   const syllabusIds = syllabus.map((passage) => passage.sectionId);
@@ -582,7 +582,12 @@ export async function answerFromDocuments(
       provider,
       options,
       TUTOR_ANSWER_SYSTEM,
-      buildTutorAnswerUserPrompt(request.question, evidence.teaching, request.subjectLabel),
+      buildTutorAnswerUserPrompt(
+        request.question,
+        evidence.teaching,
+        request.subjectLabel,
+        request.conversationContext,
+      ),
     );
     if (!called.ok) {
       return {

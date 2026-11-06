@@ -1,18 +1,70 @@
 "use client";
 
-import { ArrowRight, BookOpen, Info, Sparkles } from "lucide-react";
+import {
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  Info,
+  PanelLeft,
+  PanelLeftClose,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Send,
+  Sparkles,
+} from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, useTransition, type FormEvent, type KeyboardEvent } from "react";
 
 import { StudentBreadcrumb } from "@/components/student/student-breadcrumb";
 import { Select } from "@/components/ui/select";
 import { studentRoutes } from "@/lib/constants/routes";
-import { askStudentTutorAction, type StudentTutorActionResult } from "@/lib/student/tutor-actions";
+import {
+  askStudentTutorAction,
+  branchStudentTutorConversationAction,
+  listStudentTutorConversationsAction,
+  loadStudentTutorAllowanceAction,
+  loadStudentTutorConversationAction,
+  setStudentTutorActiveAnswerVersionAction,
+  type StudentTutorActionResult,
+} from "@/lib/student/tutor-actions";
+import {
+  clearTutorConversationHandoff,
+  readTutorConversationHandoff,
+  tutorConversationHref,
+} from "@/lib/student/tutor-fab";
 import type { TutorAnswerResult } from "@/lib/tutor/answer/types";
 import { formatCitationPagesLabel } from "@/lib/tutor/external/citation-format";
 import type { TutorExternalCitation } from "@/lib/tutor/external/types";
 import type { StudentTutorBlock } from "@/lib/tutor/student/access";
+import { TUTOR_FOLLOW_UP_SHORTCUTS } from "@/lib/tutor/student/follow-up-shortcuts";
 import styles from "./student-tutor.module.css";
+import { TutorTip } from "./tutor-tip";
+
+type ConversationEntry = {
+  question: string;
+  result: TutorAnswerResult;
+  /** User turn id for Edit question branching. */
+  userTurnId?: string | null;
+  seq?: number | null;
+};
+
+type ChatSummary = {
+  id: string;
+  title: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+type AllowanceStatus = {
+  available: boolean;
+  reason: "not_entitled" | "limit" | null;
+  limit: number | null;
+  used: number | null;
+  remaining: number | null;
+  resetsAt: string | null;
+};
 
 export type StudentTutorSubject = { id: string; name: string; slug: string };
 
@@ -66,26 +118,301 @@ function knownError(code: string): (typeof ERRORS)[number] {
   return ERRORS.includes(code as (typeof ERRORS)[number]) ? (code as (typeof ERRORS)[number]) : "unavailable";
 }
 
+function formatResetTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  // Fixed locale avoids server/client timezone label mismatches in the composer note.
+  return new Intl.DateTimeFormat("en", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(date);
+}
+
+/** Today shows a time; older chats show a short calendar date such as "Nov 6". */
+function formatChatDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const sameDay = date.getTime() >= startOfToday.getTime();
+  return new Intl.DateTimeFormat("en", sameDay
+    ? { hour: "numeric", minute: "2-digit" }
+    : { month: "short", day: "numeric" }).format(date);
+}
+
+/** Empty New chat must not appear as an Untitled row. */
+function withTitles(conversations: ChatSummary[]): ChatSummary[] {
+  return conversations.filter((chat) => Boolean(chat.title?.trim()));
+}
+
+const NARROW_LAPTOP_QUERY = "(max-width: 1100px) and (min-width: 900px)";
+
+function subscribeNarrowLaptop(onStoreChange: () => void) {
+  const query = window.matchMedia(NARROW_LAPTOP_QUERY);
+  query.addEventListener("change", onStoreChange);
+  return () => query.removeEventListener("change", onStoreChange);
+}
+
+function narrowLaptopNow() {
+  return window.matchMedia(NARROW_LAPTOP_QUERY).matches;
+}
+
+function mergeConversationPage(
+  previous: ConversationEntry[],
+  page: ConversationEntry[],
+  pageHasMore: boolean,
+  pageOldestSeq: number | null,
+  previousHasMore: boolean,
+): { entries: ConversationEntry[]; hasMore: boolean; oldestSeq: number | null } {
+  const pageIds = new Set(page.map((entry) => entry.result.turnId).filter((id): id is string => Boolean(id)));
+  const older = previous.filter((entry) => {
+    const id = entry.result.turnId;
+    if (!id || pageIds.has(id)) return false;
+    if (entry.seq == null || pageOldestSeq == null) return false;
+    return entry.seq < pageOldestSeq;
+  });
+  const entries = [...older, ...page];
+  const oldestSeq = entries.reduce<number | null>((min, entry) => {
+    if (entry.seq == null) return min;
+    return min == null ? entry.seq : Math.min(min, entry.seq);
+  }, null);
+  return {
+    entries,
+    hasMore: older.length > 0 ? previousHasMore : pageHasMore,
+    oldestSeq: oldestSeq ?? pageOldestSeq,
+  };
+}
+
 export function StudentTutorScreen({
   access,
   subjects,
   preview,
   initialQuestion = "",
+  initialConversationId = null,
 }: {
   access: Access;
   subjects: StudentTutorSubject[];
   preview?: StudentTutorPreview;
-  /** Optional prefill (for example deep-link / automation). */
+  /** Optional prefill (for example deep-link / automation). Never used by the floating Ask control. */
   initialQuestion?: string;
+  /** Opens an owned conversation after a floating Ask handoff (`?c=`). */
+  initialConversationId?: string | null;
 }) {
   const t = useTranslations("student.tutor");
   const tNav = useTranslations("student.nav");
+  const router = useRouter();
   const [subjectId, setSubjectId] = useState(STUDENT_TUTOR_AUTO_SUBJECT);
   const [question, setQuestion] = useState(initialQuestion);
-  const [result, setResult] = useState<TutorAnswerResult | null>(null);
+  const [conversationId, setConversationId] = useState<string | null>(initialConversationId);
+  const [entries, setEntries] = useState<ConversationEntry[]>([]);
   const [error, setError] = useState<(typeof ERRORS)[number] | null>(null);
   const [pending, startTransition] = useTransition();
+  const [readyId, setReadyId] = useState<string | null>(null);
+  const [chats, setChats] = useState<ChatSummary[]>([]);
+  const [chatsLoaded, setChatsLoaded] = useState(Boolean(preview) || !access.ok);
+  const [chatsOpen, setChatsOpen] = useState(false);
+  const [chatsCollapsed, setChatsCollapsed] = useState(false);
+  const [laptopChatsOpen, setLaptopChatsOpen] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [oldestSeq, setOldestSeq] = useState<number | null>(null);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const [allowance, setAllowance] = useState<AllowanceStatus | null>(null);
+  const [editingUserTurnId, setEditingUserTurnId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState("");
   const operation = useRef({ key: "", id: "" });
+  const askGen = useRef(0);
+  const viewId = useRef<string | null>(initialConversationId);
+  const conversationIdRef = useRef<string | null>(initialConversationId);
+  const entriesRef = useRef<ConversationEntry[]>([]);
+  const hasMoreRef = useRef(false);
+  const oldestSeqRef = useRef<number | null>(null);
+  const savingEdit = useRef(false);
+  const readyIdRef = useRef<string | null>(null);
+  const editSession = useRef<{
+    sourceConversationId: string;
+    userTurnId: string;
+    question: string;
+    newConversationId: string;
+    operationId: string;
+    branched: boolean;
+    tipTurnId: string | null;
+  } | null>(null);
+  const drawerTitleId = useId();
+  const questionRef = useRef<HTMLTextAreaElement>(null);
+  const transcriptRef = useRef<HTMLDivElement>(null);
+
+  const narrowLaptop = useSyncExternalStore(subscribeNarrowLaptop, narrowLaptopNow, () => false);
+  const [trackedNarrow, setTrackedNarrow] = useState(false);
+  if (narrowLaptop !== trackedNarrow) {
+    setTrackedNarrow(narrowLaptop);
+    if (!narrowLaptop) setLaptopChatsOpen(false);
+  }
+
+  const latest = entries.length > 0 ? entries[entries.length - 1]! : null;
+  const continuing = entries.length > 0;
+  const allowanceBlocked = allowance?.remaining === 0;
+  const restoring = !preview && initialConversationId != null && readyId !== initialConversationId;
+  const busy = pending || restoring;
+
+  function markReady(id: string) {
+    readyIdRef.current = id;
+    setReadyId(id);
+  }
+
+  function commitConversation(id: string | null) {
+    conversationIdRef.current = id;
+    setConversationId(id);
+  }
+
+  function commitEntries(next: ConversationEntry[], more: boolean, oldest: number | null) {
+    entriesRef.current = next;
+    hasMoreRef.current = more;
+    oldestSeqRef.current = oldest;
+    setEntries(next);
+    setHasMore(more);
+    setOldestSeq(oldest);
+  }
+
+  function rememberSubject(entry: ConversationEntry | undefined) {
+    if (entry?.result.resolvedSubject?.id) setSubjectId(entry.result.resolvedSubject.id);
+  }
+
+  async function refreshWorkspaceMeta() {
+    if (!access.ok || preview) return;
+    try {
+      const [list, allowanceResult] = await Promise.all([
+        listStudentTutorConversationsAction(),
+        loadStudentTutorAllowanceAction(),
+      ]);
+      if (list.status === "ok") setChats(withTitles(list.conversations));
+      if (allowanceResult.status === "ok") setAllowance(allowanceResult.allowance);
+      setChatsLoaded(true);
+    } catch {
+      setChatsLoaded(true);
+    }
+  }
+
+  useEffect(() => {
+    if (!access.ok || preview) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const [list, allowanceResult] = await Promise.all([
+          listStudentTutorConversationsAction(),
+          loadStudentTutorAllowanceAction(),
+        ]);
+        if (cancelled) return;
+        if (list.status === "ok") setChats(withTitles(list.conversations));
+        if (allowanceResult.status === "ok") setAllowance(allowanceResult.allowance);
+      } catch {
+        // History and allowance stay hidden when the read fails. Asks still report their own errors.
+      } finally {
+        if (!cancelled) setChatsLoaded(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [access.ok, preview]);
+
+  useEffect(() => {
+    if (!chatsOpen && !laptopChatsOpen) return;
+    function onKeyDown(event: globalThis.KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setChatsOpen(false);
+      setLaptopChatsOpen(false);
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [chatsOpen, laptopChatsOpen]);
+
+  useEffect(() => {
+    if (preview || !initialConversationId) return;
+    if (readyIdRef.current === initialConversationId && entriesRef.current.length > 0) return;
+    let cancelled = false;
+    const switching = conversationIdRef.current !== initialConversationId;
+    if (switching) askGen.current += 1;
+    viewId.current = initialConversationId;
+
+    void (async () => {
+      await Promise.resolve();
+      if (cancelled || viewId.current !== initialConversationId) return;
+      if (switching) {
+        commitConversation(initialConversationId);
+        commitEntries([], false, null);
+        setQuestion("");
+        setError(null);
+        setEditingUserTurnId(null);
+        setEditDraft("");
+      }
+      const handoff = readTutorConversationHandoff(initialConversationId);
+      if (handoff) {
+        commitConversation(handoff.conversationId);
+        commitEntries(
+          handoff.entries.map((entry) => ({
+            question: entry.question,
+            result: entry.result,
+            userTurnId: null,
+            seq: null,
+          })),
+          false,
+          null,
+        );
+        setSubjectId(handoff.subjectId || STUDENT_TUTOR_AUTO_SUBJECT);
+        const needsSubject =
+          handoff.entries.some(
+            (entry) =>
+              entry.result.insufficientReason === "subject_ambiguous" ||
+              entry.result.insufficientReason === "subject_mixed" ||
+              entry.result.insufficientReason === "subject_unsupported",
+          ) && !handoff.entries.some((entry) => Boolean(entry.result.answer));
+        setQuestion(needsSubject ? handoff.question : "");
+        clearTutorConversationHandoff();
+      }
+      try {
+        const response = await loadStudentTutorConversationAction(initialConversationId);
+        if (cancelled || viewId.current !== initialConversationId) return;
+        if (response.status === "ok") {
+          commitConversation(response.conversationId);
+          if (response.entries.length > 0) {
+            commitEntries(response.entries, response.hasMore, response.oldestSeq);
+            rememberSubject(response.entries[response.entries.length - 1]);
+            if (!handoff) setQuestion((current) => (current.trim().length === 0 ? "" : current));
+          } else if (!handoff && entriesRef.current.length === 0) {
+            commitEntries([], response.hasMore, response.oldestSeq);
+          }
+        } else if (!handoff) {
+          setError(response.code === "not_found" ? "forbidden" : knownError(response.code));
+        }
+      } catch {
+        if (!cancelled && viewId.current === initialConversationId && !handoff) setError("unavailable");
+      } finally {
+        if (!cancelled && viewId.current === initialConversationId) markReady(initialConversationId);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [initialConversationId, preview]);
+
+  useEffect(() => {
+    const field = questionRef.current;
+    if (!field) return;
+    field.style.height = "auto";
+    field.style.overflowY = "hidden";
+    const next = Math.max(40, Math.min(field.scrollHeight, 160));
+    field.style.height = `${next}px`;
+    field.style.overflowY = field.scrollHeight > 160 ? "auto" : "hidden";
+  }, [question]);
+
+  useEffect(() => {
+    const node = transcriptRef.current;
+    if (!node) return;
+    node.scrollTop = node.scrollHeight;
+  }, [latest?.question, latest?.result.turnId, latest?.result.activeVersion, latest?.result.answer, pending, restoring]);
 
   const countries = {
     GH: t("countries.GH"),
@@ -106,36 +433,107 @@ export function StudentTutorScreen({
       ].join(" · ")
     : "";
 
-  function operationId(nextSubject = subjectId, nextQuestion = question) {
-    const key = `${nextSubject}\n${nextQuestion}`;
+  function operationId(
+    nextSubject: string,
+    nextQuestion: string,
+    nextConversationId: string | null,
+    nextParentTurnId: string | null,
+    regenerateAssistantTurnId?: string | null,
+    versionCount?: number | null,
+  ) {
+    const key = regenerateAssistantTurnId
+      ? `regen\n${nextConversationId ?? ""}\n${regenerateAssistantTurnId}\n${versionCount ?? 0}`
+      : `${nextConversationId ?? ""}\n${nextParentTurnId ?? ""}\n${nextSubject}\n${nextQuestion}`;
     if (operation.current.key !== key) operation.current = { key, id: crypto.randomUUID() };
     return operation.current.id;
   }
 
-  function submitAsk(nextSubject: string, nextQuestion: string) {
-    if (!access.ok || pending) return;
-    const currentOperation = operationId(nextSubject, nextQuestion);
+  function syncConversationUrl(id: string) {
+    if (initialConversationId === id) return;
+    router.replace(tutorConversationHref(id));
+  }
+
+  function allowanceView(): { text: string; tone: "ok" | "low" | "out" } | null {
+    if (!allowance) return null;
+    const { remaining, resetsAt } = allowance;
+    if (remaining == null && !resetsAt) return null;
+    const time = resetsAt ? formatResetTime(resetsAt) : "";
+    if (remaining === 0) {
+      return {
+        tone: "out",
+        text: resetsAt ? t("allowanceExhaustedComposer", { time }) : t("allowanceExhausted"),
+      };
+    }
+    if (remaining != null && remaining <= 2) {
+      return {
+        tone: "low",
+        text: resetsAt ? t("allowanceLow", { remaining, time }) : t("allowanceRemaining", { remaining }),
+      };
+    }
+    if (remaining != null && resetsAt) {
+      return { tone: "ok", text: `${t("allowanceRemaining", { remaining })} · ${t("allowanceResets", { time })}` };
+    }
+    if (remaining != null) return { tone: "ok", text: t("allowanceRemaining", { remaining }) };
+    return { tone: "ok", text: t("allowanceResets", { time }) };
+  }
+
+  function submitAsk(
+    nextSubject: string,
+    nextQuestion: string,
+    asFollowUp: boolean,
+    regenerateAssistantTurnId?: string | null,
+  ) {
+    if (!access.ok || busy || allowanceBlocked) return;
+    const trimmed = nextQuestion.trim();
+    if (!regenerateAssistantTurnId && trimmed.length === 0) return;
+    const nextParent = asFollowUp && !regenerateAssistantTurnId ? latest?.result.turnId ?? null : null;
+    const versionCount = regenerateAssistantTurnId ? latestVersionCount(regenerateAssistantTurnId) : null;
+    const currentOperation = operationId(
+      nextSubject,
+      regenerateAssistantTurnId ? "" : trimmed,
+      conversationIdRef.current,
+      nextParent,
+      regenerateAssistantTurnId,
+      versionCount,
+    );
+    const gen = ++askGen.current;
     setError(null);
-    setResult(null);
     startTransition(async () => {
       const response = preview
-        ? await previewResult(preview, nextQuestion, {
+        ? await previewResult(preview, regenerateAssistantTurnId ? latest?.question ?? trimmed : trimmed, {
             answer: t("previewAnswer"),
             title: t("previewSource"),
             excerpt: t("previewExcerpt"),
           })
         : await askStudentTutorAction({
             subjectId: nextSubject,
-            question: nextQuestion,
+            question: regenerateAssistantTurnId ? "" : trimmed,
             operationId: currentOperation,
+            conversationId: conversationIdRef.current,
+            parentTurnId: nextParent,
+            regenerateAssistantTurnId: regenerateAssistantTurnId ?? null,
           });
+      if (askGen.current !== gen) return;
       if (response.status === "error") {
         setError(knownError(response.code));
+        if (!preview) void refreshWorkspaceMeta();
         return;
       }
-      setResult(response.result);
-      // Sync the control after a successful auto resolution so Change can return to Auto detect.
-      // The answer card always reads subject from result.resolvedSubject, never from this dropdown.
+      const nextId = response.result.conversationId ?? conversationIdRef.current;
+      if (regenerateAssistantTurnId) {
+        const patched = entriesRef.current.map((entry) =>
+          entry.result.turnId === regenerateAssistantTurnId ? { ...entry, result: response.result } : entry,
+        );
+        commitEntries(patched, hasMoreRef.current, oldestSeqRef.current);
+      } else {
+        const optimistic: ConversationEntry = {
+          question: trimmed,
+          result: response.result,
+          userTurnId: null,
+          seq: null,
+        };
+        commitEntries([...entriesRef.current, optimistic], hasMoreRef.current, oldestSeqRef.current);
+      }
       if (
         nextSubject === STUDENT_TUTOR_AUTO_SUBJECT &&
         response.result.resolvedSubject?.id &&
@@ -144,129 +542,697 @@ export function StudentTutorScreen({
         response.result.insufficientReason !== "subject_unsupported"
       ) {
         setSubjectId(response.result.resolvedSubject.id);
+      } else if (response.result.resolvedSubject?.id) {
+        setSubjectId(response.result.resolvedSubject.id);
+      }
+      if (!regenerateAssistantTurnId) {
+        setQuestion("");
+        setEditingUserTurnId(null);
+      }
+      if (nextId) {
+        commitConversation(nextId);
+        viewId.current = nextId;
+        if (!preview) {
+          try {
+            const loaded = await loadStudentTutorConversationAction(nextId);
+            if (askGen.current === gen && loaded.status === "ok" && loaded.entries.length > 0) {
+              const sameThread = entriesRef.current.some((entry) =>
+                loaded.entries.some((row) => row.result.turnId && row.result.turnId === entry.result.turnId),
+              );
+              const merged = sameThread
+                ? mergeConversationPage(
+                    entriesRef.current,
+                    loaded.entries,
+                    loaded.hasMore,
+                    loaded.oldestSeq,
+                    hasMoreRef.current,
+                  )
+                : { entries: loaded.entries, hasMore: loaded.hasMore, oldestSeq: loaded.oldestSeq };
+              const hasNewTurn =
+                !response.result.turnId ||
+                merged.entries.some((entry) => entry.result.turnId === response.result.turnId);
+              commitEntries(
+                hasNewTurn
+                  ? merged.entries
+                  : [
+                      ...merged.entries,
+                      {
+                        question: regenerateAssistantTurnId ? latest?.question ?? trimmed : trimmed,
+                        result: response.result,
+                        userTurnId: null,
+                        seq: null,
+                      },
+                    ],
+                merged.hasMore,
+                merged.oldestSeq,
+              );
+              rememberSubject(merged.entries[merged.entries.length - 1]);
+            }
+          } catch {
+            // The answer already shown stays available if the refresh read fails.
+          }
+          markReady(nextId);
+          syncConversationUrl(nextId);
+          void refreshWorkspaceMeta();
+        }
       }
     });
   }
 
+  function latestVersionCount(assistantTurnId: string) {
+    const entry = entriesRef.current.find((row) => row.result.turnId === assistantTurnId);
+    return entry?.result.versionCount ?? entry?.result.activeVersion ?? 1;
+  }
+
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    submitAsk(subjectId, question);
+    submitAsk(subjectId, question, continuing);
+  }
+
+  function onQuestionKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    if (!access.ok || busy || allowanceBlocked || subjects.length === 0 || question.trim().length === 0) return;
+    submitAsk(subjectId, question, continuing);
+  }
+
+  function onNewConversation() {
+    askGen.current += 1;
+    viewId.current = null;
+    editSession.current = null;
+    operation.current = { key: "", id: "" };
+    commitConversation(null);
+    commitEntries([], false, null);
+    setQuestion("");
+    setError(null);
+    setSubjectId(STUDENT_TUTOR_AUTO_SUBJECT);
+    setEditingUserTurnId(null);
+    setEditDraft("");
+    setChatsOpen(false);
+    setLaptopChatsOpen(false);
+    router.replace(studentRoutes.aiTutor);
   }
 
   function onChangeSubject() {
     setSubjectId(STUDENT_TUTOR_AUTO_SUBJECT);
-    setResult(null);
     setError(null);
   }
 
   function onPickCandidate(id: string) {
-    // Pass the chosen id directly into submit (do not wait for React state).
     setSubjectId(id);
-    submitAsk(id, question);
+    const pendingQuestion = question.trim() || latest?.question || "";
+    submitAsk(id, pendingQuestion, continuing);
+  }
+
+  function onOpenChat(id: string) {
+    setChatsOpen(false);
+    setLaptopChatsOpen(false);
+    router.push(tutorConversationHref(id));
+  }
+
+  async function onLoadEarlier() {
+    const id = conversationIdRef.current;
+    if (!id || oldestSeq == null || loadingEarlier || preview) return;
+    setLoadingEarlier(true);
+    setError(null);
+    try {
+      const response = await loadStudentTutorConversationAction(id, { beforeSeq: oldestSeq });
+      if (conversationIdRef.current !== id) return;
+      if (response.status === "error") {
+        setError(response.code === "not_found" ? "forbidden" : knownError(response.code));
+        return;
+      }
+      const seen = new Set(entriesRef.current.map((entry) => entry.result.turnId).filter((turnId): turnId is string => Boolean(turnId)));
+      const older = response.entries.filter((entry) => !entry.result.turnId || !seen.has(entry.result.turnId));
+      commitEntries([...older, ...entriesRef.current], response.hasMore, response.oldestSeq);
+    } catch {
+      setError("unavailable");
+    } finally {
+      setLoadingEarlier(false);
+    }
+  }
+
+  function onStartEdit(entry: ConversationEntry) {
+    if (!entry.userTurnId || busy) return;
+    setEditingUserTurnId(entry.userTurnId);
+    setEditDraft(entry.question);
+    setError(null);
+  }
+
+  function onSaveEdit(event: FormEvent<HTMLFormElement>, entry: ConversationEntry) {
+    event.preventDefault();
+    if (!access.ok || busy || allowanceBlocked || savingEdit.current) return;
+    const sourceId = conversationIdRef.current;
+    const userTurnId = entry.userTurnId;
+    const nextQuestion = editDraft.trim();
+    if (!sourceId || !userTurnId) return;
+    if (nextQuestion.length === 0) {
+      setError("empty_question");
+      return;
+    }
+    const current = editSession.current;
+    const session =
+      current &&
+      current.sourceConversationId === sourceId &&
+      current.userTurnId === userTurnId &&
+      current.question === nextQuestion
+        ? current
+        : {
+            sourceConversationId: sourceId,
+            userTurnId,
+            question: nextQuestion,
+            newConversationId: crypto.randomUUID(),
+            operationId: crypto.randomUUID(),
+            branched: false,
+            tipTurnId: null,
+          };
+    editSession.current = session;
+    const nextSubject = entry.result.resolvedSubject?.id ?? subjectId;
+    const gen = ++askGen.current;
+    savingEdit.current = true;
+    setError(null);
+    startTransition(async () => {
+      try {
+      if (preview) {
+        const response = await previewResult(preview, nextQuestion, {
+          answer: t("previewAnswer"),
+          title: t("previewSource"),
+          excerpt: t("previewExcerpt"),
+        });
+        if (askGen.current !== gen) return;
+        if (response.status === "error") {
+          setError(knownError(response.code));
+          return;
+        }
+        commitEntries(
+          entriesRef.current.map((row) =>
+            row.userTurnId === userTurnId ? { ...row, question: nextQuestion, result: response.result } : row,
+          ),
+          hasMoreRef.current,
+          oldestSeq,
+        );
+        setEditingUserTurnId(null);
+        return;
+      }
+      if (!session.branched) {
+        const branched = await branchStudentTutorConversationAction({
+          sourceConversationId: sourceId,
+          beforeUserTurnId: userTurnId,
+          newConversationId: session.newConversationId,
+        });
+        if (askGen.current !== gen) return;
+        if (branched.status === "error") {
+          setError(knownError(branched.code));
+          return;
+        }
+        session.branched = true;
+        session.tipTurnId = branched.tipTurnId;
+      }
+      const asked = await askStudentTutorAction({
+        subjectId: nextSubject,
+        question: nextQuestion,
+        operationId: session.operationId,
+        conversationId: session.newConversationId,
+        // Tip of the copied prefix so append is not treated as a stale root ask.
+        parentTurnId: session.tipTurnId,
+      });
+      if (askGen.current !== gen) return;
+      operation.current = {
+        key: `${session.newConversationId}\n\n${nextSubject}\n${nextQuestion}`,
+        id: session.operationId,
+      };
+      commitConversation(session.newConversationId);
+      viewId.current = session.newConversationId;
+      setEditingUserTurnId(null);
+      setSubjectId(nextSubject);
+      if (asked.status === "error") {
+        setQuestion(nextQuestion);
+        setError(knownError(asked.code));
+      } else {
+        setQuestion("");
+        editSession.current = null;
+      }
+      try {
+        const loaded = await loadStudentTutorConversationAction(session.newConversationId);
+        if (askGen.current === gen && loaded.status === "ok") {
+          commitEntries(loaded.entries, loaded.hasMore, loaded.oldestSeq);
+          if (asked.status === "ok" && asked.result.turnId && !loaded.entries.some((row) => row.result.turnId === asked.result.turnId)) {
+            commitEntries(
+              [
+                ...loaded.entries,
+                { question: nextQuestion, result: asked.result, userTurnId: null, seq: null },
+              ],
+              loaded.hasMore,
+              loaded.oldestSeq,
+            );
+          }
+          rememberSubject(loaded.entries[loaded.entries.length - 1]);
+        } else if (asked.status === "ok") {
+          commitEntries([{ question: nextQuestion, result: asked.result, userTurnId: null, seq: null }], false, null);
+        } else {
+          commitEntries([], false, null);
+        }
+      } catch {
+        if (asked.status === "ok") {
+          commitEntries([{ question: nextQuestion, result: asked.result, userTurnId: null, seq: null }], false, null);
+        }
+      }
+      markReady(session.newConversationId);
+      syncConversationUrl(session.newConversationId);
+      void refreshWorkspaceMeta();
+      } finally {
+        savingEdit.current = false;
+      }
+    });
+  }
+
+  function onSelectVersion(entry: ConversationEntry, versionNumber: number) {
+    const id = conversationIdRef.current;
+    const assistantTurnId = entry.result.turnId;
+    if (!id || !assistantTurnId || preview || busy) return;
+    const gen = ++askGen.current;
+    setError(null);
+    startTransition(async () => {
+      const response = await setStudentTutorActiveAnswerVersionAction({
+        conversationId: id,
+        assistantTurnId,
+        versionNumber,
+      });
+      if (askGen.current !== gen) return;
+      if (response.status === "error") {
+        setError(response.code === "not_found" ? "unavailable" : knownError(response.code));
+        return;
+      }
+      commitEntries(
+        entriesRef.current.map((row) =>
+          row.result.turnId === assistantTurnId
+            ? {
+                ...row,
+                question: response.entry.question,
+                result: response.entry.result,
+                userTurnId: response.entry.userTurnId ?? row.userTurnId,
+                seq: response.entry.seq ?? row.seq,
+              }
+            : row,
+        ),
+        hasMoreRef.current,
+        oldestSeq,
+      );
+    });
+  }
+
+  const allowanceNote = allowanceView();
+  const sidebarOpen = narrowLaptop ? laptopChatsOpen : !chatsCollapsed;
+  const examples = [t("examplePrompt1"), t("examplePrompt2"), t("examplePrompt3")];
+  const showWelcome = entries.length === 0 && !restoring;
+  const allowanceClass =
+    allowanceNote?.tone === "out"
+      ? `${styles.allowance} ${styles.allowanceOut}`
+      : allowanceNote?.tone === "low"
+        ? `${styles.allowance} ${styles.allowanceLow}`
+        : styles.allowance;
+  const chatList = (
+    <>
+      {chatsLoaded && chats.length === 0 ? <p className={styles.chatsEmpty}>{t("emptyRecent")}</p> : null}
+      {chats.length > 0 ? (
+        <ul className={styles.chatsList}>
+          {chats.map((chat) => (
+            <ChatRow
+              key={chat.id}
+              chat={chat}
+              active={chat.id === conversationId}
+              onOpen={onOpenChat}
+            />
+          ))}
+        </ul>
+      ) : null}
+    </>
+  );
+
+  function toggleDesktopChats() {
+    if (narrowLaptop) setLaptopChatsOpen((value) => !value);
+    else setChatsCollapsed((value) => !value);
+  }
+
+  function renderNewChat() {
+    return (
+      <button type="button" className={styles.newChat} disabled={busy} onClick={onNewConversation}>
+        <Plus aria-hidden="true" size={16} strokeWidth={2.5} />
+        {t("newChat")}
+      </button>
+    );
+  }
+
+  function renderCloseChatsControl(options?: { forDrawer?: boolean }) {
+    return (
+      <TutorTip label={t("closeChats")} side="right">
+        <button
+          type="button"
+          className={styles.chatsToggle}
+          aria-expanded={options?.forDrawer ? true : sidebarOpen}
+          aria-controls={options?.forDrawer ? "student-tutor-chats-drawer" : "student-tutor-chat-list"}
+          aria-label={t("closeChats")}
+          onClick={() => {
+            if (options?.forDrawer) setChatsOpen(false);
+            else toggleDesktopChats();
+          }}
+        >
+          <PanelLeftClose aria-hidden="true" size={18} strokeWidth={1.75} />
+        </button>
+      </TutorTip>
+    );
   }
 
   return (
-    <div className={styles.page}>
+    <div className={access.ok ? `${styles.page} ${styles.fillShell}` : styles.page}>
       <StudentBreadcrumb items={[{ label: t("crumbRoot"), href: studentRoutes.dashboard }, { label: tNav("aiSupport") }]} />
-      <header className={styles.hero}>
-        <div className={styles.copy}>
-          <h1 className={styles.heading}>
-            <Sparkles className={styles.spark} aria-hidden="true" size={28} />
-            {t("title")}
-            <span className={styles.badge}>{t("badge")}</span>
-          </h1>
-          <p className={styles.lede}>{t("lede")}</p>
-        </div>
-        {access.ok ? <BookArt /> : null}
-      </header>
-
       {access.ok ? (
-        <form className={styles.card} method="post" onSubmit={onSubmit} aria-busy={pending}>
-          <h2 className={styles.cardTitle}>{t("promptTitle")}</h2>
-          <div className={styles.controls}>
-            <label className="sr-only" htmlFor="student-tutor-subject">
-              {t("subject")}
-            </label>
-            <div className={styles.subject}>
-              <Select
-                id="student-tutor-subject"
-                value={subjectId}
-                disabled={pending || subjects.length === 0}
-                onChange={(event) => {
-                  // Clearing the answer prevents the dropdown from relabelling a prior response.
-                  setSubjectId(event.target.value);
-                  setResult(null);
-                  setError(null);
-                }}
-              >
-                <option value={STUDENT_TUTOR_AUTO_SUBJECT}>{t("autoDetect")}</option>
-                {subjects.length === 0 ? <option value="">{t("emptySubjects")}</option> : null}
-                {subjects.map((subject) => (
-                  <option key={subject.id} value={subject.id}>
-                    {subject.name}
-                  </option>
-                ))}
-              </Select>
+        <div className={styles.workspace}>
+          <aside
+            id="student-tutor-chats"
+            className={[
+              styles.chats,
+              sidebarOpen ? "" : styles.chatsCollapsed,
+              narrowLaptop && laptopChatsOpen ? styles.chatsRevealed : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          >
+            {renderNewChat()}
+            <div className={styles.chatsHead}>
+              <h2 className={styles.chatsTitle}>{t("recentChats")}</h2>
+              {renderCloseChatsControl()}
             </div>
-            <p className={styles.scope}>{scopeLine}</p>
-          </div>
-          <label className="sr-only" htmlFor="student-tutor-question">
-            {t("question")}
-          </label>
-          <textarea
-            id="student-tutor-question"
-            className={styles.question}
-            value={question}
-            maxLength={500}
-            placeholder={t("questionPlaceholder")}
-            disabled={pending}
-            onChange={(event) => setQuestion(event.target.value)}
-          />
-          <div className={styles.actions}>
-            <button className={styles.ask} type="submit" disabled={pending || subjects.length === 0 || question.trim().length === 0}>
-              {pending ? t("asking") : t("ask")}
-              <ArrowRight aria-hidden="true" size={18} />
-            </button>
-          </div>
-        </form>
-      ) : (
-        <section className={styles.closed} role="status">
-          <span className={styles.closedIcon} aria-hidden="true">
-            <Sparkles size={20} />
-          </span>
-          <h2 className={styles.closedTitle}>
-            {access.reason === "pilot_off" || access.reason === "not_included"
-              ? t("soonTitle")
-              : access.reason === "not_entitled"
-                ? t("planTitle")
-                : t("closedTitle")}
-          </h2>
-          <p className={styles.closedBody}>{t(`blocked.${access.reason}`)}</p>
-          <div className={styles.closedActions}>
-            {access.reason === "not_entitled" ? (
-              <a className={styles.plans} href={studentRoutes.plans}>
-                {t("plansLink")}
-              </a>
+            <div id="student-tutor-chat-list" className={styles.chatsBody}>
+              {chatList}
+            </div>
+          </aside>
+          <div className={styles.conversation}>
+            <div
+              className={[
+                styles.conversationBar,
+                !sidebarOpen ? styles.conversationBarCollapsed : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            >
+              <TutorTip label={t("openChats")} side="right">
+                <button
+                  type="button"
+                  className={styles.openChats}
+                  aria-expanded={chatsOpen || sidebarOpen}
+                  aria-controls={chatsOpen ? "student-tutor-chats-drawer" : "student-tutor-chats"}
+                  aria-label={t("openChats")}
+                  onClick={() => {
+                    if (typeof window !== "undefined" && window.matchMedia("(max-width: 899px)").matches) {
+                      setChatsOpen(true);
+                      return;
+                    }
+                    toggleDesktopChats();
+                  }}
+                >
+                  <PanelLeft aria-hidden="true" size={18} strokeWidth={1.75} />
+                </button>
+              </TutorTip>
+            </div>
+            <p className="sr-only" aria-live="polite">
+              {pending ? t("asking") : ""}
+            </p>
+            {error ? (
+              <p className={styles.alert} role="alert">
+                {t(`errors.${error}`)}
+              </p>
             ) : null}
-            <a className={styles.back} href={studentRoutes.dashboard}>
-              {t("backToDashboard")}
-            </a>
+            <div ref={transcriptRef} className={styles.transcript} aria-busy={busy}>
+              {showWelcome ? (
+                <div className={styles.welcome}>
+                  <h1 className={styles.welcomeTitle}>{t("welcomeTitle")}</h1>
+                  <div className={styles.examples}>
+                    {examples.map((prompt) => (
+                      <button
+                        key={prompt}
+                        type="button"
+                        className={styles.examplePrompt}
+                        disabled={busy}
+                        onClick={() => setQuestion(prompt)}
+                      >
+                        {prompt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <h1 className="sr-only">{t("title")}</h1>
+              )}
+              {hasMore ? (
+                <button
+                  type="button"
+                  className={styles.loadEarlier}
+                  disabled={loadingEarlier || busy}
+                  onClick={() => void onLoadEarlier()}
+                >
+                  {t("loadEarlier")}
+                </button>
+              ) : null}
+              {entries.map((entry, index) => {
+                const editing = Boolean(entry.userTurnId) && editingUserTurnId === entry.userTurnId;
+                const versionCount = entry.result.versionCount ?? 0;
+                return (
+                  <section key={`${entry.result.turnId ?? entry.userTurnId ?? index}-${index}`} className={styles.threadEntry}>
+                    {editing ? (
+                      <form className={styles.editForm} onSubmit={(event) => onSaveEdit(event, entry)}>
+                        <label className="sr-only" htmlFor={`student-tutor-edit-${index}`}>
+                          {t("editQuestion")}
+                        </label>
+                        <textarea
+                          id={`student-tutor-edit-${index}`}
+                          className={styles.question}
+                          value={editDraft}
+                          maxLength={500}
+                          disabled={busy}
+                          onChange={(event) => setEditDraft(event.target.value)}
+                        />
+                        <div className={styles.editActions}>
+                          <button
+                            type="button"
+                            className={styles.toolButton}
+                            disabled={busy}
+                            onClick={() => {
+                              setEditingUserTurnId(null);
+                              setEditDraft("");
+                            }}
+                          >
+                            {t("cancelEdit")}
+                          </button>
+                          <button className={styles.ask} type="submit" disabled={busy || allowanceBlocked || editDraft.trim().length === 0}>
+                            {pending ? t("asking") : t("saveEdit")}
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <p className={styles.threadQuestion}>{entry.question}</p>
+                    )}
+                    <Answer
+                      result={entry.result}
+                      onChangeSubject={onChangeSubject}
+                      onPickCandidate={onPickCandidate}
+                      pending={busy}
+                      askBlocked={Boolean(allowanceBlocked)}
+                      titleId={`student-tutor-answer-title-${index}`}
+                      onEdit={entry.userTurnId && !editing ? () => onStartEdit(entry) : undefined}
+                      onRegenerate={
+                        entry.result.answer && entry.result.turnId
+                          ? () => submitAsk(entry.result.resolvedSubject?.id ?? subjectId, entry.question, false, entry.result.turnId)
+                          : undefined
+                      }
+                      activeVersion={entry.result.activeVersion ?? 1}
+                      versionCount={versionCount}
+                      onSelectVersion={
+                        versionCount > 1 && entry.result.turnId
+                          ? (versionNumber) => onSelectVersion(entry, versionNumber)
+                          : undefined
+                      }
+                    />
+                  </section>
+                );
+              })}
+            </div>
+
+            <form className={styles.composer} method="post" onSubmit={onSubmit} aria-busy={busy}>
+              {latest?.result.answer ? (
+                <div className={styles.followUpShortcuts} role="group" aria-label={t("followUpShortcutsLabel")}>
+                  {TUTOR_FOLLOW_UP_SHORTCUTS.map((shortcut) => (
+                    <button
+                      key={shortcut}
+                      type="button"
+                      className={styles.followUpShortcut}
+                      disabled={busy || allowanceBlocked || subjects.length === 0}
+                      onClick={() => submitAsk(subjectId, shortcut, true)}
+                    >
+                      {shortcut === "Explain more simply"
+                        ? t("followUpSimply")
+                        : shortcut === "Show another example"
+                          ? t("followUpExample")
+                          : t("followUpLastStep")}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              {allowanceNote || scopeLine ? (
+                <div className={styles.composerMeta}>
+                  {allowanceNote ? (
+                    <p className={allowanceClass} role="status">
+                      {allowanceNote.text}
+                    </p>
+                  ) : null}
+                  {scopeLine ? <p className={styles.scope}>{scopeLine}</p> : null}
+                </div>
+              ) : null}
+              <div className={styles.composerRow}>
+                <label className="sr-only" htmlFor="student-tutor-subject">
+                  {t("subject")}
+                </label>
+                <div className={styles.subject}>
+                  <Select
+                    id="student-tutor-subject"
+                    value={subjectId}
+                    disabled={busy || subjects.length === 0}
+                    onChange={(event) => {
+                      setSubjectId(event.target.value);
+                      setError(null);
+                    }}
+                  >
+                    <option value={STUDENT_TUTOR_AUTO_SUBJECT}>{t("autoDetect")}</option>
+                    {subjects.length === 0 ? <option value="">{t("emptySubjects")}</option> : null}
+                    {subjects.map((subject) => (
+                      <option key={subject.id} value={subject.id}>
+                        {subject.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <label className="sr-only" htmlFor="student-tutor-question">
+                  {t("question")}
+                </label>
+                <textarea
+                  ref={questionRef}
+                  id="student-tutor-question"
+                  className={`${styles.question} ${styles.composerQuestion}`}
+                  rows={1}
+                  value={question}
+                  maxLength={500}
+                  placeholder={continuing ? t("followUpPlaceholder") : t("askPlaceholder")}
+                  disabled={busy || allowanceBlocked}
+                  onChange={(event) => setQuestion(event.target.value)}
+                  onKeyDown={onQuestionKeyDown}
+                />
+                <button
+                  className={styles.send}
+                  type="submit"
+                  aria-label={t("sendAria")}
+                  disabled={busy || allowanceBlocked || subjects.length === 0 || question.trim().length === 0}
+                >
+                  <Send aria-hidden="true" size={18} />
+                </button>
+              </div>
+            </form>
           </div>
-        </section>
+        </div>
+      ) : (
+        <>
+          <header className={styles.closedHeader}>
+            <h1 className={styles.closedHeading}>
+              <Sparkles className={styles.spark} aria-hidden="true" size={22} />
+              {t("title")}
+              <span className={styles.badge}>{t("badge")}</span>
+            </h1>
+          </header>
+          <section className={styles.closed} role="status">
+            <span className={styles.closedIcon} aria-hidden="true">
+              <Sparkles size={20} />
+            </span>
+            <h2 className={styles.closedTitle}>
+              {access.reason === "pilot_off" || access.reason === "not_included"
+                ? t("soonTitle")
+                : access.reason === "not_entitled"
+                  ? t("planTitle")
+                  : t("closedTitle")}
+            </h2>
+            <p className={styles.closedBody}>{t(`blocked.${access.reason}`)}</p>
+            <div className={styles.closedActions}>
+              {access.reason === "not_entitled" ? (
+                <a className={styles.plans} href={studentRoutes.plans}>
+                  {t("plansLink")}
+                </a>
+              ) : null}
+              <a className={styles.back} href={studentRoutes.dashboard}>
+                {t("backToDashboard")}
+              </a>
+            </div>
+          </section>
+        </>
       )}
 
-      <p className="sr-only" aria-live="polite">
-        {pending ? t("asking") : ""}
-      </p>
-      {error ? (
-        <p className={styles.alert} role="alert">
-          {t(`errors.${error}`)}
-        </p>
-      ) : null}
-      {result ? (
-        <Answer result={result} onChangeSubject={onChangeSubject} onPickCandidate={onPickCandidate} pending={pending} />
+      {access.ok && chatsOpen ? (
+        <div className={styles.drawer} role="dialog" aria-modal="true" aria-labelledby={drawerTitleId}>
+          <button type="button" className={styles.drawerBackdrop} aria-label={t("closeChats")} onClick={() => setChatsOpen(false)} />
+          <div id="student-tutor-chats-drawer" className={styles.drawerPanel}>
+            {renderNewChat()}
+            <div className={styles.chatsHead}>
+              <h2 id={drawerTitleId} className={styles.chatsTitle}>
+                {t("recentChats")}
+              </h2>
+              {renderCloseChatsControl({ forDrawer: true })}
+            </div>
+            <div className={styles.chatsBody}>{chatList}</div>
+          </div>
+        </div>
       ) : null}
     </div>
+  );
+}
+
+function ChatRow({
+  chat,
+  active,
+  onOpen,
+}: {
+  chat: ChatSummary;
+  active: boolean;
+  onOpen: (id: string) => void;
+}) {
+  const titleRef = useRef<HTMLSpanElement>(null);
+  const title = chat.title?.trim() ?? "";
+  if (!title) return null;
+
+  const href = tutorConversationHref(chat.id);
+  const dateLabel = formatChatDate(chat.updatedAt);
+  const accessibleName = dateLabel ? `${title}, ${dateLabel}` : title;
+
+  return (
+    <li>
+      <TutorTip label={title} side="right" wrap maxWidth={280} truncateRef={titleRef} block>
+        <a
+          className={active ? `${styles.chatLink} ${styles.chatLinkActive}` : styles.chatLink}
+          href={href}
+          aria-label={accessibleName}
+          aria-current={active ? "page" : undefined}
+          onClick={(event) => {
+            event.preventDefault();
+            onOpen(chat.id);
+          }}
+        >
+          <span ref={titleRef} className={styles.chatTitle}>
+            {title}
+          </span>
+          {dateLabel ? (
+            <time className={styles.chatDate} dateTime={chat.updatedAt}>
+              {dateLabel}
+            </time>
+          ) : null}
+        </a>
+      </TutorTip>
+    </li>
   );
 }
 
@@ -369,11 +1335,26 @@ function Answer({
   onChangeSubject,
   onPickCandidate,
   pending,
+  askBlocked = false,
+  titleId = "student-tutor-answer-title",
+  onEdit,
+  onRegenerate,
+  activeVersion = 1,
+  versionCount = 1,
+  onSelectVersion,
 }: {
   result: TutorAnswerResult;
   onChangeSubject: () => void;
   onPickCandidate: (subjectId: string) => void;
   pending: boolean;
+  /** True when today's allowance is already used. Blocks asks, not reading or version switching. */
+  askBlocked?: boolean;
+  titleId?: string;
+  onEdit?: () => void;
+  onRegenerate?: () => void;
+  activeVersion?: number;
+  versionCount?: number;
+  onSelectVersion?: (versionNumber: number) => void;
 }) {
   const t = useTranslations("student.tutor");
   const reason = result.insufficientReason;
@@ -390,6 +1371,60 @@ function Answer({
   const candidates = result.subjectCandidates ?? [];
   const needsSubjectPick =
     reason === "subject_ambiguous" || reason === "subject_mixed" || reason === "subject_unsupported";
+  const currentVersion = activeVersion > 0 ? activeVersion : 1;
+  const totalVersions = versionCount > 0 ? versionCount : 1;
+  const regenNoteId = `${titleId}-regenerate-cost`;
+  const tools =
+    onEdit || onRegenerate || (onSelectVersion && totalVersions > 1) ? (
+      <div className={styles.answerTools}>
+        {onSelectVersion && totalVersions > 1 ? (
+          <div className={styles.versionSwitch}>
+            <button
+              type="button"
+              className={styles.toolButton}
+              aria-label={t("previousVersion")}
+              disabled={pending || currentVersion <= 1}
+              onClick={() => onSelectVersion(currentVersion - 1)}
+            >
+              <ChevronLeft aria-hidden="true" size={16} />
+            </button>
+            <span className={styles.versionLabel}>{t("versionLabel", { current: currentVersion, total: totalVersions })}</span>
+            <button
+              type="button"
+              className={styles.toolButton}
+              aria-label={t("nextVersion")}
+              disabled={pending || currentVersion >= totalVersions}
+              onClick={() => onSelectVersion(currentVersion + 1)}
+            >
+              <ChevronRight aria-hidden="true" size={16} />
+            </button>
+          </div>
+        ) : null}
+        {onEdit ? (
+          <button type="button" className={styles.toolButton} disabled={pending} onClick={onEdit}>
+            <Pencil aria-hidden="true" size={15} />
+            {t("editQuestion")}
+          </button>
+        ) : null}
+        {onRegenerate ? (
+          <>
+            <button
+              type="button"
+              className={styles.regenerateButton}
+              disabled={pending || askBlocked}
+              aria-describedby={regenNoteId}
+              onClick={onRegenerate}
+            >
+              <RefreshCw aria-hidden="true" size={15} />
+              {t("regenerate")}
+            </button>
+            <p id={regenNoteId} className={styles.regenerateNote}>
+              {t("regenerateCost")}
+            </p>
+          </>
+        ) : null}
+      </div>
+    ) : null;
 
   if (!result.answer) {
     return (
@@ -403,7 +1438,7 @@ function Answer({
                 key={candidate.id}
                 type="button"
                 className={styles.subjectChoice}
-                disabled={pending}
+                disabled={pending || askBlocked}
                 onClick={() => onPickCandidate(candidate.id)}
               >
                 {candidate.name}
@@ -411,14 +1446,15 @@ function Answer({
             ))}
           </div>
         ) : null}
+        {tools}
       </section>
     );
   }
   return (
-    <section className={styles.answer} aria-busy="false" aria-labelledby="student-tutor-answer-title">
+    <section className={styles.answer} aria-busy="false" aria-labelledby={titleId}>
       <div className={styles.answerHead}>
         <Sparkles className={styles.spark} aria-hidden="true" size={18} />
-        <h2 id="student-tutor-answer-title" className={styles.answerTitle}>
+        <h2 id={titleId} className={styles.answerTitle}>
           {t("answerTitle")}
         </h2>
         <span className={styles.generated}>{t("aiBadge")}</span>
@@ -426,9 +1462,7 @@ function Answer({
       </div>
       {result.resolvedSubject ? (
         <p className={styles.resolvedSubject}>
-          <span>
-            {t("resolvedSubject", { subject: result.resolvedSubject.name })}
-          </span>
+          <span>{t("resolvedSubject", { subject: result.resolvedSubject.name })}</span>
           <button type="button" className={styles.changeSubject} onClick={onChangeSubject} disabled={pending}>
             {t("changeSubject")}
           </button>
@@ -482,6 +1516,7 @@ function Answer({
           ))}
         </div>
       ) : null}
+      {tools}
     </section>
   );
 }
@@ -536,19 +1571,6 @@ function ExternalCitationCard({ citation, viewLabel }: { citation: TutorExternal
         </a>
       </p>
     </details>
-  );
-}
-
-function BookArt() {
-  return (
-    <svg className={styles.art} viewBox="0 0 180 120" aria-hidden="true">
-      <path d="M18 78c22-18 38-18 62-4 20-16 46-16 78 2" fill="none" stroke="#219653" strokeWidth="3" />
-      <path d="M28 86c18-8 34-8 52 2v22c-18-10-34-10-52-2V86z" fill="#e8f6ef" stroke="#219653" />
-      <path d="M80 88c18-10 36-10 58-2v22c-22-8-40-8-58 2V88z" fill="#fff8e8" stroke="#e0b322" />
-      <path d="M40 96h28M40 102h22M92 98h32M92 104h24" stroke="#5b6b82" strokeWidth="2" />
-      <path d="M132 34c8 10 8 18 0 28 10-2 18-8 22-18-8 0-16-2-22-10z" fill="#219653" />
-      <path d="M146 24c6 8 6 14 0 22 8-1 14-6 16-13-6 0-12-2-16-9z" fill="#3dba72" />
-    </svg>
   );
 }
 

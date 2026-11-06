@@ -16,7 +16,22 @@ import type { TutorKnowledgeDocument, TutorPassage } from "@/lib/tutor/knowledge
 import { buildTutorExternalRuntime } from "@/lib/tutor/external/runtime";
 import type { TutorExternalCitation } from "@/lib/tutor/external/types";
 
-import { askStudentTutor, type StudentRunView, type StudentScopeHit, type StudentScopeSearch, type StudentTutorAskResult, type StudentTutorStore } from "./ask";
+import {
+  askStudentTutor,
+  studentResultFromRun,
+  type StudentRunView,
+  type StudentScopeHit,
+  type StudentScopeSearch,
+  type StudentTutorAskResult,
+  type StudentTutorStore,
+} from "./ask";
+import type {
+  TutorAllowanceStatus,
+  TutorConversationSummary,
+} from "./conversation";
+import { createSupabaseTutorConversationStore } from "./supabase-conversation-store";
+import type { TutorAnswerResult } from "@/lib/tutor/answer/types";
+import { TUTOR_RETRIEVAL_LIMITATIONS } from "@/lib/tutor/knowledge/limits";
 
 function providerFor(config: Extract<ReturnType<typeof parseTutorAiConfig>, { enabled: true }>): TheoryAssessmentProvider {
   if (config.provider === "deepseek") {
@@ -340,6 +355,9 @@ export async function runStudentTutorAsk(input: {
   request: TutorAnswerRequest;
   subjects?: TutorRoutableSubject[];
   subjectMode?: TutorSubjectSelectionMode;
+  conversationId?: string | null;
+  parentTurnId?: string | null;
+  regenerateAssistantTurnId?: string | null;
 }): Promise<StudentTutorAskResult> {
   const config = parseTutorAiConfig(process.env);
   if (!config.enabled) return { ok: false, error: "not_configured", operationId: input.request.operationId ?? null };
@@ -411,5 +429,271 @@ export async function runStudentTutorAsk(input: {
     external: buildTutorExternalRuntime(process.env),
     subjects: input.subjects,
     subjectMode: input.subjectMode,
+    // Requires migration 078. Off until STUDENT_TUTOR_CONVERSATIONS=on so current hosts stay C1-safe.
+    conversations:
+      process.env.STUDENT_TUTOR_CONVERSATIONS === "on" ? createSupabaseTutorConversationStore(admin) : null,
+    conversationId: process.env.STUDENT_TUTOR_CONVERSATIONS === "on" ? input.conversationId ?? null : null,
+    parentTurnId: process.env.STUDENT_TUTOR_CONVERSATIONS === "on" ? input.parentTurnId ?? null : null,
+    regenerateAssistantTurnId:
+      process.env.STUDENT_TUTOR_CONVERSATIONS === "on" ? input.regenerateAssistantTurnId ?? null : null,
   });
+}
+
+export type StudentTutorConversationEntry = {
+  question: string;
+  result: TutorAnswerResult;
+  /** User turn id for Edit question branching. */
+  userTurnId?: string | null;
+  /** Oldest seq in this page — used to request earlier history. */
+  seq?: number | null;
+};
+
+const TUTOR_WORKSPACE_PAGE_TURNS = 16;
+
+/**
+ * Loads an owned conversation for the AI Tutor page. Prior answers are restored from
+ * persisted turns + runs. Clarification-only handoffs without turns still rely on the
+ * client session handoff written by the floating Ask control.
+ */
+export async function loadStudentTutorConversation(input: {
+  studentId: string;
+  conversationId: string;
+  mode: "allowlist" | "on";
+  scope: Pick<TutorAnswerRequest, "countryCode" | "curriculumCode" | "levelCode" | "languageCode">;
+  subjects: readonly TutorRoutableSubject[];
+  beforeSeq?: number | null;
+  limit?: number;
+}): Promise<{
+  conversationId: string;
+  title: string | null;
+  entries: StudentTutorConversationEntry[];
+  hasMore: boolean;
+  oldestSeq: number | null;
+} | null> {
+  if (process.env.STUDENT_TUTOR_CONVERSATIONS !== "on") return null;
+  const admin = createSupabaseAdminClient();
+  const store = createSupabaseTutorConversationStore(admin);
+  const owned = await store.getOwned(input.studentId, input.conversationId);
+  if (!owned) return null;
+  const listed = await store.listTurns(input.studentId, input.conversationId, {
+    limit: input.limit ?? TUTOR_WORKSPACE_PAGE_TURNS,
+    beforeSeq: input.beforeSeq ?? null,
+  });
+  const turns = listed.turns;
+  const runStore = studentStore(input.studentId, {
+    ...input.scope,
+    subjectId: input.subjects[0]?.id ?? "",
+    question: "",
+  });
+  const includeSynthetic = input.mode === "allowlist";
+  const entries: StudentTutorConversationEntry[] = [];
+  for (let index = 0; index < turns.length; index += 1) {
+    const turn = turns[index]!;
+    if (turn.role !== "assistant" || !turn.answerText) continue;
+    const priorUser = [...turns.slice(0, index)].reverse().find((row) => row.role === "user");
+    const question = priorUser?.questionText || turn.questionText;
+    const subject =
+      (turn.subjectId && input.subjects.find((item) => item.id === turn.subjectId)) ||
+      (priorUser?.subjectId && input.subjects.find((item) => item.id === priorUser.subjectId)) ||
+      null;
+
+    let result: TutorAnswerResult | null = null;
+    if (turn.runId) {
+      const run = await runStore.read(input.studentId, turn.runId);
+      if (run?.status === "succeeded" && run.answerStatus) {
+        const sectionIds = turn.citationIds.length > 0 ? turn.citationIds : run.citationIds;
+        const { data, error } = await admin.rpc("student_tutor_read_citations", {
+          p_student_id: input.studentId,
+          p_country_code: input.scope.countryCode,
+          p_curriculum_code: input.scope.curriculumCode,
+          p_subject_id: subject?.id ?? turn.subjectId ?? input.subjects[0]?.id ?? "",
+          p_level_code: input.scope.levelCode,
+          p_language_code: input.scope.languageCode,
+          p_include_synthetic: includeSynthetic,
+          p_section_ids: sectionIds,
+        });
+        if (error) throw searchError(error);
+        const row = asRecord(data);
+        const documents =
+          row && Array.isArray(row.sections)
+            ? row.sections.map(documentFromCitation).filter((item): item is TutorKnowledgeDocument => item != null)
+            : [];
+        result = studentResultFromRun(documents, run);
+      }
+    }
+    if (!result) {
+      // Prefer turn-stored answer + citations (active version) when the run row is unavailable.
+      let citations: TutorAnswerResult["citations"] = [];
+      if (turn.citationIds.length > 0) {
+        const { data, error } = await admin.rpc("student_tutor_read_citations", {
+          p_student_id: input.studentId,
+          p_country_code: input.scope.countryCode,
+          p_curriculum_code: input.scope.curriculumCode,
+          p_subject_id: subject?.id ?? turn.subjectId ?? input.subjects[0]?.id ?? "",
+          p_level_code: input.scope.levelCode,
+          p_language_code: input.scope.languageCode,
+          p_include_synthetic: includeSynthetic,
+          p_section_ids: turn.citationIds,
+        });
+        if (!error) {
+          const row = asRecord(data);
+          const documents =
+            row && Array.isArray(row.sections)
+              ? row.sections.map(documentFromCitation).filter((item): item is TutorKnowledgeDocument => item != null)
+              : [];
+          citations = documents.map((document) => ({
+            versionId: document.versionId,
+            sectionId: document.sectionId,
+            documentTitle: document.documentTitle,
+            provenanceLabel: document.provenanceLabel,
+            resourceKind: document.resourceKind,
+            sectionLabel: document.sectionLabel,
+            pageStart: document.pageStart,
+            pageEnd: document.pageEnd,
+            countryCode: document.countryCode,
+            curriculumCode: document.curriculumCode,
+            subjectId: document.subjectId,
+            levelCode: document.levelCode,
+            languageCode: document.languageCode,
+            versionNumber: document.versionNumber,
+            excerpt: document.bodyText.slice(0, 700),
+          }));
+        }
+      }
+      result = {
+        status: "answered",
+        answerMode: citations.length > 0 ? "source_supported" : "supplementary_explanation",
+        answer: turn.answerText,
+        answerVerified: false,
+        citations,
+        externalCitations: [],
+        syllabusContext: [],
+        supplementaryAnswer: null,
+        insufficientReason: null,
+        contentConflictSuspected: false,
+        providerCalled: Boolean(turn.runId),
+        limitations: TUTOR_RETRIEVAL_LIMITATIONS,
+      };
+    }
+    let versionCount: number | null = turn.activeVersion != null ? turn.activeVersion : 1;
+    if (store.listAnswerVersions) {
+      try {
+        const versions = await store.listAnswerVersions(input.studentId, turn.id);
+        versionCount = versions.versions.length;
+      } catch {
+        // Keep a conservative count from activeVersion when listing fails.
+      }
+    }
+    result = {
+      ...result,
+      // Prefer turn-stored answer text / citations when they differ from the run snapshot
+      // (active regenerated version).
+      answer: turn.answerText ?? result.answer,
+      citations:
+        turn.citationIds.length > 0 && result.citations.length > 0
+          ? result.citations.filter((citation) => turn.citationIds.includes(citation.sectionId))
+          : result.citations,
+      resolvedSubject: subject,
+      subjectSelection: subject ? "manual" : "auto",
+      subjectCandidates: [],
+      conversationId: input.conversationId,
+      turnId: turn.id,
+      parentTurnId: turn.parentTurnId,
+      activeVersion: turn.activeVersion ?? 1,
+      versionCount,
+    };
+    entries.push({
+      question,
+      result,
+      userTurnId: priorUser?.id ?? null,
+      seq: turn.seq ?? null,
+    });
+  }
+  return {
+    conversationId: input.conversationId,
+    title: owned.title,
+    entries,
+    hasMore: listed.hasMore,
+    oldestSeq: turns[0]?.seq ?? null,
+  };
+}
+
+/** Recent chats for the workspace sidebar/drawer. Ownership enforced by the RPC. */
+export async function listStudentTutorConversations(input: {
+  studentId: string;
+  limit?: number;
+}): Promise<TutorConversationSummary[]> {
+  if (process.env.STUDENT_TUTOR_CONVERSATIONS !== "on") return [];
+  const admin = createSupabaseAdminClient();
+  const store = createSupabaseTutorConversationStore(admin);
+  if (!store.listConversations) return [];
+  return store.listConversations(input.studentId, input.limit ?? 30);
+}
+
+/** Honest allowance from plan.ai_daily_limit + today's usage. Null fields mean unavailable. */
+export async function loadStudentTutorAllowanceStatus(studentId: string): Promise<TutorAllowanceStatus | null> {
+  if (process.env.STUDENT_TUTOR_CONVERSATIONS !== "on") return null;
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin.rpc("student_tutor_allowance_status", {
+    p_student_id: studentId,
+  });
+  if (error || !data || typeof data !== "object") return null;
+  const row = data as Record<string, unknown>;
+  return {
+    available: row.available === true,
+    reason: row.reason === "not_entitled" || row.reason === "limit" ? row.reason : null,
+    limit: typeof row.limit === "number" ? row.limit : null,
+    used: typeof row.used === "number" ? row.used : null,
+    remaining: typeof row.remaining === "number" ? row.remaining : null,
+    resetsAt: typeof row.resetsAt === "string" ? row.resetsAt : null,
+  };
+}
+
+/** Edit question: copy earlier turns into a new conversation; original stays intact. */
+export async function branchStudentTutorConversation(input: {
+  studentId: string;
+  sourceConversationId: string;
+  beforeUserTurnId: string;
+  newConversationId: string;
+}): Promise<{ conversationId: string; title: string | null; tipTurnId: string | null } | null> {
+  if (process.env.STUDENT_TUTOR_CONVERSATIONS !== "on") return null;
+  const admin = createSupabaseAdminClient();
+  const store = createSupabaseTutorConversationStore(admin);
+  if (!store.branchConversation) return null;
+  const branched = await store.branchConversation(
+    input.studentId,
+    input.sourceConversationId,
+    input.beforeUserTurnId,
+    input.newConversationId,
+  );
+  const listed = await store.listTurns(input.studentId, branched.id, { limit: 1 });
+  const tipTurnId = listed.turns.at(-1)?.id ?? null;
+  return { conversationId: branched.id, title: branched.title, tipTurnId };
+}
+
+/** Switch the active regenerated answer version (no allowance charge). */
+export async function setStudentTutorActiveAnswerVersion(input: {
+  studentId: string;
+  conversationId: string;
+  assistantTurnId: string;
+  versionNumber: number;
+  mode: "allowlist" | "on";
+  scope: Pick<TutorAnswerRequest, "countryCode" | "curriculumCode" | "levelCode" | "languageCode">;
+  subjects: readonly TutorRoutableSubject[];
+}): Promise<StudentTutorConversationEntry | null> {
+  if (process.env.STUDENT_TUTOR_CONVERSATIONS !== "on") return null;
+  const admin = createSupabaseAdminClient();
+  const store = createSupabaseTutorConversationStore(admin);
+  if (!store.setActiveAnswerVersion || !store.listAnswerVersions) return null;
+  await store.setActiveAnswerVersion(input.studentId, input.assistantTurnId, input.versionNumber);
+  const loaded = await loadStudentTutorConversation({
+    studentId: input.studentId,
+    conversationId: input.conversationId,
+    mode: input.mode,
+    scope: input.scope,
+    subjects: input.subjects,
+    limit: 40,
+  });
+  if (!loaded) return null;
+  return loaded.entries.find((entry) => entry.result.turnId === input.assistantTurnId) ?? null;
 }

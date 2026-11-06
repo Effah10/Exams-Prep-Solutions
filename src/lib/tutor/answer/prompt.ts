@@ -37,17 +37,34 @@ export const TUTOR_SUPPLEMENTARY_SYSTEM = [
   "If the question is outside the subject, unclear, or needs a rule you do not have, return insufficient_evidence.",
 ].join("\n");
 
+type TutorPromptConversationContext = {
+  priorTurns: { role: string; text: string }[];
+  followUpOf?: string | null;
+};
+
+function conversationFields(context?: TutorPromptConversationContext | null) {
+  if (!context?.priorTurns?.length) return {};
+  return {
+    priorTurns: context.priorTurns,
+    followUpOf: context.followUpOf ?? null,
+    contextNote:
+      "priorTurns are earlier messages in this conversation for continuity only. They are not approved teaching notes and must not be cited.",
+  };
+}
+
 /** Question and passage data for a source-supported model call. */
 export function buildTutorAnswerUserPrompt(
   question: string,
   teaching: readonly TutorPassage[],
   subjectLabel?: string | null,
+  conversationContext?: TutorPromptConversationContext | null,
 ) {
   const subject = subjectLabel?.trim() || null;
   return JSON.stringify({
     mode: "source_supported",
     subject,
     question,
+    ...conversationFields(conversationContext),
     passages: teaching.map((passage) => ({
       id: passage.sectionId,
       text: passage.text,
@@ -59,12 +76,17 @@ export function buildTutorAnswerUserPrompt(
 }
 
 /** Question data for a supplementary explanation. No teaching passages are supplied. */
-export function buildTutorSupplementaryUserPrompt(question: string, subjectLabel?: string | null) {
+export function buildTutorSupplementaryUserPrompt(
+  question: string,
+  subjectLabel?: string | null,
+  conversationContext?: TutorPromptConversationContext | null,
+) {
   const subject = subjectLabel?.trim() || null;
   return JSON.stringify({
     mode: "supplementary_explanation",
     subject,
     question,
+    ...conversationFields(conversationContext),
     passages: [],
     instruction: subject
       ? `Give a clearly general SHS-level explanation for ${subject} only if the question is a learning question in that subject. Do not answer from another subject. citationIds must be []. Do not invent exam rules, prescribed texts or sources.`

@@ -48,6 +48,16 @@ export type TutorAnswerResult = {
   subjectSelection?: TutorSubjectSelectionMode | null;
   /** When subject clarification is required, the permitted options to offer. */
   subjectCandidates?: TutorRoutableSubject[];
+  /** Stage C2.1 conversation this answer belongs to (server-owned). */
+  conversationId?: string | null;
+  /** Assistant turn id for this answer when persisted in a conversation. */
+  turnId?: string | null;
+  /** Parent user turn id when this ask was a follow-up. */
+  parentTurnId?: string | null;
+  /** Active regenerated answer version (Stage C2.2). */
+  activeVersion?: number | null;
+  /** Total answer versions available for this turn. */
+  versionCount?: number | null;
 };
 
 export type TutorAnswerErrorCode =
@@ -84,6 +94,14 @@ export type TutorAnswerRequest = {
    * Used to keep model generation inside the selected subject on every path.
    */
   subjectLabel?: string | null;
+  /**
+   * Prior conversation turns for prompt context only. Never treated as teaching
+   * evidence and never copied into citations.
+   */
+  conversationContext?: {
+    priorTurns: { role: string; text: string }[];
+    followUpOf?: string | null;
+  } | null;
 };
 
 export type TutorAnswerEvidence = {

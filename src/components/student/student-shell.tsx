@@ -14,6 +14,7 @@ import { StudentSupportUnreadProvider } from "@/components/student/help/support-
 import { StudentResultsUnreadProvider } from "@/components/student/results/results-unread-provider";
 import { StudentDrawer, StudentSidebar } from "@/components/student/student-sidebar";
 import { StudentTopbar } from "@/components/student/student-topbar";
+import { AskTutorFab } from "@/components/student/tutor/ask-tutor-fab";
 import { studentRoutes } from "@/lib/constants/routes";
 import {
   STUDENT_AVATAR_CHANGE_EVENT,
@@ -171,6 +172,7 @@ export function StudentShell({
               tutorIncluded={tutorIncluded}
             />
             <StudentOnboardingOverlays />
+            <AskTutorFab tutorIncluded={tutorIncluded} />
           </div>
         </StudentResultsUnreadProvider>
       </StudentSupportUnreadProvider>
