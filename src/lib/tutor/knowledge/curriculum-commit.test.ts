@@ -134,7 +134,15 @@ test("a stored range keeps PDF page 41 and a repeat does not write again", async
     store,
     call,
   });
-  assert.deepEqual(again, { ok: true, originalId: extracted.originalId, pageStart: 41, pageEnd: 60, retry: true });
+  assert.deepEqual(again, {
+    ok: true,
+    originalId: extracted.originalId,
+    pageStart: 41,
+    pageEnd: 60,
+    pageCount: 60,
+    incomplete: false,
+    retry: true,
+  });
   assert.equal(rows.size, 1);
   const overlap = await extractTutorCurriculumRange({
     permitted: true,
@@ -306,6 +314,9 @@ test("identical uploaded bytes reuse the stored file and remove only the new obj
     secret,
     store,
     call: async (fn) => {
+      if (fn === "admin_read_tutor_curriculum_upload_state") {
+        return { data: { status: "pending", byteSize: bytes.byteLength, storagePath: curriculumStoragePath(incoming) }, error: null };
+      }
       if (fn === "admin_reuse_tutor_curriculum_file") {
         return { data: { fileId: existing, reused: true, storagePath: curriculumStoragePath(existing), pageCount: 1, contentSha256: sha256 }, error: null };
       }

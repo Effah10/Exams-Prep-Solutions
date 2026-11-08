@@ -30,8 +30,12 @@ export const TUTOR_MAX_PAGE = 9999;
 
 /** Private original bytes for a small file stored in the database. The hex RPC is twice this size, so the cap stays here. */
 export const TUTOR_MAX_ORIGINAL_BYTES = 1_500_000;
-/** A complete curriculum PDF stored in private object storage, not in a database bytea column. */
-export const TUTOR_MAX_CURRICULUM_BYTES = 10_000_000;
+/**
+ * A complete curriculum PDF stored in private object storage, not in a database bytea column.
+ * Bounded above common learning-material sizes (~16 MB samples) without matching the server-action body limit.
+ * Migration 080 is the database copy of this number.
+ */
+export const TUTOR_MAX_CURRICULUM_BYTES = 20_000_000;
 export const TUTOR_MAX_CURRICULUM_PAGES = 400;
 export const TUTOR_CURRICULUM_BUCKET = "tutor-curriculum-originals";
 /** One section per page fits the 053 section cap. A longer file is refused instead of cut. */
@@ -40,13 +44,29 @@ export const TUTOR_PDF_EXTRACT_MS = 8_000;
 /** Text items across the whole PDF. Crossing this stops the read and refuses the file. */
 export const TUTOR_MAX_PDF_TEXT_ITEMS = 20_000;
 export const TUTOR_MAX_EXTRACTION_CHARS = 320_000;
+/** Concurrent PDF stages in the admin bulk import queue. */
+export const TUTOR_BULK_IMPORT_CONCURRENCY = 2;
 
 /** Languages the platform can store. Confirm with the client before adding another. */
 export const TUTOR_LANGUAGE_CODES = ["en", "fr", "it"] as const;
 export type TutorLanguageCode = (typeof TUTOR_LANGUAGE_CODES)[number];
 
-export const TUTOR_RESOURCE_KINDS = ["syllabus_objective", "teaching_explanation"] as const;
+/**
+ * Stored material kinds. Student answers still retrieve teaching_explanation only.
+ * exercise / answer_key / marking_scheme are staged for review and later features; they are not marking rubrics by themselves.
+ * Migration 080 is the database copy.
+ */
+export const TUTOR_RESOURCE_KINDS = [
+  "syllabus_objective",
+  "teaching_explanation",
+  "exercise",
+  "answer_key",
+  "marking_scheme",
+] as const;
 export type TutorResourceKind = (typeof TUTOR_RESOURCE_KINDS)[number];
+
+/** Kinds the live student tutor may retrieve as teaching answers. */
+export const TUTOR_RETRIEVABLE_TEACHING_KINDS = ["teaching_explanation"] as const satisfies readonly TutorResourceKind[];
 
 /**
  * Small closed list. A word here is not a match. This does not understand the query.

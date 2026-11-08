@@ -9,12 +9,27 @@ const SEARCH_LOG = "[tutor-source-search]";
 
 function resourceKindOf(input: unknown): TutorResourceKind | "" {
   const row = input && typeof input === "object" ? (input as Record<string, unknown>) : null;
-  return row?.resourceKind === "syllabus_objective" || row?.resourceKind === "teaching_explanation" ? row.resourceKind : "";
+  const kind = typeof row?.resourceKind === "string" ? row.resourceKind : "";
+  return kind === "syllabus_objective"
+    || kind === "teaching_explanation"
+    || kind === "exercise"
+    || kind === "answer_key"
+    || kind === "marking_scheme"
+    ? kind
+    : "";
 }
 
 /** Keeps the opened source's material type. A request without one still searches the whole scope. */
 export function tutorPreviewDocuments<T extends { resourceKind: string }>(documents: readonly T[], resourceKind: string) {
-  if (resourceKind !== "syllabus_objective" && resourceKind !== "teaching_explanation") return [...documents];
+  if (
+    resourceKind !== "syllabus_objective"
+    && resourceKind !== "teaching_explanation"
+    && resourceKind !== "exercise"
+    && resourceKind !== "answer_key"
+    && resourceKind !== "marking_scheme"
+  ) {
+    return [...documents];
+  }
   return documents.filter((document) => document.resourceKind === resourceKind);
 }
 

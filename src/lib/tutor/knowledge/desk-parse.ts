@@ -27,7 +27,13 @@ function page(value: unknown) {
 }
 
 function kind(value: unknown): TutorResourceKind | null {
-  return value === "syllabus_objective" || value === "teaching_explanation" ? value : null;
+  return value === "syllabus_objective"
+    || value === "teaching_explanation"
+    || value === "exercise"
+    || value === "answer_key"
+    || value === "marking_scheme"
+    ? value
+    : null;
 }
 
 function status(value: unknown): TutorDeskStatus | null {

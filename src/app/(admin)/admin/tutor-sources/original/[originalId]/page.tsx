@@ -52,7 +52,13 @@ export default async function TutorOriginalPage({ params }: { params: Promise<{ 
     levelCode: saved?.levelCode ?? "",
     languageCode: saved?.languageCode ?? "",
     documentTitle: saved?.documentTitle ?? titleFromFilename(loaded.original.filename),
-    resourceKind: saved?.resourceKind === "syllabus_objective" || saved?.resourceKind === "teaching_explanation" ? saved.resourceKind : "",
+    resourceKind: saved?.resourceKind === "syllabus_objective"
+      || saved?.resourceKind === "teaching_explanation"
+      || saved?.resourceKind === "exercise"
+      || saved?.resourceKind === "answer_key"
+      || saved?.resourceKind === "marking_scheme"
+      ? saved.resourceKind
+      : "",
     provenanceLabel: saved?.provenanceLabel ?? "",
     provenanceNote: saved?.provenanceNote ?? "",
     sourceUri: saved?.sourceUri ?? "",

@@ -123,6 +123,12 @@ export async function completeTutorCurriculumUpload(input: {
     const aborted = await abortTutorCurriculumUpload({ fileId: input.fileId, store: input.store, call: input.call });
     return { ok: false as const, code: aborted.ok ? "unavailable" as const : aborted.code };
   }
+  const pendingState = await input.call("admin_read_tutor_curriculum_upload_state", { p_file_id: input.fileId });
+  const pendingRow = pendingState.data && typeof pendingState.data === "object"
+    ? (pendingState.data as { status?: unknown; byteSize?: unknown })
+    : null;
+  const reservedBytes = typeof pendingRow?.byteSize === "number" ? pendingRow.byteSize : null;
+
   let bytes = await input.store.get(canonical);
   if (!bytes) {
     const uploaded = await input.store.get(uploadPath);
@@ -134,6 +140,10 @@ export async function completeTutorCurriculumUpload(input: {
       const aborted = await abortTutorCurriculumUpload({ fileId: input.fileId, store: input.store, call: input.call });
       return { ok: false as const, code: aborted.ok ? "curriculum_too_large" as const : aborted.code };
     }
+    if (reservedBytes !== null && uploaded.byteLength !== reservedBytes) {
+      const aborted = await abortTutorCurriculumUpload({ fileId: input.fileId, store: input.store, call: input.call });
+      return { ok: false as const, code: aborted.ok ? "invalid" as const : aborted.code };
+    }
     const inspectedUpload = await inspectTutorPdf(uploaded);
     if (!inspectedUpload.ok) {
       const aborted = await abortTutorCurriculumUpload({ fileId: input.fileId, store: input.store, call: input.call });
@@ -144,6 +154,14 @@ export async function completeTutorCurriculumUpload(input: {
     if (placed === "failed") return { ok: false as const, code: "unavailable" as const };
     bytes = placed === "stored" ? uploaded : await input.store.get(canonical);
     if (!bytes) return { ok: false as const, code: "unavailable" as const };
+  }
+  if (reservedBytes !== null && bytes.byteLength !== reservedBytes) {
+    const aborted = await abortTutorCurriculumUpload({ fileId: input.fileId, store: input.store, call: input.call });
+    return { ok: false as const, code: aborted.ok ? "invalid" as const : aborted.code };
+  }
+  if (bytes.byteLength > TUTOR_MAX_CURRICULUM_BYTES) {
+    const aborted = await abortTutorCurriculumUpload({ fileId: input.fileId, store: input.store, call: input.call });
+    return { ok: false as const, code: aborted.ok ? "curriculum_too_large" as const : aborted.code };
   }
   const inspected = await inspectTutorPdf(bytes);
   if (!inspected.ok) {
@@ -215,6 +233,21 @@ export async function deleteUnusedTutorCurriculumFile(input: { fileId: string; s
   return { ok: true as const, outcome: outcome === "already_removed" ? "already_removed" as const : "deleted" as const };
 }
 
+/** Notes for a bounded range. Incomplete markers are explicit; they never imply a full document. */
+export function tutorCurriculumExtractionNotes(input: {
+  extractedNotes: readonly string[];
+  pageStart: number;
+  pageEnd: number;
+  pageCount: number;
+}) {
+  const notes = [...input.extractedNotes];
+  notes.push(`page_count:${input.pageCount}`);
+  if (input.pageEnd < input.pageCount) {
+    notes.push(`incomplete:${input.pageEnd + 1}-${input.pageCount}`);
+  }
+  return notes;
+}
+
 export async function extractTutorCurriculumRange(input: {
   permitted: boolean;
   fileId: string;
@@ -224,6 +257,7 @@ export async function extractTutorCurriculumRange(input: {
   secret: string;
   store: CurriculumStore;
   call: Rpc;
+  pageCount?: number;
 }) {
   if (!input.permitted) return { ok: false as const, code: "forbidden" as const };
   if (input.secret.trim().length < 32) return { ok: false as const, code: "unavailable" as const };
@@ -231,19 +265,38 @@ export async function extractTutorCurriculumRange(input: {
   if (!bytes) return { ok: false as const, code: "not_found" as const };
   const actual = createHash("sha256").update(bytes).digest("hex");
   if (actual !== input.sha256) return { ok: false as const, code: "immutable" as const };
+  const inspected = input.pageCount !== undefined
+    ? { ok: true as const, pageCount: input.pageCount }
+    : await inspectTutorPdf(bytes);
+  if (!inspected.ok) return { ok: false as const, code: inspected.code };
+  if (input.pageEnd > inspected.pageCount) return { ok: false as const, code: "range" as const };
   const extracted = await extractTutorPdf(bytes, { pageStart: input.pageStart, pageEnd: input.pageEnd });
   if (!extracted.ok) return { ok: false as const, code: extracted.code === "too_long" || extracted.code === "range" ? "range" as const : extracted.code };
+  const notes = tutorCurriculumExtractionNotes({
+    extractedNotes: extracted.notes,
+    pageStart: input.pageStart,
+    pageEnd: input.pageEnd,
+    pageCount: inspected.pageCount,
+  });
   const staged = await input.call("admin_stage_tutor_curriculum_range", {
     p_file_id: input.fileId,
     p_page_start: input.pageStart,
     p_page_end: input.pageEnd,
     p_extraction_text: extracted.text.trim(),
-    p_extraction_notes: extracted.notes,
-    p_seal: tutorCurriculumRangeSeal(input.sha256, input.pageStart, input.pageEnd, extracted.text, extracted.notes, input.secret.trim()),
+    p_extraction_notes: notes,
+    p_seal: tutorCurriculumRangeSeal(input.sha256, input.pageStart, input.pageEnd, extracted.text, notes, input.secret.trim()),
   });
   if (staged.error) return { ok: false as const, code: codeOf(staged.error) };
   const row = staged.data && typeof staged.data === "object" ? staged.data as { originalId?: unknown; retry?: unknown } : null;
   const originalId = row?.originalId;
   if (typeof originalId !== "string") return { ok: false as const, code: "generic" as const };
-  return { ok: true as const, originalId, pageStart: input.pageStart, pageEnd: input.pageEnd, retry: row?.retry === true };
+  return {
+    ok: true as const,
+    originalId,
+    pageStart: input.pageStart,
+    pageEnd: input.pageEnd,
+    pageCount: inspected.pageCount,
+    incomplete: input.pageEnd < inspected.pageCount,
+    retry: row?.retry === true,
+  };
 }

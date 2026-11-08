@@ -1238,7 +1238,10 @@
       },
       "kinds": {
         "teaching_explanation": "Notes de cours",
-        "syllabus_objective": "Programme"
+        "syllabus_objective": "Programme",
+        "exercise": "Exercice",
+        "answer_key": "Corrigé",
+        "marking_scheme": "Barème"
       },
       "blocked": {
         "pilot_off": "Le tuteur IA arrive bientôt. Votre formule actuelle reste active.",
@@ -2756,7 +2759,7 @@
       },
       "stageTitle": "Déposer un fichier source",
       "stageHelp": "Envoyez un fichier UTF-8 .txt ou .md. Le fichier original reste privé. Écrivez une ligne comme --- page 2-3 --- là où le fichier indique une page. Une section sans marqueur garde la page vide.",
-      "formats": "UTF-8 .txt ou .md, ou un PDF avec du texte sélectionnable. Un PDF jusqu'à 1,5 Mo et 40 pages est extrait au dépôt. Un PDF plus grand, jusqu'à 10 Mo et 400 pages, est conservé en privé et vous extrayez une plage d'au plus 40 pages.",
+      "formats": "UTF-8 .txt ou .md, ou un PDF avec du texte sélectionnable. Un PDF jusqu'à 1,5 Mo et 40 pages est extrait au dépôt. Un PDF plus grand, jusqu'à 20 Mo et 400 pages, est conservé en privé et vous extrayez une plage d'au plus 40 pages. Utilisez l'import groupé pour plusieurs PDF.",
       "rangeHelp": "Ces numéros sont les positions des pages PDF. Un numéro imprimé est distinct et n'est pas rempli à partir du PDF.",
       "rangeStart": "Première page PDF",
       "rangeEnd": "Dernière page PDF",
@@ -2802,6 +2805,11 @@
       "pdfPageNote": "Ce numéro est la position dans le PDF, pas un numéro imprimé sur la page.",
       "pdfLayout": "Ce PDF contient des colonnes ou un tableau. Vérifiez l'ordre de lecture avant d'approuver. L'extraction ne garantit pas l'ordre imprimé.",
       "pdfEmpty": "La page PDF {page} n'a pas de texte sélectionnable.",
+      "partialExtraction": {
+        "flag": "Extraction incomplète : les pages PDF {start}–{end} restent à traiter.",
+        "accept": "J'accepte cette portée partielle étiquetée et je ne l'approuverai pas comme document complet.",
+        "noteRequired": "Ajoutez une note d'équipe qui nomme la portée partielle avant d'approuver."
+      },
       "originalTab": "Original",
       "extractedTab": "Texte extrait",
       "originalPage": "Page PDF originale {page}",
@@ -2987,7 +2995,59 @@
       },
       "kind": {
         "syllabus": "Syllabus",
-        "teaching": "Explication de cours"
+        "teaching": "Explication de cours",
+        "exercise": "Exercice",
+        "answer_key": "Corrigé",
+        "marking_scheme": "Barème"
+      },
+      "bulkImport": {
+        "nav": "Import groupé",
+        "title": "Importer des supports d'apprentissage en masse",
+        "subtitle": "Mettez des PDF en file, extrayez-les un par un, vérifiez les métadonnées, puis approuvez les brouillons depuis la liste des sources.",
+        "chooseFiles": "Choisir des PDF",
+        "dropHelp": "Déposez plusieurs PDF ici, ou choisissez des fichiers. Chaque fichier est traité séparément.",
+        "pdfOnly": "Seuls les fichiers PDF sont acceptés dans l'import groupé.",
+        "empty": "Aucun fichier dans la file pour l'instant.",
+        "start": "Démarrer l'import",
+        "retryFailed": "Réessayer les échecs",
+        "cancelPending": "Annuler les en attente",
+        "remove": "Retirer",
+        "extractRanges": "Extraire des plages",
+        "queueSummary": "{total} en file · {staged} préparés · {incomplete} incomplets · {duplicate} doublons · {failed} échecs",
+        "reviewTitle": "Vérifier les brouillons préparés",
+        "reviewHelp": "Les suggestions du nom de fichier ne sont pas définitives. Confirmez chaque ligne avant d'enregistrer les métadonnées. Le dépôt n'approuve jamais le contenu.",
+        "sharedDefaults": "Valeurs partagées pour les lignes sélectionnées",
+        "applyDefaults": "Appliquer aux sélectionnées",
+        "saveSelected": "Enregistrer les métadonnées confirmées",
+        "saveSummary": "Enregistré {saved}. Échec {failed}.",
+        "confirmRow": "J'ai confirmé ces champs",
+        "subjectFlag": "Matière à vérifier : {label}",
+        "incompleteFlag": "L'extraction est incomplète. Les pages en attente ne font pas partie de ce brouillon.",
+        "incompleteNote": "Extraction incomplète. Pages PDF en attente {start}–{end} sur {total}.",
+        "pendingRange": "Extrait {extractedStart}–{extractedEnd}. En attente {pendingStart}–{pendingEnd} sur {total}.",
+        "approveHelp": "Après l'enregistrement des métadonnées et la finalisation des brouillons, approuvez les brouillons sélectionnés depuis la liste des sources. L'approbation groupée vérifie encore content.publish, les empreintes de révision et le résultat par élément.",
+        "approveLink": "Ouvrir la liste des sources",
+        "columns": {
+          "file": "Fichier",
+          "size": "Taille",
+          "pages": "Pages",
+          "progress": "Progression",
+          "status": "Statut",
+          "open": "Ouvrir",
+          "flags": "Alertes",
+          "confirm": "Confirmer"
+        },
+        "status": {
+          "queued": "En file",
+          "hashing": "Empreinte",
+          "uploading": "Téléversement",
+          "extracting": "Extraction",
+          "staged": "Brouillon préparé",
+          "duplicate": "Fichier identique réutilisé",
+          "incomplete": "Extraction incomplète",
+          "failed": "Échec",
+          "cancelled": "Annulé"
+        }
       },
       "errors": {
         "forbidden": "Vous n'avez pas l'autorisation pour cette action.",
@@ -3000,7 +3060,7 @@
         "unavailable": "Les sources du tuteur ne sont pas encore disponibles.",
         "protected": "Cette source a un historique d'approbation, elle n'a pas été supprimée.",
         "linked": "Ce fichier est déjà enregistré comme source. Ouvrez-le dans la liste.",
-        "review": "Enregistrez le texte extrait avant de créer le brouillon.",
+        "review": "Confirmez les métadonnées suggérées avant d'enregistrer.",
         "encrypted": "Ce PDF est chiffré. Déposez une copie qui n'exige pas de mot de passe.",
         "scanned": "Ce PDF n'a pas de texte sélectionnable. Une page numérisée ne peut pas être extraite ici.",
         "malformed": "Ce fichier n'est pas un PDF lisible.",
@@ -3011,10 +3071,12 @@
         "outside": "Ces pages sont hors de cette plage importée. Extrayez-les du PDF stocké au lieu de les saisir ici.",
         "held": "Ce PDF est encore en cours de vérification. Laissez-le jusqu'à la fin du téléversement.",
         "range": "Choisissez une plage plus courte. Cette plage ne tient pas dans un seul import.",
-        "curriculum_too_large": "Ce PDF dépasse 10 Mo.",
+        "curriculum_too_large": "Ce PDF dépasse 20 Mo.",
         "curriculum_too_many_pages": "Ce PDF a plus de 400 pages.",
         "timeout": "La lecture de ce PDF a pris trop de temps. Divisez-le et réessayez.",
         "unsupported": "Ce PDF utilise une fonction qui ne peut pas être lue ici.",
+        "configuration": "La lecture PDF n'est pas configurée sur ce serveur. Les polices standard manquent.",
+        "incomplete": "Ce brouillon ne couvre qu'une partie du PDF. Acceptez et étiquetez la portée partielle avant d'approuver, ou extrayez les pages restantes.",
         "generic": "Une erreur s'est produite. Actualisez et réessayez."
       }
     },

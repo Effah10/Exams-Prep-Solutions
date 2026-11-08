@@ -1238,7 +1238,10 @@
       },
       "kinds": {
         "teaching_explanation": "Teaching notes",
-        "syllabus_objective": "Syllabus"
+        "syllabus_objective": "Syllabus",
+        "exercise": "Exercise",
+        "answer_key": "Answer key",
+        "marking_scheme": "Marking scheme"
       },
       "blocked": {
         "pilot_off": "AI Tutor is coming soon. Your current plan remains active.",
@@ -2756,7 +2759,7 @@
       },
       "stageTitle": "Stage a source file",
       "stageHelp": "Upload a UTF-8 .txt or .md file. The original file is kept privately. Use a line like --- page 2-3 --- where the file prints a page. A section with no marker keeps a blank page.",
-      "formats": "UTF-8 .txt or .md, or a PDF with selectable text. A PDF up to 1.5 MB and 40 pages is extracted on upload. A larger PDF, up to 10 MB and 400 pages, is stored privately and you extract a range of up to 40 pages.",
+      "formats": "UTF-8 .txt or .md, or a PDF with selectable text. A PDF up to 1.5 MB and 40 pages is extracted on upload. A larger PDF, up to 20 MB and 400 pages, is stored privately and you extract a range of up to 40 pages. Use Bulk import for many PDFs.",
       "rangeHelp": "These numbers are PDF page positions. A printed page label is separate and is not filled in from the PDF.",
       "rangeStart": "First PDF page",
       "rangeEnd": "Last PDF page",
@@ -2802,6 +2805,11 @@
       "pdfPageNote": "This number is the PDF page position, not a page number printed on the sheet.",
       "pdfLayout": "This PDF has columns or a table. Check the reading order before approving. Extraction is not guaranteed to follow the printed order.",
       "pdfEmpty": "PDF page {page} has no selectable text.",
+      "partialExtraction": {
+        "flag": "Incomplete extraction: PDF pages {start}–{end} are still outstanding.",
+        "accept": "I accept this labelled partial scope and will not approve it as a complete document.",
+        "noteRequired": "Add a staff note that names the partial page scope before approving."
+      },
       "originalTab": "Original",
       "extractedTab": "Extracted text",
       "originalPage": "Original PDF page {page}",
@@ -2987,7 +2995,59 @@
       },
       "kind": {
         "syllabus": "Syllabus",
-        "teaching": "Teaching explanation"
+        "teaching": "Teaching explanation",
+        "exercise": "Exercise",
+        "answer_key": "Answer key",
+        "marking_scheme": "Marking scheme"
+      },
+      "bulkImport": {
+        "nav": "Bulk import",
+        "title": "Bulk import learning materials",
+        "subtitle": "Queue PDFs, extract them one by one, review metadata, then approve drafts from the sources list.",
+        "chooseFiles": "Choose PDFs",
+        "dropHelp": "Drop multiple PDFs here, or choose files. Each file is processed on its own.",
+        "pdfOnly": "Only PDF files are accepted in bulk import.",
+        "empty": "No files in the queue yet.",
+        "start": "Start import",
+        "retryFailed": "Retry failed",
+        "cancelPending": "Cancel pending",
+        "remove": "Remove",
+        "extractRanges": "Extract ranges",
+        "queueSummary": "{total} queued · {staged} staged · {incomplete} incomplete · {duplicate} duplicates · {failed} failed",
+        "reviewTitle": "Review staged drafts",
+        "reviewHelp": "Filename suggestions are not final. Confirm each row before saving metadata. Uploading never approves content.",
+        "sharedDefaults": "Shared defaults for selected rows",
+        "applyDefaults": "Apply defaults to selected",
+        "saveSelected": "Save confirmed metadata",
+        "saveSummary": "Saved {saved}. Failed {failed}.",
+        "confirmRow": "I confirmed these fields",
+        "subjectFlag": "Subject needs review: {label}",
+        "incompleteFlag": "Extraction is incomplete. Pending pages are not part of this draft.",
+        "incompleteNote": "Incomplete extraction. Pending PDF pages {start}–{end} of {total}.",
+        "pendingRange": "Extracted {extractedStart}–{extractedEnd}. Pending {pendingStart}–{pendingEnd} of {total}.",
+        "approveHelp": "After metadata is saved and drafts are complete, approve selected drafts from the sources list. Bulk approve still checks content.publish, revision hashes and per-item results.",
+        "approveLink": "Open sources list",
+        "columns": {
+          "file": "File",
+          "size": "Size",
+          "pages": "Pages",
+          "progress": "Progress",
+          "status": "Status",
+          "open": "Open",
+          "flags": "Flags",
+          "confirm": "Confirm"
+        },
+        "status": {
+          "queued": "Queued",
+          "hashing": "Hashing",
+          "uploading": "Uploading",
+          "extracting": "Extracting",
+          "staged": "Staged draft",
+          "duplicate": "Identical file reused",
+          "incomplete": "Incomplete extraction",
+          "failed": "Failed",
+          "cancelled": "Cancelled"
+        }
       },
       "errors": {
         "forbidden": "You do not have permission for that action.",
@@ -3000,7 +3060,7 @@
         "unavailable": "Tutor sources are not available yet.",
         "protected": "This source has an approval record, so it was not deleted.",
         "linked": "This file is already saved as a source. Open it from the list.",
-        "review": "Save the extracted text before creating the draft.",
+        "review": "Confirm the suggested metadata before saving.",
         "encrypted": "This PDF is encrypted. Upload a copy that does not need a password.",
         "scanned": "This PDF has no selectable text. A scanned page cannot be extracted here.",
         "malformed": "This file is not a readable PDF.",
@@ -3011,10 +3071,12 @@
         "outside": "These pages are outside this imported range. Extract them from the stored PDF instead of typing them here.",
         "held": "This PDF is still being checked. Leave it until the upload finishes.",
         "range": "Choose a shorter page range. This range does not fit in one import.",
-        "curriculum_too_large": "This PDF is larger than 10 MB.",
+        "curriculum_too_large": "This PDF is larger than 20 MB.",
         "curriculum_too_many_pages": "This PDF has more than 400 pages.",
         "timeout": "Reading this PDF took too long. Split it and try again.",
         "unsupported": "This PDF uses a feature that cannot be read here.",
+        "configuration": "PDF reading is not configured on this server. Standard fonts are missing.",
+        "incomplete": "This draft covers only part of the PDF. Accept and label the partial scope before approving, or extract the remaining pages.",
         "generic": "Something went wrong. Refresh and try again."
       }
     },

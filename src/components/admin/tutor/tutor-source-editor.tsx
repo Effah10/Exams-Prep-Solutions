@@ -44,6 +44,7 @@ import {
   type TutorDeskStatus,
   type TutorFieldIssue,
 } from "@/lib/tutor/knowledge/desk-state.ts";
+import { parseIncompleteExtractionNote } from "@/lib/tutor/knowledge/bulk-import.ts";
 import { tutorSectionOutsideBatch, type TutorCurriculumContinuation } from "@/lib/tutor/knowledge/curriculum-range.ts";
 import { TUTOR_MIN_REASON_CHARS } from "@/lib/tutor/knowledge/limits.ts";
 import type { TutorDeskPreview } from "@/lib/tutor/knowledge/preview.ts";
@@ -131,7 +132,7 @@ function clip(value: string) {
   return flat.length > 140 ? `${flat.slice(0, 137)}…` : flat;
 }
 
-const BANNER_ERRORS = new Set(["forbidden", "approved_exists", "immutable", "not_found", "busy", "stale", "unavailable", "generic", "protected", "linked", "review", "outside"]);
+const BANNER_ERRORS = new Set(["forbidden", "approved_exists", "immutable", "not_found", "busy", "stale", "unavailable", "generic", "protected", "linked", "review", "outside", "incomplete"]);
 const FIELD_ERRORS = new Set<TutorFieldIssue>(["title", "pages", "section", "subject", "kind", "country", "curriculum", "level", "language", "attribution"]);
 
 export function TutorSourceEditor({
@@ -177,6 +178,8 @@ export function TutorSourceEditor({
   const [message, setMessage] = useState<string | null>(null);
   const [messageTone, setMessageTone] = useState<"ok" | "error">("ok");
   const [issues, setIssues] = useState<TutorFieldIssue[]>([]);
+  const incompleteScope = parseIncompleteExtractionNote(extractionNotes);
+  const [acceptedPartialExtraction, setAcceptedPartialExtraction] = useState(false);
   const [stale, setStale] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const [step, setStep] = useState<"document" | "review">(initial.status === "staged" && !initial.loadedRevision && pageKind !== "pdf" ? "document" : "review");
@@ -300,6 +303,7 @@ export function TutorSourceEditor({
         sourceUri: attribution?.sourceUri ?? null,
         sections: parsed,
         expectedRevision: model.sourceId ? revisionForSave(status, model.loadedRevision) : model.loadedRevision,
+        acceptedPartialExtraction: incompleteScope ? acceptedPartialExtraction : false,
       },
       model.original?.id ?? null,
     );
@@ -481,6 +485,9 @@ export function TutorSourceEditor({
     { value: "", label: t("selectKind") },
     { value: "syllabus_objective", label: t("kind.syllabus") },
     { value: "teaching_explanation", label: t("kind.teaching") },
+    { value: "exercise", label: t("kind.exercise") },
+    { value: "answer_key", label: t("kind.answer_key") },
+    { value: "marking_scheme", label: t("kind.marking_scheme") },
   ];
   const withCurrent = (options: AdminSelectOption[], current: string) => current && !options.some((option) => option.value === current) ? [...options, { value: current, label: current }] : options;
   const countryOptions = withCurrent([{ value: "", label: t("countryUnset") }, ...COUNTRIES.map((country) => ({ value: country.code, label: displayCountryName(country.code, locale) }))], fields.countryCode);
@@ -501,7 +508,17 @@ export function TutorSourceEditor({
   const continueReady = tutorSavePlan({ sourceId: model.sourceId, ...fields, sections: draftSections }).route !== "invalid";
   const phase = model.status === "approved" ? "approved" : step;
   const subjectName = subjects.find((subject) => subject.id === fields.subjectId)?.name ?? "";
-  const kindName = fields.resourceKind === "syllabus_objective" ? t("kind.syllabus") : fields.resourceKind === "teaching_explanation" ? t("kind.teaching") : "";
+  const kindName = fields.resourceKind === "syllabus_objective"
+    ? t("kind.syllabus")
+    : fields.resourceKind === "teaching_explanation"
+      ? t("kind.teaching")
+      : fields.resourceKind === "exercise"
+        ? t("kind.exercise")
+        : fields.resourceKind === "answer_key"
+          ? t("kind.answer_key")
+          : fields.resourceKind === "marking_scheme"
+            ? t("kind.marking_scheme")
+            : "";
   const countryName = fields.countryCode ? displayCountryName(fields.countryCode, locale) : "";
   const curriculumName = fields.curriculumCode ? curriculumOptions.find((option) => option.value === fields.curriculumCode)?.label ?? fields.curriculumCode : "";
   const levelName = fields.levelCode ? levelOptions.find((option) => option.value === fields.levelCode)?.label ?? fields.levelCode : "";
@@ -540,7 +557,12 @@ export function TutorSourceEditor({
   );
   const showSave = canEdit && model.status !== "approved" && model.status !== "withdrawn";
   const saveReviewed = pageKind === "pdf" && model.original !== null && model.sourceId === null && step === "review" && !incompleteSave;
-  const showApprove = canPublish && approveReady && approvalGaps.length === 0 && model.status === "draft";
+  const partialNoteOk = !incompleteScope
+    || (
+      acceptedPartialExtraction
+      && /partial|incomplete|pages?\s+[0-9]/i.test(fields.provenanceNote.trim())
+    );
+  const showApprove = canPublish && approveReady && approvalGaps.length === 0 && model.status === "draft" && partialNoteOk;
   const showContinue = showSave && !showApprove && step === "document" && continueReady;
   const showCorrection = canEdit && canStartCorrection(model.status);
 
@@ -610,6 +632,27 @@ export function TutorSourceEditor({
           {extractionNotes.filter((note) => note.startsWith("empty:")).map((note) => (
             <p className={styles.note} key={note}>{t("pdfEmpty", { page: note.slice("empty:".length) })}</p>
           ))}
+          {incompleteScope ? (
+            <div className={styles.page}>
+              <p className={cn(team.status, team.statusError)} role="status">
+                {t("partialExtraction.flag", { start: incompleteScope.start, end: incompleteScope.end })}
+              </p>
+              {!readOnly ? (
+                <label className={styles.note}>
+                  <input
+                    type="checkbox"
+                    checked={acceptedPartialExtraction}
+                    onChange={(event) => setAcceptedPartialExtraction(event.target.checked)}
+                  />
+                  {" "}
+                  {t("partialExtraction.accept")}
+                </label>
+              ) : null}
+              {!readOnly && acceptedPartialExtraction && !/partial|incomplete|pages?\s+[0-9]/i.test(fields.provenanceNote.trim()) ? (
+                <p className={styles.fieldError} role="alert">{t("partialExtraction.noteRequired")}</p>
+              ) : null}
+            </div>
+          ) : null}
           {canEdit && continuation ? (
             <div className={styles.page}>
               <Button variant="brand" href={extractHref ?? `${basePath}/curriculum/${continuation.fileId}${model.sourceId ? `?from=${model.sourceId}` : ""}`}>{t("extractMore")}</Button>

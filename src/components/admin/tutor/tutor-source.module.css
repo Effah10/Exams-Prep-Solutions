@@ -147,6 +147,47 @@
   padding: 0.8rem;
 }
 
+.dropActive {
+  border-color: var(--admin-navy, #002b5b);
+  background: color-mix(in srgb, var(--admin-navy, #002b5b) 6%, white);
+}
+
+.tableWrap {
+  overflow-x: auto;
+  min-width: 0;
+}
+
+.table table,
+.tableWrap > table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.tableWrap th,
+.tableWrap td {
+  padding: 0.55rem 0.45rem;
+  border-bottom: 1px solid var(--admin-border, #dde5f1);
+  text-align: left;
+  vertical-align: top;
+}
+
+.input {
+  width: 100%;
+  min-height: 2.4rem;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--admin-border, #dde5f1);
+  border-radius: 0.55rem;
+  background: var(--admin-surface, #fff);
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+}
+
 .fileInput {
   position: absolute;
   width: 1px;

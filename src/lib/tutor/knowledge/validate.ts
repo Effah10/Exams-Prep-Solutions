@@ -136,6 +136,7 @@ export function validateTutorDraft(value: unknown): { ok: true; value: TutorDraf
       sourceUri: uriRaw || null,
       sections,
       expectedRevision,
+      acceptedPartialExtraction: row.acceptedPartialExtraction === true,
     },
   };
 }

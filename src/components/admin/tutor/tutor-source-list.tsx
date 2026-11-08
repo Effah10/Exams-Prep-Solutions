@@ -230,10 +230,15 @@ export function TutorSourceList({
           <p className={styles.subtitle}>{t("subtitle")}</p>
         </div>
         {canEdit ? (
-          <Button href={`${basePath}/new`} variant="brand" shape="pill">
-            <Plus aria-hidden="true" size={16} />
-            <span>{t("add")}</span>
-          </Button>
+          <div className={styles.actions}>
+            <Button href={`${basePath}/import`} variant="secondary" shape="pill">
+              <span>{t("bulkImport.nav")}</span>
+            </Button>
+            <Button href={`${basePath}/new`} variant="brand" shape="pill">
+              <Plus aria-hidden="true" size={16} />
+              <span>{t("add")}</span>
+            </Button>
+          </div>
         ) : null}
       </header>
 

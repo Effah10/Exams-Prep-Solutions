@@ -36,6 +36,11 @@ export type TutorDraftInput = {
   sections: TutorSectionInput[];
   /** Null only for the first save of a draft. Later saves must send the current content hash. */
   expectedRevision: string | null;
+  /**
+   * Required before approving a draft linked to an incomplete PDF extraction.
+   * Must be paired with a clear partial-scope label in the provenance note.
+   */
+  acceptedPartialExtraction?: boolean;
 };
 
 /** One stored section used by the in-memory retrieval tests. The database is the live store. */

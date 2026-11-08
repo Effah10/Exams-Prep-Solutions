@@ -9,6 +9,7 @@ export function tutorActionCode(message: string) {
   if (message.includes("TUTOR_PROTECTED")) return "protected";
   if (message.includes("TUTOR_LINKED")) return "linked";
   if (message.includes("TUTOR_REVIEW")) return "review";
+  if (message.includes("TUTOR_INCOMPLETE")) return "incomplete";
   if (message.includes("TUTOR_DUPLICATE")) return "duplicate";
   if (message.includes("TUTOR_INVALID")) return "invalid";
   if (message.includes("TUTOR_UNAVAILABLE")) return "unavailable";

@@ -16,7 +16,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { cn } from "@/utils/cn";
 
 function fileErrorKey(code: string) {
-  const known = ["invalid", "forbidden", "unavailable", "protected", "encrypted", "scanned", "malformed", "too_large", "too_many_pages", "too_long", "timeout", "unsupported", "duplicate", "range", "curriculum_too_large", "curriculum_too_many_pages", "busy"];
+  const known = ["invalid", "forbidden", "unavailable", "protected", "encrypted", "scanned", "malformed", "too_large", "too_many_pages", "too_long", "timeout", "unsupported", "configuration", "duplicate", "range", "curriculum_too_large", "curriculum_too_many_pages", "busy"];
   return (known.includes(code) ? `errors.${code}` : "errors.invalid") as "errors.invalid";
 }
 

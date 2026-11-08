@@ -1238,7 +1238,10 @@
       },
       "kinds": {
         "teaching_explanation": "Note didattiche",
-        "syllabus_objective": "Programma"
+        "syllabus_objective": "Programma",
+        "exercise": "Esercizio",
+        "answer_key": "Chiave delle risposte",
+        "marking_scheme": "Schema di valutazione"
       },
       "blocked": {
         "pilot_off": "Il tutor IA arriverà presto. Il tuo piano attuale resta attivo.",
@@ -2756,7 +2759,7 @@
       },
       "stageTitle": "Archivia un file sorgente",
       "stageHelp": "Carica un file UTF-8 .txt o .md. Il file originale resta privato. Usa una riga come --- page 2-3 --- dove il file indica una pagina. Una sezione senza marcatore lascia la pagina vuota.",
-      "formats": "UTF-8 .txt o .md, oppure un PDF con testo selezionabile. Un PDF fino a 1,5 MB e 40 pagine viene estratto al caricamento. Un PDF più grande, fino a 10 MB e 400 pagine, resta privato e ne estrai un intervallo di al massimo 40 pagine.",
+      "formats": "UTF-8 .txt o .md, oppure un PDF con testo selezionabile. Un PDF fino a 1,5 MB e 40 pagine viene estratto al caricamento. Un PDF più grande, fino a 20 MB e 400 pagine, resta privato e ne estrai un intervallo di al massimo 40 pagine. Usa l'importazione multipla per tanti PDF.",
       "rangeHelp": "Questi numeri sono le posizioni delle pagine PDF. Un numero stampato è distinto e non viene compilato dal PDF.",
       "rangeStart": "Prima pagina PDF",
       "rangeEnd": "Ultima pagina PDF",
@@ -2802,6 +2805,11 @@
       "pdfPageNote": "Questo numero è la posizione nel PDF, non un numero stampato sul foglio.",
       "pdfLayout": "Questo PDF ha colonne o una tabella. Controlla l'ordine di lettura prima di approvare. L'estrazione non garantisce l'ordine stampato.",
       "pdfEmpty": "La pagina PDF {page} non ha testo selezionabile.",
+      "partialExtraction": {
+        "flag": "Estrazione incompleta: le pagine PDF {start}–{end} risultano ancora da trattare.",
+        "accept": "Accetto questo ambito parziale etichettato e non lo approverò come documento completo.",
+        "noteRequired": "Aggiungi una nota dello staff che indica l'ambito parziale delle pagine prima di approvare."
+      },
       "originalTab": "Originale",
       "extractedTab": "Testo estratto",
       "originalPage": "Pagina PDF originale {page}",
@@ -2987,7 +2995,59 @@
       },
       "kind": {
         "syllabus": "Programma",
-        "teaching": "Spiegazione didattica"
+        "teaching": "Spiegazione didattica",
+        "exercise": "Esercizio",
+        "answer_key": "Chiave delle risposte",
+        "marking_scheme": "Schema di valutazione"
+      },
+      "bulkImport": {
+        "nav": "Importazione multipla",
+        "title": "Importa materiali didattici in blocco",
+        "subtitle": "Metti i PDF in coda, estraili uno per uno, rivedi i metadati, poi approva le bozze dall'elenco delle fonti.",
+        "chooseFiles": "Scegli PDF",
+        "dropHelp": "Trascina qui più PDF, oppure scegli i file. Ogni file viene elaborato da solo.",
+        "pdfOnly": "Nell'importazione multipla sono accettati solo i PDF.",
+        "empty": "Nessun file in coda per ora.",
+        "start": "Avvia importazione",
+        "retryFailed": "Riprova i falliti",
+        "cancelPending": "Annulla in attesa",
+        "remove": "Rimuovi",
+        "extractRanges": "Estrai intervalli",
+        "queueSummary": "{total} in coda · {staged} preparati · {incomplete} incompleti · {duplicate} duplicati · {failed} falliti",
+        "reviewTitle": "Rivedi le bozze preparate",
+        "reviewHelp": "I suggerimenti dal nome file non sono definitivi. Conferma ogni riga prima di salvare i metadati. Il caricamento non approva mai il contenuto.",
+        "sharedDefaults": "Valori condivisi per le righe selezionate",
+        "applyDefaults": "Applica alle selezionate",
+        "saveSelected": "Salva metadati confermati",
+        "saveSummary": "Salvati {saved}. Falliti {failed}.",
+        "confirmRow": "Ho confermato questi campi",
+        "subjectFlag": "Materia da rivedere: {label}",
+        "incompleteFlag": "L'estrazione è incompleta. Le pagine in sospeso non fanno parte di questa bozza.",
+        "incompleteNote": "Estrazione incompleta. Pagine PDF in sospeso {start}–{end} di {total}.",
+        "pendingRange": "Estratte {extractedStart}–{extractedEnd}. In sospeso {pendingStart}–{pendingEnd} di {total}.",
+        "approveHelp": "Dopo aver salvato i metadati e completato le bozze, approva le bozze selezionate dall'elenco delle fonti. L'approvazione multipla controlla ancora content.publish, gli hash di revisione e i risultati per elemento.",
+        "approveLink": "Apri elenco fonti",
+        "columns": {
+          "file": "File",
+          "size": "Dimensione",
+          "pages": "Pagine",
+          "progress": "Avanzamento",
+          "status": "Stato",
+          "open": "Apri",
+          "flags": "Segnalazioni",
+          "confirm": "Conferma"
+        },
+        "status": {
+          "queued": "In coda",
+          "hashing": "Hash",
+          "uploading": "Caricamento",
+          "extracting": "Estrazione",
+          "staged": "Bozza preparata",
+          "duplicate": "File identico riutilizzato",
+          "incomplete": "Estrazione incompleta",
+          "failed": "Fallito",
+          "cancelled": "Annullato"
+        }
       },
       "errors": {
         "forbidden": "Non hai il permesso per questa azione.",
@@ -3000,7 +3060,7 @@
         "unavailable": "Le fonti del tutor non sono ancora disponibili.",
         "protected": "Questa fonte ha uno storico di approvazione, quindi non è stata eliminata.",
         "linked": "Questo file è già salvato come fonte. Aprilo dall'elenco.",
-        "review": "Salva il testo estratto prima di creare la bozza.",
+        "review": "Conferma i metadati suggeriti prima di salvare.",
         "encrypted": "Questo PDF è cifrato. Carica una copia che non richiede una password.",
         "scanned": "Questo PDF non ha testo selezionabile. Una pagina scansionata non si può estrarre qui.",
         "malformed": "Questo file non è un PDF leggibile.",
@@ -3011,10 +3071,12 @@
         "outside": "Queste pagine sono fuori da questo intervallo importato. Estraille dal PDF archiviato invece di scriverle qui.",
         "held": "Questo PDF è ancora in verifica. Lascialo finché il caricamento non termina.",
         "range": "Scegli un intervallo più corto. Questo intervallo non entra in un solo import.",
-        "curriculum_too_large": "Questo PDF supera 10 MB.",
+        "curriculum_too_large": "Questo PDF supera 20 MB.",
         "curriculum_too_many_pages": "Questo PDF ha più di 400 pagine.",
         "timeout": "La lettura di questo PDF ha richiesto troppo tempo. Dividilo e riprova.",
         "unsupported": "Questo PDF usa una funzione che non si può leggere qui.",
+        "configuration": "La lettura PDF non è configurata su questo server. Mancano i font standard.",
+        "incomplete": "Questa bozza copre solo una parte del PDF. Accetta ed etichetta l'ambito parziale prima di approvare, oppure estrai le pagine rimanenti.",
         "generic": "Qualcosa è andato storto. Aggiorna e riprova."
       }
     },

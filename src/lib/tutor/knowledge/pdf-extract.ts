@@ -4,7 +4,22 @@ import { tutorPdfStandardFontDataUrl } from "./pdf-standard-fonts.ts";
 
 const PDF_PAGE = /^--- pdf-page ([1-9]\d{0,3}) ---$/;
 
-export type TutorPdfProblem = "encrypted" | "scanned" | "malformed" | "too_many_pages" | "too_long" | "timeout" | "unsupported" | "range";
+export type TutorPdfProblem =
+  | "encrypted"
+  | "scanned"
+  | "malformed"
+  | "too_many_pages"
+  | "too_long"
+  | "timeout"
+  | "unsupported"
+  | "configuration"
+  | "range";
+
+const PDF_DIAGNOSTIC = "[tutor-pdf]";
+
+function logPdfDiagnostic(detail: Record<string, unknown>) {
+  console.error(PDF_DIAGNOSTIC, JSON.stringify(detail));
+}
 
 export type TutorPdfSuccess = {
   ok: true;
@@ -133,9 +148,27 @@ export function sectionsFromPdfPages(pages: readonly { page: number; text: strin
 
 function pdfErrorCode(error: unknown): TutorPdfProblem {
   const name = error && typeof error === "object" && "name" in error ? String(error.name) : "";
+  const message = error && typeof error === "object" && "message" in error ? String(error.message) : String(error ?? "");
   if (name === "PasswordException") return "encrypted";
   if (name === "InvalidPDFException") return "malformed";
+  if (name === "TutorPdfConfigurationError" || /standard fonts are not available/i.test(message)) return "configuration";
   return "unsupported";
+}
+
+function reportPdfFailure(stage: string, error: unknown, code: TutorPdfProblem) {
+  const name = error && typeof error === "object" && "name" in error ? String(error.name) : "";
+  const message = error && typeof error === "object" && "message" in error ? String(error.message) : String(error ?? "");
+  const tried = error && typeof error === "object" && "tried" in error && Array.isArray((error as { tried?: unknown }).tried)
+    ? (error as { tried: unknown[] }).tried.map(String)
+    : undefined;
+  logPdfDiagnostic({
+    stage,
+    code,
+    name: name || null,
+    message: message.slice(0, 500),
+    cwd: process.cwd(),
+    tried,
+  });
 }
 
 function aborted(signal: AbortSignal) {
@@ -215,7 +248,9 @@ export async function inspectTutorPdf(bytes: Uint8Array, options?: {
   try {
     loaded = await loadPdf(data, deadlineMs);
   } catch (error) {
-    return { ok: false, code: pdfErrorCode(error) };
+    const code = pdfErrorCode(error);
+    reportPdfFailure("inspect", error, code);
+    return { ok: false, code };
   }
   if ("timeout" in loaded) return { ok: false, code: "timeout" };
   try {
@@ -251,7 +286,9 @@ export async function extractTutorPdf(bytes: Uint8Array, options?: {
   try {
     loaded = await loadPdf(data, deadlineMs);
   } catch (error) {
-    return { ok: false, code: pdfErrorCode(error) };
+    const code = pdfErrorCode(error);
+    reportPdfFailure("load", error, code);
+    return { ok: false, code };
   }
   if ("timeout" in loaded) return { ok: false, code: "timeout" };
   const { document, task } = loaded;
@@ -287,7 +324,9 @@ export async function extractTutorPdf(bytes: Uint8Array, options?: {
     return sectionsFromPdfPages(bounded.value);
   } catch (error) {
     if (error && typeof error === "object" && "name" in error && error.name === "TutorPdfTooLong") return { ok: false, code: "too_long" };
-    return { ok: false, code: pdfErrorCode(error) };
+    const code = pdfErrorCode(error);
+    reportPdfFailure("extract", error, code);
+    return { ok: false, code };
   } finally {
     await document.destroy().catch(() => undefined);
     await task.destroy().catch(() => undefined);

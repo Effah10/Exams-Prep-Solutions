@@ -45,5 +45,6 @@ export async function commitTutorPdfOriginal(input: {
     ? (data as { originalId: string }).originalId
     : "";
   if (!originalId) return { ok: false as const, code: "generic" };
-  return { ok: true as const, originalId, extractionText: text, notes: prepared.file.notes };
+  const reused = data && typeof data === "object" && (data as { reused?: unknown }).reused === true;
+  return { ok: true as const, originalId, extractionText: text, notes: prepared.file.notes, reused };
 }

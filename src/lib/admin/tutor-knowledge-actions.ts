@@ -62,6 +62,7 @@ export async function saveTutorKnowledgeDraftAction(input: unknown): Promise<Tut
       p_source_uri: draft.sourceUri,
       p_sections: draft.sections,
       p_expected_revision: draft.expectedRevision,
+      p_accepted_partial_extraction: draft.acceptedPartialExtraction === true,
     });
     if (error) return { status: "error", code: tutorActionCode(error.message) };
     return saved(data);

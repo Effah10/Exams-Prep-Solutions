@@ -15,7 +15,7 @@ import { curriculumRangeProblem, type TutorCurriculumSpan } from "@/lib/tutor/kn
 import { cn } from "@/utils/cn";
 
 function errorKey(code: string) {
-  const known = ["invalid", "forbidden", "unavailable", "encrypted", "scanned", "malformed", "timeout", "unsupported", "duplicate", "range", "not_found", "immutable", "busy"];
+  const known = ["invalid", "forbidden", "unavailable", "encrypted", "scanned", "malformed", "timeout", "unsupported", "configuration", "duplicate", "range", "not_found", "immutable", "busy"];
   return (known.includes(code) ? `errors.${code}` : "errors.invalid") as "errors.invalid";
 }
 

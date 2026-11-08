@@ -172,7 +172,13 @@ export function tutorApprovalGaps(input: {
 }): TutorFieldIssue[] {
   const gaps: TutorFieldIssue[] = [];
   if (!UUID.test(input.subjectId.trim())) gaps.push("subject");
-  if (input.resourceKind !== "syllabus_objective" && input.resourceKind !== "teaching_explanation") gaps.push("kind");
+  if (
+    input.resourceKind !== "syllabus_objective"
+    && input.resourceKind !== "teaching_explanation"
+    && input.resourceKind !== "exercise"
+    && input.resourceKind !== "answer_key"
+    && input.resourceKind !== "marking_scheme"
+  ) gaps.push("kind");
   if (!/^[A-Z]{2}$/.test(input.countryCode.trim().toUpperCase())) gaps.push("country");
   if (!SLUG.test(input.curriculumCode.trim().toLowerCase())) gaps.push("curriculum");
   if (!SLUG.test(input.levelCode.trim().toLowerCase())) gaps.push("level");
@@ -260,7 +266,14 @@ export function tutorSavedSearchScope(source: {
   languageCode: string;
   resourceKind: string;
 }) {
-  const resourceKind = source.resourceKind === "syllabus_objective" || source.resourceKind === "teaching_explanation" ? source.resourceKind : "";
+  const resourceKind =
+    source.resourceKind === "syllabus_objective"
+    || source.resourceKind === "teaching_explanation"
+    || source.resourceKind === "exercise"
+    || source.resourceKind === "answer_key"
+    || source.resourceKind === "marking_scheme"
+      ? source.resourceKind
+      : "";
   return {
     countryCode: source.countryCode,
     curriculumCode: source.curriculumCode,
@@ -310,7 +323,14 @@ export function parseTutorSourceFilters(params: Record<string, string | string[]
     subject: one(params.subject),
     level: one(params.level).toLowerCase(),
     language: language === "en" || language === "fr" || language === "it" ? language : "",
-    kind: kind === "syllabus_objective" || kind === "teaching_explanation" ? kind : "",
+    kind:
+      kind === "syllabus_objective"
+      || kind === "teaching_explanation"
+      || kind === "exercise"
+      || kind === "answer_key"
+      || kind === "marking_scheme"
+        ? kind
+        : "",
     status: status === "staged" || status === "draft" || status === "approved" || status === "withdrawn" ? status : "",
   };
 }
