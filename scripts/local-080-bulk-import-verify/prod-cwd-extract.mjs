@@ -72,12 +72,23 @@ async function main() {
       if (entry.isDirectory()) walkNft(full);
       else if (entry.name.endsWith(".nft.json")) {
         const text = fs.readFileSync(full, "utf8");
-        if (text.includes("LiberationSans-Regular.ttf") || text.includes("standard_fonts")) nftHits.push(full);
+        if (
+          text.includes("LiberationSans-Regular.ttf")
+          || text.includes("standard_fonts")
+          || text.includes("pdf.worker.mjs")
+        ) nftHits.push(full);
       }
     }
   };
   walkNft(path.join(root, ".next", "server"));
   passed = check("standard fonts traced in production NFT for tutor routes", nftHits.length > 0, `nftHits=${nftHits.length}`) && passed;
+  const importNft = path.join(root, ".next", "server", "app", "(admin)", "admin", "tutor-sources", "import", "page.js.nft.json");
+  if (fs.existsSync(importNft)) {
+    const importText = fs.readFileSync(importNft, "utf8");
+    passed = check("import NFT includes pdf.worker.mjs", /pdf\.worker\.mjs/.test(importText)) && passed;
+  } else {
+    passed = check("import NFT includes pdf.worker.mjs", false, "missing import page NFT") && passed;
+  }
 
   const require = createRequire(path.join(root, "package.json"));
   const pkg = require.resolve("pdfjs-dist/package.json");

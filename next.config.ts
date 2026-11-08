@@ -5,18 +5,45 @@ const nextConfig: NextConfig = {
   // Local browser automation sometimes opens 127.0.0.1 while `next dev` advertises localhost.
   allowedDevOrigins: ["127.0.0.1"],
   serverExternalPackages: ["pdfjs-dist", "@napi-rs/canvas"],
-  // pdf.js reads these font files by path after the build. They are not imported,
-  // so the tracer would otherwise omit them from a traced deployment.
+  // pdf.js reads fonts and the Node fake-worker module by path after the build.
+  // The tracer follows pdf.mjs but can omit its sibling pdf.worker.mjs and fonts.
   outputFileTracingIncludes: {
-    "/api/admin/tutor-pdf-page/[originalId]/[page]": ["./node_modules/pdfjs-dist/standard_fonts/**/*"],
-    "/api/dev/tutor-pdf-page/[page]": ["./node_modules/pdfjs-dist/standard_fonts/**/*"],
-    "/api/dev/tutor-pdf-extract": ["./node_modules/pdfjs-dist/standard_fonts/**/*"],
-    "/admin/tutor-sources": ["./node_modules/pdfjs-dist/standard_fonts/**/*"],
-    "/admin/tutor-sources/new": ["./node_modules/pdfjs-dist/standard_fonts/**/*"],
-    "/admin/tutor-sources/import": ["./node_modules/pdfjs-dist/standard_fonts/**/*"],
-    "/admin/tutor-sources/[sourceId]": ["./node_modules/pdfjs-dist/standard_fonts/**/*"],
-    "/admin/tutor-sources/original/[originalId]": ["./node_modules/pdfjs-dist/standard_fonts/**/*"],
-    "/admin/tutor-sources/curriculum/[fileId]": ["./node_modules/pdfjs-dist/standard_fonts/**/*"],
+    "/api/admin/tutor-pdf-page/[originalId]/[page]": [
+      "./node_modules/pdfjs-dist/standard_fonts/**/*",
+      "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
+    ],
+    "/api/dev/tutor-pdf-page/[page]": [
+      "./node_modules/pdfjs-dist/standard_fonts/**/*",
+      "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
+    ],
+    "/api/dev/tutor-pdf-extract": [
+      "./node_modules/pdfjs-dist/standard_fonts/**/*",
+      "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
+    ],
+    "/admin/tutor-sources": [
+      "./node_modules/pdfjs-dist/standard_fonts/**/*",
+      "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
+    ],
+    "/admin/tutor-sources/new": [
+      "./node_modules/pdfjs-dist/standard_fonts/**/*",
+      "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
+    ],
+    "/admin/tutor-sources/import": [
+      "./node_modules/pdfjs-dist/standard_fonts/**/*",
+      "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
+    ],
+    "/admin/tutor-sources/[sourceId]": [
+      "./node_modules/pdfjs-dist/standard_fonts/**/*",
+      "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
+    ],
+    "/admin/tutor-sources/original/[originalId]": [
+      "./node_modules/pdfjs-dist/standard_fonts/**/*",
+      "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
+    ],
+    "/admin/tutor-sources/curriculum/[fileId]": [
+      "./node_modules/pdfjs-dist/standard_fonts/**/*",
+      "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
+    ],
   },
   experimental: {
     // Hosting builds from a fresh clone, so a persisted Turbopack build cache would never be read.

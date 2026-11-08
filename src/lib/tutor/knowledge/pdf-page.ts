@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 
 import { TUTOR_MAX_CURRICULUM_PAGES } from "./limits.ts";
 import { tutorPdfStandardFontDataUrl } from "./pdf-standard-fonts.ts";
+import { tutorPdfWorkerSrc } from "./pdf-worker.ts";
 
 const require = createRequire(import.meta.url);
 
@@ -46,6 +47,7 @@ export async function renderTutorPdfPage(bytes: Uint8Array, pageNumber: number):
   if (cached) return cached;
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs") as unknown as {
     getDocument: (input: Record<string, unknown>) => { promise: Promise<PdfDocument>; destroy: () => Promise<void> };
+    GlobalWorkerOptions: { workerSrc: string };
   };
   const { createCanvas } = require("@napi-rs/canvas") as {
     createCanvas: (width: number, height: number) => {
@@ -56,6 +58,7 @@ export async function renderTutorPdfPage(bytes: Uint8Array, pageNumber: number):
     };
   };
   const standardFonts = tutorPdfStandardFontDataUrl();
+  pdfjs.GlobalWorkerOptions.workerSrc = tutorPdfWorkerSrc();
   const data = new Uint8Array(bytes.byteLength);
   data.set(bytes);
   const task = pdfjs.getDocument({
@@ -63,6 +66,8 @@ export async function renderTutorPdfPage(bytes: Uint8Array, pageNumber: number):
     isEvalSupported: false,
     disableFontFace: true,
     useSystemFonts: false,
+    useWorkerFetch: false,
+    isOffscreenCanvasSupported: false,
     standardFontDataUrl: standardFonts,
     verbosity: 0,
   });

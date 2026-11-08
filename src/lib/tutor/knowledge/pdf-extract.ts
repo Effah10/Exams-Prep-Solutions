@@ -1,6 +1,7 @@
 import type { ExtractedTutorSection, TutorExtraction } from "./extract.ts";
 import { TUTOR_MAX_CURRICULUM_PAGES, TUTOR_MAX_EXTRACTION_CHARS, TUTOR_MAX_PDF_PAGES, TUTOR_MAX_PDF_TEXT_ITEMS, TUTOR_MAX_SECTION_CHARS, TUTOR_MAX_SECTIONS, TUTOR_PDF_EXTRACT_MS } from "./limits.ts";
 import { tutorPdfStandardFontDataUrl } from "./pdf-standard-fonts.ts";
+import { tutorPdfWorkerSrc } from "./pdf-worker.ts";
 
 const PDF_PAGE = /^--- pdf-page ([1-9]\d{0,3}) ---$/;
 
@@ -146,7 +147,8 @@ export function sectionsFromPdfPages(pages: readonly { page: number; text: strin
   return { ok: true, text, sections, notes };
 }
 
-function pdfErrorCode(error: unknown): TutorPdfProblem {
+/** Maps pdf.js / packaging failures. Missing worker or fonts are configuration, not bad documents. */
+export function classifyTutorPdfProblem(error: unknown): TutorPdfProblem {
   const name = error && typeof error === "object" && "name" in error ? String(error.name) : "";
   const message = error && typeof error === "object" && "message" in error ? String(error.message) : String(error ?? "");
   if (name === "PasswordException") return "encrypted";
@@ -154,12 +156,20 @@ function pdfErrorCode(error: unknown): TutorPdfProblem {
   if (
     name === "TutorPdfConfigurationError"
     || /standard fonts? are not available/i.test(message)
+    || /pdfjs-dist legacy worker is not available/i.test(message)
+    || /Setting up fake worker failed/i.test(message)
+    || /Cannot find module.*pdf\.worker\.mjs/i.test(message)
+    || /ERR_MODULE_NOT_FOUND.*pdf\.worker/i.test(message)
     || /standardFontDataUrl|LiberationSans|Foxit(?:Fixed|Serif|Symbol|Dingbats)/i.test(message)
-    || /ENOENT.*(?:standard_fonts|LiberationSans|Foxit)/i.test(message)
+    || /ENOENT.*(?:standard_fonts|LiberationSans|Foxit|pdf\.worker)/i.test(message)
   ) {
     return "configuration";
   }
   return "unsupported";
+}
+
+function pdfErrorCode(error: unknown): TutorPdfProblem {
+  return classifyTutorPdfProblem(error);
 }
 
 function reportPdfFailure(stage: string, error: unknown, code: TutorPdfProblem, extra?: Record<string, unknown>) {
@@ -207,8 +217,13 @@ export async function finishWithin<T>(deadlineMs: number, run: (signal: AbortSig
 }
 
 async function loadPdf(bytes: Uint8Array, deadlineMs: number) {
-  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs") as { getDocument: (input: Record<string, unknown>) => PdfLoadingTask };
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs") as {
+    getDocument: (input: Record<string, unknown>) => PdfLoadingTask;
+    GlobalWorkerOptions: { workerSrc: string };
+  };
   const standardFonts = tutorPdfStandardFontDataUrl();
+  // Point at the installed sibling worker so NFT/host packaging cannot rely on "./pdf.worker.mjs".
+  pdfjs.GlobalWorkerOptions.workerSrc = tutorPdfWorkerSrc();
   const task = pdfjs.getDocument({
     data: bytes,
     isEvalSupported: false,

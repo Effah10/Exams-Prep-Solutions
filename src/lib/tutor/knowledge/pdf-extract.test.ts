@@ -2,8 +2,24 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { buildTextPdf } from "./pdf-fixture.ts";
-import { assemblePdfPage, extractTutorPdf, finishWithin, inspectTutorPdf, parseTutorPdfExtraction, sectionsFromPdfPages } from "./pdf-extract.ts";
+import { assemblePdfPage, classifyTutorPdfProblem, extractTutorPdf, finishWithin, inspectTutorPdf, parseTutorPdfExtraction, sectionsFromPdfPages } from "./pdf-extract.ts";
 import { TUTOR_MAX_CURRICULUM_PAGES, TUTOR_MAX_PDF_TEXT_ITEMS, TUTOR_MAX_SECTION_CHARS } from "./limits.ts";
+
+test("missing worker or fonts are configuration, not unsupported documents", () => {
+  assert.equal(
+    classifyTutorPdfProblem(Object.assign(new Error('Setting up fake worker failed: "Cannot find module \'.../pdf.worker.mjs\'".'), { name: "Error" })),
+    "configuration",
+  );
+  assert.equal(
+    classifyTutorPdfProblem(Object.assign(new Error("pdfjs-dist legacy worker is not available"), { name: "TutorPdfConfigurationError" })),
+    "configuration",
+  );
+  assert.equal(
+    classifyTutorPdfProblem(Object.assign(new Error("Cannot find module '.../pdf.worker.mjs' imported from pdf.mjs"), { code: "ERR_MODULE_NOT_FOUND" })),
+    "configuration",
+  );
+  assert.equal(classifyTutorPdfProblem(Object.assign(new Error("Unexpected PDF operator"), { name: "UnknownErrorException" })), "unsupported");
+});
 
 test("a multi-page PDF keeps each file page and accented text", async () => {
   const bytes = buildTextPdf([
