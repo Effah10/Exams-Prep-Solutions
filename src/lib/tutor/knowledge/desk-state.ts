@@ -1,7 +1,13 @@
 import { TUTOR_MAX_PROVENANCE_CHARS, TUTOR_MIN_PROVENANCE_CHARS, type TutorResourceKind } from "./limits.ts";
 
 /** Suggestions only. A typed name that is not in this list is still a publisher. */
-export const TUTOR_PUBLISHER_SUGGESTIONS = ["NaCCA", "Ministry of Education", "WAEC"] as const;
+export const TUTOR_PUBLISHER_SUGGESTIONS = [
+  "EPS",
+  "Client supplied learning material",
+  "NaCCA",
+  "Ministry of Education",
+  "WAEC",
+] as const;
 
 export function tutorPublisherOptions(typed: string) {
   const custom = typed.trim();

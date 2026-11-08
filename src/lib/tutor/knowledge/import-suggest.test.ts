@@ -8,11 +8,27 @@ test("Core Mathematics and Additional Mathematics stay distinct", () => {
   assert.equal(core.subject.status, "mapped");
   if (core.subject.status === "mapped") assert.equal(core.subject.label, "Core Mathematics");
   assert.equal(core.resourceKind.kind, "teaching_explanation");
-  assert.equal(core.needsConfirmation, true);
+  assert.equal(core.provenance.label, "EPS");
+  assert.equal(core.needsAttention, false);
 
   const additional = suggestTutorImportMetadata("LM-add-maths-section-5-TVersion.pdf");
   assert.equal(additional.subject.status, "mapped");
   if (additional.subject.status === "mapped") assert.equal(additional.subject.label, "Additional Mathematics");
+});
+
+test("year detections keep retrieval level as SHS", () => {
+  const yearOne = suggestTutorImportMetadata("Economics_LM_Y1_Section-6_TV.pdf");
+  assert.equal(yearOne.levelCode, "shs");
+  assert.equal(yearOne.yearHint, "1");
+  assert.equal(yearOne.provenance.label, "");
+});
+
+test("WASSCE scope alone does not invent a WAEC publisher", () => {
+  const social = suggestTutorImportMetadata("Social-Studies-Section-7_TV.pdf");
+  assert.equal(social.curriculumCode, "");
+  assert.equal(social.provenance.confidence, "none");
+  const waecNamed = suggestTutorImportMetadata("WAEC_WASSCE_Social_Studies_Paper.pdf");
+  assert.equal(waecNamed.provenance.label, "WAEC");
 });
 
 test("General Science and Economics are flagged instead of forced into pilot subjects", () => {

@@ -2,7 +2,10 @@
 
 import { createHash } from "node:crypto";
 
+import { revalidatePath } from "next/cache";
+
 import { requireAdminPermission } from "@/lib/admin/access";
+import { adminRoutes } from "@/lib/constants/routes";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { tutorActionCode } from "@/lib/tutor/knowledge/action-code.ts";
 import {
@@ -13,12 +16,13 @@ import {
   extractTutorCurriculumRange,
 } from "@/lib/tutor/knowledge/curriculum-commit.ts";
 import { tutorCurriculumObjectStore } from "@/lib/tutor/knowledge/curriculum-storage.ts";
-import { saveTutorWorkspaceFlow } from "@/lib/tutor/knowledge/desk-flow.ts";
+import { promoteTutorWorkspaceFlow, saveTutorWorkspaceFlow } from "@/lib/tutor/knowledge/desk-flow.ts";
 import { parseTutorPdfExtraction } from "@/lib/tutor/knowledge/pdf-extract.ts";
 import { commitTutorPdfOriginal } from "@/lib/tutor/knowledge/pdf-commit.ts";
 import { TUTOR_MAX_CURRICULUM_BYTES, TUTOR_MAX_ORIGINAL_BYTES, TUTOR_MAX_PDF_PAGES, type TutorResourceKind } from "@/lib/tutor/knowledge/limits.ts";
 import { suggestTutorImportMetadata } from "@/lib/tutor/knowledge/import-suggest.ts";
 import { tutorBulkPendingRange } from "@/lib/tutor/knowledge/bulk-import.ts";
+import { validateTutorDraft } from "@/lib/tutor/knowledge/validate.ts";
 
 function sha256(bytes: Uint8Array) {
   return createHash("sha256").update(bytes).digest("hex");
@@ -407,6 +411,244 @@ export async function saveTutorBulkWorkspaceAction(input: {
     sections,
     expectedRevision: input.expectedRevision ?? loaded,
   });
+}
+
+export type TutorBulkFinalizeItemInput = {
+  localId: string;
+  originalId: string;
+  documentTitle: string;
+  subjectId: string;
+  resourceKind: TutorResourceKind;
+  countryCode: string;
+  curriculumCode: string;
+  levelCode: string;
+  languageCode: string;
+  provenanceLabel: string;
+  provenanceNote: string;
+  incomplete: boolean;
+  expectedRevision: string | null;
+};
+
+export type TutorBulkFinalizeItemResult =
+  | {
+      status: "ok";
+      localId: string;
+      originalId: string;
+      sourceId: string;
+      versionId: string;
+      versionNumber: number;
+      contentSha256: string;
+      approved: boolean;
+    }
+  | {
+      status: "error";
+      localId: string;
+      originalId: string;
+      code: string;
+      stage: "validate" | "promote" | "partial" | "approve" | "blocked";
+    };
+
+/**
+ * Save workspace metadata, convert to a draft, then approve with the post-save revision hash.
+ * Never approves using a hash from before the metadata write. Incomplete drafts require the
+ * accepted-partial flag and a page-range note before approval.
+ */
+export async function finalizeTutorBulkImportItemsAction(input: {
+  items: TutorBulkFinalizeItemInput[];
+  reviewedAcknowledgement: boolean;
+  approve: boolean;
+}): Promise<
+  | { status: "ok"; results: TutorBulkFinalizeItemResult[] }
+  | { status: "error"; code: "forbidden" | "review" | "invalid" | "empty" | "generic" }
+> {
+  const editGate = await requireAdminPermission("content.edit");
+  if (!editGate.ok) return { status: "error", code: "forbidden" };
+  if (!input.reviewedAcknowledgement) return { status: "error", code: "review" };
+  if (!Array.isArray(input.items) || input.items.length === 0) return { status: "error", code: "empty" };
+  if (input.items.length > 100) return { status: "error", code: "invalid" };
+
+  let publishOk = false;
+  if (input.approve) {
+    const publishGate = await requireAdminPermission("content.publish");
+    if (!publishGate.ok) return { status: "error", code: "forbidden" };
+    publishOk = true;
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const call = curriculumCall(supabase);
+  const results: TutorBulkFinalizeItemResult[] = [];
+
+  for (const item of input.items) {
+    if (!/^[0-9a-f-]{36}$/i.test(item.originalId)) {
+      results.push({ status: "error", localId: item.localId, originalId: item.originalId, code: "invalid", stage: "validate" });
+      continue;
+    }
+    const original = await supabase.rpc("admin_read_tutor_original", { p_original_id: item.originalId });
+    if (original.error) {
+      results.push({
+        status: "error",
+        localId: item.localId,
+        originalId: item.originalId,
+        code: tutorActionCode(original.error.message),
+        stage: "validate",
+      });
+      continue;
+    }
+    const text = original.data && typeof original.data === "object" && typeof (original.data as { text?: unknown }).text === "string"
+      ? (original.data as { text: string }).text
+      : "";
+    const sections = parseTutorPdfExtraction(text).sections;
+    if (sections.length < 1) {
+      results.push({ status: "error", localId: item.localId, originalId: item.originalId, code: "invalid", stage: "validate" });
+      continue;
+    }
+
+    const provenanceNote = item.incomplete
+      ? (item.provenanceNote.trim() || "Incomplete extraction. Partial page scope accepted for this draft.")
+      : item.provenanceNote;
+    const draftInput = {
+      sourceId: null,
+      documentTitle: item.documentTitle,
+      subjectId: item.subjectId,
+      resourceKind: item.resourceKind,
+      countryCode: item.countryCode,
+      curriculumCode: item.curriculumCode,
+      levelCode: item.levelCode,
+      languageCode: item.languageCode,
+      provenanceLabel: item.provenanceLabel,
+      provenanceNote,
+      sourceUri: "",
+      sections,
+      expectedRevision: item.expectedRevision,
+      acceptedPartialExtraction: item.incomplete,
+    };
+    const parsed = validateTutorDraft(draftInput);
+    if (!parsed.ok) {
+      results.push({ status: "error", localId: item.localId, originalId: item.originalId, code: parsed.code, stage: "validate" });
+      continue;
+    }
+    if (item.incomplete && !/partial|incomplete|pages?\s+[0-9]/i.test(provenanceNote)) {
+      results.push({ status: "error", localId: item.localId, originalId: item.originalId, code: "incomplete", stage: "blocked" });
+      continue;
+    }
+
+    const promoted = await promoteTutorWorkspaceFlow(call, parsed.value, item.originalId);
+    if (promoted.status !== "ok") {
+      results.push({
+        status: "error",
+        localId: item.localId,
+        originalId: item.originalId,
+        code: promoted.code,
+        stage: "promote",
+      });
+      continue;
+    }
+
+    let versionId = promoted.versionId;
+    let versionNumber = promoted.versionNumber;
+    let contentSha256 = promoted.contentSha256;
+    let sourceId = promoted.sourceId;
+
+    if (item.incomplete) {
+      const { data, error } = await supabase.rpc("admin_save_tutor_knowledge_draft", {
+        p_source_id: sourceId,
+        p_country_code: parsed.value.countryCode,
+        p_curriculum_code: parsed.value.curriculumCode,
+        p_subject_id: parsed.value.subjectId,
+        p_level_code: parsed.value.levelCode,
+        p_language_code: parsed.value.languageCode,
+        p_document_title: parsed.value.documentTitle,
+        p_resource_kind: parsed.value.resourceKind,
+        p_provenance_label: parsed.value.provenanceLabel,
+        p_provenance_note: parsed.value.provenanceNote,
+        p_source_uri: parsed.value.sourceUri,
+        p_sections: parsed.value.sections,
+        p_expected_revision: contentSha256,
+        p_accepted_partial_extraction: true,
+      });
+      if (error) {
+        results.push({
+          status: "error",
+          localId: item.localId,
+          originalId: item.originalId,
+          code: tutorActionCode(error.message),
+          stage: "partial",
+        });
+        continue;
+      }
+      const row = data && typeof data === "object" ? (data as Record<string, unknown>) : null;
+      if (
+        !row
+        || typeof row.versionId !== "string"
+        || typeof row.sourceId !== "string"
+        || typeof row.versionNumber !== "number"
+        || typeof row.contentSha256 !== "string"
+        || !/^[a-f0-9]{64}$/.test(row.contentSha256)
+      ) {
+        results.push({ status: "error", localId: item.localId, originalId: item.originalId, code: "generic", stage: "partial" });
+        continue;
+      }
+      versionId = row.versionId;
+      sourceId = row.sourceId;
+      versionNumber = row.versionNumber;
+      contentSha256 = row.contentSha256;
+    }
+
+    if (!publishOk || !input.approve) {
+      results.push({
+        status: "ok",
+        localId: item.localId,
+        originalId: item.originalId,
+        sourceId,
+        versionId,
+        versionNumber,
+        contentSha256,
+        approved: false,
+      });
+      continue;
+    }
+
+    const { data: approved, error: approveError } = await supabase.rpc("admin_approve_tutor_knowledge_version", {
+      p_version_id: versionId,
+      p_expected_revision: contentSha256,
+    });
+    if (approveError) {
+      results.push({
+        status: "error",
+        localId: item.localId,
+        originalId: item.originalId,
+        code: tutorActionCode(approveError.message),
+        stage: "approve",
+      });
+      continue;
+    }
+    const ok = approved && typeof approved === "object" ? (approved as Record<string, unknown>) : null;
+    if (
+      !ok
+      || typeof ok.versionId !== "string"
+      || typeof ok.sourceId !== "string"
+      || typeof ok.versionNumber !== "number"
+      || typeof ok.contentSha256 !== "string"
+    ) {
+      results.push({ status: "error", localId: item.localId, originalId: item.originalId, code: "generic", stage: "approve" });
+      continue;
+    }
+    results.push({
+      status: "ok",
+      localId: item.localId,
+      originalId: item.originalId,
+      sourceId: ok.sourceId,
+      versionId: ok.versionId,
+      versionNumber: ok.versionNumber,
+      contentSha256: ok.contentSha256,
+      approved: true,
+    });
+    revalidatePath(`${adminRoutes.tutorSources}/${ok.sourceId}`);
+  }
+
+  revalidatePath(adminRoutes.tutorSources);
+  revalidatePath(`${adminRoutes.tutorSources}/import`);
+  return { status: "ok", results };
 }
 
 export async function lookupTutorBulkPdfAction(contentSha256: string) {

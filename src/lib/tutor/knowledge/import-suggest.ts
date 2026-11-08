@@ -12,16 +12,28 @@ export type TutorImportKindHint = {
   note: string | null;
 };
 
+export type TutorImportProvenanceHint = {
+  label: string;
+  note: string | null;
+  confidence: "high" | "low" | "none";
+};
+
 export type TutorImportSuggestion = {
   title: string;
   subject: TutorImportSubjectHint;
   countryCode: "GH" | "";
   curriculumCode: "wassce" | "";
-  levelCode: "shs" | "shs1" | "shs2" | "shs3" | "";
+  /**
+   * Retrieval-compatible level. Year 1/2/3 detections stay as `shs` here and surface
+   * through `yearHint` so matching is not narrowed to shs1/shs2/shs3.
+   */
+  levelCode: "shs" | "jhs" | "shs1" | "shs2" | "shs3" | "";
+  yearHint: "1" | "2" | "3" | null;
   languageCode: "en" | "";
   resourceKind: TutorImportKindHint;
-  /** True when a human must confirm before treating suggestions as final. */
-  needsConfirmation: true;
+  provenance: TutorImportProvenanceHint;
+  /** True when subject, kind or provenance still needs a human look. */
+  needsAttention: boolean;
 };
 
 const SUBJECT_PATTERNS: { label: string; matchKeys: string[]; patterns: RegExp[]; status: "mapped" | "unsupported"; reason?: "outside_pilot" }[] = [
@@ -91,26 +103,59 @@ function suggestKind(text: string): TutorImportKindHint {
   return { kind: null, confidence: "low", note: "Material type could not be inferred. Choose one before approval." };
 }
 
-function suggestLevel(text: string): TutorImportSuggestion["levelCode"] {
-  if (/\b(?:y(?:ear)?|form|shs)[-_\s]?1\b|\bSHS\s*1\b/i.test(text)) return "shs1";
-  if (/\b(?:y(?:ear)?|form|shs)[-_\s]?2\b|\bSHS\s*2\b/i.test(text)) return "shs2";
-  if (/\b(?:y(?:ear)?|form|shs)[-_\s]?3\b|\bSHS\s*3\b/i.test(text)) return "shs3";
-  if (/\bshs\b|\bsecondary\b|\bwassce\b/i.test(text)) return "shs";
-  return "";
+function suggestLevel(text: string): { levelCode: TutorImportSuggestion["levelCode"]; yearHint: TutorImportSuggestion["yearHint"] } {
+  if (/\b(?:y(?:ear)?|form|shs)[-_\s]?1\b|\bSHS\s*1\b/i.test(text)) return { levelCode: "shs", yearHint: "1" };
+  if (/\b(?:y(?:ear)?|form|shs)[-_\s]?2\b|\bSHS\s*2\b/i.test(text)) return { levelCode: "shs", yearHint: "2" };
+  if (/\b(?:y(?:ear)?|form|shs)[-_\s]?3\b|\bSHS\s*3\b/i.test(text)) return { levelCode: "shs", yearHint: "3" };
+  if (/\bjhs\b|\bjunior\s+high\b|\bbece\b/i.test(text)) return { levelCode: "jhs", yearHint: null };
+  if (/\bshs\b|\bsecondary\b|\bwassce\b/i.test(text)) return { levelCode: "shs", yearHint: null };
+  return { levelCode: "", yearHint: null };
 }
 
-/** Filename and optional extraction sample only. Never treat the result as authoritative without confirmation. */
+/**
+ * Publisher suggestions from document evidence only.
+ * WASSCE exam scope alone must not imply WAEC authored the file.
+ */
+export function suggestTutorImportProvenance(text: string): TutorImportProvenanceHint {
+  if (/\beps\b|\bexam\s+prep\s+solutions\b/i.test(text)) {
+    const note = /\bteaching\s+pack\b|\bdraft\b|\bai[-_\s]?assisted\b/i.test(text)
+      ? "EPS authored pack. Retain any AI-assisted draft or teacher-review note before approval."
+      : null;
+    return { label: "EPS", note, confidence: "high" };
+  }
+  if (/\bnacca\b/i.test(text)) return { label: "NaCCA", note: null, confidence: "high" };
+  if (/\bministry\s+of\s+education\b|\bmoe\b/i.test(text)) {
+    return { label: "Ministry of Education", note: null, confidence: "high" };
+  }
+  // Require an explicit WAEC publisher cue, not merely the WASSCE exam name.
+  if (/\bwaec\b|\bwest\s+african\s+examinations?\s+council\b/i.test(text)) {
+    return { label: "WAEC", note: null, confidence: "high" };
+  }
+  return { label: "", note: null, confidence: "none" };
+}
+
+/** Filename and optional extraction sample only. Scope defaults are applied by the bulk import UI. */
 export function suggestTutorImportMetadata(filename: string, extractionSample = ""): TutorImportSuggestion {
   const text = haystack(filename, extractionSample.slice(0, 4000));
+  const subject = suggestSubject(text);
+  const resourceKind = suggestKind(text);
+  const level = suggestLevel(text);
+  const provenance = suggestTutorImportProvenance(text);
+  const needsAttention = subject.status !== "mapped"
+    || resourceKind.kind === null
+    || resourceKind.confidence === "low"
+    || provenance.confidence === "none";
   return {
     title: titleFromFilename(filename),
-    subject: suggestSubject(text),
+    subject,
     countryCode: /\bghana\b|\bwassce\b|\bnacca\b|\beps\b/i.test(text) ? "GH" : "",
     curriculumCode: /\bwassce\b|\bnacca\b|\beps\b/i.test(text) ? "wassce" : "",
-    levelCode: suggestLevel(text),
+    levelCode: level.levelCode,
+    yearHint: level.yearHint,
     languageCode: "en",
-    resourceKind: suggestKind(text),
-    needsConfirmation: true,
+    resourceKind,
+    provenance,
+    needsAttention,
   };
 }
 
