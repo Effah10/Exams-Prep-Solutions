@@ -159,64 +159,120 @@ export function summarizeTutorBulkImport(items: readonly TutorBulkImportItem[]) 
   return counts;
 }
 
-const STORAGE_KEY_PREFIX = "tutor-bulk-import-v2";
+const STORAGE_KEY_PREFIX = "tutor-bulk-import-v3";
+
+export type TutorBulkImportPersistedItem = {
+  localId: string;
+  filename: string;
+  byteSize: number;
+  contentSha256: string | null;
+  pageCount: number | null;
+  status: TutorBulkImportItemStatus;
+  progress: number;
+  errorCode: TutorBulkImportFailureCode | null;
+  originalId: string | null;
+  curriculumFileId: string | null;
+  sourceId: string | null;
+  extractedPageStart: number | null;
+  extractedPageEnd: number | null;
+  pendingPageStart: number | null;
+  pendingPageEnd: number | null;
+  identicalReuse: boolean;
+  metadataConfirmed: boolean;
+};
 
 export type TutorBulkImportPersisted = {
-  items: Array<{
-    localId: string;
-    filename: string;
-    byteSize: number;
-    contentSha256: string | null;
-    pageCount: number | null;
-    status: TutorBulkImportItemStatus;
-    originalId: string | null;
-    curriculumFileId: string | null;
-    sourceId: string | null;
-    extractedPageStart: number | null;
-    extractedPageEnd: number | null;
-    pendingPageStart: number | null;
-    pendingPageEnd: number | null;
-    identicalReuse: boolean;
-    metadataConfirmed: boolean;
-  }>;
+  version: 3;
+  items: TutorBulkImportPersistedItem[];
 };
+
+const TERMINAL_PERSIST_STATUSES = new Set<TutorBulkImportItemStatus>([
+  "queued",
+  "staged",
+  "duplicate",
+  "incomplete",
+  "failed",
+  "cancelled",
+]);
+
+/**
+ * In-progress rows keep stable ids. A reserved curriculum upload without an original
+ * stays failed (resumeable) so refresh never invents a staged draft.
+ */
+export function normalizeTutorBulkImportPersistStatus(item: TutorBulkImportItem): TutorBulkImportItemStatus {
+  if (item.status === "hashing" || item.status === "uploading" || item.status === "extracting") {
+    if (item.originalId) {
+      return item.pendingPageStart ? "incomplete" : item.identicalReuse ? "duplicate" : "staged";
+    }
+    return "failed";
+  }
+  return item.status;
+}
 
 export function persistTutorBulkImport(items: readonly TutorBulkImportItem[]): TutorBulkImportPersisted {
   return {
+    version: 3,
     items: items
-      .filter((item) => item.contentSha256 || item.originalId || item.curriculumFileId)
-      .map((item) => ({
-        localId: item.localId,
-        filename: item.filename,
-        byteSize: item.byteSize,
-        contentSha256: item.contentSha256,
-        pageCount: item.pageCount,
-        status: item.status === "hashing" || item.status === "uploading" || item.status === "extracting" || item.status === "queued"
-          ? item.originalId || item.curriculumFileId
-            ? item.pendingPageStart
-              ? "incomplete"
-              : "staged"
-            : "cancelled"
-          : item.status,
-        originalId: item.originalId,
-        curriculumFileId: item.curriculumFileId,
-        sourceId: item.sourceId,
-        extractedPageStart: item.extractedPageStart,
-        extractedPageEnd: item.extractedPageEnd,
-        pendingPageStart: item.pendingPageStart,
-        pendingPageEnd: item.pendingPageEnd,
-        identicalReuse: item.identicalReuse,
-        metadataConfirmed: item.metadataConfirmed,
-      })),
+      .map((item) => {
+        const status = normalizeTutorBulkImportPersistStatus(item);
+        if (!TERMINAL_PERSIST_STATUSES.has(status)) return null;
+        return {
+          localId: item.localId,
+          filename: item.filename,
+          byteSize: item.byteSize,
+          contentSha256: item.contentSha256,
+          pageCount: item.pageCount,
+          status,
+          progress: status === "failed" || status === "queued" || status === "cancelled" ? item.progress : 100,
+          errorCode: status === "failed"
+            ? item.errorCode ?? (
+              item.status === "hashing" || item.status === "uploading" || item.status === "extracting"
+                ? "generic"
+                : null
+            )
+            : null,
+          originalId: item.originalId,
+          curriculumFileId: item.curriculumFileId,
+          sourceId: item.sourceId,
+          extractedPageStart: item.extractedPageStart,
+          extractedPageEnd: item.extractedPageEnd,
+          pendingPageStart: item.pendingPageStart,
+          pendingPageEnd: item.pendingPageEnd,
+          identicalReuse: item.identicalReuse,
+          metadataConfirmed: item.metadataConfirmed,
+        } satisfies TutorBulkImportPersistedItem;
+      })
+      .filter((item): item is TutorBulkImportPersistedItem => item !== null),
   };
 }
 
 export function readPersistedTutorBulkImport(raw: string | null): TutorBulkImportPersisted | null {
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw) as TutorBulkImportPersisted;
+    const parsed = JSON.parse(raw) as TutorBulkImportPersisted & { version?: number };
     if (!parsed || !Array.isArray(parsed.items)) return null;
-    return parsed;
+    return {
+      version: 3,
+      items: parsed.items.map((row) => ({
+        localId: String(row.localId ?? ""),
+        filename: String(row.filename ?? ""),
+        byteSize: Number(row.byteSize) || 0,
+        contentSha256: typeof row.contentSha256 === "string" ? row.contentSha256 : null,
+        pageCount: typeof row.pageCount === "number" ? row.pageCount : null,
+        status: row.status,
+        progress: typeof row.progress === "number" ? row.progress : row.status === "failed" || row.status === "queued" ? 0 : 100,
+        errorCode: typeof row.errorCode === "string" ? row.errorCode as TutorBulkImportFailureCode : null,
+        originalId: typeof row.originalId === "string" ? row.originalId : null,
+        curriculumFileId: typeof row.curriculumFileId === "string" ? row.curriculumFileId : null,
+        sourceId: typeof row.sourceId === "string" ? row.sourceId : null,
+        extractedPageStart: typeof row.extractedPageStart === "number" ? row.extractedPageStart : null,
+        extractedPageEnd: typeof row.extractedPageEnd === "number" ? row.extractedPageEnd : null,
+        pendingPageStart: typeof row.pendingPageStart === "number" ? row.pendingPageStart : null,
+        pendingPageEnd: typeof row.pendingPageEnd === "number" ? row.pendingPageEnd : null,
+        identicalReuse: row.identicalReuse === true,
+        metadataConfirmed: row.metadataConfirmed === true,
+      })).filter((row) => row.localId && row.filename),
+    };
   } catch {
     return null;
   }
@@ -230,6 +286,22 @@ export function tutorBulkImportStorageKey(input: { adminUserId: string; environm
   return `${STORAGE_KEY_PREFIX}:${host}:${admin}`;
 }
 
+export function tutorBulkImportNeedsFileReselect(item: Pick<TutorBulkImportItem, "status" | "originalId" | "curriculumFileId" | "identicalReuse">, hasFile: boolean) {
+  if (hasFile) return false;
+  if (item.identicalReuse && (item.originalId || item.curriculumFileId)) return false;
+  return item.status === "queued" || item.status === "failed";
+}
+
+export function tutorBulkImportRetryEligible(item: Pick<TutorBulkImportItem, "status">, hasFile: boolean) {
+  return item.status === "failed" && hasFile;
+}
+
+export function fileMatchesTutorBulkImportItem(file: File, item: Pick<TutorBulkImportItem, "filename" | "byteSize" | "contentSha256">, contentSha256?: string | null) {
+  if (file.name !== item.filename || file.size !== item.byteSize) return false;
+  if (!item.contentSha256 || !contentSha256) return true;
+  return item.contentSha256 === contentSha256;
+}
+
 export function parseIncompleteExtractionNote(notes: readonly string[] | null | undefined) {
   const incomplete = (notes ?? []).find((note) => /^incomplete:[1-9]\d{0,3}-[1-9]\d{0,3}$/.test(note));
   if (!incomplete) return null;
@@ -239,4 +311,53 @@ export function parseIncompleteExtractionNote(notes: readonly string[] | null | 
   const end = Number(endRaw);
   if (!Number.isInteger(start) || !Number.isInteger(end) || end < start) return null;
   return { start, end };
+}
+
+export function hydrateTutorBulkImportItem(
+  row: TutorBulkImportPersistedItem,
+  options?: {
+    server?: {
+      contentSha256?: string | null;
+      originalId?: string | null;
+      curriculumFileId?: string | null;
+      sourceId?: string | null;
+      pageCount?: number | null;
+      rangeStart?: number | null;
+      rangeEnd?: number | null;
+      extractionNotes?: string[] | null;
+    } | null;
+  },
+): TutorBulkImportItem {
+  const item = createTutorBulkImportItem({ localId: row.localId, filename: row.filename, byteSize: row.byteSize });
+  const server = options?.server;
+  const incomplete = server ? parseIncompleteExtractionNote(server.extractionNotes) : null;
+  const pending = server?.pageCount && server.rangeEnd
+    ? tutorBulkPendingRange(server.pageCount, server.rangeEnd)
+    : incomplete && server?.pageCount
+      ? tutorBulkPendingRange(server.pageCount, incomplete.start - 1)
+      : null;
+  const hasServerIds = Boolean((server?.originalId ?? row.originalId) || (server?.curriculumFileId ?? row.curriculumFileId));
+  let status = row.status;
+  if (server && hasServerIds) {
+    status = pending || incomplete ? "incomplete" : row.identicalReuse ? "duplicate" : "staged";
+  } else if (status === "hashing" || status === "uploading" || status === "extracting") {
+    status = "failed";
+  }
+  return {
+    ...item,
+    ...row,
+    contentSha256: server?.contentSha256 ?? row.contentSha256,
+    originalId: server?.originalId ?? row.originalId,
+    curriculumFileId: server?.curriculumFileId ?? row.curriculumFileId,
+    sourceId: server?.sourceId ?? row.sourceId,
+    pageCount: server?.pageCount ?? row.pageCount,
+    extractedPageStart: server?.rangeStart ?? row.extractedPageStart,
+    extractedPageEnd: server?.rangeEnd ?? row.extractedPageEnd,
+    pendingPageStart: pending?.start ?? row.pendingPageStart,
+    pendingPageEnd: pending?.end ?? row.pendingPageEnd,
+    status,
+    progress: status === "failed" || status === "queued" || status === "cancelled" ? row.progress : 100,
+    errorCode: status === "failed" ? row.errorCode ?? "generic" : null,
+    suggestion: null,
+  };
 }

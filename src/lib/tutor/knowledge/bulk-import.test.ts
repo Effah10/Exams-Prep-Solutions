@@ -6,11 +6,15 @@ import { createHash } from "node:crypto";
 import {
   classifyTutorBulkDuplicate,
   createTutorBulkImportItem,
+  fileMatchesTutorBulkImportItem,
+  hydrateTutorBulkImportItem,
   parseIncompleteExtractionNote,
   persistTutorBulkImport,
   runTutorBulkImportQueue,
   summarizeTutorBulkImport,
+  tutorBulkImportNeedsFileReselect,
   tutorBulkImportPath,
+  tutorBulkImportRetryEligible,
   tutorBulkImportStorageKey,
   tutorBulkPendingRange,
 } from "./bulk-import.ts";
@@ -70,7 +74,7 @@ test("queue workers isolate failures when the worker catches them", async () => 
 test("queue storage keys stay scoped to admin and environment", () => {
   assert.equal(
     tutorBulkImportStorageKey({ adminUserId: "Admin-1", environmentHost: "Project.supabase.co" }),
-    "tutor-bulk-import-v2:project.supabase.co:admin-1",
+    "tutor-bulk-import-v3:project.supabase.co:admin-1",
   );
   assert.notEqual(
     tutorBulkImportStorageKey({ adminUserId: "a", environmentHost: "host-a" }),
@@ -97,4 +101,44 @@ test("hash and persistence keep staged ids across refresh payloads", () => {
   assert.equal(persisted.items[0].originalId, item.originalId);
   assert.equal(persisted.items[0].contentSha256, sha);
   assert.deepEqual(summarizeTutorBulkImport([item]).staged, 1);
+});
+
+test("failed rows without server ids survive persistence and hydration", () => {
+  const failed = createTutorBulkImportItem({ localId: "math-1", filename: "math.pdf", byteSize: 246_000 });
+  failed.status = "failed";
+  failed.errorCode = "unsupported";
+  failed.contentSha256 = "a".repeat(64);
+  failed.progress = 0;
+  const uploading = createTutorBulkImportItem({ localId: "social-1", filename: "social.pdf", byteSize: 15_770_000 });
+  uploading.status = "uploading";
+  uploading.contentSha256 = "b".repeat(64);
+  uploading.progress = 25;
+  uploading.curriculumFileId = "22222222-2222-4222-8222-222222222222";
+  const persisted = persistTutorBulkImport([failed, uploading]);
+  assert.equal(persisted.items.length, 2);
+  assert.equal(persisted.items.find((row) => row.localId === "math-1")?.status, "failed");
+  assert.equal(persisted.items.find((row) => row.localId === "math-1")?.errorCode, "unsupported");
+  assert.equal(persisted.items.find((row) => row.localId === "social-1")?.status, "failed");
+  assert.equal(persisted.items.find((row) => row.localId === "social-1")?.curriculumFileId, uploading.curriculumFileId);
+  const restoredFailed = hydrateTutorBulkImportItem(persisted.items.find((row) => row.localId === "math-1")!);
+  const restoredSocial = hydrateTutorBulkImportItem(persisted.items.find((row) => row.localId === "social-1")!);
+  assert.equal(restoredFailed.status, "failed");
+  assert.equal(restoredFailed.errorCode, "unsupported");
+  assert.equal(restoredSocial.status, "failed");
+  assert.equal(restoredSocial.curriculumFileId, uploading.curriculumFileId);
+  assert.equal(tutorBulkImportNeedsFileReselect(restoredFailed, false), true);
+  assert.equal(tutorBulkImportRetryEligible(restoredFailed, false), false);
+  assert.equal(tutorBulkImportRetryEligible(restoredFailed, true), true);
+  assert.equal(fileMatchesTutorBulkImportItem({ name: "math.pdf", size: 246_000 } as File, restoredFailed), true);
+  assert.equal(fileMatchesTutorBulkImportItem({ name: "other.pdf", size: 246_000 } as File, restoredFailed), false);
+  assert.deepEqual(summarizeTutorBulkImport([restoredFailed, restoredSocial]), {
+    total: 2,
+    queued: 0,
+    active: 0,
+    staged: 0,
+    duplicate: 0,
+    incomplete: 0,
+    failed: 2,
+    cancelled: 0,
+  });
 });

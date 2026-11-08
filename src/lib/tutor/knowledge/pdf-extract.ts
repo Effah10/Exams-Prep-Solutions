@@ -151,11 +151,18 @@ function pdfErrorCode(error: unknown): TutorPdfProblem {
   const message = error && typeof error === "object" && "message" in error ? String(error.message) : String(error ?? "");
   if (name === "PasswordException") return "encrypted";
   if (name === "InvalidPDFException") return "malformed";
-  if (name === "TutorPdfConfigurationError" || /standard fonts are not available/i.test(message)) return "configuration";
+  if (
+    name === "TutorPdfConfigurationError"
+    || /standard fonts? are not available/i.test(message)
+    || /standardFontDataUrl|LiberationSans|Foxit(?:Fixed|Serif|Symbol|Dingbats)/i.test(message)
+    || /ENOENT.*(?:standard_fonts|LiberationSans|Foxit)/i.test(message)
+  ) {
+    return "configuration";
+  }
   return "unsupported";
 }
 
-function reportPdfFailure(stage: string, error: unknown, code: TutorPdfProblem) {
+function reportPdfFailure(stage: string, error: unknown, code: TutorPdfProblem, extra?: Record<string, unknown>) {
   const name = error && typeof error === "object" && "name" in error ? String(error.name) : "";
   const message = error && typeof error === "object" && "message" in error ? String(error.message) : String(error ?? "");
   const tried = error && typeof error === "object" && "tried" in error && Array.isArray((error as { tried?: unknown }).tried)
@@ -168,6 +175,7 @@ function reportPdfFailure(stage: string, error: unknown, code: TutorPdfProblem) 
     message: message.slice(0, 500),
     cwd: process.cwd(),
     tried,
+    ...extra,
   });
 }
 
@@ -249,7 +257,7 @@ export async function inspectTutorPdf(bytes: Uint8Array, options?: {
     loaded = await loadPdf(data, deadlineMs);
   } catch (error) {
     const code = pdfErrorCode(error);
-    reportPdfFailure("inspect", error, code);
+    reportPdfFailure("inspect", error, code, { bytes: data.byteLength });
     return { ok: false, code };
   }
   if ("timeout" in loaded) return { ok: false, code: "timeout" };
@@ -287,7 +295,7 @@ export async function extractTutorPdf(bytes: Uint8Array, options?: {
     loaded = await loadPdf(data, deadlineMs);
   } catch (error) {
     const code = pdfErrorCode(error);
-    reportPdfFailure("load", error, code);
+    reportPdfFailure("load", error, code, { bytes: data.byteLength });
     return { ok: false, code };
   }
   if ("timeout" in loaded) return { ok: false, code: "timeout" };
@@ -325,7 +333,7 @@ export async function extractTutorPdf(bytes: Uint8Array, options?: {
   } catch (error) {
     if (error && typeof error === "object" && "name" in error && error.name === "TutorPdfTooLong") return { ok: false, code: "too_long" };
     const code = pdfErrorCode(error);
-    reportPdfFailure("extract", error, code);
+    reportPdfFailure("extract", error, code, { bytes: data.byteLength, pages: document.numPages });
     return { ok: false, code };
   } finally {
     await document.destroy().catch(() => undefined);

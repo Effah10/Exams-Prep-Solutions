@@ -9,6 +9,7 @@ import {
   abortTutorCurriculumUpload,
   beginTutorCurriculumUpload,
   completeTutorCurriculumUpload,
+  curriculumUploadPath,
   extractTutorCurriculumRange,
 } from "@/lib/tutor/knowledge/curriculum-commit.ts";
 import { tutorCurriculumObjectStore } from "@/lib/tutor/knowledge/curriculum-storage.ts";
@@ -141,7 +142,16 @@ export async function stageTutorBulkPdfAction(formData: FormData): Promise<Tutor
           return { data, error: error ? { message: error.message } : null };
         },
       });
-      if (!committed.ok) return { status: "error", code: committed.code, contentSha256 };
+      if (!committed.ok) {
+        console.error("[tutor-bulk-import]", JSON.stringify({
+          stage: "original-extract",
+          code: committed.code,
+          bytes: bytes.byteLength,
+          contentSha256,
+          filename: file.name.slice(0, 180),
+        }));
+        return { status: "error", code: committed.code, contentSha256 };
+      }
       const parsed = parseTutorPdfExtraction(committed.extractionText);
       const pageCount = parsed.sections.reduce((max, section) => Math.max(max, section.pageEnd ?? section.pageStart ?? 0), 0) || null;
       const suggestion = suggestTutorImportMetadata(file.name, committed.extractionText);
@@ -328,6 +338,30 @@ export async function abortTutorBulkCurriculumAction(fileId: string) {
     call: curriculumCall(supabase),
   });
   return aborted.ok ? { status: "ok" as const } : { status: "error" as const, code: aborted.code };
+}
+
+/** Re-signs a still-pending private upload so the client can resume without creating a duplicate reservation. */
+export async function resignTutorBulkCurriculumAction(fileId: string) {
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { status: "error" as const, code: "forbidden" as const };
+  if (!/^[0-9a-f-]{36}$/i.test(fileId)) return { status: "error" as const, code: "invalid" as const };
+  const supabase = await createSupabaseServerClient();
+  const state = await supabase.rpc("admin_read_tutor_curriculum_upload_state", { p_file_id: fileId });
+  if (state.error) return { status: "error" as const, code: tutorActionCode(state.error.message) };
+  const status = state.data && typeof state.data === "object" ? (state.data as { status?: unknown }).status : null;
+  if (status === "ready") {
+    return { status: "ready" as const, fileId };
+  }
+  if (status !== "pending") return { status: "error" as const, code: "busy" as const };
+  const store = tutorCurriculumObjectStore();
+  const uploadPath = curriculumUploadPath(fileId);
+  const existing = await store.get(uploadPath);
+  if (existing && existing.byteLength > 0) {
+    return { status: "uploaded" as const, fileId };
+  }
+  const signed = await store.sign(uploadPath);
+  if (!signed) return { status: "error" as const, code: "unavailable" as const };
+  return { status: "ok" as const, fileId, storagePath: uploadPath, token: signed.token };
 }
 
 export async function saveTutorBulkWorkspaceAction(input: {

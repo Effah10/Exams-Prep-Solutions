@@ -3,11 +3,27 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const FONT_FILE = "LiberationSans-Regular.ttf";
+/** pdf.js reads these by basename from standardFontDataUrl. One missing file becomes an extract-time failure. */
+const REQUIRED_FONT_FILES = [
+  "LiberationSans-Regular.ttf",
+  "LiberationSans-Bold.ttf",
+  "LiberationSans-Italic.ttf",
+  "LiberationSans-BoldItalic.ttf",
+  "FoxitFixed.pfb",
+  "FoxitFixedBold.pfb",
+  "FoxitFixedItalic.pfb",
+  "FoxitFixedBoldItalic.pfb",
+  "FoxitSerif.pfb",
+  "FoxitSerifBold.pfb",
+  "FoxitSerifItalic.pfb",
+  "FoxitSerifBoldItalic.pfb",
+  "FoxitSymbol.pfb",
+  "FoxitDingbats.pfb",
+] as const;
 
 export type TutorPdfFontResolution =
   | { ok: true; directory: string; source: string }
-  | { ok: false; tried: string[]; cwd: string };
+  | { ok: false; tried: string[]; cwd: string; missing?: string[] };
 
 function withTrailingSep(directory: string) {
   return directory.endsWith(path.sep) ? directory : `${directory}${path.sep}`;
@@ -15,7 +31,12 @@ function withTrailingSep(directory: string) {
 
 function tryDirectory(directory: string, tried: string[]) {
   tried.push(directory);
-  return existsSync(path.join(directory, FONT_FILE)) ? withTrailingSep(directory) : null;
+  const missing = REQUIRED_FONT_FILES.filter((name) => !existsSync(path.join(directory, name)));
+  if (missing.length > 0) {
+    tried.push(`${directory}:missing:${missing.join(",")}`);
+    return null;
+  }
+  return withTrailingSep(directory);
 }
 
 /**

@@ -14,21 +14,24 @@ import {
   beginTutorBulkCurriculumAction,
   completeTutorBulkCurriculumAction,
   lookupTutorBulkPdfAction,
+  resignTutorBulkCurriculumAction,
   revalidateTutorBulkImportItemAction,
   saveTutorBulkWorkspaceAction,
   stageTutorBulkPdfAction,
 } from "@/lib/admin/tutor-bulk-import-actions";
 import {
   createTutorBulkImportItem,
-  parseIncompleteExtractionNote,
+  fileMatchesTutorBulkImportItem,
+  hydrateTutorBulkImportItem,
   persistTutorBulkImport,
   readPersistedTutorBulkImport,
   runTutorBulkImportQueue,
   summarizeTutorBulkImport,
   tutorBulkImportEligibleFiles,
+  tutorBulkImportNeedsFileReselect,
   tutorBulkImportPath,
+  tutorBulkImportRetryEligible,
   tutorBulkImportStorageKey,
-  tutorBulkPendingRange,
   type TutorBulkImportFailureCode,
   type TutorBulkImportItem,
 } from "@/lib/tutor/knowledge/bulk-import.ts";
@@ -125,8 +128,12 @@ export function TutorBulkImport({
   const t = useTranslations("admin.tutorSources");
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
+  const reselectInputRef = useRef<HTMLInputElement>(null);
+  const reselectTargetRef = useRef<string | null>(null);
   const filesRef = useRef<Map<string, File>>(new Map());
   const cancelledRef = useRef<Set<string>>(new Set());
+  const runningRef = useRef(false);
+  const itemsRef = useRef<TutorBulkImportItem[]>([]);
   const storageKey = useMemo(
     () => tutorBulkImportStorageKey({ adminUserId, environmentHost }),
     [adminUserId, environmentHost],
@@ -139,6 +146,11 @@ export function TutorBulkImport({
   const [message, setMessage] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const [filePresence, setFilePresence] = useState(0);
+
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
 
   useEffect(() => {
     let cancelled = false;
@@ -150,43 +162,48 @@ export function TutorBulkImport({
       }
       const restored: TutorBulkImportItem[] = [];
       for (const row of persisted.items) {
-        if (!row.originalId && !row.curriculumFileId) continue;
-        const checked = await revalidateTutorBulkImportItemAction({
-          originalId: row.originalId,
-          curriculumFileId: row.curriculumFileId,
-          contentSha256: row.contentSha256,
-        });
-        if (cancelled) return;
-        if (checked.status !== "ok") continue;
-        const incomplete = parseIncompleteExtractionNote(checked.extractionNotes);
-        const pending = checked.pageCount && checked.rangeEnd
-          ? tutorBulkPendingRange(checked.pageCount, checked.rangeEnd)
-          : incomplete && checked.pageCount
-            ? tutorBulkPendingRange(checked.pageCount, incomplete.start - 1)
-            : null;
-        const item = createTutorBulkImportItem({ localId: row.localId, filename: row.filename, byteSize: row.byteSize });
-        restored.push({
-          ...item,
-          ...row,
-          contentSha256: checked.contentSha256 ?? row.contentSha256,
-          originalId: checked.originalId ?? row.originalId,
-          curriculumFileId: checked.curriculumFileId ?? row.curriculumFileId,
-          sourceId: checked.sourceId ?? row.sourceId,
-          pageCount: checked.pageCount ?? row.pageCount,
-          extractedPageStart: checked.rangeStart ?? row.extractedPageStart,
-          extractedPageEnd: checked.rangeEnd ?? row.extractedPageEnd,
-          pendingPageStart: pending?.start ?? row.pendingPageStart,
-          pendingPageEnd: pending?.end ?? row.pendingPageEnd,
-          status: pending || incomplete ? "incomplete" : row.identicalReuse ? "duplicate" : "staged",
-          progress: 100,
-          errorCode: null,
-          suggestion: suggestTutorImportMetadata(row.filename),
-        });
+        if (row.originalId || row.curriculumFileId) {
+          const checked = await revalidateTutorBulkImportItemAction({
+            originalId: row.originalId,
+            curriculumFileId: row.curriculumFileId,
+            contentSha256: row.contentSha256,
+          });
+          if (cancelled) return;
+          if (checked.status === "ok") {
+            const item = hydrateTutorBulkImportItem(row, {
+              server: {
+                contentSha256: checked.contentSha256,
+                originalId: checked.originalId,
+                curriculumFileId: checked.curriculumFileId,
+                sourceId: checked.sourceId,
+                pageCount: checked.pageCount,
+                rangeStart: checked.rangeStart,
+                rangeEnd: checked.rangeEnd,
+                extractionNotes: checked.extractionNotes,
+              },
+            });
+            item.suggestion = suggestTutorImportMetadata(item.filename);
+            restored.push(item);
+            continue;
+          }
+          if (row.status === "failed" || row.status === "queued" || row.status === "cancelled") {
+            const item = hydrateTutorBulkImportItem(row);
+            item.suggestion = suggestTutorImportMetadata(item.filename);
+            if (row.curriculumFileId) item.curriculumFileId = row.curriculumFileId;
+            restored.push(item);
+            continue;
+          }
+          continue;
+        }
+        const item = hydrateTutorBulkImportItem(row);
+        item.suggestion = suggestTutorImportMetadata(item.filename);
+        restored.push(item);
       }
       if (cancelled) return;
       setItems(restored);
       setReviews(Object.fromEntries(restored.map((item) => [item.localId, reviewFromItem(item, subjects)])));
       setHydrated(true);
+      setFilePresence((value) => value + 1);
     }
     void restore();
     return () => {
@@ -200,9 +217,32 @@ export function TutorBulkImport({
   }, [hydrated, items, storageKey]);
 
   const summary = useMemo(() => summarizeTutorBulkImport(items), [items]);
+  const retryTargets = useMemo(
+    () => items.filter((item) => tutorBulkImportRetryEligible(item, filesRef.current.has(item.localId))),
+    // filePresence invalidates when files are attached/detached during the session.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [items, filePresence],
+  );
 
   const patchItem = useCallback((localId: string, patch: Partial<TutorBulkImportItem>) => {
     setItems((current) => current.map((item) => (item.localId === localId ? { ...item, ...patch } : item)));
+  }, []);
+
+  const removeItem = useCallback((localId: string) => {
+    cancelledRef.current.add(localId);
+    filesRef.current.delete(localId);
+    setItems((current) => current.filter((item) => item.localId !== localId));
+    setReviews((current) => {
+      const next = { ...current };
+      delete next[localId];
+      return next;
+    });
+    setSelected((current) => {
+      const next = { ...current };
+      delete next[localId];
+      return next;
+    });
+    setFilePresence((value) => value + 1);
   }, []);
 
   const enqueue = useCallback((fileList: FileList | File[]) => {
@@ -223,8 +263,148 @@ export function TutorBulkImport({
     }
     setItems((current) => [...current, ...nextItems]);
     setReviews((current) => ({ ...current, ...nextReviews }));
+    setFilePresence((value) => value + 1);
     setMessage(null);
   }, [subjects, t]);
+
+  async function attachReselectedFile(localId: string, file: File) {
+    const current = itemsRef.current.find((item) => item.localId === localId);
+    if (!current) return;
+    if (!/\.pdf$/i.test(file.name)) {
+      setMessage(t("bulkImport.pdfOnly"));
+      return;
+    }
+    const sha = await sha256Hex(file);
+    if (!fileMatchesTutorBulkImportItem(file, current, sha)) {
+      setMessage(t("bulkImport.reselectMismatch", { filename: current.filename }));
+      return;
+    }
+    filesRef.current.set(localId, file);
+    cancelledRef.current.delete(localId);
+    patchItem(localId, {
+      contentSha256: current.contentSha256 ?? sha,
+      status: current.status === "failed" ? "failed" : "queued",
+      errorCode: current.status === "failed" ? current.errorCode : null,
+    });
+    setFilePresence((value) => value + 1);
+    setMessage(t("bulkImport.reselectReady", { filename: current.filename }));
+  }
+
+  async function processCurriculumFile(item: TutorBulkImportItem, file: File, contentSha256: string) {
+    let fileId = item.curriculumFileId;
+    let storagePath: string | null = null;
+    let token: string | null = null;
+
+    if (fileId) {
+      const resumed = await resignTutorBulkCurriculumAction(fileId);
+      if (resumed.status === "ready" || resumed.status === "uploaded") {
+        patchItem(item.localId, { status: "extracting", contentSha256, curriculumFileId: fileId, progress: 70, errorCode: null });
+        const completed = await completeTutorBulkCurriculumAction(fileId, file.name);
+        if (completed.status !== "ok") {
+          patchItem(item.localId, { status: "failed", errorCode: completed.code as TutorBulkImportFailureCode, contentSha256, curriculumFileId: fileId, progress: 0 });
+          return;
+        }
+        patchItem(item.localId, {
+          contentSha256: completed.contentSha256,
+          status: completed.identicalReuse ? "duplicate" : completed.incomplete ? "incomplete" : "staged",
+          progress: 100,
+          originalId: completed.originalId,
+          curriculumFileId: completed.curriculumFileId,
+          sourceId: completed.sourceId,
+          pageCount: completed.pageCount,
+          extractedPageStart: completed.extractedPageStart,
+          extractedPageEnd: completed.extractedPageEnd,
+          pendingPageStart: completed.pendingPageStart,
+          pendingPageEnd: completed.pendingPageEnd,
+          identicalReuse: completed.identicalReuse,
+          suggestion: completed.suggestion,
+          errorCode: null,
+        });
+        setReviews((current) => ({
+          ...current,
+          [item.localId]: reviewFromItem({ ...item, suggestion: completed.suggestion, contentSha256: completed.contentSha256 }, subjects),
+        }));
+        return;
+      }
+      if (resumed.status === "ok") {
+        storagePath = resumed.storagePath;
+        token = resumed.token;
+        fileId = resumed.fileId;
+      } else {
+        fileId = null;
+      }
+    }
+
+    if (!fileId || !storagePath || !token) {
+      patchItem(item.localId, { status: "uploading", contentSha256, progress: 25, errorCode: null });
+      const begun = await beginTutorBulkCurriculumAction(file.name, file.size, contentSha256);
+      if (begun.status === "reuse") {
+        patchItem(item.localId, {
+          contentSha256: begun.contentSha256,
+          status: begun.originalId ? "duplicate" : "incomplete",
+          progress: 100,
+          originalId: begun.originalId,
+          curriculumFileId: begun.curriculumFileId,
+          sourceId: begun.sourceId,
+          pageCount: begun.pageCount,
+          identicalReuse: true,
+          suggestion: suggestTutorImportMetadata(file.name),
+          errorCode: null,
+        });
+        return;
+      }
+      if (begun.status !== "ok") {
+        patchItem(item.localId, { status: "failed", errorCode: begun.code as TutorBulkImportFailureCode, contentSha256, progress: 0 });
+        return;
+      }
+      fileId = begun.fileId;
+      storagePath = begun.storagePath;
+      token = begun.token;
+      patchItem(item.localId, { curriculumFileId: fileId, contentSha256, status: "uploading", progress: 35, errorCode: null });
+    }
+
+    if (cancelledRef.current.has(item.localId)) {
+      await abortTutorBulkCurriculumAction(fileId);
+      patchItem(item.localId, { status: "cancelled", contentSha256, curriculumFileId: null, progress: 0 });
+      return;
+    }
+
+    const uploaded = await createSupabaseBrowserClient().storage.from(TUTOR_CURRICULUM_BUCKET).uploadToSignedUrl(storagePath, token, file, {
+      contentType: "application/pdf",
+      upsert: false,
+    });
+    if (uploaded.error) {
+      await abortTutorBulkCurriculumAction(fileId);
+      patchItem(item.localId, { status: "failed", errorCode: "unavailable", contentSha256, curriculumFileId: null, progress: 0 });
+      return;
+    }
+    patchItem(item.localId, { status: "extracting", curriculumFileId: fileId, progress: 70 });
+    const completed = await completeTutorBulkCurriculumAction(fileId, file.name);
+    if (completed.status !== "ok") {
+      patchItem(item.localId, { status: "failed", errorCode: completed.code as TutorBulkImportFailureCode, contentSha256, curriculumFileId: fileId, progress: 0 });
+      return;
+    }
+    patchItem(item.localId, {
+      contentSha256: completed.contentSha256,
+      status: completed.identicalReuse ? "duplicate" : completed.incomplete ? "incomplete" : "staged",
+      progress: 100,
+      originalId: completed.originalId,
+      curriculumFileId: completed.curriculumFileId,
+      sourceId: completed.sourceId,
+      pageCount: completed.pageCount,
+      extractedPageStart: completed.extractedPageStart,
+      extractedPageEnd: completed.extractedPageEnd,
+      pendingPageStart: completed.pendingPageStart,
+      pendingPageEnd: completed.pendingPageEnd,
+      identicalReuse: completed.identicalReuse,
+      suggestion: completed.suggestion,
+      errorCode: null,
+    });
+    setReviews((current) => ({
+      ...current,
+      [item.localId]: reviewFromItem({ ...item, suggestion: completed.suggestion, contentSha256: completed.contentSha256 }, subjects),
+    }));
+  }
 
   async function processOne(item: TutorBulkImportItem) {
     if (cancelledRef.current.has(item.localId)) {
@@ -233,8 +413,8 @@ export function TutorBulkImport({
     }
     const file = filesRef.current.get(item.localId);
     if (!file) {
-      if (item.originalId || item.curriculumFileId) return;
-      patchItem(item.localId, { status: "failed", errorCode: "invalid", progress: 0 });
+      if (item.originalId || (item.curriculumFileId && item.identicalReuse)) return;
+      patchItem(item.localId, { status: "failed", errorCode: item.errorCode ?? "invalid", progress: 0 });
       return;
     }
     if (file.size > TUTOR_MAX_CURRICULUM_BYTES) {
@@ -243,6 +423,11 @@ export function TutorBulkImport({
     }
     patchItem(item.localId, { status: "hashing", progress: 10, errorCode: null });
     const contentSha256 = await sha256Hex(file);
+    if (item.contentSha256 && item.contentSha256 !== contentSha256) {
+      patchItem(item.localId, { status: "failed", errorCode: "invalid", progress: 0 });
+      setMessage(t("bulkImport.reselectMismatch", { filename: item.filename }));
+      return;
+    }
     if (cancelledRef.current.has(item.localId)) {
       patchItem(item.localId, { status: "cancelled", contentSha256, progress: 0 });
       return;
@@ -262,6 +447,7 @@ export function TutorBulkImport({
         extractedPageEnd: lookedUp.rangeEnd,
         identicalReuse: true,
         suggestion,
+        errorCode: null,
       });
       setReviews((current) => ({ ...current, [item.localId]: reviewFromItem({ ...item, suggestion, contentSha256 }, subjects) }));
       return;
@@ -274,7 +460,7 @@ export function TutorBulkImport({
     }
 
     if (path === "original") {
-      patchItem(item.localId, { status: "extracting", contentSha256, progress: 40 });
+      patchItem(item.localId, { status: "extracting", contentSha256, progress: 40, errorCode: null });
       const body = new FormData();
       body.set("file", file);
       const staged = await stageTutorBulkPdfAction(body);
@@ -296,75 +482,23 @@ export function TutorBulkImport({
         pendingPageEnd: staged.pendingPageEnd,
         identicalReuse: staged.identicalReuse,
         suggestion: staged.suggestion,
+        errorCode: null,
       });
       setReviews((current) => ({ ...current, [item.localId]: reviewFromItem({ ...item, suggestion: staged.suggestion, contentSha256: staged.contentSha256 }, subjects) }));
       return;
     }
 
-    patchItem(item.localId, { status: "uploading", contentSha256, progress: 25 });
-    const begun = await beginTutorBulkCurriculumAction(file.name, file.size, contentSha256);
-    if (begun.status === "reuse") {
-      patchItem(item.localId, {
-        contentSha256: begun.contentSha256,
-        status: begun.originalId ? "duplicate" : "incomplete",
-        progress: 100,
-        originalId: begun.originalId,
-        curriculumFileId: begun.curriculumFileId,
-        sourceId: begun.sourceId,
-        pageCount: begun.pageCount,
-        identicalReuse: true,
-        suggestion: suggestTutorImportMetadata(file.name),
-      });
-      return;
-    }
-    if (begun.status !== "ok") {
-      patchItem(item.localId, { status: "failed", errorCode: begun.code as TutorBulkImportFailureCode, contentSha256, progress: 0 });
-      return;
-    }
-    if (cancelledRef.current.has(item.localId)) {
-      await abortTutorBulkCurriculumAction(begun.fileId);
-      patchItem(item.localId, { status: "cancelled", contentSha256, progress: 0 });
-      return;
-    }
-    const uploaded = await createSupabaseBrowserClient().storage.from(TUTOR_CURRICULUM_BUCKET).uploadToSignedUrl(begun.storagePath, begun.token, file, {
-      contentType: "application/pdf",
-      upsert: false,
-    });
-    if (uploaded.error) {
-      await abortTutorBulkCurriculumAction(begun.fileId);
-      patchItem(item.localId, { status: "failed", errorCode: "unavailable", contentSha256, progress: 0 });
-      return;
-    }
-    patchItem(item.localId, { status: "extracting", progress: 70 });
-    const completed = await completeTutorBulkCurriculumAction(begun.fileId, file.name);
-    if (completed.status !== "ok") {
-      patchItem(item.localId, { status: "failed", errorCode: completed.code as TutorBulkImportFailureCode, contentSha256, progress: 0 });
-      return;
-    }
-    patchItem(item.localId, {
-      contentSha256: completed.contentSha256,
-      status: completed.identicalReuse ? "duplicate" : completed.incomplete ? "incomplete" : "staged",
-      progress: 100,
-      originalId: completed.originalId,
-      curriculumFileId: completed.curriculumFileId,
-      sourceId: completed.sourceId,
-      pageCount: completed.pageCount,
-      extractedPageStart: completed.extractedPageStart,
-      extractedPageEnd: completed.extractedPageEnd,
-      pendingPageStart: completed.pendingPageStart,
-      pendingPageEnd: completed.pendingPageEnd,
-      identicalReuse: completed.identicalReuse,
-      suggestion: completed.suggestion,
-    });
-    setReviews((current) => ({
-      ...current,
-      [item.localId]: reviewFromItem({ ...item, suggestion: completed.suggestion, contentSha256: completed.contentSha256 }, subjects),
-    }));
+    await processCurriculumFile(item, file, contentSha256);
   }
 
   async function startQueue(targets?: TutorBulkImportItem[]) {
-    const queue = (targets ?? items).filter((item) => item.status === "queued" || item.status === "failed");
+    if (runningRef.current) return;
+    const queue = (targets ?? itemsRef.current).filter((item) => {
+      if (targets) return tutorBulkImportRetryEligible(item, filesRef.current.has(item.localId));
+      return item.status === "queued" && filesRef.current.has(item.localId);
+    });
     if (queue.length === 0) return;
+    runningRef.current = true;
     setRunning(true);
     setMessage(null);
     await runTutorBulkImportQueue(queue, TUTOR_BULK_IMPORT_CONCURRENCY, async (item) => {
@@ -377,12 +511,12 @@ export function TutorBulkImport({
     }, {
       isCancelled: (item) => cancelledRef.current.has(item.localId),
     });
+    runningRef.current = false;
     setRunning(false);
-    router.refresh();
   }
 
   function cancelPending() {
-    for (const item of items) {
+    for (const item of itemsRef.current) {
       if (item.status === "queued" || item.status === "hashing" || item.status === "uploading" || item.status === "extracting") {
         cancelledRef.current.add(item.localId);
         patchItem(item.localId, { status: "cancelled" });
@@ -487,6 +621,20 @@ export function TutorBulkImport({
             event.target.value = "";
           }}
         />
+        <input
+          ref={reselectInputRef}
+          className={styles.fileInput}
+          type="file"
+          accept="application/pdf,.pdf"
+          aria-label={t("bulkImport.reselectFile")}
+          onChange={(event) => {
+            const localId = reselectTargetRef.current;
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            reselectTargetRef.current = null;
+            if (localId && file) void attachReselectedFile(localId, file);
+          }}
+        />
         <Upload aria-hidden="true" size={20} />
         <p className={styles.note}>{t("bulkImport.dropHelp")}</p>
         <Button type="button" variant="secondary" onClick={() => inputRef.current?.click()}>{t("bulkImport.chooseFiles")}</Button>
@@ -496,7 +644,8 @@ export function TutorBulkImport({
         <div className={styles.head}>
           <p className={styles.note}>
             {t("bulkImport.queueSummary", {
-              total: summary.total,
+              queued: summary.queued,
+              active: summary.active,
               staged: summary.staged,
               incomplete: summary.incomplete,
               failed: summary.failed,
@@ -507,15 +656,22 @@ export function TutorBulkImport({
             <Button type="button" variant="brand" pending={running} pendingLabel={t("extracting")} onClick={() => void startQueue()}>
               {t("bulkImport.start")}
             </Button>
-            <Button type="button" variant="secondary" onClick={() => void startQueue(items.filter((item) => item.status === "failed"))}>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={running || retryTargets.length === 0}
+              onClick={() => void startQueue(retryTargets)}
+            >
               {t("bulkImport.retryFailed")}
             </Button>
-            <Button type="button" variant="secondary" onClick={cancelPending}>{t("bulkImport.cancelPending")}</Button>
+            <Button type="button" variant="secondary" disabled={running || summary.active + summary.queued === 0} onClick={cancelPending}>
+              {t("bulkImport.cancelPending")}
+            </Button>
           </div>
         </div>
 
         <div className={styles.tableWrap}>
-          <table className={styles.table}>
+          <table className={styles.dataTable}>
             <thead>
               <tr>
                 <th scope="col">{t("bulkImport.columns.file")}</th>
@@ -529,43 +685,61 @@ export function TutorBulkImport({
             <tbody>
               {items.length === 0 ? (
                 <tr><td colSpan={6}>{t("bulkImport.empty")}</td></tr>
-              ) : items.map((item) => (
-                <tr key={item.localId}>
-                  <td>
-                    <div className={styles.fileMeta}>
-                      <span className={styles.icon} data-kind="staged"><FileText aria-hidden="true" size={16} /></span>
-                      <strong>{item.filename}</strong>
-                    </div>
-                    {item.errorCode ? <p className={cn(team.status, team.statusError)}>{t(errorKey(item.errorCode))}</p> : null}
-                    {item.pendingPageStart ? (
-                      <p className={styles.note}>
-                        {t("bulkImport.pendingRange", {
-                          extractedStart: item.extractedPageStart ?? 1,
-                          extractedEnd: item.extractedPageEnd ?? 0,
-                          pendingStart: item.pendingPageStart,
-                          pendingEnd: item.pendingPageEnd ?? item.pendingPageStart,
-                          total: item.pageCount ?? 0,
-                        })}
-                      </p>
-                    ) : null}
-                  </td>
-                  <td>{formatSize(item.byteSize)}</td>
-                  <td>{item.pageCount ?? "—"}</td>
-                  <td>{item.progress}%</td>
-                  <td>{t(`bulkImport.status.${item.status}`)}</td>
-                  <td>
-                    {item.originalId ? (
-                      <Link href={`${basePath}/original/${item.originalId}`}>{t("open")}</Link>
-                    ) : item.curriculumFileId ? (
-                      <Link href={`${basePath}/curriculum/${item.curriculumFileId}`}>{t("bulkImport.extractRanges")}</Link>
-                    ) : (
-                      <button type="button" className={styles.linkButton} onClick={() => { cancelledRef.current.add(item.localId); patchItem(item.localId, { status: "cancelled" }); }}>
-                        <X aria-hidden="true" size={14} /> {t("bulkImport.remove")}
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
+              ) : items.map((item) => {
+                const needsReselect = tutorBulkImportNeedsFileReselect(item, filesRef.current.has(item.localId));
+                return (
+                  <tr key={item.localId}>
+                    <td>
+                      <div className={styles.fileMeta}>
+                        <span className={styles.icon} data-kind="staged"><FileText aria-hidden="true" size={16} /></span>
+                        <strong className={styles.fileName}>{item.filename}</strong>
+                      </div>
+                      {item.errorCode ? <p className={cn(team.status, team.statusError)}>{t(errorKey(item.errorCode))}</p> : null}
+                      {needsReselect ? (
+                        <p className={styles.note}>
+                          {t("bulkImport.reselectHelp")}{" "}
+                          <button
+                            type="button"
+                            className={styles.linkButton}
+                            onClick={() => {
+                              reselectTargetRef.current = item.localId;
+                              reselectInputRef.current?.click();
+                            }}
+                          >
+                            {t("bulkImport.reselectFile")}
+                          </button>
+                        </p>
+                      ) : null}
+                      {item.pendingPageStart ? (
+                        <p className={styles.note}>
+                          {t("bulkImport.pendingRange", {
+                            extractedStart: item.extractedPageStart ?? 1,
+                            extractedEnd: item.extractedPageEnd ?? 0,
+                            pendingStart: item.pendingPageStart,
+                            pendingEnd: item.pendingPageEnd ?? item.pendingPageStart,
+                            total: item.pageCount ?? 0,
+                          })}
+                        </p>
+                      ) : null}
+                    </td>
+                    <td>{formatSize(item.byteSize)}</td>
+                    <td>{item.pageCount ?? "—"}</td>
+                    <td>{item.progress}%</td>
+                    <td>{t(`bulkImport.status.${item.status}`)}</td>
+                    <td>
+                      {item.originalId ? (
+                        <Link href={`${basePath}/original/${item.originalId}`}>{t("open")}</Link>
+                      ) : item.curriculumFileId && (item.status === "staged" || item.status === "incomplete" || item.status === "duplicate") ? (
+                        <Link href={`${basePath}/curriculum/${item.curriculumFileId}`}>{t("bulkImport.extractRanges")}</Link>
+                      ) : (
+                        <button type="button" className={styles.linkButton} onClick={() => removeItem(item.localId)}>
+                          <X aria-hidden="true" size={14} /> {t("bulkImport.remove")}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -621,7 +795,7 @@ export function TutorBulkImport({
         </div>
 
         <div className={styles.tableWrap}>
-          <table className={styles.table}>
+          <table className={styles.dataTable}>
             <thead>
               <tr>
                 <th scope="col">
