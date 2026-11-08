@@ -50,6 +50,8 @@ export type TutorBulkImportItem = {
   suggestion: TutorImportSuggestion | null;
   metadataConfirmed: boolean;
   identicalReuse: boolean;
+  /** Local workspace flag after a successful approve in this session/history. Not a server delete marker. */
+  approved: boolean;
 };
 
 export function tutorBulkImportPath(byteSize: number): "original" | "curriculum" | "too_large" | "too_small_non_pdf" {
@@ -108,6 +110,80 @@ export function createTutorBulkImportItem(input: {
     suggestion: null,
     metadataConfirmed: false,
     identicalReuse: false,
+    approved: false,
+  };
+}
+
+/** Stable key for dismiss persistence so cleared rows do not reappear after refresh. */
+export function tutorBulkImportDismissKey(item: Pick<TutorBulkImportItem, "contentSha256" | "originalId" | "curriculumFileId" | "localId">) {
+  if (item.contentSha256) return `sha:${item.contentSha256}`;
+  if (item.originalId) return `original:${item.originalId}`;
+  if (item.curriculumFileId) return `curriculum:${item.curriculumFileId}`;
+  return `local:${item.localId}`;
+}
+
+export function tutorBulkImportIsActive(item: Pick<TutorBulkImportItem, "status">) {
+  return item.status === "queued" || item.status === "hashing" || item.status === "uploading" || item.status === "extracting";
+}
+
+/** Finished workspace rows that may be cleared locally without deleting server content. */
+export function tutorBulkImportIsClearable(item: Pick<TutorBulkImportItem, "status" | "approved" | "metadataConfirmed">) {
+  if (tutorBulkImportIsActive(item)) return false;
+  if (item.status === "failed" || item.status === "incomplete" || item.status === "cancelled") return false;
+  return item.approved || item.status === "staged" || item.status === "duplicate";
+}
+
+export function tutorBulkImportExtractionCoverage(item: Pick<
+  TutorBulkImportItem,
+  "status" | "progress" | "pageCount" | "extractedPageStart" | "extractedPageEnd" | "pendingPageStart" | "pendingPageEnd" | "originalId" | "curriculumFileId"
+>) {
+  const total = item.pageCount;
+  const extractedEnd = item.extractedPageEnd;
+  const extractedStart = item.extractedPageStart ?? 1;
+  const uploaded = Boolean(item.originalId || item.curriculumFileId)
+    || item.status === "staged"
+    || item.status === "incomplete"
+    || item.status === "duplicate"
+    || (item.status === "extracting" && item.progress >= 100);
+
+  if (item.status === "hashing" || item.status === "uploading" || (item.status === "extracting" && !extractedEnd)) {
+    return {
+      phase: "upload" as const,
+      uploadProgress: item.progress,
+      extractedPages: null as number | null,
+      totalPages: total,
+      remainingPages: null as number | null,
+      nextStart: item.pendingPageStart,
+      nextEnd: item.pendingPageEnd,
+      uploaded: false,
+    };
+  }
+
+  if (total && extractedEnd) {
+    const remaining = Math.max(total - extractedEnd, 0);
+    return {
+      phase: remaining > 0 ? "partial" as const : "complete" as const,
+      uploadProgress: 100,
+      extractedPages: extractedEnd,
+      extractedStart,
+      totalPages: total,
+      remainingPages: remaining,
+      nextStart: item.pendingPageStart,
+      nextEnd: item.pendingPageEnd,
+      uploaded: true,
+    };
+  }
+
+  return {
+    phase: uploaded ? "complete" as const : "upload" as const,
+    uploadProgress: uploaded ? 100 : item.progress,
+    extractedPages: extractedEnd,
+    extractedStart,
+    totalPages: total,
+    remainingPages: null as number | null,
+    nextStart: item.pendingPageStart,
+    nextEnd: item.pendingPageEnd,
+    uploaded,
   };
 }
 
@@ -159,7 +235,7 @@ export function summarizeTutorBulkImport(items: readonly TutorBulkImportItem[]) 
   return counts;
 }
 
-const STORAGE_KEY_PREFIX = "tutor-bulk-import-v3";
+const STORAGE_KEY_PREFIX = "tutor-bulk-import-v4";
 
 export type TutorBulkImportPersistedItem = {
   localId: string;
@@ -179,11 +255,14 @@ export type TutorBulkImportPersistedItem = {
   pendingPageEnd: number | null;
   identicalReuse: boolean;
   metadataConfirmed: boolean;
+  approved: boolean;
 };
 
 export type TutorBulkImportPersisted = {
-  version: 3;
+  version: 4;
   items: TutorBulkImportPersistedItem[];
+  /** Dismissed keys (sha/original/curriculum/local). Cleared locally only — server content remains. */
+  dismissedKeys: string[];
 };
 
 const TERMINAL_PERSIST_STATUSES = new Set<TutorBulkImportItemStatus>([
@@ -209,9 +288,13 @@ export function normalizeTutorBulkImportPersistStatus(item: TutorBulkImportItem)
   return item.status;
 }
 
-export function persistTutorBulkImport(items: readonly TutorBulkImportItem[]): TutorBulkImportPersisted {
+export function persistTutorBulkImport(
+  items: readonly TutorBulkImportItem[],
+  dismissedKeys: readonly string[] = [],
+): TutorBulkImportPersisted {
   return {
-    version: 3,
+    version: 4,
+    dismissedKeys: [...new Set(dismissedKeys.filter(Boolean))],
     items: items
       .map((item) => {
         const status = normalizeTutorBulkImportPersistStatus(item);
@@ -240,6 +323,7 @@ export function persistTutorBulkImport(items: readonly TutorBulkImportItem[]): T
           pendingPageEnd: item.pendingPageEnd,
           identicalReuse: item.identicalReuse,
           metadataConfirmed: item.metadataConfirmed,
+          approved: item.approved === true,
         } satisfies TutorBulkImportPersistedItem;
       })
       .filter((item): item is TutorBulkImportPersistedItem => item !== null),
@@ -249,10 +333,14 @@ export function persistTutorBulkImport(items: readonly TutorBulkImportItem[]): T
 export function readPersistedTutorBulkImport(raw: string | null): TutorBulkImportPersisted | null {
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw) as TutorBulkImportPersisted & { version?: number };
+    const parsed = JSON.parse(raw) as TutorBulkImportPersisted & { version?: number; dismissedKeys?: unknown };
     if (!parsed || !Array.isArray(parsed.items)) return null;
+    const dismissedKeys = Array.isArray(parsed.dismissedKeys)
+      ? parsed.dismissedKeys.filter((key): key is string => typeof key === "string" && key.length > 0)
+      : [];
     return {
-      version: 3,
+      version: 4,
+      dismissedKeys,
       items: parsed.items.map((row) => ({
         localId: String(row.localId ?? ""),
         filename: String(row.filename ?? ""),
@@ -271,7 +359,12 @@ export function readPersistedTutorBulkImport(raw: string | null): TutorBulkImpor
         pendingPageEnd: typeof row.pendingPageEnd === "number" ? row.pendingPageEnd : null,
         identicalReuse: row.identicalReuse === true,
         metadataConfirmed: row.metadataConfirmed === true,
-      })).filter((row) => row.localId && row.filename),
+        approved: row.approved === true,
+      })).filter((row) => {
+        if (!row.localId || !row.filename) return false;
+        const key = tutorBulkImportDismissKey(row);
+        return !dismissedKeys.includes(key);
+      }),
     };
   } catch {
     return null;
@@ -359,5 +452,6 @@ export function hydrateTutorBulkImportItem(
     progress: status === "failed" || status === "queued" || status === "cancelled" ? row.progress : 100,
     errorCode: status === "failed" ? row.errorCode ?? "generic" : null,
     suggestion: null,
+    approved: row.approved === true,
   };
 }

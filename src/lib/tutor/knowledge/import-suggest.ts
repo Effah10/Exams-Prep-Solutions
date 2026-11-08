@@ -3,7 +3,7 @@ import type { TutorResourceKind } from "./limits.ts";
 
 export type TutorImportSubjectHint =
   | { status: "mapped"; label: string; matchKeys: string[] }
-  | { status: "unsupported"; label: string; reason: "outside_pilot" | "ambiguous" }
+  | { status: "unsupported"; label: string; reason: "outside_pilot" | "ambiguous" | "conflict" }
   | { status: "missing"; label: null };
 
 export type TutorImportKindHint = {
@@ -55,13 +55,15 @@ const SUBJECT_PATTERNS: { label: string; matchKeys: string[]; patterns: RegExp[]
   { label: "Art and Design", matchKeys: ["art and design"], patterns: [/\bart[-_\s]?and[-_\s]?design\b/i], status: "unsupported", reason: "outside_pilot" },
 ];
 
-function haystack(filename: string, extractionSample = "") {
-  // Underscores are word characters in JS regexes, so normalize separators before matching.
-  return `${filename}\n${extractionSample}`.replace(/\u0000/g, " ").replace(/[_-]+/g, " ");
+function normalizeEvidence(text: string) {
+  return text.replace(/\u0000/g, " ").replace(/[_-]+/g, " ");
 }
 
-function suggestSubject(text: string): TutorImportSubjectHint {
-  const hits = SUBJECT_PATTERNS.filter((entry) => entry.patterns.some((pattern) => pattern.test(text)));
+function collectSubjectHits(text: string) {
+  return SUBJECT_PATTERNS.filter((entry) => entry.patterns.some((pattern) => pattern.test(text)));
+}
+
+function resolveSubjectHits(hits: ReturnType<typeof collectSubjectHits>): TutorImportSubjectHint {
   if (hits.length === 0) return { status: "missing", label: null };
   // Prefer Additional Mathematics over the broader Core Mathematics patterns when both match.
   const additional = hits.find((hit) => hit.label === "Additional Mathematics");
@@ -70,15 +72,32 @@ function suggestSubject(text: string): TutorImportSubjectHint {
       ? { status: "unsupported", label: additional.label, reason: additional.reason ?? "outside_pilot" }
       : { status: "mapped", label: additional.label, matchKeys: additional.matchKeys };
   }
-  if (hits.length > 1) {
-    const labels = [...new Set(hits.map((hit) => hit.label))];
-    if (labels.length > 1) return { status: "unsupported", label: labels.join(" / "), reason: "ambiguous" };
+  const labels = [...new Set(hits.map((hit) => hit.label))];
+  if (labels.length > 1) {
+    return { status: "unsupported", label: labels.join(" / "), reason: "conflict" };
   }
   const [first] = hits;
   if (first.status === "unsupported") {
     return { status: "unsupported", label: first.label, reason: first.reason ?? "outside_pilot" };
   }
   return { status: "mapped", label: first.label, matchKeys: first.matchKeys };
+}
+
+/**
+ * Filename and cover/heading evidence beat incidental body mentions.
+ * Body text is only consulted when the filename and cover do not name a subject.
+ */
+export function suggestSubjectFromEvidence(filename: string, extractionSample = ""): TutorImportSubjectHint {
+  const fileText = normalizeEvidence(filename);
+  const fromFile = resolveSubjectHits(collectSubjectHits(fileText));
+  if (fromFile.status !== "missing") return fromFile;
+
+  // Cover / early headings only — not the full body, which often cross-references other subjects.
+  const cover = normalizeEvidence(extractionSample.slice(0, 1200));
+  const fromCover = resolveSubjectHits(collectSubjectHits(cover));
+  if (fromCover.status !== "missing") return fromCover;
+
+  return { status: "missing", label: null };
 }
 
 function suggestKind(text: string): TutorImportKindHint {
@@ -136,11 +155,11 @@ export function suggestTutorImportProvenance(text: string): TutorImportProvenanc
 
 /** Filename and optional extraction sample only. Scope defaults are applied by the bulk import UI. */
 export function suggestTutorImportMetadata(filename: string, extractionSample = ""): TutorImportSuggestion {
-  const text = haystack(filename, extractionSample.slice(0, 4000));
-  const subject = suggestSubject(text);
-  const resourceKind = suggestKind(text);
-  const level = suggestLevel(text);
-  const provenance = suggestTutorImportProvenance(text);
+  const evidence = normalizeEvidence(`${filename}\n${extractionSample.slice(0, 1200)}`);
+  const subject = suggestSubjectFromEvidence(filename, extractionSample);
+  const resourceKind = suggestKind(evidence);
+  const level = suggestLevel(evidence);
+  const provenance = suggestTutorImportProvenance(evidence);
   const needsAttention = subject.status !== "mapped"
     || resourceKind.kind === null
     || resourceKind.confidence === "low"
@@ -148,8 +167,8 @@ export function suggestTutorImportMetadata(filename: string, extractionSample = 
   return {
     title: titleFromFilename(filename),
     subject,
-    countryCode: /\bghana\b|\bwassce\b|\bnacca\b|\beps\b/i.test(text) ? "GH" : "",
-    curriculumCode: /\bwassce\b|\bnacca\b|\beps\b/i.test(text) ? "wassce" : "",
+    countryCode: /\bghana\b|\bwassce\b|\bnacca\b|\beps\b/i.test(evidence) ? "GH" : "",
+    curriculumCode: /\bwassce\b|\bnacca\b|\beps\b/i.test(evidence) ? "wassce" : "",
     levelCode: level.levelCode,
     yearHint: level.yearHint,
     languageCode: "en",
@@ -159,13 +178,38 @@ export function suggestTutorImportMetadata(filename: string, extractionSample = 
   };
 }
 
-/** Resolve a suggested subject label against the admin subject list. Unmapped labels stay empty. */
+export type TutorImportSubjectMapping =
+  | "matched"
+  | "unsupported"
+  | "missing"
+  | "unmatched"
+  | "conflict"
+  | "not_tutor_enabled";
+
+/**
+ * Resolve a suggested subject label against the admin subject list.
+ * Never invents a UUID. Distinguishes conflict, catalogue-missing, and not tutor-enabled.
+ */
 export function matchTutorImportSubjectId(
   hint: TutorImportSubjectHint,
   subjects: readonly { id: string; name: string }[],
-): { subjectId: string; mapping: "matched" | "unsupported" | "missing" | "unmatched" } {
+): { subjectId: string; mapping: TutorImportSubjectMapping } {
   if (hint.status === "missing") return { subjectId: "", mapping: "missing" };
-  if (hint.status === "unsupported") return { subjectId: "", mapping: "unsupported" };
+  if (hint.status === "unsupported" && hint.reason === "conflict") {
+    return { subjectId: "", mapping: "conflict" };
+  }
+  if (hint.status === "unsupported" && hint.reason === "ambiguous") {
+    return { subjectId: "", mapping: "conflict" };
+  }
+  if (hint.status === "unsupported") {
+    const needle = hint.label.toLocaleLowerCase();
+    const inCatalogue = subjects.some((subject) => {
+      const name = subject.name.trim().toLocaleLowerCase();
+      return name === needle || name.includes(needle);
+    });
+    // Outside-pilot subjects that exist in storage stay blocked for tutor routing.
+    return { subjectId: "", mapping: inCatalogue ? "not_tutor_enabled" : "unsupported" };
+  }
   const needle = hint.label.toLocaleLowerCase();
   const exact = subjects.find((subject) => subject.name.trim().toLocaleLowerCase() === needle);
   if (exact) return { subjectId: exact.id, mapping: "matched" };

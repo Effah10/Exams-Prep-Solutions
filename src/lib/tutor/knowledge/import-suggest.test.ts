@@ -31,6 +31,37 @@ test("WASSCE scope alone does not invent a WAEC publisher", () => {
   assert.equal(waecNamed.provenance.label, "WAEC");
 });
 
+test("filename subject beats incidental body mentions of other subjects", () => {
+  const body = [
+    "Economics learning material Year 1",
+    "Students may also revise Core Mathematics and Government topics from other packs.",
+  ].join("\n");
+  const economics = suggestTutorImportMetadata("Economics_LM_Y1_Section_A.pdf", body);
+  assert.equal(economics.subject.status, "unsupported");
+  if (economics.subject.status === "unsupported") {
+    assert.equal(economics.subject.label, "Economics");
+    assert.equal(economics.subject.reason, "outside_pilot");
+  }
+});
+
+test("conflicting filename subjects stay flagged without forcing a core subject", () => {
+  const conflict = suggestTutorImportMetadata("Economics-and-Government-Revision.pdf");
+  assert.equal(conflict.subject.status, "unsupported");
+  if (conflict.subject.status === "unsupported") assert.equal(conflict.subject.reason, "conflict");
+});
+
+test("catalogue subjects outside the tutor pilot are not_tutor_enabled when present", () => {
+  const subjects = [
+    { id: "11111111-1111-4111-8111-111111111111", name: "Chemistry" },
+    { id: "22222222-2222-4222-8222-222222222222", name: "English Language" },
+  ];
+  const hint = suggestTutorImportMetadata("LM-Chemistry-Section-A-Year-1.pdf").subject;
+  assert.deepEqual(matchTutorImportSubjectId(hint, subjects), {
+    subjectId: "",
+    mapping: "not_tutor_enabled",
+  });
+});
+
 test("General Science and Economics are flagged instead of forced into pilot subjects", () => {
   const science = suggestTutorImportMetadata("LM-General-Science-section-5-LVersion.pdf");
   assert.equal(science.subject.status, "unsupported");

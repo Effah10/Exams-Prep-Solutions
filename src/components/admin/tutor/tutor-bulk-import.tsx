@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { FileText, Upload, X } from "lucide-react";
+import { FileText, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -29,7 +29,11 @@ import {
   readPersistedTutorBulkImport,
   runTutorBulkImportQueue,
   summarizeTutorBulkImport,
+  tutorBulkImportDismissKey,
   tutorBulkImportEligibleFiles,
+  tutorBulkImportExtractionCoverage,
+  tutorBulkImportIsActive,
+  tutorBulkImportIsClearable,
   tutorBulkImportNeedsFileReselect,
   tutorBulkImportPath,
   tutorBulkImportRetryEligible,
@@ -37,6 +41,15 @@ import {
   type TutorBulkImportFailureCode,
   type TutorBulkImportItem,
 } from "@/lib/tutor/knowledge/bulk-import.ts";
+import {
+  filterTutorBulkReviewItems,
+  paginateTutorBulkItems,
+  partitionTutorBulkWorkspace,
+  tutorBulkClearableSelection,
+  tutorBulkItemBadges,
+  type TutorBulkStatusBadge,
+  type TutorBulkWorkspaceTab,
+} from "@/lib/tutor/knowledge/bulk-import-workspace.ts";
 import {
   applyTutorBulkDefaultsToReview,
   emptyTutorBulkReviewFields,
@@ -82,6 +95,43 @@ function errorKey(code: string) {
 
 function blankReview(): ReviewFields {
   return emptyTutorBulkReviewFields();
+}
+
+const BADGE_CLASS: Record<TutorBulkStatusBadge["tone"], string> = {
+  amber: styles.badgeAmber,
+  red: styles.badgeRed,
+  green: styles.badgeGreen,
+  muted: styles.badgeMuted,
+};
+
+function continueExtractionHref(item: TutorBulkImportItem, basePath: string) {
+  const coverage = tutorBulkImportExtractionCoverage(item);
+  const incomplete = coverage.phase === "partial" || item.status === "incomplete" || Boolean(item.pendingPageStart);
+  if (!incomplete) return null;
+  if (item.curriculumFileId) return `${basePath}/curriculum/${item.curriculumFileId}`;
+  if (item.originalId) return `${basePath}/original/${item.originalId}`;
+  return null;
+}
+
+function reviewHasUnsavedChanges(
+  item: TutorBulkImportItem,
+  review: ReviewFields | undefined,
+  subjects: readonly SubjectOption[],
+) {
+  if (!review || review.confirmed) return false;
+  if (review.savedRevision || item.metadataConfirmed) return true;
+  const baseline = reviewFromItem(item, subjects);
+  return (
+    review.documentTitle !== baseline.documentTitle
+    || review.subjectId !== baseline.subjectId
+    || review.resourceKind !== baseline.resourceKind
+    || review.countryCode !== baseline.countryCode
+    || review.curriculumCode !== baseline.curriculumCode
+    || review.levelCode !== baseline.levelCode
+    || review.languageCode !== baseline.languageCode
+    || review.provenanceLabel !== baseline.provenanceLabel
+    || review.provenanceNote !== baseline.provenanceNote
+  );
 }
 
 function reviewFromItem(item: TutorBulkImportItem, subjects: readonly SubjectOption[]): ReviewFields {
@@ -156,7 +206,15 @@ export function TutorBulkImport({
   const [message, setMessage] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [hydrated, setHydrated] = useState(false);
-  const [filePresence, setFilePresence] = useState(0);
+  const [attachedIds, setAttachedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [tab, setTab] = useState<TutorBulkWorkspaceTab>("queue");
+  const [dismissedKeys, setDismissedKeys] = useState<string[]>([]);
+  const [reviewSearch, setReviewSearch] = useState("");
+  const [reviewSubject, setReviewSubject] = useState("");
+  const [reviewStatus, setReviewStatus] = useState<"all" | "ready" | "attention" | "incomplete">("all");
+  const [reviewPage, setReviewPage] = useState(1);
+  const [panelId, setPanelId] = useState<string | null>(null);
+  const [replaceSelectedDefaults, setReplaceSelectedDefaults] = useState(false);
 
   useEffect(() => {
     itemsRef.current = items;
@@ -166,7 +224,12 @@ export function TutorBulkImport({
     let cancelled = false;
     async function restore() {
       const persisted = readPersistedTutorBulkImport(window.localStorage.getItem(storageKey));
-      if (!persisted?.items.length) {
+      if (!persisted) {
+        if (!cancelled) setHydrated(true);
+        return;
+      }
+      if (!cancelled) setDismissedKeys(persisted.dismissedKeys);
+      if (!persisted.items.length) {
         if (!cancelled) setHydrated(true);
         return;
       }
@@ -213,7 +276,6 @@ export function TutorBulkImport({
       setItems(restored);
       setReviews(Object.fromEntries(restored.map((item) => [item.localId, reviewFromItem(item, subjects)])));
       setHydrated(true);
-      setFilePresence((value) => value + 1);
     }
     void restore();
     return () => {
@@ -223,15 +285,40 @@ export function TutorBulkImport({
 
   useEffect(() => {
     if (!hydrated) return;
-    window.localStorage.setItem(storageKey, JSON.stringify(persistTutorBulkImport(items)));
-  }, [hydrated, items, storageKey]);
+    window.localStorage.setItem(storageKey, JSON.stringify(persistTutorBulkImport(items, dismissedKeys)));
+  }, [dismissedKeys, hydrated, items, storageKey]);
+
+  useEffect(() => {
+    if (!panelId) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setPanelId(null);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [panelId]);
 
   const summary = useMemo(() => summarizeTutorBulkImport(items), [items]);
+  const workspace = useMemo(() => partitionTutorBulkWorkspace(items), [items]);
+  const filteredReview = useMemo(
+    () => filterTutorBulkReviewItems(workspace.review, reviews, {
+      search: reviewSearch,
+      subjectId: reviewSubject,
+      status: reviewStatus,
+    }),
+    [reviewSearch, reviewStatus, reviewSubject, reviews, workspace.review],
+  );
+  const reviewPageData = useMemo(
+    () => paginateTutorBulkItems(filteredReview, reviewPage),
+    [filteredReview, reviewPage],
+  );
+  const selectedCount = useMemo(
+    () => items.reduce((count, item) => count + (selected[item.localId] ? 1 : 0), 0),
+    [items, selected],
+  );
+  const panelItem = panelId ? items.find((item) => item.localId === panelId) ?? null : null;
   const retryTargets = useMemo(
-    () => items.filter((item) => tutorBulkImportRetryEligible(item, filesRef.current.has(item.localId))),
-    // filePresence invalidates when files are attached/detached during the session.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [items, filePresence],
+    () => items.filter((item) => tutorBulkImportRetryEligible(item, attachedIds.has(item.localId))),
+    [attachedIds, items],
   );
 
   const patchItem = useCallback((localId: string, patch: Partial<TutorBulkImportItem>) => {
@@ -252,7 +339,7 @@ export function TutorBulkImport({
       delete next[localId];
       return next;
     });
-    setFilePresence((value) => value + 1);
+    setAttachedIds(new Set(filesRef.current.keys()));
   }, []);
 
   const enqueue = useCallback((fileList: FileList | File[]) => {
@@ -273,7 +360,8 @@ export function TutorBulkImport({
     }
     setItems((current) => [...current, ...nextItems]);
     setReviews((current) => ({ ...current, ...nextReviews }));
-    setFilePresence((value) => value + 1);
+    setAttachedIds(new Set(filesRef.current.keys()));
+    setTab("queue");
     setMessage(null);
   }, [subjects, t]);
 
@@ -296,7 +384,7 @@ export function TutorBulkImport({
       status: current.status === "failed" ? "failed" : "queued",
       errorCode: current.status === "failed" ? current.errorCode : null,
     });
-    setFilePresence((value) => value + 1);
+    setAttachedIds(new Set(filesRef.current.keys()));
     setMessage(t("bulkImport.reselectReady", { filename: current.filename }));
   }
 
@@ -549,14 +637,14 @@ export function TutorBulkImport({
           resourceKind: defaults.resourceKind,
           provenanceLabel: defaults.provenanceLabel || TUTOR_CLIENT_SUPPLIED_PROVENANCE,
           provenanceNote: defaults.provenanceNote,
-        }, { onlyUnset: true });
+        }, { onlyUnset: !replaceSelectedDefaults });
       }
       return next;
     });
   }
 
   const reviewableItems = useMemo(
-    () => items.filter((item) => item.originalId && (item.status === "staged" || item.status === "incomplete" || item.status === "duplicate")),
+    () => items.filter((item) => !item.approved && item.originalId && (item.status === "staged" || item.status === "incomplete" || item.status === "duplicate")),
     [items],
   );
 
@@ -631,6 +719,7 @@ export function TutorBulkImport({
         patchItem(row.localId, {
           metadataConfirmed: true,
           sourceId: row.sourceId,
+          ...(row.approved ? { approved: true } : {}),
         });
         setReviews((current) => ({
           ...current,
@@ -662,8 +751,58 @@ export function TutorBulkImport({
     router.refresh();
   }
 
-  async function saveSelectedMetadata() {
-    const targets = items.filter((item) => selected[item.localId] && item.originalId);
+  function updateReview(localId: string, patch: Partial<ReviewFields>) {
+    setReviews((current) => {
+      const review = current[localId] ?? blankReview();
+      return {
+        ...current,
+        [localId]: { ...review, ...patch, confirmed: false },
+      };
+    });
+  }
+
+  function selectThisPage(checked: boolean) {
+    const pageIds = reviewPageData.slice.map((item) => item.localId);
+    setSelected((current) => {
+      const next = { ...current };
+      for (const localId of pageIds) {
+        if (checked) next[localId] = true;
+        else delete next[localId];
+      }
+      return next;
+    });
+  }
+
+  function dismissLocal(candidates: readonly TutorBulkImportItem[]) {
+    const skippedActive = candidates.filter((item) => tutorBulkImportIsActive(item));
+    const clearable = candidates.filter((item) => tutorBulkImportIsClearable(item));
+    if (clearable.length === 0) {
+      setMessage(skippedActive.length > 0 ? t("bulkImport.clearProtected") : t("bulkImport.clearNone"));
+      return;
+    }
+    const unsaved = clearable.some((item) => reviewHasUnsavedChanges(item, reviews[item.localId], subjects));
+    if (unsaved && !window.confirm(t("bulkImport.unsavedClearWarning"))) return;
+    const keys = clearable.map((item) => tutorBulkImportDismissKey(item));
+    const ids = new Set(clearable.map((item) => item.localId));
+    setDismissedKeys((current) => [...new Set([...current, ...keys])]);
+    setItems((current) => current.filter((item) => !ids.has(item.localId)));
+    setReviews((current) => {
+      const next = { ...current };
+      for (const localId of ids) delete next[localId];
+      return next;
+    });
+    setSelected((current) => {
+      const next = { ...current };
+      for (const localId of ids) delete next[localId];
+      return next;
+    });
+    setPanelId((current) => (current && ids.has(current) ? null : current));
+    setMessage(skippedActive.length > 0
+      ? t("bulkImport.clearProtected")
+      : t("bulkImport.clearedLocal", { count: clearable.length }));
+  }
+
+  async function saveMetadata(targets: TutorBulkImportItem[]) {
     let saved = 0;
     let failed = 0;
     for (const item of targets) {
@@ -701,6 +840,22 @@ export function TutorBulkImport({
     router.refresh();
   }
 
+  function saveSelectedMetadata() {
+    return saveMetadata(items.filter((item) => selected[item.localId] && item.originalId));
+  }
+
+  function openSelectedEditor() {
+    const preferred = workspace.review.find((item) => selected[item.localId])
+      ?? items.find((item) => selected[item.localId]);
+    if (preferred) setPanelId(preferred.localId);
+  }
+
+  function openFinalize() {
+    setFinalizeRetryIds(null);
+    setFinalizeError(null);
+    setFinalizeOpen(true);
+  }
+
   const kindOptions = [
     { value: "", label: t("selectKind") },
     ...TUTOR_RESOURCE_KINDS.map((kind) => ({
@@ -709,181 +864,150 @@ export function TutorBulkImport({
     })),
   ];
 
-  return (
-    <div className={styles.page}>
-      <header className={styles.head}>
-        <div>
-          <h1 className={styles.title}>{t("bulkImport.title")}</h1>
-          <p className={styles.subtitle}>{t("bulkImport.subtitle")}</p>
-        </div>
-        <Button href={basePath} variant="secondary" shape="pill">{t("backToSources")}</Button>
-      </header>
+  const pageIds = reviewPageData.slice.map((item) => item.localId);
+  const pageAllSelected = pageIds.length > 0 && pageIds.every((localId) => selected[localId]);
+  const panelReview = panelItem ? (reviews[panelItem.localId] ?? blankReview()) : null;
+  const completedClearable = workspace.completed.filter((item) => tutorBulkImportIsClearable(item));
+  const selectedFinished = tutorBulkClearableSelection(workspace.completed, selected);
 
-      <div
-        className={cn(styles.card, styles.drop, dragOver && styles.dropActive)}
-        onDragOver={(event) => { event.preventDefault(); setDragOver(true); }}
-        onDragLeave={() => setDragOver(false)}
-        onDrop={(event) => {
-          event.preventDefault();
-          setDragOver(false);
-          enqueue(event.dataTransfer.files);
-        }}
-      >
-        <input
-          ref={inputRef}
-          className={styles.fileInput}
-          type="file"
-          accept="application/pdf,.pdf"
-          multiple
-          aria-label={t("bulkImport.chooseFiles")}
-          onChange={(event) => {
-            if (event.target.files) enqueue(event.target.files);
-            event.target.value = "";
-          }}
-        />
-        <input
-          ref={reselectInputRef}
-          className={styles.fileInput}
-          type="file"
-          accept="application/pdf,.pdf"
-          aria-label={t("bulkImport.reselectFile")}
-          onChange={(event) => {
-            const localId = reselectTargetRef.current;
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            reselectTargetRef.current = null;
-            if (localId && file) void attachReselectedFile(localId, file);
-          }}
-        />
-        <Upload aria-hidden="true" size={20} />
-        <p className={styles.note}>{t("bulkImport.dropHelp")}</p>
-        <Button type="button" variant="secondary" onClick={() => inputRef.current?.click()}>{t("bulkImport.chooseFiles")}</Button>
-      </div>
-
-      <div className={styles.card}>
-        <div className={styles.head}>
-          <p className={styles.note}>
-            {t("bulkImport.queueSummary", {
-              queued: summary.queued,
-              active: summary.active,
-              staged: summary.staged,
-              incomplete: summary.incomplete,
-              failed: summary.failed,
-              duplicate: summary.duplicate,
-            })}
-          </p>
-          <div className={styles.actions}>
-            <Button type="button" variant="brand" pending={running} pendingLabel={t("extracting")} onClick={() => void startQueue()}>
-              {t("bulkImport.start")}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={running || retryTargets.length === 0}
-              onClick={() => void startQueue(retryTargets)}
-            >
-              {t("bulkImport.retryFailed")}
-            </Button>
-            <Button type="button" variant="secondary" disabled={running || summary.active + summary.queued === 0} onClick={cancelPending}>
-              {t("bulkImport.cancelPending")}
-            </Button>
-          </div>
-        </div>
-
-        <div className={styles.tableWrap}>
-          <table className={styles.dataTable}>
-            <thead>
-              <tr>
-                <th scope="col">{t("bulkImport.columns.file")}</th>
-                <th scope="col">{t("bulkImport.columns.size")}</th>
-                <th scope="col">{t("bulkImport.columns.pages")}</th>
-                <th scope="col">{t("bulkImport.columns.progress")}</th>
-                <th scope="col">{t("bulkImport.columns.status")}</th>
-                <th scope="col">{t("bulkImport.columns.open")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.length === 0 ? (
-                <tr><td colSpan={6}>{t("bulkImport.empty")}</td></tr>
-              ) : items.map((item) => {
-                const needsReselect = tutorBulkImportNeedsFileReselect(item, filesRef.current.has(item.localId));
-                return (
-                  <tr key={item.localId}>
-                    <td>
-                      <div className={styles.fileMeta}>
-                        <span className={styles.icon} data-kind="staged"><FileText aria-hidden="true" size={16} /></span>
-                        <strong className={styles.fileName}>{item.filename}</strong>
-                      </div>
-                      {item.errorCode ? <p className={cn(team.status, team.statusError)}>{t(errorKey(item.errorCode))}</p> : null}
-                      {needsReselect ? (
-                        <p className={styles.note}>
-                          {t("bulkImport.reselectHelp")}{" "}
-                          <button
-                            type="button"
-                            className={styles.linkButton}
-                            onClick={() => {
-                              reselectTargetRef.current = item.localId;
-                              reselectInputRef.current?.click();
-                            }}
-                          >
-                            {t("bulkImport.reselectFile")}
-                          </button>
-                        </p>
-                      ) : null}
-                      {item.pendingPageStart ? (
-                        <p className={styles.note}>
-                          {t("bulkImport.pendingRange", {
-                            extractedStart: item.extractedPageStart ?? 1,
-                            extractedEnd: item.extractedPageEnd ?? 0,
-                            pendingStart: item.pendingPageStart,
-                            pendingEnd: item.pendingPageEnd ?? item.pendingPageStart,
-                            total: item.pageCount ?? 0,
-                          })}
-                        </p>
-                      ) : null}
-                    </td>
-                    <td>{formatSize(item.byteSize)}</td>
-                    <td>{item.pageCount ?? "—"}</td>
-                    <td>{item.progress}%</td>
-                    <td>{t(`bulkImport.status.${item.status}`)}</td>
-                    <td>
-                      {item.originalId ? (
-                        <Link href={`${basePath}/original/${item.originalId}`}>{t("open")}</Link>
-                      ) : item.curriculumFileId && (item.status === "staged" || item.status === "incomplete" || item.status === "duplicate") ? (
-                        <Link href={`${basePath}/curriculum/${item.curriculumFileId}`}>{t("bulkImport.extractRanges")}</Link>
-                      ) : (
-                        <button type="button" className={styles.linkButton} onClick={() => removeItem(item.localId)}>
-                          <X aria-hidden="true" size={14} /> {t("bulkImport.remove")}
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                );
+  function coverageCell(item: TutorBulkImportItem) {
+    const coverage = tutorBulkImportExtractionCoverage(item);
+    if (coverage.phase === "partial") {
+      const extracted = coverage.extractedPages ?? 0;
+      const total = coverage.totalPages ?? 0;
+      return (
+        <div className={styles.progressStack}>
+          <span>{t("bulkImport.coverageUploaded", { extracted, total })}</span>
+          {coverage.remainingPages != null && coverage.remainingPages > 0 ? (
+            <span>
+              {t("bulkImport.coverageRemaining", {
+                remaining: coverage.remainingPages,
+                start: coverage.nextStart ?? extracted + 1,
+                end: coverage.nextEnd ?? total,
               })}
-            </tbody>
-          </table>
+            </span>
+          ) : null}
         </div>
+      );
+    }
+    if (coverage.phase === "complete") {
+      if (coverage.extractedPages && coverage.totalPages) {
+        return <span>{t("bulkImport.coverageUploaded", { extracted: coverage.extractedPages, total: coverage.totalPages })}</span>;
+      }
+      return <span>{t("bulkImport.coverageComplete")}</span>;
+    }
+    if (coverage.uploadProgress >= 100 || item.status === "extracting") {
+      return <span>{t(`bulkImport.status.${item.status}`)}</span>;
+    }
+    return <span>{t("bulkImport.coverageUpload", { progress: coverage.uploadProgress })}</span>;
+  }
+
+  function badgeList(item: TutorBulkImportItem, review: ReviewFields | undefined) {
+    return (
+      <div className={styles.badgeRow}>
+        {tutorBulkItemBadges(item, review).map((badge) => (
+          <span key={badge.key} className={cn(styles.badge, BADGE_CLASS[badge.tone])}>
+            {t(`bulkImport.badges.${badge.key}`)}
+          </span>
+        ))}
+      </div>
+    );
+  }
+
+  function toggleRow(localId: string, checked: boolean) {
+    setSelected((current) => {
+      const next = { ...current };
+      if (checked) next[localId] = true;
+      else delete next[localId];
+      return next;
+    });
+  }
+
+  return (
+    <div
+      className={styles.page}
+      onDragOver={(event) => { event.preventDefault(); setDragOver(true); }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(event) => {
+        event.preventDefault();
+        setDragOver(false);
+        if (event.dataTransfer.files?.length) enqueue(event.dataTransfer.files);
+      }}
+    >
+      <header className={styles.head}>
+        <h1 className={styles.title}>{t("bulkImport.title")}</h1>
+        <div className={styles.actions}>
+          <Button type="button" variant="brand" onClick={() => inputRef.current?.click()}>{t("bulkImport.addPdfs")}</Button>
+          <Button href={basePath} variant="secondary">{t("bulkImport.viewSources")}</Button>
+        </div>
+      </header>
+      <input
+        ref={inputRef}
+        className={styles.fileInput}
+        type="file"
+        accept="application/pdf,.pdf"
+        multiple
+        aria-label={t("bulkImport.addPdfs")}
+        onChange={(event) => {
+          if (event.target.files) enqueue(event.target.files);
+          event.target.value = "";
+        }}
+      />
+      <input
+        ref={reselectInputRef}
+        className={styles.fileInput}
+        type="file"
+        accept="application/pdf,.pdf"
+        aria-label={t("bulkImport.reselectFile")}
+        onChange={(event) => {
+          const localId = reselectTargetRef.current;
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          reselectTargetRef.current = null;
+          if (localId && file) void attachReselectedFile(localId, file);
+        }}
+      />
+
+      <div className={styles.scopeSummary}>
+        <p className={styles.note}>
+          {t("bulkImport.scopeSummary", {
+            country: defaults.countryCode === "GH" ? "Ghana" : defaults.countryCode || "—",
+            curriculum: defaults.curriculumCode === "wassce" ? "WASSCE" : defaults.curriculumCode || "—",
+            level: defaults.levelCode === "shs" ? "SHS" : defaults.levelCode || "—",
+            language: defaults.languageCode === "en" ? "English" : defaults.languageCode || "—",
+          })}
+        </p>
+        <Button type="button" variant="secondary" onClick={() => setEditDefaults((value) => !value)}>
+          {editDefaults ? t("bulkImport.hideDefaults") : t("bulkImport.editDefaults")}
+        </Button>
       </div>
 
-      <div className={styles.card}>
-        <h2 className={styles.title}>{t("bulkImport.reviewTitle")}</h2>
-        <p className={styles.note}>{t("bulkImport.reviewHelp")}</p>
-
-        <div className={styles.scopeSummary}>
+      {editDefaults ? (
+        <div className={styles.card}>
+          <p className={styles.note}>{t("bulkImport.batchDefaultsHelp")}</p>
+          <div className={styles.actions}>
+            <label className={styles.check}>
+              <input
+                type="radio"
+                name="tutor-bulk-default-mode"
+                checked={!replaceSelectedDefaults}
+                onChange={() => setReplaceSelectedDefaults(false)}
+              />
+              {t("bulkImport.fillMissing")}
+            </label>
+            <label className={styles.check}>
+              <input
+                type="radio"
+                name="tutor-bulk-default-mode"
+                checked={replaceSelectedDefaults}
+                onChange={() => setReplaceSelectedDefaults(true)}
+              />
+              {t("bulkImport.replaceSelected")}
+            </label>
+          </div>
           <p className={styles.note}>
-            {t("bulkImport.scopeSummary", {
-              country: defaults.countryCode === "GH" ? "Ghana" : defaults.countryCode || "—",
-              curriculum: defaults.curriculumCode === "wassce" ? "WASSCE" : defaults.curriculumCode || "—",
-              level: defaults.levelCode === "shs" ? "SHS" : defaults.levelCode || "—",
-              language: defaults.languageCode === "en" ? "English" : defaults.languageCode || "—",
-            })}
+            {replaceSelectedDefaults ? t("bulkImport.replaceSelectedHelp") : t("bulkImport.fillMissingHelp")}
           </p>
-          <Button type="button" variant="secondary" onClick={() => setEditDefaults((value) => !value)}>
-            {editDefaults ? t("bulkImport.hideDefaults") : t("bulkImport.editDefaults")}
-          </Button>
-        </div>
-
-        {editDefaults ? (
           <div className={styles.filters}>
             <label className={team.filterLabel}>{t("bulkImport.sharedDefaults")}
               <input className={styles.input} value={defaults.documentTitle} placeholder={t("documentTitle")} onChange={(event) => setDefaults((current) => ({ ...current, documentTitle: event.target.value }))} />
@@ -935,150 +1059,500 @@ export function TutorBulkImport({
               </datalist>
             </label>
           </div>
-        ) : null}
-
-        <div className={styles.actions}>
-          <Button type="button" variant="secondary" onClick={applyDefaultsToSelected}>{t("bulkImport.applyDefaults")}</Button>
-          <Button type="button" variant="secondary" onClick={() => void saveSelectedMetadata()}>{t("bulkImport.saveSelected")}</Button>
-          <Button
-            type="button"
-            variant="brand"
-            disabled={Object.keys(selected).length === 0}
-            onClick={() => {
-              setFinalizeRetryIds(null);
-              setFinalizeError(null);
-              setFinalizeOpen(true);
-            }}
-          >
-            {t("bulkImport.setDetailsApprove")}
-          </Button>
+          <div className={styles.actions}>
+            <Button type="button" variant="secondary" disabled={selectedCount === 0} onClick={applyDefaultsToSelected}>{t("bulkImport.applyDefaults")}</Button>
+          </div>
         </div>
+      ) : null}
 
-        <div className={styles.tableWrap}>
-          <table className={styles.dataTable}>
-            <thead>
-              <tr>
-                <th scope="col">
-                  <input
-                    type="checkbox"
-                    aria-label={t("bulk.selectAllPage")}
-                    checked={reviewableItems.length > 0 && reviewableItems.every((item) => selected[item.localId])}
-                    onChange={(event) => {
-                      if (!event.target.checked) {
-                        setSelected({});
-                        return;
-                      }
-                      setSelected(Object.fromEntries(reviewableItems.map((item) => [item.localId, true as const])));
-                    }}
-                  />
-                </th>
-                <th scope="col">{t("documentTitle")}</th>
-                <th scope="col">{t("subject")}</th>
-                <th scope="col">{t("materialType")}</th>
-                <th scope="col">{t("bulkImport.columns.flags")}</th>
-                <th scope="col">{t("bulkImport.columns.open")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {reviewableItems.map((item) => {
-                const review = reviews[item.localId] ?? blankReview();
-                const subjectName = subjects.find((subject) => subject.id === review.subjectId)?.name || review.suggestedSubjectLabel || "—";
-                const kindLabel = review.resourceKind
-                  ? t(`kind.${review.resourceKind === "syllabus_objective" ? "syllabus" : review.resourceKind === "teaching_explanation" ? "teaching" : review.resourceKind}`)
-                  : "—";
-                return (
-                  <tr key={`review-${item.localId}`}>
-                    <td>
-                      <input
-                        type="checkbox"
-                        checked={Boolean(selected[item.localId])}
-                        aria-label={t("bulk.selectRow", { title: item.filename })}
-                        onChange={(event) => setSelected((current) => {
-                          const next = { ...current };
-                          if (event.target.checked) next[item.localId] = true;
-                          else delete next[item.localId];
-                          return next;
-                        })}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        className={styles.input}
-                        value={review.documentTitle}
-                        onChange={(event) => setReviews((current) => ({ ...current, [item.localId]: { ...review, documentTitle: event.target.value, confirmed: false } }))}
-                      />
-                      <p className={styles.note}>{item.filename}</p>
-                    </td>
-                    <td>
+      <div className={styles.workspaceTabs} role="tablist" aria-label={t("bulkImport.title")}>
+        {(["queue", "review", "completed"] as const).map((id) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            id={`bulk-tab-${id}`}
+            aria-selected={tab === id}
+            aria-controls={`bulk-panel-${id}`}
+            className={cn(styles.workspaceTab, tab === id && styles.workspaceTabActive)}
+            onClick={() => setTab(id)}
+          >
+            {t(`bulkImport.tabs.${id}`)}
+            <span className={styles.tabCount}>{workspace[id].length}</span>
+          </button>
+        ))}
+      </div>
+
+      <div role="tabpanel" id="bulk-panel-queue" aria-labelledby="bulk-tab-queue" hidden={tab !== "queue"}>
+        <div className={cn(styles.card, styles.drop, dragOver && styles.dropActive)}>
+          <p className={styles.note}>{t("bulkImport.dropHelp")}</p>
+        </div>
+        <div className={styles.card}>
+          <div className={styles.head}>
+            <p className={styles.note}>
+              {t("bulkImport.queueSummary", {
+                queued: summary.queued,
+                active: summary.active,
+                staged: summary.staged,
+                incomplete: summary.incomplete,
+                failed: summary.failed,
+                duplicate: summary.duplicate,
+              })}
+            </p>
+            <div className={styles.actions}>
+              <Button type="button" variant="brand" pending={running} pendingLabel={t("extracting")} onClick={() => void startQueue()}>
+                {t("bulkImport.start")}
+              </Button>
+              <Button type="button" variant="secondary" disabled={running || retryTargets.length === 0} onClick={() => void startQueue(retryTargets)}>
+                {t("bulkImport.retryFailed")}
+              </Button>
+              <Button type="button" variant="secondary" disabled={running || summary.active + summary.queued === 0} onClick={cancelPending}>
+                {t("bulkImport.cancelPending")}
+              </Button>
+            </div>
+          </div>
+          <div className={styles.tableWrap}>
+            <table className={`${styles.dataTable} ${styles.queueTable}`}>
+              <thead>
+                <tr>
+                  <th scope="col">{t("bulkImport.columns.file")}</th>
+                  <th scope="col">{t("bulkImport.columns.size")}</th>
+                  <th scope="col">{t("bulkImport.columns.pages")}</th>
+                  <th scope="col">{t("bulkImport.columns.progress")}</th>
+                  <th scope="col">{t("bulkImport.columns.status")}</th>
+                  <th scope="col">{t("bulkImport.columns.open")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {workspace.queue.length === 0 ? (
+                  <tr><td colSpan={6}>{t("bulkImport.empty")}</td></tr>
+                ) : workspace.queue.map((item) => {
+                  const needsReselect = tutorBulkImportNeedsFileReselect(item, attachedIds.has(item.localId));
+                  const continueHref = continueExtractionHref(item, basePath);
+                  return (
+                    <tr key={item.localId}>
+                      <td>
+                        <div className={styles.fileMeta}>
+                          <span className={styles.icon} data-kind="staged"><FileText aria-hidden="true" size={16} /></span>
+                          <strong className={styles.fileName}>{item.filename}</strong>
+                        </div>
+                        {item.errorCode ? <p className={cn(team.status, team.statusError)}>{t(errorKey(item.errorCode))}</p> : null}
+                        {needsReselect ? (
+                          <p className={styles.note}>
+                            {t("bulkImport.reselectHelp")}{" "}
+                            <button
+                              type="button"
+                              className={styles.linkButton}
+                              onClick={() => {
+                                reselectTargetRef.current = item.localId;
+                                reselectInputRef.current?.click();
+                              }}
+                            >
+                              {t("bulkImport.reselectFile")}
+                            </button>
+                          </p>
+                        ) : null}
+                      </td>
+                      <td>{formatSize(item.byteSize)}</td>
+                      <td>{item.pageCount ?? "—"}</td>
+                      <td>{coverageCell(item)}</td>
+                      <td>{t(`bulkImport.status.${item.status}`)}</td>
+                      <td>
+                        {continueHref ? (
+                          <Link href={continueHref}>{t("bulkImport.continueExtraction")}</Link>
+                        ) : item.originalId ? (
+                          <Link href={`${basePath}/original/${item.originalId}`}>{t("open")}</Link>
+                        ) : tutorBulkImportIsActive(item) ? null : (
+                          <button type="button" className={styles.linkButton} onClick={() => removeItem(item.localId)}>
+                            <X aria-hidden="true" size={14} /> {t("bulkImport.remove")}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div role="tabpanel" id="bulk-panel-review" aria-labelledby="bulk-tab-review" hidden={tab !== "review"}>
+        <div className={styles.card}>
+          <h2 className={styles.title}>{t("bulkImport.reviewTitle")}</h2>
+          <p className={styles.note}>{t("bulkImport.reviewHelp")}</p>
+          {selectedCount > 0 ? (
+            <div className={styles.stickyToolbar}>
+              <strong>{t("bulkImport.selectedCount", { count: selectedCount })}</strong>
+              <Button type="button" variant="secondary" onClick={openSelectedEditor}>{t("bulkImport.editSelected")}</Button>
+              <Button type="button" variant="secondary" onClick={() => void saveSelectedMetadata()}>{t("bulkImport.saveMetadata")}</Button>
+              <Button type="button" variant="brand" onClick={openFinalize}>{t("bulkImport.setDetailsApprove")}</Button>
+              <Button type="button" variant="secondary" onClick={() => setSelected({})}>{t("bulkImport.clearSelection")}</Button>
+            </div>
+          ) : null}
+          <div className={styles.actions}>
+            <label className={team.filterLabel}>{t("bulkImport.searchDrafts")}
+              <input
+                className={styles.input}
+                value={reviewSearch}
+                placeholder={t("bulkImport.searchPlaceholder")}
+                onChange={(event) => {
+                  setReviewSearch(event.target.value);
+                  setReviewPage(1);
+                }}
+              />
+            </label>
+            <label className={team.filterLabel}>{t("bulkImport.filterSubject")}
+              <select
+                className={styles.input}
+                value={reviewSubject}
+                onChange={(event) => {
+                  setReviewSubject(event.target.value);
+                  setReviewPage(1);
+                }}
+              >
+                <option value="">{t("bulkImport.allSubjects")}</option>
+                {subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
+              </select>
+            </label>
+            <label className={team.filterLabel}>{t("bulkImport.filterStatus")}
+              <select
+                className={styles.input}
+                value={reviewStatus}
+                onChange={(event) => {
+                  setReviewStatus(event.target.value as "all" | "ready" | "attention" | "incomplete");
+                  setReviewPage(1);
+                }}
+              >
+                <option value="all">{t("bulkImport.statusAll")}</option>
+                <option value="ready">{t("bulkImport.statusReady")}</option>
+                <option value="attention">{t("bulkImport.statusAttention")}</option>
+                <option value="incomplete">{t("bulkImport.statusIncomplete")}</option>
+              </select>
+            </label>
+            <button type="button" className={styles.linkButton} onClick={() => selectThisPage(true)}>
+              {t("bulkImport.selectThisPage")}
+            </button>
+          </div>
+          {workspace.review.length === 0 ? (
+            <p className={styles.note}>{t("bulkImport.reviewNone")}</p>
+          ) : reviewPageData.total === 0 ? (
+            <p className={styles.note}>{t("bulkImport.reviewEmpty")}</p>
+          ) : (
+            <>
+              <div className={cn(styles.tableWrap, styles.reviewDesktop)}>
+                <table className={`${styles.dataTable} ${styles.reviewTable}`}>
+                  <thead>
+                    <tr>
+                      <th scope="col">
+                        <input
+                          type="checkbox"
+                          aria-label={t("bulkImport.selectThisPage")}
+                          checked={pageAllSelected}
+                          onChange={(event) => selectThisPage(event.target.checked)}
+                        />
+                      </th>
+                      <th scope="col">{t("documentTitle")}</th>
+                      <th scope="col">{t("subject")}</th>
+                      <th scope="col">{t("materialType")}</th>
+                      <th scope="col">{t("bulkImport.columns.flags")}</th>
+                      <th scope="col">{t("bulkImport.columns.open")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reviewPageData.slice.map((item) => {
+                      const review = reviews[item.localId] ?? blankReview();
+                      const continueHref = continueExtractionHref(item, basePath);
+                      return (
+                        <tr key={`review-${item.localId}`}>
+                          <td>
+                            <input
+                              type="checkbox"
+                              checked={Boolean(selected[item.localId])}
+                              aria-label={t("bulk.selectRow", { title: item.filename })}
+                              onChange={(event) => toggleRow(item.localId, event.target.checked)}
+                            />
+                          </td>
+                          <td>
+                            <input
+                              className={styles.input}
+                              aria-label={t("documentTitle")}
+                              value={review.documentTitle}
+                              onChange={(event) => updateReview(item.localId, { documentTitle: event.target.value })}
+                            />
+                            <span className={styles.fileSub} title={item.filename}>{item.filename}</span>
+                            {continueHref ? coverageCell(item) : null}
+                            {continueHref ? <Link href={continueHref}>{t("bulkImport.continueExtraction")}</Link> : null}
+                          </td>
+                          <td>
+                            <select
+                              className={styles.input}
+                              aria-label={t("subject")}
+                              value={review.subjectId}
+                              onChange={(event) => updateReview(item.localId, {
+                                subjectId: event.target.value,
+                                subjectMapping: event.target.value ? "matched" : review.subjectMapping,
+                              })}
+                            >
+                              <option value="">{t("selectSubject")}</option>
+                              {subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
+                            </select>
+                          </td>
+                          <td>
+                            <select
+                              className={styles.input}
+                              aria-label={t("materialType")}
+                              value={review.resourceKind}
+                              onChange={(event) => updateReview(item.localId, {
+                                resourceKind: event.target.value as TutorResourceKind | "",
+                                kindConfidence: event.target.value ? "high" : "",
+                              })}
+                            >
+                              {kindOptions.map((option) => <option key={option.value || "none"} value={option.value}>{option.label}</option>)}
+                            </select>
+                          </td>
+                          <td>{badgeList(item, review)}</td>
+                          <td>
+                            <button type="button" className={styles.linkButton} onClick={() => setPanelId(item.localId)}>
+                              {t("bulkImport.details")}
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <div className={styles.reviewCardList}>
+                {reviewPageData.slice.map((item) => {
+                  const review = reviews[item.localId] ?? blankReview();
+                  const continueHref = continueExtractionHref(item, basePath);
+                  return (
+                    <article key={`card-${item.localId}`} className={styles.reviewCard}>
+                      <label className={styles.check}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(selected[item.localId])}
+                          aria-label={t("bulk.selectRow", { title: item.filename })}
+                          onChange={(event) => toggleRow(item.localId, event.target.checked)}
+                        />
+                        <input
+                          className={styles.input}
+                          aria-label={t("documentTitle")}
+                          value={review.documentTitle}
+                          onChange={(event) => updateReview(item.localId, { documentTitle: event.target.value })}
+                        />
+                      </label>
+                      <span className={styles.fileSub} title={item.filename}>{item.filename}</span>
+                      {continueHref ? coverageCell(item) : null}
                       <select
                         className={styles.input}
                         aria-label={t("subject")}
                         value={review.subjectId}
-                        onChange={(event) => setReviews((current) => ({
-                          ...current,
-                          [item.localId]: {
-                            ...review,
-                            subjectId: event.target.value,
-                            subjectMapping: event.target.value ? "matched" : review.subjectMapping,
-                            confirmed: false,
-                          },
-                        }))}
+                        onChange={(event) => updateReview(item.localId, {
+                          subjectId: event.target.value,
+                          subjectMapping: event.target.value ? "matched" : review.subjectMapping,
+                        })}
                       >
                         <option value="">{t("selectSubject")}</option>
                         {subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
                       </select>
-                      <p className={styles.note}>{subjectName}{review.yearHint ? ` · Y${review.yearHint}` : ""}</p>
-                    </td>
-                    <td>
                       <select
                         className={styles.input}
                         aria-label={t("materialType")}
                         value={review.resourceKind}
-                        onChange={(event) => setReviews((current) => ({
-                          ...current,
-                          [item.localId]: {
-                            ...review,
-                            resourceKind: event.target.value as TutorResourceKind | "",
-                            kindConfidence: event.target.value ? "high" : "",
-                            confirmed: false,
-                          },
-                        }))}
+                        onChange={(event) => updateReview(item.localId, {
+                          resourceKind: event.target.value as TutorResourceKind | "",
+                          kindConfidence: event.target.value ? "high" : "",
+                        })}
                       >
                         {kindOptions.map((option) => <option key={option.value || "none"} value={option.value}>{option.label}</option>)}
                       </select>
-                      <p className={styles.note}>{kindLabel}</p>
-                    </td>
-                    <td>
-                      {tutorBulkReviewNeedsAttention(review) ? (
-                        <p className={cn(team.status, team.statusError)}>{t("bulkImport.needsAttention")}</p>
-                      ) : (
-                        <p className={styles.note}>{t("bulkImport.ready")}</p>
-                      )}
-                      {review.subjectMapping === "unsupported" || review.subjectMapping === "unmatched" || review.subjectMapping === "missing" ? (
-                        <p className={cn(team.status, team.statusError)}>{t("bulkImport.subjectFlag", { label: review.suggestedSubjectLabel || t("subjectMissing") })}</p>
-                      ) : null}
-                      {item.suggestion?.resourceKind.note ? <p className={styles.note}>{item.suggestion.resourceKind.note}</p> : null}
-                      {item.status === "incomplete" || item.pendingPageStart ? (
-                        <p className={cn(team.status, team.statusError)}>{t("bulkImport.incompleteFlag")}</p>
-                      ) : null}
-                    </td>
-                    <td>
-                      {item.originalId ? (
-                        <Link href={`${basePath}/original/${item.originalId}`}>{t("bulkImport.openPreview")}</Link>
-                      ) : null}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                      {badgeList(item, review)}
+                      <div className={styles.actions}>
+                        <button type="button" className={styles.linkButton} onClick={() => setPanelId(item.localId)}>
+                          {t("bulkImport.details")}
+                        </button>
+                        {continueHref ? <Link href={continueHref}>{t("bulkImport.continueExtraction")}</Link> : null}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+              <div className={styles.paginationBar}>
+                <span>{t("bulkImport.pageStatus", { page: reviewPageData.page, pageCount: reviewPageData.pageCount })}</span>
+                <div className={styles.actions}>
+                  <Button type="button" variant="secondary" disabled={reviewPageData.page <= 1} onClick={() => setReviewPage(reviewPageData.page - 1)}>
+                    {t("bulkImport.previousPage")}
+                  </Button>
+                  <Button type="button" variant="secondary" disabled={reviewPageData.page >= reviewPageData.pageCount} onClick={() => setReviewPage(reviewPageData.page + 1)}>
+                    {t("bulkImport.nextPage")}
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
+          <p className={styles.note}>
+            {t("bulkImport.approveHelp")}{" "}
+            <Link href={basePath}>{t("bulkImport.approveLink")}</Link>
+          </p>
         </div>
-        <p className={styles.note}>
-          {t("bulkImport.approveHelp")}{" "}
-          <Link href={basePath}>{t("bulkImport.approveLink")}</Link>
-        </p>
-        {message ? <p className={styles.note} role="status">{message}</p> : null}
       </div>
+
+      <div role="tabpanel" id="bulk-panel-completed" aria-labelledby="bulk-tab-completed" hidden={tab !== "completed"}>
+        <div className={styles.card}>
+          <h2 className={styles.title}>{t("bulkImport.tabs.completed")}</h2>
+          <p className={styles.note}>{t("bulkImport.completedHelp")}</p>
+          <div className={styles.actions}>
+            <Button type="button" variant="secondary" disabled={completedClearable.length === 0} onClick={() => dismissLocal(completedClearable)}>
+              {t("bulkImport.clearCompleted")}
+            </Button>
+            <Button type="button" variant="secondary" disabled={selectedFinished.length === 0} onClick={() => dismissLocal(selectedFinished)}>
+              {t("bulkImport.clearSelectedFinished")}
+            </Button>
+          </div>
+          {workspace.completed.length === 0 ? (
+            <p className={styles.note}>{t("bulkImport.completedEmpty")}</p>
+          ) : (
+            <div className={styles.tableWrap}>
+              <table className={styles.dataTable}>
+                <thead>
+                  <tr>
+                    <th scope="col">{t("bulk.columnSelect")}</th>
+                    <th scope="col">{t("bulkImport.columns.file")}</th>
+                    <th scope="col">{t("bulkImport.columns.status")}</th>
+                    <th scope="col">{t("bulkImport.columns.flags")}</th>
+                    <th scope="col">{t("bulkImport.columns.open")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {workspace.completed.map((item) => {
+                    const review = reviews[item.localId];
+                    const clearable = tutorBulkImportIsClearable(item);
+                    return (
+                      <tr key={`done-${item.localId}`}>
+                        <td>
+                          <input
+                            type="checkbox"
+                            checked={Boolean(selected[item.localId])}
+                            disabled={!clearable}
+                            aria-label={t("bulk.selectRow", { title: item.filename })}
+                            onChange={(event) => toggleRow(item.localId, event.target.checked)}
+                          />
+                        </td>
+                        <td>
+                          <strong className={styles.fileName}>{review?.documentTitle || item.filename}</strong>
+                          <span className={styles.fileSub} title={item.filename}>{item.filename}</span>
+                        </td>
+                        <td>{t(`bulkImport.status.${item.status}`)}</td>
+                        <td>{badgeList(item, review)}</td>
+                        <td>
+                          {clearable ? (
+                            <button type="button" className={styles.linkButton} onClick={() => dismissLocal([item])}>
+                              {t("bulkImport.dismiss")}
+                            </button>
+                          ) : (
+                            <span className={styles.note}>{t("bulkImport.incompleteFlag")}</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {message ? <p className={styles.note} role="status">{message}</p> : null}
+
+      {panelItem && panelReview ? (
+        <div className={styles.sidePanelBackdrop} onClick={() => setPanelId(null)}>
+          <aside
+            className={styles.sidePanel}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="bulk-import-panel-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className={styles.sidePanelHead}>
+              <div>
+                <h2 id="bulk-import-panel-title" className={styles.title}>{t("bulkImport.panelTitle")}</h2>
+                <span className={styles.fileSub} title={panelItem.filename}>{panelItem.filename}</span>
+              </div>
+              <Button type="button" variant="secondary" onClick={() => setPanelId(null)}>{t("bulkImport.closePanel")}</Button>
+            </div>
+            <div className={styles.sidePanelBody}>
+              {badgeList(panelItem, panelReview)}
+              <p className={styles.note}>{t("bulkImport.extractCaution")}</p>
+              <label className={team.filterLabel}>{t("documentTitle")}
+                <input className={styles.input} value={panelReview.documentTitle} onChange={(event) => updateReview(panelItem.localId, { documentTitle: event.target.value })} />
+              </label>
+              <label className={team.filterLabel}>{t("subject")}
+                <select className={styles.input} value={panelReview.subjectId} onChange={(event) => updateReview(panelItem.localId, { subjectId: event.target.value, subjectMapping: event.target.value ? "matched" : panelReview.subjectMapping })}>
+                  <option value="">{t("selectSubject")}</option>
+                  {subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
+                </select>
+              </label>
+              <label className={team.filterLabel}>{t("materialType")}
+                <select className={styles.input} value={panelReview.resourceKind} onChange={(event) => updateReview(panelItem.localId, { resourceKind: event.target.value as TutorResourceKind | "", kindConfidence: event.target.value ? "high" : "" })}>
+                  {kindOptions.map((option) => <option key={option.value || "none"} value={option.value}>{option.label}</option>)}
+                </select>
+              </label>
+              <label className={team.filterLabel}>{t("country")}
+                <select className={styles.input} value={panelReview.countryCode} onChange={(event) => updateReview(panelItem.localId, { countryCode: event.target.value })}>
+                  <option value="">{t("selectCountry")}</option>
+                  <option value="GH">Ghana</option>
+                </select>
+              </label>
+              <label className={team.filterLabel}>{t("curriculum")}
+                <select className={styles.input} value={panelReview.curriculumCode} onChange={(event) => updateReview(panelItem.localId, { curriculumCode: event.target.value })}>
+                  <option value="">{t("selectCurriculum")}</option>
+                  {TUTOR_CURRICULUM_OPTIONS.map((option) => <option key={option.value} value={option.value}>{t(option.labelKey)}</option>)}
+                </select>
+              </label>
+              <label className={team.filterLabel}>{t("level")}
+                <select className={styles.input} value={panelReview.levelCode} onChange={(event) => updateReview(panelItem.localId, { levelCode: event.target.value })}>
+                  <option value="">{t("selectLevel")}</option>
+                  {TUTOR_LEVEL_OPTIONS.map((option) => <option key={option.value} value={option.value}>{t(option.labelKey)}</option>)}
+                </select>
+              </label>
+              <label className={team.filterLabel}>{t("language")}
+                <select className={styles.input} value={panelReview.languageCode} onChange={(event) => updateReview(panelItem.localId, { languageCode: event.target.value })}>
+                  {TUTOR_LANGUAGE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{t(option.labelKey)}</option>)}
+                </select>
+              </label>
+              <label className={team.filterLabel}>{t("publisher")}
+                <input
+                  className={styles.input}
+                  list="tutor-bulk-panel-publishers"
+                  value={panelReview.provenanceLabel}
+                  placeholder={TUTOR_CLIENT_SUPPLIED_PROVENANCE}
+                  onChange={(event) => updateReview(panelItem.localId, { provenanceLabel: event.target.value })}
+                />
+                <datalist id="tutor-bulk-panel-publishers">
+                  {TUTOR_PUBLISHER_SUGGESTIONS.map((name) => <option key={name} value={name} />)}
+                </datalist>
+              </label>
+              <label className={team.filterLabel}>{t("bulkImport.provenanceNote")}
+                <textarea className={styles.input} rows={3} value={panelReview.provenanceNote} onChange={(event) => updateReview(panelItem.localId, { provenanceNote: event.target.value })} />
+              </label>
+              {panelReview.yearHint ? <p className={styles.note}>SHS Year {panelReview.yearHint}</p> : null}
+              {continueExtractionHref(panelItem, basePath) ? (
+                <Link href={continueExtractionHref(panelItem, basePath)!}>{t("bulkImport.continueExtraction")}</Link>
+              ) : null}
+              {panelItem.originalId ? (
+                <Link href={`${basePath}/original/${panelItem.originalId}`}>{t("bulkImport.openPreview")}</Link>
+              ) : null}
+            </div>
+            <div className={styles.sidePanelFoot}>
+              <Button type="button" variant="secondary" onClick={() => void saveMetadata([panelItem])}>{t("bulkImport.saveMetadata")}</Button>
+              <Button type="button" variant="secondary" onClick={() => setPanelId(null)}>{t("bulkImport.closePanel")}</Button>
+            </div>
+          </aside>
+        </div>
+      ) : null}
 
       <TutorBulkFinalizeDialog
         open={finalizeOpen}

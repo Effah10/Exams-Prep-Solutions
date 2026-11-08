@@ -22,7 +22,7 @@ export type TutorBulkReviewFields = {
   provenanceLabel: string;
   provenanceNote: string;
   yearHint: "1" | "2" | "3" | "";
-  subjectMapping: "matched" | "unsupported" | "missing" | "unmatched" | "";
+  subjectMapping: "matched" | "unsupported" | "missing" | "unmatched" | "conflict" | "not_tutor_enabled" | "";
   suggestedSubjectLabel: string;
   kindConfidence: "high" | "low" | "";
   confirmed: boolean;
@@ -94,7 +94,14 @@ export function applyTutorBulkDefaultsToReview(
 
 export function tutorBulkReviewNeedsAttention(row: Pick<TutorBulkReviewFields, "subjectMapping" | "subjectId" | "resourceKind" | "documentTitle" | "provenanceLabel" | "kindConfidence">) {
   if (!row.documentTitle.trim()) return true;
-  if (!row.subjectId || row.subjectMapping === "unsupported" || row.subjectMapping === "unmatched" || row.subjectMapping === "missing") return true;
+  if (
+    !row.subjectId
+    || row.subjectMapping === "unsupported"
+    || row.subjectMapping === "unmatched"
+    || row.subjectMapping === "missing"
+    || row.subjectMapping === "conflict"
+    || row.subjectMapping === "not_tutor_enabled"
+  ) return true;
   if (!row.resourceKind) return true;
   if (row.kindConfidence === "low") return true;
   if (!row.provenanceLabel.trim()) return true;
@@ -104,7 +111,14 @@ export function tutorBulkReviewNeedsAttention(row: Pick<TutorBulkReviewFields, "
 export function tutorBulkReviewAttentionReasons(row: TutorBulkReviewFields): Array<"title" | "subject" | "kind" | "provenance" | "kind_low"> {
   const reasons: Array<"title" | "subject" | "kind" | "provenance" | "kind_low"> = [];
   if (!row.documentTitle.trim()) reasons.push("title");
-  if (!row.subjectId || row.subjectMapping === "unsupported" || row.subjectMapping === "unmatched" || row.subjectMapping === "missing") {
+  if (
+    !row.subjectId
+    || row.subjectMapping === "unsupported"
+    || row.subjectMapping === "unmatched"
+    || row.subjectMapping === "missing"
+    || row.subjectMapping === "conflict"
+    || row.subjectMapping === "not_tutor_enabled"
+  ) {
     reasons.push("subject");
   }
   if (!row.resourceKind) reasons.push("kind");

@@ -7,15 +7,15 @@ project_id = "eps-local-isolated"
 
 [api]
 enabled = true
-# Local-only ports. Windows Hyper-V reserved 54244-54443 on this machine.
-port = 55421
+# Local-only ports. Windows Hyper-V exclusions now cover 55323–55422 on this machine.
+port = 55430
 schemas = ["public"]
 extra_search_path = ["public", "extensions"]
 max_rows = 1000
 
 [db]
-port = 55422
-shadow_port = 55420
+port = 55431
+shadow_port = 55432
 major_version = 17
 
 [db.seed]
@@ -24,20 +24,20 @@ sql_paths = ["./seed.sql"]
 
 [studio]
 enabled = true
-port = 55423
+port = 55433
 
 [inbucket]
 enabled = true
-port = 55424
-smtp_port = 55425
-pop3_port = 55426
+port = 55434
+smtp_port = 55435
+pop3_port = 55436
 
 [storage]
 enabled = true
 
 [db.pooler]
 enabled = false
-port = 55429
+port = 55439
 
 [auth]
 enabled = true
@@ -51,9 +51,9 @@ enable_anonymous_sign_ins = false
 enable_signup = true
 enable_confirmations = false
 
-# Local-only. Default 54327/54328 fall inside a Windows reserved range on this machine.
+# Local-only. Keep analytics/vector outside Hyper-V exclusions.
 [analytics]
 enabled = true
-port = 55427
-vector_port = 55428
+port = 55437
+vector_port = 55438
 backend = "postgres"

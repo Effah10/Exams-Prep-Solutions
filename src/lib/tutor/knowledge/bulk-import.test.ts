@@ -10,8 +10,12 @@ import {
   hydrateTutorBulkImportItem,
   parseIncompleteExtractionNote,
   persistTutorBulkImport,
+  readPersistedTutorBulkImport,
   runTutorBulkImportQueue,
   summarizeTutorBulkImport,
+  tutorBulkImportDismissKey,
+  tutorBulkImportExtractionCoverage,
+  tutorBulkImportIsClearable,
   tutorBulkImportNeedsFileReselect,
   tutorBulkImportPath,
   tutorBulkImportRetryEligible,
@@ -74,7 +78,7 @@ test("queue workers isolate failures when the worker catches them", async () => 
 test("queue storage keys stay scoped to admin and environment", () => {
   assert.equal(
     tutorBulkImportStorageKey({ adminUserId: "Admin-1", environmentHost: "Project.supabase.co" }),
-    "tutor-bulk-import-v3:project.supabase.co:admin-1",
+    "tutor-bulk-import-v4:project.supabase.co:admin-1",
   );
   assert.notEqual(
     tutorBulkImportStorageKey({ adminUserId: "a", environmentHost: "host-a" }),
@@ -141,4 +145,38 @@ test("failed rows without server ids survive persistence and hydration", () => {
     failed: 2,
     cancelled: 0,
   });
+});
+
+test("dismissed keys stay cleared after refresh without deleting server ids", () => {
+  const item = createTutorBulkImportItem({ localId: "done-1", filename: "done.pdf", byteSize: 1000 });
+  item.status = "staged";
+  item.contentSha256 = "c".repeat(64);
+  item.originalId = "33333333-3333-4333-8333-333333333333";
+  item.approved = true;
+  const key = tutorBulkImportDismissKey(item);
+  const persisted = persistTutorBulkImport([item], [key]);
+  assert.equal(tutorBulkImportIsClearable(item), true);
+  const raw = JSON.stringify(persisted);
+  const restored = readPersistedTutorBulkImport(raw);
+  assert.equal(restored?.items.length, 0);
+  assert.deepEqual(restored?.dismissedKeys, [key]);
+});
+
+test("extraction coverage separates upload completion from pending pages", () => {
+  const item = createTutorBulkImportItem({ localId: "book-1", filename: "chem.pdf", byteSize: 8_000_000 });
+  item.status = "incomplete";
+  item.originalId = "44444444-4444-4444-8444-444444444444";
+  item.pageCount = 283;
+  item.extractedPageStart = 1;
+  item.extractedPageEnd = 40;
+  item.pendingPageStart = 41;
+  item.pendingPageEnd = 80;
+  item.progress = 100;
+  const coverage = tutorBulkImportExtractionCoverage(item);
+  assert.equal(coverage.phase, "partial");
+  assert.equal(coverage.uploaded, true);
+  assert.equal(coverage.extractedPages, 40);
+  assert.equal(coverage.remainingPages, 243);
+  assert.equal(coverage.nextStart, 41);
+  assert.equal(coverage.nextEnd, 80);
 });
