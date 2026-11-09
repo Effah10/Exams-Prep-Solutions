@@ -59,6 +59,11 @@ function mapSubject(row: {
   };
 }
 
+/**
+ * Full subjects table for admin classification and filters.
+ * `includeInactive=true` returns every row; `false` keeps only active rows.
+ * Does not apply student tutor pilot allowlists, topic counts, or question counts.
+ */
 export async function listSubjects(includeInactive = true) {
   const supabase = await createSupabaseServerClient();
   let query = supabase
@@ -77,6 +82,15 @@ export async function listSubjects(includeInactive = true) {
   }
 
   return (data ?? []).map(mapSubject);
+}
+
+/**
+ * Tutor sources admin classification catalogue.
+ * Always the full subjects table (including inactive labels), independent of student
+ * tutor pilot eligibility. Callers must not substitute a four-subject pilot list.
+ */
+export async function listTutorAdminSubjects() {
+  return listSubjects(true);
 }
 
 /**

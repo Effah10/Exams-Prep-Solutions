@@ -7,7 +7,7 @@ import { getAdminContext } from "@/lib/admin/access";
 import { hasAdminPermission } from "@/lib/admin/permissions";
 import { readTutorCurriculumBatchAction, readTutorOriginalAction, readTutorWorkspaceAction } from "@/lib/admin/tutor-desk-actions";
 import { adminRoutes } from "@/lib/constants/routes";
-import { listSubjects } from "@/lib/content/queries";
+import { listTutorAdminSubjects } from "@/lib/content/queries";
 import { titleFromFilename, tutorReloadSections, type TutorDeskSnapshot } from "@/lib/tutor/knowledge/desk-state.ts";
 import { extractTutorPlainText } from "@/lib/tutor/knowledge/extract.ts";
 import { parseTutorPdfExtraction } from "@/lib/tutor/knowledge/pdf-extract.ts";
@@ -23,7 +23,7 @@ export default async function TutorOriginalPage({ params }: { params: Promise<{ 
   const { originalId } = await params;
   const [loaded, subjects, workspace, batch] = await Promise.all([
     readTutorOriginalAction(originalId),
-    listSubjects(true),
+    listTutorAdminSubjects(),
     readTutorWorkspaceAction(originalId),
     readTutorCurriculumBatchAction(originalId),
   ]);

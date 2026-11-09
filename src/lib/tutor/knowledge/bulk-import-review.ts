@@ -92,6 +92,11 @@ export function applyTutorBulkDefaultsToReview(
   return next;
 }
 
+/** Workspace metadata can persist without a subject; approval still requires full attention clear. */
+export function tutorBulkReviewCanPersistWorkspace(row: Pick<TutorBulkReviewFields, "documentTitle">) {
+  return row.documentTitle.trim().length > 0;
+}
+
 export function tutorBulkReviewNeedsAttention(row: Pick<TutorBulkReviewFields, "subjectMapping" | "subjectId" | "resourceKind" | "documentTitle" | "provenanceLabel" | "kindConfidence">) {
   if (!row.documentTitle.trim()) return true;
   if (

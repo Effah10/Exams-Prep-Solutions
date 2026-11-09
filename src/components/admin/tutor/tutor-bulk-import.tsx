@@ -61,6 +61,7 @@ import {
   retrievalLevelFromSuggestion,
   TUTOR_BULK_IMPORT_SCOPE_DEFAULTS,
   TUTOR_CLIENT_SUPPLIED_PROVENANCE,
+  tutorBulkReviewCanPersistWorkspace,
   tutorBulkReviewNeedsAttention,
   type TutorBulkReviewFields,
   yearHintFromSuggestion,
@@ -199,6 +200,25 @@ function reviewFromItem(item: TutorBulkImportItem, subjects: readonly SubjectOpt
     savedRevision: null,
     sourceId: null,
     versionId: null,
+  };
+}
+
+/** Fill a missing subject from filename/evidence against the current catalogue. Never clears an explicit id. */
+function rematchUnsetSubject(
+  row: ReviewFields,
+  item: TutorBulkImportItem,
+  catalogue: readonly SubjectOption[],
+): ReviewFields {
+  if (row.subjectId.trim()) {
+    return row.subjectMapping === "matched" ? row : { ...row, subjectMapping: "matched" };
+  }
+  const suggestion = item.suggestion ?? suggestTutorImportMetadata(item.filename);
+  const matched = matchTutorImportSubjectId(suggestion.subject, catalogue);
+  return {
+    ...row,
+    subjectId: matched.subjectId,
+    subjectMapping: matched.mapping,
+    suggestedSubjectLabel: suggestion.subject.status === "missing" ? row.suggestedSubjectLabel : suggestion.subject.label ?? "",
   };
 }
 
@@ -661,25 +681,75 @@ export function TutorBulkImport({
     }
   }
 
-  function applyDefaultsToSelected() {
-    setReviews((current) => {
-      const next = { ...current };
-      for (const localId of Object.keys(selected)) {
-        const row = next[localId] ?? blankReview();
-        next[localId] = applyTutorBulkDefaultsToReview(row, {
-          documentTitle: defaults.documentTitle,
-          subjectId: defaults.subjectId,
-          countryCode: defaults.countryCode,
-          curriculumCode: defaults.curriculumCode,
-          levelCode: defaults.levelCode,
-          languageCode: defaults.languageCode,
-          resourceKind: defaults.resourceKind,
-          provenanceLabel: defaults.provenanceLabel || TUTOR_CLIENT_SUPPLIED_PROVENANCE,
-          provenanceNote: defaults.provenanceNote,
-        }, { onlyUnset: !replaceSelectedDefaults });
+  async function applyDefaultsToSelected() {
+    const selectedIds = Object.keys(selected);
+    const nextReviews: Record<string, ReviewFields> = { ...reviews };
+    for (const localId of selectedIds) {
+      const item = items.find((row) => row.localId === localId);
+      const row = nextReviews[localId] ?? blankReview();
+      let applied = applyTutorBulkDefaultsToReview(row, {
+        documentTitle: defaults.documentTitle,
+        subjectId: defaults.subjectId,
+        countryCode: defaults.countryCode || TUTOR_BULK_IMPORT_SCOPE_DEFAULTS.countryCode,
+        curriculumCode: defaults.curriculumCode || TUTOR_BULK_IMPORT_SCOPE_DEFAULTS.curriculumCode,
+        levelCode: defaults.levelCode || TUTOR_BULK_IMPORT_SCOPE_DEFAULTS.levelCode,
+        languageCode: defaults.languageCode || TUTOR_BULK_IMPORT_SCOPE_DEFAULTS.languageCode,
+        resourceKind: defaults.resourceKind,
+        provenanceLabel: defaults.provenanceLabel || TUTOR_CLIENT_SUPPLIED_PROVENANCE,
+        provenanceNote: defaults.provenanceNote,
+      }, { onlyUnset: !replaceSelectedDefaults });
+      applied = applyTutorBulkDefaultsToReview(applied, TUTOR_BULK_IMPORT_SCOPE_DEFAULTS, { onlyUnset: true });
+      if (item) applied = rematchUnsetSubject(applied, item, subjects);
+      nextReviews[localId] = { ...applied, confirmed: false };
+    }
+    setReviews(nextReviews);
+
+    let saved = 0;
+    let failed = 0;
+    let skipped = 0;
+    for (const localId of selectedIds) {
+      const item = items.find((row) => row.localId === localId);
+      const review = nextReviews[localId];
+      if (!item?.originalId || !review || !tutorBulkReviewCanPersistWorkspace(review)) {
+        skipped += 1;
+        continue;
       }
-      return next;
-    });
+      const result = await saveTutorBulkWorkspaceAction({
+        originalId: item.originalId,
+        documentTitle: review.documentTitle,
+        subjectId: review.subjectId,
+        resourceKind: review.resourceKind,
+        countryCode: review.countryCode,
+        curriculumCode: review.curriculumCode,
+        levelCode: review.levelCode,
+        languageCode: review.languageCode,
+        provenanceLabel: review.provenanceLabel.trim() || TUTOR_CLIENT_SUPPLIED_PROVENANCE,
+        provenanceNote: tutorBulkImportExtractionAttention(item) === "partial"
+          ? (review.provenanceNote.trim() || t("bulkImport.incompleteNote", {
+            start: item.pendingPageStart ?? ((item.extractedPageEnd ?? 0) + 1),
+            end: item.pendingPageEnd ?? item.pageCount ?? item.pendingPageStart ?? 1,
+            total: item.pageCount ?? 0,
+          }))
+          : review.provenanceNote,
+        expectedRevision: review.savedRevision,
+        metadataConfirmed: true,
+      });
+      if (result.status === "ok") {
+        saved += 1;
+        patchItem(item.localId, { metadataConfirmed: true });
+        setReviews((current) => ({
+          ...current,
+          [item.localId]: {
+            ...(current[item.localId] ?? review),
+            ...review,
+            savedRevision: result.contentSha256,
+            confirmed: !tutorBulkReviewNeedsAttention({ ...review, provenanceLabel: review.provenanceLabel.trim() || TUTOR_CLIENT_SUPPLIED_PROVENANCE }),
+          },
+        }));
+      } else failed += 1;
+    }
+    setMessage(t("bulkImport.saveSummary", { saved, failed: failed + skipped }));
+    router.refresh();
   }
 
   const reviewableItems = useMemo(

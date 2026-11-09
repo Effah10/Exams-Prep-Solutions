@@ -7,7 +7,7 @@ import { getAdminContext } from "@/lib/admin/access";
 import { hasAdminPermission } from "@/lib/admin/permissions";
 import { loadTutorSourceDesk, readTutorCurriculumBatchAction, readTutorOriginalAction } from "@/lib/admin/tutor-desk-actions";
 import { adminRoutes } from "@/lib/constants/routes";
-import { listSubjects } from "@/lib/content/queries";
+import { listTutorAdminSubjects } from "@/lib/content/queries";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("meta");
@@ -18,7 +18,7 @@ export default async function TutorSourcePage({ params }: { params: Promise<{ so
   const context = await getAdminContext();
   if (context.state !== "ok") return null;
   const { sourceId } = await params;
-  const [loaded, subjects] = await Promise.all([loadTutorSourceDesk(sourceId), listSubjects(true)]);
+  const [loaded, subjects] = await Promise.all([loadTutorSourceDesk(sourceId), listTutorAdminSubjects()]);
   if (loaded.status !== "ok") notFound();
   const original = loaded.model.original ? await readTutorOriginalAction(loaded.model.original.id) : null;
   const batch = loaded.model.original ? await readTutorCurriculumBatchAction(loaded.model.original.id) : null;

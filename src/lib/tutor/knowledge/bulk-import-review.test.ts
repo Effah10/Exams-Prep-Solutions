@@ -10,6 +10,7 @@ import {
   TUTOR_BULK_IMPORT_SCOPE_DEFAULTS,
   tutorBulkKindConflict,
   tutorBulkReviewAttentionReasons,
+  tutorBulkReviewCanPersistWorkspace,
   tutorBulkReviewNeedsAttention,
   yearHintFromSuggestion,
 } from "./bulk-import-review.ts";
@@ -32,6 +33,8 @@ test("scope defaults fill unset fields only", () => {
   assert.equal(applied.levelCode, "shs");
   assert.equal(applied.languageCode, "en");
   assert.equal(applied.provenanceLabel, "Client supplied learning material");
+  assert.equal(tutorBulkReviewCanPersistWorkspace(applied), true);
+  assert.equal(tutorBulkReviewNeedsAttention(applied), true);
 });
 
 test("year hints stay outside retrieval level", () => {

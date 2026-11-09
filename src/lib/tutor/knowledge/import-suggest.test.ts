@@ -38,11 +38,8 @@ test("filename subject beats incidental body mentions of other subjects", () => 
     "Students may also revise Core Mathematics and Government topics from other packs.",
   ].join("\n");
   const economics = suggestTutorImportMetadata("Economics_LM_Y1_Section_A.pdf", body);
-  assert.equal(economics.subject.status, "unsupported");
-  if (economics.subject.status === "unsupported") {
-    assert.equal(economics.subject.label, "Economics");
-    assert.equal(economics.subject.reason, "outside_pilot");
-  }
+  assert.equal(economics.subject.status, "mapped");
+  if (economics.subject.status === "mapped") assert.equal(economics.subject.label, "Economics");
 });
 
 test("conflicting filename subjects stay flagged without forcing a core subject", () => {
@@ -51,13 +48,16 @@ test("conflicting filename subjects stay flagged without forcing a core subject"
   if (conflict.subject.status === "unsupported") assert.equal(conflict.subject.reason, "conflict");
 });
 
-test("recognized electives match catalogue ids and stay unmatched when absent", () => {
+test("recognized electives match catalogue ids outside the four pilot subjects", () => {
   const subjects = [
     { id: "11111111-1111-4111-8111-111111111111", name: "Chemistry" },
     { id: "22222222-2222-4222-8222-222222222222", name: "English Language" },
     { id: "33333333-3333-4333-8333-333333333333", name: "Government" },
-    { id: "44444444-4444-4444-8444-444444444444", name: "Core Mathematics" },
-    { id: "55555555-5555-4555-8555-555555555555", name: "Additional Mathematics" },
+    { id: "44444444-4444-4444-8444-444444444444", name: "Mathematics" },
+    { id: "55555555-5555-4555-8555-555555555555", name: "Mathematics (Elective)" },
+    { id: "66666666-6666-4666-8666-666666666666", name: "Economics" },
+    { id: "77777777-7777-4777-8777-777777777777", name: "Social Studies" },
+    { id: "88888888-8888-4888-8888-888888888888", name: "Integrated Science" },
   ];
   const chemistry = suggestTutorImportMetadata("LM-Chemistry-Section-A-Year-1.pdf").subject;
   assert.deepEqual(matchTutorImportSubjectId(chemistry, subjects), {
@@ -68,8 +68,8 @@ test("recognized electives match catalogue ids and stay unmatched when absent", 
   assert.equal(matchTutorImportSubjectId(government, subjects).subjectId, "33333333-3333-4333-8333-333333333333");
   const economics = suggestTutorImportMetadata("Economics_LM_Y1_Section-4_TV.pdf").subject;
   assert.deepEqual(matchTutorImportSubjectId(economics, subjects), {
-    subjectId: "",
-    mapping: "unmatched",
+    subjectId: "66666666-6666-4666-8666-666666666666",
+    mapping: "matched",
   });
   const conflict = suggestTutorImportMetadata("Economics-and-Government-Revision.pdf").subject;
   assert.deepEqual(matchTutorImportSubjectId(conflict, subjects), {
@@ -86,16 +86,13 @@ test("recognized electives match catalogue ids and stay unmatched when absent", 
   );
 });
 
-test("General Science and Economics are flagged instead of forced into pilot subjects", () => {
+test("General Science stays unsupported because it is not a system catalogue subject", () => {
   const science = suggestTutorImportMetadata("LM-General-Science-section-5-LVersion.pdf");
   assert.equal(science.subject.status, "unsupported");
   if (science.subject.status === "unsupported") {
     assert.equal(science.subject.label, "General Science");
     assert.equal(science.subject.reason, "outside_pilot");
   }
-  const economics = suggestTutorImportMetadata("Economics_LM_Y1_Section-6_TV.pdf");
-  assert.equal(economics.subject.status, "unsupported");
-  if (economics.subject.status === "unsupported") assert.equal(economics.subject.label, "Economics");
 });
 
 test("syllabus, answer key and marking scheme suggestions stay separate", () => {
@@ -123,15 +120,16 @@ test("subject matching never invents a UUID for a label missing from the catalog
     "11111111-1111-4111-8111-111111111111",
   );
   assert.equal(
-    matchTutorImportSubjectId(suggestTutorImportMetadata("LM-add-maths-section-5.pdf").subject, [{ id: "core-only", name: "Core Mathematics" }]).subjectId,
+    matchTutorImportSubjectId(suggestTutorImportMetadata("LM-add-maths-section-5.pdf").subject, [{ id: "core-only", name: "Mathematics" }]).subjectId,
     "",
   );
 });
 
-test("subject search aliases cover government, mathematics and additional mathematics", () => {
+test("subject search aliases cover government, economics, chemistry and elective mathematics", () => {
   assert.ok(tutorSubjectSearchAliases("Government").includes("gov"));
-  assert.ok(tutorSubjectSearchAliases("Core Mathematics").includes("maths"));
-  assert.equal(tutorSubjectSearchAliases("Core Mathematics").includes("add maths"), false);
-  assert.ok(tutorSubjectSearchAliases("Additional Mathematics").includes("add maths"));
-  assert.equal(tutorSubjectSearchAliases("Chemistry").length, 0);
+  assert.ok(tutorSubjectSearchAliases("Economics").includes("econ"));
+  assert.ok(tutorSubjectSearchAliases("Chemistry").includes("chem"));
+  assert.ok(tutorSubjectSearchAliases("Mathematics").includes("maths"));
+  assert.equal(tutorSubjectSearchAliases("Mathematics").includes("add maths"), false);
+  assert.ok(tutorSubjectSearchAliases("Mathematics (Elective)").includes("add maths"));
 });

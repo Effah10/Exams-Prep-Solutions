@@ -6,7 +6,7 @@ import { getAdminContext } from "@/lib/admin/access";
 import { hasAdminPermission } from "@/lib/admin/permissions";
 import { listTutorSourcesAction } from "@/lib/admin/tutor-desk-actions";
 import { adminRoutes } from "@/lib/constants/routes";
-import { listSubjects } from "@/lib/content/queries";
+import { listTutorAdminSubjects } from "@/lib/content/queries";
 import { parseTutorSourceFilters, parseTutorSourcePage, tutorSourceOffset, TUTOR_SOURCE_PAGE_SIZE } from "@/lib/tutor/knowledge/desk-state.ts";
 import { redirect } from "next/navigation";
 
@@ -27,7 +27,7 @@ export default async function TutorSourcesPage({
   const page = parseTutorSourcePage(params.page);
   const [listed, subjects] = await Promise.all([
     listTutorSourcesAction({ ...filters, limit: TUTOR_SOURCE_PAGE_SIZE, offset: tutorSourceOffset(page) }),
-    listSubjects(true),
+    listTutorAdminSubjects(),
   ]);
   if (listed.status === "ok" && listed.total > 0 && listed.items.length === 0 && page > 1) {
     const last = Math.ceil(listed.total / TUTOR_SOURCE_PAGE_SIZE);

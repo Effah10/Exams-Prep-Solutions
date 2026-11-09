@@ -36,23 +36,29 @@ export type TutorImportSuggestion = {
   needsAttention: boolean;
 };
 
+/**
+ * Admin classification patterns. Labels resolve against the subjects table, not the
+ * student tutor pilot allowlist. Recognized catalogue subjects are "mapped"; only
+ * names that are not system subjects stay unsupported.
+ */
 const SUBJECT_PATTERNS: { label: string; matchKeys: string[]; patterns: RegExp[]; status: "mapped" | "unsupported"; reason?: "outside_pilot" }[] = [
-  { label: "Core Mathematics", matchKeys: ["core mathematics", "mathematics", "maths"], patterns: [/\beps\s+core\s+mathematics\b/i, /\bcore\s+mathematics\b/i, /\blm[-_\s]?maths?\b/i, /(?<!additional\s)\bmathematics\b/i], status: "mapped" },
-  { label: "Additional Mathematics", matchKeys: ["additional mathematics", "add maths", "add-maths"], patterns: [/\badd(?:itional)?[-_\s]?math(?:ematics|s)?\b/i, /\badditional\s+mathematics\b/i], status: "mapped" },
+  { label: "Core Mathematics", matchKeys: ["core mathematics", "mathematics (core)", "mathematics", "maths"], patterns: [/\beps\s+core\s+mathematics\b/i, /\bcore\s+mathematics\b/i, /\blm[-_\s]?maths?\b/i, /(?<!additional\s)\bmathematics\b/i], status: "mapped" },
+  { label: "Additional Mathematics", matchKeys: ["additional mathematics", "mathematics (elective)", "elective mathematics", "add maths", "add-maths"], patterns: [/\badd(?:itional)?[-_\s]?math(?:ematics|s)?\b/i, /\badditional\s+mathematics\b/i, /\belective\s+mathematics\b/i], status: "mapped" },
   { label: "English Language", matchKeys: ["english language", "english"], patterns: [/\benglish(?:[-_\s]?language)?\b/i], status: "mapped" },
   { label: "Integrated Science", matchKeys: ["integrated science"], patterns: [/\bintegrated[-_\s]?science\b/i], status: "mapped" },
   { label: "Social Studies", matchKeys: ["social studies"], patterns: [/\bsocial[-_\s]?studies\b/i], status: "mapped" },
+  { label: "Biology", matchKeys: ["biology"], patterns: [/\bbiology\b/i], status: "mapped" },
+  { label: "Chemistry", matchKeys: ["chemistry"], patterns: [/\bchemistry\b/i], status: "mapped" },
+  { label: "Physics", matchKeys: ["physics"], patterns: [/\bphysics\b/i], status: "mapped" },
+  { label: "Economics", matchKeys: ["economics"], patterns: [/\beconomics\b/i], status: "mapped" },
+  { label: "Geography", matchKeys: ["geography"], patterns: [/\bgeography\b/i], status: "mapped" },
+  { label: "History", matchKeys: ["history"], patterns: [/\bhistory\b/i], status: "mapped" },
+  { label: "Christian Religious Studies", matchKeys: ["christian religious studies", "religious studies", "crs"], patterns: [/\bchristian\s+religious\s+studies\b/i, /\bcrs\b/i], status: "mapped" },
+  { label: "Islamic Religious Studies", matchKeys: ["islamic religious studies", "irs"], patterns: [/\bislamic\s+religious\s+studies\b/i, /\birs\b/i], status: "mapped" },
+  { label: "Government", matchKeys: ["government"], patterns: [/\bgovernment\b/i], status: "mapped" },
+  { label: "ICT (Elective)", matchKeys: ["ict (elective)", "ict", "computing"], patterns: [/\bict(?:[-_\s]?elective)?\b/i, /\bcomputing\b/i], status: "mapped" },
+  { label: "General Knowledge in Art", matchKeys: ["general knowledge in art", "art and design", "gka"], patterns: [/\bgeneral\s+knowledge\s+in\s+art\b/i, /\bgka\b/i, /\bart[-_\s]?and[-_\s]?design\b/i], status: "mapped" },
   { label: "General Science", matchKeys: ["general science"], patterns: [/\bgeneral[-_\s]?science\b/i], status: "unsupported", reason: "outside_pilot" },
-  { label: "Biology", matchKeys: ["biology"], patterns: [/\bbiology\b/i], status: "unsupported", reason: "outside_pilot" },
-  { label: "Chemistry", matchKeys: ["chemistry"], patterns: [/\bchemistry\b/i], status: "unsupported", reason: "outside_pilot" },
-  { label: "Physics", matchKeys: ["physics"], patterns: [/\bphysics\b/i], status: "unsupported", reason: "outside_pilot" },
-  { label: "Economics", matchKeys: ["economics"], patterns: [/\beconomics\b/i], status: "unsupported", reason: "outside_pilot" },
-  { label: "Geography", matchKeys: ["geography"], patterns: [/\bgeography\b/i], status: "unsupported", reason: "outside_pilot" },
-  { label: "History", matchKeys: ["history"], patterns: [/\bhistory\b/i], status: "unsupported", reason: "outside_pilot" },
-  { label: "Religious Studies", matchKeys: ["religious studies", "crs", "irs"], patterns: [/\breligious\s+studies\b/i, /\bcrs\b/i, /\birs\b/i], status: "unsupported", reason: "outside_pilot" },
-  { label: "Government", matchKeys: ["government"], patterns: [/\bgovernment\b/i], status: "unsupported", reason: "outside_pilot" },
-  { label: "Computing", matchKeys: ["computing"], patterns: [/\bcomputing\b/i], status: "unsupported", reason: "outside_pilot" },
-  { label: "Art and Design", matchKeys: ["art and design"], patterns: [/\bart[-_\s]?and[-_\s]?design\b/i], status: "unsupported", reason: "outside_pilot" },
 ];
 
 function normalizeEvidence(text: string) {
@@ -195,7 +201,7 @@ function mentionsMaths(value: string) {
 }
 
 function isAdditionalMaths(value: string) {
-  return /\badditional\b/.test(value) || /\badd[\s-]?math/.test(value);
+  return /\badditional\b/.test(value) || /\belective\b/.test(value) || /\badd[\s-]?math/.test(value);
 }
 
 /** Core Mathematics and Additional Mathematics must not satisfy each other's keys. */
