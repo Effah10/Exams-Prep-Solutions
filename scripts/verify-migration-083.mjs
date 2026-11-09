@@ -320,6 +320,228 @@ async function main() {
       repair2.ok ? JSON.stringify(repair2.data?.conflicts) : repair2.error,
     );
 
+    // 2b. Same page: canonical A vs linked sibling B; other pages covered.
+    // Page coverage by canonical must NOT relink the sibling or withdraw its draft.
+    const ownFile = cryptoRandom();
+    const ownSha = sha(`083-own-${tag}`);
+    const ownCanon = cryptoRandom();
+    const ownSibling = cryptoRandom();
+    const ownDraftA = cryptoRandom();
+    const ownDraftB = cryptoRandom();
+    const ownOrigA = cryptoRandom();
+    const ownOrigB = cryptoRandom();
+    await insertCurriculumFile(client, ownFile, `083-own-${tag}.pdf`, ownSha, 10, editor);
+    await client.query(
+      `insert into public.tutor_knowledge_sources
+         (id, country_code, curriculum_code, subject_id, level_code, language_code, document_title, resource_kind, curriculum_batch, created_by)
+       values
+         ($1, 'GH', 'wassce', $3, 'shs', 'en', 'Own Canon', 'syllabus_objective', true, $4::uuid),
+         ($2, 'GH', 'wassce', $3, 'shs', 'en', 'Own Sibling', 'syllabus_objective', true, $4::uuid)`,
+      [ownCanon, ownSibling, MATHS, editor],
+    );
+    await client.query(
+      `insert into public.tutor_knowledge_versions
+         (id, source_id, version_number, status, provenance_label, content_sha256, created_by)
+       values
+         ($1, $2, 1, 'draft', 'verify-publisher', $6, $5::uuid),
+         ($3, $4, 1, 'draft', 'verify-publisher', $7, $5::uuid)`,
+      [ownDraftA, ownCanon, ownDraftB, ownSibling, editor, sha(`own-a-${tag}`), sha(`own-b-${tag}`)],
+    );
+    await client.query(
+      `insert into public.tutor_knowledge_originals
+         (id, filename, content_sha256, byte_size, mime_type, original_bytes, curriculum_file_id, range_start, range_end, source_id, created_by)
+       values
+         ($1, 'own-a.pdf', $5, 12, 'application/pdf', null, $6, 1, 10, $2, $7::uuid),
+         ($3, 'own-b.pdf', $5, 12, 'application/pdf', null, $6, 1, 1, $4, $7::uuid)`,
+      [ownOrigA, ownCanon, ownOrigB, ownSibling, ownSha, ownFile, editor],
+    );
+    await client.query(
+      `insert into public.tutor_knowledge_sections (version_id, section_order, section_label, page_start, page_end, body_text)
+       values
+         ($1, 0, 'Page1', 1, 1, 'canonical-A'),
+         ($1, 1, 'Rest', 2, 10, 'rest-covered'),
+         ($2, 0, 'Page1', 1, 1, 'sibling-B')`,
+      [ownDraftA, ownDraftB],
+    );
+    const repairOwn1 = await rpc(client, editor, "admin_repair_tutor_curriculum_document", [ownFile, ownCanon]);
+    const ownSections = await client.query(
+      `select section_order, body_text from public.tutor_knowledge_sections s
+       join public.tutor_knowledge_versions v on v.id = s.version_id
+       where v.source_id = $1 and v.status = 'draft'
+       order by s.section_order`,
+      [ownCanon],
+    );
+    const ownAssoc = await client.query(
+      `select source_id::text as source_id from public.tutor_knowledge_originals where id = $1`,
+      [ownOrigB],
+    );
+    const ownDraftStatus = await client.query(
+      `select status from public.tutor_knowledge_versions where id = $1`,
+      [ownDraftB],
+    );
+    assert(
+      "2b sibling same-page conflict keeps canonical-A and sibling association",
+      repairOwn1.ok
+        && Array.isArray(repairOwn1.data?.conflicts)
+        && repairOwn1.data.conflicts.length > 0
+        && ownSections.rows.some((r) => r.body_text === "canonical-A")
+        && !ownSections.rows.some((r) => r.body_text === "sibling-B")
+        && ownAssoc.rows[0]?.source_id === ownSibling
+        && ownDraftStatus.rows[0]?.status === "draft"
+        && !(repairOwn1.data?.supersededDraftSourceIds ?? []).includes(ownSibling),
+      repairOwn1.ok
+        ? JSON.stringify({
+          conflicts: repairOwn1.data?.conflicts,
+          sections: ownSections.rows,
+          assoc: ownAssoc.rows[0],
+          draft: ownDraftStatus.rows[0],
+          superseded: repairOwn1.data?.supersededDraftSourceIds,
+          blocked: repairOwn1.data?.blockedOriginalIds,
+        })
+        : repairOwn1.error,
+    );
+    const repairOwn2 = await rpc(client, editor, "admin_repair_tutor_curriculum_document", [ownFile, ownCanon]);
+    const ownAssoc2 = await client.query(
+      `select source_id::text as source_id from public.tutor_knowledge_originals where id = $1`,
+      [ownOrigB],
+    );
+    const ownDraftStatus2 = await client.query(
+      `select status from public.tutor_knowledge_versions where id = $1`,
+      [ownDraftB],
+    );
+    const ownSections2 = await client.query(
+      `select body_text from public.tutor_knowledge_sections s
+       join public.tutor_knowledge_versions v on v.id = s.version_id
+       where v.source_id = $1 and v.status = 'draft'
+       order by s.section_order`,
+      [ownCanon],
+    );
+    assert(
+      "2b repeated repair preserves sibling conflict results",
+      repairOwn2.ok
+        && repairOwn2.data?.outcome === "unchanged"
+        && ownSections2.rows.some((r) => r.body_text === "canonical-A")
+        && !ownSections2.rows.some((r) => r.body_text === "sibling-B")
+        && ownAssoc2.rows[0]?.source_id === ownSibling
+        && ownDraftStatus2.rows[0]?.status === "draft",
+      repairOwn2.ok
+        ? JSON.stringify({
+          outcome: repairOwn2.data?.outcome,
+          sections: ownSections2.rows,
+          assoc: ownAssoc2.rows[0],
+          draft: ownDraftStatus2.rows[0],
+        })
+        : repairOwn2.error,
+    );
+
+    // 2c. Same page conflict via unlinked workspace (not a sibling draft).
+    const wsFile = cryptoRandom();
+    const wsSha = sha(`083-ws-conflict-${tag}`);
+    const wsCanon = cryptoRandom();
+    const wsDraft = cryptoRandom();
+    const wsOrigA = cryptoRandom();
+    const wsOrigB = cryptoRandom();
+    await insertCurriculumFile(client, wsFile, `083-ws-conflict-${tag}.pdf`, wsSha, 10, editor);
+    await client.query(
+      `insert into public.tutor_knowledge_sources
+         (id, country_code, curriculum_code, subject_id, level_code, language_code, document_title, resource_kind, curriculum_batch, created_by)
+       values ($1, 'GH', 'wassce', $2, 'shs', 'en', 'WS Canon', 'syllabus_objective', true, $3::uuid)`,
+      [wsCanon, MATHS, editor],
+    );
+    await client.query(
+      `insert into public.tutor_knowledge_versions
+         (id, source_id, version_number, status, provenance_label, content_sha256, created_by)
+       values ($1, $2, 1, 'draft', 'verify-publisher', $4, $3::uuid)`,
+      [wsDraft, wsCanon, editor, sha(`ws-draft-${tag}`)],
+    );
+    await client.query(
+      `insert into public.tutor_knowledge_originals
+         (id, filename, content_sha256, byte_size, mime_type, original_bytes, curriculum_file_id, range_start, range_end, source_id, created_by)
+       values
+         ($1, 'ws-a.pdf', $4, 12, 'application/pdf', null, $5, 1, 10, $2, $6::uuid),
+         ($3, 'ws-b.pdf', $4, 12, 'application/pdf', null, $5, 1, 1, null, $6::uuid)`,
+      [wsOrigA, wsCanon, wsOrigB, wsSha, wsFile, editor],
+    );
+    await client.query(
+      `insert into public.tutor_knowledge_sections (version_id, section_order, section_label, page_start, page_end, body_text)
+       values
+         ($1, 0, 'Page1', 1, 1, 'canonical-A'),
+         ($1, 1, 'Rest', 2, 10, 'rest-covered')`,
+      [wsDraft],
+    );
+    await client.query(
+      `insert into public.tutor_knowledge_workspaces
+         (original_id, document_title, subject_id, resource_kind, country_code, curriculum_code, level_code, language_code,
+          sections, extraction_reviewed, content_sha256, created_by)
+       values ($1, 'WS conflict', $2, 'syllabus_objective', 'GH', 'wassce', 'shs', 'en',
+         $3::jsonb, true, $4, $5::uuid)`,
+      [
+        wsOrigB,
+        MATHS,
+        JSON.stringify([
+          { sectionLabel: "Page1", bodyText: "workspace-B", pageStart: 1, pageEnd: 1 },
+        ]),
+        sha(`ws-conflict-${tag}`),
+        editor,
+      ],
+    );
+    const repairWs1 = await rpc(client, editor, "admin_repair_tutor_curriculum_document", [wsFile, wsCanon]);
+    const wsSections = await client.query(
+      `select body_text from public.tutor_knowledge_sections s
+       join public.tutor_knowledge_versions v on v.id = s.version_id
+       where v.source_id = $1 and v.status = 'draft'
+       order by s.section_order`,
+      [wsCanon],
+    );
+    const wsAssoc = await client.query(
+      `select source_id from public.tutor_knowledge_originals where id = $1`,
+      [wsOrigB],
+    );
+    assert(
+      "2c workspace same-page conflict keeps canonical-A and leaves original unlinked",
+      repairWs1.ok
+        && Array.isArray(repairWs1.data?.conflicts)
+        && repairWs1.data.conflicts.length > 0
+        && wsSections.rows.some((r) => r.body_text === "canonical-A")
+        && !wsSections.rows.some((r) => r.body_text === "workspace-B")
+        && wsAssoc.rows[0]?.source_id === null,
+      repairWs1.ok
+        ? JSON.stringify({
+          conflicts: repairWs1.data?.conflicts,
+          sections: wsSections.rows,
+          assoc: wsAssoc.rows[0],
+          blocked: repairWs1.data?.blockedOriginalIds,
+        })
+        : repairWs1.error,
+    );
+    const repairWs2 = await rpc(client, editor, "admin_repair_tutor_curriculum_document", [wsFile, wsCanon]);
+    const wsAssoc2 = await client.query(
+      `select source_id from public.tutor_knowledge_originals where id = $1`,
+      [wsOrigB],
+    );
+    const wsSections2 = await client.query(
+      `select body_text from public.tutor_knowledge_sections s
+       join public.tutor_knowledge_versions v on v.id = s.version_id
+       where v.source_id = $1 and v.status = 'draft'
+       order by s.section_order`,
+      [wsCanon],
+    );
+    assert(
+      "2c repeated repair preserves workspace conflict results",
+      repairWs2.ok
+        && repairWs2.data?.outcome === "unchanged"
+        && wsSections2.rows.some((r) => r.body_text === "canonical-A")
+        && !wsSections2.rows.some((r) => r.body_text === "workspace-B")
+        && wsAssoc2.rows[0]?.source_id === null,
+      repairWs2.ok
+        ? JSON.stringify({
+          outcome: repairWs2.data?.outcome,
+          sections: wsSections2.rows,
+          assoc: wsAssoc2.rows[0],
+        })
+        : repairWs2.error,
+    );
+
     // 3. Unrelated canonical source → TUTOR_INVALID
     const badCanon = await rpc(client, editor, "admin_repair_tutor_curriculum_document", [fileId, sourceUnrelated]);
     assert(

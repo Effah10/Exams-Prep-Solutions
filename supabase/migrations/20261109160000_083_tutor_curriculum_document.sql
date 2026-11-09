@@ -1351,21 +1351,25 @@ declare
   v_linked jsonb := '[]'::jsonb;
   v_conflicts jsonb := '[]'::jsonb;
   v_superseded jsonb := '[]'::jsonb;
+  v_blocked_originals uuid[] := array[]::uuid[];
   v_candidate record;
   v_existing record;
   v_orig record;
   v_overlap boolean;
+  v_same_text boolean;
   v_norm text;
   v_page_hit boolean;
   v_rs integer;
   v_re integer;
   v_crs integer;
   v_cre integer;
-  v_conflict_only boolean;
   v_accounted boolean;
   v_p integer;
   v_current_hash text;
   v_outcome text := 'repaired';
+  v_owner jsonb;
+  v_owners jsonb;
+  v_would_link boolean;
 begin
   perform pg_catalog.set_config('lock_timeout', '3s', true);
   v_actor := public.tutor_knowledge_require('content.edit');
@@ -1516,6 +1520,10 @@ begin
     v_uri := v_draft.source_uri;
   end if;
 
+  -- Merge candidates with ownership. Canonical draft content is applied first so
+  -- conflicting sibling/workspace text cannot displace edited canonical text by
+  -- page-boundary ordering alone. Relink later requires this original's content
+  -- to appear in v_merged (or match identical text), not merely page coverage.
   v_merged := '[]'::jsonb;
   for v_candidate in
     select *
@@ -1526,19 +1534,37 @@ begin
         s.page_end,
         s.body_text,
         ver.source_id,
-        ver.id as version_id
+        ver.id as version_id,
+        s.section_order,
+        o.id as original_id,
+        null::uuid as workspace_id,
+        (ver.source_id = v_canonical) as is_canonical,
+        src.created_at as source_created_at,
+        o.created_at as original_created_at
       from public.tutor_knowledge_versions ver
+      join public.tutor_knowledge_sources src on src.id = ver.source_id
       join public.tutor_knowledge_sections s on s.version_id = ver.id
+      join public.tutor_knowledge_originals o
+        on o.curriculum_file_id = v_file.id
+       and o.source_id = ver.source_id
+       and (
+         s.page_start is null
+         or o.range_start is null
+         or not (
+           coalesce(s.page_end, s.page_start) < o.range_start
+           or coalesce(o.range_end, o.range_start) < s.page_start
+         )
+       )
       where ver.status = 'draft'
         and ver.source_id in (
-          select distinct o.source_id
-          from public.tutor_knowledge_originals o
-          where o.curriculum_file_id = v_file.id
-            and o.source_id is not null
+          select distinct ox.source_id
+          from public.tutor_knowledge_originals ox
+          where ox.curriculum_file_id = v_file.id
+            and ox.source_id is not null
             and not exists (
               select 1
               from public.tutor_knowledge_versions av
-              where av.source_id = o.source_id and av.status = 'approved'
+              where av.source_id = ox.source_id and av.status = 'approved'
             )
           union
           select v_canonical
@@ -1550,7 +1576,13 @@ begin
         nullif(coalesce(elem ->> 'pageEnd', elem ->> 'pageStart'), '')::integer,
         elem ->> 'text',
         null::uuid,
-        null::uuid
+        null::uuid,
+        coalesce(nullif(elem ->> 'order', '')::integer, 0),
+        o.id,
+        w.id,
+        false,
+        null::timestamptz,
+        o.created_at
       from public.tutor_knowledge_originals o
       join public.tutor_knowledge_workspaces w on w.original_id = o.id
       cross join lateral pg_catalog.jsonb_array_elements(
@@ -1560,21 +1592,55 @@ begin
         and o.source_id is null
         and pg_catalog.jsonb_array_length(w.sections) > 0
     ) candidates
-    order by candidates.page_start nulls last, candidates.page_end nulls last
+    order by
+      case when candidates.is_canonical then 0 else 1 end,
+      candidates.source_created_at nulls last,
+      candidates.source_id nulls last,
+      candidates.section_order,
+      candidates.original_created_at,
+      candidates.original_id,
+      candidates.page_start nulls last,
+      candidates.page_end nulls last
   loop
     v_crs := v_candidate.page_start;
     v_cre := coalesce(v_candidate.page_end, v_candidate.page_start);
     v_norm := pg_catalog.btrim(coalesce(v_candidate.body_text, ''));
+    v_owner := pg_catalog.jsonb_build_object(
+      'originalId', v_candidate.original_id,
+      'workspaceId', v_candidate.workspace_id,
+      'versionId', v_candidate.version_id,
+      'sectionOrder', v_candidate.section_order,
+      'sourceId', v_candidate.source_id
+    );
     v_overlap := false;
-  for v_existing in
-    select value as element
-    from pg_catalog.jsonb_array_elements(v_merged)
+    v_same_text := false;
+    for v_existing in
+      select ordinality - 1 as idx, value as element
+      from pg_catalog.jsonb_array_elements(v_merged) with ordinality
     loop
-    v_rs := nullif(v_existing.element ->> 'pageStart', '')::integer;
-    v_re := nullif(coalesce(v_existing.element ->> 'pageEnd', v_existing.element ->> 'pageStart'), '')::integer;
+      v_rs := nullif(v_existing.element ->> 'pageStart', '')::integer;
+      v_re := nullif(coalesce(v_existing.element ->> 'pageEnd', v_existing.element ->> 'pageStart'), '')::integer;
       if v_crs is not null and v_rs is not null
          and not (coalesce(v_cre, v_crs) < v_rs or coalesce(v_re, v_rs) < v_crs) then
         if pg_catalog.btrim(coalesce(v_existing.element ->> 'text', '')) = v_norm then
+          -- Identical text: credit this original without changing preserved content.
+          v_owners := coalesce(v_existing.element -> 'owners', '[]'::jsonb);
+          if not exists (
+            select 1
+            from pg_catalog.jsonb_array_elements(v_owners) own
+            where (own ->> 'originalId')::uuid is not distinct from v_candidate.original_id
+              and (own ->> 'workspaceId')::uuid is not distinct from v_candidate.workspace_id
+              and (own ->> 'versionId')::uuid is not distinct from v_candidate.version_id
+              and coalesce((own ->> 'sectionOrder')::integer, -1) = coalesce(v_candidate.section_order, -1)
+          ) then
+            v_merged := pg_catalog.jsonb_set(
+              v_merged,
+              array[v_existing.idx::text, 'owners'],
+              v_owners || pg_catalog.jsonb_build_array(v_owner),
+              true
+            );
+          end if;
+          v_same_text := true;
           v_overlap := true;
           exit;
         end if;
@@ -1583,13 +1649,33 @@ begin
           'pageEnd', greatest(coalesce(v_cre, v_crs), coalesce(v_re, v_rs)),
           'labels', pg_catalog.jsonb_build_array(v_existing.element ->> 'label', v_candidate.label),
           'sourceIds', pg_catalog.jsonb_build_array(v_existing.element ->> 'sourceId', v_candidate.source_id),
+          'originalIds', pg_catalog.jsonb_build_array(
+            coalesce(v_existing.element -> 'owners' -> 0 ->> 'originalId', v_existing.element ->> 'originalId'),
+            v_candidate.original_id
+          ),
+          'workspaceIds', pg_catalog.jsonb_build_array(
+            coalesce(v_existing.element -> 'owners' -> 0 ->> 'workspaceId', null),
+            v_candidate.workspace_id
+          ),
+          'versionIds', pg_catalog.jsonb_build_array(
+            coalesce(v_existing.element -> 'owners' -> 0 ->> 'versionId', v_existing.element ->> 'versionId'),
+            v_candidate.version_id
+          ),
           'texts', pg_catalog.jsonb_build_array(v_existing.element ->> 'text', v_candidate.body_text)
         ));
         v_needs_manual := true;
+        if v_candidate.original_id is not null
+           and not (v_candidate.original_id = any (v_blocked_originals)) then
+          v_blocked_originals := v_blocked_originals || v_candidate.original_id;
+        end if;
+        -- Keep already-merged (canonical-first) text; do not adopt the conflicting candidate.
         v_overlap := true;
         exit;
       end if;
     end loop;
+    if v_same_text then
+      continue;
+    end if;
     for v_existing in
       select value as element
       from pg_catalog.jsonb_array_elements(v_conflicts)
@@ -1599,6 +1685,10 @@ begin
       if v_crs is not null and v_rs is not null
          and not (coalesce(v_cre, v_crs) < v_rs or v_re < v_crs) then
         v_overlap := true;
+        if v_candidate.original_id is not null
+           and not (v_candidate.original_id = any (v_blocked_originals)) then
+          v_blocked_originals := v_blocked_originals || v_candidate.original_id;
+        end if;
         exit;
       end if;
     end loop;
@@ -1608,7 +1698,11 @@ begin
         'pageStart', v_crs,
         'pageEnd', v_cre,
         'text', v_candidate.body_text,
-        'sourceId', v_candidate.source_id
+        'sourceId', v_candidate.source_id,
+        'originalId', v_candidate.original_id,
+        'workspaceId', v_candidate.workspace_id,
+        'versionId', v_candidate.version_id,
+        'owners', pg_catalog.jsonb_build_array(v_owner)
       ));
     end if;
   end loop;
@@ -1638,28 +1732,73 @@ begin
   v_hash := public.tutor_knowledge_content_hash(v_provenance, v_note, v_uri, v_clean);
   v_current_hash := public.tutor_knowledge_live_hash(v_draft.id);
 
-  if v_current_hash = v_hash
-     and pg_catalog.jsonb_array_length(v_conflicts) = 0
-     and not v_needs_manual
-     and not exists (
-       select 1
-       from public.tutor_knowledge_originals o
-       where o.curriculum_file_id = v_file.id
-         and o.source_id is distinct from v_canonical
-         and not exists (
-           select 1 from public.tutor_knowledge_versions av
-           where av.source_id = o.source_id and av.status = 'approved'
-         )
-     ) then
+  -- Would any non-canonical original be newly linked under ownership rules?
+  v_would_link := false;
+  for v_orig in
+    select o.id as original_id, o.source_id, o.range_start, o.range_end
+    from public.tutor_knowledge_originals o
+    where o.curriculum_file_id = v_file.id
+      and o.source_id is distinct from v_canonical
+  loop
+    if v_orig.source_id is not null and exists (
+      select 1 from public.tutor_knowledge_versions av
+      where av.source_id = v_orig.source_id and av.status = 'approved'
+    ) then
+      continue;
+    end if;
+    if v_orig.original_id = any (v_blocked_originals) then
+      continue;
+    end if;
+    v_accounted := true;
+    if v_orig.range_start is not null then
+      for v_p in v_orig.range_start..coalesce(v_orig.range_end, v_orig.range_start) loop
+        v_page_hit := false;
+        for v_row in select value as element from pg_catalog.jsonb_array_elements(v_merged) loop
+          v_rs := nullif(v_row.element ->> 'pageStart', '')::integer;
+          v_re := nullif(coalesce(v_row.element ->> 'pageEnd', v_row.element ->> 'pageStart'), '')::integer;
+          if v_rs is not null and v_p between v_rs and coalesce(v_re, v_rs)
+             and exists (
+               select 1
+               from pg_catalog.jsonb_array_elements(coalesce(v_row.element -> 'owners', '[]'::jsonb)) own
+               where (own ->> 'originalId')::uuid = v_orig.original_id
+             ) then
+            v_page_hit := true;
+            exit;
+          end if;
+        end loop;
+        if not v_page_hit then
+          v_accounted := false;
+          exit;
+        end if;
+      end loop;
+    else
+      v_accounted := exists (
+        select 1
+        from pg_catalog.jsonb_array_elements(v_merged) m
+        where exists (
+          select 1
+          from pg_catalog.jsonb_array_elements(coalesce(m.value -> 'owners', '[]'::jsonb)) own
+          where (own ->> 'originalId')::uuid = v_orig.original_id
+        )
+      );
+    end if;
+    if v_accounted then
+      v_would_link := true;
+      exit;
+    end if;
+  end loop;
+
+  if v_current_hash = v_hash and not v_would_link then
     return pg_catalog.jsonb_build_object(
       'fileId', v_file.id,
       'canonicalSourceId', v_canonical,
       'draftVersionId', v_draft.id,
       'contentSha256', v_hash,
-      'needsManualReview', v_needs_manual,
+      'needsManualReview', v_needs_manual or pg_catalog.jsonb_array_length(v_conflicts) > 0,
       'approvedSiblings', v_approved_siblings,
       'linkedOriginals', '[]'::jsonb,
       'conflicts', v_conflicts,
+      'blockedOriginalIds', pg_catalog.to_jsonb(v_blocked_originals),
       'supersededDraftSourceIds', '[]'::jsonb,
       'outcome', 'unchanged'
     );
@@ -1709,32 +1848,44 @@ begin
     ) then
       continue;
     end if;
+    -- Unresolved conflict for this original: never relink; never withdraw its source.
+    if v_orig.original_id = any (v_blocked_originals) then
+      v_needs_manual := true;
+      continue;
+    end if;
     v_accounted := true;
-    v_conflict_only := false;
     if v_orig.range_start is not null then
       for v_p in v_orig.range_start..coalesce(v_orig.range_end, v_orig.range_start) loop
         v_page_hit := false;
         for v_row in select value as element from pg_catalog.jsonb_array_elements(v_merged) loop
           v_rs := nullif(v_row.element ->> 'pageStart', '')::integer;
           v_re := nullif(coalesce(v_row.element ->> 'pageEnd', v_row.element ->> 'pageStart'), '')::integer;
-          if v_rs is not null and v_p between v_rs and coalesce(v_re, v_rs) then
+          -- Page coverage alone is insufficient: this original must own the preserved text.
+          if v_rs is not null and v_p between v_rs and coalesce(v_re, v_rs)
+             and exists (
+               select 1
+               from pg_catalog.jsonb_array_elements(coalesce(v_row.element -> 'owners', '[]'::jsonb)) own
+               where (own ->> 'originalId')::uuid = v_orig.original_id
+             ) then
             v_page_hit := true;
             exit;
           end if;
         end loop;
         if not v_page_hit then
-          select exists (
-            select 1 from pg_catalog.jsonb_array_elements(v_conflicts) c
-            where v_p between (c ->> 'pageStart')::integer and (c ->> 'pageEnd')::integer
-          ) into v_conflict_only;
-          if v_conflict_only then
-            v_accounted := false;
-            exit;
-          end if;
           v_accounted := false;
           exit;
         end if;
       end loop;
+    else
+      v_accounted := exists (
+        select 1
+        from pg_catalog.jsonb_array_elements(v_merged) m
+        where exists (
+          select 1
+          from pg_catalog.jsonb_array_elements(coalesce(m.value -> 'owners', '[]'::jsonb)) own
+          where (own ->> 'originalId')::uuid = v_orig.original_id
+        )
+      );
     end if;
     if v_accounted then
       update public.tutor_knowledge_originals
@@ -1756,7 +1907,8 @@ begin
 
   -- Previous draft sources whose originals were re-linked away must be handled
   -- explicitly so they do not remain as misleading standalone documents.
-  -- Source metadata is immutable; withdraw the orphaned draft version instead.
+  -- Never withdraw while any original still belongs to the source, including
+  -- blocked conflicting originals that were intentionally left associated.
   for v_row in
     select distinct (elem ->> 'previousSourceId')::uuid as source_id
     from pg_catalog.jsonb_array_elements(v_linked) elem
@@ -1774,6 +1926,14 @@ begin
       select 1
       from public.tutor_knowledge_originals o
       where o.source_id = v_row.source_id
+    ) then
+      continue;
+    end if;
+    if exists (
+      select 1
+      from pg_catalog.jsonb_array_elements(v_linked) linked
+      where (linked ->> 'previousSourceId')::uuid is not distinct from v_row.source_id
+        and (linked ->> 'originalId')::uuid = any (v_blocked_originals)
     ) then
       continue;
     end if;
@@ -1815,6 +1975,7 @@ begin
     'approvedSiblings', v_approved_siblings,
     'linkedOriginals', v_linked,
     'conflicts', v_conflicts,
+    'blockedOriginalIds', pg_catalog.to_jsonb(v_blocked_originals),
     'supersededDraftSourceIds', v_superseded,
     'outcome', v_outcome
   );
