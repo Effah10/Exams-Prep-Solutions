@@ -25,6 +25,7 @@ import {
 } from "@/lib/admin/tutor-desk-actions";
 import {
   approveTutorKnowledgeVersionAction,
+  withdrawTutorCurriculumDocumentAction,
   withdrawTutorKnowledgeVersionAction,
 } from "@/lib/admin/tutor-knowledge-actions";
 import {
@@ -68,7 +69,11 @@ type SearchNote = "query" | "scope" | "searching" | "none" | "nomatch" | "hits" 
 export type TutorDeskApi = {
   save: (input: unknown, originalId: string | null) => Promise<{ status: "ok"; sourceId: string; versionId: string; versionNumber: number; contentSha256: string; linked: boolean } | { status: "error"; code: string; linked?: boolean; workspaceRevision?: string }>;
   saveWorkspace: (input: unknown) => Promise<{ status: "ok"; contentSha256: string } | { status: "error"; code: string }>;
-  approve: (versionId: string, revision: string) => Promise<{ status: "ok"; contentSha256: string } | { status: "error"; code: string }>;
+  approve: (
+    versionId: string,
+    revision: string,
+    options?: { sourceId?: string | null; curriculumFileId?: string | null },
+  ) => Promise<{ status: "ok"; contentSha256: string; versionId?: string; versionNumber?: number } | { status: "error"; code: string }>;
   withdraw: (versionId: string, reason: string) => Promise<{ status: "ok" } | { status: "error"; code: string }>;
   loadLatest: (versionId: string, original: TutorDeskSnapshot["original"]) => Promise<{ status: "ok"; model: TutorDeskSnapshot } | { status: "error"; code: string }>;
   preview: (input: unknown) => Promise<{ status: "ok"; preview: TutorDeskPreview; approvedCount: number } | { status: "error"; code: string }>;
@@ -90,9 +95,16 @@ const FIELD_IDS: Record<TutorFieldIssue, string> = {
 const realApi: TutorDeskApi = {
   save: saveTutorSourceDeskAction,
   saveWorkspace: saveTutorWorkspaceAction,
-  approve: async (versionId, revision) => {
-    const result = await approveTutorKnowledgeVersionAction(versionId, revision);
-    return result.status === "ok" ? { status: "ok", contentSha256: result.contentSha256 } : result;
+  approve: async (versionId, revision, options) => {
+    const result = await approveTutorKnowledgeVersionAction(versionId, revision, options);
+    return result.status === "ok"
+      ? {
+        status: "ok",
+        contentSha256: result.contentSha256,
+        versionId: result.versionId,
+        versionNumber: result.versionNumber,
+      }
+      : result;
   },
   withdraw: async (versionId, reason) => {
     const result = await withdrawTutorKnowledgeVersionAction(versionId, reason);
@@ -203,6 +215,7 @@ export function TutorSourceEditor({
   const [step, setStep] = useState<"document" | "review">(initial.status === "staged" && !initial.loadedRevision && pageKind !== "pdf" ? "document" : "review");
   const [openSection, setOpenSection] = useState<string | null>(null);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [withdrawError, setWithdrawError] = useState<string | null>(null);
   const [extractingAll, setExtractingAll] = useState(false);
   const canExtractAll = Boolean(
     continuation
@@ -415,7 +428,10 @@ export function TutorSourceEditor({
     if (pending || model.status === "approved" || !model.versionId || !approveReady || !model.loadedRevision || approvalGaps.length > 0) return;
     const revision = model.loadedRevision;
     setPending("approve");
-    const result = await api.approve(model.versionId, revision);
+    const result = await api.approve(model.versionId, revision, {
+      sourceId: model.sourceId,
+      curriculumFileId: continuation?.fileId ?? null,
+    });
     setPending(null);
     if (result.status === "error") {
       if (nextDeskStep(result.code) === "hold") holdStale();
@@ -425,23 +441,43 @@ export function TutorSourceEditor({
       }
       return;
     }
-    setModel({ ...model, status: "approved", loadedRevision: result.contentSha256 });
+    setModel({
+      ...model,
+      status: "approved",
+      versionId: result.versionId ?? model.versionId,
+      versionNumber: result.versionNumber ?? model.versionNumber,
+      loadedRevision: result.contentSha256,
+      approvedNumber: result.versionNumber ?? model.versionNumber,
+    });
     setStale(false);
     setMessageTone("ok");
     setMessage(t("approvedBody"));
   }
 
   async function withdraw() {
-    if (!model.versionId || dirty) return;
+    if (!model.versionId || pending === "withdraw") return;
+    if (dirty) {
+      setWithdrawError(t("withdrawUnsaved"));
+      return;
+    }
+    if (reason.trim().length < TUTOR_MIN_REASON_CHARS) {
+      setWithdrawError(t("errors.invalid"));
+      return;
+    }
     setPending("withdraw");
-    const result = await api.withdraw(model.versionId, reason);
+    setWithdrawError(null);
+    const result = continuation?.fileId && (model.status === "approved" || Boolean(model.approvedNumber))
+      ? await withdrawTutorCurriculumDocumentAction(continuation.fileId, reason)
+      : await api.withdraw(model.versionId, reason);
     setPending(null);
     if (result.status === "error") {
+      setWithdrawError(errorText(result.code));
       setMessageTone("error");
       setMessage(errorText(result.code));
       return;
     }
     setWithdrawOpen(false);
+    setReason("");
     setModel({ ...model, status: "withdrawn" });
     setMessageTone("ok");
     setMessage(t("withdrawnBody"));
@@ -877,7 +913,16 @@ export function TutorSourceEditor({
           <ActionMenu
             label={t("moreActions")}
             trigger={t("moreActions")}
-            items={[{ key: "withdraw", label: t("withdraw"), tone: "danger", disabled: dirty || pending !== null, onSelect: () => setWithdrawOpen(true) }]}
+            items={[{
+              key: "withdraw",
+              label: continuation?.fileId ? t("withdrawDocument") : t("withdraw"),
+              tone: "danger",
+              disabled: pending !== null,
+              onSelect: () => {
+                setWithdrawError(dirty ? t("withdrawUnsaved") : null);
+                setWithdrawOpen(true);
+              },
+            }]}
           />
         ) : null}
         {model.status === "approved" ? <p className={styles.note}>{t("retrievalNote")}</p> : null}
@@ -895,17 +940,37 @@ export function TutorSourceEditor({
       />
       <ConfirmDialog
         open={withdrawOpen}
-        title={t("withdrawTitle")}
-        description={t("withdrawHelp")}
+        title={continuation?.fileId ? t("withdrawDocumentTitle") : t("withdrawTitle")}
+        description={continuation?.fileId
+          ? t("withdrawDocumentBody", { name: fields.documentTitle || t("untitled") })
+          : t("withdrawHelp")}
         cancelLabel={t("cancel")}
-        confirmLabel={t("withdraw")}
+        confirmLabel={continuation?.fileId ? t("withdrawDocument") : t("withdraw")}
+        pendingLabel={t("withdrawing")}
         tone="danger"
         pending={pending === "withdraw"}
-        confirmDisabled={reason.trim().length < TUTOR_MIN_REASON_CHARS}
-        onCancel={() => setWithdrawOpen(false)}
+        confirmDisabled={reason.trim().length < TUTOR_MIN_REASON_CHARS || dirty || pending === "withdraw"}
+        error={withdrawError}
+        onCancel={() => {
+          if (pending === "withdraw") return;
+          setWithdrawOpen(false);
+          setWithdrawError(null);
+        }}
         onConfirm={() => void withdraw()}
       >
-        <TextField id="tutor-reason" label={t("reason")} required value={reason} onChange={setReason} />
+        <TextField
+          id="tutor-reason"
+          label={t("reason")}
+          required
+          value={reason}
+          disabled={pending === "withdraw"}
+          onChange={(value) => {
+            setReason(value);
+            if (dirty) setWithdrawError(t("withdrawUnsaved"));
+            else setWithdrawError(null);
+          }}
+        />
+        {dirty ? <p className={styles.fieldError} role="alert">{t("withdrawUnsaved")}</p> : null}
       </ConfirmDialog>
     </div>
   );
@@ -1093,7 +1158,7 @@ function TextField({ id, label, value, required, disabled, error, onChange }: { 
         {label}
         {required ? <RequiredMark /> : null}
       </label>
-      <input id={id} className={content.input} value={value} disabled={disabled} aria-required={required || undefined} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined} onChange={(event) => onChange(event.target.value)} />
+      <input id={id} className={content.input} value={value} disabled={disabled || undefined} aria-required={required || undefined} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined} onChange={(event) => onChange(event.target.value)} />
       {error ? <p id={errorId} className={styles.fieldError} role="alert">{error}</p> : null}
     </div>
   );

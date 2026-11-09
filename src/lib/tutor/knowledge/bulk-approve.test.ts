@@ -54,12 +54,41 @@ test("only draft rows with version id and content hash are eligible", () => {
   assert.equal(tutorBulkApproveEligible(item({ rowKind: "batch" })), false);
 });
 
-test("selection keys bind the exact revision hash so stale hashes do not silently match", () => {
+test("selection keys bind source, version and revision so stale hashes do not silently match", () => {
   const target = tutorBulkApproveTarget(item())!;
-  assert.equal(tutorBulkApproveSelectionKey(target), `7a0efddc-0c9a-4dfa-9ccc-b6c8911384a6:${SHA}`);
+  assert.equal(
+    tutorBulkApproveSelectionKey(target),
+    `34c106a0-394e-4a17-979f-742a45a139ee:7a0efddc-0c9a-4dfa-9ccc-b6c8911384a6:${SHA}`,
+  );
   assert.notEqual(
     tutorBulkApproveSelectionKey(target),
     tutorBulkApproveSelectionKey({ ...target, expectedRevision: SHA2 }),
+  );
+});
+
+test("partially approved documents with a draft remain eligible for document approval", () => {
+  assert.equal(
+    tutorBulkApproveEligible(item({
+      approvedVersionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      approvedNumber: 1,
+      mixedStatus: true,
+      extractedCoverage: { start: 1, end: 78, pages: [], gaps: [], complete: true },
+      approvedCoverage: { start: 41, end: 78, pages: [], gaps: [], complete: false },
+    })),
+    true,
+  );
+  assert.equal(
+    tutorBulkApproveEligible(item({
+      status: "approved",
+      draftVersionId: null,
+      draftSha: null,
+      approvedVersionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      approvedNumber: 1,
+      mixedStatus: false,
+      extractedCoverage: { start: 1, end: 35, pages: [], gaps: [], complete: true },
+      approvedCoverage: { start: 1, end: 35, pages: [], gaps: [], complete: true },
+    })),
+    false,
   );
 });
 
@@ -118,7 +147,11 @@ test("batches stay bounded and partial failures keep only failed selections for 
   ]);
   assert.equal(summary.approvedCount, 1);
   assert.equal(summary.failedCount, 1);
-  assert.deepEqual(tutorBulkApproveRetryTargets(summary.failed), [targets[1]]);
+  assert.deepEqual(tutorBulkApproveRetryTargets(summary.failed), [{
+    ...targets[1],
+    curriculumFileId: null,
+    awaitingReview: true,
+  }]);
 });
 
 test("successful rows flip to approved locally and become ineligible for repeat approval", () => {

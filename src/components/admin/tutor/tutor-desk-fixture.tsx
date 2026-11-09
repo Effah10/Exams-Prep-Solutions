@@ -129,10 +129,20 @@ export function TutorDeskFixture({ canEdit, canPublish, basePath, blank = false,
         };
       },
       approve: async (_versionId, expected) => {
-        if (stored.status === "approved" || stored.approvedNumber) return { status: "error", code: "approved_exists" };
+        // Fixture mirrors 085 supersede: a correction draft may replace the live approved revision.
+        if (stored.status === "approved" && expected === storedRevision) {
+          return { status: "ok", contentSha256: expected, versionId: stored.versionId ?? undefined, versionNumber: stored.versionNumber ?? undefined };
+        }
         if (expected !== storedRevision) return { status: "error", code: "stale" };
-        setStored({ ...stored, status: "approved", approvedNumber: stored.versionNumber ?? 1, loadedRevision: expected });
-        return { status: "ok", contentSha256: expected };
+        if (stored.status !== "draft") return { status: "error", code: "invalid" };
+        const versionNumber = stored.versionNumber ?? 1;
+        setStored({
+          ...stored,
+          status: "approved",
+          approvedNumber: versionNumber,
+          loadedRevision: expected,
+        });
+        return { status: "ok", contentSha256: expected, versionId: stored.versionId ?? undefined, versionNumber };
       },
       withdraw: async () => {
         setStored({ ...stored, status: "withdrawn" });

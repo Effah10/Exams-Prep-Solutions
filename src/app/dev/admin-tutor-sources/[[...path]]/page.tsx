@@ -19,6 +19,41 @@ const SCIENCE = "44444444-4444-4444-8444-444444444444";
 /** Fixture rows only. They are not stored and they are not real curriculum documents. */
 const FIXTURE_ROWS: TutorSourceListItem[] = [
   row(1, "Fixture English curriculum", ENGLISH, "syllabus_objective", "approved", "en"),
+  {
+    ...row(5, "LM additional mathematics section 1 TV", MATHS, "teaching_explanation", "draft", "en"),
+    draftNumber: 2,
+    approvedVersionId: "f0540000-0000-4000-8000-0000000000a5",
+    approvedNumber: 1,
+    mixedStatus: true,
+    curriculumFileId: "f0540000-0000-4000-8000-000000000015",
+    rangeStart: 1,
+    rangeEnd: 78,
+    rangeCount: 2,
+    extractedCoverage: { start: 1, end: 78, pages: Array.from({ length: 78 }, (_, i) => i + 1), gaps: [], complete: true },
+    approvedCoverage: { start: 41, end: 78, pages: Array.from({ length: 38 }, (_, i) => i + 41), gaps: [], complete: false },
+    fragments: [
+      { originalId: "f0540000-0000-4000-8000-000000000051", sourceId: "f0540000-0000-4000-8000-000000000005", rangeStart: 1, rangeEnd: 40, status: "draft", details: "saved" },
+      { originalId: "f0540000-0000-4000-8000-000000000052", sourceId: "f0540000-0000-4000-8000-000000000005", rangeStart: 41, rangeEnd: 78, status: "approved", details: "saved" },
+    ],
+  },
+  {
+    ...row(6, "LM Geography Section 3", SOCIAL, "teaching_explanation", "draft", "en"),
+    subjectId: "55555555-5555-4555-8555-555555555555",
+    draftNumber: 2,
+    approvedVersionId: "f0540000-0000-4000-8000-0000000000a6",
+    approvedNumber: 1,
+    mixedStatus: true,
+    curriculumFileId: "f0540000-0000-4000-8000-000000000016",
+    rangeStart: 1,
+    rangeEnd: 43,
+    rangeCount: 2,
+    extractedCoverage: { start: 1, end: 43, pages: Array.from({ length: 43 }, (_, i) => i + 1), gaps: [], complete: true },
+    approvedCoverage: { start: 41, end: 43, pages: [41, 42, 43], gaps: [], complete: false },
+    fragments: [
+      { originalId: "f0540000-0000-4000-8000-000000000061", sourceId: "f0540000-0000-4000-8000-000000000006", rangeStart: 1, rangeEnd: 40, status: "draft", details: "saved" },
+      { originalId: "f0540000-0000-4000-8000-000000000062", sourceId: "f0540000-0000-4000-8000-000000000006", rangeStart: 41, rangeEnd: 43, status: "approved", details: "saved" },
+    ],
+  },
   row(2, "Fixture mathematics syllabus", MATHS, "syllabus_objective", "approved", "en"),
   row(3, "Fixture social studies notes", SOCIAL, "teaching_explanation", "draft", "en"),
   row(4, "Fixture science teaching notes", SCIENCE, "teaching_explanation", "draft", "fr"),
@@ -115,9 +150,10 @@ export default async function TutorDeskDevPreview({
       filters={filters}
       subjects={[
         { id: ENGLISH, name: "English Language" },
-        { id: MATHS, name: "Mathematics" },
+        { id: MATHS, name: "Mathematics (Elective)" },
         { id: SOCIAL, name: "Social Studies" },
         { id: SCIENCE, name: "Integrated Science" },
+        { id: "55555555-5555-4555-8555-555555555555", name: "Geography" },
       ]}
       basePath={basePath}
       canEdit={hasAdminPermission(access, "content.edit")}

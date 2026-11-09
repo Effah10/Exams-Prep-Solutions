@@ -1,19 +1,20 @@
 /**
  * Pure helpers for Admin → Tutor sources bulk approval.
- * Server actions still call the existing single-version approve RPC per item.
+ * Server actions prepare a consolidated draft then approve with supersede lifecycle.
  */
 
+import {
+  tutorDocumentApproveEligible,
+  tutorDocumentApproveSelectionKey,
+  tutorDocumentApproveTarget,
+  tutorDocumentFullyApproved,
+  type TutorDocumentApproveTarget,
+} from "./document-approve.ts";
 import type { TutorSourceListItem } from "./desk-parse.ts";
 
 export const TUTOR_BULK_APPROVE_BATCH_SIZE = 5;
 
-export type TutorBulkApproveTarget = {
-  sourceId: string;
-  versionId: string;
-  expectedRevision: string;
-  documentTitle: string;
-  draftNumber: number | null;
-};
+export type TutorBulkApproveTarget = TutorDocumentApproveTarget;
 
 export type TutorBulkApproveItemResult =
   | {
@@ -22,43 +23,35 @@ export type TutorBulkApproveItemResult =
       versionId: string;
       versionNumber: number;
       contentSha256: string;
+      outcome?: string;
     }
   | {
       status: "error";
       sourceId: string;
+      curriculumFileId?: string | null;
       versionId: string;
       expectedRevision: string;
       documentTitle: string;
       draftNumber: number | null;
       code: string;
+      detail?: string;
     };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SHA = /^[a-f0-9]{64}$/;
 
-/** Draft rows with a saved revision id and content hash are eligible for bulk approve. */
+/** Documents awaiting review with enough identity to prepare/approve. Fully approved rows are excluded. */
 export function tutorBulkApproveEligible(item: TutorSourceListItem): boolean {
-  if (item.status !== "draft") return false;
-  if (item.rowKind === "unused" || item.rowKind === "batch") return false;
-  if (!item.sourceId || !UUID.test(item.sourceId)) return false;
-  if (!item.draftVersionId || !UUID.test(item.draftVersionId)) return false;
-  if (!item.draftSha || !SHA.test(item.draftSha)) return false;
-  return true;
+  if (tutorDocumentFullyApproved(item)) return false;
+  return tutorDocumentApproveEligible(item);
 }
 
 export function tutorBulkApproveTarget(item: TutorSourceListItem): TutorBulkApproveTarget | null {
-  if (!tutorBulkApproveEligible(item)) return null;
-  return {
-    sourceId: item.sourceId!,
-    versionId: item.draftVersionId!,
-    expectedRevision: item.draftSha!,
-    documentTitle: item.documentTitle?.trim() || item.originalFilename?.trim() || "Untitled source",
-    draftNumber: item.draftNumber,
-  };
+  return tutorDocumentApproveTarget(item);
 }
 
-export function tutorBulkApproveSelectionKey(target: Pick<TutorBulkApproveTarget, "versionId" | "expectedRevision">) {
-  return `${target.versionId}:${target.expectedRevision}`;
+export function tutorBulkApproveSelectionKey(target: Pick<TutorBulkApproveTarget, "sourceId" | "versionId" | "expectedRevision">) {
+  return tutorDocumentApproveSelectionKey(target);
 }
 
 export function chunkTutorBulkApproveTargets<T>(items: readonly T[], size = TUTOR_BULK_APPROVE_BATCH_SIZE): T[][] {
@@ -87,10 +80,12 @@ export function tutorBulkApproveRetryTargets(
 ): TutorBulkApproveTarget[] {
   return failed.map((row) => ({
     sourceId: row.sourceId,
+    curriculumFileId: row.curriculumFileId ?? null,
     versionId: row.versionId,
     expectedRevision: row.expectedRevision,
     documentTitle: row.documentTitle,
     draftNumber: row.draftNumber,
+    awaitingReview: true,
   }));
 }
 
@@ -102,15 +97,30 @@ export function parseTutorBulkApproveRequest(input: unknown): { ok: true; target
   for (const item of input) {
     const row = item && typeof item === "object" ? (item as Record<string, unknown>) : null;
     const sourceId = typeof row?.sourceId === "string" ? row.sourceId.trim() : "";
+    const curriculumFileId = typeof row?.curriculumFileId === "string" && UUID.test(row.curriculumFileId) ? row.curriculumFileId : null;
     const versionId = typeof row?.versionId === "string" ? row.versionId.trim() : "";
     const expectedRevision = typeof row?.expectedRevision === "string" ? row.expectedRevision.trim().toLowerCase() : "";
     const documentTitle = typeof row?.documentTitle === "string" && row.documentTitle.trim() ? row.documentTitle.trim().slice(0, 200) : "Untitled source";
     const draftNumber = typeof row?.draftNumber === "number" && Number.isInteger(row.draftNumber) ? row.draftNumber : null;
-    if (!UUID.test(sourceId) || !UUID.test(versionId) || !SHA.test(expectedRevision)) return { ok: false, code: "invalid" };
-    const key = tutorBulkApproveSelectionKey({ versionId, expectedRevision });
+    if (!UUID.test(sourceId)) return { ok: false, code: "invalid" };
+    if (versionId && !UUID.test(versionId)) return { ok: false, code: "invalid" };
+    if (expectedRevision && !SHA.test(expectedRevision)) return { ok: false, code: "invalid" };
+    const key = tutorBulkApproveSelectionKey({
+      sourceId,
+      versionId: versionId || sourceId,
+      expectedRevision,
+    });
     if (seen.has(key)) continue;
     seen.add(key);
-    targets.push({ sourceId, versionId, expectedRevision, documentTitle, draftNumber });
+    targets.push({
+      sourceId,
+      curriculumFileId,
+      versionId: versionId || sourceId,
+      expectedRevision,
+      documentTitle,
+      draftNumber,
+      awaitingReview: true,
+    });
   }
   if (targets.length === 0) return { ok: false, code: "empty" };
   return { ok: true, targets };
@@ -127,5 +137,9 @@ export function applyTutorBulkApproveToRow(item: TutorSourceListItem, result: Ex
     draftSha: null,
     approvedVersionId: result.versionId,
     approvedNumber: result.versionNumber,
+    mixedStatus: false,
+    approvedCoverage: item.extractedCoverage
+      ? { ...item.extractedCoverage, complete: item.extractedCoverage.complete === true }
+      : item.approvedCoverage,
   };
 }

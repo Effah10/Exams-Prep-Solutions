@@ -25,6 +25,12 @@ import {
   tutorBulkApproveTarget,
   type TutorBulkApproveTarget,
 } from "@/lib/tutor/knowledge/bulk-approve.ts";
+import {
+  tutorApprovedPageCount,
+  tutorAwaitingReviewPageCount,
+  tutorDocumentFullyApproved,
+  tutorExtractedPageCount,
+} from "@/lib/tutor/knowledge/document-approve.ts";
 import { TUTOR_SOURCE_PAGE_SIZE, tutorSourceCoverageLabel, type TutorSourceFilters, type TutorSourceSort } from "@/lib/tutor/knowledge/desk-state.ts";
 import { tutorSubjectSearchAliases } from "@/lib/tutor/knowledge/subject-search.ts";
 import { TUTOR_CURRICULUM_OPTIONS, TUTOR_LEVEL_OPTIONS } from "@/lib/tutor/knowledge/scope-options.ts";
@@ -189,8 +195,8 @@ export function TutorSourceList({
     if (code === "busy") return t("bulk.errors.busy");
     if (code === "invalid" || code === "empty") return t("bulk.errors.invalid");
     if (code === "approved_exists") return t("bulk.errors.approvedExists");
+    if (code === "review") return t("bulk.errors.needsReview");
     if (code === "incomplete") return t("bulk.errors.incomplete");
-    if (code === "review") return t("bulk.errors.review");
     if (code === "immutable") return t("bulk.errors.immutable");
     return t("bulk.errors.generic");
   }
@@ -300,7 +306,7 @@ export function TutorSourceList({
             onClick={() => setMoreOpen((open) => !open)}
           >
             <ChevronDown aria-hidden="true" size={16} />
-            <span className="sr-only">{t("filters.more")}</span>
+            <span>{t("filters.more")}</span>
           </button>
         </div>
         {moreOpen ? (
@@ -373,7 +379,7 @@ export function TutorSourceList({
         ) : (
           <div className={styles.table} data-bulk={canPublish || undefined}>
             <div className={styles.columns}>
-              {canPublish ? <span className={styles.selectCol}>{t("bulk.columnSelect")}</span> : null}
+              {canPublish ? <span className={styles.selectCol}><span className="sr-only">{t("bulk.columnSelect")}</span></span> : null}
               <span>{t("columns.source")}</span>
               <span>{t("columns.subject")}</span>
               <span>{t("columns.status")}</span>
@@ -385,21 +391,30 @@ export function TutorSourceList({
                 : item.sourceId ? `${basePath}/${item.sourceId}` : item.originalId ? `${basePath}/original/${item.originalId}` : basePath;
               const title = item.rowKind === "unused" ? item.originalFilename || t("unusedFile") : item.documentTitle || item.originalFilename || t("untitled");
               const kind = item.resourceKind === "syllabus_objective" ? "syllabus" : item.resourceKind === "teaching_explanation" ? "teaching" : null;
-              const details = item.rowKind === "unused" ? "none" : item.details;
               const target = tutorBulkApproveTarget(item);
               const selectKey = target
                 ? tutorBulkApproveSelectionKey(target)
-                : item.status === "draft" && item.draftVersionId && item.draftSha
-                  ? tutorBulkApproveSelectionKey({ versionId: item.draftVersionId, expectedRevision: item.draftSha })
+                : item.sourceId
+                  ? `source:${item.sourceId}`
                   : item.approvedVersionId
                     ? `approved:${item.approvedVersionId}`
                     : null;
               const checked = Boolean(selectKey && selected[selectKey]);
               const failReason = selectKey ? failedReasons[selectKey] : null;
               const rowPending = Boolean(selectKey && pendingKeys[selectKey]);
-              const statusLabel = rowPending ? t("bulk.rowApproving") : t(`status.${item.status}`);
-              const statusValue = rowPending ? "approving" : item.status;
+              const fullyApproved = tutorDocumentFullyApproved(item);
+              const statusLabel = rowPending
+                ? t("bulk.rowApproving")
+                : item.mixedStatus || tutorAwaitingReviewPageCount(item) > 0
+                  ? t("status.mixed")
+                  : t(`status.${item.status}`);
+              const statusValue = rowPending ? "approving" : item.mixedStatus ? "mixed" : item.status;
               const coverage = item.rowKind === "unused" ? null : tutorSourceCoverageLabel(item);
+              const extractedCount = tutorExtractedPageCount(item);
+              const approvedCount = tutorApprovedPageCount(item);
+              const pendingCount = tutorAwaitingReviewPageCount(item);
+              const totalPages = coverage ? coverage.end : extractedCount;
+              const subjectLabel = item.subjectId ? subjectName.get(item.subjectId) ?? t("subjectMissing") : t("subjectMissing");
               const rowKey = item.sourceId ?? item.originalId ?? item.curriculumFileId ?? title;
               const fragments = item.fragments ?? [];
               const canExpand = fragments.length > 1 || (coverage?.gaps.length ?? 0) > 0 || item.mixedStatus === true;
@@ -428,64 +443,32 @@ export function TutorSourceList({
                       </span>
                       <span>
                         <span className={styles.name}>{title}</span>
-                        {coverage ? (
-                          <span className={styles.kind}>
-                            {coverage.extractedComplete
-                              ? t("pdfPageRange", { start: coverage.start, end: coverage.end })
-                              : t("pdfPageRangePartial", { start: coverage.start, end: coverage.end })}
-                            {coverage.fullyApproved
-                              ? ` · ${t("coverageFullyApproved")}`
-                              : item.approvedCoverage?.start && item.approvedCoverage?.end
-                                ? ` · ${t("coverageApprovedSpan", { start: item.approvedCoverage.start, end: item.approvedCoverage.end })}`
-                                : ` · ${t("coverageExtracted")}`}
-                          </span>
-                        ) : null}
-                        {coverage && coverage.gaps.length > 0 ? (
-                          <span className={styles.kindSubtle}>
-                            {t("coverageGaps", {
-                              gaps: coverage.gaps.map((gap) => `${gap.start}–${gap.end}`).join(", "),
-                            })}
-                          </span>
-                        ) : null}
-                        {coverage && (coverage.rangeCount ?? 0) > 1 ? (
-                          <span className={styles.kindSubtle}>{t("coverageRangesNote", { count: coverage.rangeCount ?? 0 })}</span>
-                        ) : null}
-                        {item.mixedStatus ? (
-                          <span className={styles.kindSubtle}>
-                            {t("coverageMixedStatus")}
-                            {item.approvedCoverage?.start && item.approvedCoverage?.end
-                              ? ` · ${t("coverageApprovedSpan", {
-                                start: item.approvedCoverage.start,
-                                end: item.approvedCoverage.end,
-                              })}`
-                              : null}
-                            {coverage && coverage.gaps.length > 0
-                              ? ` · ${t("coverageGaps", {
-                                gaps: coverage.gaps.map((gap) => `${gap.start}–${gap.end}`).join(", "),
-                              })}`
-                              : item.extractedCoverage?.start && item.extractedCoverage?.end
-                                && item.approvedCoverage?.start && item.approvedCoverage?.end
-                                && (item.approvedCoverage.start > item.extractedCoverage.start
-                                  || item.approvedCoverage.end < item.extractedCoverage.end)
-                                ? ` · ${t("coveragePartialDetail", {
-                                  approved: `${item.approvedCoverage.start}–${item.approvedCoverage.end}`,
-                                  pending: [
-                                    item.approvedCoverage.start > item.extractedCoverage.start
-                                      ? `${item.extractedCoverage.start}–${item.approvedCoverage.start - 1}`
-                                      : null,
-                                    item.approvedCoverage.end < item.extractedCoverage.end
-                                      ? `${item.approvedCoverage.end + 1}–${item.extractedCoverage.end}`
-                                      : null,
-                                  ].filter(Boolean).join(", "),
-                                })}`
-                                : null}
-                          </span>
-                        ) : null}
-                        {item.rowKind === "unused" ? <span className={styles.kind}>{t("unusedFile")}</span> : null}
-                        {details === "saved" ? <span className={styles.kind}>{t("savedDetails")}</span> : null}
-                        {item.rowKind === "batch" && details === "unsaved" ? <span className={styles.kind}>{t("unsavedDetails")}</span> : null}
-                        {item.rowKind === "batch" && details === "none" ? <span className={styles.kind}>{t("noSavedDetails")}</span> : null}
-                        {kind ? <span className={styles.kind}>{t(`kind.${kind}`)}</span> : null}
+                        {item.rowKind === "unused" ? (
+                          <span className={styles.kind}>{t("unusedFile")}</span>
+                        ) : (
+                          <>
+                            <span className={styles.kind}>
+                              {kind
+                                ? t("metaLine", { subject: subjectLabel, kind: t(`kind.${kind}`) })
+                                : subjectLabel}
+                            </span>
+                            {extractedCount > 0 || totalPages > 0 ? (
+                              <span className={styles.kindSubtle}>
+                                {fullyApproved || pendingCount < 1
+                                  ? t("coverageSummaryComplete", {
+                                    extracted: extractedCount || totalPages,
+                                    total: totalPages || extractedCount,
+                                  })
+                                  : t("coverageSummaryLine", {
+                                    extracted: extractedCount || totalPages,
+                                    total: totalPages || extractedCount,
+                                    approved: approvedCount,
+                                    pending: pendingCount,
+                                  })}
+                              </span>
+                            ) : null}
+                          </>
+                        )}
                         {failReason ? <span className={styles.bulkFail} role="status">{failReason}</span> : null}
                       </span>
                     </Link>
@@ -504,33 +487,41 @@ export function TutorSourceList({
                         {isOpen ? t("hideFragments") : t("showFragments", { count: Math.max(fragments.length, coverage?.rangeCount ?? 0) })}
                       </button>
                     ) : null}
-                    {isOpen && fragments.length > 0 ? (
+                    {isOpen ? (
                       <ul className={styles.fragmentList}>
-                        {fragments.map((fragment, index) => (
-                          <li key={`${fragment.originalId ?? fragment.sourceId ?? index}-${fragment.rangeStart ?? 0}`}>
-                            {fragment.rangeStart && fragment.rangeEnd
-                              ? t("pdfPageRange", { start: fragment.rangeStart, end: fragment.rangeEnd })
-                              : t("untitled")}
-                            {" · "}
-                            {fragment.status ? t(`status.${fragment.status}`) : t("status.staged")}
-                          </li>
-                        ))}
+                        {fragments.length > 0
+                          ? fragments.map((fragment, index) => (
+                            <li key={`${fragment.originalId ?? fragment.sourceId ?? index}-${fragment.rangeStart ?? 0}`}>
+                              {fragment.rangeStart && fragment.rangeEnd
+                                ? t("pdfPageRange", { start: fragment.rangeStart, end: fragment.rangeEnd })
+                                : t("untitled")}
+                              {" · "}
+                              {fragment.status ? t(`status.${fragment.status}`) : t("status.staged")}
+                            </li>
+                          ))
+                          : coverage?.gaps.map((gap) => (
+                            <li key={`${gap.start}-${gap.end}`}>
+                              {t("coverageGaps", { gaps: `${gap.start}–${gap.end}` })}
+                            </li>
+                          ))}
                       </ul>
                     ) : null}
                   </div>
-                  <span className={styles.subject}>{item.subjectId ? subjectName.get(item.subjectId) ?? t("subjectMissing") : t("subjectMissing")}</span>
-                  <span className={styles.badge} data-status={item.mixedStatus ? "mixed" : statusValue} aria-live={rowPending ? "polite" : undefined}>
+                  <span className={styles.subject}>{subjectLabel}</span>
+                  <span className={styles.badge} data-status={statusValue} aria-live={rowPending ? "polite" : undefined}>
                     <span className={styles.dot} aria-hidden="true" />
-                    {item.mixedStatus && !rowPending ? t("status.mixed") : statusLabel}
+                    {statusLabel}
                   </span>
                   <span className={styles.rowActions}>
-                    <Link className={styles.openButton} href={rowHref}>{t("open")}</Link>
+                    <Link className={styles.openButton} href={rowHref}>
+                      {fullyApproved ? t("open") : t("reviewAndApprove")}
+                    </Link>
                     {canEdit ? (
                       <button
                         type="button"
                         className={styles.iconButton}
-                        aria-label={t("delete")}
-                        title={t("delete")}
+                        aria-label={item.curriculumFileId && (item.mixedStatus || item.status === "approved" || item.approvedNumber) ? t("withdrawDocument") : t("delete")}
+                        title={item.curriculumFileId && (item.mixedStatus || item.status === "approved" || item.approvedNumber) ? t("withdrawDocument") : t("delete")}
                         onClick={() => {
                           setDeleteError(null);
                           setDeleteTarget(item);
@@ -628,17 +619,25 @@ export function TutorSourceList({
                 ? t("withdraw")
                 : t("delete")
         }
-        pendingLabel={t("deleting")}
+        pendingLabel={
+          deleteTarget && deleteTarget.curriculumFileId && (deleteTarget.mixedStatus || deleteTarget.status === "approved" || Boolean(deleteTarget.approvedNumber))
+            ? t("withdrawing")
+            : t("deleting")
+        }
         tone="danger"
         pending={deleting}
         confirmDisabled={
           !deleteTarget
+          || deleting
           || deleteTarget.status === "withdrawn"
           || Boolean(deleteTarget.approvedNumber && deleteTarget.status !== "approved" && !deleteTarget.mixedStatus && !deleteTarget.curriculumFileId)
         }
         error={deleteError}
         onCancel={() => {
-          if (!deleting) setDeleteTarget(null);
+          if (!deleting) {
+            setDeleteTarget(null);
+            setDeleteError(null);
+          }
         }}
         onConfirm={() => void removeTarget()}
       />

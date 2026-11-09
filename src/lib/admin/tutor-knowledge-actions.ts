@@ -71,9 +71,78 @@ export async function saveTutorKnowledgeDraftAction(input: unknown): Promise<Tut
   }
 }
 
+async function prepareThenApprove(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  input: {
+    sourceId: string;
+    curriculumFileId?: string | null;
+    versionId: string;
+    expectedRevision: string;
+  },
+): Promise<TutorKnowledgeActionResult & { outcome?: string; detail?: string }> {
+  const prepared = await supabase.rpc("admin_prepare_tutor_document_approval", {
+    p_source_id: input.sourceId,
+    p_curriculum_file_id: input.curriculumFileId ?? null,
+    p_expected_revision: input.expectedRevision || null,
+  });
+  if (prepared.error) {
+    return { status: "error", code: tutorActionCode(prepared.error.message) };
+  }
+  const prep = prepared.data && typeof prepared.data === "object" ? (prepared.data as Record<string, unknown>) : null;
+  if (!prep) return { status: "error", code: "generic" };
+  if (prep.outcome === "needs_review" || prep.status === "blocked") {
+    return { status: "error", code: "review", detail: "needs_review" };
+  }
+  if (prep.outcome === "already_approved") {
+    const ok = saved(prep);
+    return ok.status === "ok" ? { ...ok, outcome: "already_approved" } : ok;
+  }
+  const versionId = typeof prep.versionId === "string" ? prep.versionId : input.versionId;
+  const revision = typeof prep.contentSha256 === "string" ? prep.contentSha256.toLowerCase() : "";
+  if (!/^[0-9a-f-]{36}$/i.test(versionId) || !/^[a-f0-9]{64}$/.test(revision)) {
+    return { status: "error", code: "generic" };
+  }
+
+  let approve = await supabase.rpc("admin_approve_tutor_knowledge_version", {
+    p_version_id: versionId,
+    p_expected_revision: revision,
+  });
+  // Resume: preparation moved the hash; retry once with the live prepared revision.
+  if (approve.error && tutorActionCode(approve.error.message) === "stale") {
+    const again = await supabase.rpc("admin_prepare_tutor_document_approval", {
+      p_source_id: input.sourceId,
+      p_curriculum_file_id: input.curriculumFileId ?? null,
+      p_expected_revision: null,
+    });
+    const row = again.data && typeof again.data === "object" ? (again.data as Record<string, unknown>) : null;
+    const retryId = typeof row?.versionId === "string" ? row.versionId : versionId;
+    const retryHash = typeof row?.contentSha256 === "string" ? row.contentSha256.toLowerCase() : "";
+    if (row?.outcome === "already_approved") {
+      const ok = saved(row);
+      return ok.status === "ok" ? { ...ok, outcome: "already_approved" } : ok;
+    }
+    if (/^[a-f0-9]{64}$/.test(retryHash)) {
+      approve = await supabase.rpc("admin_approve_tutor_knowledge_version", {
+        p_version_id: retryId,
+        p_expected_revision: retryHash,
+      });
+    }
+  }
+  if (approve.error) return { status: "error", code: tutorActionCode(approve.error.message) };
+  const result = saved(approve.data);
+  if (result.status === "ok") {
+    const outcome = approve.data && typeof approve.data === "object" && typeof (approve.data as { outcome?: unknown }).outcome === "string"
+      ? (approve.data as { outcome: string }).outcome
+      : "approved";
+    return { ...result, outcome };
+  }
+  return result;
+}
+
 export async function approveTutorKnowledgeVersionAction(
   versionId: string,
   expectedRevision: string,
+  options?: { sourceId?: string | null; curriculumFileId?: string | null },
 ): Promise<TutorKnowledgeActionResult> {
   const gate = await requireAdminPermission("content.publish");
   if (!gate.ok) return { status: "error", code: "forbidden" };
@@ -81,6 +150,16 @@ export async function approveTutorKnowledgeVersionAction(
   if (!/^[0-9a-f-]{36}$/i.test(versionId) || !/^[a-f0-9]{64}$/.test(revision)) return { status: "error", code: "invalid" };
   try {
     const supabase = await createSupabaseServerClient();
+    if (options?.sourceId || options?.curriculumFileId) {
+      const result = await prepareThenApprove(supabase, {
+        sourceId: options.sourceId ?? "",
+        curriculumFileId: options.curriculumFileId ?? null,
+        versionId,
+        expectedRevision: revision,
+      });
+      if (result.status === "ok") revalidateTutorSourcePaths(result.sourceId);
+      return result;
+    }
     const { data, error } = await supabase.rpc("admin_approve_tutor_knowledge_version", {
       p_version_id: versionId,
       p_expected_revision: revision,
@@ -95,8 +174,8 @@ export async function approveTutorKnowledgeVersionAction(
 }
 
 /**
- * Approves each selected draft with the existing single-version RPC, exact revision hash,
- * content.publish gate, and audit trail. Never substitutes a newer revision on stale.
+ * Shared document approval for list bulk: prepare consolidated draft, then approve
+ * with the fresh hash (superseding any prior approved revision on that source).
  */
 export async function approveTutorKnowledgeVersionsBulkAction(
   input: unknown,
@@ -113,43 +192,37 @@ export async function approveTutorKnowledgeVersionsBulkAction(
     const results: TutorBulkApproveItemResult[] = [];
     for (const batch of chunkTutorBulkApproveTargets(parsed.targets)) {
       for (const target of batch) {
-        const { data, error } = await supabase.rpc("admin_approve_tutor_knowledge_version", {
-          p_version_id: target.versionId,
-          p_expected_revision: target.expectedRevision,
+        const result = await prepareThenApprove(supabase, {
+          sourceId: target.sourceId,
+          curriculumFileId: target.curriculumFileId,
+          versionId: target.versionId,
+          expectedRevision: target.expectedRevision,
         });
-        if (error) {
+        if (result.status !== "ok") {
           results.push({
             status: "error",
             sourceId: target.sourceId,
+            curriculumFileId: target.curriculumFileId,
             versionId: target.versionId,
-            expectedRevision: target.expectedRevision,
+            expectedRevision: result.code === "stale" && "detail" in result
+              ? target.expectedRevision
+              : target.expectedRevision,
             documentTitle: target.documentTitle,
             draftNumber: target.draftNumber,
-            code: tutorActionCode(error.message),
-          });
-          continue;
-        }
-        const ok = saved(data);
-        if (ok.status !== "ok") {
-          results.push({
-            status: "error",
-            sourceId: target.sourceId,
-            versionId: target.versionId,
-            expectedRevision: target.expectedRevision,
-            documentTitle: target.documentTitle,
-            draftNumber: target.draftNumber,
-            code: ok.code,
+            code: result.code,
+            detail: "detail" in result ? result.detail : undefined,
           });
           continue;
         }
         results.push({
           status: "ok",
-          sourceId: ok.sourceId,
-          versionId: ok.versionId,
-          versionNumber: ok.versionNumber,
-          contentSha256: ok.contentSha256,
+          sourceId: result.sourceId,
+          versionId: result.versionId,
+          versionNumber: result.versionNumber,
+          contentSha256: result.contentSha256,
+          outcome: result.outcome,
         });
-        revalidateTutorSourcePaths(ok.sourceId);
+        revalidateTutorSourcePaths(result.sourceId);
       }
     }
     revalidatePath(adminRoutes.tutorSources);
