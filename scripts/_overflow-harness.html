@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tutor source overflow harness</title>
+  <style>
+    :root { --admin-sidebar-width: 16rem; --admin-topbar-height: 3.5rem; --admin-border: #dde5f1; --admin-ink: #12233f; --admin-muted: #5b6b82; --admin-navy: #002b5b; --admin-soft: #eef3fb; --admin-surface: #fff; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Georgia, serif; background: #f3f6fb; }
+    .shell { display: flex; min-height: 100dvh; }
+    .sidebar { position: fixed; inset: 0 auto 0 0; width: var(--admin-sidebar-width); background: var(--admin-navy); color: #fff; padding: 1rem; z-index: 5; }
+    .frame { margin-left: var(--admin-sidebar-width); min-width: 0; width: calc(100% - var(--admin-sidebar-width)); display: flex; flex-direction: column; }
+    .main { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; overflow-x: clip; flex: 1; padding: 1.25rem; }
+    .page { display: grid; gap: 0.9rem; min-width: 0; max-width: 100%; }
+    .head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.75rem; min-width: 0; max-width: 100%; }
+    .head > *:first-child { min-width: 0; flex: 1 1 12rem; }
+    .title { margin: 0; font-size: 1.35rem; font-weight: 700; overflow-wrap: anywhere; word-break: break-word; }
+    .card { min-width: 0; max-width: 100%; border: 1px solid var(--admin-border); border-radius: 0.9rem; background: var(--admin-surface); padding: 0.9rem; }
+    .summary { display: flex; flex-wrap: wrap; gap: 0.5rem 0.8rem; min-width: 0; max-width: 100%; border: 1px solid var(--admin-border); border-radius: 0.75rem; background: var(--admin-soft); padding: 0.7rem 0.8rem; }
+    .summary > div { min-width: 0; flex: 1 1 12rem; }
+    .summary strong, .summary span, .previewText, .sectionHead strong { display: block; overflow-wrap: anywhere; word-break: break-word; }
+    .section { display: grid; gap: 0.45rem; min-width: 0; max-width: 100%; border: 1px solid var(--admin-border); border-radius: 0.75rem; padding: 0.75rem; }
+    .sectionHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; min-width: 0; }
+    .sectionHead > div:first-child { min-width: 0; flex: 1 1 auto; }
+    .sectionTools { display: flex; flex-shrink: 0; gap: 0.35rem; }
+    .previewText { color: var(--admin-muted); font-size: 0.8rem; }
+    .steps { display: flex; flex-wrap: wrap; gap: 0.85rem; min-width: 0; }
+    .back { display: inline-flex; min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; font-weight: 700; }
+    .compare { display: grid; gap: 0.75rem; min-width: 0; max-width: 100%; }
+    .comparePane { min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
+    @media (min-width: 800px) { .compare { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">ADMIN PORTAL</aside>
+    <div class="frame">
+      <main class="main" id="main">
+        <div class="page" id="page">
+          <a class="back" href="#">LM-additional-mathematics-section-1-TV-with-a-very-long-filename-that-must-wrap.pdf</a>
+          <div class="steps"><span>1 Document</span><span>2 Review extracted text</span><span>3 Approved</span></div>
+          <section class="card page">
+            <div class="summary">
+              <div>
+                <strong>GOVERNMENT YEAR 2 1 WITH AN EXTREMELY LONG TITLE THAT SHOULD WRAP INSTEAD OF PUSHING THE LAYOUT</strong>
+                <span>Ghana · SHS · English · Choose a subject Choose a material type Choose a curriculum Add a source or publisher</span>
+              </div>
+              <button type="button">Edit details</button>
+            </div>
+            <article class="section">
+              <div class="sectionHead">
+                <div>
+                  <strong>PDF page 1 — MINISTRY OF EDUCATION GOVERNMENT TEACHERS ASSOCIATION OF GHANA Government for Senior High Schools Year 2 Josephine Akosua Gbagbo Augustin</strong>
+                  <p class="previewText">MINISTRY OF EDUCATION GOVERNMENT TEACHERS ASSOCIATION OF GHANA Government for Senior High Schools Year 2 Josephine Akosua Gbagbo Augustin and a long unbroken extracted line that previously caused horizontal overflow: ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789</p>
+                </div>
+                <div class="sectionTools"><button type="button">Edit</button><button type="button">Del</button></div>
+              </div>
+            </article>
+            <div class="compare">
+              <div class="comparePane">Original page preview pane with long content ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_WRAP_TEST_TOKEN</div>
+              <div class="comparePane">Extracted text pane with long content ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_WRAP_TEST_TOKEN</div>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script>
+    const report = () => {
+      const main = document.getElementById('main');
+      const page = document.getElementById('page');
+      const bodyOverflow = document.documentElement.scrollWidth > document.documentElement.clientWidth;
+      const mainOverflow = main.scrollWidth > main.clientWidth + 1;
+      const pageOverflow = page.scrollWidth > page.clientWidth + 1;
+      document.title = JSON.stringify({
+        viewport: window.innerWidth,
+        bodyOverflow,
+        mainOverflow,
+        pageOverflow,
+        docScrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+        mainScrollWidth: main.scrollWidth,
+        mainClientWidth: main.clientWidth,
+      });
+    };
+    report();
+    window.addEventListener('resize', report);
+  </script>
+</body>
+</html>

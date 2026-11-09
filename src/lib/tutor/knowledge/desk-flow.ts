@@ -136,7 +136,19 @@ export async function promoteTutorWorkspaceFlow(rpc: TutorDeskRpc, input: unknow
   const parsed = validateTutorDraft(input);
   if (!parsed.ok) return { status: "error" as const, code: parsed.code, linked: false as const };
   const draft = parsed.value;
-  const stored = await saveTutorWorkspaceFlow(rpc, {
+
+  // Always save against the live workspace revision. A stale client hash (common after
+  // restore/seed) must not block promote; concurrent writes still fail the row lock check.
+  const live = await rpc("admin_read_tutor_workspace", { p_original_id: originalId });
+  const liveRevision = live.data && typeof live.data === "object"
+    && typeof (live.data as { contentSha256?: unknown }).contentSha256 === "string"
+    && /^[a-f0-9]{64}$/.test((live.data as { contentSha256: string }).contentSha256)
+    ? (live.data as { contentSha256: string }).contentSha256
+    : null;
+  const expectedRevision = liveRevision
+    ?? (draft.expectedRevision && /^[a-f0-9]{64}$/.test(draft.expectedRevision) ? draft.expectedRevision : null);
+
+  let stored = await saveTutorWorkspaceFlow(rpc, {
     originalId,
     documentTitle: draft.documentTitle,
     subjectId: draft.subjectId,
@@ -149,16 +161,84 @@ export async function promoteTutorWorkspaceFlow(rpc: TutorDeskRpc, input: unknow
     provenanceNote: draft.provenanceNote,
     sourceUri: draft.sourceUri,
     sections: draft.sections,
-    expectedRevision: draft.expectedRevision,
+    expectedRevision,
   });
-  if (stored.status !== "ok") return { status: "error" as const, code: stored.code, linked: false as const };
-  const converted = await convertTutorWorkspaceFlow(
+  if (stored.status !== "ok" && stored.code === "stale") {
+    const refreshed = await rpc("admin_read_tutor_workspace", { p_original_id: originalId });
+    const retryRevision = refreshed.data && typeof refreshed.data === "object"
+      && typeof (refreshed.data as { contentSha256?: unknown }).contentSha256 === "string"
+      ? (refreshed.data as { contentSha256: string }).contentSha256
+      : null;
+    if (retryRevision && retryRevision !== expectedRevision) {
+      stored = await saveTutorWorkspaceFlow(rpc, {
+        originalId,
+        documentTitle: draft.documentTitle,
+        subjectId: draft.subjectId,
+        resourceKind: draft.resourceKind,
+        countryCode: draft.countryCode,
+        curriculumCode: draft.curriculumCode,
+        levelCode: draft.levelCode,
+        languageCode: draft.languageCode,
+        provenanceLabel: draft.provenanceLabel,
+        provenanceNote: draft.provenanceNote,
+        sourceUri: draft.sourceUri,
+        sections: draft.sections,
+        expectedRevision: retryRevision,
+      });
+    }
+  }
+  if (stored.status !== "ok") {
+    return {
+      status: "error" as const,
+      code: stored.code,
+      linked: false as const,
+      workspaceRevision: liveRevision ?? undefined,
+    };
+  }
+
+  // Convert must use the revision returned by the save that just succeeded.
+  let converted = await convertTutorWorkspaceFlow(
     rpc,
     { ...draft, sourceId: null, expectedRevision: stored.contentSha256 },
     originalId,
   );
+  if (converted.status !== "ok" && converted.code === "stale") {
+    // Rare race after save: reload the canonical workspace payload and convert that exact row.
+    const again = await rpc("admin_read_tutor_workspace", { p_original_id: originalId });
+    const row = again.data && typeof again.data === "object" ? again.data as Record<string, unknown> : null;
+    const againRevision = typeof row?.contentSha256 === "string" && /^[a-f0-9]{64}$/.test(row.contentSha256)
+      ? row.contentSha256
+      : null;
+    if (againRevision) {
+      converted = await convertTutorWorkspaceFlow(
+        rpc,
+        {
+          sourceId: null,
+          documentTitle: typeof row?.documentTitle === "string" ? row.documentTitle : draft.documentTitle,
+          subjectId: typeof row?.subjectId === "string" ? row.subjectId : draft.subjectId,
+          resourceKind: typeof row?.resourceKind === "string" ? row.resourceKind : draft.resourceKind,
+          countryCode: typeof row?.countryCode === "string" ? row.countryCode : draft.countryCode,
+          curriculumCode: typeof row?.curriculumCode === "string" ? row.curriculumCode : draft.curriculumCode,
+          levelCode: typeof row?.levelCode === "string" ? row.levelCode : draft.levelCode,
+          languageCode: typeof row?.languageCode === "string" ? row.languageCode : draft.languageCode,
+          provenanceLabel: typeof row?.provenanceLabel === "string" ? row.provenanceLabel : draft.provenanceLabel,
+          provenanceNote: typeof row?.provenanceNote === "string" ? row.provenanceNote : draft.provenanceNote,
+          sourceUri: typeof row?.sourceUri === "string" ? row.sourceUri : draft.sourceUri,
+          sections: Array.isArray(row?.sections) ? row.sections : draft.sections,
+          expectedRevision: againRevision,
+          acceptedPartialExtraction: draft.acceptedPartialExtraction,
+        },
+        originalId,
+      );
+    }
+  }
   if (converted.status !== "ok") {
-    return { status: "error" as const, code: converted.code, linked: false as const, workspaceRevision: stored.contentSha256 };
+    return {
+      status: "error" as const,
+      code: converted.code,
+      linked: false as const,
+      workspaceRevision: stored.contentSha256,
+    };
   }
   return converted;
 }

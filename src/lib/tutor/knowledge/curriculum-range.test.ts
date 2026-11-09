@@ -4,11 +4,51 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { curriculumRangeChoice, curriculumRangeProblem, tutorSectionOutsideBatch } from "./curriculum-range.ts";
+import {
+  curriculumExtractionBatches,
+  curriculumExtractionComplete,
+  curriculumExtractionGaps,
+  curriculumRangeChoice,
+  curriculumRangeProblem,
+  curriculumScopeProblem,
+  tutorSectionOutsideBatch,
+} from "./curriculum-range.ts";
 import { extractTutorPdf } from "./pdf-extract.ts";
 import { renderTutorPdfPage } from "./pdf-page.ts";
 
 const mathPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../../../local-documents/curriculum/Mathematics-Curriculum.pdf");
+
+test("document coverage and wide-scope batches skip extracted pages", () => {
+  const ranges = [
+    { start: 1, end: 40, sourceId: null },
+    { start: 41, end: 67, sourceId: null },
+  ];
+  assert.equal(curriculumExtractionComplete(67, ranges), true);
+  assert.deepEqual(curriculumExtractionGaps(67, ranges), []);
+  assert.deepEqual(curriculumExtractionBatches(67, ranges), []);
+  assert.equal(curriculumScopeProblem(67, 1, 67), null);
+  assert.equal(curriculumExtractionComplete(67, [{ start: 1, end: 40, sourceId: null }]), false);
+  assert.deepEqual(curriculumExtractionGaps(67, [{ start: 1, end: 40, sourceId: null }]), [{ start: 41, end: 67 }]);
+  assert.deepEqual(
+    curriculumExtractionBatches(300, [{ start: 1, end: 40, sourceId: null }], { start: 1, end: 300 }),
+    [
+      { start: 41, end: 80 },
+      { start: 81, end: 120 },
+      { start: 121, end: 160 },
+      { start: 161, end: 200 },
+      { start: 201, end: 240 },
+      { start: 241, end: 280 },
+      { start: 281, end: 300 },
+    ],
+  );
+  assert.deepEqual(
+    curriculumExtractionBatches(78, [], null),
+    [
+      { start: 1, end: 40 },
+      { start: 41, end: 78 },
+    ],
+  );
+});
 
 test("the next curriculum range follows the open pages and stays within 40", () => {
   const first = [{ start: 301, end: 340, sourceId: null }];

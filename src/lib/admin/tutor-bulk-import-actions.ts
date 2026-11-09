@@ -616,6 +616,8 @@ export async function finalizeTutorBulkImportItemsAction(input: {
         break;
       }
 
+      // Promote resolves the live workspace revision itself. Pass the latest known
+      // client hash only as a hint; never require it when a workspace already exists.
       const draftInput = {
         sourceId: null,
         documentTitle: item.documentTitle,

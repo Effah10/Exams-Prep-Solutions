@@ -9,7 +9,10 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { AdminSelect, type AdminSelectOption } from "@/components/admin/content/admin-select";
 import { ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
 import { deleteTutorDeskItemAction, deleteUnusedTutorCurriculumFileAction } from "@/lib/admin/tutor-desk-actions";
-import { approveTutorKnowledgeVersionsBulkAction } from "@/lib/admin/tutor-knowledge-actions";
+import {
+  approveTutorKnowledgeVersionsBulkAction,
+  withdrawTutorCurriculumDocumentAction,
+} from "@/lib/admin/tutor-knowledge-actions";
 import { Button } from "@/components/ui/button";
 import { COUNTRIES } from "@/lib/constants/countries";
 import { displayCountryName } from "@/i18n/display";
@@ -447,7 +450,37 @@ export function TutorSourceList({
                         {coverage && (coverage.rangeCount ?? 0) > 1 ? (
                           <span className={styles.kindSubtle}>{t("coverageRangesNote", { count: coverage.rangeCount ?? 0 })}</span>
                         ) : null}
-                        {item.mixedStatus ? <span className={styles.kindSubtle}>{t("coverageMixedStatus")}</span> : null}
+                        {item.mixedStatus ? (
+                          <span className={styles.kindSubtle}>
+                            {t("coverageMixedStatus")}
+                            {item.approvedCoverage?.start && item.approvedCoverage?.end
+                              ? ` · ${t("coverageApprovedSpan", {
+                                start: item.approvedCoverage.start,
+                                end: item.approvedCoverage.end,
+                              })}`
+                              : null}
+                            {coverage && coverage.gaps.length > 0
+                              ? ` · ${t("coverageGaps", {
+                                gaps: coverage.gaps.map((gap) => `${gap.start}–${gap.end}`).join(", "),
+                              })}`
+                              : item.extractedCoverage?.start && item.extractedCoverage?.end
+                                && item.approvedCoverage?.start && item.approvedCoverage?.end
+                                && (item.approvedCoverage.start > item.extractedCoverage.start
+                                  || item.approvedCoverage.end < item.extractedCoverage.end)
+                                ? ` · ${t("coveragePartialDetail", {
+                                  approved: `${item.approvedCoverage.start}–${item.approvedCoverage.end}`,
+                                  pending: [
+                                    item.approvedCoverage.start > item.extractedCoverage.start
+                                      ? `${item.extractedCoverage.start}–${item.approvedCoverage.start - 1}`
+                                      : null,
+                                    item.approvedCoverage.end < item.extractedCoverage.end
+                                      ? `${item.approvedCoverage.end + 1}–${item.extractedCoverage.end}`
+                                      : null,
+                                  ].filter(Boolean).join(", "),
+                                })}`
+                                : null}
+                          </span>
+                        ) : null}
                         {item.rowKind === "unused" ? <span className={styles.kind}>{t("unusedFile")}</span> : null}
                         {details === "saved" ? <span className={styles.kind}>{t("savedDetails")}</span> : null}
                         {item.rowKind === "batch" && details === "unsaved" ? <span className={styles.kind}>{t("unsavedDetails")}</span> : null}
@@ -560,14 +593,49 @@ export function TutorSourceList({
       </ConfirmDialog>
       <ConfirmDialog
         open={deleteTarget !== null}
-        title={deleteTarget?.rowKind === "unused" ? t("deleteUnusedTitle") : deleteTarget && (deleteTarget.status === "approved" || deleteTarget.status === "withdrawn" || deleteTarget.approvedNumber) ? t("protectedTitle") : t("deleteTitle")}
-        description={deleteTarget ? t(deleteTarget.rowKind === "unused" ? "deleteUnusedBody" : deleteTarget.status === "approved" || deleteTarget.approvedNumber ? "protectedBody" : deleteTarget.status === "withdrawn" ? "historyBody" : "deleteBody", { name: deleteTarget.documentTitle || deleteTarget.originalFilename || t("untitled") }) : ""}
+        title={
+          deleteTarget?.rowKind === "unused"
+            ? t("deleteUnusedTitle")
+            : deleteTarget && deleteTarget.curriculumFileId && (deleteTarget.mixedStatus || deleteTarget.status === "approved" || Boolean(deleteTarget.approvedNumber))
+              ? t("withdrawDocumentTitle")
+              : deleteTarget && (deleteTarget.status === "approved" || deleteTarget.status === "withdrawn" || deleteTarget.approvedNumber)
+                ? t("protectedTitle")
+                : t("deleteTitle")
+        }
+        description={
+          deleteTarget
+            ? t(
+              deleteTarget.rowKind === "unused"
+                ? "deleteUnusedBody"
+                : deleteTarget.curriculumFileId && (deleteTarget.mixedStatus || deleteTarget.status === "approved" || Boolean(deleteTarget.approvedNumber))
+                  ? "withdrawDocumentBody"
+                  : deleteTarget.status === "approved" || deleteTarget.approvedNumber
+                    ? "protectedBody"
+                    : deleteTarget.status === "withdrawn"
+                      ? "historyBody"
+                      : "deleteBody",
+              { name: deleteTarget.documentTitle || deleteTarget.originalFilename || t("untitled") },
+            )
+            : ""
+        }
         cancelLabel={t("cancel")}
-        confirmLabel={deleteTarget?.rowKind === "unused" ? t("deleteUnused") : deleteTarget && (deleteTarget.status === "approved" || deleteTarget.approvedNumber) ? t("withdraw") : t("delete")}
+        confirmLabel={
+          deleteTarget?.rowKind === "unused"
+            ? t("deleteUnused")
+            : deleteTarget && deleteTarget.curriculumFileId && (deleteTarget.mixedStatus || deleteTarget.status === "approved" || Boolean(deleteTarget.approvedNumber))
+              ? t("withdrawDocument")
+              : deleteTarget && (deleteTarget.status === "approved" || deleteTarget.approvedNumber)
+                ? t("withdraw")
+                : t("delete")
+        }
         pendingLabel={t("deleting")}
         tone="danger"
         pending={deleting}
-        confirmDisabled={!deleteTarget || deleteTarget.status === "withdrawn" || Boolean(deleteTarget.approvedNumber && deleteTarget.status !== "approved")}
+        confirmDisabled={
+          !deleteTarget
+          || deleteTarget.status === "withdrawn"
+          || Boolean(deleteTarget.approvedNumber && deleteTarget.status !== "approved" && !deleteTarget.mixedStatus && !deleteTarget.curriculumFileId)
+        }
         error={deleteError}
         onCancel={() => {
           if (!deleting) setDeleteTarget(null);
@@ -579,6 +647,40 @@ export function TutorSourceList({
 
   async function removeTarget() {
     if (!deleteTarget || deleting) return;
+    const name = deleteTarget.documentTitle || deleteTarget.originalFilename || t("untitled");
+    const documentWithdraw = Boolean(
+      deleteTarget.curriculumFileId
+      && (deleteTarget.mixedStatus || deleteTarget.status === "approved" || deleteTarget.approvedNumber)
+      && deleteTarget.rowKind !== "unused",
+    );
+    if (documentWithdraw && deleteTarget.curriculumFileId) {
+      if (!canPublish) {
+        setDeleteError(t("withdrawDocumentDisabled"));
+        return;
+      }
+      setDeleting(true);
+      setDeleteError(null);
+      const result = await withdrawTutorCurriculumDocumentAction(
+        deleteTarget.curriculumFileId,
+        `Withdraw document from active library: ${name}`,
+      );
+      setDeleting(false);
+      if (result.status === "error") {
+        setDeleteError(
+          result.code === "not_found"
+            ? t("withdrawDocumentDisabled")
+            : result.code === "forbidden"
+              ? t("errors.forbidden")
+              : result.code === "busy"
+                ? t("errors.busy")
+                : t("errors.generic"),
+        );
+        return;
+      }
+      setDeleteTarget(null);
+      startTransition(() => router.refresh());
+      return;
+    }
     if (deleteTarget.status === "approved" || deleteTarget.approvedNumber) {
       const href = deleteTarget.sourceId ? `${basePath}/${deleteTarget.sourceId}` : basePath;
       setDeleteTarget(null);
@@ -596,7 +698,6 @@ export function TutorSourceList({
       });
     setDeleting(false);
     if (result.status === "error") {
-      const name = deleteTarget.documentTitle || deleteTarget.originalFilename || t("untitled");
       setDeleteError(result.code === "held" ? t("errors.held") : result.code === "busy" ? t("errors.busy") : result.code === "protected" ? t(deleteTarget.rowKind === "unused" ? "deleteUnusedProtected" : "protectedBody", { name }) : t("errors.generic"));
       return;
     }

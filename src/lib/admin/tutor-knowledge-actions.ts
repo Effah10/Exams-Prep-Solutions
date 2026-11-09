@@ -176,3 +176,33 @@ export async function withdrawTutorKnowledgeVersionAction(versionId: string, rea
     return { status: "error", code: "generic" };
   }
 }
+
+/** Withdraw every currently approved fragment linked to one stored curriculum PDF. History is kept. */
+export async function withdrawTutorCurriculumDocumentAction(
+  curriculumFileId: string,
+  reason: string,
+): Promise<
+  | { status: "ok"; withdrawnCount: number; fileId: string }
+  | { status: "error"; code: string }
+> {
+  const gate = await requireAdminPermission("content.publish");
+  if (!gate.ok) return { status: "error", code: "forbidden" };
+  const cleanReason = validateWithdrawalReason(reason);
+  if (!/^[0-9a-f-]{36}$/i.test(curriculumFileId) || !cleanReason) return { status: "error", code: "invalid" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("admin_withdraw_tutor_curriculum_document", {
+      p_curriculum_file_id: curriculumFileId,
+      p_reason: cleanReason,
+    });
+    if (error) return { status: "error", code: tutorActionCode(error.message) };
+    const row = data && typeof data === "object" ? (data as { withdrawnCount?: unknown; fileId?: unknown }) : null;
+    const withdrawnCount = typeof row?.withdrawnCount === "number" ? row.withdrawnCount : 0;
+    const fileId = typeof row?.fileId === "string" ? row.fileId : curriculumFileId;
+    if (withdrawnCount < 1) return { status: "error", code: "not_found" };
+    revalidatePath(adminRoutes.tutorSources);
+    return { status: "ok", withdrawnCount, fileId };
+  } catch {
+    return { status: "error", code: "generic" };
+  }
+}

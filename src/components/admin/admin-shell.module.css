@@ -83,7 +83,9 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
+  max-width: 100%;
   flex: 1;
+  overflow-x: clip;
   padding: calc(var(--admin-topbar-height) + 1.25rem) 1rem calc(1.5rem + env(safe-area-inset-bottom, 0px));
 }
 

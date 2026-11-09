@@ -47,7 +47,13 @@ import {
   type TutorFieldIssue,
 } from "@/lib/tutor/knowledge/desk-state.ts";
 import { parseIncompleteExtractionNote } from "@/lib/tutor/knowledge/bulk-import.ts";
-import { curriculumRangeChoice, tutorSectionOutsideBatch, type TutorCurriculumContinuation } from "@/lib/tutor/knowledge/curriculum-range.ts";
+import {
+  curriculumExtractionBatches,
+  curriculumExtractionComplete,
+  curriculumExtractionGaps,
+  tutorSectionOutsideBatch,
+  type TutorCurriculumContinuation,
+} from "@/lib/tutor/knowledge/curriculum-range.ts";
 import { TUTOR_MAX_CURRICULUM_PAGES, TUTOR_MIN_REASON_CHARS } from "@/lib/tutor/knowledge/limits.ts";
 import type { TutorDeskPreview } from "@/lib/tutor/knowledge/preview.ts";
 import { TUTOR_CURRICULUM_OPTIONS, TUTOR_LANGUAGE_OPTIONS, TUTOR_LEVEL_OPTIONS } from "@/lib/tutor/knowledge/scope-options.ts";
@@ -180,7 +186,17 @@ export function TutorSourceEditor({
   const [message, setMessage] = useState<string | null>(null);
   const [messageTone, setMessageTone] = useState<"ok" | "error">("ok");
   const [issues, setIssues] = useState<TutorFieldIssue[]>([]);
-  const incompleteScope = parseIncompleteExtractionNote(extractionNotes);
+  const noteIncomplete = parseIncompleteExtractionNote(extractionNotes);
+  const documentExtractedComplete = Boolean(
+    continuation && curriculumExtractionComplete(continuation.pageCount, continuation.ranges),
+  );
+  const documentGaps = continuation
+    ? curriculumExtractionGaps(continuation.pageCount, continuation.ranges)
+    : [];
+  // Prefer document-level coverage over a single original's incomplete note.
+  const incompleteScope = documentExtractedComplete
+    ? null
+    : (documentGaps[0] ?? noteIncomplete);
   const [acceptedPartialExtraction, setAcceptedPartialExtraction] = useState(false);
   const [stale, setStale] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
@@ -191,7 +207,8 @@ export function TutorSourceEditor({
   const canExtractAll = Boolean(
     continuation
     && continuation.pageCount <= TUTOR_MAX_CURRICULUM_PAGES
-    && curriculumRangeChoice(continuation.pageCount, continuation.ranges, null),
+    && !documentExtractedComplete
+    && curriculumExtractionBatches(continuation.pageCount, continuation.ranges).length > 0,
   );
   const locked = model.sourceId !== null;
   const readOnly = !canEdit || model.status === "approved" || model.status === "withdrawn";
@@ -210,12 +227,11 @@ export function TutorSourceEditor({
   }
 
   async function extractAllRemaining() {
-    if (!continuation || extractingAll) return;
+    if (!continuation || extractingAll || documentExtractedComplete) return;
     setExtractingAll(true);
     let ranges = [...continuation.ranges];
-    while (true) {
-      const range = curriculumRangeChoice(continuation.pageCount, ranges, null);
-      if (!range) break;
+    const batches = curriculumExtractionBatches(continuation.pageCount, ranges);
+    for (const range of batches) {
       const result = await extractTutorCurriculumRangeAction(
         continuation.fileId,
         range.start,
@@ -629,6 +645,11 @@ export function TutorSourceEditor({
 
       {message ? <p className={cn(team.status, messageTone === "error" || stale ? team.statusError : team.statusOk)} role={messageTone === "error" ? "alert" : "status"}>{message}</p> : null}
       {stale && model.versionId ? <Button variant="brand" onClick={() => void loadLatest()} disabled={pending !== null}>{t("loadLatest")}</Button> : null}
+      {stale && !model.versionId ? (
+        <Button variant="brand" onClick={() => { setStale(false); router.refresh(); }} disabled={pending !== null}>
+          {t("loadLatest")}
+        </Button>
+      ) : null}
       {model.approvedNumber && model.status === "draft" ? <p className={styles.note}>{t("correctionBanner", { number: model.approvedNumber })}</p> : null}
 
       {step === "document" && model.status !== "approved" ? (
@@ -668,7 +689,17 @@ export function TutorSourceEditor({
           {extractionNotes.filter((note) => note.startsWith("empty:")).map((note) => (
             <p className={styles.note} key={note}>{t("pdfEmpty", { page: note.slice("empty:".length) })}</p>
           ))}
-          {incompleteScope ? (
+          {documentExtractedComplete && continuation ? (
+            <div className={styles.page}>
+              <p className={styles.note} role="status">
+                {t("allPagesExtracted", { count: continuation.pageCount })}
+              </p>
+              {model.status !== "approved" ? (
+                <p className={styles.note}>{t("reviewRemaining")}</p>
+              ) : null}
+            </div>
+          ) : null}
+          {incompleteScope && !documentExtractedComplete ? (
             <div className={styles.page}>
               <p className={cn(team.status, team.statusError)} role="status">
                 {t("partialExtraction.flag", { start: incompleteScope.start, end: incompleteScope.end })}
@@ -689,7 +720,7 @@ export function TutorSourceEditor({
               ) : null}
             </div>
           ) : null}
-          {canEdit && continuation ? (
+          {canEdit && continuation && !documentExtractedComplete ? (
             <div className={styles.page}>
               <div className={styles.actions}>
                 <Button variant="brand" href={extractHref ?? `${basePath}/curriculum/${continuation.fileId}${model.sourceId ? `?from=${model.sourceId}` : ""}`}>{t("extractMore")}</Button>
