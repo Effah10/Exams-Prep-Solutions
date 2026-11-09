@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { matchTutorImportSubjectId, suggestTutorImportMetadata } from "./import-suggest.ts";
+import { tutorSubjectSearchAliases } from "./subject-search.ts";
 
 test("Core Mathematics and Additional Mathematics stay distinct", () => {
   const core = suggestTutorImportMetadata("EPS Core Mathematics Teaching Pack 01_ Linear Equations.pdf");
@@ -50,16 +51,39 @@ test("conflicting filename subjects stay flagged without forcing a core subject"
   if (conflict.subject.status === "unsupported") assert.equal(conflict.subject.reason, "conflict");
 });
 
-test("catalogue subjects outside the tutor pilot are not_tutor_enabled when present", () => {
+test("recognized electives match catalogue ids and stay unmatched when absent", () => {
   const subjects = [
     { id: "11111111-1111-4111-8111-111111111111", name: "Chemistry" },
     { id: "22222222-2222-4222-8222-222222222222", name: "English Language" },
+    { id: "33333333-3333-4333-8333-333333333333", name: "Government" },
+    { id: "44444444-4444-4444-8444-444444444444", name: "Core Mathematics" },
+    { id: "55555555-5555-4555-8555-555555555555", name: "Additional Mathematics" },
   ];
-  const hint = suggestTutorImportMetadata("LM-Chemistry-Section-A-Year-1.pdf").subject;
-  assert.deepEqual(matchTutorImportSubjectId(hint, subjects), {
-    subjectId: "",
-    mapping: "not_tutor_enabled",
+  const chemistry = suggestTutorImportMetadata("LM-Chemistry-Section-A-Year-1.pdf").subject;
+  assert.deepEqual(matchTutorImportSubjectId(chemistry, subjects), {
+    subjectId: "11111111-1111-4111-8111-111111111111",
+    mapping: "matched",
   });
+  const government = suggestTutorImportMetadata("Government_LM_Y1_Section-A.pdf").subject;
+  assert.equal(matchTutorImportSubjectId(government, subjects).subjectId, "33333333-3333-4333-8333-333333333333");
+  const economics = suggestTutorImportMetadata("Economics_LM_Y1_Section-4_TV.pdf").subject;
+  assert.deepEqual(matchTutorImportSubjectId(economics, subjects), {
+    subjectId: "",
+    mapping: "unmatched",
+  });
+  const conflict = suggestTutorImportMetadata("Economics-and-Government-Revision.pdf").subject;
+  assert.deepEqual(matchTutorImportSubjectId(conflict, subjects), {
+    subjectId: "",
+    mapping: "conflict",
+  });
+  assert.equal(
+    matchTutorImportSubjectId(suggestTutorImportMetadata("EPS Core Mathematics Teaching Pack.pdf").subject, subjects).subjectId,
+    "44444444-4444-4444-8444-444444444444",
+  );
+  assert.equal(
+    matchTutorImportSubjectId(suggestTutorImportMetadata("LM-add-maths-section-5-TVersion.pdf").subject, subjects).subjectId,
+    "55555555-5555-4555-8555-555555555555",
+  );
 });
 
 test("General Science and Economics are flagged instead of forced into pilot subjects", () => {
@@ -80,18 +104,34 @@ test("syllabus, answer key and marking scheme suggestions stay separate", () => 
   assert.equal(suggestTutorImportMetadata("english-marking-scheme.pdf").resourceKind.kind, "marking_scheme");
 });
 
-test("subject matching never invents a UUID for an unsupported label", () => {
+test("subject matching never invents a UUID for a label missing from the catalogue", () => {
   const subjects = [
     { id: "11111111-1111-4111-8111-111111111111", name: "Mathematics" },
     { id: "22222222-2222-4222-8222-222222222222", name: "English Language" },
   ];
-  const unsupported = suggestTutorImportMetadata("Economics_LM_Y1_Section-4_TV.pdf").subject;
-  assert.deepEqual(matchTutorImportSubjectId(unsupported, subjects), {
+  const missing = suggestTutorImportMetadata("Economics_LM_Y1_Section-4_TV.pdf").subject;
+  assert.deepEqual(matchTutorImportSubjectId(missing, subjects), {
     subjectId: "",
-    mapping: "unsupported",
+    mapping: "unmatched",
   });
   const english = suggestTutorImportMetadata("EPS_English_Language_Teaching_Manual.pdf").subject;
   const matched = matchTutorImportSubjectId(english, subjects);
   assert.equal(matched.mapping, "matched");
   assert.equal(matched.subjectId, "22222222-2222-4222-8222-222222222222");
+  assert.equal(
+    matchTutorImportSubjectId(suggestTutorImportMetadata("EPS Core Mathematics Teaching Pack.pdf").subject, subjects).subjectId,
+    "11111111-1111-4111-8111-111111111111",
+  );
+  assert.equal(
+    matchTutorImportSubjectId(suggestTutorImportMetadata("LM-add-maths-section-5.pdf").subject, [{ id: "core-only", name: "Core Mathematics" }]).subjectId,
+    "",
+  );
+});
+
+test("subject search aliases cover government, mathematics and additional mathematics", () => {
+  assert.ok(tutorSubjectSearchAliases("Government").includes("gov"));
+  assert.ok(tutorSubjectSearchAliases("Core Mathematics").includes("maths"));
+  assert.equal(tutorSubjectSearchAliases("Core Mathematics").includes("add maths"), false);
+  assert.ok(tutorSubjectSearchAliases("Additional Mathematics").includes("add maths"));
+  assert.equal(tutorSubjectSearchAliases("Chemistry").length, 0);
 });

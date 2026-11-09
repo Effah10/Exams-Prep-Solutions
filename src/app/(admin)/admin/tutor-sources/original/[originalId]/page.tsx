@@ -7,7 +7,7 @@ import { getAdminContext } from "@/lib/admin/access";
 import { hasAdminPermission } from "@/lib/admin/permissions";
 import { readTutorCurriculumBatchAction, readTutorOriginalAction, readTutorWorkspaceAction } from "@/lib/admin/tutor-desk-actions";
 import { adminRoutes } from "@/lib/constants/routes";
-import { listManageSubjects } from "@/lib/content/manage-supabase";
+import { listSubjects } from "@/lib/content/queries";
 import { titleFromFilename, tutorReloadSections, type TutorDeskSnapshot } from "@/lib/tutor/knowledge/desk-state.ts";
 import { extractTutorPlainText } from "@/lib/tutor/knowledge/extract.ts";
 import { parseTutorPdfExtraction } from "@/lib/tutor/knowledge/pdf-extract.ts";
@@ -23,7 +23,7 @@ export default async function TutorOriginalPage({ params }: { params: Promise<{ 
   const { originalId } = await params;
   const [loaded, subjects, workspace, batch] = await Promise.all([
     readTutorOriginalAction(originalId),
-    listManageSubjects(),
+    listSubjects(true),
     readTutorWorkspaceAction(originalId),
     readTutorCurriculumBatchAction(originalId),
   ]);
@@ -67,7 +67,7 @@ export default async function TutorOriginalPage({ params }: { params: Promise<{ 
   return (
     <TutorSourceEditor
       initial={model}
-      subjects={subjects.ok ? subjects.data.map((subject) => ({ id: subject.id, name: subject.name })) : []}
+      subjects={subjects.map((subject) => ({ id: subject.id, name: subject.name, isActive: subject.isActive }))}
       canEdit={hasAdminPermission(context.access, "content.edit")}
       canPublish={hasAdminPermission(context.access, "content.publish")}
       basePath={adminRoutes.tutorSources}

@@ -12,6 +12,7 @@ type PublisherFieldProps = {
   id: string;
   label: string;
   value: string;
+  placeholder?: string;
   required?: boolean;
   disabled?: boolean;
   error?: string;
@@ -20,7 +21,7 @@ type PublisherFieldProps = {
 };
 
 /** The same grid cell as the other document fields. Suggestions never replace a typed name on their own. */
-export function PublisherField({ id, label, value, required, disabled, error, requiredMark, onChange }: PublisherFieldProps) {
+export function PublisherField({ id, label, value, placeholder, required, disabled, error, requiredMark, onChange }: PublisherFieldProps) {
   const t = useTranslations("admin.tutorSources");
   const listId = useId();
   const errorId = `${id}-error`;
@@ -97,6 +98,7 @@ export function PublisherField({ id, label, value, required, disabled, error, re
           className={content.input}
           role="combobox"
           value={value}
+          placeholder={placeholder}
           disabled={disabled}
           autoComplete="off"
           aria-required={required || undefined}

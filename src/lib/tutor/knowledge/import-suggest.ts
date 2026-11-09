@@ -186,36 +186,58 @@ export type TutorImportSubjectMapping =
   | "conflict"
   | "not_tutor_enabled";
 
+function foldSubjectName(value: string) {
+  return value.trim().toLocaleLowerCase();
+}
+
+function mentionsMaths(value: string) {
+  return /\bmath(?:ematics|s)?\b/.test(value);
+}
+
+function isAdditionalMaths(value: string) {
+  return /\badditional\b/.test(value) || /\badd[\s-]?math/.test(value);
+}
+
+/** Core Mathematics and Additional Mathematics must not satisfy each other's keys. */
+function subjectNameMatchesKey(name: string, key: string) {
+  if (name === key) return true;
+  if ((mentionsMaths(name) || mentionsMaths(key)) && isAdditionalMaths(name) !== isAdditionalMaths(key)) return false;
+  return name.includes(key);
+}
+
+function matchKeysForRecognizedLabel(label: string) {
+  const needle = foldSubjectName(label);
+  return SUBJECT_PATTERNS.find((entry) => foldSubjectName(entry.label) === needle)?.matchKeys ?? [];
+}
+
+function findCatalogueSubject(
+  label: string,
+  matchKeys: readonly string[],
+  subjects: readonly { id: string; name: string }[],
+) {
+  const needle = foldSubjectName(label);
+  const exact = subjects.find((subject) => foldSubjectName(subject.name) === needle);
+  if (exact) return exact;
+  const keys = [needle, ...matchKeys.map(foldSubjectName)].filter((key, index, all) => key && all.indexOf(key) === index);
+  return subjects.find((subject) => keys.some((key) => subjectNameMatchesKey(foldSubjectName(subject.name), key))) ?? null;
+}
+
 /**
- * Resolve a suggested subject label against the admin subject list.
- * Never invents a UUID. Distinguishes conflict, catalogue-missing, and not tutor-enabled.
+ * Resolve a suggested subject label against the admin subject catalogue.
+ * Never invents a UUID. Recognized electives match when the catalogue has them.
+ * A recognized label that is absent stays unmatched. Multi-label hits stay conflicts.
+ * Student tutor pilot routing is unchanged and does not read this result.
  */
 export function matchTutorImportSubjectId(
   hint: TutorImportSubjectHint,
   subjects: readonly { id: string; name: string }[],
 ): { subjectId: string; mapping: TutorImportSubjectMapping } {
   if (hint.status === "missing") return { subjectId: "", mapping: "missing" };
-  if (hint.status === "unsupported" && hint.reason === "conflict") {
+  if (hint.status === "unsupported" && (hint.reason === "conflict" || hint.reason === "ambiguous")) {
     return { subjectId: "", mapping: "conflict" };
   }
-  if (hint.status === "unsupported" && hint.reason === "ambiguous") {
-    return { subjectId: "", mapping: "conflict" };
-  }
-  if (hint.status === "unsupported") {
-    const needle = hint.label.toLocaleLowerCase();
-    const inCatalogue = subjects.some((subject) => {
-      const name = subject.name.trim().toLocaleLowerCase();
-      return name === needle || name.includes(needle);
-    });
-    // Outside-pilot subjects that exist in storage stay blocked for tutor routing.
-    return { subjectId: "", mapping: inCatalogue ? "not_tutor_enabled" : "unsupported" };
-  }
-  const needle = hint.label.toLocaleLowerCase();
-  const exact = subjects.find((subject) => subject.name.trim().toLocaleLowerCase() === needle);
-  if (exact) return { subjectId: exact.id, mapping: "matched" };
-  const byKey = subjects.find((subject) =>
-    hint.matchKeys.some((key) => subject.name.trim().toLocaleLowerCase() === key || subject.name.trim().toLocaleLowerCase().includes(key)),
-  );
-  if (byKey) return { subjectId: byKey.id, mapping: "matched" };
+  const matchKeys = hint.status === "mapped" ? hint.matchKeys : matchKeysForRecognizedLabel(hint.label);
+  const found = findCatalogueSubject(hint.label, matchKeys, subjects);
+  if (found) return { subjectId: found.id, mapping: "matched" };
   return { subjectId: "", mapping: "unmatched" };
 }

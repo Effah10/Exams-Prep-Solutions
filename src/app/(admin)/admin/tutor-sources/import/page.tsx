@@ -6,7 +6,7 @@ import { TutorBulkImport } from "@/components/admin/tutor/tutor-bulk-import";
 import { getAdminContext } from "@/lib/admin/access";
 import { hasAdminPermission } from "@/lib/admin/permissions";
 import { adminRoutes } from "@/lib/constants/routes";
-import { listManageSubjects } from "@/lib/content/manage-supabase";
+import { listSubjects } from "@/lib/content/queries";
 import { getPublicEnv } from "@/lib/env";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -18,7 +18,7 @@ export default async function TutorSourcesBulkImportPage() {
   const context = await getAdminContext();
   if (context.state !== "ok") return null;
   if (!hasAdminPermission(context.access, "content.edit")) notFound();
-  const subjects = await listManageSubjects();
+  const subjects = await listSubjects(true);
   let environmentHost = "local";
   try {
     environmentHost = new URL(getPublicEnv().NEXT_PUBLIC_SUPABASE_URL).host;
@@ -27,7 +27,7 @@ export default async function TutorSourcesBulkImportPage() {
   }
   return (
     <TutorBulkImport
-      subjects={subjects.ok ? subjects.data.map((subject) => ({ id: subject.id, name: subject.name })) : []}
+      subjects={subjects.map((subject) => ({ id: subject.id, name: subject.name, isActive: subject.isActive }))}
       basePath={adminRoutes.tutorSources}
       canPublish={hasAdminPermission(context.access, "content.publish")}
       adminUserId={context.auth.user.id}

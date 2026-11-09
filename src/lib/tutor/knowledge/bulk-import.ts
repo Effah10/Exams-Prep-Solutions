@@ -133,10 +133,25 @@ export function tutorBulkImportIsClearable(item: Pick<TutorBulkImportItem, "stat
   return item.approved || item.status === "staged" || item.status === "duplicate";
 }
 
-export function tutorBulkImportExtractionCoverage(item: Pick<
+type TutorBulkCoverageItem = Pick<
   TutorBulkImportItem,
   "status" | "progress" | "pageCount" | "extractedPageStart" | "extractedPageEnd" | "pendingPageStart" | "pendingPageEnd" | "originalId" | "curriculumFileId"
->) {
+>;
+
+function claimedIncomplete(item: Pick<TutorBulkImportItem, "status" | "pendingPageStart">) {
+  return item.status === "incomplete" || item.pendingPageStart != null;
+}
+
+function verifiedPageCounts(pageCount: number | null, extractedEnd: number | null) {
+  return typeof pageCount === "number"
+    && Number.isInteger(pageCount)
+    && pageCount > 0
+    && typeof extractedEnd === "number"
+    && Number.isInteger(extractedEnd)
+    && extractedEnd > 0;
+}
+
+export function tutorBulkImportExtractionCoverage(item: TutorBulkCoverageItem) {
   const total = item.pageCount;
   const extractedEnd = item.extractedPageEnd;
   const extractedStart = item.extractedPageStart ?? 1;
@@ -159,7 +174,7 @@ export function tutorBulkImportExtractionCoverage(item: Pick<
     };
   }
 
-  if (total && extractedEnd) {
+  if (verifiedPageCounts(total, extractedEnd) && total != null && extractedEnd != null) {
     const remaining = Math.max(total - extractedEnd, 0);
     return {
       phase: remaining > 0 ? "partial" as const : "complete" as const,
@@ -174,6 +189,21 @@ export function tutorBulkImportExtractionCoverage(item: Pick<
     };
   }
 
+  // A status flag without page counts must not be reported as extraction complete.
+  if (claimedIncomplete(item)) {
+    return {
+      phase: "unverified" as const,
+      uploadProgress: uploaded ? 100 : item.progress,
+      extractedPages: extractedEnd,
+      extractedStart,
+      totalPages: total,
+      remainingPages: null as number | null,
+      nextStart: item.pendingPageStart,
+      nextEnd: item.pendingPageEnd,
+      uploaded,
+    };
+  }
+
   return {
     phase: uploaded ? "complete" as const : "upload" as const,
     uploadProgress: uploaded ? 100 : item.progress,
@@ -185,6 +215,22 @@ export function tutorBulkImportExtractionCoverage(item: Pick<
     nextEnd: item.pendingPageEnd,
     uploaded,
   };
+}
+
+/** Partial means validated remaining pages. Unverified means the incomplete claim cannot be checked. */
+export function tutorBulkImportExtractionAttention(item: TutorBulkCoverageItem): "partial" | "unverified" | null {
+  const coverage = tutorBulkImportExtractionCoverage(item);
+  if (coverage.phase === "partial" && (coverage.remainingPages ?? 0) > 0) return "partial";
+  if (coverage.phase === "unverified") return "unverified";
+  return null;
+}
+
+/** Href target only when a stored file still has validated pages left. */
+export function tutorBulkImportContinueTarget(item: TutorBulkCoverageItem): "curriculum" | "original" | null {
+  if (tutorBulkImportExtractionAttention(item) !== "partial") return null;
+  if (item.curriculumFileId) return "curriculum";
+  if (item.originalId) return "original";
+  return null;
 }
 
 export function tutorBulkImportEligibleFiles(files: readonly File[]) {
@@ -228,7 +274,11 @@ export function summarizeTutorBulkImport(items: readonly TutorBulkImportItem[]) 
     else if (item.status === "hashing" || item.status === "uploading" || item.status === "extracting") counts.active += 1;
     else if (item.status === "staged") counts.staged += 1;
     else if (item.status === "duplicate") counts.duplicate += 1;
-    else if (item.status === "incomplete") counts.incomplete += 1;
+    else if (item.status === "incomplete") {
+      const coverage = tutorBulkImportExtractionCoverage(item);
+      if (coverage.phase === "complete") counts.staged += 1;
+      else counts.incomplete += 1;
+    }
     else if (item.status === "failed") counts.failed += 1;
     else if (item.status === "cancelled") counts.cancelled += 1;
   }

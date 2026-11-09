@@ -74,11 +74,32 @@ test("badges use amber, red and green for attention, failure and ready rows", ()
   const approved = item("approved", { status: "staged", approved: true });
   assert.deepEqual(tutorBulkItemBadges(approved, readyReview()), [{ key: "approved", tone: "green" }]);
 
-  const incomplete = item("partial", { status: "incomplete", pendingPageStart: 41 });
+  const incomplete = item("partial", {
+    status: "incomplete",
+    pendingPageStart: 41,
+    pageCount: 80,
+    extractedPageEnd: 40,
+    originalId: "orig-partial",
+  });
   assert.deepEqual(
     tutorBulkItemBadges(incomplete, readyReview()),
     [{ key: "incomplete", tone: "amber" }],
   );
+
+  const unverified = item("unverified", { status: "incomplete", originalId: "orig-unverified" });
+  assert.deepEqual(
+    tutorBulkItemBadges(unverified, readyReview()),
+    [{ key: "unverified", tone: "amber" }],
+  );
+
+  const finished = item("finished", {
+    status: "incomplete",
+    pendingPageStart: 41,
+    pageCount: 40,
+    extractedPageEnd: 40,
+    originalId: "orig-finished",
+  });
+  assert.deepEqual(tutorBulkItemBadges(finished, readyReview()), [{ key: "ready", tone: "green" }]);
 
   const conflict = item("conflict", { status: "staged" });
   assert.deepEqual(
@@ -145,6 +166,27 @@ test("review filters match search, subject and attention without dropping other 
   assert.deepEqual(
     filterTutorBulkReviewItems(rows, reviews, { search: "", subjectId: "", status: "incomplete" }).map((row) => row.localId),
     ["partial"],
+  );
+  const finished = item("finished", {
+    status: "incomplete",
+    filename: "finished-chemistry.pdf",
+    pageCount: 40,
+    extractedPageEnd: 40,
+    pendingPageStart: 41,
+    originalId: "orig-finished",
+  });
+  const withFinished = [...rows, finished];
+  const finishedReviews = {
+    ...reviews,
+    finished: readyReview({ documentTitle: "Finished chemistry", subjectId: "subject-science" }),
+  };
+  assert.deepEqual(
+    filterTutorBulkReviewItems(withFinished, finishedReviews, { search: "", subjectId: "", status: "incomplete" }).map((row) => row.localId),
+    ["partial"],
+  );
+  assert.deepEqual(
+    filterTutorBulkReviewItems(withFinished, finishedReviews, { search: "", subjectId: "", status: "ready" }).map((row) => row.localId),
+    ["science", "finished"],
   );
   assert.equal(rows.length, 3);
 });

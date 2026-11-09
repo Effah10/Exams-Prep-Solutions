@@ -23,6 +23,7 @@ import {
   type TutorBulkApproveTarget,
 } from "@/lib/tutor/knowledge/bulk-approve.ts";
 import { TUTOR_SOURCE_PAGE_SIZE, type TutorSourceFilters } from "@/lib/tutor/knowledge/desk-state.ts";
+import { tutorSubjectSearchAliases } from "@/lib/tutor/knowledge/subject-search.ts";
 import { TUTOR_CURRICULUM_OPTIONS, TUTOR_LEVEL_OPTIONS } from "@/lib/tutor/knowledge/scope-options.ts";
 import type { TutorSourceListItem } from "@/lib/tutor/knowledge/desk-parse.ts";
 import { cn } from "@/utils/cn";
@@ -59,7 +60,7 @@ export function TutorSourceList({
   total: number;
   page: number;
   filters: TutorSourceFilters;
-  subjects: { id: string; name: string }[];
+  subjects: { id: string; name: string; isActive?: boolean }[];
   basePath: string;
   canEdit: boolean;
   canPublish: boolean;
@@ -126,7 +127,12 @@ export function TutorSourceList({
   const subjectName = new Map(subjects.map((subject) => [subject.id, subject.name]));
   const subjectOptions: AdminSelectOption[] = [
     { value: "", label: t("filters.all") },
-    ...subjects.map((subject) => ({ value: subject.id, label: subject.name })),
+    ...subjects.map((subject) => ({
+      value: subject.id,
+      label: subject.name,
+      tag: subject.isActive === false ? t("subjectInactive") : undefined,
+      aliases: tutorSubjectSearchAliases(subject.name),
+    })),
   ];
   const choice = (value: string, label: string): AdminSelectOption => ({ value, label });
   const from = total === 0 ? 0 : (page - 1) * TUTOR_SOURCE_PAGE_SIZE + 1;
@@ -250,7 +256,7 @@ export function TutorSourceList({
             <input id="tutor-q" className={content.input} value={query} maxLength={120} placeholder={t("filters.searchPlaceholder")} onChange={(event) => setQuery(event.target.value)} />
           </div>
         </div>
-        <Filter id="tutor-subject" label={t("filters.subject")} value={filters.subject} options={subjectOptions} onChange={(subject) => push({ ...filters, subject }, 1)} />
+        <Filter id="tutor-subject" label={t("filters.subject")} value={filters.subject} options={subjectOptions} search={{ label: t("searchSubjects"), noMatches: t("noSubjectMatches"), searchFrom: 0 }} onChange={(subject) => push({ ...filters, subject }, 1)} />
         <Filter
           id="tutor-status"
           label={t("filters.status")}
@@ -530,18 +536,20 @@ function Filter({
   label,
   value,
   options,
+  search,
   onChange,
 }: {
   id: string;
   label: string;
   value: string;
   options: AdminSelectOption[];
+  search?: { label: string; noMatches: string; searchFrom?: number };
   onChange: (value: string) => void;
 }) {
   return (
     <div>
       <label className={team.filterLabel} id={`${id}-label`} htmlFor={id}>{label}</label>
-      <AdminSelect id={id} labelId={`${id}-label`} value={value} options={options} onChange={onChange} />
+      <AdminSelect id={id} labelId={`${id}-label`} value={value} options={options} search={search} onChange={onChange} />
     </div>
   );
 }

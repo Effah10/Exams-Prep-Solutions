@@ -10,6 +10,7 @@ import { ActionMenu, ConfirmDialog } from "@/components/admin/content/exam-paper
 import { AdminSelect, type AdminSelectOption } from "@/components/admin/content/admin-select";
 import { useUnsavedChanges } from "@/components/admin/content/use-unsaved-changes";
 import { PublisherField } from "@/components/admin/tutor/publisher-field";
+import { tutorSubjectSearchAliases } from "@/lib/tutor/knowledge/subject-search.ts";
 import { TutorPdfCompare } from "@/components/admin/tutor/tutor-pdf-compare";
 import { TutorReplaceFile } from "@/components/admin/tutor/tutor-stage-form";
 import { Button } from "@/components/ui/button";
@@ -149,7 +150,7 @@ export function TutorSourceEditor({
   api = realApi,
 }: {
   initial: TutorDeskSnapshot;
-  subjects: { id: string; name: string }[];
+  subjects: { id: string; name: string; isActive?: boolean }[];
   canEdit: boolean;
   canPublish: boolean;
   basePath: string;
@@ -480,7 +481,15 @@ export function TutorSourceEditor({
     setSections(sections.map((section, item) => (item === index ? { ...section, ...patch } : section)));
   }
 
-  const subjectOptions: AdminSelectOption[] = [{ value: "", label: t("selectSubject") }, ...subjects.map((subject) => ({ value: subject.id, label: subject.name }))];
+  const subjectOptions: AdminSelectOption[] = [
+    { value: "", label: t("selectSubject") },
+    ...subjects.map((subject) => ({
+      value: subject.id,
+      label: subject.name,
+      tag: subject.isActive === false ? t("subjectInactive") : undefined,
+      aliases: tutorSubjectSearchAliases(subject.name),
+    })),
+  ];
   const kindOptions: AdminSelectOption[] = [
     { value: "", label: t("selectKind") },
     { value: "syllabus_objective", label: t("kind.syllabus") },
@@ -889,7 +898,7 @@ function SourceDetails({
       {marks ? <p className={styles.legend}>{t("requiredLegend")}</p> : null}
       <div className={styles.grid}>
         <TextField id="tutor-title" label={t("documentTitle")} required={Boolean(marks?.title)} value={fields.documentTitle} disabled={identityLocked} error={issueText("title")} onChange={(documentTitle) => onChange({ documentTitle })} />
-        <SelectField id="tutor-subject" label={t("subject")} required={Boolean(marks?.subject)} value={fields.subjectId} options={subjectOptions} disabled={identityLocked || subjectOptions.length < 2} error={issueText("subject")} onChange={(subjectId) => onChange({ subjectId })} />
+        <SelectField id="tutor-subject" label={t("subject")} required={Boolean(marks?.subject)} value={fields.subjectId} options={subjectOptions} disabled={identityLocked || subjectOptions.length < 2} error={issueText("subject")} search={{ label: t("searchSubjects"), noMatches: t("noSubjectMatches"), searchFrom: 0 }} onChange={(subjectId) => onChange({ subjectId })} />
         <SelectField id="tutor-kind" label={t("materialType")} required={Boolean(marks?.kind)} value={fields.resourceKind} options={kindOptions} disabled={identityLocked} error={issueText("kind")} onChange={(resourceKind) => onChange({ resourceKind: resourceKind as TutorDeskFields["resourceKind"] })} />
         <PublisherField id="tutor-provenance" label={t("publisher")} required={Boolean(marks?.attribution)} value={fields.provenanceLabel} disabled={readOnly} error={issueText("attribution")} requiredMark={<RequiredMark />} onChange={(provenanceLabel) => onChange({ provenanceLabel })} />
         <SelectField id="tutor-curriculum" label={t("curriculum")} required={Boolean(marks?.curriculum)} value={fields.curriculumCode} options={curriculumOptions} disabled={identityLocked} error={issueText("curriculum")} onChange={(curriculumCode) => onChange({ curriculumCode })} />
@@ -1012,7 +1021,7 @@ function TextField({ id, label, value, required, disabled, error, onChange }: { 
   );
 }
 
-function SelectField({ id, label, value, options, required, disabled, error, onChange }: { id: string; label: string; value: string; options: AdminSelectOption[]; required?: boolean; disabled?: boolean; error?: string; onChange: (value: string) => void }) {
+function SelectField({ id, label, value, options, required, disabled, error, search, onChange }: { id: string; label: string; value: string; options: AdminSelectOption[]; required?: boolean; disabled?: boolean; error?: string; search?: { label: string; noMatches: string; searchFrom?: number }; onChange: (value: string) => void }) {
   const labelId = useId();
   const errorId = `${id}-error`;
   return (
@@ -1021,7 +1030,7 @@ function SelectField({ id, label, value, options, required, disabled, error, onC
         {label}
         {required ? <RequiredMark /> : null}
       </label>
-      <AdminSelect id={id} labelId={labelId} value={value} options={options} disabled={disabled} invalid={Boolean(error)} describedBy={error ? errorId : undefined} onChange={onChange} />
+      <AdminSelect id={id} labelId={labelId} value={value} options={options} disabled={disabled} invalid={Boolean(error)} describedBy={error ? errorId : undefined} search={search} onChange={onChange} />
       {error ? <p id={errorId} className={styles.fieldError} role="alert">{error}</p> : null}
     </div>
   );

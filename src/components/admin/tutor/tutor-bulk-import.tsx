@@ -9,6 +9,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import team from "@/components/admin/admin-team.module.css";
 import styles from "@/components/admin/tutor/tutor-source.module.css";
+import { AdminSelect, type AdminSelectOption } from "@/components/admin/content/admin-select";
+import { PublisherField } from "@/components/admin/tutor/publisher-field";
 import { TutorBulkFinalizeDialog, type TutorBulkFinalizeTarget } from "@/components/admin/tutor/tutor-bulk-finalize-dialog";
 import {
   abortTutorBulkCurriculumAction,
@@ -29,8 +31,10 @@ import {
   readPersistedTutorBulkImport,
   runTutorBulkImportQueue,
   summarizeTutorBulkImport,
+  tutorBulkImportContinueTarget,
   tutorBulkImportDismissKey,
   tutorBulkImportEligibleFiles,
+  tutorBulkImportExtractionAttention,
   tutorBulkImportExtractionCoverage,
   tutorBulkImportIsActive,
   tutorBulkImportIsClearable,
@@ -63,12 +67,12 @@ import {
 } from "@/lib/tutor/knowledge/bulk-import-review.ts";
 import { matchTutorImportSubjectId, suggestTutorImportMetadata } from "@/lib/tutor/knowledge/import-suggest.ts";
 import { TUTOR_BULK_IMPORT_CONCURRENCY, TUTOR_CURRICULUM_BUCKET, TUTOR_MAX_CURRICULUM_BYTES, TUTOR_RESOURCE_KINDS, type TutorResourceKind } from "@/lib/tutor/knowledge/limits.ts";
-import { TUTOR_PUBLISHER_SUGGESTIONS } from "@/lib/tutor/knowledge/desk-state.ts";
+import { tutorSubjectSearchAliases } from "@/lib/tutor/knowledge/subject-search.ts";
 import { TUTOR_CURRICULUM_OPTIONS, TUTOR_LANGUAGE_OPTIONS, TUTOR_LEVEL_OPTIONS } from "@/lib/tutor/knowledge/scope-options.ts";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { cn } from "@/utils/cn";
 
-type SubjectOption = { id: string; name: string };
+type SubjectOption = { id: string; name: string; isActive?: boolean };
 
 type ReviewFields = TutorBulkReviewFields;
 
@@ -105,12 +109,47 @@ const BADGE_CLASS: Record<TutorBulkStatusBadge["tone"], string> = {
 };
 
 function continueExtractionHref(item: TutorBulkImportItem, basePath: string) {
-  const coverage = tutorBulkImportExtractionCoverage(item);
-  const incomplete = coverage.phase === "partial" || item.status === "incomplete" || Boolean(item.pendingPageStart);
-  if (!incomplete) return null;
-  if (item.curriculumFileId) return `${basePath}/curriculum/${item.curriculumFileId}`;
-  if (item.originalId) return `${basePath}/original/${item.originalId}`;
+  const target = tutorBulkImportContinueTarget(item);
+  if (target === "curriculum" && item.curriculumFileId) return `${basePath}/curriculum/${item.curriculumFileId}`;
+  if (target === "original" && item.originalId) return `${basePath}/original/${item.originalId}`;
   return null;
+}
+
+function BulkSelect({
+  id,
+  label,
+  value,
+  options,
+  hiddenLabel = false,
+  search,
+  disabled,
+  allValue,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  options: AdminSelectOption[];
+  hiddenLabel?: boolean;
+  search?: { label: string; noMatches: string; searchFrom?: number };
+  disabled?: boolean;
+  allValue?: string | null;
+  onChange: (value: string) => void;
+}) {
+  const labelId = `${id}-label`;
+  return (
+    <div>
+      <label className={hiddenLabel ? "sr-only" : team.filterLabel} id={labelId} htmlFor={id}>{label}</label>
+      <AdminSelect id={id} labelId={labelId} value={value} options={options} search={search} disabled={disabled} allValue={allValue} onChange={onChange} />
+    </div>
+  );
+}
+
+function withSavedOption(options: AdminSelectOption[], current: string, currentLabel: string) {
+  if (current && !options.some((option) => option.value === current)) {
+    return [...options, { value: current, label: currentLabel }];
+  }
+  return options;
 }
 
 function reviewHasUnsavedChanges(
@@ -652,19 +691,25 @@ export function TutorBulkImport({
     const ids = finalizeRetryIds ?? Object.keys(selected);
     return reviewableItems
       .filter((item) => ids.includes(item.localId) && item.originalId)
-      .map((item) => ({
-        localId: item.localId,
-        filename: item.filename,
-        originalId: item.originalId!,
-        incomplete: item.status === "incomplete" || Boolean(item.pendingPageStart),
-        pendingNote: item.pendingPageStart
+      .map((item) => {
+        const attention = tutorBulkImportExtractionAttention(item);
+        const pendingNote = attention === "partial"
           ? t("bulkImport.incompleteNote", {
-            start: item.pendingPageStart,
-            end: item.pendingPageEnd ?? item.pendingPageStart,
+            start: item.pendingPageStart ?? ((item.extractedPageEnd ?? 0) + 1),
+            end: item.pendingPageEnd ?? item.pageCount ?? item.pendingPageStart ?? 1,
             total: item.pageCount ?? 0,
           })
-          : "",
-      }));
+          : attention === "unverified"
+            ? t("bulkImport.coverageUnverified")
+            : "";
+        return {
+          localId: item.localId,
+          filename: item.filename,
+          originalId: item.originalId!,
+          incomplete: attention != null,
+          pendingNote,
+        };
+      });
   }, [finalizeRetryIds, selected, reviewableItems, t]);
 
   async function runFinalize(input: { approve: boolean; reviewed: boolean }) {
@@ -821,8 +866,12 @@ export function TutorBulkImport({
         levelCode: review.levelCode,
         languageCode: review.languageCode,
         provenanceLabel: review.provenanceLabel.trim() || TUTOR_CLIENT_SUPPLIED_PROVENANCE,
-        provenanceNote: item.pendingPageStart
-          ? (review.provenanceNote.trim() || t("bulkImport.incompleteNote", { start: item.pendingPageStart, end: item.pendingPageEnd ?? item.pendingPageStart, total: item.pageCount ?? 0 }))
+        provenanceNote: tutorBulkImportExtractionAttention(item) === "partial"
+          ? (review.provenanceNote.trim() || t("bulkImport.incompleteNote", {
+            start: item.pendingPageStart ?? ((item.extractedPageEnd ?? 0) + 1),
+            end: item.pendingPageEnd ?? item.pageCount ?? item.pendingPageStart ?? 1,
+            total: item.pageCount ?? 0,
+          }))
           : review.provenanceNote,
         expectedRevision: review.savedRevision,
         metadataConfirmed: true,
@@ -856,37 +905,77 @@ export function TutorBulkImport({
     setFinalizeOpen(true);
   }
 
-  const kindOptions = [
+  const kindOptions: AdminSelectOption[] = [
     { value: "", label: t("selectKind") },
     ...TUTOR_RESOURCE_KINDS.map((kind) => ({
       value: kind,
       label: t(`kind.${kind === "syllabus_objective" ? "syllabus" : kind === "teaching_explanation" ? "teaching" : kind}`),
     })),
   ];
+  const subjectSearch = { label: t("searchSubjects"), noMatches: t("noSubjectMatches"), searchFrom: 0 };
+  const subjectOptions: AdminSelectOption[] = [
+    { value: "", label: t("selectSubject") },
+    ...subjects.map((subject) => ({
+      value: subject.id,
+      label: subject.name,
+      tag: subject.isActive === false ? t("subjectInactive") : undefined,
+      aliases: tutorSubjectSearchAliases(subject.name),
+    })),
+  ];
+  const filterSubjectOptions: AdminSelectOption[] = [
+    { value: "", label: t("bulkImport.allSubjects") },
+    ...subjectOptions.slice(1),
+  ];
+  const statusOptions: AdminSelectOption[] = [
+    { value: "all", label: t("bulkImport.statusAll") },
+    { value: "ready", label: t("bulkImport.statusReady") },
+    { value: "attention", label: t("bulkImport.statusAttention") },
+    { value: "incomplete", label: t("bulkImport.statusIncomplete") },
+  ];
+  const languageOptions: AdminSelectOption[] = TUTOR_LANGUAGE_OPTIONS.map((option) => ({
+    value: option.value,
+    label: t(option.labelKey),
+  }));
+  const countryOptions: AdminSelectOption[] = [
+    { value: "", label: t("selectCountry") },
+    { value: "GH", label: "Ghana" },
+  ];
+  const curriculumOptions: AdminSelectOption[] = [
+    { value: "", label: t("selectCurriculum") },
+    { value: "wassce", label: t("curricula.wassce") },
+  ];
+  const levelOptions: AdminSelectOption[] = [
+    { value: "", label: t("selectLevel") },
+    { value: "shs", label: t("levels.shs") },
+  ];
 
   const pageIds = reviewPageData.slice.map((item) => item.localId);
   const pageAllSelected = pageIds.length > 0 && pageIds.every((localId) => selected[localId]);
   const panelReview = panelItem ? (reviews[panelItem.localId] ?? blankReview()) : null;
+  const savedCurriculum = TUTOR_CURRICULUM_OPTIONS.find((option) => option.value === panelReview?.curriculumCode);
+  const savedLevel = TUTOR_LEVEL_OPTIONS.find((option) => option.value === panelReview?.levelCode);
+  const savedLanguage = TUTOR_LANGUAGE_OPTIONS.find((option) => option.value === panelReview?.languageCode);
   const completedClearable = workspace.completed.filter((item) => tutorBulkImportIsClearable(item));
   const selectedFinished = tutorBulkClearableSelection(workspace.completed, selected);
 
   function coverageCell(item: TutorBulkImportItem) {
     const coverage = tutorBulkImportExtractionCoverage(item);
-    if (coverage.phase === "partial") {
+    if (coverage.phase === "unverified") {
+      return <span>{t("bulkImport.coverageUnverified")}</span>;
+    }
+    if (coverage.phase === "partial" && (coverage.remainingPages ?? 0) > 0) {
       const extracted = coverage.extractedPages ?? 0;
       const total = coverage.totalPages ?? 0;
       return (
         <div className={styles.progressStack}>
           <span>{t("bulkImport.coverageUploaded", { extracted, total })}</span>
-          {coverage.remainingPages != null && coverage.remainingPages > 0 ? (
-            <span>
-              {t("bulkImport.coverageRemaining", {
-                remaining: coverage.remainingPages,
-                start: coverage.nextStart ?? extracted + 1,
-                end: coverage.nextEnd ?? total,
-              })}
-            </span>
-          ) : null}
+          <span>
+            {t("bulkImport.coverageRemaining", {
+              remaining: coverage.remainingPages ?? 0,
+              start: coverage.nextStart ?? extracted + 1,
+              end: coverage.nextEnd ?? total,
+            })}
+          </span>
         </div>
       );
     }
@@ -900,6 +989,31 @@ export function TutorBulkImport({
       return <span>{t(`bulkImport.status.${item.status}`)}</span>;
     }
     return <span>{t("bulkImport.coverageUpload", { progress: coverage.uploadProgress })}</span>;
+  }
+
+  function statusText(item: TutorBulkImportItem) {
+    const coverage = tutorBulkImportExtractionCoverage(item);
+    if (item.status === "incomplete" && coverage.phase === "complete") return t("bulkImport.coverageComplete");
+    if (coverage.phase === "unverified") return t("bulkImport.badges.unverified");
+    return t(`bulkImport.status.${item.status}`);
+  }
+
+  /** Complete coverage renders alone. Continue extraction is only attached to a partial range. */
+  function followUpBlock(item: TutorBulkImportItem) {
+    const coverage = tutorBulkImportExtractionCoverage(item);
+    if (coverage.phase !== "partial" && coverage.phase !== "unverified") return null;
+    const continueHref = coverage.phase === "partial" ? continueExtractionHref(item, basePath) : null;
+    return (
+      <div className={styles.progressStack}>
+        {coverageCell(item)}
+        {continueHref ? <Link href={continueHref}>{t("bulkImport.continueExtraction")}</Link> : null}
+      </div>
+    );
+  }
+
+  function unmatchedNote(review: ReviewFields) {
+    if (review.subjectId || review.subjectMapping !== "unmatched" || !review.suggestedSubjectLabel) return null;
+    return <p className={styles.fieldError}>{t("bulkImport.subjectUnmatched", { label: review.suggestedSubjectLabel })}</p>;
   }
 
   function badgeList(item: TutorBulkImportItem, review: ReviewFields | undefined) {
@@ -1008,56 +1122,54 @@ export function TutorBulkImport({
           <p className={styles.note}>
             {replaceSelectedDefaults ? t("bulkImport.replaceSelectedHelp") : t("bulkImport.fillMissingHelp")}
           </p>
-          <div className={styles.filters}>
+          <p className={styles.note}>{t("bulkImport.scopeFixedHelp")}</p>
+          <div className={styles.defaultFields}>
             <label className={team.filterLabel}>{t("bulkImport.sharedDefaults")}
               <input className={styles.input} value={defaults.documentTitle} placeholder={t("documentTitle")} onChange={(event) => setDefaults((current) => ({ ...current, documentTitle: event.target.value }))} />
             </label>
-            <label className={team.filterLabel}>{t("subject")}
-              <select className={styles.input} value={defaults.subjectId} onChange={(event) => setDefaults((current) => ({ ...current, subjectId: event.target.value }))}>
-                <option value="">{t("selectSubject")}</option>
-                {subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
-              </select>
-            </label>
-            <label className={team.filterLabel}>{t("country")}
-              <select className={styles.input} value={defaults.countryCode} onChange={(event) => setDefaults((current) => ({ ...current, countryCode: event.target.value }))}>
-                <option value="">{t("selectCountry")}</option>
-                <option value="GH">Ghana</option>
-              </select>
-            </label>
-            <label className={team.filterLabel}>{t("curriculum")}
-              <select className={styles.input} value={defaults.curriculumCode} onChange={(event) => setDefaults((current) => ({ ...current, curriculumCode: event.target.value }))}>
-                <option value="">{t("selectCurriculum")}</option>
-                {TUTOR_CURRICULUM_OPTIONS.map((option) => <option key={option.value} value={option.value}>{t(option.labelKey)}</option>)}
-              </select>
-            </label>
-            <label className={team.filterLabel}>{t("level")}
-              <select className={styles.input} value={defaults.levelCode} onChange={(event) => setDefaults((current) => ({ ...current, levelCode: event.target.value }))}>
-                <option value="">{t("selectLevel")}</option>
-                {TUTOR_LEVEL_OPTIONS.map((option) => <option key={option.value} value={option.value}>{t(option.labelKey)}</option>)}
-              </select>
-            </label>
-            <label className={team.filterLabel}>{t("language")}
-              <select className={styles.input} value={defaults.languageCode} onChange={(event) => setDefaults((current) => ({ ...current, languageCode: event.target.value }))}>
-                {TUTOR_LANGUAGE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{t(option.labelKey)}</option>)}
-              </select>
-            </label>
-            <label className={team.filterLabel}>{t("materialType")}
-              <select className={styles.input} value={defaults.resourceKind} onChange={(event) => setDefaults((current) => ({ ...current, resourceKind: event.target.value as TutorResourceKind | "" }))}>
-                {kindOptions.map((option) => <option key={option.value || "none"} value={option.value}>{option.label}</option>)}
-              </select>
-            </label>
-            <label className={team.filterLabel}>{t("publisher")}
-              <input
-                className={styles.input}
-                list="tutor-bulk-default-publishers"
-                value={defaults.provenanceLabel}
-                placeholder={TUTOR_CLIENT_SUPPLIED_PROVENANCE}
-                onChange={(event) => setDefaults((current) => ({ ...current, provenanceLabel: event.target.value }))}
-              />
-              <datalist id="tutor-bulk-default-publishers">
-                {TUTOR_PUBLISHER_SUGGESTIONS.map((name) => <option key={name} value={name} />)}
-              </datalist>
-            </label>
+            <BulkSelect
+              id="bulk-default-subject"
+              label={t("subject")}
+              value={defaults.subjectId}
+              options={subjectOptions}
+              search={subjectSearch}
+              onChange={(subjectId) => setDefaults((current) => ({ ...current, subjectId }))}
+            />
+            <div>
+              <span className={team.filterLabel}>{t("country")}</span>
+              <p className={styles.fixedScopeValue}>Ghana</p>
+            </div>
+            <div>
+              <span className={team.filterLabel}>{t("curriculum")}</span>
+              <p className={styles.fixedScopeValue}>{t("curricula.wassce")}</p>
+            </div>
+            <div>
+              <span className={team.filterLabel}>{t("level")}</span>
+              <p className={styles.fixedScopeValue}>{t("levels.shs")}</p>
+            </div>
+            <BulkSelect
+              id="bulk-default-language"
+              label={t("language")}
+              value={defaults.languageCode}
+              options={withSavedOption(languageOptions, defaults.languageCode, defaults.languageCode)}
+              allValue={null}
+              onChange={(languageCode) => setDefaults((current) => ({ ...current, languageCode }))}
+            />
+            <BulkSelect
+              id="bulk-default-kind"
+              label={t("materialType")}
+              value={defaults.resourceKind}
+              options={kindOptions}
+              onChange={(resourceKind) => setDefaults((current) => ({ ...current, resourceKind: resourceKind as TutorResourceKind | "" }))}
+            />
+            <PublisherField
+              id="bulk-default-publisher"
+              label={t("publisher")}
+              value={defaults.provenanceLabel}
+              placeholder={TUTOR_CLIENT_SUPPLIED_PROVENANCE}
+              requiredMark={null}
+              onChange={(provenanceLabel) => setDefaults((current) => ({ ...current, provenanceLabel }))}
+            />
           </div>
           <div className={styles.actions}>
             <Button type="button" variant="secondary" disabled={selectedCount === 0} onClick={applyDefaultsToSelected}>{t("bulkImport.applyDefaults")}</Button>
@@ -1156,7 +1268,7 @@ export function TutorBulkImport({
                       <td>{formatSize(item.byteSize)}</td>
                       <td>{item.pageCount ?? "—"}</td>
                       <td>{coverageCell(item)}</td>
-                      <td>{t(`bulkImport.status.${item.status}`)}</td>
+                      <td>{statusText(item)}</td>
                       <td>
                         {continueHref ? (
                           <Link href={continueHref}>{t("bulkImport.continueExtraction")}</Link>
@@ -1202,34 +1314,28 @@ export function TutorBulkImport({
                 }}
               />
             </label>
-            <label className={team.filterLabel}>{t("bulkImport.filterSubject")}
-              <select
-                className={styles.input}
-                value={reviewSubject}
-                onChange={(event) => {
-                  setReviewSubject(event.target.value);
-                  setReviewPage(1);
-                }}
-              >
-                <option value="">{t("bulkImport.allSubjects")}</option>
-                {subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
-              </select>
-            </label>
-            <label className={team.filterLabel}>{t("bulkImport.filterStatus")}
-              <select
-                className={styles.input}
-                value={reviewStatus}
-                onChange={(event) => {
-                  setReviewStatus(event.target.value as "all" | "ready" | "attention" | "incomplete");
-                  setReviewPage(1);
-                }}
-              >
-                <option value="all">{t("bulkImport.statusAll")}</option>
-                <option value="ready">{t("bulkImport.statusReady")}</option>
-                <option value="attention">{t("bulkImport.statusAttention")}</option>
-                <option value="incomplete">{t("bulkImport.statusIncomplete")}</option>
-              </select>
-            </label>
+            <BulkSelect
+              id="bulk-filter-subject"
+              label={t("bulkImport.filterSubject")}
+              value={reviewSubject}
+              options={filterSubjectOptions}
+              search={subjectSearch}
+              onChange={(subjectId) => {
+                setReviewSubject(subjectId);
+                setReviewPage(1);
+              }}
+            />
+            <BulkSelect
+              id="bulk-filter-status"
+              label={t("bulkImport.filterStatus")}
+              value={reviewStatus}
+              options={statusOptions}
+              allValue="all"
+              onChange={(status) => {
+                setReviewStatus(status as "all" | "ready" | "attention" | "incomplete");
+                setReviewPage(1);
+              }}
+            />
             <button type="button" className={styles.linkButton} onClick={() => selectThisPage(true)}>
               {t("bulkImport.selectThisPage")}
             </button>
@@ -1262,7 +1368,6 @@ export function TutorBulkImport({
                   <tbody>
                     {reviewPageData.slice.map((item) => {
                       const review = reviews[item.localId] ?? blankReview();
-                      const continueHref = continueExtractionHref(item, basePath);
                       return (
                         <tr key={`review-${item.localId}`}>
                           <td>
@@ -1281,35 +1386,35 @@ export function TutorBulkImport({
                               onChange={(event) => updateReview(item.localId, { documentTitle: event.target.value })}
                             />
                             <span className={styles.fileSub} title={item.filename}>{item.filename}</span>
-                            {continueHref ? coverageCell(item) : null}
-                            {continueHref ? <Link href={continueHref}>{t("bulkImport.continueExtraction")}</Link> : null}
+                            {followUpBlock(item)}
                           </td>
                           <td>
-                            <select
-                              className={styles.input}
-                              aria-label={t("subject")}
+                            <BulkSelect
+                              id={`bulk-row-subject-${item.localId}`}
+                              label={t("subject")}
+                              hiddenLabel
                               value={review.subjectId}
-                              onChange={(event) => updateReview(item.localId, {
-                                subjectId: event.target.value,
-                                subjectMapping: event.target.value ? "matched" : review.subjectMapping,
+                              options={subjectOptions}
+                              search={subjectSearch}
+                              onChange={(subjectId) => updateReview(item.localId, {
+                                subjectId,
+                                subjectMapping: subjectId ? "matched" : "",
                               })}
-                            >
-                              <option value="">{t("selectSubject")}</option>
-                              {subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
-                            </select>
+                            />
+                            {unmatchedNote(review)}
                           </td>
                           <td>
-                            <select
-                              className={styles.input}
-                              aria-label={t("materialType")}
+                            <BulkSelect
+                              id={`bulk-row-kind-${item.localId}`}
+                              label={t("materialType")}
+                              hiddenLabel
                               value={review.resourceKind}
-                              onChange={(event) => updateReview(item.localId, {
-                                resourceKind: event.target.value as TutorResourceKind | "",
-                                kindConfidence: event.target.value ? "high" : "",
+                              options={kindOptions}
+                              onChange={(resourceKind) => updateReview(item.localId, {
+                                resourceKind: resourceKind as TutorResourceKind | "",
+                                kindConfidence: resourceKind ? "high" : "",
                               })}
-                            >
-                              {kindOptions.map((option) => <option key={option.value || "none"} value={option.value}>{option.label}</option>)}
-                            </select>
+                            />
                           </td>
                           <td>{badgeList(item, review)}</td>
                           <td>
@@ -1326,7 +1431,6 @@ export function TutorBulkImport({
               <div className={styles.reviewCardList}>
                 {reviewPageData.slice.map((item) => {
                   const review = reviews[item.localId] ?? blankReview();
-                  const continueHref = continueExtractionHref(item, basePath);
                   return (
                     <article key={`card-${item.localId}`} className={styles.reviewCard}>
                       <label className={styles.check}>
@@ -1344,36 +1448,34 @@ export function TutorBulkImport({
                         />
                       </label>
                       <span className={styles.fileSub} title={item.filename}>{item.filename}</span>
-                      {continueHref ? coverageCell(item) : null}
-                      <select
-                        className={styles.input}
-                        aria-label={t("subject")}
+                      {followUpBlock(item)}
+                      <BulkSelect
+                        id={`bulk-card-subject-${item.localId}`}
+                        label={t("subject")}
                         value={review.subjectId}
-                        onChange={(event) => updateReview(item.localId, {
-                          subjectId: event.target.value,
-                          subjectMapping: event.target.value ? "matched" : review.subjectMapping,
+                        options={subjectOptions}
+                        search={subjectSearch}
+                        onChange={(subjectId) => updateReview(item.localId, {
+                          subjectId,
+                          subjectMapping: subjectId ? "matched" : "",
                         })}
-                      >
-                        <option value="">{t("selectSubject")}</option>
-                        {subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
-                      </select>
-                      <select
-                        className={styles.input}
-                        aria-label={t("materialType")}
+                      />
+                      {unmatchedNote(review)}
+                      <BulkSelect
+                        id={`bulk-card-kind-${item.localId}`}
+                        label={t("materialType")}
                         value={review.resourceKind}
-                        onChange={(event) => updateReview(item.localId, {
-                          resourceKind: event.target.value as TutorResourceKind | "",
-                          kindConfidence: event.target.value ? "high" : "",
+                        options={kindOptions}
+                        onChange={(resourceKind) => updateReview(item.localId, {
+                          resourceKind: resourceKind as TutorResourceKind | "",
+                          kindConfidence: resourceKind ? "high" : "",
                         })}
-                      >
-                        {kindOptions.map((option) => <option key={option.value || "none"} value={option.value}>{option.label}</option>)}
-                      </select>
+                      />
                       {badgeList(item, review)}
                       <div className={styles.actions}>
                         <button type="button" className={styles.linkButton} onClick={() => setPanelId(item.localId)}>
                           {t("bulkImport.details")}
                         </button>
-                        {continueHref ? <Link href={continueHref}>{t("bulkImport.continueExtraction")}</Link> : null}
                       </div>
                     </article>
                   );
@@ -1444,7 +1546,7 @@ export function TutorBulkImport({
                           <strong className={styles.fileName}>{review?.documentTitle || item.filename}</strong>
                           <span className={styles.fileSub} title={item.filename}>{item.filename}</span>
                         </td>
-                        <td>{t(`bulkImport.status.${item.status}`)}</td>
+                        <td>{statusText(item)}</td>
                         <td>{badgeList(item, review)}</td>
                         <td>
                           {clearable ? (
@@ -1489,59 +1591,64 @@ export function TutorBulkImport({
               <label className={team.filterLabel}>{t("documentTitle")}
                 <input className={styles.input} value={panelReview.documentTitle} onChange={(event) => updateReview(panelItem.localId, { documentTitle: event.target.value })} />
               </label>
-              <label className={team.filterLabel}>{t("subject")}
-                <select className={styles.input} value={panelReview.subjectId} onChange={(event) => updateReview(panelItem.localId, { subjectId: event.target.value, subjectMapping: event.target.value ? "matched" : panelReview.subjectMapping })}>
-                  <option value="">{t("selectSubject")}</option>
-                  {subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
-                </select>
-              </label>
-              <label className={team.filterLabel}>{t("materialType")}
-                <select className={styles.input} value={panelReview.resourceKind} onChange={(event) => updateReview(panelItem.localId, { resourceKind: event.target.value as TutorResourceKind | "", kindConfidence: event.target.value ? "high" : "" })}>
-                  {kindOptions.map((option) => <option key={option.value || "none"} value={option.value}>{option.label}</option>)}
-                </select>
-              </label>
-              <label className={team.filterLabel}>{t("country")}
-                <select className={styles.input} value={panelReview.countryCode} onChange={(event) => updateReview(panelItem.localId, { countryCode: event.target.value })}>
-                  <option value="">{t("selectCountry")}</option>
-                  <option value="GH">Ghana</option>
-                </select>
-              </label>
-              <label className={team.filterLabel}>{t("curriculum")}
-                <select className={styles.input} value={panelReview.curriculumCode} onChange={(event) => updateReview(panelItem.localId, { curriculumCode: event.target.value })}>
-                  <option value="">{t("selectCurriculum")}</option>
-                  {TUTOR_CURRICULUM_OPTIONS.map((option) => <option key={option.value} value={option.value}>{t(option.labelKey)}</option>)}
-                </select>
-              </label>
-              <label className={team.filterLabel}>{t("level")}
-                <select className={styles.input} value={panelReview.levelCode} onChange={(event) => updateReview(panelItem.localId, { levelCode: event.target.value })}>
-                  <option value="">{t("selectLevel")}</option>
-                  {TUTOR_LEVEL_OPTIONS.map((option) => <option key={option.value} value={option.value}>{t(option.labelKey)}</option>)}
-                </select>
-              </label>
-              <label className={team.filterLabel}>{t("language")}
-                <select className={styles.input} value={panelReview.languageCode} onChange={(event) => updateReview(panelItem.localId, { languageCode: event.target.value })}>
-                  {TUTOR_LANGUAGE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{t(option.labelKey)}</option>)}
-                </select>
-              </label>
-              <label className={team.filterLabel}>{t("publisher")}
-                <input
-                  className={styles.input}
-                  list="tutor-bulk-panel-publishers"
-                  value={panelReview.provenanceLabel}
-                  placeholder={TUTOR_CLIENT_SUPPLIED_PROVENANCE}
-                  onChange={(event) => updateReview(panelItem.localId, { provenanceLabel: event.target.value })}
-                />
-                <datalist id="tutor-bulk-panel-publishers">
-                  {TUTOR_PUBLISHER_SUGGESTIONS.map((name) => <option key={name} value={name} />)}
-                </datalist>
-              </label>
+              <BulkSelect
+                id="bulk-panel-subject"
+                label={t("subject")}
+                value={panelReview.subjectId}
+                options={subjectOptions}
+                search={subjectSearch}
+                onChange={(subjectId) => updateReview(panelItem.localId, { subjectId, subjectMapping: subjectId ? "matched" : "" })}
+              />
+              {unmatchedNote(panelReview)}
+              <BulkSelect
+                id="bulk-panel-kind"
+                label={t("materialType")}
+                value={panelReview.resourceKind}
+                options={kindOptions}
+                onChange={(resourceKind) => updateReview(panelItem.localId, { resourceKind: resourceKind as TutorResourceKind | "", kindConfidence: resourceKind ? "high" : "" })}
+              />
+              <BulkSelect
+                id="bulk-panel-country"
+                label={t("country")}
+                value={panelReview.countryCode}
+                options={withSavedOption(countryOptions, panelReview.countryCode, panelReview.countryCode === "GH" ? "Ghana" : panelReview.countryCode)}
+                onChange={(countryCode) => updateReview(panelItem.localId, { countryCode })}
+              />
+              <BulkSelect
+                id="bulk-panel-curriculum"
+                label={t("curriculum")}
+                value={panelReview.curriculumCode}
+                options={withSavedOption(curriculumOptions, panelReview.curriculumCode, savedCurriculum ? t(savedCurriculum.labelKey) : panelReview.curriculumCode)}
+                onChange={(curriculumCode) => updateReview(panelItem.localId, { curriculumCode })}
+              />
+              <BulkSelect
+                id="bulk-panel-level"
+                label={t("level")}
+                value={panelReview.levelCode}
+                options={withSavedOption(levelOptions, panelReview.levelCode, savedLevel ? t(savedLevel.labelKey) : panelReview.levelCode)}
+                onChange={(levelCode) => updateReview(panelItem.localId, { levelCode })}
+              />
+              <BulkSelect
+                id="bulk-panel-language"
+                label={t("language")}
+                value={panelReview.languageCode}
+                options={withSavedOption(languageOptions, panelReview.languageCode, savedLanguage ? t(savedLanguage.labelKey) : panelReview.languageCode)}
+                allValue={null}
+                onChange={(languageCode) => updateReview(panelItem.localId, { languageCode })}
+              />
+              <PublisherField
+                id="bulk-panel-publisher"
+                label={t("publisher")}
+                value={panelReview.provenanceLabel}
+                placeholder={TUTOR_CLIENT_SUPPLIED_PROVENANCE}
+                requiredMark={null}
+                onChange={(provenanceLabel) => updateReview(panelItem.localId, { provenanceLabel })}
+              />
               <label className={team.filterLabel}>{t("bulkImport.provenanceNote")}
                 <textarea className={styles.input} rows={3} value={panelReview.provenanceNote} onChange={(event) => updateReview(panelItem.localId, { provenanceNote: event.target.value })} />
               </label>
               {panelReview.yearHint ? <p className={styles.note}>SHS Year {panelReview.yearHint}</p> : null}
-              {continueExtractionHref(panelItem, basePath) ? (
-                <Link href={continueExtractionHref(panelItem, basePath)!}>{t("bulkImport.continueExtraction")}</Link>
-              ) : null}
+              {followUpBlock(panelItem)}
               {panelItem.originalId ? (
                 <Link href={`${basePath}/original/${panelItem.originalId}`}>{t("bulkImport.openPreview")}</Link>
               ) : null}

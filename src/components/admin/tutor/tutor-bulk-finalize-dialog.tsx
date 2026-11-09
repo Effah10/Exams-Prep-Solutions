@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { AdminSelect, type AdminSelectOption } from "@/components/admin/content/admin-select";
+import { PublisherField } from "@/components/admin/tutor/publisher-field";
 import styles from "@/components/admin/tutor/tutor-source.module.css";
 import team from "@/components/admin/admin-team.module.css";
 import {
@@ -16,7 +18,6 @@ import {
   type TutorBulkReviewFields,
 } from "@/lib/tutor/knowledge/bulk-import-review.ts";
 import { TUTOR_RESOURCE_KINDS, type TutorResourceKind } from "@/lib/tutor/knowledge/limits.ts";
-import { TUTOR_PUBLISHER_SUGGESTIONS } from "@/lib/tutor/knowledge/desk-state.ts";
 import { cn } from "@/utils/cn";
 
 export type TutorBulkFinalizeTarget = {
@@ -54,15 +55,17 @@ export function TutorBulkFinalizeDialog({
   const [publisher, setPublisher] = useState("");
   const [reviewed, setReviewed] = useState(false);
   const [kindWarned, setKindWarned] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    setKind("");
-    setKindMode("set");
-    setPublisher("");
-    setReviewed(false);
-    setKindWarned(false);
-  }, [open]);
+  const [seenOpen, setSeenOpen] = useState(open);
+  if (open !== seenOpen) {
+    setSeenOpen(open);
+    if (open) {
+      setKind("");
+      setKindMode("set");
+      setPublisher("");
+      setReviewed(false);
+      setKindWarned(false);
+    }
+  }
 
   const selectedReviews = useMemo(
     () => targets.map((target) => reviews[target.localId]).filter(Boolean),
@@ -72,7 +75,7 @@ export function TutorBulkFinalizeDialog({
   const incomplete = targets.filter((target) => target.incomplete);
   const conflict = tutorBulkKindConflict(selectedReviews, kind, kindMode);
 
-  const kindOptions = [
+  const kindOptions: AdminSelectOption[] = [
     { value: "", label: t("selectKind") },
     ...TUTOR_RESOURCE_KINDS.map((value) => ({
       value,
@@ -136,18 +139,20 @@ export function TutorBulkFinalizeDialog({
         </ul>
 
         <div className={styles.finalizeFields}>
-          <label className={team.filterLabel}>
-            {t("materialType")}
-            <select className={styles.input} value={kind} disabled={pending} onChange={(event) => {
-              setKind(event.target.value as TutorResourceKind | "");
-              setKindWarned(false);
-            }}
-            >
-              {kindOptions.map((option) => (
-                <option key={option.value || "none"} value={option.value}>{option.label}</option>
-              ))}
-            </select>
-          </label>
+          <div>
+            <label className={team.filterLabel} id="bulk-finalize-kind-label" htmlFor="bulk-finalize-kind">{t("materialType")}</label>
+            <AdminSelect
+              id="bulk-finalize-kind"
+              labelId="bulk-finalize-kind-label"
+              value={kind}
+              options={kindOptions}
+              disabled={pending}
+              onChange={(value) => {
+                setKind(value as TutorResourceKind | "");
+                setKindWarned(false);
+              }}
+            />
+          </div>
           <label className={styles.check}>
             <input
               type="radio"
@@ -175,22 +180,15 @@ export function TutorBulkFinalizeDialog({
           ) : null}
           {kindWarned ? <p className={cn(team.status, team.statusError)}>{t("bulkImport.kindConflictConfirm")}</p> : null}
 
-          <label className={team.filterLabel}>
-            {t("publisher")}
-            <input
-              className={styles.input}
-              list="tutor-bulk-publishers"
-              value={publisher}
-              disabled={pending}
-              placeholder={TUTOR_CLIENT_SUPPLIED_PROVENANCE}
-              onChange={(event) => setPublisher(event.target.value)}
-            />
-            <datalist id="tutor-bulk-publishers">
-              {TUTOR_PUBLISHER_SUGGESTIONS.map((name) => (
-                <option key={name} value={name} />
-              ))}
-            </datalist>
-          </label>
+          <PublisherField
+            id="bulk-finalize-publisher"
+            label={t("publisher")}
+            value={publisher}
+            placeholder={TUTOR_CLIENT_SUPPLIED_PROVENANCE}
+            disabled={pending}
+            requiredMark={null}
+            onChange={setPublisher}
+          />
           <Button type="button" variant="secondary" disabled={pending} onClick={applyKindAndPublisher}>
             {t("bulkImport.applyFinalizeDefaults")}
           </Button>

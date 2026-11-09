@@ -13,7 +13,9 @@ import {
   readPersistedTutorBulkImport,
   runTutorBulkImportQueue,
   summarizeTutorBulkImport,
+  tutorBulkImportContinueTarget,
   tutorBulkImportDismissKey,
+  tutorBulkImportExtractionAttention,
   tutorBulkImportExtractionCoverage,
   tutorBulkImportIsClearable,
   tutorBulkImportNeedsFileReselect,
@@ -179,4 +181,52 @@ test("extraction coverage separates upload completion from pending pages", () =>
   assert.equal(coverage.remainingPages, 243);
   assert.equal(coverage.nextStart, 41);
   assert.equal(coverage.nextEnd, 80);
+  assert.equal(tutorBulkImportExtractionAttention(item), "partial");
+  assert.equal(tutorBulkImportContinueTarget(item), "original");
+});
+
+test("complete page coverage overrides a stale incomplete status", () => {
+  const item = createTutorBulkImportItem({ localId: "book-2", filename: "done.pdf", byteSize: 1000 });
+  item.status = "incomplete";
+  item.originalId = "55555555-5555-4555-8555-555555555555";
+  item.pageCount = 40;
+  item.extractedPageStart = 1;
+  item.extractedPageEnd = 40;
+  item.pendingPageStart = 41;
+  item.progress = 100;
+  const coverage = tutorBulkImportExtractionCoverage(item);
+  assert.equal(coverage.phase, "complete");
+  assert.equal(coverage.remainingPages, 0);
+  assert.equal(tutorBulkImportExtractionAttention(item), null);
+  assert.equal(tutorBulkImportContinueTarget(item), null);
+  const summary = summarizeTutorBulkImport([item]);
+  assert.equal(summary.incomplete, 0);
+  assert.equal(summary.staged, 1);
+});
+
+test("an incomplete claim without page counts stays unverified", () => {
+  const item = createTutorBulkImportItem({ localId: "book-3", filename: "unknown.pdf", byteSize: 1000 });
+  item.status = "incomplete";
+  item.originalId = "66666666-6666-4666-8666-666666666666";
+  item.pendingPageStart = 41;
+  const coverage = tutorBulkImportExtractionCoverage(item);
+  assert.equal(coverage.phase, "unverified");
+  assert.equal(coverage.remainingPages, null);
+  assert.notEqual(coverage.phase, "complete");
+  assert.equal(tutorBulkImportContinueTarget(item), null);
+  assert.equal(tutorBulkImportExtractionAttention(item), "unverified");
+});
+
+test("continue target requires a stored file and remaining pages", () => {
+  const item = createTutorBulkImportItem({ localId: "book-4", filename: "chem.pdf", byteSize: 1000 });
+  item.status = "staged";
+  item.pageCount = 80;
+  item.extractedPageEnd = 40;
+  assert.equal(tutorBulkImportContinueTarget(item), null);
+  item.originalId = "77777777-7777-4777-8777-777777777777";
+  assert.equal(tutorBulkImportContinueTarget(item), "original");
+  item.curriculumFileId = "88888888-8888-4888-8888-888888888888";
+  assert.equal(tutorBulkImportContinueTarget(item), "curriculum");
+  item.extractedPageEnd = 80;
+  assert.equal(tutorBulkImportContinueTarget(item), null);
 });

@@ -15,6 +15,8 @@ export type AdminSelectOption = {
   tone?: "green" | "amber" | "red" | "muted" | "blue";
   /** Heading shown above the first option of each consecutive group. */
   group?: string;
+  /** Extra search strings. A typed query never becomes a new option. */
+  aliases?: string[];
 };
 
 type AdminSelectProps = {
@@ -42,6 +44,11 @@ const fold = (text: string) =>
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
     .toLowerCase();
+
+function optionMatches(option: AdminSelectOption, query: string) {
+  if (fold(option.label).includes(query)) return true;
+  return option.aliases?.some((alias) => fold(alias).includes(query)) ?? false;
+}
 
 /** Uncontrolled variant for server-rendered GET forms and simple fields. */
 export function AdminSelectField({ defaultValue, ...props }: Omit<AdminSelectProps, "value" | "onChange"> & { defaultValue: string }) {
@@ -92,7 +99,7 @@ export function AdminSelect({
     const all = [...options.keys()];
     const q = fold(query.trim());
     if (!searchable || !q) return all;
-    return all.filter((i) => (allValue !== null && options[i].value === allValue) || fold(options[i].label).includes(q));
+    return all.filter((i) => (allValue !== null && options[i].value === allValue) || optionMatches(options[i], q));
   }, [options, query, searchable, allValue]);
 
   const openList = (index = selectedIndex) => {
@@ -239,7 +246,7 @@ export function AdminSelect({
                   const next = event.target.value;
                   setQuery(next);
                   const q = fold(next.trim());
-                  const first = [...options.keys()].find((i) => !q || fold(options[i].label).includes(q));
+                  const first = [...options.keys()].find((i) => !q || optionMatches(options[i], q));
                   if (first !== undefined) setActive(first);
                 }}
                 onKeyDown={(event) => onMenuKey(event, true)}

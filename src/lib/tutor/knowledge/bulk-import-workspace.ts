@@ -1,4 +1,5 @@
 import {
+  tutorBulkImportExtractionAttention,
   tutorBulkImportExtractionCoverage,
   tutorBulkImportIsActive,
   tutorBulkImportIsClearable,
@@ -11,7 +12,7 @@ export type TutorBulkWorkspaceTab = "queue" | "review" | "completed";
 export const TUTOR_BULK_REVIEW_PAGE_SIZE = 15;
 
 export type TutorBulkStatusBadge = {
-  key: "subject_required" | "confirm_kind" | "incomplete" | "ready" | "approved" | "failed" | "conflict" | "not_tutor_enabled";
+  key: "subject_required" | "confirm_kind" | "incomplete" | "unverified" | "ready" | "approved" | "failed" | "conflict" | "not_tutor_enabled";
   tone: "amber" | "red" | "green" | "muted";
 };
 
@@ -45,9 +46,9 @@ export function tutorBulkItemBadges(
   if (item.status === "failed") return [{ key: "failed", tone: "red" }];
 
   const badges: TutorBulkStatusBadge[] = [];
-  if (item.status === "incomplete" || item.pendingPageStart) {
-    badges.push({ key: "incomplete", tone: "amber" });
-  }
+  const extraction = tutorBulkImportExtractionAttention(item);
+  if (extraction === "partial") badges.push({ key: "incomplete", tone: "amber" });
+  else if (extraction === "unverified") badges.push({ key: "unverified", tone: "amber" });
   if (!review) {
     badges.push({ key: "ready", tone: "muted" });
     return badges;
@@ -85,10 +86,11 @@ export function filterTutorBulkReviewItems(
       if (!hay.includes(needle)) return false;
     }
     if (input.subjectId && review?.subjectId !== input.subjectId) return false;
-    if (input.status === "incomplete" && !(item.status === "incomplete" || item.pendingPageStart)) return false;
-    if (input.status === "ready" && (!review || tutorBulkReviewNeedsAttention(review) || item.status === "incomplete" || item.pendingPageStart)) return false;
+    const extraction = tutorBulkImportExtractionAttention(item);
+    if (input.status === "incomplete" && !extraction) return false;
+    if (input.status === "ready" && (!review || tutorBulkReviewNeedsAttention(review) || extraction)) return false;
     if (input.status === "attention") {
-      const needs = Boolean(item.status === "incomplete" || item.pendingPageStart || (review && tutorBulkReviewNeedsAttention(review)));
+      const needs = Boolean(extraction || (review && tutorBulkReviewNeedsAttention(review)));
       if (!needs) return false;
     }
     return true;
