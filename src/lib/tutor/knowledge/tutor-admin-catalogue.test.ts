@@ -2,24 +2,25 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { GHANA_WASSCE_CATALOGUE } from "../../content/ghana-wassce-catalogue.ts";
-import { TUTOR_PILOT_SUBJECT_SLUGS } from "../answer/subject-route.ts";
+import { TUTOR_ROUTABLE_SUBJECT_SLUGS } from "../answer/subject-route.ts";
 import { matchTutorImportSubjectId, suggestTutorImportMetadata } from "./import-suggest.ts";
 import { validateTutorDraft } from "./validate.ts";
 
-/** Fixture with more than the four student-tutor pilot subjects. */
+/** Fixture with the full Ghana WASSCE catalogue, including non-core subjects. */
 const ADMIN_CATALOGUE = GHANA_WASSCE_CATALOGUE.map((entry, index) => ({
   id: `${String(index + 1).padStart(8, "0")}-1111-4111-8111-111111111111`,
   name: entry.slug === "mathematics" ? "Mathematics" : entry.canonicalName,
   slug: entry.slug,
 }));
 
-test("tutor admin catalogue fixture includes subjects outside the student pilot", () => {
-  const pilot = new Set<string>(TUTOR_PILOT_SUBJECT_SLUGS);
-  const outside = ADMIN_CATALOGUE.filter((row) => !pilot.has(row.slug));
-  assert.ok(outside.length > 4);
-  assert.ok(outside.some((row) => row.slug === "economics"));
-  assert.ok(outside.some((row) => row.slug === "government"));
-  assert.ok(outside.some((row) => row.slug === "chemistry"));
+test("tutor routable catalogue includes Government, Economics and Chemistry", () => {
+  const routable = new Set<string>(TUTOR_ROUTABLE_SUBJECT_SLUGS);
+  assert.ok(routable.has("economics"));
+  assert.ok(routable.has("government"));
+  assert.ok(routable.has("chemistry"));
+  assert.ok(routable.has("mathematics"));
+  assert.ok(routable.has("mathematics-elective"));
+  assert.ok(ADMIN_CATALOGUE.some((row) => row.slug === "economics"));
 });
 
 test("Economics and Government drafts resolve to canonical catalogue ids for save validation", () => {

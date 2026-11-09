@@ -285,7 +285,24 @@ export function summarizeTutorBulkImport(items: readonly TutorBulkImportItem[]) 
   return counts;
 }
 
-const STORAGE_KEY_PREFIX = "tutor-bulk-import-v4";
+const STORAGE_KEY_PREFIX = "tutor-bulk-import-v5";
+
+export type TutorBulkImportPersistedReview = {
+  documentTitle: string;
+  subjectId: string;
+  countryCode: string;
+  curriculumCode: string;
+  levelCode: string;
+  languageCode: string;
+  resourceKind: string;
+  provenanceLabel: string;
+  provenanceNote: string;
+  subjectMapping: string;
+  suggestedSubjectLabel: string;
+  kindConfidence: string;
+  confirmed: boolean;
+  savedRevision: string | null;
+};
 
 export type TutorBulkImportPersistedItem = {
   localId: string;
@@ -309,10 +326,15 @@ export type TutorBulkImportPersistedItem = {
 };
 
 export type TutorBulkImportPersisted = {
-  version: 4;
+  version: 5;
   items: TutorBulkImportPersistedItem[];
+  reviews: Record<string, TutorBulkImportPersistedReview>;
   /** Dismissed keys (sha/original/curriculum/local). Cleared locally only — server content remains. */
   dismissedKeys: string[];
+  tab?: "queue" | "review" | "completed";
+  reviewSearch?: string;
+  reviewSubject?: string;
+  reviewStatus?: "all" | "ready" | "attention" | "incomplete";
 };
 
 const TERMINAL_PERSIST_STATUSES = new Set<TutorBulkImportItemStatus>([
@@ -341,10 +363,23 @@ export function normalizeTutorBulkImportPersistStatus(item: TutorBulkImportItem)
 export function persistTutorBulkImport(
   items: readonly TutorBulkImportItem[],
   dismissedKeys: readonly string[] = [],
+  reviews: Record<string, TutorBulkImportPersistedReview> = {},
+  ui?: Pick<TutorBulkImportPersisted, "tab" | "reviewSearch" | "reviewSubject" | "reviewStatus">,
 ): TutorBulkImportPersisted {
+  const keptIds = new Set(items.map((item) => item.localId));
+  const nextReviews: Record<string, TutorBulkImportPersistedReview> = {};
+  for (const [localId, review] of Object.entries(reviews)) {
+    if (!keptIds.has(localId) || !review) continue;
+    nextReviews[localId] = review;
+  }
   return {
-    version: 4,
+    version: 5,
     dismissedKeys: [...new Set(dismissedKeys.filter(Boolean))],
+    reviews: nextReviews,
+    tab: ui?.tab,
+    reviewSearch: ui?.reviewSearch,
+    reviewSubject: ui?.reviewSubject,
+    reviewStatus: ui?.reviewStatus,
     items: items
       .map((item) => {
         const status = normalizeTutorBulkImportPersistStatus(item);
@@ -380,17 +415,52 @@ export function persistTutorBulkImport(
   };
 }
 
+function readPersistedReview(value: unknown): TutorBulkImportPersistedReview | null {
+  if (!value || typeof value !== "object") return null;
+  const row = value as Record<string, unknown>;
+  return {
+    documentTitle: typeof row.documentTitle === "string" ? row.documentTitle : "",
+    subjectId: typeof row.subjectId === "string" ? row.subjectId : "",
+    countryCode: typeof row.countryCode === "string" ? row.countryCode : "",
+    curriculumCode: typeof row.curriculumCode === "string" ? row.curriculumCode : "",
+    levelCode: typeof row.levelCode === "string" ? row.levelCode : "",
+    languageCode: typeof row.languageCode === "string" ? row.languageCode : "",
+    resourceKind: typeof row.resourceKind === "string" ? row.resourceKind : "",
+    provenanceLabel: typeof row.provenanceLabel === "string" ? row.provenanceLabel : "",
+    provenanceNote: typeof row.provenanceNote === "string" ? row.provenanceNote : "",
+    subjectMapping: typeof row.subjectMapping === "string" ? row.subjectMapping : "",
+    suggestedSubjectLabel: typeof row.suggestedSubjectLabel === "string" ? row.suggestedSubjectLabel : "",
+    kindConfidence: typeof row.kindConfidence === "string" ? row.kindConfidence : "",
+    confirmed: row.confirmed === true,
+    savedRevision: typeof row.savedRevision === "string" ? row.savedRevision : null,
+  };
+}
+
 export function readPersistedTutorBulkImport(raw: string | null): TutorBulkImportPersisted | null {
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw) as TutorBulkImportPersisted & { version?: number; dismissedKeys?: unknown };
+    const parsed = JSON.parse(raw) as TutorBulkImportPersisted & { version?: number; dismissedKeys?: unknown; reviews?: unknown };
     if (!parsed || !Array.isArray(parsed.items)) return null;
     const dismissedKeys = Array.isArray(parsed.dismissedKeys)
       ? parsed.dismissedKeys.filter((key): key is string => typeof key === "string" && key.length > 0)
       : [];
+    const reviews: Record<string, TutorBulkImportPersistedReview> = {};
+    if (parsed.reviews && typeof parsed.reviews === "object") {
+      for (const [localId, value] of Object.entries(parsed.reviews as Record<string, unknown>)) {
+        const review = readPersistedReview(value);
+        if (review) reviews[localId] = review;
+      }
+    }
     return {
-      version: 4,
+      version: 5,
       dismissedKeys,
+      reviews,
+      tab: parsed.tab === "queue" || parsed.tab === "review" || parsed.tab === "completed" ? parsed.tab : undefined,
+      reviewSearch: typeof parsed.reviewSearch === "string" ? parsed.reviewSearch : undefined,
+      reviewSubject: typeof parsed.reviewSubject === "string" ? parsed.reviewSubject : undefined,
+      reviewStatus: parsed.reviewStatus === "all" || parsed.reviewStatus === "ready" || parsed.reviewStatus === "attention" || parsed.reviewStatus === "incomplete"
+        ? parsed.reviewStatus
+        : undefined,
       items: parsed.items.map((row) => ({
         localId: String(row.localId ?? ""),
         filename: String(row.filename ?? ""),

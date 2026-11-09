@@ -80,7 +80,7 @@ test("queue workers isolate failures when the worker catches them", async () => 
 test("queue storage keys stay scoped to admin and environment", () => {
   assert.equal(
     tutorBulkImportStorageKey({ adminUserId: "Admin-1", environmentHost: "Project.supabase.co" }),
-    "tutor-bulk-import-v4:project.supabase.co:admin-1",
+    "tutor-bulk-import-v5:project.supabase.co:admin-1",
   );
   assert.notEqual(
     tutorBulkImportStorageKey({ adminUserId: "a", environmentHost: "host-a" }),

@@ -12,8 +12,9 @@ export type TutorBulkWorkspaceTab = "queue" | "review" | "completed";
 export const TUTOR_BULK_REVIEW_PAGE_SIZE = 15;
 
 export type TutorBulkStatusBadge = {
-  key: "subject_required" | "confirm_kind" | "incomplete" | "unverified" | "ready" | "approved" | "failed" | "conflict" | "not_tutor_enabled";
+  key: "subject_required" | "confirm_kind" | "pages_remaining" | "extraction_incomplete" | "unverified" | "ready" | "approved" | "failed" | "conflict" | "not_tutor_enabled";
   tone: "amber" | "red" | "green" | "muted";
+  remaining?: number;
 };
 
 export function tutorBulkWorkspaceTabForItem(item: TutorBulkImportItem): TutorBulkWorkspaceTab {
@@ -46,9 +47,18 @@ export function tutorBulkItemBadges(
   if (item.status === "failed") return [{ key: "failed", tone: "red" }];
 
   const badges: TutorBulkStatusBadge[] = [];
+  const coverage = tutorBulkImportExtractionCoverage(item);
   const extraction = tutorBulkImportExtractionAttention(item);
-  if (extraction === "partial") badges.push({ key: "incomplete", tone: "amber" });
-  else if (extraction === "unverified") badges.push({ key: "unverified", tone: "amber" });
+  if (extraction === "partial") {
+    const remaining = coverage.remainingPages ?? 0;
+    badges.push(
+      remaining > 0
+        ? { key: "pages_remaining", tone: "amber", remaining }
+        : { key: "extraction_incomplete", tone: "amber" },
+    );
+  } else if (extraction === "unverified") {
+    badges.push({ key: "unverified", tone: "amber" });
+  }
   if (!review) {
     badges.push({ key: "ready", tone: "muted" });
     return badges;
@@ -58,7 +68,8 @@ export function tutorBulkItemBadges(
   else if (!review.subjectId || review.subjectMapping === "missing" || review.subjectMapping === "unsupported" || review.subjectMapping === "unmatched") {
     badges.push({ key: "subject_required", tone: "amber" });
   }
-  if (!review.resourceKind || review.kindConfidence === "low") {
+  // Low-confidence suggestions keep Confirm type until an explicit choice or successful save.
+  if (!review.resourceKind || (review.kindConfidence === "low" && !review.confirmed)) {
     badges.push({ key: "confirm_kind", tone: "amber" });
   }
   if (badges.length === 0 && !tutorBulkReviewNeedsAttention(review)) {

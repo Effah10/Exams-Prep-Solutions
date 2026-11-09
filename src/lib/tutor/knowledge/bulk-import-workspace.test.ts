@@ -83,7 +83,7 @@ test("badges use amber, red and green for attention, failure and ready rows", ()
   });
   assert.deepEqual(
     tutorBulkItemBadges(incomplete, readyReview()),
-    [{ key: "incomplete", tone: "amber" }],
+    [{ key: "pages_remaining", tone: "amber", remaining: 40 }],
   );
 
   const unverified = item("unverified", { status: "incomplete", originalId: "orig-unverified" });

@@ -23,6 +23,7 @@ import {
   saveTutorBulkWorkspaceAction,
   stageTutorBulkPdfAction,
 } from "@/lib/admin/tutor-bulk-import-actions";
+import { extractTutorCurriculumRangeAction } from "@/lib/admin/tutor-desk-actions";
 import {
   createTutorBulkImportItem,
   fileMatchesTutorBulkImportItem,
@@ -31,7 +32,6 @@ import {
   readPersistedTutorBulkImport,
   runTutorBulkImportQueue,
   summarizeTutorBulkImport,
-  tutorBulkImportContinueTarget,
   tutorBulkImportDismissKey,
   tutorBulkImportEligibleFiles,
   tutorBulkImportExtractionAttention,
@@ -44,6 +44,7 @@ import {
   tutorBulkImportStorageKey,
   type TutorBulkImportFailureCode,
   type TutorBulkImportItem,
+  type TutorBulkImportPersistedReview,
 } from "@/lib/tutor/knowledge/bulk-import.ts";
 import {
   filterTutorBulkReviewItems,
@@ -66,8 +67,14 @@ import {
   type TutorBulkReviewFields,
   yearHintFromSuggestion,
 } from "@/lib/tutor/knowledge/bulk-import-review.ts";
+import {
+  tutorBulkCanExtractRemaining,
+  tutorBulkCoverageAfterRange,
+  tutorBulkExtractUnsupportedReason,
+  tutorBulkNextExtractRange,
+} from "@/lib/tutor/knowledge/bulk-extract-remaining.ts";
 import { matchTutorImportSubjectId, suggestTutorImportMetadata } from "@/lib/tutor/knowledge/import-suggest.ts";
-import { TUTOR_BULK_IMPORT_CONCURRENCY, TUTOR_CURRICULUM_BUCKET, TUTOR_MAX_CURRICULUM_BYTES, TUTOR_RESOURCE_KINDS, type TutorResourceKind } from "@/lib/tutor/knowledge/limits.ts";
+import { TUTOR_BULK_IMPORT_CONCURRENCY, TUTOR_CURRICULUM_BUCKET, TUTOR_MAX_CURRICULUM_BYTES, TUTOR_MAX_CURRICULUM_PAGES, TUTOR_RESOURCE_KINDS, type TutorResourceKind } from "@/lib/tutor/knowledge/limits.ts";
 import { tutorSubjectSearchAliases } from "@/lib/tutor/knowledge/subject-search.ts";
 import { TUTOR_CURRICULUM_OPTIONS, TUTOR_LANGUAGE_OPTIONS, TUTOR_LEVEL_OPTIONS } from "@/lib/tutor/knowledge/scope-options.ts";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
@@ -76,6 +83,63 @@ import { cn } from "@/utils/cn";
 type SubjectOption = { id: string; name: string; isActive?: boolean };
 
 type ReviewFields = TutorBulkReviewFields;
+
+function mergePersistedReview(base: ReviewFields, saved: TutorBulkImportPersistedReview): ReviewFields {
+  const pick = (savedValue: string, baseValue: string) => (savedValue.trim() ? savedValue : baseValue);
+  const kindConfidence = saved.kindConfidence === "high" || saved.kindConfidence === "low" || saved.kindConfidence === ""
+    ? saved.kindConfidence
+    : base.kindConfidence;
+  return {
+    ...base,
+    documentTitle: pick(saved.documentTitle, base.documentTitle),
+    subjectId: pick(saved.subjectId, base.subjectId),
+    resourceKind: pick(saved.resourceKind, base.resourceKind) as TutorResourceKind | "",
+    provenanceLabel: pick(saved.provenanceLabel, base.provenanceLabel),
+    provenanceNote: pick(saved.provenanceNote, base.provenanceNote),
+    countryCode: pick(saved.countryCode, base.countryCode),
+    curriculumCode: pick(saved.curriculumCode, base.curriculumCode),
+    levelCode: pick(saved.levelCode, base.levelCode),
+    languageCode: pick(saved.languageCode, base.languageCode),
+    subjectMapping: (
+      saved.subjectMapping === "matched"
+      || saved.subjectMapping === "unsupported"
+      || saved.subjectMapping === "missing"
+      || saved.subjectMapping === "unmatched"
+      || saved.subjectMapping === "conflict"
+      || saved.subjectMapping === "not_tutor_enabled"
+      || saved.subjectMapping === ""
+        ? saved.subjectMapping
+        : base.subjectMapping
+    ),
+    suggestedSubjectLabel: pick(saved.suggestedSubjectLabel, base.suggestedSubjectLabel),
+    kindConfidence,
+    confirmed: saved.confirmed === true,
+    savedRevision: saved.savedRevision,
+  };
+}
+
+function serializeReviews(reviews: Record<string, ReviewFields>): Record<string, TutorBulkImportPersistedReview> {
+  const next: Record<string, TutorBulkImportPersistedReview> = {};
+  for (const [localId, review] of Object.entries(reviews)) {
+    next[localId] = {
+      documentTitle: review.documentTitle,
+      subjectId: review.subjectId,
+      countryCode: review.countryCode,
+      curriculumCode: review.curriculumCode,
+      levelCode: review.levelCode,
+      languageCode: review.languageCode,
+      resourceKind: review.resourceKind,
+      provenanceLabel: review.provenanceLabel,
+      provenanceNote: review.provenanceNote,
+      subjectMapping: review.subjectMapping,
+      suggestedSubjectLabel: review.suggestedSubjectLabel,
+      kindConfidence: review.kindConfidence,
+      confirmed: review.confirmed,
+      savedRevision: review.savedRevision,
+    };
+  }
+  return next;
+}
 
 function formatSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
@@ -108,13 +172,6 @@ const BADGE_CLASS: Record<TutorBulkStatusBadge["tone"], string> = {
   green: styles.badgeGreen,
   muted: styles.badgeMuted,
 };
-
-function continueExtractionHref(item: TutorBulkImportItem, basePath: string) {
-  const target = tutorBulkImportContinueTarget(item);
-  if (target === "curriculum" && item.curriculumFileId) return `${basePath}/curriculum/${item.curriculumFileId}`;
-  if (target === "original" && item.originalId) return `${basePath}/original/${item.originalId}`;
-  return null;
-}
 
 function BulkSelect({
   id,
@@ -265,6 +322,9 @@ export function TutorBulkImport({
   const [message, setMessage] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
+  const [extractingRemaining, setExtractingRemaining] = useState(false);
+  const [restoreNonce, setRestoreNonce] = useState(0);
   const [attachedIds, setAttachedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [tab, setTab] = useState<TutorBulkWorkspaceTab>("queue");
   const [dismissedKeys, setDismissedKeys] = useState<string[]>([]);
@@ -282,70 +342,114 @@ export function TutorBulkImport({
   useEffect(() => {
     let cancelled = false;
     async function restore() {
+      setRestoreError(null);
       const persisted = readPersistedTutorBulkImport(window.localStorage.getItem(storageKey));
       if (!persisted) {
         if (!cancelled) setHydrated(true);
         return;
       }
-      if (!cancelled) setDismissedKeys(persisted.dismissedKeys);
+      if (!cancelled) {
+        setDismissedKeys(persisted.dismissedKeys);
+        if (persisted.tab) setTab(persisted.tab);
+        if (typeof persisted.reviewSearch === "string") setReviewSearch(persisted.reviewSearch);
+        if (typeof persisted.reviewSubject === "string") setReviewSubject(persisted.reviewSubject);
+        if (persisted.reviewStatus) setReviewStatus(persisted.reviewStatus);
+      }
       if (!persisted.items.length) {
         if (!cancelled) setHydrated(true);
         return;
       }
-      const restored: TutorBulkImportItem[] = [];
-      for (const row of persisted.items) {
-        if (row.originalId || row.curriculumFileId) {
-          const checked = await revalidateTutorBulkImportItemAction({
-            originalId: row.originalId,
-            curriculumFileId: row.curriculumFileId,
-            contentSha256: row.contentSha256,
-          });
-          if (cancelled) return;
-          if (checked.status === "ok") {
-            const item = hydrateTutorBulkImportItem(row, {
-              server: {
-                contentSha256: checked.contentSha256,
-                originalId: checked.originalId,
-                curriculumFileId: checked.curriculumFileId,
-                sourceId: checked.sourceId,
-                pageCount: checked.pageCount,
-                rangeStart: checked.rangeStart,
-                rangeEnd: checked.rangeEnd,
-                extractionNotes: checked.extractionNotes,
-              },
-            });
-            item.suggestion = suggestTutorImportMetadata(item.filename);
-            restored.push(item);
-            continue;
-          }
-          if (row.status === "failed" || row.status === "queued" || row.status === "cancelled") {
-            const item = hydrateTutorBulkImportItem(row);
-            item.suggestion = suggestTutorImportMetadata(item.filename);
-            if (row.curriculumFileId) item.curriculumFileId = row.curriculumFileId;
-            restored.push(item);
-            continue;
-          }
-          continue;
-        }
+
+      const working = persisted.items.map((row) => {
         const item = hydrateTutorBulkImportItem(row);
         item.suggestion = suggestTutorImportMetadata(item.filename);
-        restored.push(item);
-      }
+        return item;
+      });
+      if (!cancelled) setItems(working);
+
+      const toRevalidate = working.filter((item) => item.originalId || item.curriculumFileId);
+      const okIds = new Set<string>();
+      let revalidateFailures = 0;
+
+      await runTutorBulkImportQueue(toRevalidate, 2, async (item) => {
+        const row = persisted.items.find((candidate) => candidate.localId === item.localId);
+        if (!row) {
+          revalidateFailures += 1;
+          return;
+        }
+        const checked = await revalidateTutorBulkImportItemAction({
+          originalId: item.originalId,
+          curriculumFileId: item.curriculumFileId,
+          contentSha256: item.contentSha256,
+        });
+        if (cancelled) return;
+        if (checked.status !== "ok") {
+          revalidateFailures += 1;
+          return;
+        }
+        okIds.add(item.localId);
+        const patched = hydrateTutorBulkImportItem(row, {
+          server: {
+            contentSha256: checked.contentSha256,
+            originalId: checked.originalId,
+            curriculumFileId: checked.curriculumFileId,
+            sourceId: checked.sourceId,
+            pageCount: checked.pageCount,
+            rangeStart: checked.rangeStart,
+            rangeEnd: checked.rangeEnd,
+            extractionNotes: checked.extractionNotes,
+          },
+        });
+        patched.suggestion = suggestTutorImportMetadata(patched.filename);
+        const index = working.findIndex((candidate) => candidate.localId === item.localId);
+        if (index >= 0) working[index] = patched;
+        setItems((current) => current.map((candidate) => (candidate.localId === patched.localId ? patched : candidate)));
+      });
+
       if (cancelled) return;
-      setItems(restored);
-      setReviews(Object.fromEntries(restored.map((item) => [item.localId, reviewFromItem(item, subjects)])));
+
+      const usable = working.filter((item) => {
+        if (!(item.originalId || item.curriculumFileId)) return true;
+        if (okIds.has(item.localId)) return true;
+        return item.status === "failed" || item.status === "queued" || item.status === "cancelled";
+      });
+
+      if (toRevalidate.length > 0 && revalidateFailures === toRevalidate.length && usable.length === 0) {
+        setRestoreError(t("bulkImport.restoreFailed"));
+        setItems([]);
+        setReviews({});
+      } else {
+        if (usable.length !== working.length) setItems(usable);
+        const nextReviews: Record<string, ReviewFields> = {};
+        for (const item of usable) {
+          let review = reviewFromItem(item, subjects);
+          const saved = persisted.reviews[item.localId];
+          if (saved) review = mergePersistedReview(review, saved);
+          if (!review.savedRevision) review = { ...review, confirmed: false };
+          nextReviews[item.localId] = review;
+        }
+        setReviews(nextReviews);
+      }
       setHydrated(true);
     }
     void restore();
     return () => {
       cancelled = true;
     };
-  }, [storageKey, subjects]);
+  }, [restoreNonce, storageKey, subjects, t]);
 
   useEffect(() => {
     if (!hydrated) return;
-    window.localStorage.setItem(storageKey, JSON.stringify(persistTutorBulkImport(items, dismissedKeys)));
-  }, [dismissedKeys, hydrated, items, storageKey]);
+    window.localStorage.setItem(
+      storageKey,
+      JSON.stringify(persistTutorBulkImport(items, dismissedKeys, serializeReviews(reviews), {
+        tab,
+        reviewSearch,
+        reviewSubject,
+        reviewStatus,
+      })),
+    );
+  }, [dismissedKeys, hydrated, items, reviewSearch, reviewStatus, reviewSubject, reviews, storageKey, tab]);
 
   useEffect(() => {
     if (!panelId) return;
@@ -383,6 +487,125 @@ export function TutorBulkImport({
   const patchItem = useCallback((localId: string, patch: Partial<TutorBulkImportItem>) => {
     setItems((current) => current.map((item) => (item.localId === localId ? { ...item, ...patch } : item)));
   }, []);
+
+  async function extractRemainingRanges(targets: TutorBulkImportItem[]) {
+    for (const item of targets) {
+      if (tutorBulkExtractUnsupportedReason(item) === "too_many_pages") {
+        setMessage(t("bulkImport.extractTooManyPages", {
+          filename: item.filename,
+          count: item.pageCount ?? 0,
+          limit: TUTOR_MAX_CURRICULUM_PAGES,
+        }));
+      }
+    }
+    const queue = targets.filter((item) => item.curriculumFileId && tutorBulkCanExtractRemaining(item));
+    if (queue.length === 0) return;
+    setExtractingRemaining(true);
+    setMessage(null);
+    await runTutorBulkImportQueue(queue, TUTOR_BULK_IMPORT_CONCURRENCY, async (target) => {
+      let item = itemsRef.current.find((row) => row.localId === target.localId) ?? target;
+      if (!item.curriculumFileId || !tutorBulkCanExtractRemaining(item)) return;
+      cancelledRef.current.delete(item.localId);
+      patchItem(item.localId, { status: "extracting", errorCode: null, progress: 70 });
+      while (!cancelledRef.current.has(item.localId)) {
+        item = itemsRef.current.find((row) => row.localId === item.localId) ?? item;
+        const range = tutorBulkNextExtractRange(item);
+        if (!range || !item.curriculumFileId) break;
+        const extracted = await extractTutorCurriculumRangeAction(
+          item.curriculumFileId,
+          range.start,
+          range.end,
+          item.sourceId,
+        );
+        if (cancelledRef.current.has(item.localId)) break;
+        if (extracted.status === "ok") {
+          const checked = await revalidateTutorBulkImportItemAction({
+            originalId: extracted.originalId ?? item.originalId,
+            curriculumFileId: item.curriculumFileId,
+            contentSha256: item.contentSha256,
+          });
+          const coverage = tutorBulkCoverageAfterRange(item, range, extracted.originalId ?? item.originalId);
+          const nextItem: TutorBulkImportItem = {
+            ...item,
+            ...coverage,
+            ...(checked.status === "ok"
+              ? {
+                contentSha256: checked.contentSha256 ?? item.contentSha256,
+                originalId: checked.originalId ?? coverage.originalId,
+                curriculumFileId: checked.curriculumFileId ?? coverage.curriculumFileId,
+                sourceId: checked.sourceId ?? coverage.sourceId,
+                pageCount: checked.pageCount ?? item.pageCount,
+              }
+              : {}),
+          };
+          patchItem(item.localId, nextItem);
+          item = nextItem;
+          continue;
+        }
+        if (extracted.code === "duplicate") {
+          const checked = await revalidateTutorBulkImportItemAction({
+            originalId: item.originalId,
+            curriculumFileId: item.curriculumFileId,
+            contentSha256: item.contentSha256,
+          });
+          if (checked.status === "ok") {
+            const coverage = tutorBulkCoverageAfterRange(
+              {
+                ...item,
+                pageCount: checked.pageCount ?? item.pageCount,
+                originalId: checked.originalId ?? item.originalId,
+                curriculumFileId: checked.curriculumFileId ?? item.curriculumFileId,
+                sourceId: checked.sourceId ?? item.sourceId,
+              },
+              {
+                start: checked.rangeStart ?? item.extractedPageStart ?? 1,
+                end: checked.rangeEnd ?? item.extractedPageEnd ?? 0,
+              },
+              checked.originalId ?? item.originalId,
+            );
+            const nextItem: TutorBulkImportItem = {
+              ...item,
+              ...coverage,
+              contentSha256: checked.contentSha256 ?? item.contentSha256,
+              pageCount: checked.pageCount ?? item.pageCount,
+              extractedPageStart: checked.rangeStart ?? coverage.extractedPageStart,
+              extractedPageEnd: checked.rangeEnd ?? coverage.extractedPageEnd,
+            };
+            patchItem(item.localId, nextItem);
+            item = nextItem;
+            continue;
+          }
+          patchItem(item.localId, {
+            status: item.extractedPageEnd ? "incomplete" : "failed",
+            errorCode: "duplicate",
+          });
+          break;
+        }
+        patchItem(item.localId, {
+          status: item.extractedPageEnd ? "incomplete" : "failed",
+          errorCode: (extracted.code as TutorBulkImportFailureCode) || "generic",
+        });
+        break;
+      }
+      if (cancelledRef.current.has(item.localId)) {
+        const latest = itemsRef.current.find((row) => row.localId === item.localId) ?? item;
+        patchItem(item.localId, {
+          status: tutorBulkCanExtractRemaining(latest) || latest.extractedPageEnd ? "incomplete" : "cancelled",
+        });
+      } else {
+        const latest = itemsRef.current.find((row) => row.localId === item.localId) ?? item;
+        if (latest.status === "extracting") {
+          patchItem(item.localId, {
+            status: tutorBulkCanExtractRemaining(latest) ? "incomplete" : "staged",
+            progress: 100,
+          });
+        }
+      }
+    }, {
+      isCancelled: (item) => cancelledRef.current.has(item.localId),
+    });
+    setExtractingRemaining(false);
+  }
 
   const removeItem = useCallback((localId: string) => {
     cancelledRef.current.add(localId);
@@ -461,7 +684,8 @@ export function TutorBulkImport({
           patchItem(item.localId, { status: "failed", errorCode: completed.code as TutorBulkImportFailureCode, contentSha256, curriculumFileId: fileId, progress: 0 });
           return;
         }
-        patchItem(item.localId, {
+        const resumedItem: TutorBulkImportItem = {
+          ...item,
           contentSha256: completed.contentSha256,
           status: completed.identicalReuse ? "duplicate" : completed.incomplete ? "incomplete" : "staged",
           progress: 100,
@@ -476,11 +700,21 @@ export function TutorBulkImport({
           identicalReuse: completed.identicalReuse,
           suggestion: completed.suggestion,
           errorCode: null,
-        });
+        };
+        patchItem(item.localId, resumedItem);
         setReviews((current) => ({
           ...current,
           [item.localId]: reviewFromItem({ ...item, suggestion: completed.suggestion, contentSha256: completed.contentSha256 }, subjects),
         }));
+        if (tutorBulkExtractUnsupportedReason(resumedItem) === "too_many_pages") {
+          setMessage(t("bulkImport.extractTooManyPages", {
+            filename: resumedItem.filename,
+            count: resumedItem.pageCount ?? 0,
+            limit: TUTOR_MAX_CURRICULUM_PAGES,
+          }));
+        } else if (completed.incomplete && completed.pendingPageStart) {
+          void extractRemainingRanges([resumedItem]);
+        }
         return;
       }
       if (resumed.status === "ok") {
@@ -541,7 +775,8 @@ export function TutorBulkImport({
       patchItem(item.localId, { status: "failed", errorCode: completed.code as TutorBulkImportFailureCode, contentSha256, curriculumFileId: fileId, progress: 0 });
       return;
     }
-    patchItem(item.localId, {
+    const completedItem: TutorBulkImportItem = {
+      ...item,
       contentSha256: completed.contentSha256,
       status: completed.identicalReuse ? "duplicate" : completed.incomplete ? "incomplete" : "staged",
       progress: 100,
@@ -556,11 +791,21 @@ export function TutorBulkImport({
       identicalReuse: completed.identicalReuse,
       suggestion: completed.suggestion,
       errorCode: null,
-    });
+    };
+    patchItem(item.localId, completedItem);
     setReviews((current) => ({
       ...current,
       [item.localId]: reviewFromItem({ ...item, suggestion: completed.suggestion, contentSha256: completed.contentSha256 }, subjects),
     }));
+    if (tutorBulkExtractUnsupportedReason(completedItem) === "too_many_pages") {
+      setMessage(t("bulkImport.extractTooManyPages", {
+        filename: completedItem.filename,
+        count: completedItem.pageCount ?? 0,
+        limit: TUTOR_MAX_CURRICULUM_PAGES,
+      }));
+    } else if (completed.incomplete && completed.pendingPageStart) {
+      void extractRemainingRanges([completedItem]);
+    }
   }
 
   async function processOne(item: TutorBulkImportItem) {
@@ -743,7 +988,12 @@ export function TutorBulkImport({
             ...(current[item.localId] ?? review),
             ...review,
             savedRevision: result.contentSha256,
-            confirmed: !tutorBulkReviewNeedsAttention({ ...review, provenanceLabel: review.provenanceLabel.trim() || TUTOR_CLIENT_SUPPLIED_PROVENANCE }),
+            kindConfidence: "high",
+            confirmed: !tutorBulkReviewNeedsAttention({
+              ...review,
+              kindConfidence: "high",
+              provenanceLabel: review.provenanceLabel.trim() || TUTOR_CLIENT_SUPPLIED_PROVENANCE,
+            }),
           },
         }));
       } else failed += 1;
@@ -843,6 +1093,7 @@ export function TutorBulkImport({
             savedRevision: row.contentSha256,
             sourceId: row.sourceId,
             versionId: row.versionId,
+            kindConfidence: "high",
             confirmed: true,
           },
         }));
@@ -869,9 +1120,17 @@ export function TutorBulkImport({
   function updateReview(localId: string, patch: Partial<ReviewFields>) {
     setReviews((current) => {
       const review = current[localId] ?? blankReview();
+      const next: ReviewFields = {
+        ...review,
+        ...patch,
+        confirmed: false,
+      };
+      if ("resourceKind" in patch) {
+        next.kindConfidence = patch.resourceKind ? "high" : "";
+      }
       return {
         ...current,
-        [localId]: { ...review, ...patch, confirmed: false },
+        [localId]: next,
       };
     });
   }
@@ -951,7 +1210,12 @@ export function TutorBulkImport({
         patchItem(item.localId, { metadataConfirmed: true });
         setReviews((current) => ({
           ...current,
-          [item.localId]: { ...review, savedRevision: result.contentSha256, confirmed: true },
+          [item.localId]: {
+            ...review,
+            savedRevision: result.contentSha256,
+            kindConfidence: "high",
+            confirmed: true,
+          },
         }));
       } else failed += 1;
     }
@@ -1027,6 +1291,9 @@ export function TutorBulkImport({
   const savedLanguage = TUTOR_LANGUAGE_OPTIONS.find((option) => option.value === panelReview?.languageCode);
   const completedClearable = workspace.completed.filter((item) => tutorBulkImportIsClearable(item));
   const selectedFinished = tutorBulkClearableSelection(workspace.completed, selected);
+  const selectedExtractable = items.filter((item) => selected[item.localId] && tutorBulkCanExtractRemaining(item));
+  const extractingProgressItem = items.find((item) => item.status === "extracting" && tutorBulkImportExtractionCoverage(item).phase === "partial")
+    ?? items.find((item) => item.status === "extracting");
 
   function coverageCell(item: TutorBulkImportItem) {
     const coverage = tutorBulkImportExtractionCoverage(item);
@@ -1068,15 +1335,26 @@ export function TutorBulkImport({
     return t(`bulkImport.status.${item.status}`);
   }
 
-  /** Complete coverage renders alone. Continue extraction is only attached to a partial range. */
+  /** Complete coverage renders alone. Remaining extraction is only attached to a partial range. */
   function followUpBlock(item: TutorBulkImportItem) {
     const coverage = tutorBulkImportExtractionCoverage(item);
     if (coverage.phase !== "partial" && coverage.phase !== "unverified") return null;
-    const continueHref = coverage.phase === "partial" ? continueExtractionHref(item, basePath) : null;
+    const canExtract = coverage.phase === "partial" && tutorBulkCanExtractRemaining(item);
     return (
       <div className={styles.progressStack}>
         {coverageCell(item)}
-        {continueHref ? <Link href={continueHref}>{t("bulkImport.continueExtraction")}</Link> : null}
+        {canExtract ? (
+          <Button
+            type="button"
+            variant="secondary"
+            pending={extractingRemaining && item.status === "extracting"}
+            pendingLabel={t("extracting")}
+            disabled={extractingRemaining && item.status === "extracting"}
+            onClick={() => void extractRemainingRanges([item])}
+          >
+            {t("bulkImport.extractRemaining")}
+          </Button>
+        ) : null}
       </div>
     );
   }
@@ -1091,7 +1369,11 @@ export function TutorBulkImport({
       <div className={styles.badgeRow}>
         {tutorBulkItemBadges(item, review).map((badge) => (
           <span key={badge.key} className={cn(styles.badge, BADGE_CLASS[badge.tone])}>
-            {t(`bulkImport.badges.${badge.key}`)}
+            {badge.key === "pages_remaining"
+              ? t("bulkImport.badges.pages_remaining", { count: badge.remaining ?? 0 })
+              : badge.key === "extraction_incomplete"
+                ? t("bulkImport.badges.extraction_incomplete")
+                : t(`bulkImport.badges.${badge.key}`)}
           </span>
         ))}
       </div>
@@ -1151,7 +1433,31 @@ export function TutorBulkImport({
           if (localId && file) void attachReselectedFile(localId, file);
         }}
       />
-
+      {!hydrated ? (
+        <div className={styles.card}>
+          <p className={styles.note} role="status">{t("bulkImport.loadingSaved")}</p>
+        </div>
+      ) : null}
+      {hydrated && restoreError && items.length === 0 ? (
+        <div className={styles.card}>
+          <p className={cn(team.status, team.statusError)} role="alert">{restoreError}</p>
+          <div className={styles.actions}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setHydrated(false);
+                setRestoreError(null);
+                setRestoreNonce((value) => value + 1);
+              }}
+            >
+              {t("bulkImport.retryRestore")}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {hydrated ? (
+      <>
       <div className={styles.scopeSummary}>
         <p className={styles.note}>
           {t("bulkImport.scopeSummary", {
@@ -1288,11 +1594,28 @@ export function TutorBulkImport({
               <Button type="button" variant="secondary" disabled={running || retryTargets.length === 0} onClick={() => void startQueue(retryTargets)}>
                 {t("bulkImport.retryFailed")}
               </Button>
-              <Button type="button" variant="secondary" disabled={running || summary.active + summary.queued === 0} onClick={cancelPending}>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={extractingRemaining || items.filter((item) => tutorBulkCanExtractRemaining(item)).length === 0}
+                onClick={() => void extractRemainingRanges(items.filter((item) => tutorBulkCanExtractRemaining(item)))}
+              >
+                {t("bulkImport.extractRemaining")}
+              </Button>
+              <Button type="button" variant="secondary" disabled={running || extractingRemaining || summary.active + summary.queued === 0} onClick={cancelPending}>
                 {t("bulkImport.cancelPending")}
               </Button>
             </div>
           </div>
+          <p className={styles.note}>{t("bulkImport.extractMustStayOpen")}</p>
+          {extractingRemaining && extractingProgressItem ? (
+            <p className={styles.note} role="status">
+              {t("bulkImport.extractingProgress", {
+                extracted: extractingProgressItem.extractedPageEnd ?? 0,
+                total: extractingProgressItem.pageCount ?? 0,
+              })}
+            </p>
+          ) : null}
           <div className={styles.tableWrap}>
             <table className={`${styles.dataTable} ${styles.queueTable}`}>
               <thead>
@@ -1310,7 +1633,7 @@ export function TutorBulkImport({
                   <tr><td colSpan={6}>{t("bulkImport.empty")}</td></tr>
                 ) : workspace.queue.map((item) => {
                   const needsReselect = tutorBulkImportNeedsFileReselect(item, attachedIds.has(item.localId));
-                  const continueHref = continueExtractionHref(item, basePath);
+                  const canExtract = tutorBulkCanExtractRemaining(item);
                   return (
                     <tr key={item.localId}>
                       <td>
@@ -1340,8 +1663,16 @@ export function TutorBulkImport({
                       <td>{coverageCell(item)}</td>
                       <td>{statusText(item)}</td>
                       <td>
-                        {continueHref ? (
-                          <Link href={continueHref}>{t("bulkImport.continueExtraction")}</Link>
+                        {canExtract ? (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            pending={extractingRemaining && item.status === "extracting"}
+                            pendingLabel={t("extracting")}
+                            onClick={() => void extractRemainingRanges([item])}
+                          >
+                            {t("bulkImport.extractRemaining")}
+                          </Button>
                         ) : item.originalId ? (
                           <Link href={`${basePath}/original/${item.originalId}`}>{t("open")}</Link>
                         ) : tutorBulkImportIsActive(item) ? null : (
@@ -1368,6 +1699,17 @@ export function TutorBulkImport({
               <strong>{t("bulkImport.selectedCount", { count: selectedCount })}</strong>
               <Button type="button" variant="secondary" onClick={openSelectedEditor}>{t("bulkImport.editSelected")}</Button>
               <Button type="button" variant="secondary" onClick={() => void saveSelectedMetadata()}>{t("bulkImport.saveMetadata")}</Button>
+              {selectedExtractable.length > 0 ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  pending={extractingRemaining}
+                  pendingLabel={t("extracting")}
+                  onClick={() => void extractRemainingRanges(selectedExtractable)}
+                >
+                  {t("bulkImport.extractRemainingSelected")}
+                </Button>
+              ) : null}
               <Button type="button" variant="brand" onClick={openFinalize}>{t("bulkImport.setDetailsApprove")}</Button>
               <Button type="button" variant="secondary" onClick={() => setSelected({})}>{t("bulkImport.clearSelection")}</Button>
             </div>
@@ -1747,6 +2089,8 @@ export function TutorBulkImport({
         }}
         onConfirm={(input) => void runFinalize(input)}
       />
+      </>
+      ) : null}
     </div>
   );
 }

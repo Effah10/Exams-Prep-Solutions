@@ -40,15 +40,44 @@ test("auto sentinel treats empty and auto as auto-detect", () => {
   assert.equal(isTutorAutoSubjectSelection(ENGLISH.id), false);
 });
 
-test("filter keeps only the four pilot slugs from live records", () => {
+test("filter keeps catalogue subjects and drops unknown slugs", () => {
+  const french = { id: "99999999-9999-4999-8999-999999999999", slug: "french", name: "French" };
   const filtered = filterTutorRoutableSubjects([
     ...PERMITTED,
-    { id: "99999999-9999-4999-8999-999999999999", slug: "french", name: "French" },
+    french,
+    { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", slug: "not-a-wassce-subject", name: "Other" },
   ]);
   assert.deepEqual(
     filtered.map((row) => row.slug),
-    ["english-language", "mathematics", "integrated-science", "social-studies"],
+    ["english-language", "mathematics", "integrated-science", "social-studies", "french"],
   );
+});
+
+test("Economics and Chemistry resolve when permitted and stay isolated from cores", () => {
+  const economics = { id: "55555555-5555-4555-8555-555555555555", slug: "economics", name: "Economics" };
+  const chemistry = { id: "66666666-6666-4666-8666-666666666666", slug: "chemistry", name: "Chemistry" };
+  const expanded = [...PERMITTED, economics, chemistry];
+  const econ = routeTutorSubject({ question: "Explain demand and supply elasticity in Economics", permitted: expanded });
+  assert.equal(econ.kind, "resolved");
+  if (econ.kind === "resolved") assert.equal(econ.subject.slug, "economics");
+  const chem = routeTutorSubject({ question: "Define mole and stoichiometry in Chemistry", permitted: expanded });
+  assert.equal(chem.kind, "resolved");
+  if (chem.kind === "resolved") assert.equal(chem.subject.slug, "chemistry");
+});
+
+test("Core and Elective Mathematics stay distinct", () => {
+  const elective = {
+    id: "77777777-7777-4777-8777-777777777777",
+    slug: "mathematics-elective",
+    name: "Mathematics (Elective)",
+  };
+  const expanded = [...PERMITTED, elective];
+  const core = routeTutorSubject({ question: "Solve the quadratic equation x² − 5x + 6 = 0", permitted: expanded });
+  assert.equal(core.kind, "resolved");
+  if (core.kind === "resolved") assert.equal(core.subject.slug, "mathematics");
+  const addMaths = routeTutorSubject({ question: "Explain Additional Mathematics binomial theorem", permitted: expanded });
+  assert.equal(addMaths.kind, "resolved");
+  if (addMaths.kind === "resolved") assert.equal(addMaths.subject.slug, "mathematics-elective");
 });
 
 test("clear English questions resolve, including paraphrases", () => {

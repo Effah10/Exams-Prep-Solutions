@@ -1,20 +1,22 @@
 /**
- * Stage C1: bounded, deterministic subject routing for the GH allowlist AI Tutor pilot.
+ * Deterministic subject routing for the student AI Tutor.
  * Uses subject/topic metadata (slug + markers). No paid classification call.
  * Missing teaching notes never influence subject assignment.
+ * Retrieval stays scoped to the resolved subject id.
  */
 
+import { GHANA_WASSCE_CATALOGUE, type GhanaWassceSlug } from "../../content/ghana-wassce-catalogue.ts";
 import { tutorTokens } from "../knowledge/retrieve.ts";
 
-/** Pilot routable slugs. IDs always come from live subject records. */
-export const TUTOR_PILOT_SUBJECT_SLUGS = [
-  "english-language",
-  "mathematics",
-  "integrated-science",
-  "social-studies",
-] as const;
+/** Active catalogue subjects may be selected. IDs always come from live subject records. */
+export const TUTOR_ROUTABLE_SUBJECT_SLUGS = GHANA_WASSCE_CATALOGUE.map((entry) => entry.slug);
 
-export type TutorPilotSubjectSlug = (typeof TUTOR_PILOT_SUBJECT_SLUGS)[number];
+/** @deprecated Prefer TUTOR_ROUTABLE_SUBJECT_SLUGS. Kept for older imports. */
+export const TUTOR_PILOT_SUBJECT_SLUGS = TUTOR_ROUTABLE_SUBJECT_SLUGS;
+
+export type TutorRoutableSubjectSlug = GhanaWassceSlug;
+/** @deprecated Prefer TutorRoutableSubjectSlug. */
+export type TutorPilotSubjectSlug = TutorRoutableSubjectSlug;
 
 export type TutorRoutableSubject = {
   id: string;
@@ -55,7 +57,7 @@ export type TutorSubjectRouteResult =
     };
 
 type RouteProfile = {
-  slug: TutorPilotSubjectSlug;
+  slug: TutorRoutableSubjectSlug;
   /** Explicit subject naming (english, maths, …). Strong when present. */
   aliases: readonly string[];
   /** Topic markers that confidently point at this subject. */
@@ -71,7 +73,7 @@ type RouteProfile = {
  * Deterministic GH WASSCE topic signals. Prefer specific curriculum vocabulary
  * over a single generic keyword. Not derived from uploaded-note volume.
  */
-export const TUTOR_SUBJECT_ROUTE_PROFILES: readonly RouteProfile[] = [
+const DETAILED_ROUTE_PROFILES: readonly RouteProfile[] = [
   {
     slug: "english-language",
     aliases: ["english language", "english", "anglais"],
@@ -149,7 +151,7 @@ export const TUTOR_SUBJECT_ROUTE_PROFILES: readonly RouteProfile[] = [
   },
   {
     slug: "integrated-science",
-    aliases: ["integrated science", "science", "biology", "chemistry", "physics"],
+    aliases: ["integrated science"],
     strong: [
       "photosynthesis",
       "respiration",
@@ -227,27 +229,75 @@ export const TUTOR_SUBJECT_ROUTE_PROFILES: readonly RouteProfile[] = [
     ],
     weak: ["society", "community", "development", "people", "nation", "country", "power", "powers", "authority", "influence"],
   },
+  {
+    slug: "mathematics-elective",
+    aliases: ["mathematics (elective)", "elective mathematics", "additional mathematics", "add maths", "add math"],
+    strong: ["further maths", "further mathematics", "binomial theorem", "complex numbers", "mechanics", "statics", "dynamics"],
+    weak: ["calculus", "differentiation", "integration", "matrix", "matrices", "vector", "vectors"],
+  },
+  {
+    slug: "economics",
+    aliases: ["economics", "econ"],
+    strong: ["demand", "supply", "elasticity", "inflation", "gdp", "fiscal", "monetary policy", "opportunity cost", "market structure"],
+    weak: ["market", "price", "production", "trade", "money", "bank", "banks"],
+  },
+  {
+    slug: "government",
+    aliases: ["government", "gov"],
+    strong: ["constitution", "legislature", "judiciary", "executive", "electoral", "political party", "sovereignty", "federalism"],
+    weak: ["power", "authority", "state", "citizen", "citizenship", "democracy"],
+  },
+  {
+    slug: "chemistry",
+    aliases: ["chemistry"],
+    strong: ["mole", "stoichiometry", "organic chemistry", "inorganic", "titration", "periodic table", "ionic", "covalent", "electrolysis"],
+    weak: ["acid", "base", "compound", "element", "reaction", "solution"],
+  },
+  {
+    slug: "biology",
+    aliases: ["biology"],
+    strong: ["photosynthesis", "respiration", "genetics", "osmosis", "enzyme", "ecology", "cell division", "mitosis", "meiosis"],
+    weak: ["cell", "organism", "plant", "animal", "tissue"],
+  },
+  {
+    slug: "physics",
+    aliases: ["physics"],
+    strong: ["newton", "velocity", "acceleration", "ohm", "circuit", "magnetism", "refraction", "lens", "momentum", "kinetic energy"],
+    weak: ["force", "energy", "motion", "wave", "light", "heat"],
+  },
+  {
+    slug: "geography",
+    aliases: ["geography"],
+    strong: ["map reading", "climate", "weathering", "erosion", "population density", "settlement", "drainage", "latitude", "longitude"],
+    weak: ["map", "region", "environment", "population", "land"],
+  },
+  {
+    slug: "history",
+    aliases: ["history"],
+    strong: ["colonialism", "independence", "ashanti", "trans-atlantic", "slave trade", "nationalism", "empire"],
+    weak: ["past", "century", "kingdom", "war", "treaty"],
+  },
 ];
 
-/** Outside the four-subject pilot: never force into a core subject. */
+const DETAILED_PROFILE_SLUGS = new Set(DETAILED_ROUTE_PROFILES.map((profile) => profile.slug));
+
+function catalogueAliasProfile(entry: (typeof GHANA_WASSCE_CATALOGUE)[number]): RouteProfile {
+  const aliases = new Set<string>([entry.canonicalName.toLocaleLowerCase("en")]);
+  for (const part of entry.slug.split("-")) {
+    if (part.length > 2) aliases.add(part);
+  }
+  return { slug: entry.slug, aliases: [...aliases], strong: [], weak: [] };
+}
+
+/** Detailed markers for common subjects; remaining catalogue subjects match on name/slug aliases. */
+export const TUTOR_SUBJECT_ROUTE_PROFILES: readonly RouteProfile[] = [
+  ...DETAILED_ROUTE_PROFILES,
+  ...GHANA_WASSCE_CATALOGUE.filter((entry) => !DETAILED_PROFILE_SLUGS.has(entry.slug)).map(catalogueAliasProfile),
+];
+
+/** Names that are not catalogue subjects. Never force these into a WASSCE subject. */
 const UNSUPPORTED_SUBJECT_MARKERS = [
-  "french",
-  "francais",
-  "français",
-  "accounting",
-  "bookkeeping",
-  "economics",
-  "geography",
-  "history",
-  "ict",
-  "computing",
-  "programming",
-  "agriculture",
-  "agricultural",
-  "elective maths",
-  "elective mathematics",
-  "business management",
-  "cost accounting",
+  "general science",
 ] as const;
 
 const AUTO_SUBJECT_SENTINEL = "auto";
@@ -259,8 +309,8 @@ export function isTutorAutoSubjectSelection(subjectId: string | null | undefined
 }
 
 export function filterTutorRoutableSubjects(subjects: readonly TutorRoutableSubject[]): TutorRoutableSubject[] {
-  const bySlug = new Map(TUTOR_PILOT_SUBJECT_SLUGS.map((slug) => [slug, true] as const));
-  return subjects.filter((subject) => bySlug.has(subject.slug as TutorPilotSubjectSlug) && subject.id.trim().length > 0);
+  const bySlug = new Set<string>(TUTOR_ROUTABLE_SUBJECT_SLUGS);
+  return subjects.filter((subject) => bySlug.has(subject.slug) && subject.id.trim().length > 0);
 }
 
 function normalize(text: string) {
@@ -281,9 +331,17 @@ function countHits(haystack: string, tokens: Set<string>, markers: readonly stri
   return hits;
 }
 
+function namesElectiveMathematics(haystack: string) {
+  return /\badditional\b/.test(haystack) || /\belective\b/.test(haystack) || /\badd[\s-]?math/.test(haystack);
+}
+
 function scoreSubject(question: string, profile: RouteProfile): { strong: number; weak: number; alias: number; total: number } {
   const haystack = normalize(question);
   const tokens = new Set(tutorTokens(question));
+  // Core Mathematics must not claim Additional / Elective Mathematics naming.
+  if (profile.slug === "mathematics" && namesElectiveMathematics(haystack)) {
+    return { strong: 0, weak: 0, alias: 0, total: 0 };
+  }
   const alias = countHits(haystack, tokens, profile.aliases);
   const strong = countHits(haystack, tokens, profile.strong);
   const weak = countHits(haystack, tokens, profile.weak);
@@ -296,6 +354,17 @@ function hasUnsupportedSubjectSignal(question: string): boolean {
   const haystack = normalize(question);
   const tokens = new Set(tutorTokens(question));
   return UNSUPPORTED_SUBJECT_MARKERS.some((marker) => markerHit(haystack, tokens, marker));
+}
+
+/** Named catalogue subject that is not in the student's permitted active set. */
+function hasUnpermittedCatalogueSubjectSignal(question: string, permitted: readonly TutorRoutableSubject[]): boolean {
+  const permittedSlugs = new Set(permitted.map((row) => row.slug));
+  const haystack = normalize(question);
+  const tokens = new Set(tutorTokens(question));
+  return TUTOR_SUBJECT_ROUTE_PROFILES.some((profile) => {
+    if (permittedSlugs.has(profile.slug)) return false;
+    return profile.aliases.some((alias) => markerHit(haystack, tokens, alias));
+  });
 }
 
 /**
@@ -370,7 +439,11 @@ export function routeTutorSubject(input: {
     }
   }
 
-  if (hasUnsupportedSubjectSignal(question) && focused.length === 0 && !mathNotation) {
+  if (
+    (hasUnsupportedSubjectSignal(question) || hasUnpermittedCatalogueSubjectSignal(question, permitted))
+    && focused.length === 0
+    && !mathNotation
+  ) {
     return { kind: "unsupported", candidates: [], scores };
   }
 
@@ -415,7 +488,7 @@ export function routeTutorSubject(input: {
         scores,
       };
     }
-    if (hasUnsupportedSubjectSignal(question)) {
+    if (hasUnsupportedSubjectSignal(question) || hasUnpermittedCatalogueSubjectSignal(question, permitted)) {
       return { kind: "unsupported", candidates: [], scores };
     }
     // No topic signal and no unsupported-subject marker → uncertain, not unsupported.
