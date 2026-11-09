@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { COUNTRIES } from "@/lib/constants/countries";
 import { displayCountryName } from "@/i18n/display";
 import {
+  extractTutorCurriculumRangeAction,
   previewTutorDeskAction,
   readTutorDeskVersionAction,
   saveTutorSourceDeskAction,
@@ -46,8 +47,8 @@ import {
   type TutorFieldIssue,
 } from "@/lib/tutor/knowledge/desk-state.ts";
 import { parseIncompleteExtractionNote } from "@/lib/tutor/knowledge/bulk-import.ts";
-import { tutorSectionOutsideBatch, type TutorCurriculumContinuation } from "@/lib/tutor/knowledge/curriculum-range.ts";
-import { TUTOR_MIN_REASON_CHARS } from "@/lib/tutor/knowledge/limits.ts";
+import { curriculumRangeChoice, tutorSectionOutsideBatch, type TutorCurriculumContinuation } from "@/lib/tutor/knowledge/curriculum-range.ts";
+import { TUTOR_MAX_CURRICULUM_PAGES, TUTOR_MIN_REASON_CHARS } from "@/lib/tutor/knowledge/limits.ts";
 import type { TutorDeskPreview } from "@/lib/tutor/knowledge/preview.ts";
 import { TUTOR_CURRICULUM_OPTIONS, TUTOR_LANGUAGE_OPTIONS, TUTOR_LEVEL_OPTIONS } from "@/lib/tutor/knowledge/scope-options.ts";
 import { cn } from "@/utils/cn";
@@ -186,6 +187,12 @@ export function TutorSourceEditor({
   const [step, setStep] = useState<"document" | "review">(initial.status === "staged" && !initial.loadedRevision && pageKind !== "pdf" ? "document" : "review");
   const [openSection, setOpenSection] = useState<string | null>(null);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [extractingAll, setExtractingAll] = useState(false);
+  const canExtractAll = Boolean(
+    continuation
+    && continuation.pageCount <= TUTOR_MAX_CURRICULUM_PAGES
+    && curriculumRangeChoice(continuation.pageCount, continuation.ranges, null),
+  );
   const locked = model.sourceId !== null;
   const readOnly = !canEdit || model.status === "approved" || model.status === "withdrawn";
   const current = snapshotFields(model, sections, fields);
@@ -200,6 +207,26 @@ export function TutorSourceEditor({
   function errorText(code: string) {
     if (FIELD_ERRORS.has(code as TutorFieldIssue)) return t(`fields.${code}` as "fields.title");
     return t(BANNER_ERRORS.has(code) ? (`errors.${code}` as "errors.generic") : "errors.generic");
+  }
+
+  async function extractAllRemaining() {
+    if (!continuation || extractingAll) return;
+    setExtractingAll(true);
+    let ranges = [...continuation.ranges];
+    while (true) {
+      const range = curriculumRangeChoice(continuation.pageCount, ranges, null);
+      if (!range) break;
+      const result = await extractTutorCurriculumRangeAction(
+        continuation.fileId,
+        range.start,
+        range.end,
+        model.sourceId,
+      );
+      if (result.status !== "ok") break;
+      ranges = [...ranges, { start: range.start, end: range.end }];
+    }
+    setExtractingAll(false);
+    router.refresh();
   }
 
   function showIssues(next: TutorFieldIssue[]) {
@@ -664,8 +691,28 @@ export function TutorSourceEditor({
           ) : null}
           {canEdit && continuation ? (
             <div className={styles.page}>
-              <Button variant="brand" href={extractHref ?? `${basePath}/curriculum/${continuation.fileId}${model.sourceId ? `?from=${model.sourceId}` : ""}`}>{t("extractMore")}</Button>
-              <p className={styles.note}>{t("extractMoreHelp")}</p>
+              <div className={styles.actions}>
+                <Button variant="brand" href={extractHref ?? `${basePath}/curriculum/${continuation.fileId}${model.sourceId ? `?from=${model.sourceId}` : ""}`}>{t("extractMore")}</Button>
+                {canExtractAll ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    pending={extractingAll}
+                    pendingLabel={t("extracting")}
+                    onClick={() => void extractAllRemaining()}
+                  >
+                    {t("bulkImport.extractRemaining")}
+                  </Button>
+                ) : null}
+              </div>
+              {extractingAll ? (
+                <p className={styles.note}>
+                  {t("bulkImport.extractMustStayOpen")}{" "}
+                  <Link href={`${basePath}/import`}>{t("bulkImport.nav")}</Link>
+                </p>
+              ) : (
+                <p className={styles.note}>{t("extractMoreHelp")}</p>
+              )}
             </div>
           ) : null}
           {sections.map((section, index) => {

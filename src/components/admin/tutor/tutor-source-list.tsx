@@ -22,7 +22,7 @@ import {
   tutorBulkApproveTarget,
   type TutorBulkApproveTarget,
 } from "@/lib/tutor/knowledge/bulk-approve.ts";
-import { TUTOR_SOURCE_PAGE_SIZE, type TutorSourceFilters } from "@/lib/tutor/knowledge/desk-state.ts";
+import { TUTOR_SOURCE_PAGE_SIZE, tutorSourceCoverageLabel, type TutorSourceFilters, type TutorSourceSort } from "@/lib/tutor/knowledge/desk-state.ts";
 import { tutorSubjectSearchAliases } from "@/lib/tutor/knowledge/subject-search.ts";
 import { TUTOR_CURRICULUM_OPTIONS, TUTOR_LEVEL_OPTIONS } from "@/lib/tutor/knowledge/scope-options.ts";
 import type { TutorSourceListItem } from "@/lib/tutor/knowledge/desk-parse.ts";
@@ -87,6 +87,7 @@ export function TutorSourceList({
   const [bulkError, setBulkError] = useState<string | null>(null);
   const [bulkSummary, setBulkSummary] = useState<{ approvedCount: number; failedCount: number } | null>(null);
   const [failedReasons, setFailedReasons] = useState<Record<string, string>>({});
+  const [expanded, setExpanded] = useState<Record<string, true>>({});
 
   if (filters.q !== querySource) {
     setQuerySource(filters.q);
@@ -185,6 +186,9 @@ export function TutorSourceList({
     if (code === "busy") return t("bulk.errors.busy");
     if (code === "invalid" || code === "empty") return t("bulk.errors.invalid");
     if (code === "approved_exists") return t("bulk.errors.approvedExists");
+    if (code === "incomplete") return t("bulk.errors.incomplete");
+    if (code === "review") return t("bulk.errors.review");
+    if (code === "immutable") return t("bulk.errors.immutable");
     return t("bulk.errors.generic");
   }
 
@@ -269,6 +273,19 @@ export function TutorSourceList({
             choice("withdrawn", t("status.withdrawn")),
           ]}
           onChange={(status) => push({ ...filters, status }, 1)}
+        />
+        <Filter
+          id="tutor-sort"
+          label={t("filters.sort.label")}
+          value={filters.sort}
+          options={[
+            choice("newest", t("filters.sort.newest")),
+            choice("oldest", t("filters.sort.oldest")),
+            choice("updated", t("filters.sort.updated")),
+            choice("title_asc", t("filters.sort.titleAsc")),
+            choice("title_desc", t("filters.sort.titleDesc")),
+          ]}
+          onChange={(sort) => push({ ...filters, sort: sort as TutorSourceSort }, 1)}
         />
         <div className={styles.moreToggle}>
           <button
@@ -379,8 +396,13 @@ export function TutorSourceList({
               const rowPending = Boolean(selectKey && pendingKeys[selectKey]);
               const statusLabel = rowPending ? t("bulk.rowApproving") : t(`status.${item.status}`);
               const statusValue = rowPending ? "approving" : item.status;
+              const coverage = item.rowKind === "unused" ? null : tutorSourceCoverageLabel(item);
+              const rowKey = item.sourceId ?? item.originalId ?? item.curriculumFileId ?? title;
+              const fragments = item.fragments ?? [];
+              const canExpand = fragments.length > 1 || (coverage?.gaps.length ?? 0) > 0 || item.mixedStatus === true;
+              const isOpen = Boolean(expanded[rowKey]);
               return (
-                <div key={item.sourceId ?? item.originalId ?? item.curriculumFileId ?? title} className={styles.row}>
+                <div key={rowKey} className={styles.row}>
                   {canPublish ? (
                     <span className={styles.selectCol}>
                       {target && tutorBulkApproveEligible(item) ? (
@@ -396,25 +418,77 @@ export function TutorSourceList({
                       )}
                     </span>
                   ) : null}
-                  <Link className={styles.source} href={rowHref}>
-                    <span className={styles.icon} data-kind={item.resourceKind ?? item.status}>
-                      <FileText aria-hidden="true" size={16} />
-                    </span>
-                    <span>
-                      <span className={styles.name}>{title}</span>
-                      {item.rangeStart && item.rangeEnd ? <span className={styles.kind}>{t("pdfPageRange", { start: item.rangeStart, end: item.rangeEnd })}</span> : null}
-                      {item.rowKind === "unused" ? <span className={styles.kind}>{t("unusedFile")}</span> : null}
-                      {details === "saved" && item.rangeStart && item.rangeEnd ? <span className={styles.kind}>{t("savedDetails")}</span> : null}
-                      {item.rowKind === "batch" && details === "unsaved" ? <span className={styles.kind}>{t("unsavedDetails")}</span> : null}
-                      {item.rowKind === "batch" && details === "none" ? <span className={styles.kind}>{t("noSavedDetails")}</span> : null}
-                      {kind ? <span className={styles.kind}>{t(`kind.${kind}`)}</span> : null}
-                      {failReason ? <span className={styles.bulkFail} role="status">{failReason}</span> : null}
-                    </span>
-                  </Link>
+                  <div className={styles.sourceBlock}>
+                    <Link className={styles.source} href={rowHref}>
+                      <span className={styles.icon} data-kind={item.resourceKind ?? item.status}>
+                        <FileText aria-hidden="true" size={16} />
+                      </span>
+                      <span>
+                        <span className={styles.name}>{title}</span>
+                        {coverage ? (
+                          <span className={styles.kind}>
+                            {coverage.extractedComplete
+                              ? t("pdfPageRange", { start: coverage.start, end: coverage.end })
+                              : t("pdfPageRangePartial", { start: coverage.start, end: coverage.end })}
+                            {coverage.fullyApproved
+                              ? ` · ${t("coverageFullyApproved")}`
+                              : item.approvedCoverage?.start && item.approvedCoverage?.end
+                                ? ` · ${t("coverageApprovedSpan", { start: item.approvedCoverage.start, end: item.approvedCoverage.end })}`
+                                : ` · ${t("coverageExtracted")}`}
+                          </span>
+                        ) : null}
+                        {coverage && coverage.gaps.length > 0 ? (
+                          <span className={styles.kindSubtle}>
+                            {t("coverageGaps", {
+                              gaps: coverage.gaps.map((gap) => `${gap.start}–${gap.end}`).join(", "),
+                            })}
+                          </span>
+                        ) : null}
+                        {coverage && (coverage.rangeCount ?? 0) > 1 ? (
+                          <span className={styles.kindSubtle}>{t("coverageRangesNote", { count: coverage.rangeCount ?? 0 })}</span>
+                        ) : null}
+                        {item.mixedStatus ? <span className={styles.kindSubtle}>{t("coverageMixedStatus")}</span> : null}
+                        {item.rowKind === "unused" ? <span className={styles.kind}>{t("unusedFile")}</span> : null}
+                        {details === "saved" ? <span className={styles.kind}>{t("savedDetails")}</span> : null}
+                        {item.rowKind === "batch" && details === "unsaved" ? <span className={styles.kind}>{t("unsavedDetails")}</span> : null}
+                        {item.rowKind === "batch" && details === "none" ? <span className={styles.kind}>{t("noSavedDetails")}</span> : null}
+                        {kind ? <span className={styles.kind}>{t(`kind.${kind}`)}</span> : null}
+                        {failReason ? <span className={styles.bulkFail} role="status">{failReason}</span> : null}
+                      </span>
+                    </Link>
+                    {canExpand ? (
+                      <button
+                        type="button"
+                        className={styles.linkButton}
+                        aria-expanded={isOpen}
+                        onClick={() => setExpanded((current) => {
+                          const next = { ...current };
+                          if (isOpen) delete next[rowKey];
+                          else next[rowKey] = true;
+                          return next;
+                        })}
+                      >
+                        {isOpen ? t("hideFragments") : t("showFragments", { count: Math.max(fragments.length, coverage?.rangeCount ?? 0) })}
+                      </button>
+                    ) : null}
+                    {isOpen && fragments.length > 0 ? (
+                      <ul className={styles.fragmentList}>
+                        {fragments.map((fragment, index) => (
+                          <li key={`${fragment.originalId ?? fragment.sourceId ?? index}-${fragment.rangeStart ?? 0}`}>
+                            {fragment.rangeStart && fragment.rangeEnd
+                              ? t("pdfPageRange", { start: fragment.rangeStart, end: fragment.rangeEnd })
+                              : t("untitled")}
+                            {" · "}
+                            {fragment.status ? t(`status.${fragment.status}`) : t("status.staged")}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
                   <span className={styles.subject}>{item.subjectId ? subjectName.get(item.subjectId) ?? t("subjectMissing") : t("subjectMissing")}</span>
-                  <span className={styles.badge} data-status={statusValue} aria-live={rowPending ? "polite" : undefined}>
+                  <span className={styles.badge} data-status={item.mixedStatus ? "mixed" : statusValue} aria-live={rowPending ? "polite" : undefined}>
                     <span className={styles.dot} aria-hidden="true" />
-                    {statusLabel}
+                    {item.mixedStatus && !rowPending ? t("status.mixed") : statusLabel}
                   </span>
                   <span className={styles.rowActions}>
                     <Link className={styles.openButton} href={rowHref}>{t("open")}</Link>

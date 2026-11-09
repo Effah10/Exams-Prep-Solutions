@@ -17,6 +17,7 @@ import {
   beginTutorBulkCurriculumAction,
   completeTutorBulkCurriculumAction,
   finalizeTutorBulkImportItemsAction,
+  lookupTutorBulkFilenameConflictAction,
   lookupTutorBulkPdfAction,
   resignTutorBulkCurriculumAction,
   revalidateTutorBulkImportItemAction,
@@ -334,10 +335,17 @@ export function TutorBulkImport({
   const [reviewPage, setReviewPage] = useState(1);
   const [panelId, setPanelId] = useState<string | null>(null);
   const [replaceSelectedDefaults, setReplaceSelectedDefaults] = useState(false);
+  const [queueFocusId, setQueueFocusId] = useState<string | null>(null);
+  const tabRef = useRef(tab);
+  const extractReturnTabRef = useRef<TutorBulkWorkspaceTab | null>(null);
 
   useEffect(() => {
     itemsRef.current = items;
   }, [items]);
+
+  useEffect(() => {
+    tabRef.current = tab;
+  }, [tab]);
 
   useEffect(() => {
     let cancelled = false;
@@ -488,7 +496,7 @@ export function TutorBulkImport({
     setItems((current) => current.map((item) => (item.localId === localId ? { ...item, ...patch } : item)));
   }, []);
 
-  async function extractRemainingRanges(targets: TutorBulkImportItem[]) {
+  async function extractRemainingRanges(targets: TutorBulkImportItem[], options?: { fromReview?: boolean }) {
     for (const item of targets) {
       if (tutorBulkExtractUnsupportedReason(item) === "too_many_pages") {
         setMessage(t("bulkImport.extractTooManyPages", {
@@ -500,6 +508,14 @@ export function TutorBulkImport({
     }
     const queue = targets.filter((item) => item.curriculumFileId && tutorBulkCanExtractRemaining(item));
     if (queue.length === 0) return;
+    const fromReview = options?.fromReview ?? tabRef.current === "review";
+    if (fromReview) {
+      extractReturnTabRef.current = "review";
+      setTab("queue");
+      setQueueFocusId(queue[0]?.localId ?? null);
+    } else {
+      extractReturnTabRef.current = null;
+    }
     setExtractingRemaining(true);
     setMessage(null);
     await runTutorBulkImportQueue(queue, TUTOR_BULK_IMPORT_CONCURRENCY, async (target) => {
@@ -605,6 +621,11 @@ export function TutorBulkImport({
       isCancelled: (item) => cancelledRef.current.has(item.localId),
     });
     setExtractingRemaining(false);
+    if (extractReturnTabRef.current === "review" && tabRef.current === "queue") {
+      setTab("review");
+    }
+    extractReturnTabRef.current = null;
+    setQueueFocusId(null);
   }
 
   const removeItem = useCallback((localId: string) => {
@@ -827,7 +848,7 @@ export function TutorBulkImport({
     const contentSha256 = await sha256Hex(file);
     if (item.contentSha256 && item.contentSha256 !== contentSha256) {
       patchItem(item.localId, { status: "failed", errorCode: "invalid", progress: 0 });
-      setMessage(t("bulkImport.reselectMismatch", { filename: item.filename }));
+      setMessage(t("duplicates.versionConflict", { filename: item.filename }));
       return;
     }
     if (cancelledRef.current.has(item.localId)) {
@@ -853,6 +874,23 @@ export function TutorBulkImport({
       });
       setReviews((current) => ({ ...current, [item.localId]: reviewFromItem({ ...item, suggestion, contentSha256 }, subjects) }));
       return;
+    }
+
+    const nameConflict = await lookupTutorBulkFilenameConflictAction(file.name, contentSha256);
+    if (nameConflict.status === "ok" && nameConflict.kind === "filename_conflict") {
+      // Same name, different bytes: warn only. Exact-hash reuse already returned above.
+      const openExisting = nameConflict.existingSourceId
+        ? `${basePath}/${nameConflict.existingSourceId}`
+        : nameConflict.existingOriginalId
+          ? `${basePath}/original/${nameConflict.existingOriginalId}`
+          : nameConflict.existingCurriculumFileId
+            ? `${basePath}/curriculum/${nameConflict.existingCurriculumFileId}`
+            : null;
+      setMessage(
+        openExisting
+          ? `${t("duplicates.versionConflict", { filename: file.name })} ${t("duplicates.openExisting")}: ${openExisting}`
+          : t("duplicates.versionConflict", { filename: file.name }),
+      );
     }
 
     const path = tutorBulkImportPath(file.size);
@@ -1033,7 +1071,8 @@ export function TutorBulkImport({
   }, [finalizeRetryIds, selected, reviewableItems, t]);
 
   async function runFinalize(input: { approve: boolean; reviewed: boolean }) {
-    if (!input.reviewed || finalizing || finalizeTargets.length === 0) return;
+    if (finalizing || finalizeTargets.length === 0) return;
+    if (input.approve && !input.reviewed) return;
     setFinalizing(true);
     setFinalizeError(null);
     const payload = finalizeTargets.map((target) => {
@@ -1065,7 +1104,7 @@ export function TutorBulkImport({
     }
     const result = await finalizeTutorBulkImportItemsAction({
       items: payload,
-      reviewedAcknowledgement: true,
+      reviewedAcknowledgement: input.approve ? input.reviewed : true,
       approve: input.approve,
     });
     setFinalizing(false);
@@ -1100,12 +1139,29 @@ export function TutorBulkImport({
         continue;
       }
       failedIds.push(row.localId);
-      reasons.push(`${row.localId}:${row.stage}:${row.code}`);
+      const target = finalizeTargets.find((entry) => entry.localId === row.localId);
+      const title = reviews[row.localId]?.documentTitle || target?.filename || row.localId;
+      const stageLabel = row.stage === "approve"
+        ? t("bulkImport.finalizeStageApprove")
+        : row.stage === "promote" || row.stage === "sibling"
+          ? t("bulkImport.finalizeStageSave")
+          : row.stage === "partial"
+            ? t("bulkImport.finalizeStagePartial")
+            : t("bulkImport.finalizeStageValidate");
+      reasons.push(
+        t("bulkImport.finalizeItemFailed", {
+          title,
+          stage: stageLabel,
+          code: row.code,
+          diagnostic: row.diagnostic ?? `${row.stage}:${row.code}:${row.originalId}`,
+        }),
+      );
     }
     if (failedIds.length > 0) {
       setFinalizeRetryIds(failedIds);
       setSelected(Object.fromEntries(failedIds.map((id) => [id, true as const])));
-      setFinalizeError(t("bulkImport.finalizePartial", { saved: saved + approved, failed: failedIds.length }));
+      const detail = reasons.slice(0, 3).join(" ");
+      setFinalizeError(`${t("bulkImport.finalizePartial", { saved: saved + approved, failed: failedIds.length })} ${detail}`);
       setMessage(t("bulkImport.finalizePartial", { saved: saved + approved, failed: failedIds.length }));
     } else {
       setFinalizeOpen(false);
@@ -1322,10 +1378,20 @@ export function TutorBulkImport({
       }
       return <span>{t("bulkImport.coverageComplete")}</span>;
     }
-    if (coverage.uploadProgress >= 100 || item.status === "extracting") {
-      return <span>{t(`bulkImport.status.${item.status}`)}</span>;
+    if (item.status === "extracting") {
+      return (
+        <span>
+          {t("bulkImport.extractingProgress", {
+            extracted: item.extractedPageEnd ?? 0,
+            total: item.pageCount ?? 0,
+          })}
+        </span>
+      );
     }
-    return <span>{t("bulkImport.coverageUpload", { progress: coverage.uploadProgress })}</span>;
+    if (coverage.uploadProgress > 0 && coverage.uploadProgress < 100) {
+      return <span>{t("bulkImport.coverageUpload", { progress: coverage.uploadProgress })}</span>;
+    }
+    return <span aria-hidden="true">—</span>;
   }
 
   function statusText(item: TutorBulkImportItem) {
@@ -1350,7 +1416,7 @@ export function TutorBulkImport({
             pending={extractingRemaining && item.status === "extracting"}
             pendingLabel={t("extracting")}
             disabled={extractingRemaining && item.status === "extracting"}
-            onClick={() => void extractRemainingRanges([item])}
+            onClick={() => void extractRemainingRanges([item], { fromReview: tabRef.current === "review" })}
           >
             {t("bulkImport.extractRemaining")}
           </Button>
@@ -1388,6 +1454,61 @@ export function TutorBulkImport({
       return next;
     });
   }
+
+  const readyOnPage = useMemo(
+    () => reviewPageData.slice.filter((item) => {
+      const review = reviews[item.localId];
+      return Boolean(review && !tutorBulkReviewNeedsAttention(review) && !tutorBulkImportExtractionAttention(item));
+    }),
+    [reviewPageData.slice, reviews],
+  );
+
+  function selectReadyOnPage() {
+    setSelected((current) => {
+      const next = { ...current };
+      for (const item of readyOnPage) next[item.localId] = true;
+      return next;
+    });
+  }
+
+  function reviewApproveReady() {
+    setSelected(Object.fromEntries(readyOnPage.map((item) => [item.localId, true as const])));
+    openFinalize();
+  }
+
+  function duplicateReuseNote(item: TutorBulkImportItem) {
+    if (!(item.identicalReuse || item.status === "duplicate")) return null;
+    const canResume = tutorBulkCanExtractRemaining(item);
+    const openHref = item.sourceId
+      ? `${basePath}/${item.sourceId}`
+      : item.originalId
+        ? `${basePath}/original/${item.originalId}`
+        : item.curriculumFileId
+          ? `${basePath}/curriculum/${item.curriculumFileId}`
+          : null;
+    return (
+      <div className={styles.duplicateNote}>
+        <p className={styles.note}>{t("duplicates.alreadyInSources")}</p>
+        <div className={styles.actions}>
+          {openHref ? <Link href={openHref}>{t("duplicates.openExisting")}</Link> : null}
+          {item.originalId ? <Link href={`${basePath}/original/${item.originalId}`}>{t("duplicates.reviewDraft")}</Link> : null}
+          {canResume ? (
+            <button
+              type="button"
+              className={styles.linkButton}
+              onClick={() => void extractRemainingRanges([item], { fromReview: tabRef.current === "review" })}
+            >
+              {t("duplicates.resumeExtraction")}
+            </button>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
+
+  const queueEmptyLabel = workspace.queue.length === 0 && summary.staged + summary.incomplete + summary.failed > 0
+    ? t("bulkImport.queueEmptyWithDrafts")
+    : t("bulkImport.empty");
 
   return (
     <div
@@ -1630,18 +1751,24 @@ export function TutorBulkImport({
               </thead>
               <tbody>
                 {workspace.queue.length === 0 ? (
-                  <tr><td colSpan={6}>{t("bulkImport.empty")}</td></tr>
+                  <tr><td colSpan={6}>{queueEmptyLabel}</td></tr>
                 ) : workspace.queue.map((item) => {
                   const needsReselect = tutorBulkImportNeedsFileReselect(item, attachedIds.has(item.localId));
                   const canExtract = tutorBulkCanExtractRemaining(item);
                   return (
-                    <tr key={item.localId}>
+                    <tr key={item.localId} className={queueFocusId === item.localId ? styles.queueRowFocus : undefined}>
                       <td>
                         <div className={styles.fileMeta}>
                           <span className={styles.icon} data-kind="staged"><FileText aria-hidden="true" size={16} /></span>
                           <strong className={styles.fileName}>{item.filename}</strong>
                         </div>
-                        {item.errorCode ? <p className={cn(team.status, team.statusError)}>{t(errorKey(item.errorCode))}</p> : null}
+                        {duplicateReuseNote(item)}
+                        {item.status === "failed" && item.errorCode === "invalid" && !item.identicalReuse ? (
+                          <p className={cn(team.status, team.statusError)}>{t("duplicates.versionConflict", { filename: item.filename })}</p>
+                        ) : null}
+                        {item.errorCode && !(item.status === "failed" && item.errorCode === "invalid" && !item.identicalReuse) ? (
+                          <p className={cn(team.status, team.statusError)}>{t(errorKey(item.errorCode))}</p>
+                        ) : null}
                         {needsReselect ? (
                           <p className={styles.note}>
                             {t("bulkImport.reselectHelp")}{" "}
@@ -1694,27 +1821,7 @@ export function TutorBulkImport({
         <div className={styles.card}>
           <h2 className={styles.title}>{t("bulkImport.reviewTitle")}</h2>
           <p className={styles.note}>{t("bulkImport.reviewHelp")}</p>
-          {selectedCount > 0 ? (
-            <div className={styles.stickyToolbar}>
-              <strong>{t("bulkImport.selectedCount", { count: selectedCount })}</strong>
-              <Button type="button" variant="secondary" onClick={openSelectedEditor}>{t("bulkImport.editSelected")}</Button>
-              <Button type="button" variant="secondary" onClick={() => void saveSelectedMetadata()}>{t("bulkImport.saveMetadata")}</Button>
-              {selectedExtractable.length > 0 ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  pending={extractingRemaining}
-                  pendingLabel={t("extracting")}
-                  onClick={() => void extractRemainingRanges(selectedExtractable)}
-                >
-                  {t("bulkImport.extractRemainingSelected")}
-                </Button>
-              ) : null}
-              <Button type="button" variant="brand" onClick={openFinalize}>{t("bulkImport.setDetailsApprove")}</Button>
-              <Button type="button" variant="secondary" onClick={() => setSelected({})}>{t("bulkImport.clearSelection")}</Button>
-            </div>
-          ) : null}
-          <div className={styles.actions}>
+          <div className={styles.reviewFilters}>
             <label className={team.filterLabel}>{t("bulkImport.searchDrafts")}
               <input
                 className={styles.input}
@@ -1748,9 +1855,37 @@ export function TutorBulkImport({
                 setReviewPage(1);
               }}
             />
-            <button type="button" className={styles.linkButton} onClick={() => selectThisPage(true)}>
-              {t("bulkImport.selectThisPage")}
-            </button>
+          </div>
+          <p className={styles.note}>{t("bulkImport.reviewScope")}</p>
+          <div className={styles.reviewActions}>
+            <span>{t("bulkImport.selectedCount", { count: selectedCount })}</span>
+            <Button type="button" variant="secondary" disabled={readyOnPage.length === 0} onClick={selectReadyOnPage}>
+              {t("bulkImport.selectReadyOnPage", { count: readyOnPage.length })}
+            </Button>
+            <Button type="button" variant="secondary" disabled={readyOnPage.length === 0} onClick={reviewApproveReady}>
+              {t("bulkImport.reviewApproveReady", { count: readyOnPage.length })}
+            </Button>
+            <Button type="button" variant="brand" disabled={selectedCount === 0} onClick={openFinalize}>
+              {t("bulkImport.approveSelectedCount", { count: selectedCount })}
+            </Button>
+            {selectedCount > 0 ? (
+              <>
+                <Button type="button" variant="secondary" onClick={openSelectedEditor}>{t("bulkImport.editSelected")}</Button>
+                <Button type="button" variant="secondary" onClick={() => void saveSelectedMetadata()}>{t("bulkImport.saveMetadata")}</Button>
+                {selectedExtractable.length > 0 ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    pending={extractingRemaining}
+                    pendingLabel={t("extracting")}
+                    onClick={() => void extractRemainingRanges(selectedExtractable, { fromReview: true })}
+                  >
+                    {t("bulkImport.extractRemainingSelected")}
+                  </Button>
+                ) : null}
+                <Button type="button" variant="secondary" onClick={() => setSelected({})}>{t("bulkImport.clearSelection")}</Button>
+              </>
+            ) : null}
           </div>
           {workspace.review.length === 0 ? (
             <p className={styles.note}>{t("bulkImport.reviewNone")}</p>
@@ -1798,6 +1933,7 @@ export function TutorBulkImport({
                               onChange={(event) => updateReview(item.localId, { documentTitle: event.target.value })}
                             />
                             <span className={styles.fileSub} title={item.filename}>{item.filename}</span>
+                            {duplicateReuseNote(item)}
                             {followUpBlock(item)}
                           </td>
                           <td>
@@ -1860,6 +1996,7 @@ export function TutorBulkImport({
                         />
                       </label>
                       <span className={styles.fileSub} title={item.filename}>{item.filename}</span>
+                      {duplicateReuseNote(item)}
                       {followUpBlock(item)}
                       <BulkSelect
                         id={`bulk-card-subject-${item.localId}`}
@@ -1893,17 +2030,19 @@ export function TutorBulkImport({
                   );
                 })}
               </div>
-              <div className={styles.paginationBar}>
-                <span>{t("bulkImport.pageStatus", { page: reviewPageData.page, pageCount: reviewPageData.pageCount })}</span>
-                <div className={styles.actions}>
-                  <Button type="button" variant="secondary" disabled={reviewPageData.page <= 1} onClick={() => setReviewPage(reviewPageData.page - 1)}>
-                    {t("bulkImport.previousPage")}
-                  </Button>
-                  <Button type="button" variant="secondary" disabled={reviewPageData.page >= reviewPageData.pageCount} onClick={() => setReviewPage(reviewPageData.page + 1)}>
-                    {t("bulkImport.nextPage")}
-                  </Button>
-                </div>
-              </div>
+              {reviewPageData.pageCount > 1 ? (
+                <nav className={styles.paginationBar} aria-label={t("bulkImport.paginationNav")}>
+                  <span>{t("bulkImport.pageStatus", { page: reviewPageData.page, pageCount: reviewPageData.pageCount })}</span>
+                  <div className={styles.actions}>
+                    <Button type="button" variant="secondary" disabled={reviewPageData.page <= 1} onClick={() => setReviewPage(reviewPageData.page - 1)}>
+                      {t("bulkImport.previousPage")}
+                    </Button>
+                    <Button type="button" variant="secondary" disabled={reviewPageData.page >= reviewPageData.pageCount} onClick={() => setReviewPage(reviewPageData.page + 1)}>
+                      {t("bulkImport.nextPage")}
+                    </Button>
+                  </div>
+                </nav>
+              ) : null}
             </>
           )}
           <p className={styles.note}>

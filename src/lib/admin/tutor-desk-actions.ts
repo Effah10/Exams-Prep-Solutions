@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { requireAdminPermission } from "@/lib/admin/access";
@@ -305,6 +306,7 @@ export async function listTutorSourcesAction(filters: {
   kind: string;
   status: string;
   q: string;
+  sort?: string;
   limit?: number;
   offset?: number;
 }) {
@@ -323,12 +325,97 @@ export async function listTutorSourcesAction(filters: {
       p_query: filters.q,
       p_limit: filters.limit ?? TUTOR_SOURCE_PAGE_SIZE,
       p_offset: filters.offset ?? 0,
+      p_sort: filters.sort || "newest",
     });
     if (error) return { status: "error" as const, code: tutorActionCode(error.message) };
     const page = parseTutorSourceList(data);
     return page ? { status: "ok" as const, items: page.items, total: page.total } : { status: "error" as const, code: "generic" };
   } catch {
     return { status: "error" as const, code: "generic" };
+  }
+}
+
+/** Read-only duplicate candidate report. Does not delete or merge. */
+export async function reportTutorDuplicateCandidatesAction() {
+  const gate = await requireAdminPermission("content.view");
+  if (!gate.ok) return { status: "error" as const, code: "forbidden" as const };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("admin_report_tutor_duplicate_candidates");
+    if (error) return { status: "error" as const, code: tutorActionCode(error.message) };
+    return { status: "ok" as const, report: data };
+  } catch {
+    return { status: "error" as const, code: "generic" as const };
+  }
+}
+
+/**
+ * Explicit repair for fragmented curriculum ranges. Does not approve staged pages.
+ * Call only after reviewing admin_report_tutor_duplicate_candidates / list originals.
+ */
+export async function repairTutorCurriculumDocumentAction(input: {
+  curriculumFileId: string;
+  canonicalSourceId?: string | null;
+}) {
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { status: "error" as const, code: "forbidden" as const };
+  if (!/^[0-9a-f-]{36}$/i.test(input.curriculumFileId)) {
+    return { status: "error" as const, code: "invalid" as const };
+  }
+  if (input.canonicalSourceId && !/^[0-9a-f-]{36}$/i.test(input.canonicalSourceId)) {
+    return { status: "error" as const, code: "invalid" as const };
+  }
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("admin_repair_tutor_curriculum_document", {
+      p_curriculum_file_id: input.curriculumFileId,
+      p_canonical_source_id: input.canonicalSourceId || null,
+    });
+    if (error) return { status: "error" as const, code: tutorActionCode(error.message) };
+    revalidatePath(adminRoutes.tutorSources);
+    const row = data && typeof data === "object" ? (data as Record<string, unknown>) : null;
+    return {
+      status: "ok" as const,
+      result: data,
+      outcome: typeof row?.outcome === "string" ? row.outcome : null,
+      needsManualReview: row?.needsManualReview === true,
+      conflicts: Array.isArray(row?.conflicts) ? row.conflicts : [],
+      supersededDraftSourceIds: Array.isArray(row?.supersededDraftSourceIds) ? row.supersededDraftSourceIds : [],
+    };
+  } catch {
+    return { status: "error" as const, code: "generic" as const };
+  }
+}
+
+export async function listTutorCurriculumOriginalsAction(curriculumFileId: string) {
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { status: "error" as const, code: "forbidden" as const };
+  if (!/^[0-9a-f-]{36}$/i.test(curriculumFileId)) return { status: "error" as const, code: "invalid" as const };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("admin_list_tutor_curriculum_originals", {
+      p_curriculum_file_id: curriculumFileId,
+    });
+    if (error) return { status: "error" as const, code: tutorActionCode(error.message) };
+    const row = data && typeof data === "object" ? (data as { originals?: unknown }) : null;
+    const originals = Array.isArray(row?.originals) ? row.originals : [];
+    return {
+      status: "ok" as const,
+      originals: originals.flatMap((item) => {
+        const entry = item && typeof item === "object" ? (item as Record<string, unknown>) : null;
+        return entry && typeof entry.originalId === "string"
+          ? [{
+            originalId: entry.originalId,
+            sourceId: typeof entry.sourceId === "string" ? entry.sourceId : null,
+            rangeStart: typeof entry.rangeStart === "number" ? entry.rangeStart : null,
+            rangeEnd: typeof entry.rangeEnd === "number" ? entry.rangeEnd : null,
+            linked: entry.linked === true || typeof entry.sourceId === "string",
+          }]
+          : [];
+      }),
+    };
+  } catch {
+    return { status: "error" as const, code: "generic" as const };
   }
 }
 

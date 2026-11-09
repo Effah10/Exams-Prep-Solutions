@@ -40,6 +40,25 @@ function status(value: unknown): TutorDeskStatus | null {
   return value === "staged" || value === "draft" || value === "approved" || value === "withdrawn" ? value : null;
 }
 
+export type TutorPageGap = { start: number; end: number };
+
+export type TutorPageCoverage = {
+  start: number | null;
+  end: number | null;
+  pages: number[];
+  gaps: TutorPageGap[];
+  complete: boolean;
+};
+
+export type TutorSourceFragment = {
+  originalId: string | null;
+  sourceId: string | null;
+  rangeStart: number | null;
+  rangeEnd: number | null;
+  status: TutorDeskStatus | null;
+  details: "saved" | "unsaved" | "none" | null;
+};
+
 export type TutorSourceListItem = {
   sourceId: string | null;
   documentTitle: string | null;
@@ -61,10 +80,64 @@ export type TutorSourceListItem = {
   originalByteSize: number | null;
   rangeStart: number | null;
   rangeEnd: number | null;
+  coverageStart?: number | null;
+  coverageEnd?: number | null;
+  rangeCount?: number | null;
+  uploadedAt?: string | null;
   curriculumFileId: string | null;
   details: "saved" | "unsaved" | "none" | null;
   rowKind: "source" | "batch" | "unused" | null;
+  extractedCoverage?: TutorPageCoverage | null;
+  draftCoverage?: TutorPageCoverage | null;
+  approvedCoverage?: TutorPageCoverage | null;
+  fragments?: TutorSourceFragment[];
+  mixedStatus?: boolean;
+  mixedMetadata?: boolean;
 };
+
+function parsePageCoverage(value: unknown): TutorPageCoverage | null {
+  const row = record(value);
+  if (!row) return null;
+  const pages = Array.isArray(row.pages)
+    ? row.pages.flatMap((page) => {
+      const n = integer(page);
+      return n === null ? [] : [n];
+    })
+    : [];
+  const gaps = Array.isArray(row.gaps)
+    ? row.gaps.flatMap((gap) => {
+      const entry = record(gap);
+      const start = entry ? integer(entry.start) : null;
+      const end = entry ? integer(entry.end) : null;
+      return start !== null && end !== null && end >= start ? [{ start, end }] : [];
+    })
+    : [];
+  return {
+    start: row.start === null || row.start === undefined ? null : integer(row.start),
+    end: row.end === null || row.end === undefined ? null : integer(row.end),
+    pages,
+    gaps,
+    complete: row.complete === true,
+  };
+}
+
+function parseFragments(value: unknown): TutorSourceFragment[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    const entry = record(item);
+    if (!entry) return [];
+    const fragmentStatus = entry.status === null || entry.status === undefined ? null : status(entry.status);
+    const details = entry.details === "saved" || entry.details === "unsaved" || entry.details === "none" ? entry.details : null;
+    return [{
+      originalId: optionalText(entry.originalId),
+      sourceId: optionalText(entry.sourceId),
+      rangeStart: entry.rangeStart === null || entry.rangeStart === undefined ? null : integer(entry.rangeStart),
+      rangeEnd: entry.rangeEnd === null || entry.rangeEnd === undefined ? null : integer(entry.rangeEnd),
+      status: fragmentStatus,
+      details,
+    }];
+  });
+}
 
 export function parseTutorSourceList(value: unknown): { items: TutorSourceListItem[]; total: number } | null {
   const row = record(value);
@@ -95,9 +168,23 @@ export function parseTutorSourceList(value: unknown): { items: TutorSourceListIt
       originalByteSize: entry.originalByteSize === null || entry.originalByteSize === undefined ? null : integer(entry.originalByteSize),
       rangeStart: entry.rangeStart === null || entry.rangeStart === undefined ? null : integer(entry.rangeStart),
       rangeEnd: entry.rangeEnd === null || entry.rangeEnd === undefined ? null : integer(entry.rangeEnd),
+      coverageStart: entry.coverageStart === null || entry.coverageStart === undefined
+        ? (entry.rangeStart === null || entry.rangeStart === undefined ? null : integer(entry.rangeStart))
+        : integer(entry.coverageStart),
+      coverageEnd: entry.coverageEnd === null || entry.coverageEnd === undefined
+        ? (entry.rangeEnd === null || entry.rangeEnd === undefined ? null : integer(entry.rangeEnd))
+        : integer(entry.coverageEnd),
+      rangeCount: entry.rangeCount === null || entry.rangeCount === undefined ? null : integer(entry.rangeCount),
+      uploadedAt: optionalText(entry.uploadedAt),
       curriculumFileId: optionalText(entry.curriculumFileId),
       details: entry.details === "saved" || entry.details === "unsaved" || entry.details === "none" ? entry.details : null,
       rowKind: entry.rowKind === "source" || entry.rowKind === "batch" || entry.rowKind === "unused" ? entry.rowKind : null,
+      extractedCoverage: parsePageCoverage(entry.extractedCoverage),
+      draftCoverage: parsePageCoverage(entry.draftCoverage),
+      approvedCoverage: parsePageCoverage(entry.approvedCoverage),
+      fragments: parseFragments(entry.fragments),
+      mixedStatus: entry.mixedStatus === true,
+      mixedMetadata: entry.mixedMetadata === true,
     });
   }
   const total = integer(row.total);

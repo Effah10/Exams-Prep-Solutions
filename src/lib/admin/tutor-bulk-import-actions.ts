@@ -439,17 +439,89 @@ export type TutorBulkFinalizeItemResult =
       versionNumber: number;
       contentSha256: string;
       approved: boolean;
+      rangesMerged?: number;
     }
   | {
       status: "error";
       localId: string;
       originalId: string;
       code: string;
-      stage: "validate" | "promote" | "partial" | "approve" | "blocked";
+      stage: "validate" | "promote" | "partial" | "approve" | "blocked" | "sibling";
+      diagnostic?: string;
     };
 
+type CurriculumSibling = {
+  originalId: string;
+  sourceId: string | null;
+  rangeStart: number | null;
+  rangeEnd: number | null;
+};
+
+async function readOriginalText(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  originalId: string,
+) {
+  const original = await supabase.rpc("admin_read_tutor_original", { p_original_id: originalId });
+  if (original.error) return { status: "error" as const, code: tutorActionCode(original.error.message) };
+  const text = original.data && typeof original.data === "object" && typeof (original.data as { text?: unknown }).text === "string"
+    ? (original.data as { text: string }).text
+    : "";
+  return { status: "ok" as const, text };
+}
+
+async function curriculumFileIdForOriginal(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  originalId: string,
+) {
+  const { data, error } = await supabase.rpc("admin_revalidate_tutor_import_item", {
+    p_original_id: originalId,
+    p_curriculum_file_id: null,
+    p_content_sha256: null,
+  });
+  if (error || !data || typeof data !== "object") return null;
+  const row = data as { ok?: unknown; curriculumFileId?: unknown };
+  return row.ok === true && typeof row.curriculumFileId === "string" ? row.curriculumFileId : null;
+}
+
+async function listUnlinkedCurriculumSiblings(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  curriculumFileId: string,
+  preferredOriginalId: string,
+): Promise<CurriculumSibling[]> {
+  const { data, error } = await supabase.rpc("admin_list_tutor_curriculum_originals", {
+    p_curriculum_file_id: curriculumFileId,
+  });
+  if (error || !data || typeof data !== "object") {
+    return [{ originalId: preferredOriginalId, sourceId: null, rangeStart: null, rangeEnd: null }];
+  }
+  const originals = Array.isArray((data as { originals?: unknown }).originals)
+    ? ((data as { originals: unknown[] }).originals)
+    : [];
+  const siblings = originals.flatMap((item) => {
+    const entry = item && typeof item === "object" ? (item as Record<string, unknown>) : null;
+    if (!entry || typeof entry.originalId !== "string") return [];
+    return [{
+      originalId: entry.originalId,
+      sourceId: typeof entry.sourceId === "string" ? entry.sourceId : null,
+      rangeStart: typeof entry.rangeStart === "number" ? entry.rangeStart : null,
+      rangeEnd: typeof entry.rangeEnd === "number" ? entry.rangeEnd : null,
+    }];
+  });
+  const unlinked = siblings.filter((row) => !row.sourceId);
+  if (unlinked.length === 0) {
+    return [{ originalId: preferredOriginalId, sourceId: null, rangeStart: null, rangeEnd: null }];
+  }
+  return unlinked.sort((a, b) => {
+    const start = (a.rangeStart ?? Number.MAX_SAFE_INTEGER) - (b.rangeStart ?? Number.MAX_SAFE_INTEGER);
+    if (start !== 0) return start;
+    return a.originalId.localeCompare(b.originalId);
+  });
+}
+
 /**
- * Save workspace metadata, convert to a draft, then approve with the post-save revision hash.
+ * Save workspace metadata, convert every unlinked curriculum range onto one draft source,
+ * then approve with the post-save revision hash when requested.
+ * Save-only does not require the review acknowledgement. Approval does.
  * Never approves using a hash from before the metadata write. Incomplete drafts require the
  * accepted-partial flag and a page-range note before approval.
  */
@@ -463,7 +535,7 @@ export async function finalizeTutorBulkImportItemsAction(input: {
 > {
   const editGate = await requireAdminPermission("content.edit");
   if (!editGate.ok) return { status: "error", code: "forbidden" };
-  if (!input.reviewedAcknowledgement) return { status: "error", code: "review" };
+  if (input.approve && !input.reviewedAcknowledgement) return { status: "error", code: "review" };
   if (!Array.isArray(input.items) || input.items.length === 0) return { status: "error", code: "empty" };
   if (input.items.length > 100) return { status: "error", code: "invalid" };
 
@@ -480,89 +552,188 @@ export async function finalizeTutorBulkImportItemsAction(input: {
 
   for (const item of input.items) {
     if (!/^[0-9a-f-]{36}$/i.test(item.originalId)) {
-      results.push({ status: "error", localId: item.localId, originalId: item.originalId, code: "invalid", stage: "validate" });
-      continue;
-    }
-    const original = await supabase.rpc("admin_read_tutor_original", { p_original_id: item.originalId });
-    if (original.error) {
       results.push({
         status: "error",
         localId: item.localId,
         originalId: item.originalId,
-        code: tutorActionCode(original.error.message),
+        code: "invalid",
         stage: "validate",
+        diagnostic: `validate:invalid:${item.localId}`,
       });
-      continue;
-    }
-    const text = original.data && typeof original.data === "object" && typeof (original.data as { text?: unknown }).text === "string"
-      ? (original.data as { text: string }).text
-      : "";
-    const sections = parseTutorPdfExtraction(text).sections;
-    if (sections.length < 1) {
-      results.push({ status: "error", localId: item.localId, originalId: item.originalId, code: "invalid", stage: "validate" });
       continue;
     }
 
     const provenanceNote = item.incomplete
       ? (item.provenanceNote.trim() || "Incomplete extraction. Partial page scope accepted for this draft.")
       : item.provenanceNote;
-    const draftInput = {
-      sourceId: null,
-      documentTitle: item.documentTitle,
-      subjectId: item.subjectId,
-      resourceKind: item.resourceKind,
-      countryCode: item.countryCode,
-      curriculumCode: item.curriculumCode,
-      levelCode: item.levelCode,
-      languageCode: item.languageCode,
-      provenanceLabel: item.provenanceLabel,
-      provenanceNote,
-      sourceUri: "",
-      sections,
-      expectedRevision: item.expectedRevision,
-      acceptedPartialExtraction: item.incomplete,
-    };
-    const parsed = validateTutorDraft(draftInput);
-    if (!parsed.ok) {
-      results.push({ status: "error", localId: item.localId, originalId: item.originalId, code: parsed.code, stage: "validate" });
-      continue;
-    }
     if (item.incomplete && !/partial|incomplete|pages?\s+[0-9]/i.test(provenanceNote)) {
-      results.push({ status: "error", localId: item.localId, originalId: item.originalId, code: "incomplete", stage: "blocked" });
-      continue;
-    }
-
-    const promoted = await promoteTutorWorkspaceFlow(call, parsed.value, item.originalId);
-    if (promoted.status !== "ok") {
       results.push({
         status: "error",
         localId: item.localId,
         originalId: item.originalId,
-        code: promoted.code,
-        stage: "promote",
+        code: "incomplete",
+        stage: "blocked",
+        diagnostic: `blocked:incomplete:${item.originalId}`,
       });
       continue;
     }
 
-    let versionId = promoted.versionId;
-    let versionNumber = promoted.versionNumber;
-    let contentSha256 = promoted.contentSha256;
-    let sourceId = promoted.sourceId;
+    const curriculumFileId = await curriculumFileIdForOriginal(supabase, item.originalId);
+    const siblings = curriculumFileId
+      ? await listUnlinkedCurriculumSiblings(supabase, curriculumFileId, item.originalId)
+      : [{ originalId: item.originalId, sourceId: null, rangeStart: null, rangeEnd: null }];
+
+    let versionId = "";
+    let versionNumber = 0;
+    let contentSha256 = "";
+    let sourceId = "";
+    let rangesMerged = 0;
+    let failed: TutorBulkFinalizeItemResult | null = null;
+
+    for (const sibling of siblings) {
+      const loaded = await readOriginalText(supabase, sibling.originalId);
+      if (loaded.status !== "ok") {
+        failed = {
+          status: "error",
+          localId: item.localId,
+          originalId: sibling.originalId,
+          code: loaded.code,
+          stage: sibling.originalId === item.originalId ? "validate" : "sibling",
+          diagnostic: `${sibling.originalId === item.originalId ? "validate" : "sibling"}:${loaded.code}:${sibling.originalId}`,
+        };
+        break;
+      }
+      const sections = parseTutorPdfExtraction(loaded.text).sections;
+      if (sections.length < 1) {
+        failed = {
+          status: "error",
+          localId: item.localId,
+          originalId: sibling.originalId,
+          code: "invalid",
+          stage: sibling.originalId === item.originalId ? "validate" : "sibling",
+          diagnostic: `validate:empty-sections:${sibling.originalId}`,
+        };
+        break;
+      }
+
+      const draftInput = {
+        sourceId: null,
+        documentTitle: item.documentTitle,
+        subjectId: item.subjectId,
+        resourceKind: item.resourceKind,
+        countryCode: item.countryCode,
+        curriculumCode: item.curriculumCode,
+        levelCode: item.levelCode,
+        languageCode: item.languageCode,
+        provenanceLabel: item.provenanceLabel,
+        provenanceNote,
+        sourceUri: "",
+        sections,
+        expectedRevision: sibling.originalId === item.originalId ? item.expectedRevision : null,
+        acceptedPartialExtraction: item.incomplete,
+      };
+      const parsed = validateTutorDraft(draftInput);
+      if (!parsed.ok) {
+        failed = {
+          status: "error",
+          localId: item.localId,
+          originalId: sibling.originalId,
+          code: parsed.code,
+          stage: "validate",
+          diagnostic: `validate:${parsed.code}:${sibling.originalId}`,
+        };
+        break;
+      }
+
+      const promoted = await promoteTutorWorkspaceFlow(call, parsed.value, sibling.originalId);
+      if (promoted.status !== "ok") {
+        failed = {
+          status: "error",
+          localId: item.localId,
+          originalId: sibling.originalId,
+          code: promoted.code,
+          stage: sibling.originalId === item.originalId ? "promote" : "sibling",
+          diagnostic: `promote:${promoted.code}:${sibling.originalId}`,
+        };
+        break;
+      }
+
+      versionId = promoted.versionId;
+      versionNumber = promoted.versionNumber;
+      contentSha256 = promoted.contentSha256;
+      sourceId = promoted.sourceId;
+      rangesMerged += 1;
+    }
+
+    if (failed) {
+      results.push(failed);
+      continue;
+    }
+    if (!sourceId || !versionId || !contentSha256) {
+      results.push({
+        status: "error",
+        localId: item.localId,
+        originalId: item.originalId,
+        code: "generic",
+        stage: "promote",
+        diagnostic: `promote:empty-result:${item.originalId}`,
+      });
+      continue;
+    }
 
     if (item.incomplete) {
+      // Re-read the merged draft sections so the partial stamp does not drop sibling ranges.
+      const versionRead = await supabase.rpc("admin_read_tutor_knowledge_version", { p_version_id: versionId });
+      const versionRow = versionRead.data && typeof versionRead.data === "object"
+        ? (versionRead.data as { sections?: unknown })
+        : null;
+      const mergedSections = Array.isArray(versionRow?.sections)
+        ? versionRow.sections.flatMap((entry, index) => {
+          const section = entry && typeof entry === "object" ? (entry as Record<string, unknown>) : null;
+          if (!section) return [];
+          const body = typeof section.bodyText === "string"
+            ? section.bodyText
+            : typeof section.text === "string"
+              ? section.text
+              : "";
+          if (!body.trim()) return [];
+          return [{
+            order: index,
+            label: typeof section.sectionLabel === "string"
+              ? section.sectionLabel
+              : typeof section.label === "string"
+                ? section.label
+                : `Section ${index + 1}`,
+            pageStart: typeof section.pageStart === "number" ? section.pageStart : null,
+            pageEnd: typeof section.pageEnd === "number" ? section.pageEnd : null,
+            text: body,
+          }];
+        })
+        : [];
+      if (mergedSections.length < 1) {
+        results.push({
+          status: "error",
+          localId: item.localId,
+          originalId: item.originalId,
+          code: "generic",
+          stage: "partial",
+          diagnostic: `partial:empty-merged:${versionId}`,
+        });
+        continue;
+      }
       const { data, error } = await supabase.rpc("admin_save_tutor_knowledge_draft", {
         p_source_id: sourceId,
-        p_country_code: parsed.value.countryCode,
-        p_curriculum_code: parsed.value.curriculumCode,
-        p_subject_id: parsed.value.subjectId,
-        p_level_code: parsed.value.levelCode,
-        p_language_code: parsed.value.languageCode,
-        p_document_title: parsed.value.documentTitle,
-        p_resource_kind: parsed.value.resourceKind,
-        p_provenance_label: parsed.value.provenanceLabel,
-        p_provenance_note: parsed.value.provenanceNote,
-        p_source_uri: parsed.value.sourceUri,
-        p_sections: parsed.value.sections,
+        p_country_code: item.countryCode,
+        p_curriculum_code: item.curriculumCode,
+        p_subject_id: item.subjectId,
+        p_level_code: item.levelCode,
+        p_language_code: item.languageCode,
+        p_document_title: item.documentTitle,
+        p_resource_kind: item.resourceKind,
+        p_provenance_label: item.provenanceLabel,
+        p_provenance_note: provenanceNote,
+        p_source_uri: "",
+        p_sections: mergedSections,
         p_expected_revision: contentSha256,
         p_accepted_partial_extraction: true,
       });
@@ -573,6 +744,7 @@ export async function finalizeTutorBulkImportItemsAction(input: {
           originalId: item.originalId,
           code: tutorActionCode(error.message),
           stage: "partial",
+          diagnostic: `partial:${tutorActionCode(error.message)}:${item.originalId}`,
         });
         continue;
       }
@@ -585,7 +757,14 @@ export async function finalizeTutorBulkImportItemsAction(input: {
         || typeof row.contentSha256 !== "string"
         || !/^[a-f0-9]{64}$/.test(row.contentSha256)
       ) {
-        results.push({ status: "error", localId: item.localId, originalId: item.originalId, code: "generic", stage: "partial" });
+        results.push({
+          status: "error",
+          localId: item.localId,
+          originalId: item.originalId,
+          code: "generic",
+          stage: "partial",
+          diagnostic: `partial:generic:${item.originalId}`,
+        });
         continue;
       }
       versionId = row.versionId;
@@ -604,6 +783,7 @@ export async function finalizeTutorBulkImportItemsAction(input: {
         versionNumber,
         contentSha256,
         approved: false,
+        rangesMerged,
       });
       continue;
     }
@@ -619,6 +799,7 @@ export async function finalizeTutorBulkImportItemsAction(input: {
         originalId: item.originalId,
         code: tutorActionCode(approveError.message),
         stage: "approve",
+        diagnostic: `approve:${tutorActionCode(approveError.message)}:${versionId}`,
       });
       continue;
     }
@@ -630,7 +811,14 @@ export async function finalizeTutorBulkImportItemsAction(input: {
       || typeof ok.versionNumber !== "number"
       || typeof ok.contentSha256 !== "string"
     ) {
-      results.push({ status: "error", localId: item.localId, originalId: item.originalId, code: "generic", stage: "approve" });
+      results.push({
+        status: "error",
+        localId: item.localId,
+        originalId: item.originalId,
+        code: "generic",
+        stage: "approve",
+        diagnostic: `approve:generic:${versionId}`,
+      });
       continue;
     }
     results.push({
@@ -642,6 +830,7 @@ export async function finalizeTutorBulkImportItemsAction(input: {
       versionNumber: ok.versionNumber,
       contentSha256: ok.contentSha256,
       approved: true,
+      rangesMerged,
     });
     revalidatePath(`${adminRoutes.tutorSources}/${ok.sourceId}`);
   }
@@ -659,6 +848,36 @@ export async function lookupTutorBulkPdfAction(contentSha256: string) {
   const found = await lookupBySha(supabase, contentSha256.toLowerCase());
   if (!found || found.kind === "absent") return { status: "ok" as const, kind: "absent" as const, contentSha256: contentSha256.toLowerCase() };
   return { status: "ok" as const, ...found };
+}
+
+/** Same normalised filename with different content — not an exact duplicate. */
+export async function lookupTutorBulkFilenameConflictAction(filename: string, contentSha256: string) {
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { status: "error" as const, code: "forbidden" as const };
+  if (!filename.trim() || !/^[a-f0-9]{64}$/i.test(contentSha256)) return { status: "error" as const, code: "invalid" as const };
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc("admin_lookup_tutor_pdf_by_filename", {
+    p_filename: filename,
+    p_content_sha256: contentSha256.toLowerCase(),
+  });
+  if (error) return { status: "error" as const, code: tutorActionCode(error.message) };
+  if (!data || typeof data !== "object") return { status: "ok" as const, kind: "absent" as const };
+  const row = data as { kind?: unknown; matches?: unknown; normalizedFilename?: unknown };
+  if (row.kind === "absent") return { status: "ok" as const, kind: "absent" as const };
+  if (row.kind !== "filename_conflict" || !Array.isArray(row.matches) || row.matches.length < 1) {
+    return { status: "ok" as const, kind: "absent" as const };
+  }
+  const first = row.matches[0] && typeof row.matches[0] === "object" ? (row.matches[0] as Record<string, unknown>) : null;
+  return {
+    status: "ok" as const,
+    kind: "filename_conflict" as const,
+    normalizedFilename: typeof row.normalizedFilename === "string" ? row.normalizedFilename : filename.toLowerCase(),
+    matchCount: row.matches.length,
+    existingOriginalId: typeof first?.originalId === "string" ? first.originalId : null,
+    existingCurriculumFileId: typeof first?.curriculumFileId === "string" ? first.curriculumFileId : null,
+    existingSourceId: typeof first?.sourceId === "string" ? first.sourceId : null,
+    existingFilename: typeof first?.filename === "string" ? first.filename : null,
+  };
 }
 
 /** Revalidates remembered queue IDs for the signed-in admin. Dropped or foreign rows are rejected. */

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { canApproveDisplayed, nextDeskStep, onTutorStale, parseTutorSourcePage, revisionForSave, titleFromFilename, tutorPublisherOptions, tutorReloadSections, tutorRequiredMarks, tutorSavePlan, tutorSavedSearchScope, tutorScopeReady, tutorSearchReady, tutorSearchView, tutorSectionRemoval, tutorSourceAttribution, tutorSourceOffset } from "./desk-state.ts";
+import { canApproveDisplayed, nextDeskStep, onTutorStale, parseTutorSourceFilters, parseTutorSourcePage, parseTutorSourceSort, revisionForSave, titleFromFilename, TUTOR_PUBLISHER_SUGGESTIONS, tutorPublisherOptions, tutorReloadSections, tutorRequiredMarks, tutorSavePlan, tutorSavedSearchScope, tutorScopeReady, tutorSearchReady, tutorSearchView, tutorSectionRemoval, tutorSourceAttribution, tutorSourceCoverageLabel, tutorSourceOffset } from "./desk-state.ts";
 import { validateTutorDraft } from "./validate.ts";
 import { tutorPreviewDocuments } from "./desk-flow.ts";
 import { extractTutorPlainText } from "./extract.ts";
@@ -147,7 +147,7 @@ test("a complete staged file becomes a real source and a saved source cannot dro
   assert.equal(choices.custom, "na");
   assert.equal(tutorPublisherOptions("NaCCA").custom, null);
   assert.equal(tutorPublisherOptions("").custom, null);
-  assert.equal(tutorPublisherOptions("").suggestions.length, 3);
+  assert.equal(tutorPublisherOptions("").suggestions.length, TUTOR_PUBLISHER_SUGGESTIONS.length);
   assert.equal(tutorPublisherOptions("Kofi Mensah").custom, "Kofi Mensah");
   assert.equal(tutorPublisherOptions("Kofi Mensah").suggestions.length, 0);
   const draft = validateTutorDraft({
@@ -249,4 +249,36 @@ test("an empty new section is removed at once and a populated section asks first
   assert.equal(tutorSectionRemoval({ added: true, sectionLabel: "", pageStart: "", pageEnd: "", bodyText: "" }), "immediate");
   assert.equal(tutorSectionRemoval({ added: true, sectionLabel: "Leaves", pageStart: "2", pageEnd: "3", bodyText: "Kept text" }), "confirm");
   assert.equal(tutorSectionRemoval({ added: false, sectionLabel: "", pageStart: "", pageEnd: "", bodyText: "" }), "confirm");
+});
+
+test("source list sort defaults to newest uploaded and accepts labelled options", () => {
+  assert.equal(parseTutorSourceSort(undefined), "newest");
+  assert.equal(parseTutorSourceSort("oldest"), "oldest");
+  assert.equal(parseTutorSourceSort("title_desc"), "title_desc");
+  assert.equal(parseTutorSourceSort("nope"), "newest");
+  assert.equal(parseTutorSourceFilters({ sort: "updated" }).sort, "updated");
+  assert.equal(parseTutorSourceFilters({}).sort, "newest");
+});
+
+test("coverage label prefers extracted coverage and does not invent full approval", () => {
+  assert.deepEqual(
+    tutorSourceCoverageLabel({
+      extractedCoverage: { start: 1, end: 190, gaps: [{ start: 41, end: 80 }], complete: false },
+      approvedCoverage: { start: 161, end: 190, complete: false },
+      coverageStart: 1,
+      coverageEnd: 190,
+      rangeStart: 161,
+      rangeEnd: 190,
+      rangeCount: 5,
+    }),
+    {
+      start: 1,
+      end: 190,
+      rangeCount: 5,
+      gaps: [{ start: 41, end: 80 }],
+      extractedComplete: false,
+      fullyApproved: false,
+    },
+  );
+  assert.equal(tutorSourceCoverageLabel({ rangeStart: null, rangeEnd: 40 }), null);
 });

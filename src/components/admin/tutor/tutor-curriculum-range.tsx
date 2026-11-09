@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
@@ -11,7 +12,8 @@ import team from "@/components/admin/admin-team.module.css";
 import content from "@/components/admin/content/admin-content.module.css";
 import styles from "@/components/admin/tutor/tutor-source.module.css";
 import { adminRoutes } from "@/lib/constants/routes";
-import { curriculumRangeProblem, type TutorCurriculumSpan } from "@/lib/tutor/knowledge/curriculum-range.ts";
+import { curriculumRangeChoice, curriculumRangeProblem, type TutorCurriculumSpan } from "@/lib/tutor/knowledge/curriculum-range.ts";
+import { TUTOR_MAX_CURRICULUM_PAGES } from "@/lib/tutor/knowledge/limits.ts";
 import { cn } from "@/utils/cn";
 
 function errorKey(code: string) {
@@ -45,12 +47,19 @@ export function TutorCurriculumRange({
   const [start, setStart] = useState(suggestion ? String(suggestion.start) : "1");
   const [end, setEnd] = useState(suggestion ? String(suggestion.end) : String(Math.min(pageCount, 40)));
   const [pending, setPending] = useState(false);
+  const [extractingAll, setExtractingAll] = useState(false);
   const [code, setCode] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  const nextRange = useMemo(() => suggestion ?? curriculumRangeChoice(pageCount, ranges, null), [pageCount, ranges, suggestion]);
+  const canExtractAll = useMemo(() => {
+    if (pageCount > TUTOR_MAX_CURRICULUM_PAGES) return false;
+    return curriculumRangeChoice(pageCount, ranges, null) != null;
+  }, [pageCount, ranges]);
+
   async function runExtract() {
-    if (pending) return;
+    if (pending || extractingAll) return;
     const pageStart = Number(start);
     const pageEnd = Number(end);
     const problem = curriculumRangeProblem(pageCount, ranges, pageStart, pageEnd);
@@ -71,6 +80,29 @@ export function TutorCurriculumRange({
     router.push(hrefFor ? hrefFor(result.originalId) : `${adminRoutes.tutorSources}/original/${result.originalId}`);
   }
 
+  async function runExtractAll() {
+    if (pending || extractingAll || !canExtractAll) return;
+    setExtractingAll(true);
+    setCode(null);
+    let localRanges = [...ranges];
+    let failedCode: string | null = null;
+    while (true) {
+      const range = curriculumRangeChoice(pageCount, localRanges, null);
+      if (!range) break;
+      const result = extract
+        ? await extract(range.start, range.end)
+        : await extractTutorCurriculumRangeAction(fileId, range.start, range.end, sourceId);
+      if (result?.status !== "ok") {
+        failedCode = result?.code ?? "generic";
+        break;
+      }
+      localRanges = [...localRanges, { start: range.start, end: range.end }];
+    }
+    setExtractingAll(false);
+    if (failedCode) setCode(failedCode);
+    else router.refresh();
+  }
+
   return (
     <form className={cn(styles.card, styles.page)} onSubmit={(event) => { event.preventDefault(); void runExtract(); }}>
       <h1 className={styles.title}>{filename}</h1>
@@ -88,8 +120,8 @@ export function TutorCurriculumRange({
           </ul>
         </div>
       ) : null}
-      {suggestion ? <p className={styles.note}>{t("nextRange", { start: suggestion.start, end: suggestion.end })}</p> : null}
-      {ranges.length > 0 && !suggestion ? <p className={styles.note}>{t("noNextRange")}</p> : null}
+      {nextRange ? <p className={styles.note}>{t("nextRange", { start: nextRange.start, end: nextRange.end })}</p> : null}
+      {ranges.length > 0 && !nextRange ? <p className={styles.note}>{t("noNextRange")}</p> : null}
       <div className={styles.grid}>
         <div>
           <label className={team.filterLabel} htmlFor="tutor-range-start">{t("rangeStart")}</label>
@@ -101,7 +133,27 @@ export function TutorCurriculumRange({
         </div>
       </div>
       {code ? <p className={cn(team.status, team.statusError)} role="alert">{t(errorKey(code))}</p> : null}
-      <Button type="submit" variant="brand" pending={pending} pendingLabel={t("extracting")}>{t("extractRange")}</Button>
+      <div className={styles.actions}>
+        <Button type="submit" variant="brand" pending={pending} pendingLabel={t("extracting")} disabled={extractingAll}>{t("extractRange")}</Button>
+        {canExtractAll ? (
+          <Button
+            type="button"
+            variant="secondary"
+            pending={extractingAll}
+            pendingLabel={t("extracting")}
+            disabled={pending}
+            onClick={() => void runExtractAll()}
+          >
+            {t("bulkImport.extractRemaining")}
+          </Button>
+        ) : null}
+      </div>
+      {extractingAll ? (
+        <p className={styles.note}>
+          {t("bulkImport.extractMustStayOpen")}{" "}
+          <Link href={`${adminRoutes.tutorSources}/import`}>{t("bulkImport.nav")}</Link>
+        </p>
+      ) : null}
       {canDelete && ranges.length === 0 ? (
         <Button type="button" variant="secondary" onClick={() => { setDeleteError(null); setDeleteOpen(true); }}>{t("deleteUnused")}</Button>
       ) : null}

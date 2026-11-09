@@ -303,6 +303,8 @@ export function tutorSectionRemoval(section: { added: boolean; sectionLabel: str
   return section.added && blank ? "immediate" as const : "confirm" as const;
 }
 
+export type TutorSourceSort = "newest" | "oldest" | "updated" | "title_asc" | "title_desc";
+
 export type TutorSourceFilters = {
   q: string;
   country: string;
@@ -312,10 +314,17 @@ export type TutorSourceFilters = {
   language: string;
   kind: string;
   status: string;
+  sort: TutorSourceSort;
 };
 
 function one(value: string | string[] | undefined) {
   return (Array.isArray(value) ? value[0] : value ?? "").trim().slice(0, 120);
+}
+
+export function parseTutorSourceSort(value: string | string[] | undefined): TutorSourceSort {
+  const raw = one(value);
+  if (raw === "oldest" || raw === "updated" || raw === "title_asc" || raw === "title_desc") return raw;
+  return "newest";
 }
 
 export function parseTutorSourceFilters(params: Record<string, string | string[] | undefined>): TutorSourceFilters {
@@ -338,5 +347,36 @@ export function parseTutorSourceFilters(params: Record<string, string | string[]
         ? kind
         : "",
     status: status === "staged" || status === "draft" || status === "approved" || status === "withdrawn" ? status : "",
+    sort: parseTutorSourceSort(params.sort),
+  };
+}
+
+/** Display PDF page span from validated extracted coverage when present. Never treat min/max alone as full approval. */
+export function tutorSourceCoverageLabel(item: {
+  extractedCoverage?: { start: number | null; end: number | null; gaps?: { start: number; end: number }[]; complete?: boolean } | null;
+  approvedCoverage?: { start: number | null; end: number | null; complete?: boolean } | null;
+  coverageStart?: number | null;
+  coverageEnd?: number | null;
+  rangeStart?: number | null;
+  rangeEnd?: number | null;
+  rangeCount?: number | null;
+}) {
+  const extracted = item.extractedCoverage;
+  const start = extracted?.start ?? item.coverageStart ?? item.rangeStart;
+  const end = extracted?.end ?? item.coverageEnd ?? item.rangeEnd;
+  if (typeof start !== "number" || typeof end !== "number" || start < 1 || end < start) return null;
+  const gaps = extracted?.gaps ?? [];
+  const extractedComplete = extracted?.complete === true && gaps.length === 0;
+  const approvedComplete = item.approvedCoverage?.complete === true
+    && item.approvedCoverage.start === start
+    && item.approvedCoverage.end === end;
+  return {
+    start,
+    end,
+    rangeCount: item.rangeCount ?? null,
+    gaps,
+    extractedComplete,
+    /** Full approval of the continuous extracted span — not inferred from endpoints alone. */
+    fullyApproved: extractedComplete && approvedComplete,
   };
 }

@@ -564,14 +564,94 @@
   margin: 0;
 }
 
+.finalizeDialog.finalizeDialog {
+  width: min(100%, 56rem);
+  max-width: 60rem;
+  max-height: min(92vh, 56rem);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+}
+
+.finalizeDialog > :last-child {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  margin-top: 0.85rem;
+}
+
+.finalizeShell {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: 0;
+}
+
 .finalizeBody {
   display: grid;
   gap: 0.85rem;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 0.85rem;
 }
 
 .finalizeFields {
   display: grid;
   gap: 0.65rem;
+}
+
+.finalizeFoot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.55rem;
+  margin: 0 -1.25rem;
+  padding: 0.85rem 1.25rem 1.1rem;
+  border-top: 1px solid var(--admin-border, #dde5f1);
+  background: var(--admin-surface, #fff);
+}
+
+.reviewFilters {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1.4fr) repeat(2, minmax(9rem, 1fr));
+  gap: 0.65rem;
+  align-items: end;
+}
+
+.reviewActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  margin-top: 0.65rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--admin-border, #dde5f1);
+}
+
+.queueRowFocus td {
+  background: #f4f8ff;
+}
+
+.duplicateNote {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+}
+
+.duplicateNote .note {
+  margin: 0;
+}
+
+@media (max-width: 720px) {
+  .reviewFilters {
+    grid-template-columns: 1fr;
+  }
 }
 
 .bulkConfirmList {
@@ -616,11 +696,25 @@
   text-decoration: none;
 }
 
+.sourceBlock {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
 .source {
   display: flex;
   min-width: 0;
   align-items: center;
   gap: 0.7rem;
+}
+
+.fragmentList {
+  margin: 0;
+  padding: 0.35rem 0 0.15rem 2.8rem;
+  list-style: disc;
+  color: var(--admin-muted, #5b6b82);
+  font-size: 0.82rem;
 }
 
 .icon {
@@ -664,6 +758,15 @@
   font-weight: 500;
 }
 
+.kindSubtle {
+  display: block;
+  margin-top: 0.05rem;
+  color: var(--admin-muted, #5b6b82);
+  font-size: 0.72rem;
+  font-weight: 450;
+  opacity: 0.88;
+}
+
 .subject {
   color: var(--admin-ink, #12233f);
   font-size: 0.9rem;
@@ -683,6 +786,11 @@
 .badge[data-status="approved"] {
   background: var(--admin-green-soft, #e8f6ef);
   color: #187944;
+}
+
+.badge[data-status="mixed"] {
+  color: #8a5a12;
+  background: #fff4e0;
 }
 
 .badge[data-status="draft"],
