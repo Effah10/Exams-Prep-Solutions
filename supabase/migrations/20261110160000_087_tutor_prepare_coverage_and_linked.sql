@@ -226,6 +226,7 @@ as $fn$
 declare
   v_actor uuid;
   v_row record;
+  v_ws public.tutor_knowledge_workspaces%rowtype;
   v_parsed jsonb;
   v_sections jsonb;
   v_hash text;
@@ -234,41 +235,28 @@ declare
 begin
   v_actor := public.tutor_knowledge_require('content.edit');
   perform v_actor;
+  -- Lock originals only in the cursor. Workspace values are always loaded with
+  -- SELECT … INTO … FOR UPDATE after that lock so a concurrent save cannot be
+  -- overwritten from a stale join snapshot.
   for v_row in
     select
       o.id as original_id,
-      o.extraction_text,
-      w.id as workspace_id,
-      w.sections as workspace_sections,
-      w.document_title,
-      w.subject_id,
-      w.resource_kind,
-      w.country_code,
-      w.curriculum_code,
-      w.level_code,
-      w.language_code,
-      w.provenance_label,
-      w.provenance_note,
-      w.source_uri,
-      w.extraction_reviewed,
-      w.content_sha256
+      o.extraction_text
     from public.tutor_knowledge_originals o
-    left join public.tutor_knowledge_workspaces w on w.original_id = o.id
     where o.curriculum_file_id = p_curriculum_file_id
       and o.source_id is null
       and o.extraction_text is not null
       and pg_catalog.btrim(o.extraction_text) <> ''
     for update of o
   loop
-    -- Lock the workspace row before any normalize/update (LEFT JOIN cannot FOR UPDATE OF w).
-    if v_row.workspace_id is not null then
-      perform 1
-      from public.tutor_knowledge_workspaces w
-      where w.id = v_row.workspace_id
-      for update;
-    end if;
     v_parsed := public.tutor_pdf_extraction_sections(v_row.extraction_text);
-    if v_row.workspace_id is null then
+    select *
+      into v_ws
+    from public.tutor_knowledge_workspaces w
+    where w.original_id = v_row.original_id
+    for update;
+
+    if not found then
       if pg_catalog.jsonb_array_length(v_parsed) < 1 then
         continue;
       end if;
@@ -312,32 +300,32 @@ begin
       continue;
     end if;
 
-    -- Existing workspace: lock already held. Never replace edited content with
-    -- raw extraction merely for legacy keys.
-    if coalesce(pg_catalog.jsonb_array_length(v_row.workspace_sections), 0) < 1 then
+    -- Locked fresh workspace record. Never replace edited content with raw
+    -- extraction merely for legacy keys.
+    if coalesce(pg_catalog.jsonb_array_length(v_ws.sections), 0) < 1 then
       if pg_catalog.jsonb_array_length(v_parsed) < 1 then
         continue;
       end if;
       v_sections := v_parsed;
-      v_reviewed := coalesce(v_row.extraction_reviewed, false);
+      v_reviewed := coalesce(v_ws.extraction_reviewed, false);
       v_hash := public.tutor_workspace_hash(
-        coalesce(v_row.document_title, 'Curriculum extract'),
-        v_row.subject_id,
-        coalesce(v_row.resource_kind, 'teaching_explanation'),
-        coalesce(v_row.country_code, 'GH'),
-        coalesce(v_row.curriculum_code, 'wassce'),
-        coalesce(v_row.level_code, 'shs'),
-        coalesce(v_row.language_code, 'en'),
-        coalesce(v_row.provenance_label, 'Client supplied learning material'),
-        v_row.provenance_note,
-        v_row.source_uri,
+        coalesce(v_ws.document_title, 'Curriculum extract'),
+        v_ws.subject_id,
+        coalesce(v_ws.resource_kind, 'teaching_explanation'),
+        coalesce(v_ws.country_code, 'GH'),
+        coalesce(v_ws.curriculum_code, 'wassce'),
+        coalesce(v_ws.level_code, 'shs'),
+        coalesce(v_ws.language_code, 'en'),
+        coalesce(v_ws.provenance_label, 'Client supplied learning material'),
+        v_ws.provenance_note,
+        v_ws.source_uri,
         v_sections,
         v_reviewed
       );
       update public.tutor_knowledge_workspaces
       set sections = v_sections,
           content_sha256 = v_hash
-      where id = v_row.workspace_id
+      where id = v_ws.id
         and (
           sections is distinct from v_sections
           or content_sha256 is distinct from v_hash
@@ -350,29 +338,29 @@ begin
 
     -- Normalize legacy keys and top up missing extraction pages without
     -- overwriting any page that already has workspace content.
-    v_sections := public.tutor_workspace_sections_top_up(v_row.workspace_sections, v_parsed);
+    v_sections := public.tutor_workspace_sections_top_up(v_ws.sections, v_parsed);
     if pg_catalog.jsonb_array_length(v_sections) < 1 then
       continue;
     end if;
-    v_reviewed := coalesce(v_row.extraction_reviewed, false);
+    v_reviewed := coalesce(v_ws.extraction_reviewed, false);
     v_hash := public.tutor_workspace_hash(
-      coalesce(v_row.document_title, 'Curriculum extract'),
-      v_row.subject_id,
-      coalesce(v_row.resource_kind, 'teaching_explanation'),
-      coalesce(v_row.country_code, 'GH'),
-      coalesce(v_row.curriculum_code, 'wassce'),
-      coalesce(v_row.level_code, 'shs'),
-      coalesce(v_row.language_code, 'en'),
-      coalesce(v_row.provenance_label, 'Client supplied learning material'),
-      v_row.provenance_note,
-      v_row.source_uri,
+      coalesce(v_ws.document_title, 'Curriculum extract'),
+      v_ws.subject_id,
+      coalesce(v_ws.resource_kind, 'teaching_explanation'),
+      coalesce(v_ws.country_code, 'GH'),
+      coalesce(v_ws.curriculum_code, 'wassce'),
+      coalesce(v_ws.level_code, 'shs'),
+      coalesce(v_ws.language_code, 'en'),
+      coalesce(v_ws.provenance_label, 'Client supplied learning material'),
+      v_ws.provenance_note,
+      v_ws.source_uri,
       v_sections,
       v_reviewed
     );
     update public.tutor_knowledge_workspaces
     set sections = v_sections,
         content_sha256 = v_hash
-    where id = v_row.workspace_id
+    where id = v_ws.id
       and (
         sections is distinct from v_sections
         or content_sha256 is distinct from v_hash
@@ -582,6 +570,95 @@ $fn$;
 revoke all on function public.tutor_document_draft_scope(uuid) from public, anon, authenticated, service_role;
 
 -- ---------------------------------------------------------------------------
+-- True only when 086 document display status is fully approved (PDF completeness
+-- included). Partial extracted/approved ranges must not short-circuit prepare.
+-- ---------------------------------------------------------------------------
+create or replace function public.tutor_prepare_document_fully_approved(
+  p_curriculum_file_id uuid,
+  p_source_id uuid,
+  p_has_pending_draft boolean
+)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $fn$
+declare
+  v_page_count integer := null;
+  v_approved_coverage jsonb;
+  v_extracted_coverage jsonb;
+  v_status text;
+begin
+  if p_source_id is null then
+    return false;
+  end if;
+  if coalesce(p_has_pending_draft, false) then
+    return false;
+  end if;
+  if not exists (
+    select 1
+    from public.tutor_knowledge_versions v
+    where v.source_id = p_source_id
+      and v.status = 'approved'
+  ) then
+    return false;
+  end if;
+
+  if p_curriculum_file_id is not null then
+    select f.page_count into v_page_count
+    from public.tutor_curriculum_files f
+    where f.id = p_curriculum_file_id;
+  end if;
+
+  v_approved_coverage := public.tutor_document_approved_coverage(p_curriculum_file_id, p_source_id);
+  if p_curriculum_file_id is not null then
+    v_extracted_coverage := public.tutor_knowledge_page_coverage(
+      (
+        select coalesce(pg_catalog.jsonb_agg(
+          pg_catalog.jsonb_build_object(
+            'start', o.range_start,
+            'end', coalesce(o.range_end, o.range_start)
+          )
+        ), '[]'::jsonb)
+        from public.tutor_knowledge_originals o
+        where o.curriculum_file_id = p_curriculum_file_id
+          and o.range_start is not null
+      ),
+      v_page_count
+    );
+  else
+    v_extracted_coverage := public.tutor_knowledge_page_coverage(
+      (
+        select coalesce(pg_catalog.jsonb_agg(
+          pg_catalog.jsonb_build_object(
+            'start', o.range_start,
+            'end', coalesce(o.range_end, o.range_start)
+          )
+        ), '[]'::jsonb)
+        from public.tutor_knowledge_originals o
+        where o.source_id = p_source_id
+          and o.range_start is not null
+      ),
+      null::integer
+    );
+  end if;
+
+  v_status := public.tutor_document_display_status(
+    'approved',
+    p_has_pending_draft,
+    v_approved_coverage,
+    v_extracted_coverage,
+    v_page_count
+  );
+  return v_status = 'approved';
+end;
+$fn$;
+
+revoke all on function public.tutor_prepare_document_fully_approved(uuid, uuid, boolean)
+  from public, anon, authenticated, service_role;
+
+-- ---------------------------------------------------------------------------
 -- Prepare: materialize pending extraction workspaces, then refuse ready when
 -- the prepared draft still has unexplained gaps against extracted ranges.
 -- ---------------------------------------------------------------------------
@@ -609,11 +686,7 @@ declare
   v_pending_unlinked boolean := false;
   v_pending_workspace boolean := false;
   v_sibling_draft boolean := false;
-  v_coverage_pending boolean := false;
-  v_extracted_pages integer[] := array[]::integer[];
-  v_approved_pages integer[] := array[]::integer[];
-  v_p integer;
-  v_rec record;
+  v_fully_approved boolean := false;
   v_scope jsonb;
 begin
   perform set_config('lock_timeout', '3s', true);
@@ -713,79 +786,21 @@ begin
         and o.source_id is not null
         and o.source_id is distinct from v_source.id
     ) into v_sibling_draft;
-
-    for v_rec in
-      select o.range_start, o.range_end
-      from public.tutor_knowledge_originals o
-      where o.curriculum_file_id = v_file_id
-        and o.range_start is not null
-        and o.range_end is not null
-    loop
-      for v_p in v_rec.range_start..v_rec.range_end loop
-        if not v_p = any (v_extracted_pages) then
-          v_extracted_pages := v_extracted_pages || v_p;
-        end if;
-      end loop;
-    end loop;
-
-    if v_approved.id is not null then
-      for v_rec in
-        select s.page_start, coalesce(s.page_end, s.page_start) as page_end
-        from public.tutor_knowledge_sections s
-        where s.version_id = v_approved.id
-          and s.page_start is not null
-      loop
-        for v_p in v_rec.page_start..v_rec.page_end loop
-          if not v_p = any (v_approved_pages) then
-            v_approved_pages := v_approved_pages || v_p;
-          end if;
-        end loop;
-      end loop;
-    end if;
-
-    -- Also count approved pages on sibling sources for the same curriculum file.
-    for v_rec in
-      select s.page_start, coalesce(s.page_end, s.page_start) as page_end
-      from public.tutor_knowledge_versions av
-      join public.tutor_knowledge_originals o
-        on o.source_id = av.source_id
-       and o.curriculum_file_id = v_file_id
-      join public.tutor_knowledge_sections s on s.version_id = av.id
-      where av.status = 'approved'
-        and s.page_start is not null
-    loop
-      for v_p in v_rec.page_start..v_rec.page_end loop
-        if not v_p = any (v_approved_pages) then
-          v_approved_pages := v_approved_pages || v_p;
-        end if;
-      end loop;
-    end loop;
-
-    if pg_catalog.array_length(v_extracted_pages, 1) is not null then
-      foreach v_p in array v_extracted_pages loop
-        if not v_p = any (v_approved_pages) then
-          v_coverage_pending := true;
-          exit;
-        end if;
-      end loop;
-    end if;
-    if not v_coverage_pending
-       and v_file.page_count is not null
-       and v_file.page_count > 0
-       and (
-         pg_catalog.array_length(v_approved_pages, 1) is null
-         or pg_catalog.array_length(v_approved_pages, 1) < v_file.page_count
-       ) then
-      v_coverage_pending := true;
-    end if;
   end if;
+
+  -- 086 display status: partial PDF coverage (e.g. 40/100) is mixed, not approved.
+  v_fully_approved := public.tutor_prepare_document_fully_approved(
+    v_file_id,
+    v_source.id,
+    v_draft.id is not null
+      or v_pending_unlinked
+      or v_pending_workspace
+      or v_sibling_draft
+  );
 
   if v_draft.id is null
      and v_approved.id is not null
-     and not v_pending_unlinked
-     and not v_pending_workspace
-     and not v_sibling_draft
-     and not v_coverage_pending then
+     and v_fully_approved then
     return jsonb_build_object(
       'sourceId', v_source.id,
       'versionId', v_approved.id,
@@ -844,48 +859,6 @@ begin
         and o.source_id is null
     ) into v_pending_unlinked;
 
-    -- Recompute coverage pending after repair using union of approved pages.
-    v_approved_pages := array[]::integer[];
-    v_extracted_pages := array[]::integer[];
-    v_coverage_pending := false;
-    for v_rec in
-      select o.range_start, o.range_end
-      from public.tutor_knowledge_originals o
-      where o.curriculum_file_id = v_file_id
-        and o.range_start is not null
-        and o.range_end is not null
-    loop
-      for v_p in v_rec.range_start..v_rec.range_end loop
-        if not v_p = any (v_extracted_pages) then
-          v_extracted_pages := v_extracted_pages || v_p;
-        end if;
-      end loop;
-    end loop;
-    for v_rec in
-      select s.page_start, coalesce(s.page_end, s.page_start) as page_end
-      from public.tutor_knowledge_versions av
-      join public.tutor_knowledge_originals o
-        on o.source_id = av.source_id
-       and o.curriculum_file_id = v_file_id
-      join public.tutor_knowledge_sections s on s.version_id = av.id
-      where av.status = 'approved'
-        and s.page_start is not null
-    loop
-      for v_p in v_rec.page_start..v_rec.page_end loop
-        if not v_p = any (v_approved_pages) then
-          v_approved_pages := v_approved_pages || v_p;
-        end if;
-      end loop;
-    end loop;
-    if pg_catalog.array_length(v_extracted_pages, 1) is not null then
-      foreach v_p in array v_extracted_pages loop
-        if not v_p = any (v_approved_pages) then
-          v_coverage_pending := true;
-          exit;
-        end if;
-      end loop;
-    end if;
-
     select exists (
       select 1
       from public.tutor_knowledge_originals o
@@ -895,11 +868,18 @@ begin
         and o.source_id is distinct from v_source.id
     ) into v_sibling_draft;
 
+    -- Post-repair already_approved also requires full PDF completeness via 086.
+    v_fully_approved := public.tutor_prepare_document_fully_approved(
+      v_file_id,
+      v_source.id,
+      v_draft.id is not null
+        or v_pending_unlinked
+        or v_sibling_draft
+    );
+
     if v_draft.id is null
        and v_approved.id is not null
-       and not v_pending_unlinked
-       and not v_sibling_draft
-       and not v_coverage_pending then
+       and v_fully_approved then
       return jsonb_build_object(
         'sourceId', v_source.id,
         'versionId', v_approved.id,

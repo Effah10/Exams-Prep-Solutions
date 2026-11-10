@@ -275,3 +275,116 @@ from public.tutor_knowledge_versions v
 join public.tutor_knowledge_sources s on s.id = v.source_id
 where s.document_title = '087 VERIFY Partial 100'
   and v.status = 'approved';
+
+\echo === prepare on 40/100 must not return already_approved ===
+select
+  j->>'outcome' as outcome,
+  j->>'status' as status,
+  j->'scope'->>'completePrepared' as complete_prepared,
+  j->'scope'->>'extractedPreparedComplete' as extracted_complete,
+  j->'scope'->>'totalPdfPages' as total_pages,
+  (j->>'outcome' is distinct from 'already_approved') as refused_already_approved
+from (
+  select public.admin_prepare_tutor_document_approval(
+    (select id from public.tutor_knowledge_sources where document_title = '087 VERIFY Partial 100' limit 1),
+    'a8700000-0870-4000-8000-000000000100',
+    null
+  ) as j
+) q;
+
+\echo === concurrent workspace save: materialize keeps post-lock content ===
+do $concurrent$
+declare
+  v_actor uuid := '08000000-0000-4000-8000-000000000080';
+  v_file uuid := 'a8700000-0870-4000-8000-000000000283';
+  v_orig uuid;
+  v_ws uuid;
+  v_text text;
+  v_sections jsonb;
+  v_kept boolean;
+  v_count integer;
+begin
+  -- Unlinked range used only for this race regression.
+  v_text := E'--- pdf-page 301 ---\n# Race page 301\nRAW EXTRACTION 301.\n--- pdf-page 302 ---\n# Race page 302\nRAW EXTRACTION 302.\n';
+  insert into public.tutor_knowledge_originals (
+    created_by, source_id, filename, mime_type, byte_size, content_sha256,
+    curriculum_file_id, range_start, range_end, extraction_text
+  ) values (
+    v_actor, null, '087-verify-chem-283.pdf', 'application/pdf', 1500000, repeat('c', 64),
+    v_file, 301, 302, v_text
+  ) returning id into v_orig;
+
+  insert into public.tutor_knowledge_workspaces (
+    original_id, created_by, document_title, subject_id, resource_kind,
+    country_code, curriculum_code, level_code, language_code,
+    provenance_label, sections, extraction_reviewed, content_sha256
+  ) values (
+    v_orig, v_actor, 'Race stale title', null, 'teaching_explanation',
+    'GH', 'wassce', 'shs', 'en',
+    'Client supplied learning material',
+    jsonb_build_array(jsonb_build_object(
+      'sectionLabel', 'Race page 301',
+      'pageStart', 301,
+      'pageEnd', 301,
+      'bodyText', 'STALE PRE-LOCK BODY'
+    )),
+    false,
+    repeat('9', 64)
+  ) returning id into v_ws;
+
+  -- Simulate a concurrent desk save that commits before materialize's
+  -- SELECT … FOR UPDATE snapshot: fresher edited body on page 301.
+  update public.tutor_knowledge_workspaces
+  set document_title = 'Race concurrent title',
+      sections = jsonb_build_array(jsonb_build_object(
+        'sectionLabel', 'Race page 301',
+        'pageStart', 301,
+        'pageEnd', 301,
+        'bodyText', 'CONCURRENT SAVE KEEP ME'
+      )),
+      content_sha256 = public.tutor_workspace_hash(
+        'Race concurrent title', null, 'teaching_explanation', 'GH', 'wassce', 'shs', 'en',
+        'Client supplied learning material', null, null,
+        jsonb_build_array(jsonb_build_object(
+          'sectionLabel', 'Race page 301',
+          'pageStart', 301,
+          'pageEnd', 301,
+          'bodyText', 'CONCURRENT SAVE KEEP ME'
+        )),
+        false
+      )
+  where id = v_ws;
+
+  v_count := public.tutor_materialize_extraction_workspaces(v_file);
+
+  select
+    bool_or(elem ->> 'bodyText' = 'CONCURRENT SAVE KEEP ME'),
+    w.sections
+  into v_kept, v_sections
+  from public.tutor_knowledge_workspaces w
+  cross join lateral jsonb_array_elements(w.sections) elem
+  where w.id = v_ws
+  group by w.sections;
+
+  if v_kept is not true then
+    raise exception 'CONCURRENT_SAVE_OVERWRITE: edited body lost';
+  end if;
+  if not exists (
+    select 1
+    from jsonb_array_elements(v_sections) elem
+    where (elem ->> 'pageStart')::integer = 302
+  ) then
+    raise exception 'CONCURRENT_SAVE_TOPUP: missing page 302 after materialize';
+  end if;
+  if exists (
+    select 1
+    from jsonb_array_elements(v_sections) elem
+    where elem ->> 'bodyText' = 'STALE PRE-LOCK BODY'
+       or elem ->> 'bodyText' = 'RAW EXTRACTION 301'
+  ) then
+    raise exception 'CONCURRENT_SAVE_STALE: stale or raw extraction replaced concurrent edit';
+  end if;
+
+  raise notice 'concurrent_save_ok materialize=% kept=true topped_up=302', v_count;
+end;
+$concurrent$;
