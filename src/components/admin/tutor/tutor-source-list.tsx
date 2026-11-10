@@ -254,7 +254,17 @@ export function TutorSourceList({
     });
     const reasons: Record<string, string> = {};
     for (const item of realFailed) {
-      reasons[tutorBulkApproveSelectionKey(item)] = bulkErrorText(item.code);
+      const base = bulkErrorText(item.code);
+      const conflictPages = (item.conflicts ?? [])
+        .flatMap((conflict) => {
+          if (conflict.pageStart === null) return [];
+          const end = conflict.pageEnd ?? conflict.pageStart;
+          return conflict.pageStart === end ? [`${conflict.pageStart}`] : [`${conflict.pageStart}–${end}`];
+        })
+        .filter((value, index, all) => all.indexOf(value) === index);
+      reasons[tutorBulkApproveSelectionKey(item)] = conflictPages.length > 0
+        ? `${base} ${t("conflictPages", { pages: conflictPages.join(", ") })}`
+        : base;
     }
     setFailedReasons(reasons);
     if (needsAck.length > 0) {

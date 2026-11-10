@@ -278,7 +278,7 @@ begin
     (v_actor, v_src_conflict_a, '086-verify-conflict-80.pdf', 'application/pdf', 1500000, repeat('e', 64),
       'a8600000-0860-4000-8000-000000000080', 1, 40, 'conflict A text'),
     (v_actor, v_src_conflict_b, '086-verify-conflict-80.pdf', 'application/pdf', 1500000, repeat('e', 64),
-      'a8600000-0860-4000-8000-000000000080', 41, 80, 'conflict B different metadata');
+      'a8600000-0860-4000-8000-000000000080', 21, 60, 'conflict B overlapping different text');
 
   insert into public.tutor_knowledge_versions (
     source_id, version_number, status, provenance_label, acquired_by, content_sha256, created_by
@@ -286,7 +286,7 @@ begin
     v_src_conflict_a, 1, 'draft', 'Publisher A', 'manual', repeat('8', 64), v_actor
   ) returning id into v_ver;
   insert into public.tutor_knowledge_sections (version_id, section_order, section_label, page_start, page_end, body_text)
-  values (v_ver, 1, 'Conflict A', 1, 40, 'Left fragment');
+  values (v_ver, 1, 'Conflict A', 1, 40, 'Left fragment unique text A');
 
   insert into public.tutor_knowledge_versions (
     source_id, version_number, status, provenance_label, acquired_by, content_sha256, created_by
@@ -294,7 +294,7 @@ begin
     v_src_conflict_b, 1, 'draft', 'Publisher B', 'manual', repeat('9', 64), v_actor
   ) returning id into v_ver;
   insert into public.tutor_knowledge_sections (version_id, section_order, section_label, page_start, page_end, body_text)
-  values (v_ver, 1, 'Conflict B', 41, 80, 'Right fragment with conflicting subject/language/kind');
+  values (v_ver, 1, 'Conflict B', 21, 60, 'Right fragment unique overlapping text B');
 end;
 $seed$;
 

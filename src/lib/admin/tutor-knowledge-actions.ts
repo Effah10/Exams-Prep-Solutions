@@ -12,11 +12,32 @@ import {
 } from "@/lib/tutor/knowledge/bulk-approve.ts";
 import { validateTutorDraft, validateWithdrawalReason } from "@/lib/tutor/knowledge/validate.ts";
 import { tutorActionCode } from "@/lib/tutor/knowledge/action-code.ts";
-import type { TutorKnowledgeActionResult } from "@/lib/tutor/knowledge/types.ts";
+import type { TutorApprovalConflict, TutorKnowledgeActionResult } from "@/lib/tutor/knowledge/types.ts";
 
 function revalidateTutorSourcePaths(sourceId?: string | null) {
   revalidatePath(adminRoutes.tutorSources);
   if (sourceId) revalidatePath(`${adminRoutes.tutorSources}/${sourceId}`);
+}
+
+function parseApprovalConflicts(value: unknown): TutorApprovalConflict[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    const row = entry && typeof entry === "object" ? (entry as Record<string, unknown>) : null;
+    if (!row) return [];
+    const labels = Array.isArray(row.labels)
+      ? row.labels.filter((item): item is string => typeof item === "string" && item.trim() !== "")
+      : [];
+    const sourceIds = Array.isArray(row.sourceIds)
+      ? row.sourceIds.filter((item): item is string => typeof item === "string" && item.trim() !== "")
+      : [];
+    const fields = Array.isArray(row.fields)
+      ? row.fields.filter((item): item is string => typeof item === "string" && item.trim() !== "")
+      : [];
+    const pageStart = typeof row.pageStart === "number" ? row.pageStart : null;
+    const pageEnd = typeof row.pageEnd === "number" ? row.pageEnd : pageStart;
+    if (pageStart === null && fields.length < 1 && labels.length < 1) return [];
+    return [{ pageStart, pageEnd, labels, sourceIds, fields }];
+  });
 }
 
 function saved(value: unknown): TutorKnowledgeActionResult {
@@ -104,7 +125,13 @@ async function prepareThenApprove(
   const prep = prepared.data && typeof prepared.data === "object" ? (prepared.data as Record<string, unknown>) : null;
   if (!prep) return { status: "error", code: "generic" };
   if (prep.outcome === "needs_review" || prep.status === "blocked") {
-    return { status: "error", code: "review", detail: "needs_review", outcome: "needs_review" };
+    return {
+      status: "error",
+      code: "review",
+      detail: "needs_review",
+      outcome: "needs_review",
+      conflicts: parseApprovalConflicts(prep.conflicts),
+    };
   }
   if (prep.outcome === "already_approved") {
     const ok = saved(prep);
@@ -243,6 +270,7 @@ export async function approveTutorKnowledgeVersionsBulkAction(
             preparedVersionId: result.versionId,
             preparedRevision: result.contentSha256,
             preparedScope: result.preparedScope ?? null,
+            conflicts: result.conflicts ?? [],
           });
           continue;
         }

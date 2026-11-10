@@ -11,6 +11,7 @@ import {
   type TutorDocumentApproveTarget,
 } from "./document-approve.ts";
 import type { TutorSourceListItem } from "./desk-parse.ts";
+import type { TutorApprovalConflict } from "./types.ts";
 
 export const TUTOR_BULK_APPROVE_BATCH_SIZE = 5;
 
@@ -42,6 +43,7 @@ export type TutorBulkApproveItemResult =
         pageStart: number | null;
         pageEnd: number | null;
       } | null;
+      conflicts?: TutorApprovalConflict[];
     };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

@@ -47,6 +47,8 @@ import {
   type TutorDeskStatus,
   type TutorFieldIssue,
 } from "@/lib/tutor/knowledge/desk-state.ts";
+import { summarizeTutorApprovalConflicts } from "@/lib/tutor/knowledge/document-approve.ts";
+import type { TutorApprovalConflict } from "@/lib/tutor/knowledge/types.ts";
 import { parseIncompleteExtractionNote } from "@/lib/tutor/knowledge/bulk-import.ts";
 import {
   curriculumExtractionBatches,
@@ -86,6 +88,7 @@ export type TutorDeskApi = {
         versionId?: string;
         contentSha256?: string;
         preparedScope?: { sectionCount: number | null; pageStart: number | null; pageEnd: number | null } | null;
+        conflicts?: TutorApprovalConflict[];
       }
   >;
   withdraw: (versionId: string, reason: string) => Promise<{ status: "ok" } | { status: "error"; code: string }>;
@@ -125,6 +128,7 @@ const realApi: TutorDeskApi = {
         versionId: result.versionId,
         contentSha256: result.contentSha256,
         preparedScope: result.preparedScope,
+        conflicts: result.conflicts,
       };
   },
   withdraw: async (versionId, reason) => {
@@ -243,6 +247,7 @@ export function TutorSourceEditor({
     scope: { sectionCount: number | null; pageStart: number | null; pageEnd: number | null } | null;
     acknowledged: boolean;
   } | null>(null);
+  const [approvalConflicts, setApprovalConflicts] = useState<TutorApprovalConflict[]>([]);
   const [editingApproved, setEditingApproved] = useState(false);
   const [pageJump, setPageJump] = useState("");
   const [extractingAll, setExtractingAll] = useState(false);
@@ -479,6 +484,7 @@ export function TutorSourceEditor({
     setPending(null);
     if (result.status === "error") {
       if (result.outcome === "revision_changed" && result.contentSha256 && result.versionId) {
+        setApprovalConflicts([]);
         setPreparedReview({
           versionId: result.versionId,
           contentSha256: result.contentSha256,
@@ -494,14 +500,23 @@ export function TutorSourceEditor({
         setMessage(t("preparedRevisionChanged"));
         return;
       }
+      if ((result.code === "review" || result.outcome === "needs_review") && (result.conflicts?.length ?? 0) > 0) {
+        setPreparedReview(null);
+        setApprovalConflicts(result.conflicts ?? []);
+        setMessageTone("error");
+        setMessage(t("bulk.errors.needsReview"));
+        return;
+      }
       if (nextDeskStep(result.code) === "hold") holdStale();
       else {
+        setApprovalConflicts([]);
         setMessageTone("error");
         setMessage(errorText(result.code));
       }
       return;
     }
     setPreparedReview(null);
+    setApprovalConflicts([]);
     setStale(false);
     // Return to the sources list with a visible success notice and fresh status.
     router.push(`${basePath}?approved=1`);
@@ -798,6 +813,41 @@ export function TutorSourceEditor({
       {recordStatus ? <p className={styles.badge} data-status={recordStatus.tone}>{recordStatus.text}</p> : null}
 
       {message ? <p className={cn(team.status, messageTone === "error" || stale ? team.statusError : team.statusOk)} role={messageTone === "error" ? "alert" : "status"}>{message}</p> : null}
+      {approvalConflicts.length > 0 ? (
+        <div className={cn(styles.card, styles.page)} role="region" aria-label={t("reviewConflicts")}>
+          {(() => {
+            const summary = summarizeTutorApprovalConflicts(approvalConflicts);
+            return (
+              <>
+                {summary.pages.length > 0 ? (
+                  <p className={cn(team.status, team.statusError)} role="status">
+                    {t("conflictPages", { pages: summary.pages.join(", ") })}
+                  </p>
+                ) : null}
+                {summary.fields.length > 0 ? (
+                  <p className={styles.note} role="status">
+                    {t("conflictFields", { fields: summary.fields.join(", ") })}
+                  </p>
+                ) : null}
+                <div className={styles.actions}>
+                  <Button
+                    type="button"
+                    variant="brand"
+                    onClick={() => {
+                      setStep("review");
+                      window.setTimeout(() => {
+                        document.getElementById("tutor-page-jump")?.scrollIntoView({ block: "start", behavior: "smooth" });
+                      }, 0);
+                    }}
+                  >
+                    {t("reviewConflicts")}
+                  </Button>
+                </div>
+              </>
+            );
+          })()}
+        </div>
+      ) : null}
       {stale && model.versionId ? <Button variant="brand" onClick={() => void loadLatest()} disabled={pending !== null}>{t("loadLatest")}</Button> : null}
       {stale && !model.versionId ? (
         <Button variant="brand" onClick={() => { setStale(false); router.refresh(); }} disabled={pending !== null}>

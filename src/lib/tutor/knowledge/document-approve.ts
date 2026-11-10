@@ -219,3 +219,26 @@ export function tutorDocumentReviewSourceId(item: TutorSourceListItem): string |
   if (item.sourceId && UUID.test(item.sourceId)) return item.sourceId;
   return null;
 }
+
+/** Compact page ranges and labels for conflict acknowledgement UI. */
+export function summarizeTutorApprovalConflicts(
+  conflicts: readonly {
+    pageStart: number | null;
+    pageEnd: number | null;
+    labels?: readonly string[];
+    fields?: readonly string[];
+  }[],
+) {
+  const pages = conflicts
+    .flatMap((conflict) => {
+      if (conflict.pageStart === null) return [];
+      const end = conflict.pageEnd ?? conflict.pageStart;
+      return conflict.pageStart === end ? [`${conflict.pageStart}`] : [`${conflict.pageStart}–${end}`];
+    })
+    .filter((value, index, all) => all.indexOf(value) === index);
+  const fields = conflicts
+    .flatMap((conflict) => [...(conflict.fields ?? []), ...(conflict.labels ?? [])])
+    .map((value) => value.trim())
+    .filter((value, index, all) => value !== "" && all.indexOf(value) === index);
+  return { pages, fields };
+}

@@ -4,43 +4,35 @@ select auth.uid() as uid;
 select public.admin_has_permission('content.view') as can_view;
 
 \echo === admin_list documentStatus for 086 fixtures ===
-select document_title,
-  status as lead_status,
-  document_status,
-  approved_page_count,
-  extracted_page_count,
-  draft_version_id is not null as has_lead_draft
-from jsonb_to_recordset((
+select
+  item->>'documentTitle' as document_title,
+  item->>'status' as lead_status,
+  item->>'documentStatus' as document_status,
+  (item->>'approvedPageCount')::int as approved_page_count,
+  (item->>'extractedPageCount')::int as extracted_page_count,
+  nullif(item->>'draftVersionId', '') is not null as has_lead_draft
+from jsonb_array_elements((
   public.admin_list_tutor_knowledge('','',null,'','','','','',100,0,'title_asc')
-)->'items') as x(
-  document_title text,
-  status text,
-  document_status text,
-  approved_page_count int,
-  extracted_page_count int,
-  draft_version_id uuid
-)
-where document_title like '086 VERIFY%'
-order by document_title;
+)->'items') as item
+where item->>'documentTitle' like '086 VERIFY%'
+order by 1;
 
 \echo === Approved filter must not include mixed / with-changes ===
-select document_title, document_status
-from jsonb_to_recordset((
+select
+  item->>'documentTitle' as document_title,
+  item->>'documentStatus' as document_status
+from jsonb_array_elements((
   public.admin_list_tutor_knowledge('','',null,'','','','approved','',100,0,'title_asc')
-)->'items') as x(
-  document_title text,
-  document_status text
-)
-where document_title like '086 VERIFY%'
-order by document_title;
+)->'items') as item
+where item->>'documentTitle' like '086 VERIFY%'
+order by 1;
 
 \echo === Manual source appears ===
-select document_title, document_status, original_id
-from jsonb_to_recordset((
+select
+  item->>'documentTitle' as document_title,
+  item->>'documentStatus' as document_status,
+  item->>'originalId' as original_id
+from jsonb_array_elements((
   public.admin_list_tutor_knowledge('','',null,'','','','','',100,0,'title_asc')
-)->'items') as x(
-  document_title text,
-  document_status text,
-  original_id uuid
-)
-where document_title = '086 VERIFY Manual approved no original';
+)->'items') as item
+where item->>'documentTitle' = '086 VERIFY Manual approved no original';

@@ -171,6 +171,14 @@ export type TutorPreparedDocumentScope = {
   pageEnd: number | null;
 };
 
+export type TutorApprovalConflict = {
+  pageStart: number | null;
+  pageEnd: number | null;
+  labels: string[];
+  sourceIds: string[];
+  fields: string[];
+};
+
 export type TutorKnowledgeActionResult =
   | { status: "ok"; sourceId: string; versionId: string; versionNumber: number; contentSha256: string; outcome?: string }
   | {
@@ -181,4 +189,5 @@ export type TutorKnowledgeActionResult =
       versionId?: string;
       contentSha256?: string;
       preparedScope?: TutorPreparedDocumentScope | null;
+      conflicts?: TutorApprovalConflict[];
     };
