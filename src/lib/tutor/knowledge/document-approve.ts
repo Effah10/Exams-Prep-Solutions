@@ -22,7 +22,29 @@ export type TutorDocumentApproveTarget = {
   } | null;
 };
 
-export function tutorApprovedPageCount(item: Pick<TutorSourceListItem, "approvedCoverage">) {
+/** Authoritative list/editor badge states for one logical curriculum document. */
+export type TutorDocumentDisplayStatus =
+  | "staged"
+  | "draft"
+  | "approved"
+  | "mixed"
+  | "approved_with_changes"
+  | "withdrawn"
+  | "approving";
+
+export type TutorDocumentSummary = {
+  displayStatus: TutorDocumentDisplayStatus;
+  extractedCount: number;
+  approvedCount: number;
+  awaitingCount: number;
+  fullyApproved: boolean;
+  extractionComplete: boolean;
+};
+
+export function tutorApprovedPageCount(item: Pick<TutorSourceListItem, "approvedCoverage" | "approvedPageCount">) {
+  if (typeof item.approvedPageCount === "number" && Number.isInteger(item.approvedPageCount) && item.approvedPageCount >= 0) {
+    return item.approvedPageCount;
+  }
   const pages = item.approvedCoverage?.pages;
   if (Array.isArray(pages) && pages.length > 0) return pages.length;
   const start = item.approvedCoverage?.start;
@@ -31,7 +53,10 @@ export function tutorApprovedPageCount(item: Pick<TutorSourceListItem, "approved
   return 0;
 }
 
-export function tutorExtractedPageCount(item: Pick<TutorSourceListItem, "extractedCoverage" | "coverageStart" | "coverageEnd" | "rangeStart" | "rangeEnd">) {
+export function tutorExtractedPageCount(item: Pick<TutorSourceListItem, "extractedCoverage" | "extractedPageCount" | "coverageStart" | "coverageEnd" | "rangeStart" | "rangeEnd">) {
+  if (typeof item.extractedPageCount === "number" && Number.isInteger(item.extractedPageCount) && item.extractedPageCount >= 0) {
+    return item.extractedPageCount;
+  }
   const pages = item.extractedCoverage?.pages;
   if (Array.isArray(pages) && pages.length > 0) return pages.length;
   const start = item.extractedCoverage?.start ?? item.coverageStart ?? item.rangeStart;
@@ -53,23 +78,67 @@ export function tutorAwaitingReviewPageCount(item: TutorSourceListItem) {
 }
 
 export function tutorDocumentFullyApproved(item: TutorSourceListItem) {
-  if (item.status === "approved" && !item.draftVersionId && item.mixedStatus !== true) {
-    const extracted = tutorExtractedPageCount(item);
-    const approved = tutorApprovedPageCount(item);
-    if (extracted > 0) return approved >= extracted && item.extractedCoverage?.complete !== false;
-    return true;
+  const extracted = tutorExtractedPageCount(item);
+  const approved = tutorApprovedPageCount(item);
+  if (approved < 1) return false;
+  if (item.draftVersionId) return false;
+  if (extracted > 0) {
+    return approved >= extracted && item.extractedCoverage?.complete !== false;
   }
-  return false;
+  return item.status === "approved" && item.mixedStatus !== true;
+}
+
+export function tutorDocumentDisplayStatus(item: TutorSourceListItem): TutorDocumentDisplayStatus {
+  if (item.documentStatus === "staged" || item.documentStatus === "draft" || item.documentStatus === "approved"
+    || item.documentStatus === "mixed" || item.documentStatus === "approved_with_changes" || item.documentStatus === "withdrawn") {
+    // Prefer server documentStatus when present, but never trust mixed with zero approved pages.
+    if (item.documentStatus === "mixed" && tutorApprovedPageCount(item) < 1) {
+      return item.status === "draft" ? "draft" : "staged";
+    }
+    return item.documentStatus;
+  }
+  if (item.status === "withdrawn") return "withdrawn";
+  const approved = tutorApprovedPageCount(item);
+  const awaiting = tutorAwaitingReviewPageCount(item);
+  if (approved < 1) {
+    if (item.status === "draft" || item.status === "staged") return item.status;
+    return "staged";
+  }
+  if (awaiting > 0) return "mixed";
+  if (item.draftVersionId) return "approved_with_changes";
+  if (tutorDocumentFullyApproved(item) || item.status === "approved") return "approved";
+  if (item.status === "draft") return "draft";
+  return "staged";
+}
+
+export function tutorDocumentSummary(item: TutorSourceListItem): TutorDocumentSummary {
+  const extractedCount = tutorExtractedPageCount(item);
+  const approvedCount = tutorApprovedPageCount(item);
+  const awaitingCount = tutorAwaitingReviewPageCount(item);
+  const fullyApproved = tutorDocumentFullyApproved(item);
+  const extractionComplete = item.extractedCoverage?.complete === true
+    || (extractedCount > 0 && awaitingCount === 0 && approvedCount >= extractedCount && !item.extractedCoverage?.gaps?.length);
+  return {
+    displayStatus: tutorDocumentDisplayStatus(item),
+    extractedCount,
+    approvedCount,
+    awaitingCount,
+    fullyApproved,
+    extractionComplete: Boolean(extractionComplete || item.extractedCoverage?.complete),
+  };
 }
 
 /** Documents that still need review/approval (including correction drafts over an approved predecessor). */
 export function tutorDocumentAwaitingReview(item: TutorSourceListItem) {
   if (item.rowKind === "unused" || item.rowKind === "batch") return false;
-  if (tutorDocumentFullyApproved(item)) return false;
+  const summary = tutorDocumentSummary(item);
+  if (summary.fullyApproved && summary.displayStatus === "approved") return false;
+  if (summary.displayStatus === "approved_with_changes") return true;
+  if (summary.displayStatus === "mixed") return true;
   if (item.status === "staged") return true;
   if (item.status === "draft" && item.draftVersionId && item.draftSha) return true;
-  if (item.mixedStatus) return true;
-  if (tutorAwaitingReviewPageCount(item) > 0) return true;
+  if (item.mixedStatus && summary.approvedCount > 0) return true;
+  if (summary.awaitingCount > 0) return true;
   return false;
 }
 
@@ -100,4 +169,18 @@ export function tutorDocumentApproveTarget(item: TutorSourceListItem): TutorDocu
 
 export function tutorDocumentApproveSelectionKey(target: Pick<TutorDocumentApproveTarget, "sourceId" | "versionId" | "expectedRevision">) {
   return `${target.sourceId}:${target.versionId}:${target.expectedRevision || "prepare"}`;
+}
+
+/**
+ * Prefer a draft/staged fragment source for “Review and approve” so the editor opens
+ * reviewable content, not only an already-approved lead fragment.
+ */
+export function tutorDocumentReviewSourceId(item: TutorSourceListItem): string | null {
+  const fragments = item.fragments ?? [];
+  const draft = fragments.find((fragment) => fragment.status === "draft" && fragment.sourceId && UUID.test(fragment.sourceId));
+  if (draft?.sourceId) return draft.sourceId;
+  const stagedLinked = fragments.find((fragment) => fragment.status === "staged" && fragment.sourceId && UUID.test(fragment.sourceId));
+  if (stagedLinked?.sourceId) return stagedLinked.sourceId;
+  if (item.sourceId && UUID.test(item.sourceId)) return item.sourceId;
+  return null;
 }

@@ -243,7 +243,10 @@ export function TutorSourceEditor({
     scope: { sectionCount: number | null; pageStart: number | null; pageEnd: number | null } | null;
     acknowledged: boolean;
   } | null>(null);
+  const [editingApproved, setEditingApproved] = useState(false);
+  const [pageJump, setPageJump] = useState("");
   const [extractingAll, setExtractingAll] = useState(false);
+  const approveGeneration = useRef(0);
   const canExtractAll = Boolean(
     continuation
     && continuation.pageCount <= TUTOR_MAX_CURRICULUM_PAGES
@@ -251,7 +254,9 @@ export function TutorSourceEditor({
     && curriculumExtractionBatches(continuation.pageCount, continuation.ranges).length > 0,
   );
   const locked = model.sourceId !== null;
-  const readOnly = !canEdit || model.status === "approved" || model.status === "withdrawn";
+  const readOnly = !canEdit
+    || model.status === "withdrawn"
+    || (model.status === "approved" && !editingApproved);
   const current = snapshotFields(model, sections, fields);
   const dirty = deskFieldsDirty(baseline, current);
   const approveReady = canApproveDisplayed({ status: model.status, dirty, loadedRevision: model.loadedRevision });
@@ -454,18 +459,23 @@ export function TutorSourceEditor({
   async function approve() {
     if (pending || model.status === "approved" || !model.versionId || !approveReady || !model.loadedRevision || approvalGaps.length > 0) return;
     if (preparedReview && !preparedReview.acknowledged) {
-      setMessageTone("error");
+      setMessageTone("ok");
       setMessage(t("preparedRevisionNeedAck"));
       return;
     }
     const revision = preparedReview?.contentSha256 ?? model.loadedRevision;
     const versionId = preparedReview?.versionId ?? model.versionId;
+    const generation = ++approveGeneration.current;
     setPending("approve");
     const result = await api.approve(versionId, revision, {
       sourceId: model.sourceId,
       curriculumFileId: continuation?.fileId ?? null,
       acknowledgedRevision: preparedReview?.acknowledged ? preparedReview.contentSha256 : null,
     });
+    if (generation !== approveGeneration.current) {
+      setPending(null);
+      return;
+    }
     setPending(null);
     if (result.status === "error") {
       if (result.outcome === "revision_changed" && result.contentSha256 && result.versionId) {
@@ -480,7 +490,7 @@ export function TutorSourceEditor({
           versionId: result.versionId,
           loadedRevision: result.contentSha256,
         });
-        setMessageTone("error");
+        setMessageTone("ok");
         setMessage(t("preparedRevisionChanged"));
         return;
       }
@@ -492,17 +502,10 @@ export function TutorSourceEditor({
       return;
     }
     setPreparedReview(null);
-    setModel({
-      ...model,
-      status: "approved",
-      versionId: result.versionId ?? model.versionId,
-      versionNumber: result.versionNumber ?? model.versionNumber,
-      loadedRevision: result.contentSha256,
-      approvedNumber: result.versionNumber ?? model.versionNumber,
-    });
     setStale(false);
-    setMessageTone("ok");
-    setMessage(t("approvedBody"));
+    // Return to the sources list with a visible success notice and fresh status.
+    router.push(`${basePath}?approved=1`);
+    router.refresh();
   }
 
   async function withdraw() {
@@ -694,7 +697,7 @@ export function TutorSourceEditor({
       }}
     />
   );
-  const showSave = canEdit && model.status !== "approved" && model.status !== "withdrawn";
+  const showSave = canEdit && model.status !== "withdrawn" && (model.status !== "approved" || editingApproved);
   const saveReviewed = pageKind === "pdf" && model.original !== null && model.sourceId === null && step === "review" && !incompleteSave;
   const partialNoteOk = !incompleteScope
     || (
@@ -702,12 +705,76 @@ export function TutorSourceEditor({
       && /partial|incomplete|pages?\s+[0-9]/i.test(fields.provenanceNote.trim())
     );
   const showApprove = canPublish && approveReady && approvalGaps.length === 0 && model.status === "draft" && partialNoteOk;
-  const showContinue = showSave && !showApprove && step === "document" && continueReady;
-  const showCorrection = canEdit && canStartCorrection(model.status);
+  const showContinue = showSave && !showApprove && step === "document" && continueReady && !editingApproved;
+  const showCorrection = canEdit && canStartCorrection(model.status) && !editingApproved;
+  const saveLabel = editingApproved || (model.approvedNumber && model.status === "draft")
+    ? t("saveCorrectionDraft")
+    : saveReviewed
+      ? t("saveReviewed")
+      : t("saveChanges");
+  const stickyTone = dirty ? "unsaved" : model.loadedRevision ? "draft" : null;
+
+  function jumpToPdfPage() {
+    const page = Number(pageJump.trim());
+    if (!Number.isInteger(page) || page < 1) return;
+    const match = sections.find((section) => {
+      const start = pageNumber(section.pageStart);
+      const end = pageNumber(section.pageEnd) ?? start;
+      return typeof start === "number" && typeof end === "number" && page >= start && page <= end;
+    });
+    if (!match) return;
+    setOpenSection(match.key);
+    window.setTimeout(() => document.getElementById(`tutor-section-${match.key}`)?.scrollIntoView({ block: "start", behavior: "smooth" }), 0);
+  }
+
+  async function saveCorrectionOrDraft() {
+    if (!dirty) return;
+    if (editingApproved || model.status === "approved") {
+      const saved = await save("approved");
+      if (saved) setEditingApproved(false);
+      return;
+    }
+    await save(model.status);
+  }
 
   return (
     <div className={styles.page}>
       {leaveGuard}
+      <div className={styles.stickyBar} role="region" aria-label={t("title")}>
+        <Link className={styles.back} href={basePath}>
+          <ChevronLeft aria-hidden="true" size={18} />
+          {t("backToSources")}
+        </Link>
+        {stickyTone ? (
+          <span className={styles.badge} data-status={stickyTone === "unsaved" ? "unsaved" : "draft"}>
+            {stickyTone === "unsaved" ? t("unsavedStatus") : t("savedDraftStatus")}
+          </span>
+        ) : null}
+        <span className={styles.stickyActions}>
+          {showSave ? (
+            <Button
+              variant="brand"
+              pending={pending === "save"}
+              disabled={pending !== null || !dirty}
+              pendingLabel={t("saving")}
+              onClick={() => void saveCorrectionOrDraft()}
+            >
+              {saveLabel}
+            </Button>
+          ) : null}
+          {showApprove ? (
+            <Button
+              variant="brandOutline"
+              pending={pending === "approve"}
+              disabled={pending !== null || (preparedReview != null && !preparedReview.acknowledged)}
+              pendingLabel={t("approving")}
+              onClick={() => void approve()}
+            >
+              {t("reviewAndApprove")}
+            </Button>
+          ) : null}
+        </span>
+      </div>
       <header className={styles.head}>
         <Link className={styles.back} href={basePath}>
           <ChevronLeft aria-hidden="true" size={18} />
@@ -776,6 +843,19 @@ export function TutorSourceEditor({
           {extractionNotes.filter((note) => note.startsWith("empty:")).map((note) => (
             <p className={styles.note} key={note}>{t("pdfEmpty", { page: note.slice("empty:".length) })}</p>
           ))}
+          {continuation?.rangeStart && continuation.rangeEnd ? (
+            <p className={styles.note} role="status">
+              {t("fragmentScope", { start: continuation.rangeStart, end: continuation.rangeEnd })}
+              {" · "}
+              {t("documentStatusLine", {
+                status: documentExtractedComplete && model.status === "approved" && !model.approvedNumber
+                  ? t("status.approved")
+                  : model.status === "draft" && model.approvedNumber
+                    ? t("status.approved_with_changes")
+                    : t(`status.${model.status}`),
+              })}
+            </p>
+          ) : null}
           {documentExtractedComplete && continuation ? (
             <div className={styles.page}>
               <p className={styles.note} role="status">
@@ -784,6 +864,27 @@ export function TutorSourceEditor({
               {model.status !== "approved" ? (
                 <p className={styles.note}>{t("reviewRemaining")}</p>
               ) : null}
+            </div>
+          ) : null}
+          {sections.length > 8 ? (
+            <div className={styles.pageJump}>
+              <label className={styles.note} htmlFor="tutor-page-jump">{t("jumpToPage")}</label>
+              <div className={styles.actions}>
+                <input
+                  id="tutor-page-jump"
+                  className={content.input}
+                  inputMode="numeric"
+                  value={pageJump}
+                  onChange={(event) => setPageJump(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      jumpToPdfPage();
+                    }
+                  }}
+                />
+                <Button type="button" variant="secondary" onClick={jumpToPdfPage}>{t("jumpToPage")}</Button>
+              </div>
             </div>
           ) : null}
           {incompleteScope && !documentExtractedComplete ? (
@@ -837,6 +938,7 @@ export function TutorSourceEditor({
             const open = openSection === section.key;
             const start = pageNumber(section.pageStart);
             const end = pageNumber(section.pageEnd);
+            const sectionDomId = `tutor-section-${section.key}`;
             const pageLabel = start === "bad" || end === "bad" || start === null
               ? t("pageNotSupplied")
               : pageKind === "pdf" && start === end
@@ -849,7 +951,7 @@ export function TutorSourceEditor({
             const pageInvalid = issues.includes("pages") && sectionProblem(section, "pages");
             const sectionName = section.sectionLabel.trim() || t("untitledSection");
             return (
-              <article className={styles.section} key={section.key}>
+              <article className={styles.section} key={section.key} id={sectionDomId}>
                 <div className={styles.sectionHead}>
                   <div>
                     <strong>{sectionName}</strong>
@@ -956,7 +1058,17 @@ export function TutorSourceEditor({
 
       <div className={styles.actions}>
         {showContinue ? <Button variant="brand" pending={pending === "continue"} disabled={pending !== null} pendingLabel={t("saving")} onClick={() => void saveAndContinue()}>{t("saveContinue")}</Button> : null}
-        {showSave && !showApprove ? <Button variant={showContinue ? "brandOutline" : "brand"} pending={pending === "save"} disabled={pending !== null} pendingLabel={t("saving")} onClick={() => void save(model.status)}>{saveReviewed ? t("saveReviewed") : t("save")}</Button> : null}
+        {showSave && !showApprove ? (
+          <Button
+            variant={showContinue ? "brandOutline" : "brand"}
+            pending={pending === "save"}
+            disabled={pending !== null || !dirty}
+            pendingLabel={t("saving")}
+            onClick={() => void saveCorrectionOrDraft()}
+          >
+            {saveLabel}
+          </Button>
+        ) : null}
         {showApprove ? (
           <Button
             variant="brand"
@@ -968,8 +1080,20 @@ export function TutorSourceEditor({
             {t("approve")}
           </Button>
         ) : null}
-        {model.status === "approved" ? <Button variant="brand" href={basePath}>{t("backToSources")}</Button> : <Button variant="brandOutline" href={basePath}>{t("cancel")}</Button>}
-        {showCorrection ? <Button variant="brandOutline" pending={pending === "save"} disabled={pending !== null} pendingLabel={t("saving")} onClick={() => void save("approved")}>{t("correction")}</Button> : null}
+        {model.status === "approved" && !editingApproved ? <Button variant="brand" href={basePath}>{t("backToSources")}</Button> : <Button variant="brandOutline" href={basePath}>{t("cancel")}</Button>}
+        {showCorrection ? (
+          <Button
+            variant="brandOutline"
+            disabled={pending !== null}
+            onClick={() => {
+              setEditingApproved(true);
+              setStep("review");
+              setMessage(null);
+            }}
+          >
+            {t("editDocument")}
+          </Button>
+        ) : null}
         {canPublish && model.versionId && (model.status === "draft" || model.status === "approved") ? (
           <ActionMenu
             label={t("moreActions")}
@@ -986,10 +1110,27 @@ export function TutorSourceEditor({
             }]}
           />
         ) : null}
-        {model.status === "approved" ? <p className={styles.note}>{t("retrievalNote")}</p> : null}
+        {model.status === "approved" && !editingApproved ? <p className={styles.note}>{t("retrievalNote")}</p> : null}
+        {showApprove ? <p className={styles.note}>{t("approveNote")}</p> : null}
+      </div>
+      <ConfirmDialog
+        open={preparedReview !== null}
+        title={t("preparedReviewTitle")}
+        description={t("preparedReviewBody")}
+        cancelLabel={t("cancel")}
+        confirmLabel={t("confirmApproval")}
+        pendingLabel={t("approving")}
+        pending={pending === "approve"}
+        confirmDisabled={!preparedReview?.acknowledged || pending !== null}
+        onCancel={() => {
+          if (pending === "approve") return;
+          setPreparedReview(null);
+        }}
+        onConfirm={() => void approve()}
+      >
         {preparedReview ? (
-          <div className={styles.note} role="status">
-            <p>
+          <>
+            <p className={styles.note} role="status">
               {t("preparedRevisionScope", {
                 start: preparedReview.scope?.pageStart ?? "—",
                 end: preparedReview.scope?.pageEnd ?? "—",
@@ -1005,10 +1146,9 @@ export function TutorSourceEditor({
               />
               <span>{t("preparedRevisionAck")}</span>
             </label>
-          </div>
+          </>
         ) : null}
-        {showApprove ? <p className={styles.note}>{t("approveNote")}</p> : null}
-      </div>
+      </ConfirmDialog>
       <ConfirmDialog
         open={removeKey !== null}
         title={t("removeSectionTitle")}

@@ -93,6 +93,10 @@ export type TutorSourceListItem = {
   fragments?: TutorSourceFragment[];
   mixedStatus?: boolean;
   mixedMetadata?: boolean;
+  /** Server-authoritative document badge (086+). */
+  documentStatus?: "staged" | "draft" | "approved" | "mixed" | "approved_with_changes" | "withdrawn" | null;
+  approvedPageCount?: number | null;
+  extractedPageCount?: number | null;
 };
 
 function parsePageCoverage(value: unknown): TutorPageCoverage | null {
@@ -185,6 +189,20 @@ export function parseTutorSourceList(value: unknown): { items: TutorSourceListIt
       fragments: parseFragments(entry.fragments),
       mixedStatus: entry.mixedStatus === true,
       mixedMetadata: entry.mixedMetadata === true,
+      documentStatus: entry.documentStatus === "staged"
+        || entry.documentStatus === "draft"
+        || entry.documentStatus === "approved"
+        || entry.documentStatus === "mixed"
+        || entry.documentStatus === "approved_with_changes"
+        || entry.documentStatus === "withdrawn"
+        ? entry.documentStatus
+        : null,
+      approvedPageCount: entry.approvedPageCount === null || entry.approvedPageCount === undefined
+        ? null
+        : integer(entry.approvedPageCount),
+      extractedPageCount: entry.extractedPageCount === null || entry.extractedPageCount === undefined
+        ? null
+        : integer(entry.extractedPageCount),
     });
   }
   const total = integer(row.total);

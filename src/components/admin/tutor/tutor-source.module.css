@@ -5,6 +5,59 @@
   max-width: 100%;
 }
 
+.stickyBar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 0.75rem;
+  margin: 0;
+  padding: 0.55rem 0.15rem;
+  border-bottom: 1px solid var(--admin-border, #dde5f1);
+  background: color-mix(in srgb, var(--admin-surface, #fff) 92%, transparent);
+  backdrop-filter: blur(6px);
+}
+
+.stickyActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-left: auto;
+}
+
+.pageJump {
+  display: grid;
+  gap: 0.35rem;
+  max-width: 22rem;
+}
+
+.pageJump input {
+  max-width: 8rem;
+}
+
+@media (max-width: 719px) {
+  .stickyBar {
+    position: sticky;
+    inset-inline: 0;
+  }
+
+  .stickyActions {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .rowMain {
+    grid-template-columns: 1fr;
+  }
+
+  .badge {
+    white-space: normal;
+  }
+}
+
 .head {
   display: flex;
   flex-wrap: wrap;
@@ -497,10 +550,17 @@
 }
 
 .columns,
-.row {
+.rowMain {
   display: grid;
   gap: 0.45rem 0.75rem;
-  align-items: center;
+  align-items: start;
+  min-width: 0;
+}
+
+.row {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
 }
 
 .selectCol {
@@ -726,7 +786,7 @@
 
 .fragmentList {
   margin: 0;
-  padding: 0.35rem 0 0.15rem 2.8rem;
+  padding: 0.15rem 0 0.15rem 2.8rem;
   list-style: disc;
   color: var(--admin-muted, #5b6b82);
   font-size: 0.82rem;
@@ -790,12 +850,16 @@
 .badge {
   display: inline-flex;
   width: fit-content;
+  max-width: 100%;
+  min-height: 1.55rem;
   align-items: center;
   gap: 0.35rem;
   border-radius: 999px;
-  padding: 0.15rem 0.55rem;
+  padding: 0.2rem 0.6rem;
   font-size: 0.75rem;
   font-weight: 650;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 
 .badge[data-status="approved"] {
@@ -803,7 +867,8 @@
   color: #187944;
 }
 
-.badge[data-status="mixed"] {
+.badge[data-status="mixed"],
+.badge[data-status="approved_with_changes"] {
   color: #8a5a12;
   background: #fff4e0;
 }
@@ -1200,13 +1265,17 @@
   }
 
   .columns,
-  .row {
-    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) 7.5rem auto;
+  .rowMain {
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(8.5rem, 11rem) auto;
   }
 
   .table[data-bulk] .columns,
-  .table[data-bulk] .row {
-    grid-template-columns: 1.5rem minmax(0, 1.7fr) minmax(0, 1fr) 7.5rem auto;
+  .table[data-bulk] .rowMain {
+    grid-template-columns: 1.5rem minmax(0, 1.7fr) minmax(0, 1fr) minmax(8.5rem, 11rem) auto;
+  }
+
+  .table[data-bulk] .fragmentList {
+    padding-left: 2.3rem;
   }
 
   .grid {

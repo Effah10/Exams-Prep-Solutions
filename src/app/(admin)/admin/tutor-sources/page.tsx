@@ -36,6 +36,7 @@ export default async function TutorSourcesPage({
     if (last > 1) query.set("page", String(last));
     redirect(query.size ? `${adminRoutes.tutorSources}?${query}` : adminRoutes.tutorSources);
   }
+  const approvedNotice = params.approved === "1" || (Array.isArray(params.approved) && params.approved[0] === "1");
   return (
     <TutorSourceList
       items={listed.status === "ok" ? listed.items : null}
@@ -47,6 +48,7 @@ export default async function TutorSourcesPage({
       canEdit={hasAdminPermission(context.access, "content.edit")}
       canPublish={hasAdminPermission(context.access, "content.publish")}
       failed={listed.status !== "ok"}
+      approvedNotice={approvedNotice}
     />
   );
 }

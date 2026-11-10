@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { ChevronDown, FileText, Plus, Search, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 
 import { AdminSelect, type AdminSelectOption } from "@/components/admin/content/admin-select";
 import { ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
@@ -26,10 +26,9 @@ import {
   type TutorBulkApproveTarget,
 } from "@/lib/tutor/knowledge/bulk-approve.ts";
 import {
-  tutorApprovedPageCount,
-  tutorAwaitingReviewPageCount,
   tutorDocumentFullyApproved,
-  tutorExtractedPageCount,
+  tutorDocumentReviewSourceId,
+  tutorDocumentSummary,
 } from "@/lib/tutor/knowledge/document-approve.ts";
 import { TUTOR_SOURCE_PAGE_SIZE, tutorSourceCoverageLabel, type TutorSourceFilters, type TutorSourceSort } from "@/lib/tutor/knowledge/desk-state.ts";
 import { tutorSubjectSearchAliases } from "@/lib/tutor/knowledge/subject-search.ts";
@@ -64,6 +63,7 @@ export function TutorSourceList({
   canEdit,
   canPublish,
   failed,
+  approvedNotice = false,
 }: {
   items: TutorSourceListItem[] | null;
   total: number;
@@ -74,6 +74,7 @@ export function TutorSourceList({
   canEdit: boolean;
   canPublish: boolean;
   failed: boolean;
+  approvedNotice?: boolean;
 }) {
   const t = useTranslations("admin.tutorSources");
   const locale = useLocale();
@@ -96,7 +97,9 @@ export function TutorSourceList({
   const [bulkError, setBulkError] = useState<string | null>(null);
   const [bulkSummary, setBulkSummary] = useState<{ approvedCount: number; failedCount: number } | null>(null);
   const [failedReasons, setFailedReasons] = useState<Record<string, string>>({});
+  const [prepareReviewNote, setPrepareReviewNote] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Record<string, true>>({});
+  const refreshGeneration = useRef(0);
 
   if (filters.q !== querySource) {
     setQuerySource(filters.q);
@@ -116,6 +119,7 @@ export function TutorSourceList({
     setBulkError(null);
     setBulkSummary(null);
     setFailedReasons({});
+    setPrepareReviewNote(null);
   }
 
   function push(next: TutorSourceFilters, nextPage = 1) {
@@ -204,12 +208,19 @@ export function TutorSourceList({
   async function runBulkApprove(targets: TutorBulkApproveTarget[]) {
     if (approving || targets.length === 0) return;
     const pending = Object.fromEntries(targets.map((target) => [tutorBulkApproveSelectionKey(target), true as const]));
+    const generation = ++refreshGeneration.current;
     setApproving(true);
     setPendingKeys(pending);
     setBulkError(null);
     setBulkSummary(null);
     setFailedReasons({});
+    setPrepareReviewNote(null);
     const result = await approveTutorKnowledgeVersionsBulkAction(targets);
+    if (generation !== refreshGeneration.current) {
+      setApproving(false);
+      setPendingKeys({});
+      return;
+    }
     setApproving(false);
     setPendingKeys({});
     if (result.status === "error") {
@@ -217,23 +228,46 @@ export function TutorSourceList({
       return;
     }
     const summary = summarizeTutorBulkApprove(result.results);
-    setBulkSummary({ approvedCount: summary.approvedCount, failedCount: summary.failedCount });
-    // Approved only after each server-confirmed success; failed rows stay draft with reasons.
+    const needsAck = summary.failed.filter((item) =>
+      item.detail === "revision_changed"
+      || (Boolean(item.preparedRevision) && item.code === "stale"),
+    );
+    const realFailed = summary.failed.filter((item) => !needsAck.includes(item));
+    setBulkSummary({
+      approvedCount: summary.approvedCount,
+      failedCount: realFailed.length,
+    });
+    // Approved only after each server-confirmed success; coverage comes from refresh.
     setRows((current) => {
       let next = current;
       for (const item of summary.approved) {
         next = next.map((row) => applyTutorBulkApproveToRow(row, item));
       }
+      // Keep only rows that still need action after this pass.
+      if (summary.approved.length > 0 && needsAck.length === 0 && realFailed.length === 0) {
+        next = next.filter((row) => {
+          if (!row.sourceId) return true;
+          return !summary.approved.some((ok) => ok.sourceId === row.sourceId);
+        });
+      }
       return next;
     });
     const reasons: Record<string, string> = {};
-    for (const item of summary.failed) {
+    for (const item of realFailed) {
       reasons[tutorBulkApproveSelectionKey(item)] = bulkErrorText(item.code);
     }
     setFailedReasons(reasons);
+    if (needsAck.length > 0) {
+      const retry = tutorBulkApproveRetryTargets(needsAck);
+      setSelected(Object.fromEntries(retry.map((target) => [tutorBulkApproveSelectionKey(target), target])));
+      setPrepareReviewNote(t("preparedReviewBody"));
+      setConfirmOpen(true);
+      setReviewed(false);
+      return;
+    }
     setSelected(
       Object.fromEntries(
-        tutorBulkApproveRetryTargets(summary.failed).map((target) => [tutorBulkApproveSelectionKey(target), target]),
+        tutorBulkApproveRetryTargets(realFailed).map((target) => [tutorBulkApproveSelectionKey(target), target]),
       ),
     );
     setConfirmOpen(false);
@@ -243,6 +277,9 @@ export function TutorSourceList({
 
   return (
     <div className={styles.page}>
+      {approvedNotice ? (
+        <p className={cn(team.status, team.statusOk)} role="status">{t("approveSuccess")}</p>
+      ) : null}
       <header className={styles.head}>
         <div>
           <h1 className={styles.title}>{t("title")}</h1>
@@ -402,135 +439,140 @@ export function TutorSourceList({
               const checked = Boolean(selectKey && selected[selectKey]);
               const failReason = selectKey ? failedReasons[selectKey] : null;
               const rowPending = Boolean(selectKey && pendingKeys[selectKey]);
+              const summary = tutorDocumentSummary(item);
               const fullyApproved = tutorDocumentFullyApproved(item);
+              const displayStatus = rowPending ? "approving" : summary.displayStatus;
               const statusLabel = rowPending
                 ? t("bulk.rowApproving")
-                : item.mixedStatus || tutorAwaitingReviewPageCount(item) > 0
-                  ? t("status.mixed")
-                  : t(`status.${item.status}`);
-              const statusValue = rowPending ? "approving" : item.mixedStatus ? "mixed" : item.status;
+                : t(`status.${displayStatus}` as "status.mixed");
               const coverage = item.rowKind === "unused" ? null : tutorSourceCoverageLabel(item);
-              const extractedCount = tutorExtractedPageCount(item);
-              const approvedCount = tutorApprovedPageCount(item);
-              const pendingCount = tutorAwaitingReviewPageCount(item);
-              const totalPages = coverage ? coverage.end : extractedCount;
+              const extractedCount = summary.extractedCount;
+              const approvedCount = summary.approvedCount;
+              const pendingCount = summary.awaitingCount;
+              const totalPages = coverage?.end && coverage.end >= extractedCount ? coverage.end : extractedCount;
               const subjectLabel = item.subjectId ? subjectName.get(item.subjectId) ?? t("subjectMissing") : t("subjectMissing");
               const rowKey = item.sourceId ?? item.originalId ?? item.curriculumFileId ?? title;
               const fragments = item.fragments ?? [];
-              const canExpand = fragments.length > 1 || (coverage?.gaps.length ?? 0) > 0 || item.mixedStatus === true;
+              const canExpand = fragments.length > 1 || (coverage?.gaps.length ?? 0) > 0 || summary.displayStatus === "mixed";
               const isOpen = Boolean(expanded[rowKey]);
+              const reviewSourceId = tutorDocumentReviewSourceId(item);
+              const reviewHref = !fullyApproved && reviewSourceId
+                ? `${basePath}/${reviewSourceId}`
+                : rowHref;
               return (
-                <div key={rowKey} className={styles.row}>
-                  {canPublish ? (
-                    <span className={styles.selectCol}>
-                      {target && tutorBulkApproveEligible(item) ? (
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          disabled={approving}
-                          aria-label={t("bulk.selectRow", { title })}
-                          onChange={(event) => toggleTarget(target, event.target.checked)}
-                        />
-                      ) : (
-                        <span className={styles.selectPlaceholder} aria-hidden="true" />
-                      )}
-                    </span>
-                  ) : null}
-                  <div className={styles.sourceBlock}>
-                    <Link className={styles.source} href={rowHref}>
-                      <span className={styles.icon} data-kind={item.resourceKind ?? item.status}>
-                        <FileText aria-hidden="true" size={16} />
-                      </span>
-                      <span>
-                        <span className={styles.name}>{title}</span>
-                        {item.rowKind === "unused" ? (
-                          <span className={styles.kind}>{t("unusedFile")}</span>
+                <div key={rowKey} className={styles.row} data-expanded={isOpen || undefined}>
+                  <div className={styles.rowMain}>
+                    {canPublish ? (
+                      <span className={styles.selectCol}>
+                        {target && tutorBulkApproveEligible(item) ? (
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={approving}
+                            aria-label={t("bulk.selectRow", { title })}
+                            onChange={(event) => toggleTarget(target, event.target.checked)}
+                          />
                         ) : (
-                          <>
-                            <span className={styles.kind}>
-                              {kind
-                                ? t("metaLine", { subject: subjectLabel, kind: t(`kind.${kind}`) })
-                                : subjectLabel}
-                            </span>
-                            {extractedCount > 0 || totalPages > 0 ? (
-                              <span className={styles.kindSubtle}>
-                                {fullyApproved || pendingCount < 1
-                                  ? t("coverageSummaryComplete", {
-                                    extracted: extractedCount || totalPages,
-                                    total: totalPages || extractedCount,
-                                  })
-                                  : t("coverageSummaryLine", {
-                                    extracted: extractedCount || totalPages,
-                                    total: totalPages || extractedCount,
-                                    approved: approvedCount,
-                                    pending: pendingCount,
-                                  })}
-                              </span>
-                            ) : null}
-                          </>
+                          <span className={styles.selectPlaceholder} aria-hidden="true" />
                         )}
-                        {failReason ? <span className={styles.bulkFail} role="status">{failReason}</span> : null}
                       </span>
-                    </Link>
-                    {canExpand ? (
-                      <button
-                        type="button"
-                        className={styles.linkButton}
-                        aria-expanded={isOpen}
-                        onClick={() => setExpanded((current) => {
-                          const next = { ...current };
-                          if (isOpen) delete next[rowKey];
-                          else next[rowKey] = true;
-                          return next;
-                        })}
-                      >
-                        {isOpen ? t("hideFragments") : t("showFragments", { count: Math.max(fragments.length, coverage?.rangeCount ?? 0) })}
-                      </button>
                     ) : null}
-                    {isOpen ? (
-                      <ul className={styles.fragmentList}>
-                        {fragments.length > 0
-                          ? fragments.map((fragment, index) => (
-                            <li key={`${fragment.originalId ?? fragment.sourceId ?? index}-${fragment.rangeStart ?? 0}`}>
-                              {fragment.rangeStart && fragment.rangeEnd
-                                ? t("pdfPageRange", { start: fragment.rangeStart, end: fragment.rangeEnd })
-                                : t("untitled")}
-                              {" · "}
-                              {fragment.status ? t(`status.${fragment.status}`) : t("status.staged")}
-                            </li>
-                          ))
-                          : coverage?.gaps.map((gap) => (
-                            <li key={`${gap.start}-${gap.end}`}>
-                              {t("coverageGaps", { gaps: `${gap.start}–${gap.end}` })}
-                            </li>
-                          ))}
-                      </ul>
-                    ) : null}
+                    <div className={styles.sourceBlock}>
+                      <Link className={styles.source} href={reviewHref}>
+                        <span className={styles.icon} data-kind={item.resourceKind ?? item.status}>
+                          <FileText aria-hidden="true" size={16} />
+                        </span>
+                        <span>
+                          <span className={styles.name}>{title}</span>
+                          {item.rowKind === "unused" ? (
+                            <span className={styles.kind}>{t("unusedFile")}</span>
+                          ) : (
+                            <>
+                              <span className={styles.kind}>
+                                {kind
+                                  ? t("metaLine", { subject: subjectLabel, kind: t(`kind.${kind}`) })
+                                  : subjectLabel}
+                              </span>
+                              {extractedCount > 0 || totalPages > 0 ? (
+                                <span className={styles.kindSubtle}>
+                                  {fullyApproved || pendingCount < 1
+                                    ? t("coverageSummaryComplete", {
+                                      extracted: extractedCount || totalPages,
+                                      total: totalPages || extractedCount,
+                                    })
+                                    : t("coverageSummaryLine", {
+                                      extracted: extractedCount || totalPages,
+                                      total: totalPages || extractedCount,
+                                      approved: approvedCount,
+                                      pending: pendingCount,
+                                    })}
+                                </span>
+                              ) : null}
+                            </>
+                          )}
+                          {failReason ? <span className={styles.bulkFail} role="status">{failReason}</span> : null}
+                        </span>
+                      </Link>
+                      {canExpand ? (
+                        <button
+                          type="button"
+                          className={styles.linkButton}
+                          aria-expanded={isOpen}
+                          onClick={() => setExpanded((current) => {
+                            const next = { ...current };
+                            if (isOpen) delete next[rowKey];
+                            else next[rowKey] = true;
+                            return next;
+                          })}
+                        >
+                          {isOpen ? t("hideFragments") : t("showFragments", { count: Math.max(fragments.length, coverage?.rangeCount ?? 0) })}
+                        </button>
+                      ) : null}
+                    </div>
+                    <span className={styles.subject}>{subjectLabel}</span>
+                    <span className={styles.badge} data-status={displayStatus} aria-live={rowPending ? "polite" : undefined}>
+                      <span className={styles.dot} aria-hidden="true" />
+                      {statusLabel}
+                    </span>
+                    <span className={styles.rowActions}>
+                      <Link className={styles.openButton} href={reviewHref}>
+                        {fullyApproved ? t("open") : t("reviewAndApprove")}
+                      </Link>
+                      {canEdit ? (
+                        <button
+                          type="button"
+                          className={styles.iconButton}
+                          aria-label={item.curriculumFileId && (item.mixedStatus || item.status === "approved" || item.approvedNumber) ? t("withdrawDocument") : t("delete")}
+                          title={item.curriculumFileId && (item.mixedStatus || item.status === "approved" || item.approvedNumber) ? t("withdrawDocument") : t("delete")}
+                          onClick={() => {
+                            setDeleteError(null);
+                            setDeleteTarget(item);
+                          }}
+                        >
+                          <Trash2 aria-hidden="true" size={16} />
+                        </button>
+                      ) : null}
+                    </span>
                   </div>
-                  <span className={styles.subject}>{subjectLabel}</span>
-                  <span className={styles.badge} data-status={statusValue} aria-live={rowPending ? "polite" : undefined}>
-                    <span className={styles.dot} aria-hidden="true" />
-                    {statusLabel}
-                  </span>
-                  <span className={styles.rowActions}>
-                    <Link className={styles.openButton} href={rowHref}>
-                      {fullyApproved ? t("open") : t("reviewAndApprove")}
-                    </Link>
-                    {canEdit ? (
-                      <button
-                        type="button"
-                        className={styles.iconButton}
-                        aria-label={item.curriculumFileId && (item.mixedStatus || item.status === "approved" || item.approvedNumber) ? t("withdrawDocument") : t("delete")}
-                        title={item.curriculumFileId && (item.mixedStatus || item.status === "approved" || item.approvedNumber) ? t("withdrawDocument") : t("delete")}
-                        onClick={() => {
-                          setDeleteError(null);
-                          setDeleteTarget(item);
-                        }}
-                      >
-                        <Trash2 aria-hidden="true" size={16} />
-                      </button>
-                    ) : null}
-                  </span>
+                  {isOpen ? (
+                    <ul className={styles.fragmentList}>
+                      {fragments.length > 0
+                        ? fragments.map((fragment, index) => (
+                          <li key={`${fragment.originalId ?? fragment.sourceId ?? index}-${fragment.rangeStart ?? 0}`}>
+                            {fragment.rangeStart && fragment.rangeEnd
+                              ? t("pdfPageRange", { start: fragment.rangeStart, end: fragment.rangeEnd })
+                              : t("untitled")}
+                            {" · "}
+                            {fragment.status ? t(`status.${fragment.status}`) : t("status.staged")}
+                          </li>
+                        ))
+                        : coverage?.gaps.map((gap) => (
+                          <li key={`${gap.start}-${gap.end}`}>
+                            {t("coverageGaps", { gaps: `${gap.start}–${gap.end}` })}
+                          </li>
+                        ))}
+                    </ul>
+                  ) : null}
                 </div>
               );
             })}
@@ -552,16 +594,19 @@ export function TutorSourceList({
       </section>
       <ConfirmDialog
         open={confirmOpen}
-        title={t("bulk.confirmTitle")}
-        description={t("bulk.confirmBody")}
+        title={prepareReviewNote ? t("preparedReviewTitle") : t("bulk.confirmTitle")}
+        description={prepareReviewNote ?? t("bulk.confirmBody")}
         cancelLabel={t("cancel")}
-        confirmLabel={t("bulk.confirmApprove")}
+        confirmLabel={prepareReviewNote ? t("confirmApproval") : t("bulk.confirmApprove")}
         pendingLabel={t("bulk.approving")}
         pending={approving}
         confirmDisabled={!reviewed || selectedCount === 0}
         error={bulkError}
         onCancel={() => {
-          if (!approving) setConfirmOpen(false);
+          if (!approving) {
+            setConfirmOpen(false);
+            setPrepareReviewNote(null);
+          }
         }}
         onConfirm={() => void runBulkApprove(selectedList)}
       >
@@ -592,7 +637,7 @@ export function TutorSourceList({
         </ul>
         <label className={styles.bulkReview}>
           <input type="checkbox" checked={reviewed} disabled={approving} onChange={(event) => setReviewed(event.target.checked)} />
-          <span>{t("bulk.reviewedConfirm")}</span>
+          <span>{prepareReviewNote ? t("preparedRevisionAck") : t("bulk.reviewedConfirm")}</span>
         </label>
       </ConfirmDialog>
       <ConfirmDialog

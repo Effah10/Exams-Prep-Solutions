@@ -137,20 +137,22 @@ export function parseTutorBulkApproveRequest(input: unknown): { ok: true; target
   return { ok: true, targets };
 }
 
-/** Mark a list row approved after a successful bulk item without waiting for a full refresh. */
+/**
+ * Apply a server-confirmed bulk approval to the list row.
+ * Does not invent full-document approved coverage — refresh replaces counts.
+ */
 export function applyTutorBulkApproveToRow(item: TutorSourceListItem, result: Extract<TutorBulkApproveItemResult, { status: "ok" }>): TutorSourceListItem {
   if (item.sourceId !== result.sourceId) return item;
-  return {
+  const next: TutorSourceListItem = {
     ...item,
-    status: "approved",
     draftVersionId: null,
     draftNumber: null,
     draftSha: null,
     approvedVersionId: result.versionId,
     approvedNumber: result.versionNumber,
-    mixedStatus: false,
-    approvedCoverage: item.extractedCoverage
-      ? { ...item.extractedCoverage, complete: item.extractedCoverage.complete === true }
-      : item.approvedCoverage,
+    status: "approved",
+    documentStatus: item.mixedStatus ? "mixed" : item.documentStatus === "mixed" ? "mixed" : "approved",
   };
+  // Keep prior approvedCoverage; a follow-up refresh supplies the authoritative union.
+  return next;
 }

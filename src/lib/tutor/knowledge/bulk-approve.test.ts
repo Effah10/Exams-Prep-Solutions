@@ -161,8 +161,25 @@ test("batches stay bounded and partial failures keep only failed selections for 
   }]);
 });
 
-test("successful rows flip to approved locally and become ineligible for repeat approval", () => {
-  const draft = item();
+test("successful rows clear drafts without inventing full approved coverage", () => {
+  const draft = item({
+    mixedStatus: false,
+    approvedCoverage: {
+      start: 1,
+      end: 78,
+      pages: Array.from({ length: 78 }, (_, i) => i + 1),
+      gaps: [],
+      complete: true,
+    },
+    extractedCoverage: {
+      start: 1,
+      end: 78,
+      pages: Array.from({ length: 78 }, (_, i) => i + 1),
+      gaps: [],
+      complete: true,
+    },
+  });
+  const priorCoverage = draft.approvedCoverage;
   const updated = applyTutorBulkApproveToRow(draft, {
     status: "ok",
     sourceId: draft.sourceId!,
@@ -174,5 +191,6 @@ test("successful rows flip to approved locally and become ineligible for repeat 
   assert.equal(updated.approvedVersionId, draft.draftVersionId);
   assert.equal(updated.draftVersionId, null);
   assert.equal(updated.draftSha, null);
+  assert.equal(updated.approvedCoverage, priorCoverage);
   assert.equal(tutorBulkApproveEligible(updated), false);
 });
