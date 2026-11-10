@@ -35,6 +35,13 @@ export type TutorBulkApproveItemResult =
       draftNumber: number | null;
       code: string;
       detail?: string;
+      preparedVersionId?: string;
+      preparedRevision?: string;
+      preparedScope?: {
+        sectionCount: number | null;
+        pageStart: number | null;
+        pageEnd: number | null;
+      } | null;
     };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -81,8 +88,11 @@ export function tutorBulkApproveRetryTargets(
   return failed.map((row) => ({
     sourceId: row.sourceId,
     curriculumFileId: row.curriculumFileId ?? null,
-    versionId: row.versionId,
-    expectedRevision: row.expectedRevision,
+    versionId: row.preparedVersionId && /^[0-9a-f-]{36}$/i.test(row.preparedVersionId) ? row.preparedVersionId : row.versionId,
+    expectedRevision:
+      row.preparedRevision && /^[a-f0-9]{64}$/.test(row.preparedRevision)
+        ? row.preparedRevision
+        : row.expectedRevision,
     documentTitle: row.documentTitle,
     draftNumber: row.draftNumber,
     awaitingReview: true,

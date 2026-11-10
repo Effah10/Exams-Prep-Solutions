@@ -72,8 +72,22 @@ export type TutorDeskApi = {
   approve: (
     versionId: string,
     revision: string,
-    options?: { sourceId?: string | null; curriculumFileId?: string | null },
-  ) => Promise<{ status: "ok"; contentSha256: string; versionId?: string; versionNumber?: number } | { status: "error"; code: string }>;
+    options?: {
+      sourceId?: string | null;
+      curriculumFileId?: string | null;
+      acknowledgedRevision?: string | null;
+    },
+  ) => Promise<
+    | { status: "ok"; contentSha256: string; versionId?: string; versionNumber?: number }
+    | {
+        status: "error";
+        code: string;
+        outcome?: string;
+        versionId?: string;
+        contentSha256?: string;
+        preparedScope?: { sectionCount: number | null; pageStart: number | null; pageEnd: number | null } | null;
+      }
+  >;
   withdraw: (versionId: string, reason: string) => Promise<{ status: "ok" } | { status: "error"; code: string }>;
   loadLatest: (versionId: string, original: TutorDeskSnapshot["original"]) => Promise<{ status: "ok"; model: TutorDeskSnapshot } | { status: "error"; code: string }>;
   preview: (input: unknown) => Promise<{ status: "ok"; preview: TutorDeskPreview; approvedCount: number } | { status: "error"; code: string }>;
@@ -104,7 +118,14 @@ const realApi: TutorDeskApi = {
         versionId: result.versionId,
         versionNumber: result.versionNumber,
       }
-      : result;
+      : {
+        status: "error" as const,
+        code: result.code,
+        outcome: result.outcome,
+        versionId: result.versionId,
+        contentSha256: result.contentSha256,
+        preparedScope: result.preparedScope,
+      };
   },
   withdraw: async (versionId, reason) => {
     const result = await withdrawTutorKnowledgeVersionAction(versionId, reason);
@@ -216,6 +237,12 @@ export function TutorSourceEditor({
   const [openSection, setOpenSection] = useState<string | null>(null);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [withdrawError, setWithdrawError] = useState<string | null>(null);
+  const [preparedReview, setPreparedReview] = useState<{
+    versionId: string;
+    contentSha256: string;
+    scope: { sectionCount: number | null; pageStart: number | null; pageEnd: number | null } | null;
+    acknowledged: boolean;
+  } | null>(null);
   const [extractingAll, setExtractingAll] = useState(false);
   const canExtractAll = Boolean(
     continuation
@@ -426,14 +453,37 @@ export function TutorSourceEditor({
 
   async function approve() {
     if (pending || model.status === "approved" || !model.versionId || !approveReady || !model.loadedRevision || approvalGaps.length > 0) return;
-    const revision = model.loadedRevision;
+    if (preparedReview && !preparedReview.acknowledged) {
+      setMessageTone("error");
+      setMessage(t("preparedRevisionNeedAck"));
+      return;
+    }
+    const revision = preparedReview?.contentSha256 ?? model.loadedRevision;
+    const versionId = preparedReview?.versionId ?? model.versionId;
     setPending("approve");
-    const result = await api.approve(model.versionId, revision, {
+    const result = await api.approve(versionId, revision, {
       sourceId: model.sourceId,
       curriculumFileId: continuation?.fileId ?? null,
+      acknowledgedRevision: preparedReview?.acknowledged ? preparedReview.contentSha256 : null,
     });
     setPending(null);
     if (result.status === "error") {
+      if (result.outcome === "revision_changed" && result.contentSha256 && result.versionId) {
+        setPreparedReview({
+          versionId: result.versionId,
+          contentSha256: result.contentSha256,
+          scope: result.preparedScope ?? null,
+          acknowledged: false,
+        });
+        setModel({
+          ...model,
+          versionId: result.versionId,
+          loadedRevision: result.contentSha256,
+        });
+        setMessageTone("error");
+        setMessage(t("preparedRevisionChanged"));
+        return;
+      }
       if (nextDeskStep(result.code) === "hold") holdStale();
       else {
         setMessageTone("error");
@@ -441,6 +491,7 @@ export function TutorSourceEditor({
       }
       return;
     }
+    setPreparedReview(null);
     setModel({
       ...model,
       status: "approved",
@@ -906,7 +957,17 @@ export function TutorSourceEditor({
       <div className={styles.actions}>
         {showContinue ? <Button variant="brand" pending={pending === "continue"} disabled={pending !== null} pendingLabel={t("saving")} onClick={() => void saveAndContinue()}>{t("saveContinue")}</Button> : null}
         {showSave && !showApprove ? <Button variant={showContinue ? "brandOutline" : "brand"} pending={pending === "save"} disabled={pending !== null} pendingLabel={t("saving")} onClick={() => void save(model.status)}>{saveReviewed ? t("saveReviewed") : t("save")}</Button> : null}
-        {showApprove ? <Button variant="brand" pending={pending === "approve"} disabled={pending !== null} pendingLabel={t("approving")} onClick={() => void approve()}>{t("approve")}</Button> : null}
+        {showApprove ? (
+          <Button
+            variant="brand"
+            pending={pending === "approve"}
+            disabled={pending !== null || (preparedReview != null && !preparedReview.acknowledged)}
+            pendingLabel={t("approving")}
+            onClick={() => void approve()}
+          >
+            {t("approve")}
+          </Button>
+        ) : null}
         {model.status === "approved" ? <Button variant="brand" href={basePath}>{t("backToSources")}</Button> : <Button variant="brandOutline" href={basePath}>{t("cancel")}</Button>}
         {showCorrection ? <Button variant="brandOutline" pending={pending === "save"} disabled={pending !== null} pendingLabel={t("saving")} onClick={() => void save("approved")}>{t("correction")}</Button> : null}
         {canPublish && model.versionId && (model.status === "draft" || model.status === "approved") ? (
@@ -926,6 +987,26 @@ export function TutorSourceEditor({
           />
         ) : null}
         {model.status === "approved" ? <p className={styles.note}>{t("retrievalNote")}</p> : null}
+        {preparedReview ? (
+          <div className={styles.note} role="status">
+            <p>
+              {t("preparedRevisionScope", {
+                start: preparedReview.scope?.pageStart ?? "—",
+                end: preparedReview.scope?.pageEnd ?? "—",
+                count: preparedReview.scope?.sectionCount ?? 0,
+              })}
+            </p>
+            <label className={styles.bulkReview}>
+              <input
+                type="checkbox"
+                checked={preparedReview.acknowledged}
+                disabled={pending !== null}
+                onChange={(event) => setPreparedReview({ ...preparedReview, acknowledged: event.target.checked })}
+              />
+              <span>{t("preparedRevisionAck")}</span>
+            </label>
+          </div>
+        ) : null}
         {showApprove ? <p className={styles.note}>{t("approveNote")}</p> : null}
       </div>
       <ConfirmDialog

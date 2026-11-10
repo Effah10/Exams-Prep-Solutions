@@ -165,6 +165,20 @@ export type TutorEvidenceEnvelope = {
   status: TutorResponseContract["status"];
 };
 
+export type TutorPreparedDocumentScope = {
+  sectionCount: number | null;
+  pageStart: number | null;
+  pageEnd: number | null;
+};
+
 export type TutorKnowledgeActionResult =
-  | { status: "ok"; sourceId: string; versionId: string; versionNumber: number; contentSha256: string }
-  | { status: "error"; code: string };
+  | { status: "ok"; sourceId: string; versionId: string; versionNumber: number; contentSha256: string; outcome?: string }
+  | {
+      status: "error";
+      code: string;
+      outcome?: string;
+      detail?: string;
+      versionId?: string;
+      contentSha256?: string;
+      preparedScope?: TutorPreparedDocumentScope | null;
+    };

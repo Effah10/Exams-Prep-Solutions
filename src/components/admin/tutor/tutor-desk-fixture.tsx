@@ -128,21 +128,33 @@ export function TutorDeskFixture({ canEdit, canPublish, basePath, blank = false,
           linked: Boolean(stored.original),
         };
       },
-      approve: async (_versionId, expected) => {
-        // Fixture mirrors 085 supersede: a correction draft may replace the live approved revision.
+      approve: async (_versionId, expected, options) => {
+        // Fixture mirrors 085 supersede + revision acknowledgement.
         if (stored.status === "approved" && expected === storedRevision) {
           return { status: "ok", contentSha256: expected, versionId: stored.versionId ?? undefined, versionNumber: stored.versionNumber ?? undefined };
         }
-        if (expected !== storedRevision) return { status: "error", code: "stale" };
         if (stored.status !== "draft") return { status: "error", code: "invalid" };
+        const ack = (options?.acknowledgedRevision ?? "").toLowerCase();
+        if (expected !== storedRevision && ack !== storedRevision) {
+          // Preparation consolidated a newer revision; require acknowledgement of that hash.
+          return {
+            status: "error",
+            code: "stale",
+            outcome: "revision_changed",
+            versionId: stored.versionId ?? "f0540000-0000-4000-8000-000000000012",
+            contentSha256: storedRevision ?? expected,
+            preparedScope: { sectionCount: stored.sections.length, pageStart: 1, pageEnd: Math.max(1, stored.sections.length) },
+          };
+        }
+        const live = storedRevision ?? expected;
         const versionNumber = stored.versionNumber ?? 1;
         setStored({
           ...stored,
           status: "approved",
           approvedNumber: versionNumber,
-          loadedRevision: expected,
+          loadedRevision: live,
         });
-        return { status: "ok", contentSha256: expected, versionId: stored.versionId ?? undefined, versionNumber };
+        return { status: "ok", contentSha256: live, versionId: stored.versionId ?? undefined, versionNumber };
       },
       withdraw: async () => {
         setStored({ ...stored, status: "withdrawn" });

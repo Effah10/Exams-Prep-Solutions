@@ -143,13 +143,19 @@ test("batches stay bounded and partial failures keep only failed selections for 
       documentTitle: targets[1].documentTitle,
       draftNumber: targets[1].draftNumber,
       code: "stale",
+      preparedVersionId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      preparedRevision: SHA2,
     },
   ]);
   assert.equal(summary.approvedCount, 1);
   assert.equal(summary.failedCount, 1);
   assert.deepEqual(tutorBulkApproveRetryTargets(summary.failed), [{
-    ...targets[1],
+    sourceId: targets[1].sourceId,
     curriculumFileId: null,
+    versionId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    expectedRevision: SHA2,
+    documentTitle: targets[1].documentTitle,
+    draftNumber: targets[1].draftNumber,
     awaitingReview: true,
   }]);
 });

@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 /**
- * Local DB journey for migration 085:
- * fragmented Additional Mathematics / Geography → prepare → approve (supersede).
- * Does not touch hosted databases.
+ * Local DB regression for migration 085 corrections:
+ * - 41–78 approved, no canonical draft, 1–40 unlinked workspace → prepare creates draft (not already_approved)
+ * - Geography equivalent
+ * - revision_changed requires acknowledgement before approve
+ * - covered incomplete notes do not block; unique approved index + supersede retained
  *
  *   CONFIRM_TUTOR_085_VERIFY=1 node scripts/_verify-085-approve-supersede.mjs
  */
@@ -123,27 +125,52 @@ async function resolveSubject(client, preferredId, name) {
 }
 
 /**
- * Seed one logical document with an approved late range and a draft early range
- * (the Additional Mathematics / Geography fragmentation pattern).
+ * Exact production failure shape: approved late pages only, no draft, early pages in unlinked workspace.
  */
-async function seedFragmentedDocument(client, editor, {
+async function seedApprovedTailUnlinkedHead(client, editor, {
   title,
   subjectId,
   approvedStart,
   approvedEnd,
-  draftStart,
-  draftEnd,
+  pendingStart,
+  pendingEnd,
+  pageCount,
 }) {
   const fileId = uid();
   const sourceId = uid();
   const approvedVer = uid();
-  const draftVer = uid();
   const approvedOrig = uid();
-  const draftOrig = uid();
-  const fileSha = sha(`085-${title}-${fileId}`);
-  const provenance = "085-local-verify";
-  const pageCount = draftEnd;
-  const placeholder = sha(`085-placeholder-${approvedVer}`);
+  const pendingOrig = uid();
+  const fileSha = sha(`085-exact-${title}-${fileId}`);
+  const provenance = "085-local-verify-publisher";
+
+  const approvedSections = [];
+  for (let page = approvedStart; page <= approvedEnd; page += 1) {
+    approvedSections.push({
+      sectionLabel: `PDF page ${page}`,
+      pageStart: page,
+      pageEnd: page,
+      bodyText: `${title} approved page ${page}`,
+    });
+  }
+  const pendingSections = [];
+  for (let page = pendingStart; page <= pendingEnd; page += 1) {
+    pendingSections.push({
+      sectionLabel: `PDF page ${page}`,
+      pageStart: page,
+      pageEnd: page,
+      bodyText: `${title} pending page ${page}`,
+    });
+  }
+
+  const cleanedApproved = await client.query(
+    `select public.tutor_knowledge_clean_sections($1::jsonb) as sections`,
+    [JSON.stringify(approvedSections)],
+  );
+  const approvedHash = (await client.query(
+    `select public.tutor_knowledge_content_hash($1, null, null, $2::jsonb) as hash`,
+    [provenance, JSON.stringify(cleanedApproved.rows[0].sections)],
+  )).rows[0].hash;
 
   await client.query(
     `insert into public.tutor_curriculum_files
@@ -157,61 +184,34 @@ async function seedFragmentedDocument(client, editor, {
      values ($1::uuid, 'GH', 'wassce', $2::uuid, 'shs', 'en', $3, 'teaching_explanation', true, $4::uuid)`,
     [sourceId, subjectId, title, editor],
   );
-
-  async function insertVersionWithPages(versionId, versionNumber, labelPrefix, start, end) {
-    const rawSections = [];
-    let order = 0;
-    for (let page = start; page <= end; page += 1) {
-      rawSections.push({
-        sectionLabel: `PDF page ${page}`,
-        pageStart: page,
-        pageEnd: page,
-        bodyText: `${title} ${labelPrefix} page ${page}`,
-      });
-      order += 1;
-    }
-    const cleaned = await client.query(
-      `select public.tutor_knowledge_clean_sections($1::jsonb) as sections`,
-      [JSON.stringify(rawSections)],
-    );
-    const hashRow = await client.query(
-      `select public.tutor_knowledge_content_hash($1, null, null, $2::jsonb) as hash`,
-      [provenance, JSON.stringify(cleaned.rows[0].sections)],
-    );
-    const contentHash = hashRow.rows[0].hash;
+  await client.query(
+    `insert into public.tutor_knowledge_versions
+       (id, source_id, version_number, status, provenance_label, content_sha256, created_by)
+     values ($1::uuid, $2::uuid, 1, 'draft', $3, $4, $5::uuid)`,
+    [approvedVer, sourceId, provenance, approvedHash, editor],
+  );
+  for (const section of cleanedApproved.rows[0].sections) {
     await client.query(
-      `insert into public.tutor_knowledge_versions
-         (id, source_id, version_number, status, provenance_label, content_sha256, created_by)
-       values ($1::uuid, $2::uuid, $3, 'draft', $4, $5, $6::uuid)`,
-      [versionId, sourceId, versionNumber, provenance, contentHash, editor],
+      `insert into public.tutor_knowledge_sections
+         (version_id, section_order, section_label, page_start, page_end, body_text)
+       values ($1::uuid, $2, $3, $4, $5, $6)`,
+      [approvedVer, section.order, section.label, section.pageStart, section.pageEnd, section.text],
     );
-    for (const section of cleaned.rows[0].sections) {
-      await client.query(
-        `insert into public.tutor_knowledge_sections
-           (version_id, section_order, section_label, page_start, page_end, body_text)
-         values ($1::uuid, $2, $3, $4, $5, $6)`,
-        [versionId, section.order, section.label, section.pageStart, section.pageEnd, section.text],
-      );
-    }
-    return contentHash;
   }
-
-  const approvedHash = await insertVersionWithPages(approvedVer, 1, "approved", approvedStart, approvedEnd);
   await client.query(
     `update public.tutor_knowledge_versions
      set status = 'approved', approved_by = $2::uuid, approved_at = now()
      where id = $1::uuid`,
     [approvedVer, editor],
   );
-  const draftHash = await insertVersionWithPages(draftVer, 2, "full", draftStart, draftEnd);
 
-  const earlyEnd = approvedStart > draftStart ? approvedStart - 1 : draftEnd;
+  // Historical incomplete note on the approved original — pages later filled by sibling workspace.
   await client.query(
     `insert into public.tutor_knowledge_originals
-       (id, filename, content_sha256, byte_size, mime_type, original_bytes, curriculum_file_id, range_start, range_end, source_id, created_by)
-     values
-       ($1::uuid, $2, $3, 10, 'application/pdf', null, $4::uuid, $5, $6, $7::uuid, $8::uuid),
-       ($9::uuid, $2, $3, 10, 'application/pdf', null, $4::uuid, $10, $11, $7::uuid, $8::uuid)`,
+       (id, filename, content_sha256, byte_size, mime_type, original_bytes, curriculum_file_id,
+        range_start, range_end, source_id, extraction_notes, created_by)
+     values ($1::uuid, $2, $3, 10, 'application/pdf', null, $4::uuid, $5, $6, $7::uuid,
+             array['page_count:' || $8::text, 'incomplete:' || $9::text || '-' || $10::text]::text[], $11::uuid)`,
     [
       approvedOrig,
       `${title}.pdf`,
@@ -220,22 +220,133 @@ async function seedFragmentedDocument(client, editor, {
       approvedStart,
       approvedEnd,
       sourceId,
+      pageCount,
+      pendingStart,
+      pendingEnd,
       editor,
-      draftOrig,
-      draftStart,
-      earlyEnd,
     ],
   );
 
-  return {
-    fileId,
-    sourceId,
-    approvedVer,
-    draftVer,
-    draftHash,
-    approvedHash,
-    pageCount,
-  };
+  await client.query(
+    `insert into public.tutor_knowledge_originals
+       (id, filename, content_sha256, byte_size, mime_type, original_bytes, curriculum_file_id,
+        range_start, range_end, source_id, created_by)
+     values ($1::uuid, $2, $3, 10, 'application/pdf', null, $4::uuid, $5, $6, null, $7::uuid)`,
+    [pendingOrig, `${title}.pdf`, fileSha, fileId, pendingStart, pendingEnd, editor],
+  );
+
+  const workspaceHash = sha(`085-workspace-${pendingOrig}`);
+  await client.query(
+    `insert into public.tutor_knowledge_workspaces
+       (original_id, created_by, document_title, subject_id, resource_kind, country_code, curriculum_code,
+        level_code, language_code, provenance_label, sections, extraction_reviewed, content_sha256)
+     values ($1::uuid, $2::uuid, $3, $4::uuid, 'teaching_explanation', 'GH', 'wassce', 'shs', 'en', $5, $6::jsonb, true, $7)`,
+    [pendingOrig, editor, title, subjectId, provenance, JSON.stringify(pendingSections), workspaceHash],
+  );
+
+  // No draft on the canonical source.
+  const drafts = await client.query(
+    `select count(*)::int as n from public.tutor_knowledge_versions where source_id = $1::uuid and status = 'draft'`,
+    [sourceId],
+  );
+  assert.equal(drafts.rows[0].n, 0, "seed must leave no canonical draft");
+
+  return { fileId, sourceId, approvedVer, approvedOrig, pendingOrig, approvedHash, pageCount };
+}
+
+async function sectionStats(client, sourceId) {
+  const pages = await client.query(
+    `select min(page_start)::int as lo, max(page_end)::int as hi, count(*)::int as n
+     from public.tutor_knowledge_sections s
+     join public.tutor_knowledge_versions v on v.id = s.version_id
+     where v.source_id = $1::uuid and v.status = 'approved'`,
+    [sourceId],
+  );
+  return pages.rows[0];
+}
+
+async function approveDocumentJourney(client, editor, seed, staleClientHash) {
+  // Premature already_approved must not fire while unlinked workspace remains.
+  const premature = await rpc(client, editor, "admin_prepare_tutor_document_approval", [
+    seed.sourceId,
+    seed.fileId,
+    null,
+  ]);
+  assert.equal(premature.ok, true, `prepare: ${premature.error}`);
+  assert.notEqual(premature.data?.outcome, "already_approved", JSON.stringify(premature.data));
+  assert.ok(["ready", "revision_changed"].includes(premature.data?.outcome), JSON.stringify(premature.data));
+  assert.equal(premature.data?.status, "draft");
+  assert.ok(premature.data?.versionId);
+  assert.ok(premature.data?.contentSha256);
+  assert.ok(premature.data?.scope?.pageStart <= seed.pageCount);
+
+  // Stale client revision → revision_changed, must not auto-approve.
+  const changed = await rpc(client, editor, "admin_prepare_tutor_document_approval", [
+    seed.sourceId,
+    seed.fileId,
+    staleClientHash,
+  ]);
+  assert.equal(changed.ok, true, changed.error);
+  assert.equal(changed.data?.outcome, "revision_changed");
+  assert.equal(changed.data?.requiresAcknowledgement, true);
+
+  const silentApprove = await rpc(client, editor, "admin_approve_tutor_knowledge_version", [
+    changed.data.versionId,
+    staleClientHash,
+  ]);
+  assert.equal(silentApprove.ok, false);
+  assert.match(silentApprove.error || "", /TUTOR_STALE/);
+
+  // Acknowledged prepared revision → approve with supersede.
+  const approved = await rpc(client, editor, "admin_approve_tutor_knowledge_version", [
+    changed.data.versionId,
+    changed.data.contentSha256,
+  ]);
+  assert.equal(approved.ok, true, `approve: ${approved.error}`);
+  assert.ok(["replaced", "approved"].includes(approved.data?.outcome), JSON.stringify(approved.data));
+
+  const prev = await client.query(
+    `select status, withdrawal_reason from public.tutor_knowledge_versions where id = $1::uuid`,
+    [seed.approvedVer],
+  );
+  assert.equal(prev.rows[0].status, "withdrawn");
+  assert.match(prev.rows[0].withdrawal_reason || "", /superseded/);
+
+  // Retry already_approved without duplicating sections.
+  const againPrep = await rpc(client, editor, "admin_prepare_tutor_document_approval", [
+    seed.sourceId,
+    seed.fileId,
+    null,
+  ]);
+  assert.equal(againPrep.ok, true, againPrep.error);
+  assert.equal(againPrep.data?.outcome, "already_approved");
+
+  const againApprove = await rpc(client, editor, "admin_approve_tutor_knowledge_version", [
+    approved.data.versionId,
+    approved.data.contentSha256,
+  ]);
+  assert.equal(againApprove.ok, true, againApprove.error);
+  assert.equal(againApprove.data?.outcome, "already_approved");
+
+  const draftCount = await client.query(
+    `select count(*)::int as n from public.tutor_knowledge_versions where source_id = $1::uuid and status = 'draft'`,
+    [seed.sourceId],
+  );
+  assert.equal(draftCount.rows[0].n, 0);
+
+  const stats = await sectionStats(client, seed.sourceId);
+  assert.equal(stats.lo, 1);
+  assert.equal(stats.hi, seed.pageCount);
+  assert.equal(stats.n, seed.pageCount);
+
+  // Historical incomplete note is covered by sibling ranges → not incomplete.
+  const incomplete = await client.query(
+    `select public.tutor_document_extraction_incomplete($1::uuid) as incomplete`,
+    [seed.sourceId],
+  );
+  assert.equal(incomplete.rows[0].incomplete, false);
+
+  return { prepared: premature.data, approved: approved.data, stats };
 }
 
 async function main() {
@@ -248,165 +359,69 @@ async function main() {
     const { rows: defs } = await client.query(
       `select proname from pg_proc
        where pronamespace = 'public'::regnamespace
-         and proname in ('admin_approve_tutor_knowledge_version','admin_prepare_tutor_document_approval')`,
+         and proname in (
+           'admin_approve_tutor_knowledge_version',
+           'admin_prepare_tutor_document_approval',
+           'tutor_document_extraction_incomplete'
+         )`,
     );
-    assert.equal(defs.length, 2, "085 functions present");
+    assert.equal(defs.length, 3, "085 functions present");
 
-    const { rows: guard } = await client.query(
-      `select pg_get_functiondef('public.tutor_knowledge_versions_guard()'::regprocedure) as def`,
+    const { rows: prepareDef } = await client.query(
+      `select pg_get_functiondef('public.admin_prepare_tutor_document_approval(uuid,uuid,text)'::regprocedure) as def`,
     );
-    assert.match(guard[0].def, /old\.status = 'approved' and new\.status = 'withdrawn'/);
+    assert.doesNotMatch(prepareDef[0].def, /v_repair := null/);
+    assert.match(prepareDef[0].def, /tutor_curriculum_files/);
+    assert.match(prepareDef[0].def, /v_pending_unlinked/);
+    assert.match(prepareDef[0].def, /requiresAcknowledgement/);
 
     const editor = await findOrSeedEditor(client);
     const mathsId = await resolveSubject(client, MATHS, "Mathematics");
     const geoId = await resolveSubject(client, GEO, "Geography");
 
-    // Fragmentation pattern matching production (scaled to section limits for local seed):
-    // Additional Mathematics style: late pages approved, early pages pending, full draft ready.
-    const math = await seedFragmentedDocument(client, editor, {
+    const math = await seedApprovedTailUnlinkedHead(client, editor, {
       title: "LM additional mathematics section 1 TV",
       subjectId: mathsId,
-      approvedStart: 21,
-      approvedEnd: 30,
-      draftStart: 1,
-      draftEnd: 30,
+      approvedStart: 41,
+      approvedEnd: 78,
+      pendingStart: 1,
+      pendingEnd: 40,
+      pageCount: 78,
     });
+    const mathResult = await approveDocumentJourney(client, editor, math, "a".repeat(64));
 
-    // Naive approve of draft while approved exists MUST still hit unique protection if supersede fails;
-    // with 085, approve should supersede.
-    const naive = await rpc(client, editor, "admin_approve_tutor_knowledge_version", [
-      math.draftVer,
-      math.draftHash,
-    ]);
-    assert.equal(naive.ok, true, `math naive approve via supersede: ${naive.error}`);
-    assert.equal(naive.data?.outcome, "replaced");
-    assert.equal(naive.data?.status, "approved");
-
-    const mathPrev = await client.query(
-      `select status, withdrawal_reason from public.tutor_knowledge_versions where id = $1::uuid`,
-      [math.approvedVer],
-    );
-    assert.equal(mathPrev.rows[0].status, "withdrawn");
-    assert.match(mathPrev.rows[0].withdrawal_reason, /superseded_by_version_2_approval/);
-
-    const mathLive = await client.query(
-      `select count(*)::int as n from public.tutor_knowledge_versions
-       where source_id = $1::uuid and status = 'approved'`,
-      [math.sourceId],
-    );
-    assert.equal(mathLive.rows[0].n, 1);
-
-    // Idempotent already_approved
-    const again = await rpc(client, editor, "admin_approve_tutor_knowledge_version", [
-      math.draftVer,
-      math.draftHash,
-    ]);
-    assert.equal(again.ok, true, again.error);
-    assert.equal(again.data?.outcome, "already_approved");
-
-    const prepDone = await rpc(client, editor, "admin_prepare_tutor_document_approval", [
-      math.sourceId,
-      math.fileId,
-      null,
-    ]);
-    assert.equal(prepDone.ok, true, prepDone.error);
-    assert.equal(prepDone.data?.outcome, "already_approved");
-
-    // --- Geography: 1–43 extracted, 41–43 approved; use prepare then approve ---
-    const geo = await seedFragmentedDocument(client, editor, {
+    const geo = await seedApprovedTailUnlinkedHead(client, editor, {
       title: "LM Geography Section 3",
       subjectId: geoId,
-      approvedStart: 11,
-      approvedEnd: 13,
-      draftStart: 1,
-      draftEnd: 13,
+      approvedStart: 41,
+      approvedEnd: 43,
+      pendingStart: 1,
+      pendingEnd: 40,
+      pageCount: 43,
     });
+    const geoResult = await approveDocumentJourney(client, editor, geo, "b".repeat(64));
 
-    const prepared = await rpc(client, editor, "admin_prepare_tutor_document_approval", [
-      geo.sourceId,
-      geo.fileId,
-      geo.draftHash,
-    ]);
-    assert.equal(prepared.ok, true, `geo prepare: ${prepared.error}`);
-    assert.ok(["ready", "revision_changed"].includes(prepared.data?.outcome), JSON.stringify(prepared.data));
-    const geoVersionId = prepared.data.versionId;
-    const geoHash = prepared.data.contentSha256;
-
-    // Simulate prepare-ok / approve-fail resume: first approve with WRONG hash → stale, then retry prepared hash.
-    const staleTry = await rpc(client, editor, "admin_approve_tutor_knowledge_version", [
-      geoVersionId,
-      "0".repeat(64),
-    ]);
-    assert.equal(staleTry.ok, false);
-    assert.match(staleTry.error || "", /TUTOR_STALE/);
-
-    const resumePrep = await rpc(client, editor, "admin_prepare_tutor_document_approval", [
-      geo.sourceId,
-      geo.fileId,
-      null,
-    ]);
-    assert.equal(resumePrep.ok, true, resumePrep.error);
-    assert.ok(resumePrep.data?.contentSha256);
-
-    const geoApprove = await rpc(client, editor, "admin_approve_tutor_knowledge_version", [
-      resumePrep.data.versionId,
-      resumePrep.data.contentSha256,
-    ]);
-    assert.equal(geoApprove.ok, true, `geo approve: ${geoApprove.error}`);
-    assert.ok(["replaced", "approved"].includes(geoApprove.data?.outcome), JSON.stringify(geoApprove.data));
-
-    const geoPrev = await client.query(
-      `select status from public.tutor_knowledge_versions where id = $1::uuid`,
-      [geo.approvedVer],
-    );
-    assert.equal(geoPrev.rows[0].status, "withdrawn");
-
-    // Unique one-approved index still enforced (cannot insert a second approved row).
+    // Unique one-approved index still enforced.
     await client.query("savepoint clash_sp");
     let clashOk = true;
-    let clashError = "";
     try {
       await client.query(
         `insert into public.tutor_knowledge_versions
            (id, source_id, version_number, status, provenance_label, content_sha256, created_by, approved_by, approved_at)
          values ($1::uuid, $2::uuid, 99, 'approved', 'clash', repeat('e', 64), $3::uuid, $3::uuid, now())`,
-        [uid(), geo.sourceId, editor],
+        [uid(), math.sourceId, editor],
       );
-    } catch (error) {
+    } catch {
       clashOk = false;
-      clashError = error.message ?? String(error);
       await client.query("rollback to savepoint clash_sp");
     }
     await client.query("release savepoint clash_sp");
-    assert.equal(clashOk, false, `unique approved index must still reject a second live approval (${clashError})`);
+    assert.equal(clashOk, false, "unique approved index must still reject a second live approval");
 
-    // Section coverage: early + late pages retrievable on the new approved version.
-    const pages = await client.query(
-      `select min(page_start)::int as lo, max(page_end)::int as hi, count(*)::int as n
-       from public.tutor_knowledge_sections s
-       join public.tutor_knowledge_versions v on v.id = s.version_id
-       where v.source_id = $1::uuid and v.status = 'approved'`,
-      [math.sourceId],
-    );
-    assert.equal(pages.rows[0].lo, 1);
-    assert.equal(pages.rows[0].hi, 30);
-    assert.equal(pages.rows[0].n, 30);
-
-    const geoPages = await client.query(
-      `select min(page_start)::int as lo, max(page_end)::int as hi, count(*)::int as n
-       from public.tutor_knowledge_sections s
-       join public.tutor_knowledge_versions v on v.id = s.version_id
-       where v.source_id = $1::uuid and v.status = 'approved'`,
-      [geo.sourceId],
-    );
-    assert.equal(geoPages.rows[0].lo, 1);
-    assert.equal(geoPages.rows[0].hi, 13);
-    assert.equal(geoPages.rows[0].n, 13);
-
-    console.log("PASS 085 fragmented Additional Mathematics + Geography prepare/approve supersede journey");
+    console.log("PASS 085 exact fragmented document prepare/approve journey");
     console.log(JSON.stringify({
-      math: { sourceId: math.sourceId, outcome: naive.data?.outcome, pages: pages.rows[0] },
-      geography: { sourceId: geo.sourceId, outcome: geoApprove.data?.outcome, pages: geoPages.rows[0] },
+      math: { sourceId: math.sourceId, outcome: mathResult.approved.outcome, pages: mathResult.stats },
+      geography: { sourceId: geo.sourceId, outcome: geoResult.approved.outcome, pages: geoResult.stats },
     }));
     await client.query("rollback");
   } catch (error) {
