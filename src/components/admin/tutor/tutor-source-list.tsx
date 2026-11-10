@@ -95,7 +95,12 @@ export function TutorSourceList({
   const [approving, setApproving] = useState(false);
   const [pendingKeys, setPendingKeys] = useState<Record<string, true>>({});
   const [bulkError, setBulkError] = useState<string | null>(null);
-  const [bulkSummary, setBulkSummary] = useState<{ approvedCount: number; failedCount: number } | null>(null);
+  const [bulkSummary, setBulkSummary] = useState<{
+    approvedCount: number;
+    alreadyApprovedCount: number;
+    awaitingAcknowledgementCount: number;
+    failedCount: number;
+  } | null>(null);
   const [failedReasons, setFailedReasons] = useState<Record<string, string>>({});
   const [prepareReviewNote, setPrepareReviewNote] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Record<string, true>>({});
@@ -228,19 +233,18 @@ export function TutorSourceList({
       return;
     }
     const summary = summarizeTutorBulkApprove(result.results);
-    const needsAck = summary.failed.filter((item) =>
-      item.detail === "revision_changed"
-      || (Boolean(item.preparedRevision) && item.code === "stale"),
-    );
-    const realFailed = summary.failed.filter((item) => !needsAck.includes(item));
+    const needsAck = summary.awaitingAcknowledgement;
+    const realFailed = summary.failed;
     setBulkSummary({
       approvedCount: summary.approvedCount,
+      alreadyApprovedCount: summary.alreadyApprovedCount,
+      awaitingAcknowledgementCount: summary.awaitingAcknowledgementCount,
       failedCount: realFailed.length,
     });
     // Approved only after each server-confirmed success; coverage comes from refresh.
     setRows((current) => {
       let next = current;
-      for (const item of summary.approved) {
+      for (const item of [...summary.approved, ...summary.alreadyApproved]) {
         next = next.map((row) => applyTutorBulkApproveToRow(row, item));
       }
       // Keep only rows that still need action after this pass.
@@ -262,8 +266,13 @@ export function TutorSourceList({
           return conflict.pageStart === end ? [`${conflict.pageStart}`] : [`${conflict.pageStart}–${end}`];
         })
         .filter((value, index, all) => all.indexOf(value) === index);
-      reasons[tutorBulkApproveSelectionKey(item)] = conflictPages.length > 0
-        ? `${base} ${t("conflictPages", { pages: conflictPages.join(", ") })}`
+      const gapPages = (item.preparedScope?.gapPages ?? []).slice(0, 8);
+      const extras = [
+        conflictPages.length > 0 ? t("conflictPages", { pages: conflictPages.join(", ") }) : "",
+        gapPages.length > 0 ? t("preparedGaps", { pages: gapPages.join(", ") }) : "",
+      ].filter(Boolean);
+      reasons[tutorBulkApproveSelectionKey(item)] = extras.length > 0
+        ? `${base} ${extras.join(" ")}`
         : base;
     }
     setFailedReasons(reasons);
@@ -396,7 +405,12 @@ export function TutorSourceList({
           <div className={styles.bulkActions}>
             {bulkSummary ? (
               <p className={styles.bulkResult}>
-                {t("bulk.result", { approved: bulkSummary.approvedCount, failed: bulkSummary.failedCount })}
+                {t("bulk.resultDetailed", {
+                  approved: bulkSummary.approvedCount,
+                  already: bulkSummary.alreadyApprovedCount,
+                  awaiting: bulkSummary.awaitingAcknowledgementCount,
+                  failed: bulkSummary.failedCount,
+                })}
               </p>
             ) : null}
             {bulkError ? <p className={cn(team.status, team.statusError)} role="alert">{bulkError}</p> : null}
@@ -641,6 +655,23 @@ export function TutorSourceList({
                     count: target.preparedScope.sectionCount ?? 0,
                   })}
                 </span>
+              ) : null}
+              {typeof target.preparedScope?.totalPdfPages === "number" ? (
+                <span>{t("preparedTotalPages", { count: target.preparedScope.totalPdfPages })}</span>
+              ) : null}
+              {(target.preparedScope?.approvedPages?.length ?? 0) > 0 ? (
+                <span>{t("preparedPreviouslyApproved", { count: target.preparedScope?.approvedPages?.length ?? 0 })}</span>
+              ) : null}
+              {(target.preparedScope?.newlyIncludedPages?.length ?? 0) > 0 ? (
+                <span>{t("preparedNewlyIncluded", { count: target.preparedScope?.newlyIncludedPages?.length ?? 0 })}</span>
+              ) : null}
+              {(target.preparedScope?.gapPages?.length ?? 0) > 0 ? (
+                <span className={team.statusError}>
+                  {t("preparedGaps", { pages: (target.preparedScope?.gapPages ?? []).slice(0, 12).join(", ") })}
+                </span>
+              ) : null}
+              {target.preparedScope?.hasUnexplainedGaps ? (
+                <span className={team.statusError}>{t("preparedIncompleteBlock")}</span>
               ) : null}
             </li>
           ))}

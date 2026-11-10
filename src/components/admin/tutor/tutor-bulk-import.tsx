@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { FileText, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
 import team from "@/components/admin/admin-team.module.css";
@@ -24,7 +25,7 @@ import {
   saveTutorBulkWorkspaceAction,
   stageTutorBulkPdfAction,
 } from "@/lib/admin/tutor-bulk-import-actions";
-import { extractTutorCurriculumRangeAction } from "@/lib/admin/tutor-desk-actions";
+import { deleteTutorDeskItemAction, extractTutorCurriculumRangeAction } from "@/lib/admin/tutor-desk-actions";
 import {
   createTutorBulkImportItem,
   fileMatchesTutorBulkImportItem,
@@ -343,6 +344,51 @@ export function TutorBulkImport({
     itemsRef.current = items;
   }, [items]);
 
+  const panelRef = useRef<HTMLElement | null>(null);
+  const panelReturnFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!panelId) return;
+    panelReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const focusables = () =>
+      Array.from(
+        panelRef.current?.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      );
+    // Defer so the portal has mounted.
+    const focusTimer = window.setTimeout(() => focusables()[0]?.focus(), 0);
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setPanelId(null);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const items = focusables();
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previous;
+      panelReturnFocusRef.current?.focus();
+      panelReturnFocusRef.current = null;
+    };
+  }, [panelId]);
+
   useEffect(() => {
     tabRef.current = tab;
   }, [tab]);
@@ -406,6 +452,10 @@ export function TutorBulkImport({
             rangeStart: checked.rangeStart,
             rangeEnd: checked.rangeEnd,
             extractionNotes: checked.extractionNotes,
+            documentStatus: checked.documentStatus,
+            hasDraft: checked.hasDraft,
+            hasApproved: checked.hasApproved,
+            pendingUnlinked: checked.pendingUnlinked,
           },
         });
         patched.suggestion = suggestTutorImportMetadata(patched.filename);
@@ -458,15 +508,6 @@ export function TutorBulkImport({
       })),
     );
   }, [dismissedKeys, hydrated, items, reviewSearch, reviewStatus, reviewSubject, reviews, storageKey, tab]);
-
-  useEffect(() => {
-    if (!panelId) return;
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") setPanelId(null);
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [panelId]);
 
   const summary = useMemo(() => summarizeTutorBulkImport(items), [items]);
   const workspace = useMemo(() => partitionTutorBulkWorkspace(items), [items]);
@@ -642,8 +683,47 @@ export function TutorBulkImport({
       delete next[localId];
       return next;
     });
+    setPanelId((current) => (current === localId ? null : current));
     setAttachedIds(new Set(filesRef.current.keys()));
   }, []);
+
+  /** Remove queue entry only. Linked sources stay in Tutor sources. */
+  async function removeFromQueue(item: TutorBulkImportItem) {
+    if (tutorBulkImportIsActive(item)) {
+      cancelledRef.current.add(item.localId);
+      setMessage(t("bulkImport.removeActiveHint"));
+    }
+    if (item.approved || item.sourceId) {
+      dismissLocal([item]);
+      setMessage(t("bulkImport.removedFromQueueKeepSource"));
+      return;
+    }
+    if (!item.originalId) {
+      removeItem(item.localId);
+      setMessage(t("bulkImport.removedLocal"));
+      return;
+    }
+    // Linked originals must not be deleted from a queue remove action.
+    dismissLocal([item]);
+    setMessage(t("bulkImport.removedFromQueueKeepSource"));
+  }
+
+  /** Server delete for unlinked staged originals only. */
+  async function deleteStagedUpload(item: TutorBulkImportItem) {
+    if (!item.originalId || item.sourceId) {
+      setMessage(t("bulkImport.deleteStagedBlocked"));
+      return;
+    }
+    if (!window.confirm(t("bulkImport.deleteStagedConfirm", { name: item.filename }))) return;
+    const result = await deleteTutorDeskItemAction({ originalId: item.originalId, sourceId: null });
+    if (result.status !== "ok") {
+      setMessage(t(result.code === "protected" ? "bulkImport.deleteStagedProtected" : "errors.generic"));
+      return;
+    }
+    removeItem(item.localId);
+    setMessage(t("bulkImport.deleteStagedDone", { name: item.filename }));
+    router.refresh();
+  }
 
   const enqueue = useCallback((fileList: FileList | File[]) => {
     const pdfs = tutorBulkImportEligibleFiles([...fileList]);
@@ -1120,6 +1200,11 @@ export function TutorBulkImport({
       if (row.status === "ok") {
         if (row.approved) approved += 1;
         else saved += 1;
+        if (row.alreadyLinked && row.metadataHint === "apply_on_existing_source" && !row.approved) {
+          reasons.push(t("bulkImport.linkedResumeHint", {
+            title: reviews[row.localId]?.documentTitle || row.localId,
+          }));
+        }
         patchItem(row.localId, {
           metadataConfirmed: true,
           sourceId: row.sourceId,
@@ -1966,9 +2051,33 @@ export function TutorBulkImport({
                           </td>
                           <td>{badgeList(item, review)}</td>
                           <td>
-                            <button type="button" className={styles.linkButton} onClick={() => setPanelId(item.localId)}>
-                              {t("bulkImport.details")}
-                            </button>
+                            <div className={styles.actions}>
+                              <button type="button" className={styles.linkButton} onClick={() => setPanelId(item.localId)}>
+                                {t("bulkImport.details")}
+                              </button>
+                              {item.sourceId ? (
+                                <Link href={`${basePath}/${item.sourceId}`}>{t("open")}</Link>
+                              ) : item.originalId ? (
+                                <Link href={`${basePath}/original/${item.originalId}`}>{t("open")}</Link>
+                              ) : null}
+                              {item.status === "failed" ? (
+                                <button
+                                  type="button"
+                                  className={styles.linkButton}
+                                  onClick={() => void startQueue([item])}
+                                >
+                                  {t("bulkImport.retryFailed")}
+                                </button>
+                              ) : null}
+                              <button type="button" className={styles.linkButton} onClick={() => void removeFromQueue(item)}>
+                                {t("bulkImport.removeFromQueue")}
+                              </button>
+                              {item.originalId && !item.sourceId && !item.approved ? (
+                                <button type="button" className={styles.linkButton} onClick={() => void deleteStagedUpload(item)}>
+                                  {t("bulkImport.deleteStaged")}
+                                </button>
+                              ) : null}
+                            </div>
                           </td>
                         </tr>
                       );
@@ -2120,9 +2229,10 @@ export function TutorBulkImport({
 
       {message ? <p className={styles.note} role="status">{message}</p> : null}
 
-      {panelItem && panelReview ? (
+      {panelItem && panelReview && typeof document !== "undefined" ? createPortal(
         <div className={styles.sidePanelBackdrop} onClick={() => setPanelId(null)}>
           <aside
+            ref={panelRef}
             className={styles.sidePanel}
             role="dialog"
             aria-modal="true"
@@ -2209,7 +2319,8 @@ export function TutorBulkImport({
               <Button type="button" variant="secondary" onClick={() => setPanelId(null)}>{t("bulkImport.closePanel")}</Button>
             </div>
           </aside>
-        </div>
+        </div>,
+        document.body,
       ) : null}
 
       <TutorBulkFinalizeDialog

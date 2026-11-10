@@ -414,7 +414,8 @@
 .sidePanelBackdrop {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  /* Above admin topbar (55) and mobile drawer (70); Dialog uses 120. */
+  z-index: 110;
   background: rgba(10, 22, 40, 0.42);
 }
 
@@ -422,11 +423,12 @@
   position: fixed;
   top: 0;
   right: 0;
-  z-index: 41;
+  z-index: 111;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   width: min(28rem, 100vw);
-  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
   background: var(--admin-surface, #fff);
   border-left: 1px solid var(--admin-border, #dde5f1);
   box-shadow: -8px 0 28px rgba(18, 35, 63, 0.12);

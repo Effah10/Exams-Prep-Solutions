@@ -92,6 +92,11 @@ export async function saveTutorKnowledgeDraftAction(input: unknown): Promise<Tut
   }
 }
 
+function numberArray(value: unknown): number[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is number => typeof item === "number" && Number.isInteger(item));
+}
+
 function preparedScope(value: unknown) {
   const row = value && typeof value === "object" ? (value as Record<string, unknown>).scope : null;
   const scope = row && typeof row === "object" ? (row as Record<string, unknown>) : null;
@@ -100,6 +105,14 @@ function preparedScope(value: unknown) {
     sectionCount: typeof scope.sectionCount === "number" ? scope.sectionCount : null,
     pageStart: typeof scope.pageStart === "number" ? scope.pageStart : null,
     pageEnd: typeof scope.pageEnd === "number" ? scope.pageEnd : null,
+    totalPdfPages: typeof scope.totalPdfPages === "number" ? scope.totalPdfPages : null,
+    pages: numberArray(scope.pages),
+    extractedPages: numberArray(scope.extractedPages),
+    approvedPages: numberArray(scope.approvedPages),
+    newlyIncludedPages: numberArray(scope.newlyIncludedPages),
+    gapPages: numberArray(scope.gapPages),
+    hasUnexplainedGaps: scope.hasUnexplainedGaps === true,
+    completePrepared: scope.completePrepared === true,
   };
 }
 
@@ -124,13 +137,16 @@ async function prepareThenApprove(
   }
   const prep = prepared.data && typeof prepared.data === "object" ? (prepared.data as Record<string, unknown>) : null;
   if (!prep) return { status: "error", code: "generic" };
-  if (prep.outcome === "needs_review" || prep.status === "blocked") {
+  if (prep.outcome === "needs_review" || prep.outcome === "incomplete_prepare" || prep.status === "blocked") {
     return {
       status: "error",
       code: "review",
-      detail: "needs_review",
-      outcome: "needs_review",
+      detail: typeof prep.outcome === "string" ? prep.outcome : "needs_review",
+      outcome: typeof prep.outcome === "string" ? prep.outcome : "needs_review",
       conflicts: parseApprovalConflicts(prep.conflicts),
+      preparedScope: preparedScope(prep),
+      versionId: typeof prep.versionId === "string" ? prep.versionId : undefined,
+      contentSha256: typeof prep.contentSha256 === "string" ? prep.contentSha256 : undefined,
     };
   }
   if (prep.outcome === "already_approved") {

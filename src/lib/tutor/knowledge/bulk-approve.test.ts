@@ -148,8 +148,9 @@ test("batches stay bounded and partial failures keep only failed selections for 
     },
   ]);
   assert.equal(summary.approvedCount, 1);
-  assert.equal(summary.failedCount, 1);
-  assert.deepEqual(tutorBulkApproveRetryTargets(summary.failed), [{
+  assert.equal(summary.failedCount, 0);
+  assert.equal(summary.awaitingAcknowledgementCount, 1);
+  assert.deepEqual(tutorBulkApproveRetryTargets(summary.awaitingAcknowledgement), [{
     sourceId: targets[1].sourceId,
     curriculumFileId: null,
     versionId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",

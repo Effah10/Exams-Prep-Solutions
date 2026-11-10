@@ -440,6 +440,9 @@ export type TutorBulkFinalizeItemResult =
       contentSha256: string;
       approved: boolean;
       rangesMerged?: number;
+      alreadyLinked?: boolean;
+      resumeReview?: boolean;
+      metadataHint?: "apply_on_existing_source";
     }
   | {
       status: "error";
@@ -483,21 +486,18 @@ async function curriculumFileIdForOriginal(
   return row.ok === true && typeof row.curriculumFileId === "string" ? row.curriculumFileId : null;
 }
 
-async function listUnlinkedCurriculumSiblings(
+async function listCurriculumSiblings(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
   curriculumFileId: string,
-  preferredOriginalId: string,
 ): Promise<CurriculumSibling[]> {
   const { data, error } = await supabase.rpc("admin_list_tutor_curriculum_originals", {
     p_curriculum_file_id: curriculumFileId,
   });
-  if (error || !data || typeof data !== "object") {
-    return [{ originalId: preferredOriginalId, sourceId: null, rangeStart: null, rangeEnd: null }];
-  }
+  if (error || !data || typeof data !== "object") return [];
   const originals = Array.isArray((data as { originals?: unknown }).originals)
     ? ((data as { originals: unknown[] }).originals)
     : [];
-  const siblings = originals.flatMap((item) => {
+  return originals.flatMap((item) => {
     const entry = item && typeof item === "object" ? (item as Record<string, unknown>) : null;
     if (!entry || typeof entry.originalId !== "string") return [];
     return [{
@@ -507,15 +507,98 @@ async function listUnlinkedCurriculumSiblings(
       rangeEnd: typeof entry.rangeEnd === "number" ? entry.rangeEnd : null,
     }];
   });
-  const unlinked = siblings.filter((row) => !row.sourceId);
-  if (unlinked.length === 0) {
-    return [{ originalId: preferredOriginalId, sourceId: null, rangeStart: null, rangeEnd: null }];
-  }
-  return unlinked.sort((a, b) => {
-    const start = (a.rangeStart ?? Number.MAX_SAFE_INTEGER) - (b.rangeStart ?? Number.MAX_SAFE_INTEGER);
-    if (start !== 0) return start;
-    return a.originalId.localeCompare(b.originalId);
+}
+
+/** Unlinked ranges only. Never invent a fake unlinked preferred row after convert. */
+function listUnlinkedCurriculumSiblings(siblings: CurriculumSibling[]): CurriculumSibling[] {
+  return siblings
+    .filter((row) => !row.sourceId)
+    .sort((a, b) => {
+      const start = (a.rangeStart ?? Number.MAX_SAFE_INTEGER) - (b.rangeStart ?? Number.MAX_SAFE_INTEGER);
+      if (start !== 0) return start;
+      return a.originalId.localeCompare(b.originalId);
+    });
+}
+
+async function resolveLinkedDocumentState(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  originalId: string,
+) {
+  const { data, error } = await supabase.rpc("admin_revalidate_tutor_import_item", {
+    p_original_id: originalId,
+    p_curriculum_file_id: null,
+    p_content_sha256: null,
   });
+  if (error || !data || typeof data !== "object") return null;
+  const row = data as {
+    ok?: unknown;
+    sourceId?: unknown;
+    documentStatus?: unknown;
+    hasDraft?: unknown;
+    hasApproved?: unknown;
+    pendingUnlinked?: unknown;
+  };
+  if (row.ok !== true || typeof row.sourceId !== "string") return null;
+  const documentStatus = typeof row.documentStatus === "string" ? row.documentStatus : null;
+  return {
+    sourceId: row.sourceId,
+    documentStatus,
+    fullyApproved: documentStatus === "approved" && row.hasApproved === true && row.hasDraft !== true && row.pendingUnlinked !== true,
+    pendingWork: row.hasDraft === true || row.pendingUnlinked === true || documentStatus === "mixed" || documentStatus === "draft",
+  };
+}
+
+async function readLinkedSourceRevision(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  sourceId: string,
+) {
+  const { data, error } = await supabase.rpc("admin_list_tutor_knowledge", {
+    p_country: "",
+    p_curriculum: "",
+    p_subject_id: null,
+    p_level: "",
+    p_language: "",
+    p_kind: "",
+    p_status: "",
+    p_query: "",
+    p_limit: 100,
+    p_offset: 0,
+    p_sort: "newest",
+  });
+  if (error || !data || typeof data !== "object") return null;
+  const items = Array.isArray((data as { items?: unknown }).items) ? (data as { items: unknown[] }).items : [];
+  const match = items.find((item) => {
+    const row = item && typeof item === "object" ? item as Record<string, unknown> : null;
+    return row && row.sourceId === sourceId;
+  }) as Record<string, unknown> | undefined;
+  if (!match) return null;
+  if (typeof match.draftVersionId === "string" && typeof match.draftSha === "string" && /^[a-f0-9]{64}$/i.test(String(match.draftSha))) {
+    return {
+      sourceId,
+      versionId: match.draftVersionId,
+      versionNumber: typeof match.draftNumber === "number" ? match.draftNumber : 0,
+      contentSha256: String(match.draftSha).toLowerCase(),
+      approved: false,
+    };
+  }
+  if (typeof match.approvedVersionId === "string") {
+    return {
+      sourceId,
+      versionId: match.approvedVersionId,
+      versionNumber: typeof match.approvedNumber === "number" ? match.approvedNumber : 0,
+      contentSha256: typeof match.draftSha === "string" && /^[a-f0-9]{64}$/i.test(String(match.draftSha))
+        ? String(match.draftSha).toLowerCase()
+        : "0".repeat(64),
+      approved: true,
+    };
+  }
+  return {
+    sourceId,
+    versionId: sourceId,
+    versionNumber: 0,
+    contentSha256: "0".repeat(64),
+    approved: false,
+  };
 }
 
 /**
@@ -579,9 +662,12 @@ export async function finalizeTutorBulkImportItemsAction(input: {
     }
 
     const curriculumFileId = await curriculumFileIdForOriginal(supabase, item.originalId);
+    const allSiblings = curriculumFileId
+      ? await listCurriculumSiblings(supabase, curriculumFileId)
+      : [];
     const siblings = curriculumFileId
-      ? await listUnlinkedCurriculumSiblings(supabase, curriculumFileId, item.originalId)
-      : [{ originalId: item.originalId, sourceId: null, rangeStart: null, rangeEnd: null }];
+      ? listUnlinkedCurriculumSiblings(allSiblings)
+      : [];
 
     let versionId = "";
     let versionNumber = 0;
@@ -589,6 +675,51 @@ export async function finalizeTutorBulkImportItemsAction(input: {
     let sourceId = "";
     let rangesMerged = 0;
     let failed: TutorBulkFinalizeItemResult | null = null;
+
+    // Already linked with nothing left to convert: reconcile instead of re-promote.
+    if (siblings.length === 0) {
+      const linked = await resolveLinkedDocumentState(supabase, item.originalId);
+      if (!linked) {
+        results.push({
+          status: "error",
+          localId: item.localId,
+          originalId: item.originalId,
+          code: "linked",
+          stage: "promote",
+          diagnostic: `promote:linked:${item.originalId}`,
+        });
+        continue;
+      }
+      const revision = await readLinkedSourceRevision(supabase, linked.sourceId);
+      if (!revision) {
+        results.push({
+          status: "error",
+          localId: item.localId,
+          originalId: item.originalId,
+          code: "linked",
+          stage: "promote",
+          diagnostic: `promote:linked:${item.originalId}`,
+        });
+        continue;
+      }
+      // Metadata edits on an already-linked source must be applied on the sources editor.
+      // Finalize must not convert again.
+      results.push({
+        status: "ok",
+        localId: item.localId,
+        originalId: item.originalId,
+        sourceId: revision.sourceId,
+        versionId: revision.versionId,
+        versionNumber: revision.versionNumber,
+        contentSha256: revision.contentSha256,
+        approved: linked.fullyApproved,
+        rangesMerged: 0,
+        alreadyLinked: true,
+        resumeReview: linked.pendingWork && !linked.fullyApproved,
+        metadataHint: "apply_on_existing_source",
+      });
+      continue;
+    }
 
     for (const sibling of siblings) {
       const loaded = await readOriginalText(supabase, sibling.originalId);
@@ -649,6 +780,20 @@ export async function finalizeTutorBulkImportItemsAction(input: {
 
       const promoted = await promoteTutorWorkspaceFlow(call, parsed.value, sibling.originalId);
       if (promoted.status !== "ok") {
+        if (promoted.code === "linked") {
+          // Sibling became linked after a lost response: keep going with remaining unlinked ranges.
+          const linked = await resolveLinkedDocumentState(supabase, sibling.originalId);
+          if (linked?.sourceId) {
+            sourceId = linked.sourceId;
+            const revision = await readLinkedSourceRevision(supabase, linked.sourceId);
+            if (revision) {
+              versionId = revision.versionId;
+              versionNumber = revision.versionNumber;
+              contentSha256 = revision.contentSha256;
+            }
+            continue;
+          }
+        }
         failed = {
           status: "error",
           localId: item.localId,
@@ -918,6 +1063,10 @@ export async function revalidateTutorBulkImportItemAction(input: {
     rangeStart?: unknown;
     rangeEnd?: unknown;
     extractionNotes?: unknown;
+    documentStatus?: unknown;
+    hasDraft?: unknown;
+    hasApproved?: unknown;
+    pendingUnlinked?: unknown;
   };
   if (row.ok !== true) {
     return { status: "error" as const, code: typeof row.code === "string" ? row.code : "not_found" };
@@ -936,5 +1085,9 @@ export async function revalidateTutorBulkImportItemAction(input: {
     rangeStart: typeof row.rangeStart === "number" ? row.rangeStart : null,
     rangeEnd: typeof row.rangeEnd === "number" ? row.rangeEnd : null,
     extractionNotes: notes,
+    documentStatus: typeof row.documentStatus === "string" ? row.documentStatus : null,
+    hasDraft: row.hasDraft === true,
+    hasApproved: row.hasApproved === true,
+    pendingUnlinked: row.pendingUnlinked === true,
   };
 }

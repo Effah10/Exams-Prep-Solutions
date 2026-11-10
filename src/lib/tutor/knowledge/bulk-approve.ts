@@ -42,6 +42,14 @@ export type TutorBulkApproveItemResult =
         sectionCount: number | null;
         pageStart: number | null;
         pageEnd: number | null;
+        totalPdfPages?: number | null;
+        pages?: number[];
+        extractedPages?: number[];
+        approvedPages?: number[];
+        newlyIncludedPages?: number[];
+        gapPages?: number[];
+        hasUnexplainedGaps?: boolean;
+        completePrepared?: boolean;
       } | null;
       conflicts?: TutorApprovalConflict[];
     };
@@ -74,12 +82,23 @@ export function chunkTutorBulkApproveTargets<T>(items: readonly T[], size = TUTO
 
 export function summarizeTutorBulkApprove(results: readonly TutorBulkApproveItemResult[]) {
   const approved = results.filter((row) => row.status === "ok");
+  const newlyApproved = approved.filter((row) => row.outcome !== "already_approved");
+  const alreadyApproved = approved.filter((row) => row.outcome === "already_approved");
   const failed = results.filter((row): row is Extract<TutorBulkApproveItemResult, { status: "error" }> => row.status === "error");
+  const awaitingAcknowledgement = failed.filter((row) =>
+    row.detail === "revision_changed"
+    || (Boolean(row.preparedRevision) && row.code === "stale"),
+  );
+  const realFailed = failed.filter((row) => !awaitingAcknowledgement.includes(row));
   return {
-    approvedCount: approved.length,
-    failedCount: failed.length,
-    approved,
-    failed,
+    approvedCount: newlyApproved.length,
+    alreadyApprovedCount: alreadyApproved.length,
+    awaitingAcknowledgementCount: awaitingAcknowledgement.length,
+    failedCount: realFailed.length,
+    approved: newlyApproved,
+    alreadyApproved,
+    awaitingAcknowledgement,
+    failed: realFailed,
   };
 }
 

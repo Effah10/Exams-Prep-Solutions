@@ -538,6 +538,10 @@ export function hydrateTutorBulkImportItem(
       rangeStart?: number | null;
       rangeEnd?: number | null;
       extractionNotes?: string[] | null;
+      documentStatus?: string | null;
+      hasDraft?: boolean;
+      hasApproved?: boolean;
+      pendingUnlinked?: boolean;
     } | null;
   },
 ): TutorBulkImportItem {
@@ -556,6 +560,10 @@ export function hydrateTutorBulkImportItem(
   } else if (status === "hashing" || status === "uploading" || status === "extracting") {
     status = "failed";
   }
+  const fullyApproved = server?.documentStatus === "approved"
+    && server.hasApproved === true
+    && server.hasDraft !== true
+    && server.pendingUnlinked !== true;
   return {
     ...item,
     ...row,
@@ -572,6 +580,6 @@ export function hydrateTutorBulkImportItem(
     progress: status === "failed" || status === "queued" || status === "cancelled" ? row.progress : 100,
     errorCode: status === "failed" ? row.errorCode ?? "generic" : null,
     suggestion: null,
-    approved: row.approved === true,
+    approved: fullyApproved || row.approved === true,
   };
 }

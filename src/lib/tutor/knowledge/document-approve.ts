@@ -19,6 +19,14 @@ export type TutorDocumentApproveTarget = {
     sectionCount: number | null;
     pageStart: number | null;
     pageEnd: number | null;
+    totalPdfPages?: number | null;
+    pages?: number[];
+    extractedPages?: number[];
+    approvedPages?: number[];
+    newlyIncludedPages?: number[];
+    gapPages?: number[];
+    hasUnexplainedGaps?: boolean;
+    completePrepared?: boolean;
   } | null;
 };
 
