@@ -157,6 +157,7 @@ test("batches stay bounded and partial failures keep only failed selections for 
     documentTitle: targets[1].documentTitle,
     draftNumber: targets[1].draftNumber,
     awaitingReview: true,
+    preparedScope: null,
   }]);
 });
 

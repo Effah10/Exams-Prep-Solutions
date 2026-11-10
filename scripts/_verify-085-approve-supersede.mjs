@@ -266,7 +266,7 @@ async function sectionStats(client, sourceId) {
 }
 
 async function approveDocumentJourney(client, editor, seed, staleClientHash) {
-  // Premature already_approved must not fire while unlinked workspace remains.
+  // Null reviewed revision: prepare the consolidated draft and require acknowledgement.
   const premature = await rpc(client, editor, "admin_prepare_tutor_document_approval", [
     seed.sourceId,
     seed.fileId,
@@ -274,13 +274,16 @@ async function approveDocumentJourney(client, editor, seed, staleClientHash) {
   ]);
   assert.equal(premature.ok, true, `prepare: ${premature.error}`);
   assert.notEqual(premature.data?.outcome, "already_approved", JSON.stringify(premature.data));
-  assert.ok(["ready", "revision_changed"].includes(premature.data?.outcome), JSON.stringify(premature.data));
+  assert.equal(premature.data?.outcome, "revision_changed", JSON.stringify(premature.data));
+  assert.equal(premature.data?.requiresAcknowledgement, true, "null p_expected_revision must require acknowledgement");
   assert.equal(premature.data?.status, "draft");
   assert.ok(premature.data?.versionId);
   assert.ok(premature.data?.contentSha256);
-  assert.ok(premature.data?.scope?.pageStart <= seed.pageCount);
+  assert.equal(premature.data?.scope?.pageStart, 1);
+  assert.equal(premature.data?.scope?.pageEnd, seed.pageCount);
+  assert.equal(premature.data?.scope?.sectionCount, seed.pageCount);
 
-  // Stale client revision → revision_changed, must not auto-approve.
+  // Stale client revision → still revision_changed; must not auto-approve.
   const changed = await rpc(client, editor, "admin_prepare_tutor_document_approval", [
     seed.sourceId,
     seed.fileId,
@@ -289,6 +292,7 @@ async function approveDocumentJourney(client, editor, seed, staleClientHash) {
   assert.equal(changed.ok, true, changed.error);
   assert.equal(changed.data?.outcome, "revision_changed");
   assert.equal(changed.data?.requiresAcknowledgement, true);
+  assert.equal(changed.data?.contentSha256, premature.data.contentSha256);
 
   const silentApprove = await rpc(client, editor, "admin_approve_tutor_knowledge_version", [
     changed.data.versionId,
@@ -297,7 +301,18 @@ async function approveDocumentJourney(client, editor, seed, staleClientHash) {
   assert.equal(silentApprove.ok, false);
   assert.match(silentApprove.error || "", /TUTOR_STALE/);
 
-  // Acknowledged prepared revision → approve with supersede.
+  // Matching reviewed revision → ready without a further acknowledgement requirement.
+  const acknowledgedPrep = await rpc(client, editor, "admin_prepare_tutor_document_approval", [
+    seed.sourceId,
+    seed.fileId,
+    changed.data.contentSha256,
+  ]);
+  assert.equal(acknowledgedPrep.ok, true, acknowledgedPrep.error);
+  assert.equal(acknowledgedPrep.data?.outcome, "ready");
+  assert.equal(acknowledgedPrep.data?.requiresAcknowledgement, false);
+  assert.equal(acknowledgedPrep.data?.contentSha256, changed.data.contentSha256);
+
+  // Approve the exact acknowledged hash (supersede).
   const approved = await rpc(client, editor, "admin_approve_tutor_knowledge_version", [
     changed.data.versionId,
     changed.data.contentSha256,

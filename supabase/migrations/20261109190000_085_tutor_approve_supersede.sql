@@ -606,10 +606,14 @@ begin
 
   v_scope := public.tutor_document_draft_scope(v_draft.id);
 
-  if v_expected is not null
-     and v_draft.content_sha256 is distinct from v_expected
-     and public.tutor_knowledge_live_hash(v_draft.id) is distinct from v_expected then
-    -- Content changed during preparation: caller must review this revision before approve.
+  -- Acknowledgement is required when the caller has not supplied a reviewed revision
+  -- hash, or when the prepared draft differs from that reviewed hash.
+  -- A null p_expected_revision must never report requiresAcknowledgement=false for a new draft.
+  if v_expected is null
+     or (
+       v_draft.content_sha256 is distinct from v_expected
+       and public.tutor_knowledge_live_hash(v_draft.id) is distinct from v_expected
+     ) then
     return jsonb_build_object(
       'sourceId', v_source.id,
       'versionId', v_draft.id,
@@ -620,7 +624,8 @@ begin
       'curriculumFileId', v_file_id,
       'prepared', true,
       'requiresAcknowledgement', true,
-      'scope', v_scope
+      'scope', v_scope,
+      'hasApprovedPredecessor', v_approved.id is not null
     );
   end if;
 

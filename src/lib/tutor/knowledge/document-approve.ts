@@ -15,6 +15,11 @@ export type TutorDocumentApproveTarget = {
   documentTitle: string;
   draftNumber: number | null;
   awaitingReview: boolean;
+  preparedScope?: {
+    sectionCount: number | null;
+    pageStart: number | null;
+    pageEnd: number | null;
+  } | null;
 };
 
 export function tutorApprovedPageCount(item: Pick<TutorSourceListItem, "approvedCoverage">) {

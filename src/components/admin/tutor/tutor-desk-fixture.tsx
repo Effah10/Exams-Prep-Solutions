@@ -129,24 +129,29 @@ export function TutorDeskFixture({ canEdit, canPublish, basePath, blank = false,
         };
       },
       approve: async (_versionId, expected, options) => {
-        // Fixture mirrors 085 supersede + revision acknowledgement.
+        // Fixture mirrors 085: document prepare → show scope → acknowledge exact hash → approve.
         if (stored.status === "approved" && expected === storedRevision) {
           return { status: "ok", contentSha256: expected, versionId: stored.versionId ?? undefined, versionNumber: stored.versionNumber ?? undefined };
         }
         if (stored.status !== "draft") return { status: "error", code: "invalid" };
+        const live = (storedRevision ?? expected).toLowerCase();
         const ack = (options?.acknowledgedRevision ?? "").toLowerCase();
-        if (expected !== storedRevision && ack !== storedRevision) {
-          // Preparation consolidated a newer revision; require acknowledgement of that hash.
+        const documentFlow = Boolean(options?.sourceId || options?.curriculumFileId);
+        if (documentFlow && ack !== live) {
           return {
             status: "error",
             code: "stale",
             outcome: "revision_changed",
             versionId: stored.versionId ?? "f0540000-0000-4000-8000-000000000012",
-            contentSha256: storedRevision ?? expected,
-            preparedScope: { sectionCount: stored.sections.length, pageStart: 1, pageEnd: Math.max(1, stored.sections.length) },
+            contentSha256: live,
+            preparedScope: {
+              sectionCount: stored.sections.length,
+              pageStart: 1,
+              pageEnd: Math.max(1, stored.sections.length),
+            },
           };
         }
-        const live = storedRevision ?? expected;
+        if (!documentFlow && expected !== storedRevision) return { status: "error", code: "stale" };
         const versionNumber = stored.versionNumber ?? 1;
         setStored({
           ...stored,

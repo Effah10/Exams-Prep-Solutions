@@ -96,6 +96,7 @@ export function tutorBulkApproveRetryTargets(
     documentTitle: row.documentTitle,
     draftNumber: row.draftNumber,
     awaitingReview: true,
+    preparedScope: row.preparedScope ?? null,
   }));
 }
 

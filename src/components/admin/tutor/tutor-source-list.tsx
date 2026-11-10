@@ -571,9 +571,22 @@ export function TutorSourceList({
               <strong>{target.documentTitle}</strong>
               <span>
                 {target.draftNumber ? t("bulk.revisionNumber", { number: target.draftNumber }) : t("bulk.revision")}
-                {" · "}
-                <code>{target.expectedRevision.slice(0, 12)}…</code>
+                {target.expectedRevision ? (
+                  <>
+                    {" · "}
+                    <code>{target.expectedRevision.slice(0, 12)}…</code>
+                  </>
+                ) : null}
               </span>
+              {target.preparedScope?.pageStart != null && target.preparedScope.pageEnd != null ? (
+                <span>
+                  {t("preparedRevisionScope", {
+                    start: target.preparedScope.pageStart,
+                    end: target.preparedScope.pageEnd,
+                    count: target.preparedScope.sectionCount ?? 0,
+                  })}
+                </span>
+              ) : null}
             </li>
           ))}
         </ul>

@@ -118,8 +118,9 @@ async function prepareThenApprove(
   }
 
   const ack = (input.acknowledgedRevision ?? "").trim().toLowerCase();
-  // Content changed during prepare: require an acknowledgement tied to the new revision.
-  if (prep.outcome === "revision_changed" && ack !== revision) {
+  const needsAcknowledgement = prep.requiresAcknowledgement === true || prep.outcome === "revision_changed";
+  // Require an acknowledgement tied to the exact prepared revision hash.
+  if (needsAcknowledgement && ack !== revision) {
     return {
       status: "error",
       code: "stale",
@@ -219,11 +220,14 @@ export async function approveTutorKnowledgeVersionsBulkAction(
     const results: TutorBulkApproveItemResult[] = [];
     for (const batch of chunkTutorBulkApproveTargets(parsed.targets)) {
       for (const target of batch) {
+        // Acknowledgement is the reviewed confirm for the exact hash listed in the dialog.
+        // Retry retains preparedRevision but does not skip that confirm (reviewed resets in UI).
         const result = await prepareThenApprove(supabase, {
           sourceId: target.sourceId,
           curriculumFileId: target.curriculumFileId,
           versionId: target.versionId,
           expectedRevision: target.expectedRevision,
+          acknowledgedRevision: target.expectedRevision || null,
         });
         if (result.status !== "ok") {
           results.push({
