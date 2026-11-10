@@ -69,21 +69,49 @@ export function tutorExtractedPageCount(item: Pick<TutorSourceListItem, "extract
   return 0;
 }
 
+/** True when every page in the inner coverage appears in the outer coverage. */
+export function tutorCoveragePagesContain(
+  outer: TutorSourceListItem["approvedCoverage"] | TutorSourceListItem["extractedCoverage"] | null | undefined,
+  inner: TutorSourceListItem["approvedCoverage"] | TutorSourceListItem["extractedCoverage"] | null | undefined,
+) {
+  const innerPages = inner?.pages ?? [];
+  if (innerPages.length < 1) return true;
+  const outerPages = new Set(outer?.pages ?? []);
+  if (outerPages.size < 1) return false;
+  return innerPages.every((page) => outerPages.has(page));
+}
+
 /** Pages extracted but not in the live approved coverage. */
 export function tutorAwaitingReviewPageCount(item: TutorSourceListItem) {
   const extracted = tutorExtractedPageCount(item);
   const approved = tutorApprovedPageCount(item);
   if (extracted < 1) return item.status === "draft" || item.status === "staged" ? 1 : 0;
+  if (!tutorCoveragePagesContain(item.approvedCoverage, item.extractedCoverage)) {
+    const approvedSet = new Set(item.approvedCoverage?.pages ?? []);
+    const missing = (item.extractedCoverage?.pages ?? []).filter((page) => !approvedSet.has(page)).length;
+    if (missing > 0) return missing;
+  }
   return Math.max(0, extracted - approved);
 }
 
 export function tutorDocumentFullyApproved(item: TutorSourceListItem) {
-  const extracted = tutorExtractedPageCount(item);
-  const approved = tutorApprovedPageCount(item);
-  if (approved < 1) return false;
   if (item.draftVersionId) return false;
-  if (extracted > 0) {
-    return approved >= extracted && item.extractedCoverage?.complete !== false;
+  const approved = tutorApprovedPageCount(item);
+  // Stored PDF page count makes complete=true only for full 1..N coverage.
+  if (item.approvedCoverage?.complete === true) {
+    return approved > 0 && tutorCoveragePagesContain(item.approvedCoverage, item.extractedCoverage);
+  }
+  // Incomplete against a known PDF length is never whole-document approved.
+  if (item.approvedCoverage && item.approvedCoverage.complete === false && approved > 0) {
+    return false;
+  }
+  if (approved < 1) {
+    // Approved material without PDF page numbering.
+    return item.status === "approved" && item.mixedStatus !== true;
+  }
+  // Material without a stored PDF length: approved must contain every extracted page.
+  if ((item.extractedCoverage?.pages?.length ?? 0) > 0) {
+    return tutorCoveragePagesContain(item.approvedCoverage, item.extractedCoverage);
   }
   return item.status === "approved" && item.mixedStatus !== true;
 }
@@ -95,16 +123,24 @@ export function tutorDocumentDisplayStatus(item: TutorSourceListItem): TutorDocu
     if (item.documentStatus === "mixed" && tutorApprovedPageCount(item) < 1) {
       return item.status === "draft" ? "draft" : "staged";
     }
+    // Never treat incomplete PDF coverage as Approved even if a stale payload says so.
+    if (item.documentStatus === "approved" && item.approvedCoverage && item.approvedCoverage.complete === false
+      && (item.extractedCoverage?.pages?.length ?? 0) > 0) {
+      return "mixed";
+    }
     return item.documentStatus;
   }
-  if (item.status === "withdrawn") return "withdrawn";
+  if (item.status === "withdrawn" && tutorApprovedPageCount(item) < 1 && !item.draftVersionId) return "withdrawn";
   const approved = tutorApprovedPageCount(item);
-  const awaiting = tutorAwaitingReviewPageCount(item);
   if (approved < 1) {
-    if (item.status === "draft" || item.status === "staged") return item.status;
+    if (item.status === "approved" && item.draftVersionId) return "approved_with_changes";
+    if (item.status === "approved") return "approved";
+    if (item.draftVersionId || item.status === "draft") return "draft";
+    if (item.status === "staged") return "staged";
     return "staged";
   }
-  if (awaiting > 0) return "mixed";
+  if (item.approvedCoverage?.complete === false) return "mixed";
+  if (!tutorCoveragePagesContain(item.approvedCoverage, item.extractedCoverage)) return "mixed";
   if (item.draftVersionId) return "approved_with_changes";
   if (tutorDocumentFullyApproved(item) || item.status === "approved") return "approved";
   if (item.status === "draft") return "draft";
@@ -116,15 +152,14 @@ export function tutorDocumentSummary(item: TutorSourceListItem): TutorDocumentSu
   const approvedCount = tutorApprovedPageCount(item);
   const awaitingCount = tutorAwaitingReviewPageCount(item);
   const fullyApproved = tutorDocumentFullyApproved(item);
-  const extractionComplete = item.extractedCoverage?.complete === true
-    || (extractedCount > 0 && awaitingCount === 0 && approvedCount >= extractedCount && !item.extractedCoverage?.gaps?.length);
+  const extractionComplete = item.extractedCoverage?.complete === true;
   return {
     displayStatus: tutorDocumentDisplayStatus(item),
     extractedCount,
     approvedCount,
     awaitingCount,
     fullyApproved,
-    extractionComplete: Boolean(extractionComplete || item.extractedCoverage?.complete),
+    extractionComplete,
   };
 }
 

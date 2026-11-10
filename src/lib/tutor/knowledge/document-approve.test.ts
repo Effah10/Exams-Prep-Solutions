@@ -122,6 +122,48 @@ test("full approval with a correction draft is approved_with_changes", () => {
   assert.equal(tutorDocumentDisplayStatus(row), "approved_with_changes");
 });
 
+test("approved material without page numbers stays approved", () => {
+  const manual = item({
+    status: "approved",
+    draftVersionId: null,
+    draftSha: null,
+    mixedStatus: false,
+    documentStatus: null,
+    rangeStart: null,
+    rangeEnd: null,
+    extractedCoverage: { start: null, end: null, pages: [], gaps: [], complete: false },
+    approvedCoverage: { start: null, end: null, pages: [], gaps: [], complete: false },
+  });
+  assert.equal(tutorDocumentDisplayStatus(manual), "approved");
+  assert.equal(tutorDocumentFullyApproved(manual), true);
+});
+
+test("equal extracted and approved counts do not imply whole-document approval when PDF is incomplete", () => {
+  const partial = item({
+    status: "approved",
+    draftVersionId: null,
+    draftSha: null,
+    mixedStatus: false,
+    documentStatus: null,
+    extractedCoverage: {
+      start: 1,
+      end: 40,
+      pages: Array.from({ length: 40 }, (_, i) => i + 1),
+      gaps: [],
+      complete: false,
+    },
+    approvedCoverage: {
+      start: 1,
+      end: 40,
+      pages: Array.from({ length: 40 }, (_, i) => i + 1),
+      gaps: [],
+      complete: false,
+    },
+  });
+  assert.equal(tutorDocumentDisplayStatus(partial), "mixed");
+  assert.equal(tutorDocumentFullyApproved(partial), false);
+});
+
 test("review href prefers a draft fragment over the approved lead", () => {
   const row = item({
     sourceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",

@@ -1,11 +1,14 @@
 -- 086 Authoritative tutor document coverage and status for list/editor.
 -- Requires 085. Forward-only. Does not rewrite 083–085 and does not mutate
 -- production document rows. Fixes approved coverage to union every approved
--- version linked to the curriculum PDF (or source), and fragment status from
--- actual page coverage instead of “source has any approved version”.
+-- version linked to the curriculum PDF (or source), fragment status from
+-- actual page coverage, document-wide draft detection, PDF page-count
+-- containment for completeness, and retention of manual sources without
+-- originals. Helper RPCs stay internal (no authenticated EXECUTE).
 
 -- ---------------------------------------------------------------------------
 -- Union of approved section page ranges for one logical document.
+-- Internal helper: called only from SECURITY DEFINER admin RPCs.
 -- ---------------------------------------------------------------------------
 
 create or replace function public.tutor_document_approved_coverage(
@@ -71,11 +74,43 @@ begin
 end;
 $fn$;
 
-revoke all on function public.tutor_document_approved_coverage(uuid, uuid) from public, anon, authenticated, service_role;
-grant execute on function public.tutor_document_approved_coverage(uuid, uuid) to authenticated;
+revoke all on function public.tutor_document_approved_coverage(uuid, uuid)
+  from public, anon, authenticated, service_role;
+
+-- ---------------------------------------------------------------------------
+-- True when every page in the inner coverage is present in the outer coverage.
+-- Equal array lengths alone are not enough.
+-- ---------------------------------------------------------------------------
+
+create or replace function public.tutor_coverage_pages_contain(
+  p_outer jsonb,
+  p_inner jsonb
+)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $fn$
+  select case
+    when p_inner is null or pg_catalog.jsonb_typeof(p_inner -> 'pages') is distinct from 'array'
+      or pg_catalog.jsonb_array_length(p_inner -> 'pages') = 0
+      then true
+    when p_outer is null or pg_catalog.jsonb_typeof(p_outer -> 'pages') is distinct from 'array'
+      then false
+    else not exists (
+      select 1
+      from pg_catalog.jsonb_array_elements(p_inner -> 'pages') as inner_page(value)
+      where not (coalesce(p_outer -> 'pages', '[]'::jsonb) @> pg_catalog.to_jsonb(inner_page.value))
+    )
+  end;
+$fn$;
+
+revoke all on function public.tutor_coverage_pages_contain(jsonb, jsonb)
+  from public, anon, authenticated, service_role;
 
 -- ---------------------------------------------------------------------------
 -- Fragment label from coverage of that range (not sibling approval).
+-- Internal helper.
 -- ---------------------------------------------------------------------------
 
 create or replace function public.tutor_fragment_coverage_status(
@@ -147,18 +182,23 @@ begin
 end;
 $fn$;
 
-revoke all on function public.tutor_fragment_coverage_status(integer, integer, uuid, uuid) from public, anon, authenticated, service_role;
-grant execute on function public.tutor_fragment_coverage_status(integer, integer, uuid, uuid) to authenticated;
+revoke all on function public.tutor_fragment_coverage_status(integer, integer, uuid, uuid)
+  from public, anon, authenticated, service_role;
 
 -- ---------------------------------------------------------------------------
--- Document display status from live coverage (authoritative for list badges).
+-- Document display status: page-set containment + stored PDF page count.
+-- Pending drafts are document-wide (any sibling), not lead-source only.
+-- Unknown page totals never imply completeness.
 -- ---------------------------------------------------------------------------
+
+drop function if exists public.tutor_document_display_status(text, uuid, jsonb, jsonb);
 
 create or replace function public.tutor_document_display_status(
   p_row_status text,
-  p_draft_version_id uuid,
+  p_has_pending_draft boolean,
   p_approved_coverage jsonb,
-  p_extracted_coverage jsonb
+  p_extracted_coverage jsonb,
+  p_page_count integer default null
 )
 returns text
 language sql
@@ -166,33 +206,51 @@ immutable
 set search_path = ''
 as $fn$
   select case
-    when p_row_status = 'withdrawn' then 'withdrawn'
+    when p_row_status = 'withdrawn' and coalesce(p_has_pending_draft, false) is not true
+      and coalesce(pg_catalog.jsonb_array_length(p_approved_coverage -> 'pages'), 0) = 0
+      then 'withdrawn'
     when coalesce(pg_catalog.jsonb_array_length(p_approved_coverage -> 'pages'), 0) = 0 then
       case
+        -- Approved material without PDF page numbering still counts as approved.
+        when p_row_status = 'approved' and coalesce(p_has_pending_draft, false) then 'approved_with_changes'
+        when p_row_status = 'approved' then 'approved'
+        when coalesce(p_has_pending_draft, false) then 'draft'
         when p_row_status in ('staged', 'draft', 'withdrawn') then p_row_status
         else 'staged'
       end
-    when coalesce(pg_catalog.jsonb_array_length(p_extracted_coverage -> 'pages'), 0) > 0
-      and coalesce(pg_catalog.jsonb_array_length(p_approved_coverage -> 'pages'), 0)
-        < coalesce(pg_catalog.jsonb_array_length(p_extracted_coverage -> 'pages'), 0)
+    -- Known PDF length: approved must cover every stored page, not merely match extracted count.
+    when p_page_count is not null
+      and p_page_count > 0
+      and coalesce(p_approved_coverage ->> 'complete', 'false') is distinct from 'true'
       then 'mixed'
-    when p_draft_version_id is not null then 'approved_with_changes'
-    when coalesce(p_extracted_coverage ->> 'complete', 'false') = 'true'
-      and coalesce(pg_catalog.jsonb_array_length(p_approved_coverage -> 'pages'), 0)
-        >= coalesce(pg_catalog.jsonb_array_length(p_extracted_coverage -> 'pages'), 0)
-      then 'approved'
-    when coalesce(pg_catalog.jsonb_array_length(p_approved_coverage -> 'pages'), 0) > 0
-      and coalesce(pg_catalog.jsonb_array_length(p_extracted_coverage -> 'pages'), 0) = 0
+    -- Extracted pages that are not all approved remain partial.
+    when coalesce(pg_catalog.jsonb_array_length(p_extracted_coverage -> 'pages'), 0) > 0
+      and not public.tutor_coverage_pages_contain(p_approved_coverage, p_extracted_coverage)
+      then 'mixed'
+    when coalesce(p_has_pending_draft, false) then 'approved_with_changes'
+    -- Full PDF coverage (complete=true) or approved material without a stored page total.
+    when (
+      p_page_count is not null
+      and p_page_count > 0
+      and coalesce(p_approved_coverage ->> 'complete', 'false') = 'true'
+    )
+      or (
+        p_page_count is null
+        and (
+          coalesce(pg_catalog.jsonb_array_length(p_extracted_coverage -> 'pages'), 0) = 0
+          or public.tutor_coverage_pages_contain(p_approved_coverage, p_extracted_coverage)
+        )
+      )
       then 'approved'
     else coalesce(nullif(p_row_status, ''), 'draft')
   end;
 $fn$;
 
-revoke all on function public.tutor_document_display_status(text, uuid, jsonb, jsonb) from public, anon, authenticated, service_role;
-grant execute on function public.tutor_document_display_status(text, uuid, jsonb, jsonb) to authenticated;
+revoke all on function public.tutor_document_display_status(text, boolean, jsonb, jsonb, integer)
+  from public, anon, authenticated, service_role;
 
 -- ---------------------------------------------------------------------------
--- Refresh list RPC with document-wide approved coverage + fragment labels.
+-- Refresh list RPC with document-wide coverage, draft detection, and filters.
 -- ---------------------------------------------------------------------------
 
 
@@ -321,8 +379,15 @@ begin
     left join linked_agg on linked_agg.source_id = source.id
     left join lead_original lead on lead.source_id = source.id
     left join file_orig_agg on file_orig_agg.curriculum_file_id = lead.curriculum_file_id
-    where exists (
-      select 1 from public.tutor_knowledge_originals o where o.source_id = source.id
+    where (
+      exists (
+        select 1 from public.tutor_knowledge_originals o where o.source_id = source.id
+      )
+      or exists (
+        select 1 from public.tutor_knowledge_versions v
+        where v.source_id = source.id
+          and v.status in ('draft', 'approved')
+      )
     )
     and not exists (
       select 1
@@ -634,6 +699,25 @@ begin
         where c.draft_version_id is not null
           and s.version_id = c.draft_version_id
       ) as draft_coverage,
+      (
+        c.draft_version_id is not null
+        or (
+          c.curriculum_file_id is not null
+          and exists (
+            select 1
+            from public.tutor_knowledge_originals od
+            join public.tutor_knowledge_versions vd
+              on vd.source_id = od.source_id
+             and vd.status = 'draft'
+            where od.curriculum_file_id = c.curriculum_file_id
+          )
+        )
+      ) as document_has_draft,
+      (
+        select f.page_count
+        from public.tutor_curriculum_files f
+        where f.id = c.curriculum_file_id
+      ) as pdf_page_count,
       public.tutor_document_approved_coverage(c.curriculum_file_id, c.source_id) as approved_coverage,
       coalesce((
         select pg_catalog.jsonb_agg(
@@ -683,25 +767,42 @@ begin
       ) else '[]'::jsonb end, '[]'::jsonb) as fragments
     from combined c
   ),
-  filtered as (
+  scored as (
     select
       e.*,
       coalesce((
         select count(distinct elem ->> 'status') > 1
         from pg_catalog.jsonb_array_elements(coalesce(e.fragments, '[]'::jsonb)) elem
-      ), false) as mixed_status
+      ), false) as mixed_status,
+      public.tutor_document_display_status(
+        e.status,
+        e.document_has_draft,
+        e.approved_coverage,
+        e.extracted_coverage,
+        e.pdf_page_count
+      ) as document_status
     from enriched e
-    where (v_country = '' or e.country_code = v_country)
-      and (v_curriculum = '' or e.curriculum_code = v_curriculum)
-      and (p_subject_id is null or e.subject_id = p_subject_id)
-      and (v_level = '' or e.level_code = v_level)
-      and (v_language = '' or e.language_code = v_language)
-      and (v_kind = '' or e.resource_kind = v_kind)
-      and (v_status = '' or e.status = v_status)
+  ),
+  filtered as (
+    select s.*
+    from scored s
+    where (v_country = '' or s.country_code = v_country)
+      and (v_curriculum = '' or s.curriculum_code = v_curriculum)
+      and (p_subject_id is null or s.subject_id = p_subject_id)
+      and (v_level = '' or s.level_code = v_level)
+      and (v_language = '' or s.language_code = v_language)
+      and (v_kind = '' or s.resource_kind = v_kind)
+      and (
+        v_status = ''
+        or (v_status = 'approved' and s.document_status = 'approved')
+        or (v_status = 'draft' and s.document_status in ('draft', 'approved_with_changes', 'mixed'))
+        or (v_status = 'staged' and s.document_status = 'staged')
+        or (v_status = 'withdrawn' and s.document_status = 'withdrawn')
+      )
       and (
         v_query = ''
-        or position(pg_catalog.lower(v_query) in pg_catalog.lower(coalesce(e.document_title, ''))) > 0
-        or position(pg_catalog.lower(v_query) in pg_catalog.lower(coalesce(e.original_filename, ''))) > 0
+        or position(pg_catalog.lower(v_query) in pg_catalog.lower(coalesce(s.document_title, ''))) > 0
+        or position(pg_catalog.lower(v_query) in pg_catalog.lower(coalesce(s.original_filename, ''))) > 0
       )
   ),
   ordered as (
@@ -758,12 +859,8 @@ begin
           'fragments', coalesce(fragments, '[]'::jsonb),
           'mixedStatus', mixed_status,
           'mixedMetadata', mixed_metadata,
-          'documentStatus', public.tutor_document_display_status(
-            status,
-            draft_version_id,
-            approved_coverage,
-            extracted_coverage
-          ),
+          'documentStatus', document_status,
+
           'approvedPageCount', coalesce(pg_catalog.jsonb_array_length(approved_coverage -> 'pages'), 0),
           'extractedPageCount', coalesce(pg_catalog.jsonb_array_length(extracted_coverage -> 'pages'), 0)
         ) as payload
@@ -777,7 +874,6 @@ begin
   return pg_catalog.jsonb_build_object('items', v_items, 'total', v_total);
 end;
 $fn$;
-
 
 
 revoke all on function public.admin_list_tutor_knowledge(text, text, uuid, text, text, text, text, text, integer, integer, text) from public, anon, service_role;
