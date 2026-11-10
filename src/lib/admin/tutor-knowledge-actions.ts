@@ -112,6 +112,7 @@ function preparedScope(value: unknown) {
     newlyIncludedPages: numberArray(scope.newlyIncludedPages),
     gapPages: numberArray(scope.gapPages),
     hasUnexplainedGaps: scope.hasUnexplainedGaps === true,
+    extractedPreparedComplete: scope.extractedPreparedComplete === true,
     completePrepared: scope.completePrepared === true,
   };
 }

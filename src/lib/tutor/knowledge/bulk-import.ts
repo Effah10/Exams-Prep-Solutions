@@ -580,6 +580,8 @@ export function hydrateTutorBulkImportItem(
     progress: status === "failed" || status === "queued" || status === "cancelled" ? row.progress : 100,
     errorCode: status === "failed" ? row.errorCode ?? "generic" : null,
     suggestion: null,
-    approved: fullyApproved || row.approved === true,
+    // Server documentStatus is authoritative; never keep a stale local approved flag
+    // when coverage is only partial (e.g. 40 of N pages).
+    approved: server ? fullyApproved : row.approved === true,
   };
 }

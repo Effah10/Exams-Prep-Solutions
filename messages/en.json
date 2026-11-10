@@ -2940,6 +2940,8 @@
       "preparedNewlyIncluded": "Newly included pages in this prepared revision: {count}.",
       "preparedGaps": "Prepared content still has gaps on PDF pages {pages}.",
       "preparedIncompleteBlock": "Complete-document approval is blocked until prepared content covers every extracted page or conflicts are resolved.",
+      "preparedPartialScope": "Partial prepared scope: extracted pages are covered, but not every PDF page. Acknowledge this partial revision only.",
+      "preparedCompleteScope": "Prepared revision covers every PDF page.",
       "preparedRevisionAck": "I have reviewed this prepared revision and its page scope.",
       "reason": "Withdrawal reason",
       "withdraw": "Withdraw this version",

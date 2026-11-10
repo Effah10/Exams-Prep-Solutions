@@ -624,7 +624,11 @@ export function TutorSourceList({
         confirmLabel={prepareReviewNote ? t("confirmApproval") : t("bulk.confirmApprove")}
         pendingLabel={t("bulk.approving")}
         pending={approving}
-        confirmDisabled={!reviewed || selectedCount === 0}
+        confirmDisabled={
+          !reviewed
+          || selectedCount === 0
+          || selectedList.some((item) => item.preparedScope?.hasUnexplainedGaps)
+        }
         error={bulkError}
         onCancel={() => {
           if (!approving) {
@@ -673,11 +677,21 @@ export function TutorSourceList({
               {target.preparedScope?.hasUnexplainedGaps ? (
                 <span className={team.statusError}>{t("preparedIncompleteBlock")}</span>
               ) : null}
+              {target.preparedScope?.completePrepared ? (
+                <span>{t("preparedCompleteScope")}</span>
+              ) : target.preparedScope?.extractedPreparedComplete ? (
+                <span>{t("preparedPartialScope")}</span>
+              ) : null}
             </li>
           ))}
         </ul>
         <label className={styles.bulkReview}>
-          <input type="checkbox" checked={reviewed} disabled={approving} onChange={(event) => setReviewed(event.target.checked)} />
+          <input
+            type="checkbox"
+            checked={reviewed}
+            disabled={approving || selectedList.some((item) => item.preparedScope?.hasUnexplainedGaps)}
+            onChange={(event) => setReviewed(event.target.checked)}
+          />
           <span>{prepareReviewNote ? t("preparedRevisionAck") : t("bulk.reviewedConfirm")}</span>
         </label>
       </ConfirmDialog>

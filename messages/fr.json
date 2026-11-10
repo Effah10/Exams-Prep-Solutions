@@ -2945,6 +2945,8 @@
       "preparedNewlyIncluded": "Pages nouvellement incluses dans cette révision préparée : {count}.",
       "preparedGaps": "Le contenu préparé a encore des trous aux pages PDF {pages}.",
       "preparedIncompleteBlock": "L’approbation du document complet est bloquée tant que le contenu préparé ne couvre pas chaque page extraite ou que les conflits ne sont pas résolus.",
+      "preparedPartialScope": "Portée préparée partielle : les pages extraites sont couvertes, mais pas chaque page du PDF. Confirmez uniquement cette révision partielle.",
+      "preparedCompleteScope": "La révision préparée couvre chaque page du PDF.",
       "preparedRevisionAck": "J’ai relu cette révision préparée et sa plage de pages.",
       "reason": "Motif du retrait",
       "withdraw": "Retirer cette version",

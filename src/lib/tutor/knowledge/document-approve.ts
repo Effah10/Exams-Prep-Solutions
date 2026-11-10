@@ -26,6 +26,7 @@ export type TutorDocumentApproveTarget = {
     newlyIncludedPages?: number[];
     gapPages?: number[];
     hasUnexplainedGaps?: boolean;
+    extractedPreparedComplete?: boolean;
     completePrepared?: boolean;
   } | null;
 };

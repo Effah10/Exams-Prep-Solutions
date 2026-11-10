@@ -96,8 +96,126 @@ $fn$;
 revoke all on function public.tutor_pdf_extraction_sections(text) from public, anon, authenticated, service_role;
 
 -- ---------------------------------------------------------------------------
--- Create or refill empty workspaces for unlinked originals that already have
--- extraction_text so repair can merge every pending range.
+-- Convert legacy label/text workspace keys to sectionLabel/bodyText without
+-- replacing edited body content. Passes through already-normalized sections.
+-- ---------------------------------------------------------------------------
+create or replace function public.tutor_workspace_sections_normalize(p_sections jsonb)
+returns jsonb
+language plpgsql
+immutable
+set search_path = ''
+as $fn$
+declare
+  v_row record;
+  v_out jsonb := '[]'::jsonb;
+  v_label text;
+  v_body text;
+  v_start integer;
+  v_end integer;
+begin
+  if p_sections is null or pg_catalog.jsonb_typeof(p_sections) is distinct from 'array' then
+    return '[]'::jsonb;
+  end if;
+  for v_row in
+    select value as element, ordinality - 1 as idx
+    from pg_catalog.jsonb_array_elements(p_sections) with ordinality
+  loop
+    if pg_catalog.jsonb_typeof(v_row.element) is distinct from 'object' then
+      continue;
+    end if;
+    v_label := pg_catalog.btrim(coalesce(
+      nullif(v_row.element ->> 'sectionLabel', ''),
+      nullif(v_row.element ->> 'label', ''),
+      ''
+    ));
+    v_body := pg_catalog.btrim(coalesce(
+      nullif(v_row.element ->> 'bodyText', ''),
+      nullif(v_row.element ->> 'text', ''),
+      ''
+    ));
+    if v_label = '' or v_body = '' then
+      continue;
+    end if;
+    v_start := nullif(v_row.element ->> 'pageStart', '')::integer;
+    v_end := nullif(coalesce(v_row.element ->> 'pageEnd', v_row.element ->> 'pageStart'), '')::integer;
+    v_out := v_out || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+      'sectionLabel', v_label,
+      'pageStart', v_start,
+      'pageEnd', v_end,
+      'bodyText', v_body
+    ));
+  end loop;
+  return v_out;
+end;
+$fn$;
+
+revoke all on function public.tutor_workspace_sections_normalize(jsonb)
+  from public, anon, authenticated, service_role;
+
+-- Keep existing section bodies; append parsed pages that are not already covered.
+create or replace function public.tutor_workspace_sections_top_up(p_existing jsonb, p_parsed jsonb)
+returns jsonb
+language plpgsql
+immutable
+set search_path = ''
+as $fn$
+declare
+  v_existing jsonb := public.tutor_workspace_sections_normalize(p_existing);
+  v_parsed jsonb := public.tutor_workspace_sections_normalize(p_parsed);
+  v_out jsonb := coalesce(v_existing, '[]'::jsonb);
+  v_row record;
+  v_cover record;
+  v_start integer;
+  v_end integer;
+  v_p integer;
+  v_hit boolean;
+begin
+  if v_parsed is null or pg_catalog.jsonb_array_length(v_parsed) < 1 then
+    return v_out;
+  end if;
+  for v_row in
+    select value as element
+    from pg_catalog.jsonb_array_elements(v_parsed)
+  loop
+    v_start := nullif(v_row.element ->> 'pageStart', '')::integer;
+    v_end := nullif(coalesce(v_row.element ->> 'pageEnd', v_row.element ->> 'pageStart'), '')::integer;
+    if v_start is null then
+      continue;
+    end if;
+    v_end := coalesce(v_end, v_start);
+    v_hit := false;
+    for v_p in v_start..v_end loop
+      for v_cover in
+        select
+          nullif(value ->> 'pageStart', '')::integer as rs,
+          nullif(coalesce(value ->> 'pageEnd', value ->> 'pageStart'), '')::integer as re
+        from pg_catalog.jsonb_array_elements(v_out)
+      loop
+        if v_cover.rs is not null
+           and v_p between v_cover.rs and coalesce(v_cover.re, v_cover.rs) then
+          v_hit := true;
+          exit;
+        end if;
+      end loop;
+      if v_hit then
+        exit;
+      end if;
+    end loop;
+    if not v_hit then
+      v_out := v_out || pg_catalog.jsonb_build_array(v_row.element);
+    end if;
+  end loop;
+  return v_out;
+end;
+$fn$;
+
+revoke all on function public.tutor_workspace_sections_top_up(jsonb, jsonb)
+  from public, anon, authenticated, service_role;
+
+-- ---------------------------------------------------------------------------
+-- Create empty workspaces or normalize legacy keys. Never forges
+-- extraction_reviewed; stored hash always matches the persisted review flag.
+-- Existing edited content is preserved (key conversion + top-up only).
 -- ---------------------------------------------------------------------------
 create or replace function public.tutor_materialize_extraction_workspaces(p_curriculum_file_id uuid)
 returns integer
@@ -108,8 +226,10 @@ as $fn$
 declare
   v_actor uuid;
   v_row record;
+  v_parsed jsonb;
   v_sections jsonb;
   v_hash text;
+  v_reviewed boolean;
   v_count integer := 0;
 begin
   v_actor := public.tutor_knowledge_require('content.edit');
@@ -140,24 +260,33 @@ begin
       and pg_catalog.btrim(o.extraction_text) <> ''
     for update of o
   loop
-    v_sections := public.tutor_pdf_extraction_sections(v_row.extraction_text);
-    if pg_catalog.jsonb_array_length(v_sections) < 1 then
-      continue;
+    -- Lock the workspace row before any normalize/update (LEFT JOIN cannot FOR UPDATE OF w).
+    if v_row.workspace_id is not null then
+      perform 1
+      from public.tutor_knowledge_workspaces w
+      where w.id = v_row.workspace_id
+      for update;
     end if;
+    v_parsed := public.tutor_pdf_extraction_sections(v_row.extraction_text);
     if v_row.workspace_id is null then
+      if pg_catalog.jsonb_array_length(v_parsed) < 1 then
+        continue;
+      end if;
+      -- New workspace from sealed extraction: review stays explicit (false).
+      v_reviewed := false;
       v_hash := public.tutor_workspace_hash(
-        coalesce(v_row.document_title, 'Curriculum extract'),
-        v_row.subject_id,
-        coalesce(v_row.resource_kind, 'teaching_explanation'),
-        coalesce(v_row.country_code, 'GH'),
-        coalesce(v_row.curriculum_code, 'wassce'),
-        coalesce(v_row.level_code, 'shs'),
-        coalesce(v_row.language_code, 'en'),
-        coalesce(v_row.provenance_label, 'Client supplied learning material'),
-        v_row.provenance_note,
-        v_row.source_uri,
-        v_sections,
-        false
+        'Curriculum extract',
+        null::uuid,
+        'teaching_explanation',
+        'GH',
+        'wassce',
+        'shs',
+        'en',
+        'Client supplied learning material',
+        null::text,
+        null::text,
+        v_parsed,
+        v_reviewed
       );
       insert into public.tutor_knowledge_workspaces (
         original_id, created_by, document_title, subject_id, resource_kind,
@@ -165,25 +294,32 @@ begin
         provenance_label, provenance_note, source_uri, sections, extraction_reviewed, content_sha256
       ) values (
         v_row.original_id, v_actor,
-        coalesce(v_row.document_title, 'Curriculum extract'),
-        v_row.subject_id,
-        coalesce(v_row.resource_kind, 'teaching_explanation'),
-        coalesce(v_row.country_code, 'GH'),
-        coalesce(v_row.curriculum_code, 'wassce'),
-        coalesce(v_row.level_code, 'shs'),
-        coalesce(v_row.language_code, 'en'),
-        coalesce(v_row.provenance_label, 'Client supplied learning material'),
-        v_row.provenance_note,
-        v_row.source_uri,
-        v_sections,
-        -- Sealed extraction_text is entering the prepare acknowledgement gate.
-        true,
+        'Curriculum extract',
+        null,
+        'teaching_explanation',
+        'GH',
+        'wassce',
+        'shs',
+        'en',
+        'Client supplied learning material',
+        null,
+        null,
+        v_parsed,
+        v_reviewed,
         v_hash
       );
       v_count := v_count + 1;
-    elsif coalesce(pg_catalog.jsonb_array_length(v_row.workspace_sections), 0) < 1
-       or (v_row.workspace_sections -> 0 ->> 'sectionLabel') is null then
-      -- Refill empty or legacy label/text workspaces so clean_sections can read them.
+      continue;
+    end if;
+
+    -- Existing workspace: lock already held. Never replace edited content with
+    -- raw extraction merely for legacy keys.
+    if coalesce(pg_catalog.jsonb_array_length(v_row.workspace_sections), 0) < 1 then
+      if pg_catalog.jsonb_array_length(v_parsed) < 1 then
+        continue;
+      end if;
+      v_sections := v_parsed;
+      v_reviewed := coalesce(v_row.extraction_reviewed, false);
       v_hash := public.tutor_workspace_hash(
         coalesce(v_row.document_title, 'Curriculum extract'),
         v_row.subject_id,
@@ -196,18 +332,52 @@ begin
         v_row.provenance_note,
         v_row.source_uri,
         v_sections,
-        true
+        v_reviewed
       );
       update public.tutor_knowledge_workspaces
       set sections = v_sections,
-          extraction_reviewed = true,
           content_sha256 = v_hash
-      where id = v_row.workspace_id;
-      v_count := v_count + 1;
-    elsif v_row.extraction_reviewed is not true then
-      update public.tutor_knowledge_workspaces
-      set extraction_reviewed = true
-      where id = v_row.workspace_id;
+      where id = v_row.workspace_id
+        and (
+          sections is distinct from v_sections
+          or content_sha256 is distinct from v_hash
+        );
+      if found then
+        v_count := v_count + 1;
+      end if;
+      continue;
+    end if;
+
+    -- Normalize legacy keys and top up missing extraction pages without
+    -- overwriting any page that already has workspace content.
+    v_sections := public.tutor_workspace_sections_top_up(v_row.workspace_sections, v_parsed);
+    if pg_catalog.jsonb_array_length(v_sections) < 1 then
+      continue;
+    end if;
+    v_reviewed := coalesce(v_row.extraction_reviewed, false);
+    v_hash := public.tutor_workspace_hash(
+      coalesce(v_row.document_title, 'Curriculum extract'),
+      v_row.subject_id,
+      coalesce(v_row.resource_kind, 'teaching_explanation'),
+      coalesce(v_row.country_code, 'GH'),
+      coalesce(v_row.curriculum_code, 'wassce'),
+      coalesce(v_row.level_code, 'shs'),
+      coalesce(v_row.language_code, 'en'),
+      coalesce(v_row.provenance_label, 'Client supplied learning material'),
+      v_row.provenance_note,
+      v_row.source_uri,
+      v_sections,
+      v_reviewed
+    );
+    update public.tutor_knowledge_workspaces
+    set sections = v_sections,
+        content_sha256 = v_hash
+    where id = v_row.workspace_id
+      and (
+        sections is distinct from v_sections
+        or content_sha256 is distinct from v_hash
+      );
+    if found then
       v_count := v_count + 1;
     end if;
   end loop;
@@ -217,6 +387,58 @@ $fn$;
 
 revoke all on function public.tutor_materialize_extraction_workspaces(uuid) from public, anon, service_role;
 grant execute on function public.tutor_materialize_extraction_workspaces(uuid) to authenticated;
+
+-- Repair may link under eps.tutor_original_relink without forging extraction_reviewed.
+-- Ordinary promote still requires an explicit reviewed workspace.
+create or replace function public.tutor_knowledge_originals_guard()
+returns trigger
+language plpgsql
+set search_path = ''
+as $fn$
+begin
+  if tg_op = 'DELETE' then
+    if pg_catalog.current_setting('eps.tutor_original_delete', true) is distinct from '1' then
+      raise exception 'TUTOR_IMMUTABLE' using errcode = '42501';
+    end if;
+    return old;
+  end if;
+  if tg_op = 'UPDATE' then
+    if new.original_bytes is distinct from old.original_bytes
+       or new.content_sha256 is distinct from old.content_sha256
+       or new.filename is distinct from old.filename
+       or new.byte_size is distinct from old.byte_size
+       or new.mime_type is distinct from old.mime_type
+       or new.extraction_text is distinct from old.extraction_text
+       or new.extraction_notes is distinct from old.extraction_notes
+       or new.created_by is distinct from old.created_by
+       or new.created_at is distinct from old.created_at
+       or new.id is distinct from old.id
+       or new.curriculum_file_id is distinct from old.curriculum_file_id
+       or new.range_start is distinct from old.range_start
+       or new.range_end is distinct from old.range_end then
+      raise exception 'TUTOR_IMMUTABLE' using errcode = '42501';
+    end if;
+    if old.source_id is not null and new.source_id is distinct from old.source_id then
+      if pg_catalog.current_setting('eps.tutor_original_relink', true) is distinct from '1' then
+        raise exception 'TUTOR_IMMUTABLE' using errcode = '42501';
+      end if;
+    end if;
+    if new.mime_type = 'application/pdf'
+       and old.source_id is null
+       and new.source_id is not null
+       and pg_catalog.current_setting('eps.tutor_original_relink', true) is distinct from '1'
+       and not exists (
+         select 1
+         from public.tutor_knowledge_workspaces
+         where original_id = old.id
+           and extraction_reviewed
+       ) then
+      raise exception 'TUTOR_REVIEW' using errcode = 'P0001';
+    end if;
+  end if;
+  return new;
+end;
+$fn$;
 
 -- ---------------------------------------------------------------------------
 -- Prepared scope: actual page set, gaps, prior approved, newly included.
@@ -310,24 +532,10 @@ begin
     end loop;
   end if;
 
+  -- Gaps are missing extracted pages only (dropped content). Full-PDF completeness
+  -- is tracked separately so explicitly accepted partial scope stays visible.
   if pg_catalog.array_length(v_extracted, 1) is not null then
     foreach v_p in array v_extracted loop
-      if not v_p = any (v_pages) then
-        v_gaps := v_gaps || v_p;
-      end if;
-    end loop;
-    -- Full-document PDF: any page in 1..total missing from prepared is also a gap
-    -- when every PDF page was extracted (matches live fragmented complete uploads).
-    if v_total is not null and v_total > 0
-       and coalesce(pg_catalog.array_length(v_extracted, 1), 0) >= v_total then
-      for v_p in 1..v_total loop
-        if not v_p = any (v_pages) and not v_p = any (v_gaps) then
-          v_gaps := v_gaps || v_p;
-        end if;
-      end loop;
-    end if;
-  elsif v_total is not null and v_total > 0 then
-    for v_p in 1..v_total loop
       if not v_p = any (v_pages) then
         v_gaps := v_gaps || v_p;
       end if;
@@ -355,8 +563,18 @@ begin
     'newlyIncludedPages', to_jsonb(coalesce(v_new, array[]::integer[])),
     'gapPages', to_jsonb(coalesce(v_gaps, array[]::integer[])),
     'hasUnexplainedGaps', coalesce(pg_catalog.array_length(v_gaps, 1), 0) > 0,
-    'completePrepared', coalesce(pg_catalog.array_length(v_gaps, 1), 0) = 0
+    -- All extracted pages are present in the prepared draft (partial scope OK).
+    'extractedPreparedComplete', coalesce(pg_catalog.array_length(v_gaps, 1), 0) = 0
       and coalesce(pg_catalog.array_length(v_pages, 1), 0) > 0
+      and coalesce(pg_catalog.array_length(v_extracted, 1), 0) > 0,
+    -- Full document completeness requires every stored PDF page. Unknown totals
+    -- never imply completeness (matches 086 display rules).
+    'completePrepared', v_total is not null
+      and v_total > 0
+      and coalesce(pg_catalog.array_length(v_pages, 1), 0) = v_total
+      and coalesce(v_start, 0) = 1
+      and coalesce(v_end, 0) = v_total
+      and coalesce(pg_catalog.array_length(v_gaps, 1), 0) = 0
   );
 end;
 $fn$;
@@ -426,8 +644,8 @@ begin
       raise exception 'TUTOR_NOT_FOUND' using errcode = 'P0001';
     end if;
     -- Bring every extracted-but-unlinked range into a workspace before repair.
-    -- Materialize also marks sealed workspaces reviewed so repair can link under
-    -- the prepare acknowledgement gate (TUTOR_REVIEW otherwise rolls back the merge).
+    -- Materialize keeps extraction_reviewed explicit; repair links under
+    -- eps.tutor_original_relink without forging that flag.
     perform public.tutor_materialize_extraction_workspaces(v_file_id);
   end if;
 
@@ -764,7 +982,8 @@ revoke all on function public.admin_prepare_tutor_document_approval(uuid, uuid, 
 grant execute on function public.admin_prepare_tutor_document_approval(uuid, uuid, text) to authenticated;
 
 -- ---------------------------------------------------------------------------
--- Revalidate: include pageCount + documentStatus so the import queue can leave Ready.
+-- Revalidate: reuse 086 coverage + display status (sibling drafts, full PDF).
+-- A lead source with only 40 of N pages approved must not report approved.
 -- ---------------------------------------------------------------------------
 create or replace function public.admin_revalidate_tutor_import_item(
   p_original_id uuid default null,
@@ -783,11 +1002,14 @@ declare
   v_sha text := pg_catalog.lower(pg_catalog.btrim(coalesce(p_content_sha256, '')));
   v_file_id uuid;
   v_source_id uuid;
+  v_row_status text := 'staged';
   v_doc_status text := null;
   v_has_draft boolean := false;
   v_has_approved boolean := false;
   v_pending_unlinked boolean := false;
   v_page_count integer := null;
+  v_approved_coverage jsonb;
+  v_extracted_coverage jsonb;
 begin
   v_actor := public.tutor_knowledge_require('content.edit');
   perform v_actor;
@@ -804,23 +1026,6 @@ begin
     v_source_id := v_original.source_id;
     if v_file_id is not null then
       select f.page_count into v_page_count from public.tutor_curriculum_files f where f.id = v_file_id;
-    end if;
-    if v_source_id is not null then
-      select exists (
-        select 1 from public.tutor_knowledge_versions v
-        where v.source_id = v_source_id and v.status = 'draft'
-      ) into v_has_draft;
-      select exists (
-        select 1 from public.tutor_knowledge_versions v
-        where v.source_id = v_source_id and v.status = 'approved'
-      ) into v_has_approved;
-    end if;
-    if v_file_id is not null then
-      select exists (
-        select 1 from public.tutor_knowledge_originals o
-        where o.curriculum_file_id = v_file_id and o.source_id is null
-      ) into v_pending_unlinked;
-      -- Prefer any linked source on the file when this original is already linked.
       if v_source_id is null then
         select o.source_id into v_source_id
         from public.tutor_knowledge_originals o
@@ -829,18 +1034,91 @@ begin
         order by o.created_at, o.id
         limit 1;
       end if;
-    end if;
-    if v_source_id is not null and v_has_approved and not v_has_draft and not v_pending_unlinked then
-      v_doc_status := 'approved';
-    elsif v_source_id is not null and v_has_approved and (v_has_draft or v_pending_unlinked) then
-      v_doc_status := 'mixed';
-    elsif v_source_id is not null and v_has_draft then
-      v_doc_status := 'draft';
+      select exists (
+        select 1 from public.tutor_knowledge_originals o
+        where o.curriculum_file_id = v_file_id and o.source_id is null
+      ) into v_pending_unlinked;
+      -- Document-wide drafts: any sibling source on this PDF, not lead only.
+      select exists (
+        select 1
+        from public.tutor_knowledge_originals o
+        join public.tutor_knowledge_versions v
+          on v.source_id = o.source_id
+         and v.status = 'draft'
+        where o.curriculum_file_id = v_file_id
+          and o.source_id is not null
+      ) into v_has_draft;
+      select exists (
+        select 1
+        from public.tutor_knowledge_originals o
+        join public.tutor_knowledge_versions v
+          on v.source_id = o.source_id
+         and v.status = 'approved'
+        where o.curriculum_file_id = v_file_id
+          and o.source_id is not null
+      ) into v_has_approved;
+      v_extracted_coverage := public.tutor_knowledge_page_coverage(
+        (
+          select coalesce(pg_catalog.jsonb_agg(
+            pg_catalog.jsonb_build_object(
+              'start', o.range_start,
+              'end', coalesce(o.range_end, o.range_start)
+            )
+          ), '[]'::jsonb)
+          from public.tutor_knowledge_originals o
+          where o.curriculum_file_id = v_file_id
+            and o.range_start is not null
+        ),
+        v_page_count
+      );
     elsif v_source_id is not null then
-      v_doc_status := 'linked';
+      select exists (
+        select 1 from public.tutor_knowledge_versions v
+        where v.source_id = v_source_id and v.status = 'draft'
+      ) into v_has_draft;
+      select exists (
+        select 1 from public.tutor_knowledge_versions v
+        where v.source_id = v_source_id and v.status = 'approved'
+      ) into v_has_approved;
+      v_extracted_coverage := public.tutor_knowledge_page_coverage(
+        (
+          select coalesce(pg_catalog.jsonb_agg(
+            pg_catalog.jsonb_build_object(
+              'start', o.range_start,
+              'end', coalesce(o.range_end, o.range_start)
+            )
+          ), '[]'::jsonb)
+          from public.tutor_knowledge_originals o
+          where o.source_id = v_source_id
+            and o.range_start is not null
+        ),
+        null::integer
+      );
     else
-      v_doc_status := 'staged';
+      v_extracted_coverage := pg_catalog.jsonb_build_object(
+        'start', null, 'end', null, 'pages', '[]'::jsonb, 'gaps', '[]'::jsonb, 'complete', false
+      );
     end if;
+
+    v_approved_coverage := public.tutor_document_approved_coverage(v_file_id, v_source_id);
+    v_has_draft := v_has_draft or v_pending_unlinked;
+    if v_has_approved then
+      v_row_status := 'approved';
+    elsif v_has_draft then
+      v_row_status := 'draft';
+    elsif v_source_id is not null then
+      v_row_status := 'draft';
+    else
+      v_row_status := 'staged';
+    end if;
+    v_doc_status := public.tutor_document_display_status(
+      v_row_status,
+      v_has_draft,
+      v_approved_coverage,
+      v_extracted_coverage,
+      v_page_count
+    );
+
     return pg_catalog.jsonb_build_object(
       'ok', true,
       'kind', 'original',
@@ -855,6 +1133,8 @@ begin
       'hasDraft', v_has_draft,
       'hasApproved', v_has_approved,
       'pendingUnlinked', v_pending_unlinked,
+      'approvedCoverage', v_approved_coverage,
+      'extractedCoverage', v_extracted_coverage,
       'extractionNotes', to_jsonb(v_original.extraction_notes)
     );
   end if;
@@ -867,6 +1147,8 @@ begin
     if v_sha <> '' and v_file.content_sha256 is distinct from v_sha then
       return pg_catalog.jsonb_build_object('ok', false, 'code', 'invalid');
     end if;
+    v_file_id := v_file.id;
+    v_page_count := v_file.page_count;
     select o.source_id into v_source_id
     from public.tutor_knowledge_originals o
     where o.curriculum_file_id = v_file.id
@@ -877,25 +1159,54 @@ begin
       select 1 from public.tutor_knowledge_originals o
       where o.curriculum_file_id = v_file.id and o.source_id is null
     ) into v_pending_unlinked;
-    if v_source_id is not null then
-      select exists (
-        select 1 from public.tutor_knowledge_versions v
-        where v.source_id = v_source_id and v.status = 'draft'
-      ) into v_has_draft;
-      select exists (
-        select 1 from public.tutor_knowledge_versions v
-        where v.source_id = v_source_id and v.status = 'approved'
-      ) into v_has_approved;
-    end if;
-    if v_source_id is not null and v_has_approved and not v_has_draft and not v_pending_unlinked then
-      v_doc_status := 'approved';
-    elsif v_source_id is not null and v_has_approved then
-      v_doc_status := 'mixed';
-    elsif v_source_id is not null then
-      v_doc_status := 'draft';
+    select exists (
+      select 1
+      from public.tutor_knowledge_originals o
+      join public.tutor_knowledge_versions v
+        on v.source_id = o.source_id
+       and v.status = 'draft'
+      where o.curriculum_file_id = v_file.id
+        and o.source_id is not null
+    ) into v_has_draft;
+    select exists (
+      select 1
+      from public.tutor_knowledge_originals o
+      join public.tutor_knowledge_versions v
+        on v.source_id = o.source_id
+       and v.status = 'approved'
+      where o.curriculum_file_id = v_file.id
+        and o.source_id is not null
+    ) into v_has_approved;
+    v_extracted_coverage := public.tutor_knowledge_page_coverage(
+      (
+        select coalesce(pg_catalog.jsonb_agg(
+          pg_catalog.jsonb_build_object(
+            'start', o.range_start,
+            'end', coalesce(o.range_end, o.range_start)
+          )
+        ), '[]'::jsonb)
+        from public.tutor_knowledge_originals o
+        where o.curriculum_file_id = v_file.id
+          and o.range_start is not null
+      ),
+      v_page_count
+    );
+    v_approved_coverage := public.tutor_document_approved_coverage(v_file_id, v_source_id);
+    v_has_draft := v_has_draft or v_pending_unlinked;
+    if v_has_approved then
+      v_row_status := 'approved';
+    elsif v_has_draft then
+      v_row_status := 'draft';
     else
-      v_doc_status := 'staged';
+      v_row_status := 'staged';
     end if;
+    v_doc_status := public.tutor_document_display_status(
+      v_row_status,
+      v_has_draft,
+      v_approved_coverage,
+      v_extracted_coverage,
+      v_page_count
+    );
     return pg_catalog.jsonb_build_object(
       'ok', true,
       'kind', 'curriculum',
@@ -908,7 +1219,9 @@ begin
       'documentStatus', v_doc_status,
       'hasDraft', v_has_draft,
       'hasApproved', v_has_approved,
-      'pendingUnlinked', v_pending_unlinked
+      'pendingUnlinked', v_pending_unlinked,
+      'approvedCoverage', v_approved_coverage,
+      'extractedCoverage', v_extracted_coverage
     );
   end if;
 

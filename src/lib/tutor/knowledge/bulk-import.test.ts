@@ -230,3 +230,41 @@ test("continue target requires a stored file and remaining pages", () => {
   item.extractedPageEnd = 80;
   assert.equal(tutorBulkImportContinueTarget(item), null);
 });
+
+test("hydrate clears stale approved when server coverage is only partial", () => {
+  const row = {
+    ...persistTutorBulkImport(
+      [{
+        ...createTutorBulkImportItem({ localId: "hist-1", filename: "history.pdf", byteSize: 1000 }),
+        status: "staged" as const,
+        progress: 100,
+        originalId: "57739268-d4eb-45de-98d1-078b4adb2484",
+        approved: true,
+      }],
+      [],
+      {},
+    ).items[0],
+  };
+  const mixed = hydrateTutorBulkImportItem(row, {
+    server: {
+      originalId: "57739268-d4eb-45de-98d1-078b4adb2484",
+      documentStatus: "mixed",
+      hasApproved: true,
+      hasDraft: false,
+      pendingUnlinked: false,
+      pageCount: 100,
+    },
+  });
+  assert.equal(mixed.approved, false);
+  const complete = hydrateTutorBulkImportItem(row, {
+    server: {
+      originalId: "57739268-d4eb-45de-98d1-078b4adb2484",
+      documentStatus: "approved",
+      hasApproved: true,
+      hasDraft: false,
+      pendingUnlinked: false,
+      pageCount: 35,
+    },
+  });
+  assert.equal(complete.approved, true);
+});

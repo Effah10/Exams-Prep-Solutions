@@ -49,6 +49,7 @@ export type TutorBulkApproveItemResult =
         newlyIncludedPages?: number[];
         gapPages?: number[];
         hasUnexplainedGaps?: boolean;
+        extractedPreparedComplete?: boolean;
         completePrepared?: boolean;
       } | null;
       conflicts?: TutorApprovalConflict[];

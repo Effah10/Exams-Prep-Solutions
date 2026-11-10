@@ -176,6 +176,7 @@ export type TutorPreparedDocumentScope = {
   newlyIncludedPages?: number[];
   gapPages?: number[];
   hasUnexplainedGaps?: boolean;
+  extractedPreparedComplete?: boolean;
   completePrepared?: boolean;
 };
 
