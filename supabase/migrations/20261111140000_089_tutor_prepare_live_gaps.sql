@@ -1,15 +1,31 @@
 -- 089: Prepare/status completeness by per-page live coverage.
 -- For every PDF page 1..totalPdfPages, coverage is prepared draft text,
--- retained sibling approved text, or a range-validated empty:N blank.
+-- retained sibling approved text, or a visually confirmed blank page.
 -- Do not use distinct-count >= total.
 --
--- empty:N notes come from pdf text extraction (src/lib/tutor/knowledge/pdf-extract.ts):
--- a page with no selectable text inside an otherwise successful batch gets empty:N.
--- Fully scanned PDFs fail as "scanned" and never emit empty notes. Notes outside the
--- owning original range or PDF bounds are ignored. Pages with no text and no valid
--- empty:N stay unexplained until extracted/reviewed/processed.
--- Blank pages are returned separately from approved text pages.
+-- empty:N (pdf-extract.ts) means “no selectable text” only. It does not clear gaps.
+-- Staff must record a visual blank confirmation, or recover text (extract/OCR) into
+-- prepared/approved sections. Fully scanned PDFs fail as "scanned" and never emit empty notes.
 -- Apply after 088. Does not mutate hosted documents.
+
+-- ---------------------------------------------------------------------------
+-- Recorded visual blank confirmations (not empty:N).
+-- ---------------------------------------------------------------------------
+create table if not exists public.tutor_curriculum_blank_confirmations (
+  curriculum_file_id uuid not null references public.tutor_curriculum_files (id) on delete cascade,
+  page integer not null check (page >= 1),
+  original_id uuid references public.tutor_knowledge_originals (id) on delete set null,
+  confirmed_by uuid not null references auth.users (id),
+  confirmed_at timestamptz not null default now(),
+  primary key (curriculum_file_id, page)
+);
+
+create index if not exists tutor_curriculum_blank_confirmations_file_idx
+  on public.tutor_curriculum_blank_confirmations (curriculum_file_id);
+
+alter table public.tutor_curriculum_blank_confirmations enable row level security;
+
+revoke all on table public.tutor_curriculum_blank_confirmations from public, anon, authenticated, service_role;
 
 -- ---------------------------------------------------------------------------
 -- Containment treats verified blankPages as covering (not approved text).
@@ -45,9 +61,10 @@ revoke all on function public.tutor_coverage_pages_contain(jsonb, jsonb)
   from public, anon, authenticated, service_role;
 
 -- ---------------------------------------------------------------------------
--- Validated blank pages for one curriculum PDF (empty:N in range + bounds).
+-- Pages with validated empty:N (no selectable text). Still unresolved gaps
+-- until visually confirmed or content is recovered.
 -- ---------------------------------------------------------------------------
-create or replace function public.tutor_document_verified_blank_pages(
+create or replace function public.tutor_document_empty_text_pages(
   p_curriculum_file_id uuid
 )
 returns integer[]
@@ -102,12 +119,138 @@ begin
 end;
 $fn$;
 
+revoke all on function public.tutor_document_empty_text_pages(uuid)
+  from public, anon, authenticated, service_role;
+
+-- ---------------------------------------------------------------------------
+-- Visually confirmed blank pages (recorded confirmations only).
+-- ---------------------------------------------------------------------------
+create or replace function public.tutor_document_verified_blank_pages(
+  p_curriculum_file_id uuid
+)
+returns integer[]
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $fn$
+declare
+  v_total integer := null;
+  v_empty integer[] := array[]::integer[];
+  v_blank integer[] := array[]::integer[];
+  v_page integer;
+begin
+  if p_curriculum_file_id is null then
+    return array[]::integer[];
+  end if;
+
+  select f.page_count into v_total
+  from public.tutor_curriculum_files f
+  where f.id = p_curriculum_file_id;
+
+  if v_total is null or v_total < 1 then
+    return array[]::integer[];
+  end if;
+
+  v_empty := public.tutor_document_empty_text_pages(p_curriculum_file_id);
+
+  for v_page in
+    select c.page
+    from public.tutor_curriculum_blank_confirmations c
+    where c.curriculum_file_id = p_curriculum_file_id
+    order by c.page
+  loop
+    -- Confirmation only counts when extraction recorded no selectable text for that page.
+    if v_page = any (v_empty) and not v_page = any (v_blank) then
+      v_blank := v_blank || v_page;
+    end if;
+  end loop;
+
+  return v_blank;
+end;
+$fn$;
+
 revoke all on function public.tutor_document_verified_blank_pages(uuid)
   from public, anon, authenticated, service_role;
 
 -- ---------------------------------------------------------------------------
--- Approved coverage: text pages stay in pages[]; blanks are separate; complete
--- walks every page 1..page_count against text ∪ blanks.
+-- Staff records a visual blank confirmation for an empty:N page.
+-- ---------------------------------------------------------------------------
+create or replace function public.admin_confirm_tutor_pdf_blank_page(
+  p_curriculum_file_id uuid,
+  p_page integer
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+declare
+  v_actor uuid;
+  v_total integer;
+  v_empty integer[];
+  v_original uuid;
+begin
+  v_actor := public.tutor_knowledge_require('content.edit');
+
+  if p_curriculum_file_id is null or p_page is null or p_page < 1 then
+    raise exception 'TUTOR_INVALID' using errcode = 'P0001';
+  end if;
+
+  select f.page_count into v_total
+  from public.tutor_curriculum_files f
+  where f.id = p_curriculum_file_id
+  for share;
+
+  if v_total is null then
+    raise exception 'TUTOR_NOT_FOUND' using errcode = 'P0001';
+  end if;
+  if p_page > v_total then
+    raise exception 'TUTOR_INVALID' using errcode = 'P0001';
+  end if;
+
+  v_empty := public.tutor_document_empty_text_pages(p_curriculum_file_id);
+  if not p_page = any (v_empty) then
+    -- Only pages with recorded empty:N (no selectable text) can be confirmed blank.
+    raise exception 'TUTOR_REVIEW' using errcode = 'P0001';
+  end if;
+
+  select o.id into v_original
+  from public.tutor_knowledge_originals o
+  where o.curriculum_file_id = p_curriculum_file_id
+    and o.range_start is not null
+    and o.range_end is not null
+    and p_page between o.range_start and o.range_end
+    and o.extraction_notes is not null
+    and ('empty:' || p_page::text) = any (o.extraction_notes)
+  order by o.created_at, o.id
+  limit 1;
+
+  insert into public.tutor_curriculum_blank_confirmations (
+    curriculum_file_id, page, original_id, confirmed_by, confirmed_at
+  ) values (
+    p_curriculum_file_id, p_page, v_original, v_actor, now()
+  )
+  on conflict (curriculum_file_id, page) do update
+    set confirmed_by = excluded.confirmed_by,
+        confirmed_at = excluded.confirmed_at,
+        original_id = coalesce(excluded.original_id, public.tutor_curriculum_blank_confirmations.original_id);
+
+  return pg_catalog.jsonb_build_object(
+    'curriculumFileId', p_curriculum_file_id,
+    'page', p_page,
+    'blankPages', to_jsonb(public.tutor_document_verified_blank_pages(p_curriculum_file_id)),
+    'emptyPages', to_jsonb(v_empty)
+  );
+end;
+$fn$;
+
+revoke all on function public.admin_confirm_tutor_pdf_blank_page(uuid, integer)
+  from public, anon, service_role;
+grant execute on function public.admin_confirm_tutor_pdf_blank_page(uuid, integer) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Approved coverage: text pages stay in pages[]; confirmed blanks separate.
 -- ---------------------------------------------------------------------------
 create or replace function public.tutor_document_approved_coverage(
   p_curriculum_file_id uuid,
@@ -185,7 +328,6 @@ begin
     into v_pages
   from pg_catalog.jsonb_array_elements_text(coalesce(v_base -> 'pages', '[]'::jsonb)) as t(value);
 
-  -- Blanks that already have approved text are not listed as blank pages.
   foreach v_p in array coalesce(v_blank, array[]::integer[]) loop
     if not v_p = any (v_pages) then
       v_blank_out := v_blank_out || v_p;
@@ -254,7 +396,9 @@ declare
   v_pages integer[] := array[]::integer[];
   v_approved integer[] := array[]::integer[];
   v_sibling_live integer[] := array[]::integer[];
+  v_blank integer[] := array[]::integer[];
   v_empty integer[] := array[]::integer[];
+  v_empty_open integer[] := array[]::integer[];
   v_extracted integer[] := array[]::integer[];
   v_gaps integer[] := array[]::integer[];
   v_new integer[] := array[]::integer[];
@@ -327,7 +471,6 @@ begin
             if v_empty_page is null then
               continue;
             end if;
-            -- Invalid empty notes (outside this original range or PDF bounds) stay unresolved.
             if v_total is null
                or v_empty_page < 1
                or v_empty_page > v_total
@@ -342,7 +485,8 @@ begin
       end if;
     end loop;
 
-    v_empty := public.tutor_document_verified_blank_pages(v_file);
+    v_empty := public.tutor_document_empty_text_pages(v_file);
+    v_blank := public.tutor_document_verified_blank_pages(v_file);
 
     for v_rec in
       select s.page_start, coalesce(s.page_end, s.page_start) as page_end, av.source_id
@@ -363,14 +507,24 @@ begin
         end if;
       end loop;
     end loop;
+
+    foreach v_p in array coalesce(v_empty, array[]::integer[]) loop
+      if not v_p = any (v_blank)
+         and not v_p = any (v_pages)
+         and not v_p = any (v_sibling_live)
+         and not v_p = any (v_empty_open) then
+        v_empty_open := v_empty_open || v_p;
+      end if;
+    end loop;
   end if;
 
-  -- Unexplained gaps among extracted pages that would disappear after approval.
+  -- Gaps: extracted pages not covered by prepared text, sibling live, or confirmed blank.
+  -- empty:N alone does not clear a gap.
   if pg_catalog.array_length(v_extracted, 1) is not null then
     foreach v_p in array v_extracted loop
       if not v_p = any (v_pages)
          and not v_p = any (v_sibling_live)
-         and not v_p = any (v_empty) then
+         and not v_p = any (v_blank) then
         v_gaps := v_gaps || v_p;
       end if;
     end loop;
@@ -388,22 +542,20 @@ begin
     and (
       coalesce(pg_catalog.array_length(v_pages, 1), 0) > 0
       or coalesce(pg_catalog.array_length(v_sibling_live, 1), 0) > 0
-      or coalesce(pg_catalog.array_length(v_empty, 1), 0) > 0
+      or coalesce(pg_catalog.array_length(v_blank, 1), 0) > 0
     )
     and coalesce(pg_catalog.array_length(v_extracted, 1), 0) > 0;
 
-  -- Full-PDF completeness: every page 1..total must be live after approval.
   if v_total is not null and v_total > 0 then
     v_complete_prepared := true;
     for v_p in 1..v_total loop
       if not v_p = any (v_pages)
          and not v_p = any (v_sibling_live)
-         and not v_p = any (v_empty) then
+         and not v_p = any (v_blank) then
         v_complete_prepared := false;
         exit;
       end if;
     end loop;
-    -- Require at least some prepared or sibling live text (blank-only is not a document).
     if coalesce(pg_catalog.array_length(v_pages, 1), 0) = 0
        and coalesce(pg_catalog.array_length(v_sibling_live, 1), 0) = 0 then
       v_complete_prepared := false;
@@ -421,7 +573,9 @@ begin
     'extractedPages', to_jsonb(coalesce(v_extracted, array[]::integer[])),
     'approvedPages', to_jsonb(coalesce(v_approved, array[]::integer[])),
     'siblingLivePages', to_jsonb(coalesce(v_sibling_live, array[]::integer[])),
-    'emptyPages', to_jsonb(coalesce(v_empty, array[]::integer[])),
+    -- emptyPages: no selectable text, still needing confirm or OCR (not verified blanks).
+    'emptyPages', to_jsonb(coalesce(v_empty_open, array[]::integer[])),
+    'blankPages', to_jsonb(coalesce(v_blank, array[]::integer[])),
     'unresolvedEmptyNotes', to_jsonb(coalesce(v_unresolved_empty, array[]::integer[])),
     'newlyIncludedPages', to_jsonb(coalesce(v_new, array[]::integer[])),
     'gapPages', to_jsonb(coalesce(v_gaps, array[]::integer[])),

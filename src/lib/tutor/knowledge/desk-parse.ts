@@ -46,7 +46,7 @@ export type TutorPageCoverage = {
   start: number | null;
   end: number | null;
   pages: number[];
-  /** Verified blank PDF pages (empty:N); separate from approved text pages. */
+  /** Visually confirmed blank PDF pages; separate from approved text pages. */
   blankPages?: number[];
   gaps: TutorPageGap[];
   complete: boolean;

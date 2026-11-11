@@ -685,7 +685,12 @@ export function TutorSourceList({
                 <span>{t("preparedNewlyIncluded", { count: target.preparedScope?.newlyIncludedPages?.length ?? 0 })}</span>
               ) : null}
               {(target.preparedScope?.emptyPages?.length ?? 0) > 0 ? (
-                <span>{t("preparedBlankPages", { pages: (target.preparedScope?.emptyPages ?? []).slice(0, 12).join(", ") })}</span>
+                <span className={team.statusError}>
+                  {t("preparedEmptyUnresolved", { pages: (target.preparedScope?.emptyPages ?? []).slice(0, 12).join(", ") })}
+                </span>
+              ) : null}
+              {(target.preparedScope?.blankPages?.length ?? 0) > 0 ? (
+                <span>{t("preparedBlankPages", { pages: (target.preparedScope?.blankPages ?? []).slice(0, 12).join(", ") })}</span>
               ) : null}
               {(target.preparedScope?.gapPages?.length ?? 0) > 0 ? (
                 <span className={team.statusError}>

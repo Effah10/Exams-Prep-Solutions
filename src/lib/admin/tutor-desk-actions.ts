@@ -557,6 +557,31 @@ export async function saveTutorWorkspaceAction(input: unknown) {
   }
 }
 
+/** Records a visual blank confirmation for a page that already has empty:N (no selectable text). */
+export async function confirmTutorPdfBlankPageAction(curriculumFileId: string, page: number) {
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { status: "error" as const, code: "forbidden" };
+  if (!/^[0-9a-f-]{36}$/i.test(curriculumFileId) || !Number.isInteger(page) || page < 1) {
+    return { status: "error" as const, code: "invalid" };
+  }
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("admin_confirm_tutor_pdf_blank_page", {
+      p_curriculum_file_id: curriculumFileId,
+      p_page: page,
+    });
+    if (error) return { status: "error" as const, code: tutorActionCode(error.message) };
+    const row = data && typeof data === "object" ? (data as Record<string, unknown>) : null;
+    const blankPages = Array.isArray(row?.blankPages)
+      ? row.blankPages.filter((item): item is number => typeof item === "number" && Number.isInteger(item))
+      : [];
+    revalidatePath(adminRoutes.tutorSources);
+    return { status: "ok" as const, page, blankPages };
+  } catch {
+    return { status: "error" as const, code: "generic" };
+  }
+}
+
 export async function readTutorWorkspaceAction(originalId: string) {
   const gate = await requireAdminPermission("content.view");
   if (!gate.ok) return { status: "error" as const, code: "forbidden" };

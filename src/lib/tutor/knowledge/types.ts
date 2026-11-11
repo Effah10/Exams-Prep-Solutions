@@ -174,7 +174,10 @@ export type TutorPreparedDocumentScope = {
   extractedPages?: number[];
   approvedPages?: number[];
   siblingLivePages?: number[];
+  /** Pages with empty:N (no selectable text) still needing blank confirm or OCR. */
   emptyPages?: number[];
+  /** Visually confirmed blank pages. */
+  blankPages?: number[];
   newlyIncludedPages?: number[];
   gapPages?: number[];
   hasUnexplainedGaps?: boolean;

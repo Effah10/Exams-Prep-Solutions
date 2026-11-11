@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { COUNTRIES } from "@/lib/constants/countries";
 import { displayCountryName } from "@/i18n/display";
 import {
+  confirmTutorPdfBlankPageAction,
   extractTutorCurriculumRangeAction,
   previewTutorDeskAction,
   readTutorDeskVersionAction,
@@ -255,6 +256,8 @@ export function TutorSourceEditor({
   const [editingApproved, setEditingApproved] = useState(false);
   const [pageJump, setPageJump] = useState("");
   const [extractingAll, setExtractingAll] = useState(false);
+  const [confirmingBlankPage, setConfirmingBlankPage] = useState<number | null>(null);
+  const [confirmedBlankPages, setConfirmedBlankPages] = useState<number[]>([]);
   const approveGeneration = useRef(0);
   const canExtractAll = Boolean(
     continuation
@@ -902,9 +905,47 @@ export function TutorSourceEditor({
           <h2 className={styles.title}>{t("sections")}</h2>
           {pageKind === "pdf" ? <p className={styles.note}>{t("pdfPageNote")}</p> : null}
           {extractionNotes.includes("layout") ? <p className={styles.note}>{t("pdfLayout")}</p> : null}
-          {extractionNotes.filter((note) => note.startsWith("empty:")).map((note) => (
-            <p className={styles.note} key={note}>{t("pdfEmpty", { page: note.slice("empty:".length) })}</p>
-          ))}
+          {extractionNotes.filter((note) => note.startsWith("empty:")).map((note) => {
+            const page = Number(note.slice("empty:".length));
+            const confirmed = Number.isInteger(page) && confirmedBlankPages.includes(page);
+            return (
+              <div className={styles.page} key={note}>
+                <p className={styles.note}>
+                  {t("pdfEmpty", { page: note.slice("empty:".length) })}
+                  {confirmed ? ` · ${t("pdfEmptyConfirmDone", { page })}` : null}
+                </p>
+                {canEdit && !readOnly && continuation?.fileId && Number.isInteger(page) && page > 0 && !confirmed ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    pending={confirmingBlankPage === page}
+                    pendingLabel={t("pdfEmptyConfirmPending")}
+                    disabled={confirmingBlankPage !== null}
+                    onClick={() => {
+                      void (async () => {
+                        if (!continuation.fileId) return;
+                        setConfirmingBlankPage(page);
+                        setMessage(null);
+                        setMessageTone("ok");
+                        const result = await confirmTutorPdfBlankPageAction(continuation.fileId, page);
+                        setConfirmingBlankPage(null);
+                        if (result.status !== "ok") {
+                          setMessage(t("pdfEmptyConfirmFailed"));
+                          setMessageTone("error");
+                          return;
+                        }
+                        setConfirmedBlankPages(result.blankPages);
+                        setMessage(t("pdfEmptyConfirmDone", { page }));
+                        setMessageTone("ok");
+                      })();
+                    }}
+                  >
+                    {t("pdfEmptyConfirm", { page })}
+                  </Button>
+                ) : null}
+              </div>
+            );
+          })}
           {continuation?.rangeStart && continuation.rangeEnd ? (
             <p className={styles.note} role="status">
               {t("fragmentScope", { start: continuation.rangeStart, end: continuation.rangeEnd })}

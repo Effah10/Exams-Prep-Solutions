@@ -25,6 +25,7 @@ export type TutorDocumentApproveTarget = {
     approvedPages?: number[];
     siblingLivePages?: number[];
     emptyPages?: number[];
+    blankPages?: number[];
     newlyIncludedPages?: number[];
     gapPages?: number[];
     hasUnexplainedGaps?: boolean;

@@ -111,6 +111,7 @@ function preparedScope(value: unknown) {
     approvedPages: numberArray(scope.approvedPages),
     siblingLivePages: numberArray(scope.siblingLivePages),
     emptyPages: numberArray(scope.emptyPages),
+    blankPages: numberArray(scope.blankPages),
     newlyIncludedPages: numberArray(scope.newlyIncludedPages),
     gapPages: numberArray(scope.gapPages),
     hasUnexplainedGaps: scope.hasUnexplainedGaps === true,
