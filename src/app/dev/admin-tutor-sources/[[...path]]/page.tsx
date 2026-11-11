@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 
 import { ADMIN_FIXTURE_NAMES, adminFixtureAccess, allowDevFixtures, parseAdminFixturePersona } from "@/app/dev/_fixtures/admin";
 import { AdminShell } from "@/components/admin/admin-shell";
+import { TutorBulkDismissFixture } from "@/components/admin/tutor/tutor-bulk-dismiss-fixture";
 import { TutorCurriculumContinuationFixture, TutorDeskFixture } from "@/components/admin/tutor/tutor-desk-fixture";
 import { TutorSourceList } from "@/components/admin/tutor/tutor-source-list";
 import { adminScopeLabel } from "@/lib/admin/labels";
@@ -133,6 +134,8 @@ export default async function TutorDeskDevPreview({
   ] : [];
   const body = query.curriculum === "1" ? (
     <TutorCurriculumContinuationFixture unused={query.unused === "1"} />
+  ) : path[0] === "import" ? (
+    <TutorBulkDismissFixture />
   ) : path[0] === "edit" ? (
     <TutorDeskFixture
       canEdit={hasAdminPermission(access, "content.edit")}
