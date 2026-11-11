@@ -335,6 +335,7 @@ export function TutorBulkImport({
     items: TutorBulkImportItem[];
     unsaved: boolean;
     mode: "dismiss" | "clearCompleted" | "clearSelected";
+    doneMessage?: string;
   } | null>(null);
   const [reviewSearch, setReviewSearch] = useState("");
   const [reviewSubject, setReviewSubject] = useState("");
@@ -700,8 +701,7 @@ export function TutorBulkImport({
       setMessage(t("bulkImport.removeActiveHint"));
     }
     if (item.approved || item.sourceId) {
-      dismissLocal([item]);
-      setMessage(t("bulkImport.removedFromQueueKeepSource"));
+      requestDismissLocal([item], "dismiss", t("bulkImport.removedFromQueueKeepSource"));
       return;
     }
     if (!item.originalId) {
@@ -710,8 +710,7 @@ export function TutorBulkImport({
       return;
     }
     // Linked originals must not be deleted from a queue remove action.
-    dismissLocal([item]);
-    setMessage(t("bulkImport.removedFromQueueKeepSource"));
+    requestDismissLocal([item], "dismiss", t("bulkImport.removedFromQueueKeepSource"));
   }
 
   /** Server delete for unlinked staged originals only. */
@@ -1297,6 +1296,7 @@ export function TutorBulkImport({
   function requestDismissLocal(
     candidates: readonly TutorBulkImportItem[],
     mode: "dismiss" | "clearCompleted" | "clearSelected",
+    doneMessage?: string,
   ) {
     const skippedActive = candidates.filter((item) => tutorBulkImportIsActive(item));
     const clearable = candidates.filter((item) => tutorBulkImportIsClearable(item));
@@ -1305,12 +1305,14 @@ export function TutorBulkImport({
       return;
     }
     const unsaved = clearable.some((item) => reviewHasUnsavedChanges(item, reviews[item.localId], subjects));
-    setDismissConfirm({ items: clearable, unsaved, mode });
+    setDismissConfirm({ items: clearable, unsaved, mode, doneMessage });
   }
 
   function confirmDismissLocal() {
     if (!dismissConfirm) return;
     const clearable = dismissConfirm.items;
+    const doneMessage = dismissConfirm.doneMessage
+      ?? t("bulkImport.clearedLocal", { count: clearable.length });
     const keys = clearable.map((item) => tutorBulkImportDismissKey(item));
     const ids = new Set(clearable.map((item) => item.localId));
     setDismissedKeys((current) => [...new Set([...current, ...keys])]);
@@ -1327,7 +1329,7 @@ export function TutorBulkImport({
     });
     setPanelId((current) => (current && ids.has(current) ? null : current));
     setDismissConfirm(null);
-    setMessage(t("bulkImport.clearedLocal", { count: clearable.length }));
+    setMessage(doneMessage);
   }
 
   async function saveMetadata(targets: TutorBulkImportItem[]) {

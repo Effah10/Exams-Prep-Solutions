@@ -164,6 +164,50 @@ test("dismissed keys stay cleared after refresh without deleting server ids", ()
   assert.deepEqual(restored?.dismissedKeys, [key]);
 });
 
+test("dismiss and clear-completed only drop browser queue rows; originals stay referenced by key", () => {
+  const keep = createTutorBulkImportItem({ localId: "keep-1", filename: "keep.pdf", byteSize: 1000 });
+  keep.status = "staged";
+  keep.contentSha256 = "a".repeat(64);
+  keep.originalId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  keep.approved = true;
+
+  const drop = createTutorBulkImportItem({ localId: "drop-1", filename: "drop.pdf", byteSize: 1000 });
+  drop.status = "staged";
+  drop.contentSha256 = "b".repeat(64);
+  drop.originalId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  drop.sourceId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  drop.approved = true;
+
+  const selected = createTutorBulkImportItem({ localId: "sel-1", filename: "sel.pdf", byteSize: 1000 });
+  selected.status = "duplicate";
+  selected.contentSha256 = "d".repeat(64);
+  selected.originalId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  selected.approved = true;
+
+  assert.equal(tutorBulkImportIsClearable(drop), true);
+  assert.equal(tutorBulkImportIsClearable(selected), true);
+
+  // Individual dismiss / clear selected finished: only those keys are remembered.
+  const afterDismiss = persistTutorBulkImport(
+    [keep, drop, selected],
+    [tutorBulkImportDismissKey(drop), tutorBulkImportDismissKey(selected)],
+  );
+  const restoredDismiss = readPersistedTutorBulkImport(JSON.stringify(afterDismiss));
+  assert.deepEqual(restoredDismiss?.items.map((row) => row.localId), ["keep-1"]);
+  assert.equal(restoredDismiss?.items[0]?.originalId, keep.originalId);
+  assert.ok(restoredDismiss?.dismissedKeys.includes(tutorBulkImportDismissKey(drop)));
+  assert.ok(restoredDismiss?.dismissedKeys.includes(tutorBulkImportDismissKey(selected)));
+
+  // Clear completed: all clearable finished rows dismissed; server ids only live in keys.
+  const afterClearAll = persistTutorBulkImport(
+    [keep, drop, selected],
+    [keep, drop, selected].map((row) => tutorBulkImportDismissKey(row)),
+  );
+  const restoredClear = readPersistedTutorBulkImport(JSON.stringify(afterClearAll));
+  assert.deepEqual(restoredClear?.items, []);
+  assert.equal(restoredClear?.dismissedKeys.length, 3);
+});
+
 test("extraction coverage separates upload completion from pending pages", () => {
   const item = createTutorBulkImportItem({ localId: "book-1", filename: "chem.pdf", byteSize: 8_000_000 });
   item.status = "incomplete";
