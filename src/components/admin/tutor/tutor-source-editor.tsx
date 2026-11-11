@@ -19,7 +19,9 @@ import { COUNTRIES } from "@/lib/constants/countries";
 import { displayCountryName } from "@/i18n/display";
 import {
   confirmTutorPdfBlankPageAction,
+  confirmTutorWorkspaceMetadataAction,
   extractTutorCurriculumRangeAction,
+  listTutorCurriculumOriginalsAction,
   previewTutorDeskAction,
   readTutorDeskVersionAction,
   readTutorDocumentPageReviewAction,
@@ -281,24 +283,77 @@ export function TutorSourceEditor({
       .filter((page) => Number.isInteger(page) && page > 0);
     return [...new Set([...initialEmptyPages, ...fromNotes])].filter((page) => !initialBlankPages.includes(page)).sort((a, b) => a - b);
   });
-  const [summary, setSummary] = useState<TutorDocumentSummary | null>(documentSummary);
+  const [summary, setSummary] = useState<TutorDocumentSummary | null>(() => {
+    if (!documentSummary) return null;
+    const blank = Math.max(documentSummary.blankCount, initialBlankPages.length);
+    return {
+      ...documentSummary,
+      blankCount: blank,
+      awaitingCount: Math.max(0, documentSummary.extractedCount - documentSummary.approvedCount - blank),
+    };
+  });
+  const [unreviewedFragments, setUnreviewedFragments] = useState<{
+    originalId: string;
+    rangeStart: number | null;
+    rangeEnd: number | null;
+    documentTitle: string | null;
+  }[]>([]);
+  const [confirmingMetadataId, setConfirmingMetadataId] = useState<string | null>(null);
+  const [metadataConfirmedLocal, setMetadataConfirmedLocal] = useState(model.extractionReviewed);
   const approveGeneration = useRef(0);
+
+  function coverageAwaiting(extracted: number, approved: number, blank: number) {
+    return Math.max(0, extracted - approved - blank);
+  }
+
+  async function refreshUnreviewedFragments(fileId: string) {
+    const originals = await listTutorCurriculumOriginalsAction(fileId);
+    if (originals.status !== "ok") return;
+    setUnreviewedFragments(
+      originals.originals
+        .filter((row) => !row.linked && row.workspaceSaved && !row.extractionReviewed)
+        .map((row) => ({
+          originalId: row.originalId,
+          rangeStart: row.rangeStart,
+          rangeEnd: row.rangeEnd,
+          documentTitle: row.documentTitle,
+        })),
+    );
+  }
 
   useEffect(() => {
     const fileId = continuation?.fileId;
     if (!fileId) return;
     let cancelled = false;
     void (async () => {
-      const result = await readPageReview(fileId);
-      if (cancelled || result.status !== "ok") return;
-      setUnresolvedEmptyPages(result.emptyPages);
-      setConfirmedBlankPages(result.blankPages);
-      setSummary((current) => current
-        ? {
-          ...current,
-          blankCount: result.blankPages.length,
-        }
-        : current);
+      const [review, originals] = await Promise.all([
+        readPageReview(fileId),
+        listTutorCurriculumOriginalsAction(fileId),
+      ]);
+      if (cancelled) return;
+      if (review.status === "ok") {
+        setUnresolvedEmptyPages(review.emptyPages);
+        setConfirmedBlankPages(review.blankPages);
+        setSummary((current) => current
+          ? {
+            ...current,
+            blankCount: review.blankPages.length,
+            awaitingCount: coverageAwaiting(current.extractedCount, current.approvedCount, review.blankPages.length),
+          }
+          : current);
+      }
+      if (originals.status === "ok") {
+        setUnreviewedFragments(
+          originals.originals
+            .filter((row) => !row.linked && row.workspaceSaved && !row.extractionReviewed)
+            .map((row) => ({
+              originalId: row.originalId,
+              rangeStart: row.rangeStart,
+              rangeEnd: row.rangeEnd,
+              documentTitle: row.documentTitle,
+            })),
+        );
+      }
     })();
     return () => {
       cancelled = true;
@@ -336,7 +391,23 @@ export function TutorSourceEditor({
     || (model.status === "approved" && !editingApproved);
   const current = snapshotFields(model, sections, fields);
   const dirty = deskFieldsDirty(baseline, current);
-  const approveReady = canApproveDisplayed({ status: model.status, dirty, loadedRevision: model.loadedRevision });
+  const openNeedsMetadataConfirm = Boolean(
+    model.original
+    && !model.sourceId
+    && !metadataConfirmedLocal
+    && !model.extractionReviewed,
+  );
+  const hasUnreviewedFragments = unreviewedFragments.length > 0;
+  const metadataConfirmPending = openNeedsMetadataConfirm || hasUnreviewedFragments;
+  const saveEnabled = dirty || openNeedsMetadataConfirm;
+  const displayBlankCount = summary
+    ? Math.max(summary.blankCount, confirmedBlankPages.length)
+    : confirmedBlankPages.length;
+  const displayAwaitingCount = summary
+    ? coverageAwaiting(summary.extractedCount, summary.approvedCount, displayBlankCount)
+    : 0;
+  const approveReady = canApproveDisplayed({ status: model.status, dirty, loadedRevision: model.loadedRevision })
+    && !metadataConfirmPending;
   const leaveGuard = useUnsavedChanges(dirty && canEdit, t("unsaved"), {
     title: t("unsavedStatus"),
     stay: t("stay"),
@@ -573,11 +644,21 @@ export function TutorSourceEditor({
         setMessage(t("preparedRevisionChanged"));
         return;
       }
-      if ((result.code === "review" || result.outcome === "needs_review") && (result.conflicts?.length ?? 0) > 0) {
+      if (result.code === "review" || result.outcome === "needs_review" || result.outcome === "incomplete_prepare") {
         setPreparedReview(null);
         setApprovalConflicts(result.conflicts ?? []);
         setMessageTone("error");
-        setMessage(t("bulk.errors.needsReview"));
+        if ((result.conflicts?.length ?? 0) > 0) {
+          setMessage(t("bulk.errors.needsReview"));
+          return;
+        }
+        if (result.outcome === "incomplete_prepare") {
+          setMessage(t("preparedIncompleteBlock"));
+          return;
+        }
+        setStep("document");
+        setMessage(t("metadataConfirmRequired"));
+        if (continuation?.fileId) void refreshUnreviewedFragments(continuation.fileId);
         return;
       }
       if (nextDeskStep(result.code) === "hold") holdStale();
@@ -801,6 +882,8 @@ export function TutorSourceEditor({
       ? t("saveReviewed")
       : t("saveChanges");
   const stickyTone = dirty ? "unsaved" : model.loadedRevision ? "draft" : null;
+  const stickyAlert = message ?? (metadataConfirmPending ? t("metadataConfirmRequired") : null);
+  const stickyAlertTone = message != null ? messageTone : (metadataConfirmPending ? "error" as const : "ok" as const);
 
   function jumpToPdfPage() {
     const page = Number(pageJump.trim());
@@ -834,7 +917,7 @@ export function TutorSourceEditor({
       ? {
         ...current,
         blankCount: result.blankPages.length,
-        awaitingCount: Math.max(0, current.awaitingCount),
+        awaitingCount: coverageAwaiting(current.extractedCount, current.approvedCount, result.blankPages.length),
       }
       : current);
     setMessage(t("pdfEmptyConfirmDone", { page }));
@@ -844,13 +927,69 @@ export function TutorSourceEditor({
   }
 
   async function saveCorrectionOrDraft() {
-    if (!dirty) return;
-    if (editingApproved || model.status === "approved") {
-      const saved = await save("approved");
-      if (saved) setEditingApproved(false);
+    if (!saveEnabled) return;
+    // Confirm suggested metadata as-is when nothing else changed.
+    if (openNeedsMetadataConfirm && !dirty && model.original && !model.sourceId) {
+      await confirmOpenMetadata();
       return;
     }
-    await save(model.status);
+    if (editingApproved || model.status === "approved") {
+      const saved = await save("approved");
+      if (saved) {
+        setEditingApproved(false);
+        setMetadataConfirmedLocal(true);
+      }
+      return;
+    }
+    const saved = await save(model.status);
+    if (saved) setMetadataConfirmedLocal(true);
+  }
+
+  async function confirmFragmentMetadata(originalId: string) {
+    setConfirmingMetadataId(originalId);
+    setMessage(null);
+    setMessageTone("ok");
+    const result = await confirmTutorWorkspaceMetadataAction(originalId);
+    setConfirmingMetadataId(null);
+    if (result.status !== "ok") {
+      setMessageTone("error");
+      setMessage(errorText(result.code));
+      return;
+    }
+    setUnreviewedFragments((current) => current.filter((row) => row.originalId !== originalId));
+    setPreparedReview(null);
+    setMessageTone("ok");
+    setMessage(
+      result.rangeStart && result.rangeEnd
+        ? t("metadataConfirmFragmentDone", { start: result.rangeStart, end: result.rangeEnd })
+        : t("metadataConfirmDone"),
+    );
+  }
+
+  async function confirmOpenMetadata() {
+    if (!model.original || model.sourceId) return;
+    setConfirmingMetadataId(model.original.id);
+    const result = await confirmTutorWorkspaceMetadataAction(model.original.id);
+    setConfirmingMetadataId(null);
+    if (result.status !== "ok") {
+      // Fall back to an ordinary workspace save of the current values.
+      const saved = await save("staged");
+      if (saved) setMetadataConfirmedLocal(true);
+      else {
+        setMessageTone("error");
+        setMessage(errorText(result.code));
+      }
+      return;
+    }
+    setMetadataConfirmedLocal(true);
+    setModel((current) => ({
+      ...current,
+      extractionReviewed: true,
+      loadedRevision: result.contentSha256 ?? current.loadedRevision,
+    }));
+    setPreparedReview(null);
+    setMessageTone("ok");
+    setMessage(t("metadataConfirmDone"));
   }
 
   return (
@@ -867,19 +1006,19 @@ export function TutorSourceEditor({
           </span>
         ) : null}
         <span className={styles.stickyActions}>
-          {message ? (
+          {stickyAlert ? (
             <span
-              className={cn(styles.stickyMessage, messageTone === "error" || stale ? styles.stickyMessageError : styles.stickyMessageOk)}
-              role={messageTone === "error" ? "alert" : "status"}
+              className={cn(styles.stickyMessage, stickyAlertTone === "error" || stale ? styles.stickyMessageError : styles.stickyMessageOk)}
+              role={stickyAlertTone === "error" ? "alert" : "status"}
             >
-              {message}
+              {stickyAlert}
             </span>
           ) : null}
           {showSave ? (
             <Button
               variant="brand"
               pending={pending === "save"}
-              disabled={pending !== null || !dirty}
+              disabled={pending !== null || !saveEnabled}
               pendingLabel={t("saving")}
               onClick={() => void saveCorrectionOrDraft()}
             >
@@ -920,6 +1059,54 @@ export function TutorSourceEditor({
         </div>
       </header>
       {recordStatus ? <p className={styles.badge} data-status={recordStatus.tone}>{recordStatus.text}</p> : null}
+
+      {metadataConfirmPending ? (
+        <div className={cn(styles.card, styles.page)} role="region" aria-label={t("metadataConfirmTitle")}>
+          <p className={cn(team.status, team.statusError)} role="status">{t("metadataConfirmRequired")}</p>
+          <p className={styles.note}>{t("metadataConfirmHelp")}</p>
+          {openNeedsMetadataConfirm ? (
+            <div className={styles.actions}>
+              <Button
+                type="button"
+                variant="brand"
+                pending={confirmingMetadataId === model.original?.id}
+                pendingLabel={t("metadataConfirmPending")}
+                disabled={confirmingMetadataId !== null || pending !== null}
+                onClick={() => void confirmOpenMetadata()}
+              >
+                {t("metadataConfirmAction")}
+              </Button>
+            </div>
+          ) : null}
+          {unreviewedFragments.map((fragment) => (
+            <div className={styles.page} key={fragment.originalId}>
+              <p className={styles.note}>
+                {fragment.rangeStart && fragment.rangeEnd
+                  ? t("metadataConfirmFragment", {
+                    start: fragment.rangeStart,
+                    end: fragment.rangeEnd,
+                    title: fragment.documentTitle || t("untitled"),
+                  })
+                  : t("metadataConfirmFragmentUnknown", {
+                    title: fragment.documentTitle || t("untitled"),
+                  })}
+              </p>
+              <div className={styles.actions}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  pending={confirmingMetadataId === fragment.originalId}
+                  pendingLabel={t("metadataConfirmPending")}
+                  disabled={confirmingMetadataId !== null || pending !== null}
+                  onClick={() => void confirmFragmentMetadata(fragment.originalId)}
+                >
+                  {t("metadataConfirmAction")}
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
 
       {approvalConflicts.length > 0 ? (
         <div className={cn(styles.card, styles.page)} role="region" aria-label={t("reviewConflicts")}>
@@ -1016,14 +1203,14 @@ export function TutorSourceEditor({
           {summary && summary.extractedCount > 0 ? (
             <div className={styles.page}>
               <p className={styles.note} role="status">
-                {summary.fullyApproved || summary.awaitingCount < 1
-                  ? (summary.blankCount > 0 || confirmedBlankPages.length > 0
+                {summary.fullyApproved || displayAwaitingCount < 1
+                  ? (displayBlankCount > 0
                     ? t("coverageSummaryCompleteWithBlank", {
                       extracted: summary.extractedCount,
                       total: continuation?.pageCount && continuation.pageCount >= summary.extractedCount
                         ? continuation.pageCount
                         : summary.extractedCount,
-                      blank: Math.max(summary.blankCount, confirmedBlankPages.length),
+                      blank: displayBlankCount,
                     })
                     : t("coverageSummaryComplete", {
                       extracted: summary.extractedCount,
@@ -1031,15 +1218,15 @@ export function TutorSourceEditor({
                         ? continuation.pageCount
                         : summary.extractedCount,
                     }))
-                  : (summary.blankCount > 0 || confirmedBlankPages.length > 0
+                  : (displayBlankCount > 0
                     ? t("coverageSummaryLineWithBlank", {
                       extracted: summary.extractedCount,
                       total: continuation?.pageCount && continuation.pageCount >= summary.extractedCount
                         ? continuation.pageCount
                         : summary.extractedCount,
                       approved: summary.approvedCount,
-                      blank: Math.max(summary.blankCount, confirmedBlankPages.length),
-                      pending: summary.awaitingCount,
+                      blank: displayBlankCount,
+                      pending: displayAwaitingCount,
                     })
                     : t("coverageSummaryLine", {
                       extracted: summary.extractedCount,
@@ -1047,7 +1234,7 @@ export function TutorSourceEditor({
                         ? continuation.pageCount
                         : summary.extractedCount,
                       approved: summary.approvedCount,
-                      pending: summary.awaitingCount,
+                      pending: displayAwaitingCount,
                     }))}
               </p>
               {!summary.fullyApproved ? (
@@ -1281,7 +1468,7 @@ export function TutorSourceEditor({
           <Button
             variant={showContinue ? "brandOutline" : "brand"}
             pending={pending === "save"}
-            disabled={pending !== null || !dirty}
+            disabled={pending !== null || !saveEnabled}
             pendingLabel={t("saving")}
             onClick={() => void saveCorrectionOrDraft()}
           >

@@ -440,12 +440,43 @@ export async function listTutorCurriculumOriginalsAction(curriculumFileId: strin
             rangeStart: typeof entry.rangeStart === "number" ? entry.rangeStart : null,
             rangeEnd: typeof entry.rangeEnd === "number" ? entry.rangeEnd : null,
             linked: entry.linked === true || typeof entry.sourceId === "string",
+            workspaceSaved: entry.workspaceSaved === true,
+            extractionReviewed: entry.extractionReviewed === true,
+            documentTitle: typeof entry.documentTitle === "string" ? entry.documentTitle : null,
           }]
           : [];
       }),
     };
   } catch {
     return { status: "error" as const, code: "generic" as const };
+  }
+}
+
+/** Confirm suggested workspace metadata without changing field values. */
+export async function confirmTutorWorkspaceMetadataAction(originalId: string) {
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { status: "error" as const, code: "forbidden" };
+  if (!/^[0-9a-f-]{36}$/i.test(originalId)) return { status: "error" as const, code: "invalid" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("admin_confirm_tutor_workspace_metadata", {
+      p_original_id: originalId,
+    });
+    if (error) return { status: "error" as const, code: tutorActionCode(error.message) };
+    const row = data && typeof data === "object" ? (data as Record<string, unknown>) : null;
+    revalidatePath(adminRoutes.tutorSources);
+    return {
+      status: "ok" as const,
+      originalId,
+      contentSha256: typeof row?.contentSha256 === "string" ? row.contentSha256 : null,
+      extractionReviewed: row?.extractionReviewed === true,
+      rangeStart: typeof row?.rangeStart === "number" ? row.rangeStart : null,
+      rangeEnd: typeof row?.rangeEnd === "number" ? row.rangeEnd : null,
+      documentTitle: typeof row?.documentTitle === "string" ? row.documentTitle : null,
+      outcome: typeof row?.outcome === "string" ? row.outcome : "confirmed",
+    };
+  } catch {
+    return { status: "error" as const, code: "generic" };
   }
 }
 
