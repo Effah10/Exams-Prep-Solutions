@@ -771,6 +771,14 @@ export function TutorSourceEditor({
           </span>
         ) : null}
         <span className={styles.stickyActions}>
+          {message ? (
+            <span
+              className={cn(styles.stickyMessage, messageTone === "error" || stale ? styles.stickyMessageError : styles.stickyMessageOk)}
+              role={messageTone === "error" ? "alert" : "status"}
+            >
+              {message}
+            </span>
+          ) : null}
           {showSave ? (
             <Button
               variant="brand"
@@ -817,7 +825,6 @@ export function TutorSourceEditor({
       </header>
       {recordStatus ? <p className={styles.badge} data-status={recordStatus.tone}>{recordStatus.text}</p> : null}
 
-      {message ? <p className={cn(team.status, messageTone === "error" || stale ? team.statusError : team.statusOk)} role={messageTone === "error" ? "alert" : "status"}>{message}</p> : null}
       {approvalConflicts.length > 0 ? (
         <div className={cn(styles.card, styles.page)} role="region" aria-label={t("reviewConflicts")}>
           {(() => {

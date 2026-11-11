@@ -30,6 +30,25 @@
   max-width: 100%;
 }
 
+.stickyMessage {
+  max-width: min(28rem, 100%);
+  padding: 0.2rem 0.55rem;
+  border-radius: 0.4rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.stickyMessageOk {
+  background: color-mix(in srgb, #16794c 12%, #fff);
+  color: #0f5a38;
+}
+
+.stickyMessageError {
+  background: color-mix(in srgb, #b42318 12%, #fff);
+  color: #8a1c14;
+}
+
 .pageJump {
   display: grid;
   gap: 0.35rem;

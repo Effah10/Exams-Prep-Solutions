@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import team from "@/components/admin/admin-team.module.css";
 import styles from "@/components/admin/tutor/tutor-source.module.css";
 import { AdminSelect, type AdminSelectOption } from "@/components/admin/content/admin-select";
+import { ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
 import { PublisherField } from "@/components/admin/tutor/publisher-field";
 import { TutorBulkFinalizeDialog, type TutorBulkFinalizeTarget } from "@/components/admin/tutor/tutor-bulk-finalize-dialog";
 import {
@@ -330,6 +331,11 @@ export function TutorBulkImport({
   const [attachedIds, setAttachedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [tab, setTab] = useState<TutorBulkWorkspaceTab>("queue");
   const [dismissedKeys, setDismissedKeys] = useState<string[]>([]);
+  const [dismissConfirm, setDismissConfirm] = useState<{
+    items: TutorBulkImportItem[];
+    unsaved: boolean;
+    mode: "dismiss" | "clearCompleted" | "clearSelected";
+  } | null>(null);
   const [reviewSearch, setReviewSearch] = useState("");
   const [reviewSubject, setReviewSubject] = useState("");
   const [reviewStatus, setReviewStatus] = useState<"all" | "ready" | "attention" | "incomplete">("all");
@@ -1288,7 +1294,10 @@ export function TutorBulkImport({
     });
   }
 
-  function dismissLocal(candidates: readonly TutorBulkImportItem[]) {
+  function requestDismissLocal(
+    candidates: readonly TutorBulkImportItem[],
+    mode: "dismiss" | "clearCompleted" | "clearSelected",
+  ) {
     const skippedActive = candidates.filter((item) => tutorBulkImportIsActive(item));
     const clearable = candidates.filter((item) => tutorBulkImportIsClearable(item));
     if (clearable.length === 0) {
@@ -1296,7 +1305,12 @@ export function TutorBulkImport({
       return;
     }
     const unsaved = clearable.some((item) => reviewHasUnsavedChanges(item, reviews[item.localId], subjects));
-    if (unsaved && !window.confirm(t("bulkImport.unsavedClearWarning"))) return;
+    setDismissConfirm({ items: clearable, unsaved, mode });
+  }
+
+  function confirmDismissLocal() {
+    if (!dismissConfirm) return;
+    const clearable = dismissConfirm.items;
     const keys = clearable.map((item) => tutorBulkImportDismissKey(item));
     const ids = new Set(clearable.map((item) => item.localId));
     setDismissedKeys((current) => [...new Set([...current, ...keys])]);
@@ -1312,9 +1326,8 @@ export function TutorBulkImport({
       return next;
     });
     setPanelId((current) => (current && ids.has(current) ? null : current));
-    setMessage(skippedActive.length > 0
-      ? t("bulkImport.clearProtected")
-      : t("bulkImport.clearedLocal", { count: clearable.length }));
+    setDismissConfirm(null);
+    setMessage(t("bulkImport.clearedLocal", { count: clearable.length }));
   }
 
   async function saveMetadata(targets: TutorBulkImportItem[]) {
@@ -1480,6 +1493,8 @@ export function TutorBulkImport({
   }
 
   function statusText(item: TutorBulkImportItem) {
+    // Completed/approved rows must not keep the staging label beside the Approved flag.
+    if (item.approved) return t("bulkImport.badges.approved");
     const coverage = tutorBulkImportExtractionCoverage(item);
     if (item.status === "incomplete" && coverage.phase === "complete") return t("bulkImport.coverageComplete");
     if (coverage.phase === "unverified") return t("bulkImport.badges.unverified");
@@ -2166,10 +2181,10 @@ export function TutorBulkImport({
           <h2 className={styles.title}>{t("bulkImport.tabs.completed")}</h2>
           <p className={styles.note}>{t("bulkImport.completedHelp")}</p>
           <div className={styles.actions}>
-            <Button type="button" variant="secondary" disabled={completedClearable.length === 0} onClick={() => dismissLocal(completedClearable)}>
+            <Button type="button" variant="secondary" disabled={completedClearable.length === 0} onClick={() => requestDismissLocal(completedClearable, "clearCompleted")}>
               {t("bulkImport.clearCompleted")}
             </Button>
-            <Button type="button" variant="secondary" disabled={selectedFinished.length === 0} onClick={() => dismissLocal(selectedFinished)}>
+            <Button type="button" variant="secondary" disabled={selectedFinished.length === 0} onClick={() => requestDismissLocal(selectedFinished, "clearSelected")}>
               {t("bulkImport.clearSelectedFinished")}
             </Button>
           </div>
@@ -2210,7 +2225,7 @@ export function TutorBulkImport({
                         <td>{badgeList(item, review)}</td>
                         <td>
                           {clearable ? (
-                            <button type="button" className={styles.linkButton} onClick={() => dismissLocal([item])}>
+                            <button type="button" className={styles.linkButton} onClick={() => requestDismissLocal([item], "dismiss")}>
                               {t("bulkImport.dismiss")}
                             </button>
                           ) : (
@@ -2338,6 +2353,25 @@ export function TutorBulkImport({
           }
         }}
         onConfirm={(input) => void runFinalize(input)}
+      />
+      <ConfirmDialog
+        open={dismissConfirm !== null}
+        title={
+          dismissConfirm?.mode === "clearCompleted"
+            ? t("bulkImport.clearCompletedTitle")
+            : dismissConfirm?.mode === "clearSelected"
+              ? t("bulkImport.clearSelectedTitle")
+              : t("bulkImport.dismissTitle")
+        }
+        description={
+          dismissConfirm?.unsaved
+            ? t("bulkImport.unsavedClearWarning")
+            : t("bulkImport.dismissBody", { count: dismissConfirm?.items.length ?? 0 })
+        }
+        cancelLabel={t("cancel")}
+        confirmLabel={t("bulkImport.dismiss")}
+        onCancel={() => setDismissConfirm(null)}
+        onConfirm={confirmDismissLocal}
       />
       </>
       ) : null}
