@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, FileText, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { ActionMenu, ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
 import { AdminSelect, type AdminSelectOption } from "@/components/admin/content/admin-select";
@@ -12,6 +12,7 @@ import { useUnsavedChanges } from "@/components/admin/content/use-unsaved-change
 import { PublisherField } from "@/components/admin/tutor/publisher-field";
 import { tutorSubjectSearchAliases } from "@/lib/tutor/knowledge/subject-search.ts";
 import { TutorPdfCompare } from "@/components/admin/tutor/tutor-pdf-compare";
+import { TutorConfirmedBlankPdfPage, TutorUnresolvedPdfPage } from "@/components/admin/tutor/tutor-unresolved-pdf-page";
 import { TutorReplaceFile } from "@/components/admin/tutor/tutor-stage-form";
 import { Button } from "@/components/ui/button";
 import { COUNTRIES } from "@/lib/constants/countries";
@@ -21,9 +22,14 @@ import {
   extractTutorCurriculumRangeAction,
   previewTutorDeskAction,
   readTutorDeskVersionAction,
+  readTutorDocumentPageReviewAction,
   saveTutorSourceDeskAction,
   saveTutorWorkspaceAction,
 } from "@/lib/admin/tutor-desk-actions";
+import {
+  tutorJumpTarget,
+  tutorReviewTimeline,
+} from "@/lib/tutor/knowledge/review-pages.ts";
 import {
   approveTutorKnowledgeVersionAction,
   withdrawTutorCurriculumDocumentAction,
@@ -193,8 +199,12 @@ export function TutorSourceEditor({
   pdfPagePath,
   continuation = null,
   documentSummary = null,
+  initialEmptyPages = [],
+  initialBlankPages = [],
   extractHref,
   api = realApi,
+  confirmBlankPage = confirmTutorPdfBlankPageAction,
+  readPageReview = readTutorDocumentPageReviewAction,
 }: {
   initial: TutorDeskSnapshot;
   subjects: { id: string; name: string; isActive?: boolean }[];
@@ -207,8 +217,14 @@ export function TutorSourceEditor({
   continuation?: TutorCurriculumContinuation | null;
   /** Same document badge / coverage counts as the sources list. */
   documentSummary?: TutorDocumentSummary | null;
+  /** Unresolved empty:N pages from document scope (not only the open fragment). */
+  initialEmptyPages?: readonly number[];
+  /** Visually confirmed blank pages for this curriculum file. */
+  initialBlankPages?: readonly number[];
   extractHref?: string;
   api?: TutorDeskApi;
+  confirmBlankPage?: typeof confirmTutorPdfBlankPageAction;
+  readPageReview?: typeof readTutorDocumentPageReviewAction;
 }) {
   const t = useTranslations("admin.tutorSources");
   const locale = useLocale();
@@ -257,8 +273,57 @@ export function TutorSourceEditor({
   const [pageJump, setPageJump] = useState("");
   const [extractingAll, setExtractingAll] = useState(false);
   const [confirmingBlankPage, setConfirmingBlankPage] = useState<number | null>(null);
-  const [confirmedBlankPages, setConfirmedBlankPages] = useState<number[]>([]);
+  const [confirmedBlankPages, setConfirmedBlankPages] = useState<number[]>(() => [...initialBlankPages]);
+  const [unresolvedEmptyPages, setUnresolvedEmptyPages] = useState<number[]>(() => {
+    const fromNotes = extractionNotes
+      .filter((note) => note.startsWith("empty:"))
+      .map((note) => Number(note.slice("empty:".length)))
+      .filter((page) => Number.isInteger(page) && page > 0);
+    return [...new Set([...initialEmptyPages, ...fromNotes])].filter((page) => !initialBlankPages.includes(page)).sort((a, b) => a - b);
+  });
+  const [summary, setSummary] = useState<TutorDocumentSummary | null>(documentSummary);
   const approveGeneration = useRef(0);
+
+  useEffect(() => {
+    const fileId = continuation?.fileId;
+    if (!fileId) return;
+    let cancelled = false;
+    void (async () => {
+      const result = await readPageReview(fileId);
+      if (cancelled || result.status !== "ok") return;
+      setUnresolvedEmptyPages(result.emptyPages);
+      setConfirmedBlankPages(result.blankPages);
+      setSummary((current) => current
+        ? {
+          ...current,
+          blankCount: result.blankPages.length,
+        }
+        : current);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [continuation?.fileId, readPageReview]);
+
+  const reviewSectionRefs = useMemo(
+    () => sections.map((section) => {
+      const start = pageNumber(section.pageStart);
+      const end = pageNumber(section.pageEnd);
+      return {
+        key: section.key,
+        pageStart: typeof start === "number" ? start : null,
+        pageEnd: typeof end === "number" ? end : null,
+      };
+    }),
+    [sections],
+  );
+  const reviewTimeline = useMemo(
+    () => tutorReviewTimeline(reviewSectionRefs, unresolvedEmptyPages, confirmedBlankPages),
+    [reviewSectionRefs, unresolvedEmptyPages, confirmedBlankPages],
+  );
+  const curriculumPdfPagePath = continuation?.fileId
+    ? `/api/admin/tutor-curriculum-pdf-page/${continuation.fileId}`
+    : null;
   const canExtractAll = Boolean(
     continuation
     && continuation.pageCount <= TUTOR_MAX_CURRICULUM_PAGES
@@ -739,15 +804,43 @@ export function TutorSourceEditor({
 
   function jumpToPdfPage() {
     const page = Number(pageJump.trim());
-    if (!Number.isInteger(page) || page < 1) return;
-    const match = sections.find((section) => {
-      const start = pageNumber(section.pageStart);
-      const end = pageNumber(section.pageEnd) ?? start;
-      return typeof start === "number" && typeof end === "number" && page >= start && page <= end;
-    });
-    if (!match) return;
-    setOpenSection(match.key);
-    window.setTimeout(() => document.getElementById(`tutor-section-${match.key}`)?.scrollIntoView({ block: "start", behavior: "smooth" }), 0);
+    const target = tutorJumpTarget(page, reviewSectionRefs, unresolvedEmptyPages, confirmedBlankPages);
+    if (target.kind === "missing") {
+      setMessage(target.reason === "invalid" ? t("jumpToPageInvalid") : t("jumpToPageMissing", { page: pageJump.trim() || "—" }));
+      setMessageTone("error");
+      return;
+    }
+    setMessage(null);
+    if (target.kind === "section") setOpenSection(target.key);
+    window.setTimeout(() => document.getElementById(target.domId)?.scrollIntoView({ block: "start", behavior: "smooth" }), 0);
+  }
+
+  async function confirmBlankPageAfterPreview(page: number) {
+    if (!continuation?.fileId) return false;
+    setConfirmingBlankPage(page);
+    setMessage(null);
+    setMessageTone("ok");
+    const result = await confirmBlankPage(continuation.fileId, page);
+    setConfirmingBlankPage(null);
+    if (result.status !== "ok") {
+      setMessage(t("pdfEmptyConfirmFailed"));
+      setMessageTone("error");
+      return false;
+    }
+    setConfirmedBlankPages(result.blankPages);
+    setUnresolvedEmptyPages(result.emptyPages);
+    setPreparedReview(null);
+    setSummary((current) => current
+      ? {
+        ...current,
+        blankCount: result.blankPages.length,
+        awaitingCount: Math.max(0, current.awaitingCount),
+      }
+      : current);
+    setMessage(t("pdfEmptyConfirmDone", { page }));
+    setMessageTone("ok");
+    router.refresh();
+    return true;
   }
 
   async function saveCorrectionOrDraft() {
@@ -905,54 +998,13 @@ export function TutorSourceEditor({
           <h2 className={styles.title}>{t("sections")}</h2>
           {pageKind === "pdf" ? <p className={styles.note}>{t("pdfPageNote")}</p> : null}
           {extractionNotes.includes("layout") ? <p className={styles.note}>{t("pdfLayout")}</p> : null}
-          {extractionNotes.filter((note) => note.startsWith("empty:")).map((note) => {
-            const page = Number(note.slice("empty:".length));
-            const confirmed = Number.isInteger(page) && confirmedBlankPages.includes(page);
-            return (
-              <div className={styles.page} key={note}>
-                <p className={styles.note}>
-                  {t("pdfEmpty", { page: note.slice("empty:".length) })}
-                  {confirmed ? ` · ${t("pdfEmptyConfirmDone", { page })}` : null}
-                </p>
-                {canEdit && !readOnly && continuation?.fileId && Number.isInteger(page) && page > 0 && !confirmed ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    pending={confirmingBlankPage === page}
-                    pendingLabel={t("pdfEmptyConfirmPending")}
-                    disabled={confirmingBlankPage !== null}
-                    onClick={() => {
-                      void (async () => {
-                        if (!continuation.fileId) return;
-                        setConfirmingBlankPage(page);
-                        setMessage(null);
-                        setMessageTone("ok");
-                        const result = await confirmTutorPdfBlankPageAction(continuation.fileId, page);
-                        setConfirmingBlankPage(null);
-                        if (result.status !== "ok") {
-                          setMessage(t("pdfEmptyConfirmFailed"));
-                          setMessageTone("error");
-                          return;
-                        }
-                        setConfirmedBlankPages(result.blankPages);
-                        setMessage(t("pdfEmptyConfirmDone", { page }));
-                        setMessageTone("ok");
-                      })();
-                    }}
-                  >
-                    {t("pdfEmptyConfirm", { page })}
-                  </Button>
-                ) : null}
-              </div>
-            );
-          })}
           {continuation?.rangeStart && continuation.rangeEnd ? (
             <p className={styles.note} role="status">
               {t("fragmentScope", { start: continuation.rangeStart, end: continuation.rangeEnd })}
               {" · "}
               {t("documentStatusLine", {
-                status: documentSummary
-                  ? t(`status.${documentSummary.displayStatus}` as "status.mixed")
+                status: summary
+                  ? t(`status.${summary.displayStatus}` as "status.mixed")
                   : documentExtractedComplete && model.status === "approved" && !model.approvedNumber
                     ? t("status.approved")
                     : model.status === "draft" && model.approvedNumber
@@ -961,44 +1013,44 @@ export function TutorSourceEditor({
               })}
             </p>
           ) : null}
-          {documentSummary && documentSummary.extractedCount > 0 ? (
+          {summary && summary.extractedCount > 0 ? (
             <div className={styles.page}>
               <p className={styles.note} role="status">
-                {documentSummary.fullyApproved || documentSummary.awaitingCount < 1
-                  ? (documentSummary.blankCount > 0
+                {summary.fullyApproved || summary.awaitingCount < 1
+                  ? (summary.blankCount > 0 || confirmedBlankPages.length > 0
                     ? t("coverageSummaryCompleteWithBlank", {
-                      extracted: documentSummary.extractedCount,
-                      total: continuation?.pageCount && continuation.pageCount >= documentSummary.extractedCount
+                      extracted: summary.extractedCount,
+                      total: continuation?.pageCount && continuation.pageCount >= summary.extractedCount
                         ? continuation.pageCount
-                        : documentSummary.extractedCount,
-                      blank: documentSummary.blankCount,
+                        : summary.extractedCount,
+                      blank: Math.max(summary.blankCount, confirmedBlankPages.length),
                     })
                     : t("coverageSummaryComplete", {
-                      extracted: documentSummary.extractedCount,
-                      total: continuation?.pageCount && continuation.pageCount >= documentSummary.extractedCount
+                      extracted: summary.extractedCount,
+                      total: continuation?.pageCount && continuation.pageCount >= summary.extractedCount
                         ? continuation.pageCount
-                        : documentSummary.extractedCount,
+                        : summary.extractedCount,
                     }))
-                  : (documentSummary.blankCount > 0
+                  : (summary.blankCount > 0 || confirmedBlankPages.length > 0
                     ? t("coverageSummaryLineWithBlank", {
-                      extracted: documentSummary.extractedCount,
-                      total: continuation?.pageCount && continuation.pageCount >= documentSummary.extractedCount
+                      extracted: summary.extractedCount,
+                      total: continuation?.pageCount && continuation.pageCount >= summary.extractedCount
                         ? continuation.pageCount
-                        : documentSummary.extractedCount,
-                      approved: documentSummary.approvedCount,
-                      blank: documentSummary.blankCount,
-                      pending: documentSummary.awaitingCount,
+                        : summary.extractedCount,
+                      approved: summary.approvedCount,
+                      blank: Math.max(summary.blankCount, confirmedBlankPages.length),
+                      pending: summary.awaitingCount,
                     })
                     : t("coverageSummaryLine", {
-                      extracted: documentSummary.extractedCount,
-                      total: continuation?.pageCount && continuation.pageCount >= documentSummary.extractedCount
+                      extracted: summary.extractedCount,
+                      total: continuation?.pageCount && continuation.pageCount >= summary.extractedCount
                         ? continuation.pageCount
-                        : documentSummary.extractedCount,
-                      approved: documentSummary.approvedCount,
-                      pending: documentSummary.awaitingCount,
+                        : summary.extractedCount,
+                      approved: summary.approvedCount,
+                      pending: summary.awaitingCount,
                     }))}
               </p>
-              {!documentSummary.fullyApproved ? (
+              {!summary.fullyApproved ? (
                 <p className={styles.note}>{t("reviewRemaining")}</p>
               ) : null}
             </div>
@@ -1012,7 +1064,7 @@ export function TutorSourceEditor({
               ) : null}
             </div>
           ) : null}
-          {sections.length > 8 ? (
+          {pageKind === "pdf" && (sections.length > 0 || unresolvedEmptyPages.length > 0 || confirmedBlankPages.length > 0) ? (
             <div className={styles.pageJump}>
               <label className={styles.note} htmlFor="tutor-page-jump">{t("jumpToPage")}</label>
               <div className={styles.actions}>
@@ -1080,7 +1132,27 @@ export function TutorSourceEditor({
               )}
             </div>
           ) : null}
-          {sections.map((section, index) => {
+          {reviewTimeline.map((entry) => {
+            if (entry.kind === "empty") {
+              const previewPath = pdfPagePath ?? curriculumPdfPagePath;
+              return (
+                <TutorUnresolvedPdfPage
+                  key={entry.key}
+                  page={entry.page}
+                  pagePath={previewPath ?? ""}
+                  canConfirm={Boolean(canEdit && !readOnly && continuation?.fileId && previewPath)}
+                  confirming={confirmingBlankPage === entry.page}
+                  extractHref={extractHref ?? (continuation ? `${basePath}/curriculum/${continuation.fileId}${model.sourceId ? `?from=${model.sourceId}` : ""}` : null)}
+                  onConfirmBlank={() => confirmBlankPageAfterPreview(entry.page)}
+                />
+              );
+            }
+            if (entry.kind === "blank") {
+              return <TutorConfirmedBlankPdfPage key={entry.key} page={entry.page} />;
+            }
+            const index = sections.findIndex((section) => section.key === entry.key);
+            const section = index >= 0 ? sections[index] : null;
+            if (!section) return null;
             const open = openSection === section.key;
             const start = pageNumber(section.pageStart);
             const end = pageNumber(section.pageEnd);
@@ -1129,7 +1201,7 @@ export function TutorSourceEditor({
                     originalId={model.original?.id ?? null}
                     continuation={continuation}
                     coverageMode={model.sourceId ? "document" : "fragment"}
-                    pdfPagePath={pdfPagePath}
+                    pdfPagePath={pdfPagePath ?? curriculumPdfPagePath ?? undefined}
                     layout={extractionNotes.includes("layout")}
                     emptyPage={typeof start === "number" && extractionNotes.includes(`empty:${start}`)}
                     onPrevious={index > 0 ? () => setOpenSection(sections[index - 1].key) : undefined}

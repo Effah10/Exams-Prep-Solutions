@@ -453,10 +453,14 @@ function coverageFromFind(value: unknown) {
   const row = value && typeof value === "object" ? (value as Record<string, unknown>) : null;
   if (!row) return null;
   const pages = Array.isArray(row.pages) ? row.pages.filter((page): page is number => typeof page === "number") : [];
+  const blankPages = Array.isArray(row.blankPages)
+    ? row.blankPages.filter((page): page is number => typeof page === "number" && Number.isInteger(page) && page > 0)
+    : [];
   return {
     start: typeof row.start === "number" ? row.start : null,
     end: typeof row.end === "number" ? row.end : null,
     pages,
+    blankPages,
     gaps: Array.isArray(row.gaps)
       ? row.gaps.flatMap((gap) => {
         const item = gap && typeof gap === "object" ? (gap as { start?: unknown; end?: unknown }) : null;
@@ -465,6 +469,12 @@ function coverageFromFind(value: unknown) {
       : [],
     complete: row.complete === true,
   };
+}
+
+function pageListFromJson(value: unknown) {
+  return Array.isArray(value)
+    ? value.filter((page): page is number => typeof page === "number" && Number.isInteger(page) && page > 0)
+    : [];
 }
 
 function documentSummaryFromFind(row: Record<string, unknown>, sourceId: string): TutorDocumentSummary {
@@ -557,6 +567,28 @@ export async function saveTutorWorkspaceAction(input: unknown) {
   }
 }
 
+/** Document empty:N pages still needing visual confirm, plus verified blanks. */
+export async function readTutorDocumentPageReviewAction(curriculumFileId: string) {
+  const gate = await requireAdminPermission("content.view");
+  if (!gate.ok) return { status: "error" as const, code: "forbidden" };
+  if (!/^[0-9a-f-]{36}$/i.test(curriculumFileId)) return { status: "error" as const, code: "invalid" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("admin_read_tutor_document_page_review", {
+      p_curriculum_file_id: curriculumFileId,
+    });
+    if (error) return { status: "error" as const, code: tutorActionCode(error.message) };
+    const row = data && typeof data === "object" ? (data as Record<string, unknown>) : null;
+    return {
+      status: "ok" as const,
+      emptyPages: pageListFromJson(row?.emptyPages),
+      blankPages: pageListFromJson(row?.blankPages),
+    };
+  } catch {
+    return { status: "error" as const, code: "generic" };
+  }
+}
+
 /** Records a visual blank confirmation for a page that already has empty:N (no selectable text). */
 export async function confirmTutorPdfBlankPageAction(curriculumFileId: string, page: number) {
   const gate = await requireAdminPermission("content.edit");
@@ -572,11 +604,10 @@ export async function confirmTutorPdfBlankPageAction(curriculumFileId: string, p
     });
     if (error) return { status: "error" as const, code: tutorActionCode(error.message) };
     const row = data && typeof data === "object" ? (data as Record<string, unknown>) : null;
-    const blankPages = Array.isArray(row?.blankPages)
-      ? row.blankPages.filter((item): item is number => typeof item === "number" && Number.isInteger(item))
-      : [];
+    const blankPages = pageListFromJson(row?.blankPages);
+    const emptyPages = pageListFromJson(row?.emptyPages).filter((item) => !blankPages.includes(item));
     revalidatePath(adminRoutes.tutorSources);
-    return { status: "ok" as const, page, blankPages };
+    return { status: "ok" as const, page, blankPages, emptyPages };
   } catch {
     return { status: "error" as const, code: "generic" };
   }

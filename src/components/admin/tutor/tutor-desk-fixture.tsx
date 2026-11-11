@@ -48,7 +48,7 @@ function staged(blank = false, pdf = false): TutorDeskSnapshot {
     sections: pdf
       ? [
         { sectionLabel: "PDF page 1", pageStart: 1, pageEnd: 1, bodyText: "Leaves caf\u00e9 sit in the left column." },
-        { sectionLabel: "PDF page 2", pageStart: 2, pageEnd: 2, bodyText: "PDFMARKER is on the second file page." },
+        { sectionLabel: "PDF page 3", pageStart: 3, pageEnd: 3, bodyText: "PDFMARKER is on the third file page." },
       ]
       : extractTutorPlainText(FIXTURE_ORIGINAL).sections,
   };
@@ -87,12 +87,28 @@ function savedSnapshot(current: TutorDeskSnapshot, input: unknown, patch: Partia
 }
 
 /** In-memory desk. It does not store a file and it does not call the database. */
-export function TutorDeskFixture({ canEdit, canPublish, basePath, blank = false, pdf = false, continued = false }: { canEdit: boolean; canPublish: boolean; basePath: string; blank?: boolean; pdf?: boolean; continued?: boolean }) {
+export function TutorDeskFixture({
+  canEdit,
+  canPublish,
+  basePath,
+  blank = false,
+  pdf = false,
+  continued = false,
+}: {
+  canEdit: boolean;
+  canPublish: boolean;
+  basePath: string;
+  blank?: boolean;
+  pdf?: boolean;
+  continued?: boolean;
+}) {
   const t = useTranslations("admin.tutorSources");
   const serial = useRef(1);
   const [stored, setStored] = useState(() => staged(blank, pdf));
   const [view, setView] = useState(0);
   const [storedRevision, setStoredRevision] = useState<string | null>(null);
+  const [fixtureEmptyPages, setFixtureEmptyPages] = useState<number[]>(pdf ? [2] : []);
+  const [fixtureBlankPages, setFixtureBlankPages] = useState<number[]>([]);
   const api = useMemo<TutorDeskApi>(() => {
     const revision = () => {
       const next = serial.current.toString(16).padStart(64, "0");
@@ -137,6 +153,25 @@ export function TutorDeskFixture({ canEdit, canPublish, basePath, blank = false,
         const live = (storedRevision ?? expected).toLowerCase();
         const ack = (options?.acknowledgedRevision ?? "").toLowerCase();
         const documentFlow = Boolean(options?.sourceId || options?.curriculumFileId);
+        if (documentFlow && fixtureEmptyPages.length > 0) {
+          return {
+            status: "error",
+            code: "incomplete",
+            outcome: "incomplete",
+            versionId: stored.versionId ?? "f0540000-0000-4000-8000-000000000012",
+            contentSha256: live,
+            preparedScope: {
+              sectionCount: stored.sections.length,
+              pageStart: 1,
+              pageEnd: 3,
+              emptyPages: fixtureEmptyPages,
+              blankPages: fixtureBlankPages,
+              gapPages: fixtureEmptyPages,
+              hasUnexplainedGaps: true,
+              completePrepared: false,
+            },
+          };
+        }
         if (documentFlow && ack !== live) {
           return {
             status: "error",
@@ -147,7 +182,12 @@ export function TutorDeskFixture({ canEdit, canPublish, basePath, blank = false,
             preparedScope: {
               sectionCount: stored.sections.length,
               pageStart: 1,
-              pageEnd: Math.max(1, stored.sections.length),
+              pageEnd: 3,
+              emptyPages: fixtureEmptyPages,
+              blankPages: fixtureBlankPages,
+              gapPages: [],
+              hasUnexplainedGaps: false,
+              completePrepared: true,
             },
           };
         }
@@ -206,11 +246,11 @@ export function TutorDeskFixture({ canEdit, canPublish, basePath, blank = false,
         return { status: "ok", preview: previewTutorMatches(documents, parsed.value), approvedCount: documents.length };
       },
     };
-  }, [stored, storedRevision]);
+  }, [stored, storedRevision, fixtureEmptyPages, fixtureBlankPages]);
 
   return (
     <div>
-      {continued ? <p>Fixture review. The pictures are the two-page sample, not a stored curriculum.</p> : null}
+      {continued || pdf ? <p>Fixture review. PDF page 2 starts with no selectable text until confirmed blank.</p> : null}
       <TutorSourceEditor
         key={view}
         initial={stored}
@@ -222,17 +262,41 @@ export function TutorDeskFixture({ canEdit, canPublish, basePath, blank = false,
         canPublish={canPublish}
         basePath={basePath}
         pageKind={pdf ? "pdf" : "text"}
-        extractionNotes={pdf ? ["layout", "empty:3"] : []}
+        extractionNotes={pdf ? ["layout", "empty:2"] : []}
         pdfPagePath={pdf ? "/api/dev/tutor-pdf-page" : undefined}
         extractHref={continued ? `${basePath}?curriculum=1` : undefined}
-        continuation={continued ? {
+        continuation={continued || pdf ? {
           fileId: "00000000-0000-4000-8000-000000000058",
           filename: "Fixture curriculum range",
-          pageCount: 2,
+          pageCount: 3,
           rangeStart: 1,
-          rangeEnd: 2,
-          ranges: [{ start: 1, end: 2, sourceId: "f0540000-0000-4000-8000-000000000301" }],
+          rangeEnd: 3,
+          ranges: [{ start: 1, end: 3, sourceId: "f0540000-0000-4000-8000-000000000301" }],
         } : null}
+        documentSummary={pdf ? {
+          displayStatus: "draft",
+          extractedCount: 3,
+          approvedCount: 0,
+          blankCount: fixtureBlankPages.length,
+          awaitingCount: Math.max(0, 3 - fixtureBlankPages.length - 0),
+          fullyApproved: false,
+          extractionComplete: true,
+        } : null}
+        initialEmptyPages={fixtureEmptyPages}
+        initialBlankPages={fixtureBlankPages}
+        readPageReview={async () => ({
+          status: "ok" as const,
+          emptyPages: fixtureEmptyPages,
+          blankPages: fixtureBlankPages,
+        })}
+        confirmBlankPage={async (_fileId, page) => {
+          if (!fixtureEmptyPages.includes(page)) return { status: "error" as const, code: "review" };
+          const blankPages = [...new Set([...fixtureBlankPages, page])].sort((a, b) => a - b);
+          const emptyPages = fixtureEmptyPages.filter((item) => item !== page);
+          setFixtureBlankPages(blankPages);
+          setFixtureEmptyPages(emptyPages);
+          return { status: "ok" as const, page, blankPages, emptyPages };
+        }}
         api={api}
       />
       {canEdit ? (

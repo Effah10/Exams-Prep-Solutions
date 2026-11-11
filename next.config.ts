@@ -12,6 +12,10 @@ const nextConfig: NextConfig = {
       "./node_modules/pdfjs-dist/standard_fonts/**/*",
       "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
     ],
+    "/api/admin/tutor-curriculum-pdf-page/[fileId]/[page]": [
+      "./node_modules/pdfjs-dist/standard_fonts/**/*",
+      "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
+    ],
     "/api/dev/tutor-pdf-page/[page]": [
       "./node_modules/pdfjs-dist/standard_fonts/**/*",
       "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",

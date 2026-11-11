@@ -9,7 +9,9 @@ export const runtime = "nodejs";
 
 const fixture = buildTextPdf([
   [{ text: "Fixture original page 1", x: 72, y: 720 }],
-  [{ text: "Fixture original page 2", x: 72, y: 720 }],
+  // Intentionally blank page for empty:N / confirm-blank fixture journeys.
+  [],
+  [{ text: "Fixture original page 3", x: 72, y: 720 }],
 ]);
 
 /** Fixture picture only. It is not a stored curriculum and it is absent in production. */

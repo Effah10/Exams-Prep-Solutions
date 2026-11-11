@@ -64,3 +64,35 @@ export async function loadTutorPdfPage(originalId: string, page: number): Promis
   const png = await renderTutorPdfPage(bytes, page);
   return png ? { png } : { status: 404 };
 }
+
+/**
+ * Renders one absolute PDF page from the stored curriculum file.
+ * Fragment originals (e.g. 381–385) do not clamp this view.
+ */
+export async function loadTutorCurriculumPdfPage(
+  curriculumFileId: string,
+  page: number,
+): Promise<{ png: Buffer } | { status: 401 | 403 | 404 }> {
+  if (!/^[0-9a-f-]{36}$/i.test(curriculumFileId)) return { status: 404 };
+  const auth = await getOptionalAuth();
+  if (evaluateAdminAccess(auth) !== "ok") return { status: 401 };
+  const supabase = await createSupabaseServerClient();
+  const located = await supabase.rpc("admin_locate_tutor_curriculum_pdf", {
+    p_curriculum_file_id: curriculumFileId,
+  });
+  if (located.error) return { status: located.error.message.includes("TUTOR_FORBIDDEN") ? 403 : 404 };
+  const location = locationFrom(located.data);
+  if (tutorPdfPageDecision(location, page) !== "ok" || !location.sha256 || !location.storagePath) {
+    return { status: 404 };
+  }
+  let bytes = files.get(location.sha256) ?? null;
+  if (!bytes) {
+    const downloaded = await tutorCurriculumObjectStore().get(location.storagePath);
+    if (!downloaded) return { status: 404 };
+    const sha = createHash("sha256").update(downloaded).digest("hex");
+    if (sha !== location.sha256) return { status: 404 };
+    bytes = remember(location.sha256, downloaded);
+  }
+  const png = await renderTutorPdfPage(bytes, page);
+  return png ? { png } : { status: 404 };
+}
