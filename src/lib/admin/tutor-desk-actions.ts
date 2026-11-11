@@ -442,6 +442,7 @@ export async function listTutorCurriculumOriginalsAction(curriculumFileId: strin
             linked: entry.linked === true || typeof entry.sourceId === "string",
             workspaceSaved: entry.workspaceSaved === true,
             extractionReviewed: entry.extractionReviewed === true,
+            workspaceContentSha256: typeof entry.workspaceContentSha256 === "string" ? entry.workspaceContentSha256 : null,
             documentTitle: typeof entry.documentTitle === "string" ? entry.documentTitle : null,
           }]
           : [];
@@ -453,14 +454,21 @@ export async function listTutorCurriculumOriginalsAction(curriculumFileId: strin
 }
 
 /** Confirm suggested workspace metadata without changing field values. */
-export async function confirmTutorWorkspaceMetadataAction(originalId: string) {
+export async function confirmTutorWorkspaceMetadataAction(
+  originalId: string,
+  expectedRevision: string | null,
+) {
   const gate = await requireAdminPermission("content.edit");
   if (!gate.ok) return { status: "error" as const, code: "forbidden" };
   if (!/^[0-9a-f-]{36}$/i.test(originalId)) return { status: "error" as const, code: "invalid" };
+  if (!expectedRevision || !/^[a-f0-9]{64}$/i.test(expectedRevision)) {
+    return { status: "error" as const, code: "stale" };
+  }
   try {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.rpc("admin_confirm_tutor_workspace_metadata", {
       p_original_id: originalId,
+      p_expected_revision: expectedRevision.toLowerCase(),
     });
     if (error) return { status: "error" as const, code: tutorActionCode(error.message) };
     const row = data && typeof data === "object" ? (data as Record<string, unknown>) : null;

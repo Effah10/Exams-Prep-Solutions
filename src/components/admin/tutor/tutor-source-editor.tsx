@@ -297,6 +297,7 @@ export function TutorSourceEditor({
     rangeStart: number | null;
     rangeEnd: number | null;
     documentTitle: string | null;
+    workspaceContentSha256: string | null;
   }[]>([]);
   const [confirmingMetadataId, setConfirmingMetadataId] = useState<string | null>(null);
   const [metadataConfirmedLocal, setMetadataConfirmedLocal] = useState(model.extractionReviewed);
@@ -306,19 +307,31 @@ export function TutorSourceEditor({
     return Math.max(0, extracted - approved - blank);
   }
 
+  function mapUnreviewedFragments(originals: {
+    originalId: string;
+    rangeStart: number | null;
+    rangeEnd: number | null;
+    documentTitle: string | null;
+    workspaceContentSha256: string | null;
+    linked: boolean;
+    workspaceSaved: boolean;
+    extractionReviewed: boolean;
+  }[]) {
+    return originals
+      .filter((row) => !row.linked && row.workspaceSaved && !row.extractionReviewed)
+      .map((row) => ({
+        originalId: row.originalId,
+        rangeStart: row.rangeStart,
+        rangeEnd: row.rangeEnd,
+        documentTitle: row.documentTitle,
+        workspaceContentSha256: row.workspaceContentSha256,
+      }));
+  }
+
   async function refreshUnreviewedFragments(fileId: string) {
     const originals = await listTutorCurriculumOriginalsAction(fileId);
     if (originals.status !== "ok") return;
-    setUnreviewedFragments(
-      originals.originals
-        .filter((row) => !row.linked && row.workspaceSaved && !row.extractionReviewed)
-        .map((row) => ({
-          originalId: row.originalId,
-          rangeStart: row.rangeStart,
-          rangeEnd: row.rangeEnd,
-          documentTitle: row.documentTitle,
-        })),
-    );
+    setUnreviewedFragments(mapUnreviewedFragments(originals.originals));
   }
 
   useEffect(() => {
@@ -343,16 +356,7 @@ export function TutorSourceEditor({
           : current);
       }
       if (originals.status === "ok") {
-        setUnreviewedFragments(
-          originals.originals
-            .filter((row) => !row.linked && row.workspaceSaved && !row.extractionReviewed)
-            .map((row) => ({
-              originalId: row.originalId,
-              rangeStart: row.rangeStart,
-              rangeEnd: row.rangeEnd,
-              documentTitle: row.documentTitle,
-            })),
-        );
+        setUnreviewedFragments(mapUnreviewedFragments(originals.originals));
       }
     })();
     return () => {
@@ -945,13 +949,18 @@ export function TutorSourceEditor({
     if (saved) setMetadataConfirmedLocal(true);
   }
 
-  async function confirmFragmentMetadata(originalId: string) {
+  async function confirmFragmentMetadata(originalId: string, expectedRevision: string | null) {
     setConfirmingMetadataId(originalId);
     setMessage(null);
     setMessageTone("ok");
-    const result = await confirmTutorWorkspaceMetadataAction(originalId);
+    const result = await confirmTutorWorkspaceMetadataAction(originalId, expectedRevision);
     setConfirmingMetadataId(null);
     if (result.status !== "ok") {
+      if (nextDeskStep(result.code) === "hold") {
+        holdStale();
+        if (continuation?.fileId) void refreshUnreviewedFragments(continuation.fileId);
+        return;
+      }
       setMessageTone("error");
       setMessage(errorText(result.code));
       return;
@@ -969,24 +978,26 @@ export function TutorSourceEditor({
   async function confirmOpenMetadata() {
     if (!model.original || model.sourceId) return;
     setConfirmingMetadataId(model.original.id);
-    const result = await confirmTutorWorkspaceMetadataAction(model.original.id);
+    const result = await confirmTutorWorkspaceMetadataAction(model.original.id, model.loadedRevision);
     setConfirmingMetadataId(null);
     if (result.status !== "ok") {
-      // Fall back to an ordinary workspace save of the current values.
-      const saved = await save("staged");
-      if (saved) setMetadataConfirmedLocal(true);
-      else {
-        setMessageTone("error");
-        setMessage(errorText(result.code));
+      if (nextDeskStep(result.code) === "hold") {
+        holdStale();
+        router.refresh();
+        return;
       }
+      setMessageTone("error");
+      setMessage(errorText(result.code));
       return;
     }
     setMetadataConfirmedLocal(true);
-    setModel((current) => ({
-      ...current,
+    const next = {
+      ...model,
       extractionReviewed: true,
-      loadedRevision: result.contentSha256 ?? current.loadedRevision,
-    }));
+      loadedRevision: result.contentSha256 ?? model.loadedRevision,
+    };
+    setModel(next);
+    setBaseline(snapshotFields(next, sections, fields));
     setPreparedReview(null);
     setMessageTone("ok");
     setMessage(t("metadataConfirmDone"));
@@ -1098,7 +1109,7 @@ export function TutorSourceEditor({
                   pending={confirmingMetadataId === fragment.originalId}
                   pendingLabel={t("metadataConfirmPending")}
                   disabled={confirmingMetadataId !== null || pending !== null}
-                  onClick={() => void confirmFragmentMetadata(fragment.originalId)}
+                  onClick={() => void confirmFragmentMetadata(fragment.originalId, fragment.workspaceContentSha256)}
                 >
                   {t("metadataConfirmAction")}
                 </Button>
