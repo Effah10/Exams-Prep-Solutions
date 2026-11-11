@@ -100,14 +100,41 @@ test("union approved page arrays count every distinct approved page", () => {
       start: 301,
       end: 380,
       pages: [...Array.from({ length: 40 }, (_, i) => i + 301), ...Array.from({ length: 40 }, (_, i) => i + 341)],
+      blankPages: [2],
       gaps: [],
       complete: false,
     },
     approvedPageCount: 80,
   });
   assert.equal(tutorApprovedPageCount(maths), 80);
-  assert.equal(tutorDocumentSummary(maths).awaitingCount, 305);
+  assert.equal(tutorDocumentSummary(maths).blankCount, 1);
+  assert.equal(tutorDocumentSummary(maths).awaitingCount, 304);
   assert.equal(tutorDocumentDisplayStatus(maths), "mixed");
+});
+
+test("verified blank pages are separate from approved text and do not await review", () => {
+  const pages = Array.from({ length: 10 }, (_, i) => i + 1);
+  const row = item({
+    status: "approved",
+    draftVersionId: null,
+    draftSha: null,
+    mixedStatus: false,
+    documentStatus: "approved",
+    extractedCoverage: { start: 1, end: 10, pages, gaps: [], complete: true, blankPages: [2] },
+    approvedCoverage: {
+      start: 1,
+      end: 10,
+      pages: pages.filter((page) => page !== 2),
+      blankPages: [2],
+      gaps: [],
+      complete: true,
+    },
+    approvedPageCount: 9,
+  });
+  assert.equal(tutorDocumentSummary(row).blankCount, 1);
+  assert.equal(tutorAwaitingReviewPageCount(row), 0);
+  assert.equal(tutorDocumentFullyApproved(row), true);
+  assert.equal(tutorDocumentDisplayStatus(row), "approved");
 });
 
 test("full approval with a correction draft is approved_with_changes", () => {

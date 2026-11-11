@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 /**
- * Local regression for migration 089 prepare gaps:
- * - Sibling approved pages remain live and are not unexplained gaps
- * - empty:N blank pages are not unexplained gaps
- * - Same-source approved pages missing from the draft remain real gaps
+ * Local regression for migration 089:
+ * - Per-page completeness (prepared ∪ sibling live ∪ verified blanks), never count >= total
+ * - empty:N only counts inside original range + PDF bounds
+ * - Blank pages stay separate from approved text pages in coverage/status
+ * - Maths-like fixture: retained sibling 41–80, blank page 2, genuine missing still blocks
+ * - After lead approval, list/editor coverage reload stays coherent
  *
  *   CONFIRM_TUTOR_089_VERIFY=1 node scripts/_verify-089-live-gaps.mjs
  */
@@ -49,6 +51,35 @@ const pg = createRequire(path.join(deps, "package.json"))("pg");
 const MATHS = "22222222-2222-4222-8222-222222222222";
 const sha = (s) => createHash("sha256").update(s).digest("hex");
 const uid = () => randomUUID();
+
+async function cleanSections(client, sections) {
+  return (await client.query(`select public.tutor_knowledge_clean_sections($1::jsonb) as sections`, [JSON.stringify(sections)])).rows[0].sections;
+}
+
+async function contentHash(client, label, sections) {
+  return (await client.query(`select public.tutor_knowledge_content_hash($1, null, null, $2::jsonb) as hash`, [label, JSON.stringify(sections)])).rows[0].hash;
+}
+
+async function insertVersion(client, { id, sourceId, number, label, hash, editor, sections, approve = false }) {
+  await client.query(
+    `insert into public.tutor_knowledge_versions (id, source_id, version_number, status, provenance_label, content_sha256, created_by)
+     values ($1::uuid, $2::uuid, $3, 'draft', $4, $5, $6::uuid)`,
+    [id, sourceId, number, label, hash, editor],
+  );
+  for (const section of sections) {
+    await client.query(
+      `insert into public.tutor_knowledge_sections (version_id, section_order, section_label, page_start, page_end, body_text)
+       values ($1::uuid, $2, $3, $4, $5, $6)`,
+      [id, section.order, section.label, section.pageStart, section.pageEnd, section.text],
+    );
+  }
+  if (approve) {
+    await client.query(
+      `update public.tutor_knowledge_versions set status = 'approved', approved_by = $2::uuid, approved_at = now() where id = $1::uuid`,
+      [id, editor],
+    );
+  }
+}
 
 async function main() {
   console.log(`Using local DB ${dbUrl.replace(/:[^:@/]+@/, ":****@")}`);
@@ -113,6 +144,7 @@ async function main() {
     const lead = uid();
     const sibling = uid();
     const fileSha = sha(`089-${fileId}`);
+    // 80-page Maths analog: lead 1–40 (blank 2), sibling retained 41–80 (like 341–380).
     await client.query(
       `insert into public.tutor_curriculum_files (id, filename, content_sha256, byte_size, page_count, status, storage_path, created_by)
        values ($1::uuid, '089-verify-math.pdf', $2, 1500004, 80, 'ready', ($1::uuid)::text || '/original.pdf', $3::uuid)`,
@@ -127,67 +159,144 @@ async function main() {
       [lead, sibling, subjectId, editor],
     );
 
-    // Lead owns 1–40 (blank page 2). Sibling owns approved 41–80 on a distinct range.
+    // empty:2 valid; empty:99 invalid (outside lead range); empty:999 outside PDF bounds.
     await client.query(
       `insert into public.tutor_knowledge_originals
          (id, filename, content_sha256, byte_size, mime_type, curriculum_file_id, range_start, range_end, source_id, extraction_notes, created_by)
        values
-         ($1::uuid, '089-verify-math.pdf', $3, 10, 'application/pdf', $4::uuid, 1, 40, $5::uuid, array['empty:2']::text[], $6::uuid),
+         ($1::uuid, '089-verify-math.pdf', $3, 10, 'application/pdf', $4::uuid, 1, 40, $5::uuid, array['empty:2','empty:99','empty:999']::text[], $6::uuid),
          ($2::uuid, '089-verify-math.pdf', $3, 10, 'application/pdf', $4::uuid, 41, 80, $7::uuid, array[]::text[], $6::uuid)`,
       [uid(), uid(), fileSha, fileId, lead, editor, sibling],
     );
 
-    // Sibling approved keeps pages 41–80 live after lead approval.
-    const siblingSections = [{ sectionLabel: "Sibling 41-80", pageStart: 41, pageEnd: 80, bodyText: "Sibling approved maths block spanning pages 41 to 80." }];
-    const cleanedSibling = (await client.query(`select public.tutor_knowledge_clean_sections($1::jsonb) as sections`, [JSON.stringify(siblingSections)])).rows[0].sections;
-    const siblingHash = (await client.query(`select public.tutor_knowledge_content_hash($1, null, null, $2::jsonb) as hash`, ["089-sib", JSON.stringify(cleanedSibling)])).rows[0].hash;
-    const siblingVer = uid();
-    await client.query(
-      `insert into public.tutor_knowledge_versions (id, source_id, version_number, status, provenance_label, content_sha256, created_by)
-       values ($1::uuid, $2::uuid, 1, 'draft', '089-sib', $3, $4::uuid)`,
-      [siblingVer, sibling, siblingHash, editor],
-    );
-    for (const section of cleanedSibling) {
-      await client.query(
-        `insert into public.tutor_knowledge_sections (version_id, section_order, section_label, page_start, page_end, body_text)
-         values ($1::uuid, $2, $3, $4, $5, $6)`,
-        [siblingVer, section.order, section.label, section.pageStart, section.pageEnd, section.text],
-      );
-    }
-    await client.query(
-      `update public.tutor_knowledge_versions set status = 'approved', approved_by = $2::uuid, approved_at = now() where id = $1::uuid`,
-      [siblingVer, editor],
-    );
+    const blanks = (await client.query(`select public.tutor_document_verified_blank_pages($1::uuid) as pages`, [fileId])).rows[0].pages;
+    assert.deepEqual(blanks, [2], JSON.stringify(blanks));
 
-    // Lead draft covers only pages 1 and 3–40 (skips blank 2) — missing 41–80 intentionally.
-    const leadDraft = [
+    const siblingSections = await cleanSections(client, [
+      { sectionLabel: "Sibling 41-80", pageStart: 41, pageEnd: 80, bodyText: "Sibling approved maths block spanning pages 41 to 80." },
+    ]);
+    const siblingHash = await contentHash(client, "089-sib", siblingSections);
+    const siblingVer = uid();
+    await insertVersion(client, {
+      id: siblingVer,
+      sourceId: sibling,
+      number: 1,
+      label: "089-sib",
+      hash: siblingHash,
+      editor,
+      sections: siblingSections,
+      approve: true,
+    });
+
+    const leadDraft = await cleanSections(client, [
       { sectionLabel: "Lead page 1", pageStart: 1, pageEnd: 1, bodyText: "Lead page one content for prepare gap verification." },
       { sectionLabel: "Lead pages 3-40", pageStart: 3, pageEnd: 40, bodyText: "Lead pages three to forty content for prepare gap verification." },
-    ];
-    const cleanedLead = (await client.query(`select public.tutor_knowledge_clean_sections($1::jsonb) as sections`, [JSON.stringify(leadDraft)])).rows[0].sections;
-    const leadHash = (await client.query(`select public.tutor_knowledge_content_hash($1, null, null, $2::jsonb) as hash`, ["089-lead", JSON.stringify(cleanedLead)])).rows[0].hash;
+    ]);
+    const leadHash = await contentHash(client, "089-lead", leadDraft);
     const leadVer = uid();
-    await client.query(
-      `insert into public.tutor_knowledge_versions (id, source_id, version_number, status, provenance_label, content_sha256, created_by)
-       values ($1::uuid, $2::uuid, 1, 'draft', '089-lead', $3, $4::uuid)`,
-      [leadVer, lead, leadHash, editor],
-    );
-    for (const section of cleanedLead) {
-      await client.query(
-        `insert into public.tutor_knowledge_sections (version_id, section_order, section_label, page_start, page_end, body_text)
-         values ($1::uuid, $2, $3, $4, $5, $6)`,
-        [leadVer, section.order, section.label, section.pageStart, section.pageEnd, section.text],
-      );
-    }
+    await insertVersion(client, {
+      id: leadVer,
+      sourceId: lead,
+      number: 1,
+      label: "089-lead",
+      hash: leadHash,
+      editor,
+      sections: leadDraft,
+    });
 
     const scope = (await client.query(`select public.tutor_document_draft_scope($1::uuid) as value`, [leadVer])).rows[0].value;
     assert.equal(scope.hasUnexplainedGaps, false, JSON.stringify(scope));
     assert.deepEqual(scope.gapPages, [], JSON.stringify(scope.gapPages));
-    assert.ok((scope.emptyPages ?? []).includes(2), JSON.stringify(scope.emptyPages));
+    assert.deepEqual(scope.emptyPages, [2], JSON.stringify(scope.emptyPages));
+    assert.ok((scope.unresolvedEmptyNotes ?? []).includes(99), JSON.stringify(scope.unresolvedEmptyNotes));
+    assert.ok((scope.unresolvedEmptyNotes ?? []).includes(999), JSON.stringify(scope.unresolvedEmptyNotes));
     assert.equal((scope.siblingLivePages ?? []).length, 40, JSON.stringify(scope.siblingLivePages));
     assert.equal(scope.extractedPreparedComplete, true, JSON.stringify(scope));
+    assert.equal(scope.completePrepared, true, JSON.stringify(scope));
+    // Per-page completeness must not rely on distinct count >= total alone.
+    assert.equal(
+      new Set([...(scope.pages ?? []), ...(scope.siblingLivePages ?? []), ...(scope.emptyPages ?? [])]).size >= 80,
+      true,
+    );
 
-    // Same-source approved missing from draft remains a real gap.
+    // Genuine missing extracted page still blocks (own PDF; unique curriculum range).
+    const missingSource = uid();
+    const missingFile = uid();
+    const missingFileSha = sha(`089-missing-${missingFile}`);
+    await client.query(
+      `insert into public.tutor_curriculum_files (id, filename, content_sha256, byte_size, page_count, status, storage_path, created_by)
+       values ($1::uuid, '089-verify-missing.pdf', $2, 1500006, 40, 'ready', ($1::uuid)::text || '/original.pdf', $3::uuid)`,
+      [missingFile, missingFileSha, editor],
+    );
+    await client.query(
+      `insert into public.tutor_knowledge_sources
+         (id, country_code, curriculum_code, subject_id, level_code, language_code, document_title, resource_kind, curriculum_batch, created_by)
+       values ($1::uuid, 'GH', 'wassce', $2::uuid, 'shs', 'en', '089 VERIFY Missing', 'syllabus_objective', true, $3::uuid)`,
+      [missingSource, subjectId, editor],
+    );
+    await client.query(
+      `insert into public.tutor_knowledge_originals
+         (filename, content_sha256, byte_size, mime_type, curriculum_file_id, range_start, range_end, source_id, extraction_notes, created_by)
+       values ('089-verify-missing.pdf', $1, 10, 'application/pdf', $2::uuid, 1, 40, $3::uuid, array['empty:2']::text[], $4::uuid)`,
+      [missingFileSha, missingFile, missingSource, editor],
+    );
+    const missingDraft = await cleanSections(client, [
+      { sectionLabel: "Lead page 1", pageStart: 1, pageEnd: 1, bodyText: "Lead page one content for prepare gap verification." },
+      { sectionLabel: "Lead pages 3-9", pageStart: 3, pageEnd: 9, bodyText: "Lead pages three to nine content for prepare gap verification." },
+      { sectionLabel: "Lead pages 11-40", pageStart: 11, pageEnd: 40, bodyText: "Lead pages eleven to forty content for prepare gap verification." },
+    ]);
+    const missingHash = await contentHash(client, "089-lead-missing", missingDraft);
+    const missingVer = uid();
+    await insertVersion(client, {
+      id: missingVer,
+      sourceId: missingSource,
+      number: 1,
+      label: "089-lead-missing",
+      hash: missingHash,
+      editor,
+      sections: missingDraft,
+    });
+    const missingScope = (await client.query(`select public.tutor_document_draft_scope($1::uuid) as value`, [missingVer])).rows[0].value;
+    assert.equal(missingScope.hasUnexplainedGaps, true, JSON.stringify(missingScope));
+    assert.deepEqual(missingScope.gapPages, [10], JSON.stringify(missingScope.gapPages));
+    assert.equal(missingScope.completePrepared, false, JSON.stringify(missingScope));
+
+    // Approve the complete lead revision and reload coverage/status.
+    await client.query(
+      `update public.tutor_knowledge_versions
+       set status = 'approved', approved_by = $2::uuid, approved_at = now()
+       where id = $1::uuid`,
+      [leadVer, editor],
+    );
+
+    const coverage = (await client.query(
+      `select public.tutor_document_approved_coverage($1::uuid, $2::uuid) as value`,
+      [fileId, lead],
+    )).rows[0].value;
+    assert.ok((coverage.blankPages ?? []).includes(2), JSON.stringify(coverage));
+    assert.equal((coverage.pages ?? []).includes(2), false, "blank pages stay out of approved text pages");
+    assert.ok((coverage.pages ?? []).includes(1) && (coverage.pages ?? []).includes(41) && (coverage.pages ?? []).includes(80), JSON.stringify(coverage.pages));
+    assert.equal(coverage.complete, true, JSON.stringify(coverage));
+    assert.deepEqual(coverage.gaps, [], JSON.stringify(coverage.gaps));
+
+    const extracted = (await client.query(
+      `select public.tutor_knowledge_page_coverage(
+         (
+           select coalesce(jsonb_agg(jsonb_build_object('start', o.range_start, 'end', o.range_end)), '[]'::jsonb)
+           from public.tutor_knowledge_originals o
+           where o.curriculum_file_id = $1::uuid and o.range_start is not null
+         ),
+         80
+       ) as value`,
+      [fileId],
+    )).rows[0].value;
+    const status = (await client.query(
+      `select public.tutor_document_display_status('approved', false, $1::jsonb, $2::jsonb, 80) as value`,
+      [JSON.stringify(coverage), JSON.stringify(extracted)],
+    )).rows[0].value;
+    assert.equal(status, "approved", JSON.stringify({ status, coverage }));
+
+    // Same-source approved missing from draft remains a real gap (supersede protection).
     const same = uid();
     await client.query(
       `insert into public.tutor_knowledge_sources
@@ -207,48 +316,41 @@ async function main() {
        values ('089-verify-same.pdf', $1, 10, 'application/pdf', $2::uuid, 1, 10, $3::uuid, $4::uuid)`,
       [sha(`089-same-${sameFile}`), sameFile, same, editor],
     );
-    const approvedSame = [{ sectionLabel: "Approved 6-10", pageStart: 6, pageEnd: 10, bodyText: "Approved same-source block that will be superseded." }];
-    const cleanedApproved = (await client.query(`select public.tutor_knowledge_clean_sections($1::jsonb) as sections`, [JSON.stringify(approvedSame)])).rows[0].sections;
-    const approvedHash = (await client.query(`select public.tutor_knowledge_content_hash($1, null, null, $2::jsonb) as hash`, ["089-same", JSON.stringify(cleanedApproved)])).rows[0].hash;
+    const approvedSame = await cleanSections(client, [
+      { sectionLabel: "Approved 6-10", pageStart: 6, pageEnd: 10, bodyText: "Approved same-source block that will be superseded." },
+    ]);
+    const approvedHash = await contentHash(client, "089-same", approvedSame);
     const approvedVer = uid();
-    await client.query(
-      `insert into public.tutor_knowledge_versions (id, source_id, version_number, status, provenance_label, content_sha256, created_by)
-       values ($1::uuid, $2::uuid, 1, 'draft', '089-same', $3, $4::uuid)`,
-      [approvedVer, same, approvedHash, editor],
-    );
-    for (const section of cleanedApproved) {
-      await client.query(
-        `insert into public.tutor_knowledge_sections (version_id, section_order, section_label, page_start, page_end, body_text)
-         values ($1::uuid, $2, $3, $4, $5, $6)`,
-        [approvedVer, section.order, section.label, section.pageStart, section.pageEnd, section.text],
-      );
-    }
-    await client.query(
-      `update public.tutor_knowledge_versions set status = 'approved', approved_by = $2::uuid, approved_at = now() where id = $1::uuid`,
-      [approvedVer, editor],
-    );
-    const draftSame = [{ sectionLabel: "Draft 1-5", pageStart: 1, pageEnd: 5, bodyText: "Draft covers only the first five pages of the same source." }];
-    const cleanedDraft = (await client.query(`select public.tutor_knowledge_clean_sections($1::jsonb) as sections`, [JSON.stringify(draftSame)])).rows[0].sections;
-    const draftHash = (await client.query(`select public.tutor_knowledge_content_hash($1, null, null, $2::jsonb) as hash`, ["089-same", JSON.stringify(cleanedDraft)])).rows[0].hash;
+    await insertVersion(client, {
+      id: approvedVer,
+      sourceId: same,
+      number: 1,
+      label: "089-same",
+      hash: approvedHash,
+      editor,
+      sections: approvedSame,
+      approve: true,
+    });
+    const draftSame = await cleanSections(client, [
+      { sectionLabel: "Draft 1-5", pageStart: 1, pageEnd: 5, bodyText: "Draft covers only the first five pages of the same source." },
+    ]);
+    const draftHash = await contentHash(client, "089-same", draftSame);
     const draftVer = uid();
-    await client.query(
-      `insert into public.tutor_knowledge_versions (id, source_id, version_number, status, provenance_label, content_sha256, created_by)
-       values ($1::uuid, $2::uuid, 2, 'draft', '089-same', $3, $4::uuid)`,
-      [draftVer, same, draftHash, editor],
-    );
-    for (const section of cleanedDraft) {
-      await client.query(
-        `insert into public.tutor_knowledge_sections (version_id, section_order, section_label, page_start, page_end, body_text)
-         values ($1::uuid, $2, $3, $4, $5, $6)`,
-        [draftVer, section.order, section.label, section.pageStart, section.pageEnd, section.text],
-      );
-    }
+    await insertVersion(client, {
+      id: draftVer,
+      sourceId: same,
+      number: 2,
+      label: "089-same",
+      hash: draftHash,
+      editor,
+      sections: draftSame,
+    });
     const sameScope = (await client.query(`select public.tutor_document_draft_scope($1::uuid) as value`, [draftVer])).rows[0].value;
     assert.equal(sameScope.hasUnexplainedGaps, true, JSON.stringify(sameScope));
     assert.deepEqual(sameScope.gapPages, [6, 7, 8, 9, 10], JSON.stringify(sameScope.gapPages));
 
     await client.query("rollback");
-    console.log("PASS 089 sibling live pages + blank empty:N are not gaps; same-source supersede gaps remain");
+    console.log("PASS 089 per-page completeness, validated blanks, sibling retain, missing page blocks, post-approve status");
   } catch (error) {
     try { await client.query("rollback"); } catch { /* ignore */ }
     throw error;

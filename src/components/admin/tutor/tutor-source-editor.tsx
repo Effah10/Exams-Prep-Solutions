@@ -924,20 +924,38 @@ export function TutorSourceEditor({
             <div className={styles.page}>
               <p className={styles.note} role="status">
                 {documentSummary.fullyApproved || documentSummary.awaitingCount < 1
-                  ? t("coverageSummaryComplete", {
-                    extracted: documentSummary.extractedCount,
-                    total: continuation?.pageCount && continuation.pageCount >= documentSummary.extractedCount
-                      ? continuation.pageCount
-                      : documentSummary.extractedCount,
-                  })
-                  : t("coverageSummaryLine", {
-                    extracted: documentSummary.extractedCount,
-                    total: continuation?.pageCount && continuation.pageCount >= documentSummary.extractedCount
-                      ? continuation.pageCount
-                      : documentSummary.extractedCount,
-                    approved: documentSummary.approvedCount,
-                    pending: documentSummary.awaitingCount,
-                  })}
+                  ? (documentSummary.blankCount > 0
+                    ? t("coverageSummaryCompleteWithBlank", {
+                      extracted: documentSummary.extractedCount,
+                      total: continuation?.pageCount && continuation.pageCount >= documentSummary.extractedCount
+                        ? continuation.pageCount
+                        : documentSummary.extractedCount,
+                      blank: documentSummary.blankCount,
+                    })
+                    : t("coverageSummaryComplete", {
+                      extracted: documentSummary.extractedCount,
+                      total: continuation?.pageCount && continuation.pageCount >= documentSummary.extractedCount
+                        ? continuation.pageCount
+                        : documentSummary.extractedCount,
+                    }))
+                  : (documentSummary.blankCount > 0
+                    ? t("coverageSummaryLineWithBlank", {
+                      extracted: documentSummary.extractedCount,
+                      total: continuation?.pageCount && continuation.pageCount >= documentSummary.extractedCount
+                        ? continuation.pageCount
+                        : documentSummary.extractedCount,
+                      approved: documentSummary.approvedCount,
+                      blank: documentSummary.blankCount,
+                      pending: documentSummary.awaitingCount,
+                    })
+                    : t("coverageSummaryLine", {
+                      extracted: documentSummary.extractedCount,
+                      total: continuation?.pageCount && continuation.pageCount >= documentSummary.extractedCount
+                        ? continuation.pageCount
+                        : documentSummary.extractedCount,
+                      approved: documentSummary.approvedCount,
+                      pending: documentSummary.awaitingCount,
+                    }))}
               </p>
               {!documentSummary.fullyApproved ? (
                 <p className={styles.note}>{t("reviewRemaining")}</p>

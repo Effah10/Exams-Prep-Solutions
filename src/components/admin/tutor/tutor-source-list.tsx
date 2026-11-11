@@ -472,6 +472,7 @@ export function TutorSourceList({
               const coverage = item.rowKind === "unused" ? null : tutorSourceCoverageLabel(item);
               const extractedCount = summary.extractedCount;
               const approvedCount = summary.approvedCount;
+              const blankCount = summary.blankCount;
               const pendingCount = summary.awaitingCount;
               const totalPages = coverage?.end && coverage.end >= extractedCount ? coverage.end : extractedCount;
               const subjectLabel = item.subjectId ? subjectName.get(item.subjectId) ?? t("subjectMissing") : t("subjectMissing");
@@ -520,16 +521,30 @@ export function TutorSourceList({
                               {extractedCount > 0 || totalPages > 0 ? (
                                 <span className={styles.kindSubtle}>
                                   {fullyApproved || pendingCount < 1
-                                    ? t("coverageSummaryComplete", {
-                                      extracted: extractedCount || totalPages,
-                                      total: totalPages || extractedCount,
-                                    })
-                                    : t("coverageSummaryLine", {
-                                      extracted: extractedCount || totalPages,
-                                      total: totalPages || extractedCount,
-                                      approved: approvedCount,
-                                      pending: pendingCount,
-                                    })}
+                                    ? (blankCount > 0
+                                      ? t("coverageSummaryCompleteWithBlank", {
+                                        extracted: extractedCount || totalPages,
+                                        total: totalPages || extractedCount,
+                                        blank: blankCount,
+                                      })
+                                      : t("coverageSummaryComplete", {
+                                        extracted: extractedCount || totalPages,
+                                        total: totalPages || extractedCount,
+                                      }))
+                                    : (blankCount > 0
+                                      ? t("coverageSummaryLineWithBlank", {
+                                        extracted: extractedCount || totalPages,
+                                        total: totalPages || extractedCount,
+                                        approved: approvedCount,
+                                        blank: blankCount,
+                                        pending: pendingCount,
+                                      })
+                                      : t("coverageSummaryLine", {
+                                        extracted: extractedCount || totalPages,
+                                        total: totalPages || extractedCount,
+                                        approved: approvedCount,
+                                        pending: pendingCount,
+                                      }))}
                                 </span>
                               ) : null}
                             </>
@@ -668,6 +683,9 @@ export function TutorSourceList({
               ) : null}
               {(target.preparedScope?.newlyIncludedPages?.length ?? 0) > 0 ? (
                 <span>{t("preparedNewlyIncluded", { count: target.preparedScope?.newlyIncludedPages?.length ?? 0 })}</span>
+              ) : null}
+              {(target.preparedScope?.emptyPages?.length ?? 0) > 0 ? (
+                <span>{t("preparedBlankPages", { pages: (target.preparedScope?.emptyPages ?? []).slice(0, 12).join(", ") })}</span>
               ) : null}
               {(target.preparedScope?.gapPages?.length ?? 0) > 0 ? (
                 <span className={team.statusError}>

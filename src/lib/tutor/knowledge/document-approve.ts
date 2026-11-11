@@ -23,6 +23,8 @@ export type TutorDocumentApproveTarget = {
     pages?: number[];
     extractedPages?: number[];
     approvedPages?: number[];
+    siblingLivePages?: number[];
+    emptyPages?: number[];
     newlyIncludedPages?: number[];
     gapPages?: number[];
     hasUnexplainedGaps?: boolean;
@@ -45,10 +47,27 @@ export type TutorDocumentSummary = {
   displayStatus: TutorDocumentDisplayStatus;
   extractedCount: number;
   approvedCount: number;
+  blankCount: number;
   awaitingCount: number;
   fullyApproved: boolean;
   extractionComplete: boolean;
 };
+
+/** Verified blank pages (no selectable text); never counted as approved text. */
+export function tutorBlankPageCount(item: Pick<TutorSourceListItem, "approvedCoverage" | "extractedCoverage">) {
+  const fromApproved = item.approvedCoverage?.blankPages;
+  if (Array.isArray(fromApproved) && fromApproved.length > 0) return fromApproved.length;
+  const fromExtracted = item.extractedCoverage?.blankPages;
+  if (Array.isArray(fromExtracted) && fromExtracted.length > 0) return fromExtracted.length;
+  return 0;
+}
+
+function tutorBlankPageSet(item: Pick<TutorSourceListItem, "approvedCoverage" | "extractedCoverage">) {
+  return new Set([
+    ...(item.approvedCoverage?.blankPages ?? []),
+    ...(item.extractedCoverage?.blankPages ?? []),
+  ]);
+}
 
 export function tutorApprovedPageCount(item: Pick<TutorSourceListItem, "approvedCoverage" | "approvedPageCount">) {
   if (typeof item.approvedPageCount === "number" && Number.isInteger(item.approvedPageCount) && item.approvedPageCount >= 0) {
@@ -78,29 +97,34 @@ export function tutorExtractedPageCount(item: Pick<TutorSourceListItem, "extract
   return 0;
 }
 
-/** True when every page in the inner coverage appears in the outer coverage. */
+/** True when every page in the inner coverage appears in the outer coverage (blanks count as covered). */
 export function tutorCoveragePagesContain(
   outer: TutorSourceListItem["approvedCoverage"] | TutorSourceListItem["extractedCoverage"] | null | undefined,
   inner: TutorSourceListItem["approvedCoverage"] | TutorSourceListItem["extractedCoverage"] | null | undefined,
 ) {
-  const innerPages = inner?.pages ?? [];
+  const blank = new Set([...(outer?.blankPages ?? []), ...(inner?.blankPages ?? [])]);
+  const innerPages = (inner?.pages ?? []).filter((page) => !blank.has(page));
   if (innerPages.length < 1) return true;
-  const outerPages = new Set(outer?.pages ?? []);
+  const outerPages = new Set([...(outer?.pages ?? []), ...(outer?.blankPages ?? [])]);
   if (outerPages.size < 1) return false;
   return innerPages.every((page) => outerPages.has(page));
 }
 
-/** Pages extracted but not in the live approved coverage. */
+/** Pages extracted but not in the live approved coverage (blanks are not awaiting text review). */
 export function tutorAwaitingReviewPageCount(item: TutorSourceListItem) {
   const extracted = tutorExtractedPageCount(item);
   const approved = tutorApprovedPageCount(item);
+  const blanks = tutorBlankPageSet(item);
   if (extracted < 1) return item.status === "draft" || item.status === "staged" ? 1 : 0;
-  if (!tutorCoveragePagesContain(item.approvedCoverage, item.extractedCoverage)) {
-    const approvedSet = new Set(item.approvedCoverage?.pages ?? []);
-    const missing = (item.extractedCoverage?.pages ?? []).filter((page) => !approvedSet.has(page)).length;
-    if (missing > 0) return missing;
+  const approvedSet = new Set(item.approvedCoverage?.pages ?? []);
+  const extractedPages = item.extractedCoverage?.pages ?? [];
+  if (extractedPages.length > 0) {
+    const missing = extractedPages.filter((page) => !approvedSet.has(page) && !blanks.has(page)).length;
+    if (!tutorCoveragePagesContain(item.approvedCoverage, item.extractedCoverage) || blanks.size > 0) {
+      return missing;
+    }
   }
-  return Math.max(0, extracted - approved);
+  return Math.max(0, extracted - approved - blanks.size);
 }
 
 export function tutorDocumentFullyApproved(item: TutorSourceListItem) {
@@ -159,6 +183,7 @@ export function tutorDocumentDisplayStatus(item: TutorSourceListItem): TutorDocu
 export function tutorDocumentSummary(item: TutorSourceListItem): TutorDocumentSummary {
   const extractedCount = tutorExtractedPageCount(item);
   const approvedCount = tutorApprovedPageCount(item);
+  const blankCount = tutorBlankPageCount(item);
   const awaitingCount = tutorAwaitingReviewPageCount(item);
   const fullyApproved = tutorDocumentFullyApproved(item);
   const extractionComplete = item.extractedCoverage?.complete === true;
@@ -166,6 +191,7 @@ export function tutorDocumentSummary(item: TutorSourceListItem): TutorDocumentSu
     displayStatus: tutorDocumentDisplayStatus(item),
     extractedCount,
     approvedCount,
+    blankCount,
     awaitingCount,
     fullyApproved,
     extractionComplete,

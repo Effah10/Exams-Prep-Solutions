@@ -46,6 +46,8 @@ export type TutorPageCoverage = {
   start: number | null;
   end: number | null;
   pages: number[];
+  /** Verified blank PDF pages (empty:N); separate from approved text pages. */
+  blankPages?: number[];
   gaps: TutorPageGap[];
   complete: boolean;
 };
@@ -116,10 +118,17 @@ function parsePageCoverage(value: unknown): TutorPageCoverage | null {
       return start !== null && end !== null && end >= start ? [{ start, end }] : [];
     })
     : [];
+  const blankPages = Array.isArray(row.blankPages)
+    ? row.blankPages.flatMap((page) => {
+      const n = integer(page);
+      return n === null ? [] : [n];
+    })
+    : [];
   return {
     start: row.start === null || row.start === undefined ? null : integer(row.start),
     end: row.end === null || row.end === undefined ? null : integer(row.end),
     pages,
+    blankPages,
     gaps,
     complete: row.complete === true,
   };
