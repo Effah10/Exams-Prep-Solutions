@@ -113,6 +113,47 @@ export function tutorSectionOutsideBatch(
   return start < range.start || end > range.end || end < start;
 }
 
+/**
+ * True when any page of the section is not present in the authorised extracted
+ * spans. Checks page-by-page — a hole between min and max still fails.
+ */
+export function tutorSectionOutsideExtractedCoverage(
+  ranges: readonly TutorCurriculumSpan[],
+  section: { pageStart: number | null | "bad"; pageEnd: number | null | "bad" },
+) {
+  if (ranges.length < 1) return false;
+  const start = section.pageStart;
+  const end = section.pageEnd === null || section.pageEnd === undefined ? start : section.pageEnd;
+  if (start === "bad" || end === "bad" || start === null || end === null) return false;
+  if (end < start) return true;
+  for (let page = start; page <= end; page += 1) {
+    if (!pageCovered(ranges, page)) return true;
+  }
+  return false;
+}
+
+/** Multi-range curriculum PDFs use document coverage; a lone batch stays fragment-strict. */
+export function tutorCurriculumUsesDocumentCoverage(continuation: Pick<TutorCurriculumContinuation, "ranges"> | null | undefined) {
+  return Boolean(continuation && continuation.ranges.length > 1);
+}
+
+/** Section pages refused for the active save mode (fragment vs consolidated document). */
+export function tutorSectionOutsideAuthorizedPages(
+  continuation: TutorCurriculumContinuation | null | undefined,
+  section: { pageStart: number | null | "bad"; pageEnd: number | null | "bad" },
+  mode: "fragment" | "document" = "fragment",
+) {
+  if (!continuation) return false;
+  // Explicit fragment mode stays strict even when the PDF has sibling ranges.
+  if (mode === "document") {
+    return tutorSectionOutsideExtractedCoverage(continuation.ranges, section);
+  }
+  return tutorSectionOutsideBatch(
+    { start: continuation.rangeStart, end: continuation.rangeEnd },
+    section,
+  );
+}
+
 function span(value: unknown): TutorCurriculumSpan | null {
   const row = value && typeof value === "object" ? value as { rangeStart?: unknown; rangeEnd?: unknown; start?: unknown; end?: unknown; sourceId?: unknown } : null;
   const start = typeof row?.rangeStart === "number" ? row.rangeStart : row?.start;

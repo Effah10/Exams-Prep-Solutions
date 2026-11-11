@@ -11,7 +11,9 @@ import { parseTutorDeskVersion, parseTutorOriginal, parseTutorSourceList, parseT
 import { TUTOR_SOURCE_PAGE_SIZE, type TutorDeskSnapshot } from "@/lib/tutor/knowledge/desk-state.ts";
 import { previewTutorDeskFlow, promoteTutorWorkspaceFlow, saveTutorWorkspaceFlow, type TutorDeskRpc } from "@/lib/tutor/knowledge/desk-flow.ts";
 import { abortTutorCurriculumUpload, beginTutorCurriculumUpload, completeTutorCurriculumUpload, deleteUnusedTutorCurriculumFile, extractTutorCurriculumRange, reconcileTutorCurriculumObjects } from "@/lib/tutor/knowledge/curriculum-commit.ts";
-import { parseTutorCurriculumBatch, parseTutorCurriculumRanges, tutorSectionOutsideBatch } from "@/lib/tutor/knowledge/curriculum-range.ts";
+import { parseTutorCurriculumBatch, parseTutorCurriculumRanges, tutorSectionOutsideAuthorizedPages } from "@/lib/tutor/knowledge/curriculum-range.ts";
+import { tutorDocumentSummary, type TutorDocumentSummary } from "@/lib/tutor/knowledge/document-approve.ts";
+import type { TutorSourceListItem } from "@/lib/tutor/knowledge/desk-parse.ts";
 import { tutorCurriculumObjectStore } from "@/lib/tutor/knowledge/curriculum-storage.ts";
 import { commitTutorPdfOriginal } from "@/lib/tutor/knowledge/pdf-commit.ts";
 import { prepareTutorOriginal } from "@/lib/tutor/knowledge/stage-file.ts";
@@ -186,17 +188,44 @@ function draftSectionPages(input: unknown) {
   });
 }
 
-/** Refuses a save whose typed pages sit outside the stored curriculum batch. Text files are unchanged. */
-async function outsideStoredBatch(originalId: string | null, input: unknown) {
+/**
+ * Refuses typed pages outside authorised extraction.
+ * Standalone originals stay fragment-strict; consolidated curriculum drafts use
+ * every extracted span on that PDF (not a min–max envelope).
+ */
+async function outsideStoredBatch(
+  originalId: string | null,
+  input: unknown,
+  mode: "fragment" | "document" = "fragment",
+) {
   if (!originalId || !/^[0-9a-f-]{36}$/i.test(originalId)) return null;
   const sections = draftSectionPages(input);
   if (sections.length === 0) return null;
   const supabase = await createSupabaseServerClient();
+  const batch = await supabase.rpc("admin_read_tutor_curriculum_batch", { p_original_id: originalId });
+  if (!batch.error) {
+    const continuation = parseTutorCurriculumBatch(batch.data);
+    if (continuation) {
+      // Source/correction drafts: document mode. Workspace: fragment mode.
+      // Standalone originals (one extracted span) behave the same in both.
+      return sections.some((section) => tutorSectionOutsideAuthorizedPages(continuation, section, mode))
+        ? "outside"
+        : null;
+    }
+  }
   const located = await supabase.rpc("admin_locate_tutor_pdf", { p_original_id: originalId });
   if (located.error) return tutorActionCode(located.error.message);
   const row = located.data && typeof located.data === "object" ? located.data as { kind?: unknown; rangeStart?: unknown; rangeEnd?: unknown } : null;
   if (row?.kind !== "object" || typeof row.rangeStart !== "number" || typeof row.rangeEnd !== "number") return null;
-  return sections.some((section) => tutorSectionOutsideBatch({ start: row.rangeStart as number, end: row.rangeEnd as number }, section)) ? "outside" : null;
+  const fragment = {
+    fileId: "",
+    filename: "",
+    pageCount: row.rangeEnd as number,
+    rangeStart: row.rangeStart as number,
+    rangeEnd: row.rangeEnd as number,
+    ranges: [{ start: row.rangeStart as number, end: row.rangeEnd as number }],
+  };
+  return sections.some((section) => tutorSectionOutsideAuthorizedPages(fragment, section, "fragment")) ? "outside" : null;
 }
 
 export async function readTutorCurriculumFileAction(fileId: string) {
@@ -241,7 +270,8 @@ async function deskRpc(): Promise<TutorDeskRpc> {
 }
 
 export async function saveTutorSourceDeskAction(input: unknown, originalId: string | null) {
-  const outside = await outsideStoredBatch(originalId, input);
+  // Source / correction drafts may already consolidate pages across the PDF.
+  const outside = await outsideStoredBatch(originalId, input, "document");
   if (outside) return { status: "error" as const, code: outside, linked: false as const };
   const row = input && typeof input === "object" ? (input as { sourceId?: unknown }) : null;
   const creating = row?.sourceId === null || row?.sourceId === undefined || row?.sourceId === "";
@@ -419,6 +449,59 @@ export async function listTutorCurriculumOriginalsAction(curriculumFileId: strin
   }
 }
 
+function coverageFromFind(value: unknown) {
+  const row = value && typeof value === "object" ? (value as Record<string, unknown>) : null;
+  if (!row) return null;
+  const pages = Array.isArray(row.pages) ? row.pages.filter((page): page is number => typeof page === "number") : [];
+  return {
+    start: typeof row.start === "number" ? row.start : null,
+    end: typeof row.end === "number" ? row.end : null,
+    pages,
+    gaps: Array.isArray(row.gaps)
+      ? row.gaps.flatMap((gap) => {
+        const item = gap && typeof gap === "object" ? (gap as { start?: unknown; end?: unknown }) : null;
+        return typeof item?.start === "number" && typeof item.end === "number" ? [{ start: item.start, end: item.end }] : [];
+      })
+      : [],
+    complete: row.complete === true,
+  };
+}
+
+function documentSummaryFromFind(row: Record<string, unknown>, sourceId: string): TutorDocumentSummary {
+  const item = {
+    sourceId,
+    documentTitle: "",
+    countryCode: "",
+    curriculumCode: "",
+    subjectId: "",
+    levelCode: "",
+    languageCode: "",
+    resourceKind: "teaching_explanation",
+    status: typeof row.draftVersionId === "string" ? "draft" : typeof row.approvedVersionId === "string" ? "approved" : "staged",
+    draftVersionId: typeof row.draftVersionId === "string" ? row.draftVersionId : null,
+    draftNumber: typeof row.draftNumber === "number" ? row.draftNumber : null,
+    draftSha: null,
+    approvedVersionId: typeof row.approvedVersionId === "string" ? row.approvedVersionId : null,
+    approvedNumber: typeof row.approvedNumber === "number" ? row.approvedNumber : null,
+    originalId: typeof row.originalId === "string" ? row.originalId : null,
+    originalFilename: typeof row.originalFilename === "string" ? row.originalFilename : null,
+    originalSha256: typeof row.originalSha256 === "string" ? row.originalSha256 : null,
+    originalByteSize: typeof row.originalByteSize === "number" ? row.originalByteSize : null,
+    rangeStart: null,
+    rangeEnd: null,
+    curriculumFileId: typeof row.curriculumFileId === "string" ? row.curriculumFileId : null,
+    details: "saved",
+    rowKind: "source",
+    mixedStatus: row.documentStatus === "mixed",
+    documentStatus: typeof row.documentStatus === "string" ? row.documentStatus : null,
+    approvedCoverage: coverageFromFind(row.approvedCoverage),
+    extractedCoverage: coverageFromFind(row.extractedCoverage),
+    approvedPageCount: typeof row.approvedPageCount === "number" ? row.approvedPageCount : null,
+    extractedPageCount: typeof row.extractedPageCount === "number" ? row.extractedPageCount : null,
+  } as TutorSourceListItem;
+  return tutorDocumentSummary(item);
+}
+
 export async function loadTutorSourceDesk(sourceId: string) {
   const gate = await requireAdminPermission("content.view");
   if (!gate.ok) return { status: "error" as const, code: "forbidden" };
@@ -436,7 +519,10 @@ export async function loadTutorSourceDesk(sourceId: string) {
     const loaded = await readTutorDeskVersionAction(versionId, original);
     if (loaded.status !== "ok") return loaded;
     loaded.model.approvedNumber = typeof row.approvedNumber === "number" ? row.approvedNumber : null;
-    return loaded;
+    return {
+      ...loaded,
+      documentSummary: documentSummaryFromFind(row, sourceId),
+    };
   } catch {
     return { status: "error" as const, code: "generic" };
   }
@@ -461,7 +547,8 @@ export async function saveTutorWorkspaceAction(input: unknown) {
   const gate = await requireAdminPermission("content.edit");
   if (!gate.ok) return { status: "error" as const, code: "forbidden" };
   const originalId = input && typeof input === "object" ? (input as { originalId?: unknown }).originalId : null;
-  const outside = await outsideStoredBatch(typeof originalId === "string" ? originalId : null, input);
+  // Workspace edits stay tied to the single original fragment.
+  const outside = await outsideStoredBatch(typeof originalId === "string" ? originalId : null, input, "fragment");
   if (outside) return { status: "error" as const, code: outside };
   try {
     return await saveTutorWorkspaceFlow(await deskRpc(), input);

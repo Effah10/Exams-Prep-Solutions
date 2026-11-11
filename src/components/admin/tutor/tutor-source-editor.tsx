@@ -54,9 +54,10 @@ import {
   curriculumExtractionBatches,
   curriculumExtractionComplete,
   curriculumExtractionGaps,
-  tutorSectionOutsideBatch,
+  tutorSectionOutsideAuthorizedPages,
   type TutorCurriculumContinuation,
 } from "@/lib/tutor/knowledge/curriculum-range.ts";
+import type { TutorDocumentSummary } from "@/lib/tutor/knowledge/document-approve.ts";
 import { TUTOR_MAX_CURRICULUM_PAGES, TUTOR_MIN_REASON_CHARS } from "@/lib/tutor/knowledge/limits.ts";
 import type { TutorDeskPreview } from "@/lib/tutor/knowledge/preview.ts";
 import { TUTOR_CURRICULUM_OPTIONS, TUTOR_LANGUAGE_OPTIONS, TUTOR_LEVEL_OPTIONS } from "@/lib/tutor/knowledge/scope-options.ts";
@@ -190,6 +191,7 @@ export function TutorSourceEditor({
   extractionNotes = [],
   pdfPagePath,
   continuation = null,
+  documentSummary = null,
   extractHref,
   api = realApi,
 }: {
@@ -202,6 +204,8 @@ export function TutorSourceEditor({
   extractionNotes?: readonly string[];
   pdfPagePath?: string;
   continuation?: TutorCurriculumContinuation | null;
+  /** Same document badge / coverage counts as the sources list. */
+  documentSummary?: TutorDocumentSummary | null;
   extractHref?: string;
   api?: TutorDeskApi;
 }) {
@@ -330,12 +334,13 @@ export function TutorSourceEditor({
       pageEnd: pageNumber(section.pageEnd),
       bodyText: section.bodyText,
     }));
-    const batch = continuation ? { start: continuation.rangeStart, end: continuation.rangeEnd } : null;
-    if (parsed.some((section) => tutorSectionOutsideBatch(batch, section))) {
+    // Source drafts: document coverage. Workspace / unlinked originals: fragment-strict.
+    const coverageMode = model.sourceId ? "document" : "fragment";
+    if (parsed.some((section) => tutorSectionOutsideAuthorizedPages(continuation, section, coverageMode))) {
       setStep("review");
       setMessageTone("error");
       setMessage(t("pageOutside"));
-      const index = parsed.findIndex((section) => tutorSectionOutsideBatch(batch, section));
+      const index = parsed.findIndex((section) => tutorSectionOutsideAuthorizedPages(continuation, section, coverageMode));
       if (index >= 0) setOpenSection(sections[index]?.key ?? null);
       return false;
     }
@@ -898,15 +903,40 @@ export function TutorSourceEditor({
               {t("fragmentScope", { start: continuation.rangeStart, end: continuation.rangeEnd })}
               {" · "}
               {t("documentStatusLine", {
-                status: documentExtractedComplete && model.status === "approved" && !model.approvedNumber
-                  ? t("status.approved")
-                  : model.status === "draft" && model.approvedNumber
-                    ? t("status.approved_with_changes")
-                    : t(`status.${model.status}`),
+                status: documentSummary
+                  ? t(`status.${documentSummary.displayStatus}` as "status.mixed")
+                  : documentExtractedComplete && model.status === "approved" && !model.approvedNumber
+                    ? t("status.approved")
+                    : model.status === "draft" && model.approvedNumber
+                      ? t("status.approved_with_changes")
+                      : t(`status.${model.status}`),
               })}
             </p>
           ) : null}
-          {documentExtractedComplete && continuation ? (
+          {documentSummary && documentSummary.extractedCount > 0 ? (
+            <div className={styles.page}>
+              <p className={styles.note} role="status">
+                {documentSummary.fullyApproved || documentSummary.awaitingCount < 1
+                  ? t("coverageSummaryComplete", {
+                    extracted: documentSummary.extractedCount,
+                    total: continuation?.pageCount && continuation.pageCount >= documentSummary.extractedCount
+                      ? continuation.pageCount
+                      : documentSummary.extractedCount,
+                  })
+                  : t("coverageSummaryLine", {
+                    extracted: documentSummary.extractedCount,
+                    total: continuation?.pageCount && continuation.pageCount >= documentSummary.extractedCount
+                      ? continuation.pageCount
+                      : documentSummary.extractedCount,
+                    approved: documentSummary.approvedCount,
+                    pending: documentSummary.awaitingCount,
+                  })}
+              </p>
+              {!documentSummary.fullyApproved ? (
+                <p className={styles.note}>{t("reviewRemaining")}</p>
+              ) : null}
+            </div>
+          ) : documentExtractedComplete && continuation ? (
             <div className={styles.page}>
               <p className={styles.note} role="status">
                 {t("allPagesExtracted", { count: continuation.pageCount })}
@@ -1031,7 +1061,8 @@ export function TutorSourceEditor({
                     pageInvalid={pageInvalid}
                     pageKind={pageKind}
                     originalId={model.original?.id ?? null}
-                    batchRange={continuation ? { start: continuation.rangeStart, end: continuation.rangeEnd } : null}
+                    continuation={continuation}
+                    coverageMode={model.sourceId ? "document" : "fragment"}
                     pdfPagePath={pdfPagePath}
                     layout={extractionNotes.includes("layout")}
                     emptyPage={typeof start === "number" && extractionNotes.includes(`empty:${start}`)}
@@ -1342,7 +1373,8 @@ function SectionBody({
   pageInvalid,
   pageKind,
   originalId,
-  batchRange = null,
+  continuation = null,
+  coverageMode = "fragment",
   pdfPagePath,
   layout,
   emptyPage,
@@ -1360,7 +1392,8 @@ function SectionBody({
   pageInvalid: boolean;
   pageKind: "text" | "pdf";
   originalId: string | null;
-  batchRange?: { start: number; end: number } | null;
+  continuation?: TutorCurriculumContinuation | null;
+  coverageMode?: "fragment" | "document";
   pdfPagePath?: string;
   layout: boolean;
   emptyPage: boolean;
@@ -1386,7 +1419,7 @@ function SectionBody({
       {bodyInvalid && !labelInvalid ? <p id={`tutor-body-${index}-error`} className={styles.fieldError} role="alert">{t("fields.section")}</p> : null}
     </div>
   );
-  const outside = tutorSectionOutsideBatch(batchRange ?? null, { pageStart: start, pageEnd: end });
+  const outside = tutorSectionOutsideAuthorizedPages(continuation, { pageStart: start, pageEnd: end }, coverageMode);
   if (outside) {
     return (
       <div className={styles.page}>

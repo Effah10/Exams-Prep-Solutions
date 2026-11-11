@@ -11,7 +11,10 @@ import {
   curriculumRangeChoice,
   curriculumRangeProblem,
   curriculumScopeProblem,
+  tutorCurriculumUsesDocumentCoverage,
+  tutorSectionOutsideAuthorizedPages,
   tutorSectionOutsideBatch,
+  tutorSectionOutsideExtractedCoverage,
 } from "./curriculum-range.ts";
 import { extractTutorPdf } from "./pdf-extract.ts";
 import { renderTutorPdfPage } from "./pdf-page.ts";
@@ -65,6 +68,37 @@ test("the next curriculum range follows the open pages and stays within 40", () 
   assert.equal(tutorSectionOutsideBatch({ start: 301, end: 340 }, { pageStart: 341, pageEnd: 380 }), true);
   assert.equal(tutorSectionOutsideBatch({ start: 341, end: 380 }, { pageStart: 341, pageEnd: 380 }), false);
   assert.equal(tutorSectionOutsideBatch(null, { pageStart: 9, pageEnd: 9 }), false);
+});
+
+test("consolidated document coverage rejects holes without using min-max envelope", () => {
+  const ranges = [
+    { start: 1, end: 40 },
+    { start: 301, end: 340 },
+    { start: 341, end: 380 },
+    { start: 381, end: 385 },
+  ];
+  assert.equal(tutorSectionOutsideExtractedCoverage(ranges, { pageStart: 381, pageEnd: 385 }), false);
+  assert.equal(tutorSectionOutsideExtractedCoverage(ranges, { pageStart: 301, pageEnd: 320 }), false);
+  assert.equal(tutorSectionOutsideExtractedCoverage(ranges, { pageStart: 50, pageEnd: 50 }), true);
+  assert.equal(tutorSectionOutsideExtractedCoverage(ranges, { pageStart: 40, pageEnd: 41 }), true);
+  assert.equal(tutorSectionOutsideExtractedCoverage(ranges, { pageStart: 380, pageEnd: 385 }), false);
+  const continuation = {
+    fileId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    filename: "Mathematics-Curriculum.pdf",
+    pageCount: 385,
+    rangeStart: 381,
+    rangeEnd: 385,
+    ranges,
+  };
+  assert.equal(tutorCurriculumUsesDocumentCoverage(continuation), true);
+  // Fragment mode still refuses pages outside 381–385.
+  assert.equal(tutorSectionOutsideAuthorizedPages(continuation, { pageStart: 301, pageEnd: 301 }, "fragment"), true);
+  // Document mode allows any extracted page, including outside the open fragment.
+  assert.equal(tutorSectionOutsideAuthorizedPages(continuation, { pageStart: 301, pageEnd: 301 }, "document"), false);
+  assert.equal(tutorSectionOutsideAuthorizedPages(continuation, { pageStart: 100, pageEnd: 100 }, "document"), true);
+  const standalone = { ...continuation, ranges: [{ start: 381, end: 385 }] };
+  assert.equal(tutorCurriculumUsesDocumentCoverage(standalone), false);
+  assert.equal(tutorSectionOutsideAuthorizedPages(standalone, { pageStart: 301, pageEnd: 301 }, "fragment"), true);
 });
 
 test("Mathematics pages 341-380 and 381-385 extract as separate batches", { skip: fs.existsSync(mathPath) ? false : "local Mathematics PDF is not in this checkout" }, async () => {

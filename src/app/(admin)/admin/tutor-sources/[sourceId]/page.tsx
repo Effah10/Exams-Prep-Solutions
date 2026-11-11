@@ -33,6 +33,7 @@ export default async function TutorSourcePage({ params }: { params: Promise<{ so
       pageKind={pdf ? "pdf" : "text"}
       extractionNotes={original?.status === "ok" ? original.original.extractionNotes : []}
       continuation={batch?.status === "ok" ? batch.batch : null}
+      documentSummary={loaded.documentSummary ?? null}
     />
   );
 }
