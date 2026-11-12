@@ -37,14 +37,17 @@ as $$
         join public.exam_papers p on p.id = epq.paper_id
         where epq.question_id = q.id
           and p.status = 'published'
-          and p.paper_type = case when p_question_type = 'theory' then 'theory'::text else 'objective'::text end
+          and p.paper_type = case
+            when p_question_type = 'theory' then 'theory'::public.exam_paper_type
+            else 'objective'::public.exam_paper_type
+          end
           and p.year is not null
       ), q.year) as source_year
     from public.questions q
     left join public.topics t on t.id = q.topic_id
     where q.subject_id = p_subject_id
       and q.status = 'published'
-      and q.question_type = p_question_type
+      and q.question_type = p_question_type::public.question_type
       and (q.topic_id is null or (t.subject_id = q.subject_id and t.is_active))
       and (
         (
@@ -79,7 +82,6 @@ as $$
   from filtered;
 $$;
 
-revoke all on function public.student_mock_pool_summary(uuid) from public, anon, authenticated;
 revoke all on function public.student_mock_pool_summary(uuid, text) from public, anon, authenticated;
 
 create or replace function public.student_mock_recommended_minutes(
@@ -203,7 +205,7 @@ declare
   v_untimed boolean;
   v_duration integer;
   v_total_marks numeric := 0;
-  v_paper_type text;
+  v_paper_type public.exam_paper_type;
 begin
   v_uid := public.student_practice_assert_access();
   if v_qtype not in ('objective', 'theory') then
@@ -249,7 +251,10 @@ begin
     );
   end if;
 
-  v_paper_type := case when v_qtype = 'theory' then 'theory' else 'objective' end;
+  v_paper_type := case
+    when v_qtype = 'theory' then 'theory'::public.exam_paper_type
+    else 'objective'::public.exam_paper_type
+  end;
 
   create temporary table if not exists pg_temp.mock_selection (
     question_id uuid primary key,
@@ -287,7 +292,7 @@ begin
     left join public.topics t on t.id = q.topic_id
     where q.subject_id = p_subject_id
       and q.status = 'published'
-      and q.question_type = v_qtype
+      and q.question_type = v_qtype::public.question_type
       and (q.topic_id is null or (t.subject_id = q.subject_id and t.is_active))
       and (
         (
@@ -355,7 +360,7 @@ begin
     left join public.topics t on t.id = q.topic_id
     where q.subject_id is distinct from p_subject_id
        or q.status is distinct from 'published'
-       or q.question_type is distinct from v_qtype
+       or q.question_type is distinct from v_qtype::public.question_type
        or (q.topic_id is not null and (t.id is null or not t.is_active or t.subject_id is distinct from q.subject_id))
        or (v_qtype = 'theory' and (m.paper_marks is null or not public.theory_question_is_deliverable(q.id)))
        or (v_qtype = 'objective' and (
@@ -876,229 +881,6 @@ $$;
 revoke all on function public.student_consume_result_celebration(uuid) from public, anon;
 grant execute on function public.student_consume_result_celebration(uuid) to authenticated;
 
-
--- ---------------------------------------------------------------------------
--- Progress history + subject recent results: Mock unread parity
--- ---------------------------------------------------------------------------
-
-create or replace function public.student_subject_recent_results(p_subject_id uuid, p_limit integer default 3)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-declare
-  v_uid uuid := public.student_learning_active_student();
-  v_limit integer := least(greatest(coalesce(p_limit, 3), 1), 10);
-begin
-  if not exists (select 1 from public.subjects s where s.id = p_subject_id and s.is_active) then
-    return jsonb_build_object('subjectId', p_subject_id, 'results', '[]'::jsonb);
-  end if;
-
-  return jsonb_build_object(
-    'subjectId', p_subject_id,
-    'results', coalesce((
-      select jsonb_agg(row_to_json(listed)::jsonb)
-      from (
-        select
-          ea.id as "attemptId",
-          nullif(ea.paper_snapshot ->> 'title', '') as title,
-          case
-            when (ea.paper_snapshot ->> 'year') ~ '^[0-9]+$' then (ea.paper_snapshot ->> 'year')::integer
-            else null
-          end as year,
-          case
-            when coalesce(ea.practice_setup ->> 'questionType', '') = 'theory' then 'theory'
-            else 'objective'
-          end as "paperType",
-          case
-            when coalesce(ea.practice_setup ->> 'questionType', '') = 'theory' then ta.awarded_total
-            else ea.objective_score
-          end as awarded,
-          case
-            when coalesce(ea.practice_setup ->> 'questionType', '') = 'theory' then ta.maximum_total
-            else ea.maximum_score
-          end as maximum,
-          case
-            when coalesce(ea.practice_setup ->> 'questionType', '') = 'theory' then ta.percentage
-            else ea.percentage
-          end as percentage,
-          coalesce(ta.assessed_at, ea.submitted_at) as "releasedAt",
-          (v.viewed_at is null) as unread,
-          ea.learning_mode as "learningMode"
-        from public.exam_attempts ea
-        left join public.theory_assessments ta on ta.attempt_id = ea.id and ta.status = 'marked'
-        left join public.student_result_views v on v.student_id = v_uid and v.attempt_id = ea.id
-        where ea.student_id = v_uid
-          and ea.subject_id = p_subject_id
-          and ea.learning_mode in ('past_paper', 'mock')
-          and ea.status in ('submitted', 'auto_submitted')
-          and public.student_result_is_released(ea)
-        order by coalesce(ta.assessed_at, ea.submitted_at) desc nulls last
-        limit v_limit
-      ) listed
-    ), '[]'::jsonb)
-  );
-end;
-$$;
-
-revoke all on function public.student_subject_recent_results(uuid, integer) from public, anon;
-grant execute on function public.student_subject_recent_results(uuid, integer) to authenticated;
-
-create or replace function public.student_progress_history(
-  p_mode text,
-  p_subject_id uuid,
-  p_limit integer,
-  p_offset integer,
-  p_hidden boolean
-)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-declare
-  v_uid uuid := public.student_progress_actor();
-  v_mode text := nullif(trim(coalesce(p_mode, 'all')), '');
-  v_limit integer;
-  v_offset integer;
-  v_hidden boolean := coalesce(p_hidden, false);
-  v_out jsonb;
-begin
-  if v_mode is null or v_mode = 'all' then
-    v_mode := null;
-  elsif v_mode not in ('learn', 'past_paper', 'mock_instant', 'mock_end') then
-    raise exception 'PROGRESS_BAD_REQUEST' using errcode = '22023';
-  end if;
-  if p_limit is null then
-    v_limit := 5;
-  elsif p_limit between 1 and 20 then
-    v_limit := p_limit;
-  else
-    raise exception 'PROGRESS_BAD_REQUEST' using errcode = '22023';
-  end if;
-  if p_offset is null then
-    v_offset := 0;
-  elsif p_offset between 0 and 100000 then
-    v_offset := p_offset;
-  else
-    raise exception 'PROGRESS_BAD_REQUEST' using errcode = '22023';
-  end if;
-
-  with rows as (
-    select
-      a.id,
-      a.subject_id,
-      s.name as subject_name,
-      s.slug as subject_slug,
-      a.learning_mode,
-      case
-        when a.learning_mode = 'mock' and coalesce(a.practice_setup ->> 'feedbackMode', 'end') = 'instant' then 'instant'
-        when a.learning_mode = 'mock' then 'end'
-        else null
-      end as feedback_mode,
-      case
-        when a.learning_mode = 'mock' and coalesce(a.practice_setup ->> 'feedbackMode', 'end') = 'instant' then 'mock_instant'
-        when a.learning_mode = 'mock' then 'mock_end'
-        when a.learning_mode = 'past_paper' then 'past_paper'
-        else 'learn'
-      end as delivery,
-      a.submitted_at,
-      coalesce(a.practice_setup ->> 'questionType', '') = 'theory' as theory,
-      case
-        when coalesce(a.practice_setup ->> 'questionType', '') <> 'theory' then a.percentage
-        when ta.status = 'marked' then ta.percentage
-        else null
-      end as percentage,
-      case
-        when coalesce(a.practice_setup ->> 'questionType', '') <> 'theory' then null
-        when ta.status = 'marked' then 'marked'
-        else 'awaiting'
-      end as assessment_status,
-      (
-        a.learning_mode in ('past_paper', 'mock')
-        and a.status in ('submitted', 'auto_submitted')
-        and v.viewed_at is null
-        and public.student_result_is_released(a)
-      ) as result_unread
-    from public.exam_attempts a
-    join public.subjects s on s.id = a.subject_id
-    left join public.theory_assessments ta on ta.attempt_id = a.id
-    left join public.student_result_views v on v.student_id = v_uid and v.attempt_id = a.id
-    where a.student_id = v_uid
-      and a.status in ('submitted', 'auto_submitted')
-      and (p_subject_id is null or a.subject_id = p_subject_id)
-      and (
-        case
-          when v_hidden then exists (
-            select 1
-            from public.student_progress_hidden_attempts h
-            where h.student_id = v_uid and h.attempt_id = a.id
-          )
-          else not exists (
-            select 1
-            from public.student_progress_hidden_attempts h
-            where h.student_id = v_uid and h.attempt_id = a.id
-          )
-        end
-      )
-  ),
-  filtered as (
-    select * from rows where v_mode is null or delivery = v_mode
-  )
-  select jsonb_build_object(
-    'total', (select count(*) from filtered),
-    'limit', v_limit,
-    'offset', v_offset,
-    'items', coalesce((
-      select jsonb_agg(jsonb_build_object(
-        'id', id,
-        'subjectId', subject_id,
-        'subjectName', subject_name,
-        'subjectSlug', subject_slug,
-        'learningMode', learning_mode,
-        'feedbackMode', feedback_mode,
-        'submittedAt', submitted_at,
-        'percentage', percentage,
-        'questionType', case when theory then 'theory' else 'objective' end,
-        'assessmentStatus', assessment_status,
-        'resultUnread', result_unread
-      ) order by submitted_at desc, id desc)
-      from (
-        select * from filtered
-        order by submitted_at desc, id desc
-        limit v_limit offset v_offset
-      ) page
-    ), '[]'::jsonb)
-  ) into v_out;
-
-  return v_out;
-end;
-$$;
-
-create or replace function public.student_progress_history(
-  p_mode text default 'all',
-  p_subject_id uuid default null,
-  p_limit integer default 5,
-  p_offset integer default 0
-)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-begin
-  return public.student_progress_history(p_mode, p_subject_id, p_limit, p_offset, false);
-end;
-$$;
-
-revoke all on function public.student_progress_history(text, uuid, integer, integer, boolean) from public, anon;
-revoke all on function public.student_progress_history(text, uuid, integer, integer) from public, anon;
-grant execute on function public.student_progress_history(text, uuid, integer, integer, boolean) to authenticated;
-grant execute on function public.student_progress_history(text, uuid, integer, integer) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Progress history + subject recent results: Mock unread parity
