@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Search } from "lucide-react";
 import {
   Children,
   isValidElement,
@@ -42,7 +42,15 @@ type SelectProps = {
   children: ReactNode;
   "aria-describedby"?: string;
   onChange?: (event: SelectChangeEvent) => void;
+  /** When set, the open menu includes a filter field (always shown). */
+  search?: { label: string; noMatches: string };
 };
+
+const fold = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase();
 
 export function Select({
   id,
@@ -56,21 +64,31 @@ export function Select({
   children,
   onChange,
   "aria-describedby": describedBy,
+  search,
 }: SelectProps) {
   const options = useMemo(() => optionsFromChildren(children), [children]);
   const isControlled = value !== undefined;
   const [internalValue, setInternalValue] = useState(String(defaultValue ?? value ?? ""));
   const selectedValue = isControlled ? String(value) : internalValue;
-  const selected = options.find((option) => option.value === selectedValue) ?? options[0];
+  const selected = options.find((option) => option.value === selectedValue) ?? null;
   const listId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [open, setOpen] = useState(false);
   const [openUp, setOpenUp] = useState(false);
+  const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(() =>
     Math.max(0, options.findIndex((option) => option.value === selectedValue)),
   );
+
+  const visible = useMemo(() => {
+    if (!search) return options.map((_, index) => index);
+    const q = fold(query.trim());
+    if (!q) return options.map((_, index) => index);
+    return options.flatMap((option, index) => (fold(option.label).includes(q) ? [index] : []));
+  }, [options, query, search]);
 
   const choose = (next: string) => {
     if (!isControlled) {
@@ -78,6 +96,7 @@ export function Select({
     }
 
     onChange?.({ target: { name, value: next } });
+    setQuery("");
     setOpen(false);
     buttonRef.current?.focus();
   };
@@ -86,9 +105,16 @@ export function Select({
     const trigger = buttonRef.current;
     const spaceBelow = trigger ? window.innerHeight - trigger.getBoundingClientRect().bottom : 0;
 
-    setOpenUp(spaceBelow < 180);
+    setOpenUp(spaceBelow < 220);
+    setQuery("");
     setActiveIndex(Math.max(0, options.findIndex((option) => option.value === selectedValue)));
     setOpen(true);
+  };
+
+  const closeMenu = (restoreFocus = true) => {
+    setOpen(false);
+    setQuery("");
+    if (restoreFocus) buttonRef.current?.focus();
   };
 
   useEffect(() => {
@@ -98,15 +124,14 @@ export function Select({
 
     const onPointerDown = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) {
-        setOpen(false);
+        closeMenu(false);
       }
     };
 
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        setOpen(false);
-        buttonRef.current?.focus();
+        closeMenu(true);
       }
     };
 
@@ -124,18 +149,24 @@ export function Select({
       return;
     }
 
-    const selectedIndex = Math.max(0, options.findIndex((option) => option.value === selectedValue));
     const frame = window.requestAnimationFrame(() => {
+      if (search) {
+        searchRef.current?.focus();
+        return;
+      }
+      const selectedIndex = Math.max(0, options.findIndex((option) => option.value === selectedValue));
       optionRefs.current[selectedIndex]?.focus();
     });
 
     return () => window.cancelAnimationFrame(frame);
-  }, [open, options, selectedValue]);
+  }, [open, options, search, selectedValue]);
 
-  const focusOption = (index: number) => {
-    const next = (index + options.length) % options.length;
-    setActiveIndex(next);
-    optionRefs.current[next]?.focus();
+  const focusVisibleOption = (visiblePos: number) => {
+    if (visible.length === 0) return;
+    const nextPos = (visiblePos + visible.length) % visible.length;
+    const optionIndex = visible[nextPos];
+    setActiveIndex(optionIndex);
+    optionRefs.current[optionIndex]?.focus();
   };
 
   const onTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
@@ -145,25 +176,36 @@ export function Select({
     }
   };
 
-  const onListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+  const onMenuKeyDown = (event: KeyboardEvent<HTMLElement>, fromSearch: boolean) => {
+    const position = Math.max(0, visible.indexOf(activeIndex));
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      focusOption(activeIndex + 1);
+      focusVisibleOption(position + 1);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      focusOption(activeIndex - 1);
-    } else if (event.key === "Home") {
+      focusVisibleOption(position - 1);
+    } else if (event.key === "Home" && !fromSearch) {
       event.preventDefault();
-      focusOption(0);
-    } else if (event.key === "End") {
+      focusVisibleOption(0);
+    } else if (event.key === "End" && !fromSearch) {
       event.preventDefault();
-      focusOption(options.length - 1);
+      focusVisibleOption(visible.length - 1);
+    } else if (event.key === "Enter" || (event.key === " " && !fromSearch)) {
+      event.preventDefault();
+      const option = options[activeIndex];
+      if (option && !option.disabled && visible.includes(activeIndex)) {
+        choose(option.value);
+      }
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      closeMenu(true);
     } else if (event.key === "Tab") {
-      setOpen(false);
+      closeMenu(false);
     }
   };
 
   const empty = selectedValue === "";
+  const displayLabel = selected?.label ?? "";
 
   return (
     <div ref={rootRef} className={cn(styles.root, open && styles.rootOpen, className)}>
@@ -183,7 +225,7 @@ export function Select({
         disabled={disabled}
         onClick={() => {
           if (open) {
-            setOpen(false);
+            closeMenu(true);
             return;
           }
 
@@ -191,39 +233,75 @@ export function Select({
         }}
         onKeyDown={onTriggerKeyDown}
       >
-        <span className={cn(styles.value, empty && styles.placeholder)}>{selected?.label ?? ""}</span>
+        <span className={cn(styles.value, empty && styles.placeholder)}>{displayLabel}</span>
         <span className={styles.chevronWrap} aria-hidden="true">
           <ChevronDown className={styles.chevron} size={16} strokeWidth={2.25} />
         </span>
       </button>
       {open ? (
-        <div id={listId} role="listbox" className={cn(styles.menu, openUp && styles.menuUp)} onKeyDown={onListKeyDown}>
-          {options.map((option, index) => {
-            const isSelected = option.value === selectedValue;
-
-            return (
-              <button
-                key={`${option.value}-${index}`}
-                ref={(node) => {
-                  optionRefs.current[index] = node;
+        <div className={cn(styles.menu, openUp && styles.menuUp)}>
+          {search ? (
+            <div className={styles.searchRow}>
+              <Search aria-hidden="true" size={15} className={styles.searchIcon} />
+              <input
+                ref={searchRef}
+                type="search"
+                className={styles.search}
+                value={query}
+                placeholder={search.label}
+                aria-label={search.label}
+                aria-controls={listId}
+                aria-autocomplete="list"
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  setQuery(next);
+                  const q = fold(next.trim());
+                  const first = options.findIndex((option) => !q || fold(option.label).includes(q));
+                  if (first >= 0) setActiveIndex(first);
                 }}
-                type="button"
-                role="option"
-                aria-selected={isSelected}
-                disabled={option.disabled}
-                className={cn(
-                  styles.option,
-                  isSelected && styles.optionSelected,
-                  index === activeIndex && styles.optionActive,
-                )}
-                onMouseEnter={() => setActiveIndex(index)}
-                onClick={() => choose(option.value)}
-              >
-                <span className={styles.optionLabel}>{option.label}</span>
-                {isSelected ? <Check className={styles.check} size={16} strokeWidth={2.5} aria-hidden="true" /> : null}
-              </button>
-            );
-          })}
+                onKeyDown={(event) => onMenuKeyDown(event, true)}
+              />
+            </div>
+          ) : null}
+          <div id={listId} role="listbox" className={styles.list} onKeyDown={(event) => onMenuKeyDown(event, false)}>
+            {visible.length === 0 ? (
+              <p className={styles.empty} role="status">
+                {search?.noMatches}
+              </p>
+            ) : (
+              visible.map((index) => {
+                const option = options[index];
+                const isSelected = option.value === selectedValue;
+
+                return (
+                  <button
+                    key={`${option.value}-${index}`}
+                    ref={(node) => {
+                      optionRefs.current[index] = node;
+                    }}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    disabled={option.disabled}
+                    className={cn(
+                      styles.option,
+                      isSelected && styles.optionSelected,
+                      index === activeIndex && styles.optionActive,
+                    )}
+                    onMouseEnter={() => setActiveIndex(index)}
+                    onClick={() => {
+                      if (!option.disabled) choose(option.value);
+                    }}
+                  >
+                    <span className={styles.optionLabel}>{option.label}</span>
+                    {isSelected ? <Check className={styles.check} size={16} strokeWidth={2.5} aria-hidden="true" /> : null}
+                  </button>
+                );
+              })
+            )}
+          </div>
         </div>
       ) : null}
     </div>

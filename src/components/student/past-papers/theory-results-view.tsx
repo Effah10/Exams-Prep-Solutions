@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 
 import { StudentExamWatermark, studentExamWatermarkHost } from "@/components/student/exam/student-exam-watermark";
@@ -71,6 +71,7 @@ export function TheoryResultsView({
   const [liveAuto, setLiveAuto] = useState(autoMarking);
   const [celebrateOpen, setCelebrateOpen] = useState(false);
   const [submittedOpen, setSubmittedOpen] = useState(false);
+  const markedViewed = useRef(false);
   const onAutoChange = useCallback((next: TheoryAutoStudentState) => setLiveAuto(next), []);
   const when = (value: string | null) => (value ? format.dateTime(new Date(value), { dateStyle: "medium", timeStyle: "short" }) : null);
   const submitted = when(session.submittedAt);
@@ -82,22 +83,33 @@ export function TheoryResultsView({
     return question.required && lines.some((line) => !line.text);
   }).length;
 
+  const markViewedOnce = useCallback(() => {
+    if (markedViewed.current || !assessment) return;
+    markedViewed.current = true;
+    void markResultViewedAction(session.attemptId).then((result) => {
+      if (result.ok) refreshUnread();
+      else markedViewed.current = false;
+    });
+  }, [assessment, refreshUnread, session.attemptId]);
+
   useEffect(() => {
     if (!assessment) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
       void consumeResultCelebrationAction(session.attemptId).then((result) => {
-        if (!cancelled && result.ok && result.celebrate) setCelebrateOpen(true);
+        if (cancelled) return;
+        if (result.ok && result.celebrate) {
+          setCelebrateOpen(true);
+          return;
+        }
+        markViewedOnce();
       });
     }, 0);
-    void markResultViewedAction(session.attemptId).then((result) => {
-      if (result.ok) refreshUnread();
-    });
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [assessment, refreshUnread, session.attemptId]);
+  }, [assessment, markViewedOnce, session.attemptId]);
 
   useEffect(() => {
     if (assessment || !showSubmittedCelebration) return;
@@ -215,7 +227,10 @@ export function TheoryResultsView({
       {assessment ? (
         <CompletionCelebration
           open={celebrateOpen}
-          onDismiss={() => setCelebrateOpen(false)}
+          onDismiss={() => {
+            setCelebrateOpen(false);
+            markViewedOnce();
+          }}
           percentage={assessment.percentage}
           correct={0}
           totalQuestions={0}

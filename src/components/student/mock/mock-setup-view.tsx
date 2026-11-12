@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Select } from "@/components/ui/select";
@@ -48,10 +48,11 @@ export function MockSetupView({
   return <MockSetupForm catalogue={result.data} initialSubject={params.get("subject") ?? ""} />;
 }
 
-function firstViableSubject(catalogue: MockCatalogue, slug: string, questionType: MockQuestionType): MockSubject | undefined {
+/** Prefer the URL subject even when its pool is empty — never silently fall back to English. */
+function resolveSubject(catalogue: MockCatalogue, slug: string): MockSubject | undefined {
   const bySlug = catalogue.subjects.find((s) => s.slug === slug);
-  if (bySlug && mockPoolsForSubject(bySlug, questionType).mixed > 0) return bySlug;
-  return catalogue.subjects.find((s) => mockPoolsForSubject(s, questionType).mixed > 0) ?? catalogue.subjects[0];
+  if (bySlug) return bySlug;
+  return catalogue.subjects[0];
 }
 
 function firstAvailableDifficulty(pools: ReturnType<typeof mockPoolsForSubject>, current: MockDifficulty): MockDifficulty {
@@ -62,9 +63,11 @@ function firstAvailableDifficulty(pools: ReturnType<typeof mockPoolsForSubject>,
 function MockSetupForm({ catalogue, initialSubject }: { catalogue: MockCatalogue; initialSubject: string }) {
   const t = useTranslations("student.mock");
   const router = useRouter();
+  const subjectLabelId = useId();
+  const startRequestId = useRef(0);
   const [questionType, setQuestionType] = useState<MockQuestionType>("objective");
-  const first = firstViableSubject(catalogue, initialSubject, questionType);
-  const [subjectId, setSubjectId] = useState(first?.id ?? "");
+  const initial = resolveSubject(catalogue, initialSubject);
+  const [subjectId, setSubjectId] = useState(initial?.id ?? "");
   const [difficulty, setDifficulty] = useState<MockDifficulty>("mixed");
   const [count, setCount] = useState(10);
   const [feedback, setFeedback] = useState<MockFeedbackMode>("instant");
@@ -73,9 +76,10 @@ function MockSetupForm({ catalogue, initialSubject }: { catalogue: MockCatalogue
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
 
-  const subject = catalogue.subjects.find((s) => s.id === subjectId);
+  const subject = catalogue.subjects.find((s) => s.id === subjectId) ?? null;
   const pools = subject ? mockPoolsForSubject(subject, questionType) : null;
-  const effectiveDifficulty = pools ? firstAvailableDifficulty(pools, difficulty) : difficulty;
+  const poolEmpty = !pools || pools.mixed === 0;
+  const effectiveDifficulty = pools && !poolEmpty ? firstAvailableDifficulty(pools, difficulty) : difficulty;
   const averageMarks = pools?.averageMarks ?? null;
   const available = pools?.[effectiveDifficulty] ?? 0;
   const countOptions = mockCountChoices(available, catalogue.maximumQuestionCount);
@@ -83,7 +87,7 @@ function MockSetupForm({ catalogue, initialSubject }: { catalogue: MockCatalogue
 
   const recommendedMinutes = recommendedMockMinutes({
     questionType,
-    questionCount: selectedCount,
+    questionCount: Math.max(selectedCount, 1),
     averageMarks,
     minutesPerQuestion: catalogue.objectiveMinutesPerQuestion,
     minutesPerMark: catalogue.theoryMinutesPerMark,
@@ -99,19 +103,34 @@ function MockSetupForm({ catalogue, initialSubject }: { catalogue: MockCatalogue
   const effectiveFeedback: MockFeedbackMode = questionType === "theory" ? "end" : feedback;
 
   const setSubject = (id: string) => {
-    setSubjectId(id);
-    setDifficulty("mixed");
-    setCount(10);
     const next = catalogue.subjects.find((s) => s.id === id);
-    window.history.pushState(null, "", next ? `${studentRoutes.mock}?subject=${encodeURIComponent(next.slug)}` : studentRoutes.mock);
+    if (!next) return;
+    setSubjectId(next.id);
+    const nextPools = mockPoolsForSubject(next, questionType);
+    const nextDifficulty = firstAvailableDifficulty(nextPools, "mixed");
+    setDifficulty(nextDifficulty);
+    const nextCounts = mockCountChoices(nextPools[nextDifficulty] ?? 0, catalogue.maximumQuestionCount);
+    setCount(nextCounts.includes(10) ? 10 : (nextCounts.at(-1) ?? 0));
+    window.history.replaceState(
+      null,
+      "",
+      `${studentRoutes.mock}?subject=${encodeURIComponent(next.slug)}`,
+    );
   };
 
   const onQuestionType = (next: MockQuestionType) => {
     setQuestionType(next);
-    const viable = firstViableSubject(catalogue, subject?.slug ?? initialSubject, next);
-    if (viable) setSubjectId(viable.id);
-    setDifficulty("mixed");
-    setCount(10);
+    // Keep the selected subject even when the new type has no eligible questions.
+    if (subject) {
+      const nextPools = mockPoolsForSubject(subject, next);
+      const nextDifficulty = firstAvailableDifficulty(nextPools, difficulty);
+      setDifficulty(nextDifficulty);
+      const nextCounts = mockCountChoices(nextPools[nextDifficulty] ?? 0, catalogue.maximumQuestionCount);
+      setCount(nextCounts.includes(count) ? count : (nextCounts.at(-1) ?? 0));
+    } else {
+      setDifficulty("mixed");
+      setCount(10);
+    }
     if (next === "theory") setFeedback("end");
   };
 
@@ -126,7 +145,7 @@ function MockSetupForm({ catalogue, initialSubject }: { catalogue: MockCatalogue
     effectiveFeedback === "instant" ? t("summaryFeedbackInstant") : t("summaryFeedbackEnd");
 
   const summary =
-    selectedCount > 0
+    !poolEmpty && selectedCount > 0
       ? t("setupSummary", {
           count: selectedCount,
           timing: summaryTiming,
@@ -135,22 +154,24 @@ function MockSetupForm({ catalogue, initialSubject }: { catalogue: MockCatalogue
       : "";
 
   const startDisabled =
+    poolEmpty ||
     selectedCount < 1 ||
     (timingMode === "custom" && !customParsed.ok) ||
-    !subject ||
-    (pools?.[effectiveDifficulty] ?? 0) === 0;
+    !subject;
 
   const start = () =>
     startTransition(async () => {
+      const requestId = ++startRequestId.current;
+      const lockedSubjectId = subjectId;
       setError("");
-      if (!subject || selectedCount < 1) {
-        setError(t("errors.pool"));
+      if (!subject || selectedCount < 1 || poolEmpty) {
+        setError(poolEmpty ? t("errors.poolEmpty") : t("errors.pool"));
         return;
       }
       if (timingMode === "custom" && !customParsed.ok) return;
       const durationMinutes = timingMode === "custom" && customParsed.ok ? customParsed.minutes : null;
       const result = await startMockAction({
-        subjectId,
+        subjectId: lockedSubjectId,
         questionCount: selectedCount,
         difficulty: effectiveDifficulty,
         feedbackMode: effectiveFeedback,
@@ -159,6 +180,8 @@ function MockSetupForm({ catalogue, initialSubject }: { catalogue: MockCatalogue
         durationMinutes,
         clientRequestId: crypto.randomUUID(),
       });
+      // Ignore stale responses if the student changed subject while starting.
+      if (requestId !== startRequestId.current || lockedSubjectId !== subjectId) return;
       if (result.status === "ok") router.push(result.href);
       else if (result.status === "insufficient")
         setError(t("errors.insufficient", { count: result.availableCount }));
@@ -181,7 +204,7 @@ function MockSetupForm({ catalogue, initialSubject }: { catalogue: MockCatalogue
     );
   }
 
-  if (!first) {
+  if (!initial || catalogue.subjects.length === 0) {
     return (
       <div className={styles.page}>
         <header className={styles.head}>
@@ -215,16 +238,18 @@ function MockSetupForm({ catalogue, initialSubject }: { catalogue: MockCatalogue
         <div className={styles.form}>
           <div className={styles.grid}>
             <label className={styles.field}>
-              <span>{t("subject")}</span>
-              <Select value={subjectId} onChange={(e) => setSubject(e.target.value)}>
-                {catalogue.subjects.map((s) => {
-                  const typePools = mockPoolsForSubject(s, questionType);
-                  return (
-                    <option key={s.id} value={s.id} disabled={typePools.mixed === 0}>
-                      {s.name}
-                    </option>
-                  );
-                })}
+              <span id={subjectLabelId}>{t("subject")}</span>
+              <Select
+                id="mock-subject"
+                value={subjectId}
+                onChange={(e) => setSubject(e.target.value)}
+                search={{ label: t("searchSubjects"), noMatches: t("noSubjectMatches") }}
+              >
+                {catalogue.subjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
               </Select>
             </label>
             <label className={styles.field}>
@@ -242,15 +267,16 @@ function MockSetupForm({ catalogue, initialSubject }: { catalogue: MockCatalogue
                   setDifficulty(e.target.value as MockDifficulty);
                   setCount(10);
                 }}
+                disabled={poolEmpty}
               >
                 {DIFFICULTIES.map((key) => {
                   const poolCount = subject ? mockPoolsForSubject(subject, questionType)[key] : 0;
-                  const disabled = poolCount === 0;
-                  const label = disabled
+                  const unavailable = poolCount === 0;
+                  const label = unavailable
                     ? `${t(`difficultyOptions.${key}`)} — ${t("notAvailableYet")}`
                     : t(`difficultyOptions.${key}`);
                   return (
-                    <option key={key} value={key} disabled={disabled}>
+                    <option key={key} value={key} disabled={unavailable}>
                       {label}
                     </option>
                   );
@@ -259,7 +285,11 @@ function MockSetupForm({ catalogue, initialSubject }: { catalogue: MockCatalogue
             </label>
             <label className={styles.field}>
               <span>{t("questionCount")}</span>
-              <Select value={String(selectedCount)} onChange={(e) => setCount(Number(e.target.value))}>
+              <Select
+                value={String(selectedCount)}
+                onChange={(e) => setCount(Number(e.target.value))}
+                disabled={poolEmpty}
+              >
                 {countOptions.length ? (
                   countOptions.map((n) => (
                     <option key={n} value={n}>
@@ -326,6 +356,14 @@ function MockSetupForm({ catalogue, initialSubject }: { catalogue: MockCatalogue
               </label>
             ) : null}
           </div>
+          {poolEmpty && subject ? (
+            <p className={styles.help} role="status" data-testid="mock-pool-empty">
+              {t("poolEmpty", {
+                subject: subject.name,
+                type: t(`questionTypeOptions.${questionType}`),
+              })}
+            </p>
+          ) : null}
           {summary ? <p className={styles.summary}>{summary}</p> : null}
           {error ? (
             <p className={styles.error} role="alert">

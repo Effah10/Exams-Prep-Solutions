@@ -1,7 +1,6 @@
 import { getLocale, getTranslations } from "next-intl/server";
 
 import { ProgressRankingControls } from "@/components/student/rankings/progress-ranking-controls";
-import { ProgressResultsAck } from "@/components/student/progress/progress-results-ack";
 import { Button } from "@/components/ui/button";
 import { formatNumber } from "@/i18n/display";
 import { studentRoutes } from "@/lib/constants/routes";
@@ -10,6 +9,7 @@ import type { RankingSummary } from "@/lib/student/rankings/types";
 import type { ProgressHistory, ProgressSummary, ProgressTopic } from "@/lib/student/progress/parse";
 import type { ProgressNewResult } from "@/lib/student/results/progress-notifications";
 import { ProgressHistory as ProgressHistoryPanel } from "./progress-history";
+import { ProgressNewResults } from "./progress-new-results";
 import styles from "./student-progress.module.css";
 
 export function StudentProgressView({
@@ -111,7 +111,7 @@ async function ProgressBody({
         </div>
       </header>
 
-      {!fixture ? <ProgressResultsAck results={newResults} /> : null}
+      {!fixture && newResults.length > 0 ? <ProgressNewResults results={newResults} locale={locale} /> : null}
 
       <section className={styles.stats} aria-label={t("totalsLabel")}>
         <article className={styles.stat}>

@@ -1614,11 +1614,11 @@
       "unavailableBody": "Les progrès seront disponibles après l’application de leur migration.",
       "forbiddenTitle": "Progrès indisponibles",
       "forbiddenBody": "Connectez-vous avec un compte élève actif pour voir vos progrès.",
-      "progressNavUnreadAria": "{label}, {count} nouveaux résultats",
+      "progressNavUnreadAria": "{label}, {count, plural, one {# nouveau résultat} other {# nouveaux résultats}}",
       "resultReadyTitle": "Votre résultat de théorie est prêt",
       "resultReadyAction": "Voir le résultat",
       "newResultsTitle": "Nouveaux résultats",
-      "newResultsBody": "Ouvrir Progrès efface le badge latéral pour les nouveaux résultats de cette visite. Ouvrez un résultat pour effacer son indicateur dans l’historique.",
+      "newResultsBody": "Ouvrez un résultat pour le consulter. Le badge Progrès et les libellés « Nouveau résultat » ne disparaissent qu’après l’ouverture de ce résultat.",
       "newResultsScore": "{awarded} / {maximum} ({percentage} %)",
       "newResultsPaperFallback": "Ancien sujet {year}",
       "newResultsTheory": "Théorie",
@@ -1730,7 +1730,8 @@
       "errors": {
         "pool": "Choisissez un nombre disponible.",
         "insufficient": "Le groupe ne contient plus que {count} questions. Choisissez un nombre inférieur ou une autre difficulté.",
-        "start": "Impossible de démarrer. Actualisez puis réessayez."
+        "start": "Impossible de démarrer. Actualisez puis réessayez.",
+        "poolEmpty": "Cette matière n’a pas encore de questions éligibles pour le type sélectionné."
       },
       "session": {
         "title": "Examen blanc · {subject}",
@@ -1764,7 +1765,10 @@
         "empty": "Cet examen ne contient aucune question.",
         "loadError": "Impossible de charger cet examen.",
         "subjectFallback": "Matière"
-      }
+      },
+      "searchSubjects": "Rechercher une matière",
+      "noSubjectMatches": "Aucune matière ne correspond à votre recherche.",
+      "poolEmpty": "Aucune question {type} publiée n’est encore disponible pour {subject}. Choisissez une autre matière ou un autre type."
     },
     "plans": {
       "eyebrow": "Formules d’accès",

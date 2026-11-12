@@ -1614,11 +1614,11 @@
       "unavailableBody": "I progressi saranno disponibili dopo l’applicazione della migrazione.",
       "forbiddenTitle": "Progressi non disponibili",
       "forbiddenBody": "Accedi con un account studente attivo per vedere i tuoi progressi.",
-      "progressNavUnreadAria": "{label}, {count} nuovi risultati",
+      "progressNavUnreadAria": "{label}, {count, plural, one {# nuovo risultato} other {# nuovi risultati}}",
       "resultReadyTitle": "Il tuo risultato di teoria è pronto",
       "resultReadyAction": "Vedi risultato",
       "newResultsTitle": "Nuovi risultati",
-      "newResultsBody": "Aprire Progresso azzera il badge laterale per i nuovi risultati di questa visita. Apri un risultato per togliere l’indicatore nella cronologia.",
+      "newResultsBody": "Apri un risultato per consultarlo. Il badge Progresso e le etichette « Nuovo risultato » si cancellano solo dopo aver aperto quel risultato.",
       "newResultsScore": "{awarded} / {maximum} ({percentage}%)",
       "newResultsPaperFallback": "Past Paper {year}",
       "newResultsTheory": "Teoria",
@@ -1730,7 +1730,8 @@
       "errors": {
         "pool": "Scegli un numero disponibile.",
         "insufficient": "Il gruppo ora contiene {count} domande. Scegli un numero inferiore o un’altra difficoltà.",
-        "start": "Impossibile avviare. Aggiorna e riprova."
+        "start": "Impossibile avviare. Aggiorna e riprova.",
+        "poolEmpty": "Questa materia non ha ancora domande idonee per il tipo selezionato."
       },
       "session": {
         "title": "Simulazione · {subject}",
@@ -1764,7 +1765,10 @@
         "empty": "Questa simulazione non contiene domande.",
         "loadError": "Impossibile caricare questa simulazione.",
         "subjectFallback": "Materia"
-      }
+      },
+      "searchSubjects": "Cerca materie",
+      "noSubjectMatches": "Nessuna materia corrisponde alla ricerca.",
+      "poolEmpty": "Non ci sono ancora domande {type} pubblicate per {subject}. Scegli un’altra materia o un altro tipo."
     },
     "plans": {
       "eyebrow": "Piani di accesso",

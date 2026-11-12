@@ -3,7 +3,7 @@
 import { ArrowLeft, CheckCircle2, ChevronDown, MinusCircle, RotateCcw, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { PracticeSessionPayload } from "@/lib/student/practice/types";
 import { plainPreview } from "@/lib/content/rich-text";
@@ -88,6 +88,7 @@ export function PracticeResultsView({
   const { refresh: refreshUnread } = useStudentResultsUnread();
   const [filter, setFilter] = useState<ReviewFilter>("all");
   const [celebrateOpen, setCelebrateOpen] = useState(forceCelebrate);
+  const markedViewed = useRef(false);
   const [open, setOpen] = useState<Set<string>>(
     () =>
       new Set(
@@ -97,19 +98,26 @@ export function PracticeResultsView({
       ),
   );
 
+  const markViewedOnce = useCallback(() => {
+    if (markedViewed.current || session.objectiveScore == null) return;
+    markedViewed.current = true;
+    void markResultViewedAction(session.attemptId).then((result) => {
+      if (result.ok) refreshUnread();
+      else markedViewed.current = false;
+    });
+  }, [refreshUnread, session.attemptId, session.objectiveScore]);
+
   useEffect(() => {
     if (forceCelebrate) return;
     // Defer so hydration matches SSR; celebration is presentation-only.
     const timer = window.setTimeout(() => {
-      setCelebrateOpen(consumeResultsCelebration(session.attemptId));
+      const showCelebrate = consumeResultsCelebration(session.attemptId);
+      setCelebrateOpen(showCelebrate);
+      // Acknowledge only once results are presented — not while the completion dialog blocks review.
+      if (!showCelebrate) markViewedOnce();
     }, 0);
-    if (session.objectiveScore != null) {
-      void markResultViewedAction(session.attemptId).then((result) => {
-        if (result.ok) refreshUnread();
-      });
-    }
     return () => window.clearTimeout(timer);
-  }, [forceCelebrate, refreshUnread, session.attemptId, session.objectiveScore]);
+  }, [forceCelebrate, markViewedOnce, session.attemptId]);
 
   const filtered = useMemo(() => {
     if (filter === "all") return review;
@@ -142,7 +150,10 @@ export function PracticeResultsView({
 
       <CompletionCelebration
         open={celebrateOpen}
-        onDismiss={() => setCelebrateOpen(false)}
+        onDismiss={() => {
+          setCelebrateOpen(false);
+          markViewedOnce();
+        }}
         percentage={empty ? null : percentage}
         correct={correct}
         totalQuestions={total}
