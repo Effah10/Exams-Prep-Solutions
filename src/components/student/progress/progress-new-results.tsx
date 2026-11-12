@@ -5,7 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
 import { useStudentResultsUnread } from "@/components/student/results/results-unread-provider";
-import { pastPaperResultsHref } from "@/lib/student/past-papers/links";
+import { progressResultsHref } from "@/lib/student/progress/links";
 import { acknowledgeProgressResultsAction } from "@/lib/student/results/acknowledge-actions";
 import type { ProgressNewResult } from "@/lib/student/results/progress-notifications";
 import { formatNumber } from "@/i18n/display";
@@ -79,7 +79,7 @@ export function ProgressNewResults({
                   ) : null}
                 </p>
               </div>
-              <Button href={pastPaperResultsHref(item.attemptId)} className="!min-h-9">
+              <Button href={progressResultsHref(item.learningMode, item.attemptId)} className="!min-h-9">
                 {t("resultReadyAction")}
               </Button>
             </li>

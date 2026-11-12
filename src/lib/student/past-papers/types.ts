@@ -72,10 +72,10 @@ export type TheoryPastPaperQuestion = {
 export type TheoryPastPaperSession = {
   attemptId: string;
   subjectId: string;
-  learningMode: "past_paper";
+  learningMode: "past_paper" | "mock";
   delivery: "theory";
   status: PastPaperSession["status"];
-  mode: "practice";
+  mode: "practice" | "mock";
   startedAt: string;
   expiresAt: string | null;
   serverNow: string | null;

@@ -37,6 +37,12 @@ type Props = {
   forceCelebrate?: boolean;
   /** Dev/fixture only: keep celebration open (no auto-dismiss) for visual QA. */
   holdCelebrate?: boolean;
+  /** Replace default Subjects > Subject > Results trail (e.g. Mock results). */
+  breadcrumbItems?: { label: string; href?: string }[];
+  backHref?: string;
+  backLabel?: string;
+  /** Mock results: celebration stays until View results or explicit close. */
+  persistCelebrate?: boolean;
 };
 
 type ReviewFilter = "all" | "incorrect" | "unanswered";
@@ -62,6 +68,10 @@ export function PracticeResultsView({
   watermarkName,
   forceCelebrate = false,
   holdCelebrate = false,
+  breadcrumbItems,
+  backHref,
+  backLabel,
+  persistCelebrate = false,
 }: Props) {
   const t = useTranslations("student.practice");
   const tNav = useTranslations("student.nav");
@@ -111,16 +121,18 @@ export function PracticeResultsView({
   return (
     <div className={styles.page}>
       <StudentBreadcrumb
-        items={[
-          { label: tNav("subjects"), href: subjectsHref },
-          { label: subjectName, href: subjectHref },
-          { label: t("crumbResults") },
-        ]}
+        items={
+          breadcrumbItems ?? [
+            { label: tNav("subjects"), href: subjectsHref },
+            { label: subjectName, href: subjectHref },
+            { label: t("crumbResults") },
+          ]
+        }
       />
       <header className={styles.pageHead}>
-        <Link href={subjectHref} className={styles.backLink}>
+        <Link href={backHref ?? subjectHref} className={styles.backLink}>
           <ArrowLeft size={14} aria-hidden="true" />
-          {t("backToSubject")}
+          {backLabel ?? t("backToSubject")}
         </Link>
         <h1 className={styles.title}>{t("resultsTitle", { subject: subjectName })}</h1>
         <p className={styles.meta}>
@@ -139,6 +151,7 @@ export function PracticeResultsView({
         timedOut={timedOut}
         empty={empty}
         holdOpen={holdCelebrate}
+        persistUntilDismissed={persistCelebrate}
       />
 
       <section className={cn(styles.panel, styles.scorePanel)} aria-labelledby="practice-score-heading">

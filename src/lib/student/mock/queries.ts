@@ -1,8 +1,8 @@
 import "server-only";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { mockAttemptHref } from "./links";
-import { parseMockSession } from "./parse";
-import type { MockCatalogue, MockSession } from "./types";
+import { parseAnyMockSession, type AnyMockSession } from "./parse";
+import type { MockCatalogue } from "./types";
 
 export async function loadLatestResumableMock(studentId: string, subjectId: string): Promise<
   | { status: "ok"; attemptId: string; href: string }
@@ -33,20 +33,56 @@ export async function loadMockCatalogue(): Promise<{ status: "ok"; data: MockCat
     const { data, error } = await supabase.rpc("student_mock_catalogue");
     if (error) return { status: error.code === "PGRST202" ? "unavailable" : "error" };
     const row = (data ?? {}) as Record<string, unknown>;
-    const subjects = (Array.isArray(row.subjects) ? row.subjects : []).map((value) => {
-      const subject = value as Record<string, unknown>; const pools = (subject.pools ?? {}) as Record<string, unknown>;
-      return { id: String(subject.id), name: String(subject.name), slug: String(subject.slug), resumeAttemptId: subject.resumeAttemptId ? String(subject.resumeAttemptId) : null,
-        pools: { mixed: Number(pools.mixed) || 0, easy: Number(pools.easy) || 0, standard: Number(pools.standard) || 0, challenging: Number(pools.challenging) || 0, sourceYearCount: Number(pools.sourceYearCount) || 0 } };
+    const parsePools = (value: unknown): MockCatalogue["subjects"][number]["pools"] => {
+      const pools = (value ?? {}) as Record<string, unknown>;
+      const average = pools.averageMarks;
+      return {
+        mixed: Number(pools.mixed) || 0,
+        easy: Number(pools.easy) || 0,
+        standard: Number(pools.standard) || 0,
+        challenging: Number(pools.challenging) || 0,
+        sourceYearCount: Number(pools.sourceYearCount) || 0,
+        averageMarks: average == null || average === "" ? null : Number(average) || null,
+      };
+    };
+    const subjects: MockCatalogue["subjects"] = (Array.isArray(row.subjects) ? row.subjects : []).map((value) => {
+      const subject = value as Record<string, unknown>;
+      const resumeType = subject.resumeQuestionType;
+      return {
+        id: String(subject.id),
+        name: String(subject.name),
+        slug: String(subject.slug),
+        resumeAttemptId: subject.resumeAttemptId ? String(subject.resumeAttemptId) : null,
+        resumeQuestionType:
+          resumeType === "theory" || resumeType === "objective" ? resumeType : null,
+        pools: parsePools(subject.pools),
+        theoryPools: parsePools(subject.theoryPools),
+      };
     });
-    return { status: "ok", data: { entitled: row.entitled === true, minimumDurationMinutes: Number(row.minimumDurationMinutes) || 5, maximumDurationMinutes: Number(row.maximumDurationMinutes) || 180, maximumQuestionCount: Number(row.maximumQuestionCount) || 100, subjects } };
+    return {
+      status: "ok",
+      data: {
+        entitled: row.entitled === true,
+        minimumDurationMinutes: Number(row.minimumDurationMinutes) || 5,
+        maximumDurationMinutes: Number(row.maximumDurationMinutes) || 180,
+        maximumQuestionCount: Number(row.maximumQuestionCount) || 100,
+        objectiveMinutesPerQuestion: Number(row.objectiveMinutesPerQuestion) || 1.5,
+        theoryMinutesPerMark: Number(row.theoryMinutesPerMark) || 1.5,
+        subjects,
+      },
+    };
   } catch { return { status: "error" }; }
 }
 
-export async function loadMockSession(attemptId: string): Promise<{ status: "ok"; data: MockSession } | { status: "not_found" | "error" }> {
+export async function loadMockSession(
+  attemptId: string,
+): Promise<{ status: "ok"; data: AnyMockSession } | { status: "not_found" | "error" }> {
   try {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.rpc("student_open_learning_attempt", { p_attempt_id: attemptId });
     if (error) return { status: error.message.includes("NOT_FOUND") ? "not_found" : "error" };
-    return { status: "ok", data: parseMockSession(data) };
-  } catch { return { status: "error" }; }
+    return { status: "ok", data: parseAnyMockSession(data) };
+  } catch {
+    return { status: "error" };
+  }
 }

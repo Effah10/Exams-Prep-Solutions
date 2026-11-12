@@ -1658,7 +1658,25 @@
     },
     "mock": {
       "title": "Simulazione",
-      "description": "Crea un test obiettivo unico per una materia, scegliendo feedback e durata.",
+      "description": "Crea un test obiettivo o teorico unico per una materia, scegliendo feedback e durata.",
+      "questionType": "Tipo di domande",
+      "questionTypeOptions": {
+        "objective": "Obiettiva",
+        "theory": "Teorica"
+      },
+      "notAvailableYet": "Non ancora disponibile",
+      "questionCountOption": "{count, plural, one {# domanda} other {# domande}}",
+      "recommendedDuration": "Tempo consigliato",
+      "recommendedDurationValue": "{minutes} minuti",
+      "recommendedDurationHelp": "Basato sul numero e sul tipo di domande. Il timer parte all’inizio.",
+      "durationError": "Inserisci un numero intero tra {min} e {max}.",
+      "setupSummary": "{count, plural, one {# domanda} other {# domande}} · {timing} · {feedback}",
+      "summaryMinutes": "{minutes} minuti",
+      "summaryUntimed": "Senza tempo",
+      "summaryFeedbackInstant": "Feedback dopo ogni risposta",
+      "summaryFeedbackEnd": "Feedback dopo l’invio",
+      "backToSetup": "Torna alle impostazioni",
+      "crumbResults": "Risultati",
       "errorTitle": "Impossibile caricare la simulazione",
       "errorBody": "Aggiorna e riprova.",
       "unavailableTitle": "Aggiornamento database richiesto",
@@ -1690,6 +1708,7 @@
       "start": "Avvia simulazione",
       "starting": "Avvio…",
       "tryAnother": "Nuova simulazione",
+      "submittedForMarking": "Inviato per la correzione",
       "difficultyOptions": {
         "mixed": "Mista",
         "easy": "Facile",
@@ -1698,11 +1717,15 @@
       },
       "feedbackOptions": {
         "instant": "Feedback immediato",
-        "end": "Risultati alla fine"
+        "end": "Risultati alla fine",
+        "afterEach": "Dopo ogni risposta",
+        "afterSubmission": "Dopo l’invio"
       },
       "timingOptions": {
         "untimed": "Senza tempo",
-        "timed": "Timer personalizzato"
+        "timed": "A tempo",
+        "recommended": "Consigliato",
+        "custom": "Timer personalizzato"
       },
       "errors": {
         "pool": "Scegli un numero disponibile.",
@@ -1733,6 +1756,7 @@
         "navLabel": "Vai alla domanda {number}",
         "submit": "Invia simulazione",
         "leave": "Esci e riprendi più tardi",
+        "leaveTimerHelp": "Il timer continua mentre sei assente. Riprendi dalle impostazioni della simulazione.",
         "submitTitle": "Inviare questa simulazione?",
         "submitDescription": "Le risposte salvate saranno valutate e non potranno più essere cambiate.",
         "submitting": "Invio…",
@@ -2521,6 +2545,8 @@
         "excellentTitle": "Ottimo lavoro!",
         "resultsReadyTitle": "I tuoi risultati sono pronti",
         "resultsReadyLede": "Rivedi i tuoi punteggi e continua a migliorare.",
+        "pendingTitle": "Inviato per la correzione",
+        "pendingLede": "Le tue risposte sono salvate. Punteggi e feedback appariranno al termine della valutazione.",
         "autoSubmittedNote": "Inviato automaticamente allo scadere del tempo",
         "sessionMeta": "{subject} • {mode}",
         "modePractice": "Pratica rapida",
@@ -2673,7 +2699,7 @@
         },
         "mocksTheory": {
           "q": "Sono disponibili mock a tempo e pratica di teoria?",
-          "a": "Gli esami mock a tempo e la pratica di teoria non fanno ancora parte del portale. Usa la pratica obiettiva pubblicata per le tue materie."
+          "a": "La simulazione supporta prove obiettive e teoriche dove il contenuto è pubblicato, con timer consigliato o personalizzato. La pratica obiettiva senza tempo è disponibile anche dalla pagina di ogni materia, quando offerta."
         },
         "accessSignIn": {
           "q": "Accedo, ma alcuni strumenti sembrano limitati. Cosa fare?",

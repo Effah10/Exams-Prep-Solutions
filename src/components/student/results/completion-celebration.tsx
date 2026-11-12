@@ -49,11 +49,13 @@ export type CompletionCelebrationProps = {
   timedOut: boolean;
   empty: boolean;
   /** Released theory (or similar): marks line + score-band titles; never “correct answers”. */
-  resultKind?: "session" | "released";
+  resultKind?: "session" | "released" | "pending";
   awarded?: number | null;
   maximum?: number | null;
   /** Dev/fixture: keep the dialog open for visual QA (no auto-dismiss). */
   holdOpen?: boolean;
+  /** Mock/results: no auto-dismiss and no backdrop dismiss until explicit close or View results. */
+  persistUntilDismissed?: boolean;
 };
 
 export function CompletionCelebration({
@@ -70,7 +72,9 @@ export function CompletionCelebration({
   awarded = null,
   maximum = null,
   holdOpen = false,
+  persistUntilDismissed = false,
 }: CompletionCelebrationProps) {
+  const stayOpen = holdOpen || persistUntilDismissed;
   const t = useTranslations("student.practice.celebration");
   const locale = useLocale();
   const [exiting, setExiting] = useState(false);
@@ -84,25 +88,30 @@ export function CompletionCelebration({
   const beginExitRef = useRef<() => void>(() => undefined);
 
   const released = resultKind === "released";
-  const score = percentage == null || empty ? null : Math.max(0, Math.min(100, Math.round(percentage)));
+  const pending = resultKind === "pending";
+  const score = percentage == null || empty || pending ? null : Math.max(0, Math.min(100, Math.round(percentage)));
   const offset = score == null ? CIRCUMFERENCE : CIRCUMFERENCE * (1 - score / 100);
   const band = celebrationScoreBand(score);
-  const title = released
-    ? band === "high"
-      ? t("excellentTitle")
-      : t("resultsReadyTitle")
-    : timedOut
-      ? t("timeUpTitle")
-      : t("completeTitle");
-  const lede = released
-    ? band === "high"
-      ? t("encourageLede")
-      : t("resultsReadyLede")
-    : timedOut
-      ? t("timeUpLede")
-      : empty
-        ? t("emptyLede")
-        : t("encourageLede");
+  const title = pending
+    ? t("pendingTitle")
+    : released
+      ? band === "high"
+        ? t("excellentTitle")
+        : t("resultsReadyTitle")
+      : timedOut
+        ? t("timeUpTitle")
+        : t("completeTitle");
+  const lede = pending
+    ? t("pendingLede")
+    : released
+      ? band === "high"
+        ? t("encourageLede")
+        : t("resultsReadyLede")
+      : timedOut
+        ? t("timeUpLede")
+        : empty
+          ? t("emptyLede")
+          : t("encourageLede");
   const showMarks =
     released &&
     !empty &&
@@ -150,13 +159,13 @@ export function CompletionCelebration({
   }, [beginExit]);
 
   const armAutoDismiss = useCallback(() => {
-    if (holdOpen || autoCancelled || prefersReducedMotion() || exiting) return;
+    if (stayOpen || autoCancelled || prefersReducedMotion() || exiting) return;
     clearDismissTimer();
     startedAt.current = performance.now();
     dismissTimer.current = window.setTimeout(() => {
       beginExitRef.current();
     }, remainingMs.current);
-  }, [autoCancelled, clearDismissTimer, exiting, holdOpen]);
+  }, [autoCancelled, clearDismissTimer, exiting, stayOpen]);
 
   useEffect(() => {
     if (!open) {
@@ -175,7 +184,7 @@ export function CompletionCelebration({
       const reduced = prefersReducedMotion();
       setReduceMotion(reduced);
       remainingMs.current = AUTO_DISMISS_MS;
-      if (!reduced && !holdOpen) {
+      if (!reduced && !stayOpen) {
         clearDismissTimer();
         startedAt.current = performance.now();
         dismissTimer.current = window.setTimeout(() => {
@@ -189,7 +198,7 @@ export function CompletionCelebration({
       clearDismissTimer();
       clearExitTimer();
     };
-  }, [clearDismissTimer, clearExitTimer, holdOpen, open]);
+  }, [clearDismissTimer, clearExitTimer, stayOpen, open]);
 
   const pauseAuto = () => {
     if (autoCancelled || reduceMotion || exiting) return;
@@ -227,6 +236,7 @@ export function CompletionCelebration({
       title={title}
       description={lede}
       onClose={beginExit}
+      closeOnBackdrop={!persistUntilDismissed}
       chrome="bare"
       className={cn(styles.celebrationDialog, exiting && styles.celebrationExiting)}
       backdropClassName={cn(styles.backdropNavy, exiting && styles.backdropExiting)}
@@ -327,7 +337,7 @@ export function CompletionCelebration({
           <ArrowRight size={16} aria-hidden="true" />
         </button>
 
-        {!reduceMotion && !autoCancelled && !holdOpen ? (
+        {!reduceMotion && !autoCancelled && !stayOpen ? (
           <div className={styles.dismissTrack} aria-hidden="true" data-testid="celebration-auto-dismiss">
             <span
               className={styles.dismissFill}

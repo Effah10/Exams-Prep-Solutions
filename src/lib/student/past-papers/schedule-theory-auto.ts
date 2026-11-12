@@ -30,7 +30,9 @@ export async function scheduleTheoryAutoForStudentAttempt(
 
   if (error || !data) return { ok: false, error: "not_found" };
   if (data.student_id !== studentId) return { ok: false, error: "forbidden" };
-  if (data.learning_mode !== "past_paper") return { ok: false, error: "forbidden" };
+  if (data.learning_mode !== "past_paper" && data.learning_mode !== "mock") {
+    return { ok: false, error: "forbidden" };
+  }
   if (data.status !== "submitted" && data.status !== "auto_submitted") {
     return { ok: false, error: "not_submitted" };
   }

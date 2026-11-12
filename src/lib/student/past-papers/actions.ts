@@ -3,35 +3,92 @@ import { revalidatePath } from "next/cache";
 import { requireStudent } from "@/lib/auth/require-student";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { mapRpcError } from "@/lib/student/practice/rpc-parse";
+import { parseTheoryMockSession } from "@/lib/student/mock/parse";
+import { mockAttemptHref, mockResultsHref } from "@/lib/student/mock/links";
 import { parsePastPaperSession } from "./parse";
 import { reconcileRankingQuietly } from "@/lib/student/rankings/actions";
 import { pastPaperAttemptHref, pastPaperResultsHref } from "./links";
+import type { AnyPastPaperSession } from "./types";
 
-export async function startPastPaperAction(input:{paperId:string;clientRequestId:string}) {
-  await requireStudent();
-  try { const s=await createSupabaseServerClient(); const {data,error}=await s.rpc("student_start_past_paper",{p_paper_id:input.paperId,p_client_request_id:input.clientRequestId});
-    if(error) return {status:"error" as const,code:mapRpcError(error.message)};
-    const session=parsePastPaperSession(data); revalidatePath("/student/dashboard");
-    return {status:"ok" as const,data:session,href:pastPaperAttemptHref(session.attemptId)};
-  } catch { return {status:"error" as const,code:"start_failed"}; }
+function parseClosedTheorySession(raw: unknown): {
+  session: AnyPastPaperSession;
+  attemptHref: string;
+  resultsHref: string;
+} {
+  const row = (raw ?? {}) as Record<string, unknown>;
+  if (row.learningMode === "mock") {
+    const session = parseTheoryMockSession(raw);
+    return {
+      session,
+      attemptHref: mockAttemptHref(session.attemptId),
+      resultsHref: mockResultsHref(session.attemptId),
+    };
+  }
+  const session = parsePastPaperSession(raw);
+  return {
+    session,
+    attemptHref: pastPaperAttemptHref(session.attemptId),
+    resultsHref: pastPaperResultsHref(session.attemptId),
+  };
 }
 
-export async function flagPastPaperQuestionAction(input:{attemptId:string;attemptQuestionId:string;flagged:boolean}) {
+export async function startPastPaperAction(input: { paperId: string; clientRequestId: string }) {
   await requireStudent();
-  try { const s=await createSupabaseServerClient(); const {data,error}=await s.rpc("student_learning_flag",{p_attempt_id:input.attemptId,p_attempt_question_id:input.attemptQuestionId,p_flagged:input.flagged});
-    if(error) return {status:"error" as const,code:mapRpcError(error.message)};
-    const row=data as Record<string,unknown>;
-    if(row.closed===true) {
-      const session=parsePastPaperSession(row.session);
+  try {
+    const s = await createSupabaseServerClient();
+    const { data, error } = await s.rpc("student_start_past_paper", {
+      p_paper_id: input.paperId,
+      p_client_request_id: input.clientRequestId,
+    });
+    if (error) return { status: "error" as const, code: mapRpcError(error.message) };
+    const session = parsePastPaperSession(data);
+    revalidatePath("/student/dashboard");
+    return { status: "ok" as const, data: session, href: pastPaperAttemptHref(session.attemptId) };
+  } catch {
+    return { status: "error" as const, code: "start_failed" };
+  }
+}
+
+export async function flagPastPaperQuestionAction(input: {
+  attemptId: string;
+  attemptQuestionId: string;
+  flagged: boolean;
+}) {
+  await requireStudent();
+  try {
+    const s = await createSupabaseServerClient();
+    const { data, error } = await s.rpc("student_learning_flag", {
+      p_attempt_id: input.attemptId,
+      p_attempt_question_id: input.attemptQuestionId,
+      p_flagged: input.flagged,
+    });
+    if (error) return { status: "error" as const, code: mapRpcError(error.message) };
+    const row = data as Record<string, unknown>;
+    if (row.closed === true) {
+      const closed = parseClosedTheorySession(row.session);
       await reconcileRankingQuietly(input.attemptId);
-      revalidatePath("/student/dashboard"); revalidatePath(pastPaperAttemptHref(input.attemptId));
-      return {status:"closed" as const,reason:String(row.reason??"closed"),data:session,href:pastPaperResultsHref(input.attemptId)};
+      revalidatePath("/student/dashboard");
+      revalidatePath(closed.attemptHref);
+      return {
+        status: "closed" as const,
+        reason: String(row.reason ?? "closed"),
+        data: closed.session,
+        href: closed.resultsHref,
+      };
     }
-    return {status:"ok" as const,flagged:input.flagged};
-  } catch { return {status:"error" as const,code:"flag_failed"}; }
+    return { status: "ok" as const, flagged: input.flagged };
+  } catch {
+    return { status: "error" as const, code: "flag_failed" };
+  }
 }
 
-export async function saveTheoryResponseAction(input:{attemptId:string;attemptQuestionId:string;nodeKey:string;text:string;revision:number}) {
+export async function saveTheoryResponseAction(input: {
+  attemptId: string;
+  attemptQuestionId: string;
+  nodeKey: string;
+  text: string;
+  revision: number;
+}) {
   await requireStudent();
   try {
     const s = await createSupabaseServerClient();
@@ -45,11 +102,16 @@ export async function saveTheoryResponseAction(input:{attemptId:string;attemptQu
     if (error) return { status: "error" as const, code: mapRpcError(error.message) };
     const row = data as Record<string, unknown>;
     if (row.closed === true) {
-      const session = parsePastPaperSession(row.session);
+      const closed = parseClosedTheorySession(row.session);
       await reconcileRankingQuietly(input.attemptId);
       revalidatePath("/student/dashboard");
-      revalidatePath(pastPaperAttemptHref(input.attemptId));
-      return { status: "closed" as const, reason: String(row.reason ?? "closed"), data: session, href: pastPaperResultsHref(input.attemptId) };
+      revalidatePath(closed.attemptHref);
+      return {
+        status: "closed" as const,
+        reason: String(row.reason ?? "closed"),
+        data: closed.session,
+        href: closed.resultsHref,
+      };
     }
     return {
       status: "ok" as const,
@@ -63,7 +125,11 @@ export async function saveTheoryResponseAction(input:{attemptId:string;attemptQu
   }
 }
 
-export async function setTheorySelectionAction(input: { attemptId: string; attemptQuestionId: string; selected: boolean }) {
+export async function setTheorySelectionAction(input: {
+  attemptId: string;
+  attemptQuestionId: string;
+  selected: boolean;
+}) {
   await requireStudent();
   try {
     const s = await createSupabaseServerClient();
@@ -75,10 +141,15 @@ export async function setTheorySelectionAction(input: { attemptId: string; attem
     if (error) return { status: "error" as const, code: mapRpcError(error.message) };
     const row = data as Record<string, unknown>;
     if (row.closed === true) {
-      const session = parsePastPaperSession(row.session);
+      const closed = parseClosedTheorySession(row.session);
       revalidatePath("/student/dashboard");
-      revalidatePath(pastPaperAttemptHref(input.attemptId));
-      return { status: "closed" as const, reason: String(row.reason ?? "closed"), data: session, href: pastPaperResultsHref(input.attemptId) };
+      revalidatePath(closed.attemptHref);
+      return {
+        status: "closed" as const,
+        reason: String(row.reason ?? "closed"),
+        data: closed.session,
+        href: closed.resultsHref,
+      };
     }
     return { status: "ok" as const, selected: row.selected === true };
   } catch {
@@ -86,14 +157,14 @@ export async function setTheorySelectionAction(input: { attemptId: string; attem
   }
 }
 
-export async function submitPastPaperAction(attemptId:string) {
+export async function submitPastPaperAction(attemptId: string) {
   const { profile } = await requireStudent();
-  try { const s=await createSupabaseServerClient(); const {data,error}=await s.rpc("student_learning_submit",{p_attempt_id:attemptId});
-    if(error) return {status:"error" as const,code:mapRpcError(error.message)};
-    const session=parsePastPaperSession(data);
+  try {
+    const s = await createSupabaseServerClient();
+    const { data, error } = await s.rpc("student_learning_submit", { p_attempt_id: attemptId });
+    if (error) return { status: "error" as const, code: mapRpcError(error.message) };
+    const session = parsePastPaperSession(data);
     await reconcileRankingQuietly(attemptId);
-    // Theory jobs enqueue on submit via DB trigger. Ownership-checked kick only;
-    // reuses worker claims (no duplicate paid calls). Cron remains the fallback.
     if (session.delivery === "theory") {
       try {
         const { scheduleTheoryAutoForStudentAttempt } = await import("./schedule-theory-auto");
@@ -102,7 +173,10 @@ export async function submitPastPaperAction(attemptId:string) {
         /* Cron will pick up queued jobs. */
       }
     }
-    revalidatePath("/student/dashboard"); revalidatePath(pastPaperAttemptHref(attemptId));
-    return {status:"ok" as const,data:session,href:pastPaperResultsHref(attemptId)};
-  } catch { return {status:"error" as const,code:"submit_failed"}; }
+    revalidatePath("/student/dashboard");
+    revalidatePath(pastPaperAttemptHref(attemptId));
+    return { status: "ok" as const, data: session, href: pastPaperResultsHref(attemptId) };
+  } catch {
+    return { status: "error" as const, code: "submit_failed" };
+  }
 }

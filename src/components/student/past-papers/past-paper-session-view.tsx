@@ -48,7 +48,9 @@ export function PastPaperSessionView({initialSession,subjectName,subjectHref,wat
   }, []);
 
   const closeWith = useCallback((result: ObjectiveAnswerClosed) => {
-    if ("delivery" in result.data && result.data.delivery === "objective") setSession(result.data);
+    if ("learningMode" in result.data && result.data.learningMode === "past_paper" && result.data.delivery === "objective") {
+      setSession(result.data);
+    }
     markResultsCelebration(session.attemptId);
     router.replace(result.href);
   }, [router, session.attemptId]);

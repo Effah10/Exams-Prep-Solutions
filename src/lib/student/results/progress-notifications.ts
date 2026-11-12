@@ -9,6 +9,7 @@ export type ProgressNewResult = {
   title: string | null;
   year: number | null;
   paperType: "theory" | "objective";
+  learningMode: "past_paper" | "mock" | string;
   awarded: number | null;
   maximum: number | null;
   percentage: number | null;
@@ -29,6 +30,7 @@ function parseResults(raw: unknown): ProgressNewResult[] {
       title: item.title == null ? null : String(item.title),
       year: item.year == null ? null : Number(item.year),
       paperType: item.paperType === "theory" ? "theory" : "objective",
+      learningMode: typeof item.learningMode === "string" ? item.learningMode : "past_paper",
       awarded: item.awarded == null ? null : Number(item.awarded),
       maximum: item.maximum == null ? null : Number(item.maximum),
       percentage: item.percentage == null ? null : Number(item.percentage),

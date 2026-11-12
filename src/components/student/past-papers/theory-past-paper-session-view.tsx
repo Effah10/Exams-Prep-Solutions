@@ -23,9 +23,14 @@ import {
   type TheoryPastPaperSession,
   type TheoryResponseMap,
 } from "@/lib/student/past-papers/types";
+import { markResultsCelebration } from "@/lib/student/results-celebration";
 import { cn } from "@/utils/cn";
 
 import styles from "@/components/student/practice/practice.module.css";
+
+type TheorySubmitResult =
+  | { status: "ok"; href: string }
+  | { status: "error"; code?: string };
 
 const SAVE_DELAY_MS = 700;
 
@@ -79,6 +84,13 @@ export function TheoryPastPaperSessionView(props: {
   subjectHref: string;
   fixtureMode?: boolean;
   watermarkName?: string;
+  titleOverride?: string;
+  backLabel?: string;
+  leaveHref?: string;
+  leaveLabel?: string;
+  leaveTimerHelp?: string;
+  resultsHref?: string;
+  submitAttempt?: (attemptId: string) => Promise<TheorySubmitResult>;
 }) {
   const t = useTranslations("student.pastPapers");
   const [boot, setBoot] = useState<{ session: TheoryPastPaperSession; index: number } | null>(null);
@@ -102,6 +114,13 @@ function TheoryPastPaperSessionBody({
   subjectHref,
   fixtureMode = false,
   watermarkName,
+  titleOverride,
+  backLabel,
+  leaveHref,
+  leaveLabel,
+  leaveTimerHelp,
+  resultsHref,
+  submitAttempt,
 }: {
   initialSession: TheoryPastPaperSession;
   initialIndex: number;
@@ -109,8 +128,17 @@ function TheoryPastPaperSessionBody({
   subjectHref: string;
   fixtureMode?: boolean;
   watermarkName?: string;
+  titleOverride?: string;
+  backLabel?: string;
+  leaveHref?: string;
+  leaveLabel?: string;
+  leaveTimerHelp?: string;
+  resultsHref?: string;
+  submitAttempt?: (attemptId: string) => Promise<TheorySubmitResult>;
 }) {
   const t = useTranslations("student.pastPapers");
+  const resolvedResultsHref = resultsHref ?? pastPaperResultsHref(initialSession.attemptId);
+  const resolvedLeaveHref = leaveHref ?? subjectHref;
   const locale = useLocale();
   const router = useRouter();
   const [session, setSession] = useState(initialSession);
@@ -182,8 +210,8 @@ function TheoryPastPaperSessionBody({
   }, [fixtureMode, router, session.expiresAt, session.serverNow]);
 
   useEffect(() => {
-    if (!fixtureMode && session.status !== "in_progress") router.replace(pastPaperResultsHref(session.attemptId));
-  }, [fixtureMode, router, session]);
+    if (!fixtureMode && session.status !== "in_progress") router.replace(resolvedResultsHref);
+  }, [fixtureMode, resolvedResultsHref, router, session]);
 
   useEffect(() => {
     window.sessionStorage.setItem(indexKey(session.attemptId), String(index));
@@ -329,11 +357,20 @@ function TheoryPastPaperSessionBody({
         router.push(`/dev/student-theory/results?answered=${counts.answered}&unanswered=${counts.unanswered}`);
         return;
       }
-      const result = await submitPastPaperAction(session.attemptId);
-      if (result.status === "ok") router.push(result.href);
+      const result = submitAttempt
+        ? await submitAttempt(session.attemptId)
+        : await submitPastPaperAction(session.attemptId);
+      if (result.status === "ok") {
+        markResultsCelebration(session.attemptId);
+        router.push(result.href);
+      }
       else {
         setConfirm(false);
-        setError(result.code === "selection_incomplete" ? t("selectionShort", { selected: counts.selected, target: selectionTarget }) : t("errors.submit"));
+        setError(
+          "code" in result && result.code === "selection_incomplete"
+            ? t("selectionShort", { selected: counts.selected, target: selectionTarget })
+            : t("errors.submit"),
+        );
       }
     });
   }
@@ -368,12 +405,17 @@ function TheoryPastPaperSessionBody({
   return (
     <div className={styles.page}>
       <header className={styles.pageHead}>
-        <Link href={subjectHref} className={styles.backLink}><ArrowLeft size={14} />{t("back", { subject: subjectName })}</Link>
-        <h1 className={styles.title}>{session.paper.title ?? t("fallbackTitle", { year: session.paper.year })}</h1>
+        <Link href={subjectHref} className={styles.backLink}>
+          <ArrowLeft size={14} />
+          {backLabel ?? t("back", { subject: subjectName })}
+        </Link>
+        <h1 className={styles.title}>
+          {titleOverride ?? session.paper.title ?? t("fallbackTitle", { year: session.paper.year })}
+        </h1>
         <p className={styles.meta}>
           <span className={styles.badge}>{t("theoryBadge")}</span>
           <span aria-live="polite">{t("remaining", { time: minutes })}</span>
-          <span data-testid="theory-rule">{ruleText}</span>
+          {ruleText ? <span data-testid="theory-rule">{ruleText}</span> : null}
         </p>
       </header>
       <div className={styles.layout}>
@@ -459,7 +501,10 @@ function TheoryPastPaperSessionBody({
             </nav>
             <div className={styles.railSection}>
               <button className={cn(styles.primary, styles.block)} type="button" data-testid="theory-submit" disabled={finishing} onClick={openReview}>{t("submit")}</button>
-              <Link href={subjectHref} className={cn(styles.secondary, styles.block)}>{t("leave")}</Link>
+              <Link href={resolvedLeaveHref} className={cn(styles.secondary, styles.block)}>
+                {leaveLabel ?? t("leave")}
+              </Link>
+              {leaveTimerHelp ? <p className={styles.hint}>{leaveTimerHelp}</p> : null}
             </div>
           </section>
         </aside>

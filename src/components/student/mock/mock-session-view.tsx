@@ -62,7 +62,9 @@ export function MockSessionView({ initialSession, subjectName, watermarkName }: 
   }, []);
 
   const closeWith = useCallback((result: ObjectiveAnswerClosed) => {
-    if (!("delivery" in result.data)) setSession(result.data);
+    if ("mode" in result.data && result.data.mode === "mock" && result.data.delivery === "objective") {
+      setSession(result.data);
+    }
     markResultsCelebration(session.attemptId);
     router.replace(result.href);
   }, [router, session.attemptId]);
@@ -188,7 +190,7 @@ export function MockSessionView({ initialSession, subjectName, watermarkName }: 
           {instant ? null : <SessionSaveStatus queue={saves.queue} states={saves.states} />}
         </ObjectiveSessionPager>
       </main>
-      <aside className={styles.rail}><section className={styles.panel}><div className={styles.railSection}><p className={styles.progressLine}>{instant?t("checkedCounts",{checked:"checked" in counts?counts.checked:0,total:counts.total}):t("answeredCounts",{answered:"answered" in counts?counts.answered:0,total:counts.total})}</p></div><nav className={styles.railSection} aria-label={t("navigator")}><ol className={styles.navGrid}>{session.questions.map((q,i)=><li key={q.attemptQuestionId}><button type="button" className={styles.navBtn} data-state={q.feedback?(q.feedback.isCorrect?"correct":"incorrect"):q.selection?"saved":"unanswered"} aria-current={i===paging.index?"true":undefined} aria-label={t("navLabel",{number:i+1})} onClick={()=>paging.open(i)}>{i+1}</button></li>)}</ol></nav><div className={styles.railSection}><button type="button" className={cn(styles.finish,styles.block)} onClick={()=>setConfirm(true)}>{t("submit")}</button>{submitError?<p className={styles.error} role="alert">{submitError}</p>:null}<Link href="/student/mock" className={cn(styles.secondary,styles.block)}>{t("leave")}</Link></div></section></aside>
+      <aside className={styles.rail}><section className={styles.panel}><div className={styles.railSection}><p className={styles.progressLine}>{instant?t("checkedCounts",{checked:"checked" in counts?counts.checked:0,total:counts.total}):t("answeredCounts",{answered:"answered" in counts?counts.answered:0,total:counts.total})}</p></div><nav className={styles.railSection} aria-label={t("navigator")}><ol className={styles.navGrid}>{session.questions.map((q,i)=><li key={q.attemptQuestionId}><button type="button" className={styles.navBtn} data-state={q.feedback?(q.feedback.isCorrect?"correct":"incorrect"):q.selection?"saved":"unanswered"} aria-current={i===paging.index?"true":undefined} aria-label={t("navLabel",{number:i+1})} onClick={()=>paging.open(i)}>{i+1}</button></li>)}</ol></nav><div className={styles.railSection}><button type="button" className={cn(styles.finish,styles.block)} onClick={()=>setConfirm(true)}>{t("submit")}</button>{submitError?<p className={styles.error} role="alert">{submitError}</p>:null}<Link href="/student/mock" className={cn(styles.secondary,styles.block)}>{t("leave")}</Link>{session.expiresAt?<p className={styles.hint}>{t("leaveTimerHelp")}</p>:null}</div></section></aside>
     </div>
     <Dialog open={confirm} onClose={()=>setConfirm(false)} title={t("submitTitle")} description={t("submitDescription")}><div className={styles.actions}><button type="button" className={styles.finish} disabled={finishing} onClick={finish}>{finishing?(busy?tSession("savingBeforeSubmit"):t("submitting")):t("submit")}</button><button type="button" className={styles.secondary} disabled={finishing} onClick={()=>setConfirm(false)}>{t("keepWorking")}</button></div></Dialog>
   </div>;

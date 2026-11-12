@@ -1658,7 +1658,25 @@
     },
     "mock": {
       "title": "Mock",
-      "description": "Build a unique objective test for one subject, with your choice of feedback and timing.",
+      "description": "Build a unique objective or theory test for one subject, with your choice of feedback and timing.",
+      "questionType": "Question type",
+      "questionTypeOptions": {
+        "objective": "Objective",
+        "theory": "Theory"
+      },
+      "notAvailableYet": "Not available yet",
+      "questionCountOption": "{count, plural, one {# question} other {# questions}}",
+      "recommendedDuration": "Recommended time",
+      "recommendedDurationValue": "{minutes} minutes",
+      "recommendedDurationHelp": "Based on your question count and type. The timer starts when you begin.",
+      "durationError": "Enter a whole number between {min} and {max}.",
+      "setupSummary": "{count, plural, one {# question} other {# questions}} · {timing} · {feedback}",
+      "summaryMinutes": "{minutes} minutes",
+      "summaryUntimed": "Untimed",
+      "summaryFeedbackInstant": "Feedback after each answer",
+      "summaryFeedbackEnd": "Feedback after submission",
+      "backToSetup": "Back to Mock setup",
+      "crumbResults": "Results",
       "errorTitle": "Mock could not be loaded",
       "errorBody": "Refresh and try again.",
       "unavailableTitle": "Database update required",
@@ -1690,6 +1708,7 @@
       "start": "Start Mock",
       "starting": "Starting…",
       "tryAnother": "Try another Mock",
+      "submittedForMarking": "Submitted for marking",
       "difficultyOptions": {
         "mixed": "Mixed",
         "easy": "Easy",
@@ -1698,11 +1717,15 @@
       },
       "feedbackOptions": {
         "instant": "Instant feedback",
-        "end": "Results at the end"
+        "end": "Results at the end",
+        "afterEach": "After each answer",
+        "afterSubmission": "After submission"
       },
       "timingOptions": {
         "untimed": "Untimed",
-        "timed": "Custom timer"
+        "timed": "Timed",
+        "recommended": "Recommended",
+        "custom": "Custom timer"
       },
       "errors": {
         "pool": "Choose an available question count.",
@@ -1733,6 +1756,7 @@
         "navLabel": "Go to question {number}",
         "submit": "Submit Mock",
         "leave": "Leave and resume later",
+        "leaveTimerHelp": "Your timer keeps running while you are away. Resume from Mock setup to continue.",
         "submitTitle": "Submit this Mock?",
         "submitDescription": "Saved answers will be scored and cannot be changed afterwards.",
         "submitting": "Submitting…",
@@ -2249,7 +2273,7 @@
         },
         "mocksTheory": {
           "q": "Are timed mocks and theory practice available?",
-          "a": "Timed mock exams and theory practice are not part of the student portal yet. Use the published objective practice that is available for your subjects."
+          "a": "Mock supports objective and theory papers where content is published, with recommended or custom timers. Untimed objective practice is also available from each subject page when offered."
         },
         "accessSignIn": {
           "q": "I can sign in but some study tools look limited. What should I do?",
@@ -2700,6 +2724,8 @@
         "excellentTitle": "Excellent work!",
         "resultsReadyTitle": "Your results are ready",
         "resultsReadyLede": "Review your marks and keep building on what you have learned.",
+        "pendingTitle": "Submitted for marking",
+        "pendingLede": "Your answers are saved. Marks and feedback will appear when assessment finishes.",
         "autoSubmittedNote": "Submitted automatically when time ended",
         "sessionMeta": "{subject} • {mode}",
         "modePractice": "Quick Practice",

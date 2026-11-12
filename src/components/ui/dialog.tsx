@@ -27,6 +27,8 @@ type DialogProps = {
    * default: standard header with visible title.
    */
   chrome?: "default" | "bare";
+  /** When false, backdrop clicks do not call onClose (celebration persist mode). */
+  closeOnBackdrop?: boolean;
 };
 
 export function Dialog({
@@ -38,6 +40,7 @@ export function Dialog({
   className,
   backdropClassName,
   chrome = "default",
+  closeOnBackdrop = true,
 }: DialogProps) {
   const titleId = useId();
   const descriptionId = useId();
@@ -125,7 +128,9 @@ export function Dialog({
         type="button"
         className={cn(styles.backdrop, backdropClassName)}
         aria-label={tA11y("closeDialog")}
-        onClick={close}
+        onClick={closeOnBackdrop ? close : undefined}
+        tabIndex={closeOnBackdrop ? 0 : -1}
+        aria-hidden={closeOnBackdrop ? undefined : true}
       />
       <div
         ref={dialogRef}

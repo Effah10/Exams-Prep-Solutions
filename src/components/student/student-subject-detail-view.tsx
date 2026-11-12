@@ -22,7 +22,8 @@ import { cn } from "@/utils/cn";
 import styles from "@/components/student/student-subjects.module.css";
 import type { SubjectPapersResult } from "@/lib/student/past-papers/queries";
 import { StartPaperButton } from "@/components/student/past-papers/start-paper-button";
-import { pastPaperAttemptHref, pastPaperResultsHref } from "@/lib/student/past-papers/links";
+import { pastPaperAttemptHref } from "@/lib/student/past-papers/links";
+import { progressResultsHref } from "@/lib/student/progress/links";
 import type { loadLatestPastPaper } from "@/lib/student/past-papers/queries";
 import type { loadLatestResumableMock } from "@/lib/student/mock/queries";
 import type { SubjectRecentResult } from "@/lib/student/results/unread-queries";
@@ -207,7 +208,7 @@ export async function StudentSubjectDetailView({
                           </p>
                           {score ? <p className={styles.topicMeta}>{score}</p> : null}
                         </div>
-                        <Button href={pastPaperResultsHref(item.attemptId)} variant="secondary">
+                        <Button href={progressResultsHref(item.learningMode ?? "past_paper", item.attemptId)} variant="secondary">
                           {t("recentResultView")}
                         </Button>
                       </li>

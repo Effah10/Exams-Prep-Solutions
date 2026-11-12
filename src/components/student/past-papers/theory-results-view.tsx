@@ -6,6 +6,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { StudentExamWatermark, studentExamWatermarkHost } from "@/components/student/exam/student-exam-watermark";
 import { TheoryAutoStatus } from "@/components/student/past-papers/theory-auto-status";
 import { CompletionCelebration } from "@/components/student/results/completion-celebration";
+import { StudentBreadcrumb } from "@/components/student/student-breadcrumb";
 import { useStudentResultsUnread } from "@/components/student/results/results-unread-provider";
 import type { TheoryAutoStudentState } from "@/lib/student/past-papers/auto-state";
 import {
@@ -15,6 +16,7 @@ import {
   type TheoryPastPaperSession,
 } from "@/lib/student/past-papers/types";
 import { consumeResultCelebrationAction } from "@/lib/student/results/celebration-actions";
+import { consumeResultsCelebration } from "@/lib/student/results-celebration";
 import { markResultViewedAction } from "@/lib/student/results/viewed-actions";
 import { cn } from "@/utils/cn";
 
@@ -37,17 +39,28 @@ export function TheoryResultsView({
   session,
   subjectName,
   backHref,
+  backLabel,
   watermarkName,
   autoMarking = null,
+  titleOverride,
+  breadcrumbItems,
+  persistCelebrate = false,
+  showSubmittedCelebration = false,
 }: {
   session: TheoryPastPaperSession;
   subjectName: string;
   backHref: string;
+  backLabel?: string;
   watermarkName?: string;
   autoMarking?: TheoryAutoStudentState | null;
+  titleOverride?: string;
+  breadcrumbItems?: { label: string; href?: string }[];
+  persistCelebrate?: boolean;
+  showSubmittedCelebration?: boolean;
 }) {
   const t = useTranslations("student.pastPapers");
   const tProgress = useTranslations("student.progress");
+  const tMock = useTranslations("student.mock");
   const format = useFormatter();
   const submittedQuestions = useMemo(
     () => session.questions.filter((question) => theoryQuestionIncluded(question)),
@@ -57,6 +70,7 @@ export function TheoryResultsView({
   const { refresh: refreshUnread } = useStudentResultsUnread();
   const [liveAuto, setLiveAuto] = useState(autoMarking);
   const [celebrateOpen, setCelebrateOpen] = useState(false);
+  const [submittedOpen, setSubmittedOpen] = useState(false);
   const onAutoChange = useCallback((next: TheoryAutoStudentState) => setLiveAuto(next), []);
   const when = (value: string | null) => (value ? format.dateTime(new Date(value), { dateStyle: "medium", timeStyle: "short" }) : null);
   const submitted = when(session.submittedAt);
@@ -85,11 +99,22 @@ export function TheoryResultsView({
     };
   }, [assessment, refreshUnread, session.attemptId]);
 
+  useEffect(() => {
+    if (assessment || !showSubmittedCelebration) return;
+    const timer = window.setTimeout(() => {
+      if (consumeResultsCelebration(session.attemptId)) setSubmittedOpen(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [assessment, session.attemptId, showSubmittedCelebration]);
+
   return (
     <div className={styles.page}>
+      {breadcrumbItems?.length ? <StudentBreadcrumb items={breadcrumbItems} /> : null}
       <header className={styles.pageHead}>
         <p className={styles.meta}><span className={styles.badge}>{t("theoryBadge")}</span><span>{subjectName}</span></p>
-        <h1 className={styles.title}>{session.paper.title ?? t("fallbackTitle", { year: session.paper.year })}</h1>
+        <h1 className={styles.title}>
+          {titleOverride ?? session.paper.title ?? t("fallbackTitle", { year: session.paper.year })}
+        </h1>
       </header>
 
       {assessment ? (
@@ -185,7 +210,7 @@ export function TheoryResultsView({
           );
         })}
       </ol>
-      <p><a href={backHref}>{t("backToPapers")}</a></p>
+      <p><a href={backHref}>{backLabel ?? t("backToPapers")}</a></p>
 
       {assessment ? (
         <CompletionCelebration
@@ -201,6 +226,21 @@ export function TheoryResultsView({
           timedOut={session.status === "auto_submitted"}
           empty={assessment.maximum <= 0}
           resultKind="released"
+          persistUntilDismissed={persistCelebrate}
+        />
+      ) : showSubmittedCelebration ? (
+        <CompletionCelebration
+          open={submittedOpen}
+          onDismiss={() => setSubmittedOpen(false)}
+          percentage={null}
+          correct={0}
+          totalQuestions={0}
+          subjectName={subjectName}
+          modeLabel={tMock("submittedForMarking")}
+          timedOut={session.status === "auto_submitted"}
+          empty
+          resultKind="pending"
+          persistUntilDismissed={persistCelebrate}
         />
       ) : null}
     </div>

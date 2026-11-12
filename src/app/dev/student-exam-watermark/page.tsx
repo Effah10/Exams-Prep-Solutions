@@ -86,6 +86,7 @@ const MOCK: MockSession = {
   attemptId: "fixture-mock-watermark",
   subjectId: SUBJECT_ID,
   mode: "mock",
+  delivery: "objective",
   status: "in_progress",
   startedAt: SERVER_NOW,
   expiresAt: EXPIRES_AT,

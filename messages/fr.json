@@ -1658,7 +1658,25 @@
     },
     "mock": {
       "title": "Examen blanc",
-      "description": "Créez un test objectif unique pour une matière, avec le retour et la durée de votre choix.",
+      "description": "Créez un test objectif ou théorique unique pour une matière, avec le retour et la durée de votre choix.",
+      "questionType": "Type de questions",
+      "questionTypeOptions": {
+        "objective": "Objectif",
+        "theory": "Théorie"
+      },
+      "notAvailableYet": "Pas encore disponible",
+      "questionCountOption": "{count, plural, one {# question} other {# questions}}",
+      "recommendedDuration": "Durée recommandée",
+      "recommendedDurationValue": "{minutes} minutes",
+      "recommendedDurationHelp": "Basée sur le nombre et le type de questions. Le minuteur démarre au début.",
+      "durationError": "Saisissez un nombre entier entre {min} et {max}.",
+      "setupSummary": "{count, plural, one {# question} other {# questions}} · {timing} · {feedback}",
+      "summaryMinutes": "{minutes} minutes",
+      "summaryUntimed": "Sans limite",
+      "summaryFeedbackInstant": "Retour après chaque réponse",
+      "summaryFeedbackEnd": "Retour après envoi",
+      "backToSetup": "Retour aux réglages",
+      "crumbResults": "Résultats",
       "errorTitle": "Impossible de charger l’examen blanc",
       "errorBody": "Actualisez puis réessayez.",
       "unavailableTitle": "Mise à jour de la base requise",
@@ -1690,6 +1708,7 @@
       "start": "Commencer",
       "starting": "Démarrage…",
       "tryAnother": "Nouvel examen blanc",
+      "submittedForMarking": "Soumis pour notation",
       "difficultyOptions": {
         "mixed": "Mixte",
         "easy": "Facile",
@@ -1698,11 +1717,15 @@
       },
       "feedbackOptions": {
         "instant": "Retour immédiat",
-        "end": "Résultats à la fin"
+        "end": "Résultats à la fin",
+        "afterEach": "Après chaque réponse",
+        "afterSubmission": "Après envoi"
       },
       "timingOptions": {
         "untimed": "Sans limite",
-        "timed": "Minuteur personnalisé"
+        "timed": "Chronométré",
+        "recommended": "Recommandé",
+        "custom": "Minuteur personnalisé"
       },
       "errors": {
         "pool": "Choisissez un nombre disponible.",
@@ -1733,6 +1756,7 @@
         "navLabel": "Aller à la question {number}",
         "submit": "Envoyer l’examen",
         "leave": "Quitter et reprendre plus tard",
+        "leaveTimerHelp": "Le minuteur continue pendant votre absence. Reprenez depuis les réglages de l’examen blanc.",
         "submitTitle": "Envoyer cet examen blanc ?",
         "submitDescription": "Les réponses enregistrées seront notées et ne pourront plus être modifiées.",
         "submitting": "Envoi…",
@@ -2521,6 +2545,8 @@
         "excellentTitle": "Excellent travail !",
         "resultsReadyTitle": "Vos résultats sont prêts",
         "resultsReadyLede": "Consultez vos notes et continuez à progresser.",
+        "pendingTitle": "Soumis pour notation",
+        "pendingLede": "Vos réponses sont enregistrées. Les notes et commentaires apparaîtront une fois l’évaluation terminée.",
         "autoSubmittedNote": "Envoyé automatiquement à la fin du temps",
         "sessionMeta": "{subject} • {mode}",
         "modePractice": "Pratique rapide",
@@ -2673,7 +2699,7 @@
         },
         "mocksTheory": {
           "q": "Les mocks chronométrés et la pratique théorique sont-ils disponibles ?",
-          "a": "Les examens blancs chronométrés et la pratique théorique ne font pas encore partie du portail. Utilisez la pratique objective publiée pour vos matières."
+          "a": "L’examen blanc prend en charge les épreuves objectives et théoriques lorsque le contenu est publié, avec une durée recommandée ou personnalisée. La pratique objective sans chronomètre reste aussi disponible sur la page de chaque matière le cas échéant."
         },
         "accessSignIn": {
           "q": "Je me connecte, mais certains outils semblent limités. Que faire ?",
