@@ -29,7 +29,7 @@ export const COMMERCIAL_CONFIRMATION = {
   billingRenewalTermsConfirmed: false,
   fullCataloguePracticeConfirmed: false,
   aiDeliveredAsPaidBenefit: false,
-  mocksDelivered: false,
+  mocksDelivered: true,
   theoryPracticeDelivered: false,
   /** Compact session metrics on the dashboard exist; deep topic insights do not. */
   progressInsightsDelivered: false,

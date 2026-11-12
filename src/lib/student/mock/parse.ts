@@ -1,5 +1,5 @@
-import { parsePracticeSession } from "../practice/rpc-parse";
-import type { MockSession } from "./types";
+import { parsePracticeSession } from "../practice/rpc-parse.ts";
+import type { MockSession } from "./types.ts";
 
 export function parseMockSession(raw: unknown): MockSession {
   const row = (raw ?? {}) as Record<string, unknown>;

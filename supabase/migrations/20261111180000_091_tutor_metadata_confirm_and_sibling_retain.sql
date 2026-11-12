@@ -1,4 +1,4 @@
-﻿-- 091 Explicit workspace metadata confirmation; retained approved siblings do not block prepare.
+-- 091 Explicit workspace metadata confirmation; retained approved siblings do not block prepare.
 -- Requires 087–090.
 
 -- ---------------------------------------------------------------------------

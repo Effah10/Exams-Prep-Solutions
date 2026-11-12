@@ -6,7 +6,7 @@ import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { startMockAction } from "@/lib/student/mock/actions";
 import { mockAttemptHref } from "@/lib/student/mock/links";
-import type { MockCatalogue, MockDifficulty, MockFeedbackMode } from "@/lib/student/mock/types";
+import { mockCountChoices, type MockCatalogue, type MockDifficulty, type MockFeedbackMode } from "@/lib/student/mock/types";
 import { studentRoutes } from "@/lib/constants/routes";
 import styles from "./mock.module.css";
 
@@ -21,7 +21,7 @@ function MockSetupForm({ catalogue, initialSubject }: { catalogue: MockCatalogue
   const [subjectId, setSubjectId] = useState(first?.id ?? ""); const [difficulty, setDifficulty] = useState<MockDifficulty>("mixed"); const [count, setCount] = useState(10);
   const [feedback, setFeedback] = useState<MockFeedbackMode>("instant"); const [timing, setTiming] = useState<"untimed" | "timed">("untimed"); const [duration, setDuration] = useState(30);
   const [error, setError] = useState(""); const [pending, startTransition] = useTransition(); const subject = catalogue.subjects.find((s) => s.id === subjectId);
-  const available = subject?.pools[difficulty] ?? 0; const countOptions = [5, 10, 20, 30, 50, 100].filter((n) => n <= Math.min(available, catalogue.maximumQuestionCount));
+  const available = subject?.pools[difficulty] ?? 0; const countOptions = mockCountChoices(available, catalogue.maximumQuestionCount);
   const selectedCount = countOptions.includes(count) ? count : countOptions.at(-1) ?? 0;
   const setSubject = (id: string) => { setSubjectId(id); setDifficulty("mixed"); setCount(10); const next = catalogue.subjects.find((s) => s.id === id); window.history.pushState(null, "", next ? `${studentRoutes.mock}?subject=${encodeURIComponent(next.slug)}` : studentRoutes.mock); };
   const start = () => startTransition(async () => { setError(""); if (!subject || selectedCount < 1) { setError(t("errors.pool")); return; } const result = await startMockAction({ subjectId, questionCount: selectedCount, difficulty, feedbackMode: feedback, untimed: timing === "untimed", durationMinutes: timing === "timed" ? duration : null, clientRequestId: crypto.randomUUID() }); if (result.status === "ok") router.push(result.href); else if (result.status === "insufficient") setError(t("errors.insufficient", { count: result.availableCount })); else setError(t("errors.start")); });

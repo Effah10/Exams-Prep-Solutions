@@ -12,6 +12,7 @@ export function mapRpcError(message: string): string {
   if (message.includes("PRACTICE_NOT_FOUND")) return "not_found";
   if (message.includes("PRACTICE_NO_QUESTIONS")) return "no_questions";
   if (message.includes("PRACTICE_READONLY")) return "readonly";
+  if (message.includes("PRACTICE_ANSWER_LOCKED")) return "selection_locked";
   if (message.includes("PRACTICE_INVALID_OPTION")) return "invalid_option";
   if (message.includes("PRACTICE_QUESTION_NOT_IN_ATTEMPT")) return "invalid_question";
   if (message.includes("PRACTICE_BAD_REQUEST")) return "bad_request";
@@ -22,6 +23,8 @@ export function mapRpcError(message: string): string {
   if (message.includes("PRACTICE_QUESTION_INVALID")) return "question_invalid";
   if (message.includes("PRACTICE_SUBJECT_UNAVAILABLE")) return "subject_unavailable";
   if (message.includes("PRACTICE_TOPIC_UNAVAILABLE")) return "topic_unavailable";
+  if (message.includes("LEARNING_POOL_CHANGED")) return "pool_changed";
+  if (message.includes("LEARNING_USE_CHECK")) return "use_check";
   return "rpc_failed";
 }
 

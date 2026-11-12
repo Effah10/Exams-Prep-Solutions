@@ -38,7 +38,11 @@ function closedResponse(kind: ObjectiveAnswerKind, attemptId: string, row: Recor
     revalidatePath(pastPaperAttemptHref(attemptId));
     return { status: "closed", reason, data: parsePastPaperSession(row.session), href: pastPaperResultsHref(attemptId) };
   }
-  return { status: "closed", reason, data: parseMockSession(row.session), href: mockResultsHref(attemptId) };
+  if (kind === "mock") {
+    return { status: "closed", reason, data: parseMockSession(row.session), href: mockResultsHref(attemptId) };
+  }
+  // Learn attempts are not deadline-closed through this endpoint.
+  return null;
 }
 
 /** Stores one editable selection. Access, ownership, deadline and revision ordering are enforced by the RPC. */
@@ -55,6 +59,7 @@ export async function saveObjectiveAnswer(supabase: ServerClient, input: Objecti
     const row = (data ?? {}) as Record<string, unknown>;
     const closed = closedResponse(input.kind, input.attemptId, row);
     if (closed) return closed;
+    if (row.closed === true) return { status: "error", code: "attempt_closed" };
     return {
       status: "ok",
       selection: parseSelection(row.selection),
@@ -83,6 +88,7 @@ export async function checkObjectiveAnswer(supabase: ServerClient, input: Object
     const row = (data ?? {}) as Record<string, unknown>;
     const closed = closedResponse(input.kind, input.attemptId, row);
     if (closed) return closed;
+    if (row.closed === true) return { status: "error", code: "attempt_closed" };
     const result = parseCheckResult(row);
     if (!result.feedback) return { status: "error", code: "check_failed" };
     return { status: "ok", selection: result.selection, feedback: result.feedback, checkedAt: result.checkedAt, alreadyChecked: result.alreadyChecked };
