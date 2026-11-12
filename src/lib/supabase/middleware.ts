@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import {
   RECOVERY_INTENT_COOKIE,
+  middlewareLoginRedirectLocation,
   parseRecoveryIntent,
   recoverySessionRedirect,
   trustedAppRedirectLocation,
@@ -83,7 +84,13 @@ export async function updateSession(request: NextRequest) {
 
   if (!user && loginPath) {
     const next = new URLSearchParams({ next: pathname });
-    const location = trustedAppRedirectLocation(`${loginPath}?${next.toString()}`, env.NEXT_PUBLIC_APP_URL);
+    // Loopback requests stay relative so a hosted APP_URL in .env.local cannot yank
+    // local browsers to production. Non-loopback keeps absolute APP_URL redirects.
+    const location = middlewareLoginRedirectLocation(
+      `${loginPath}?${next.toString()}`,
+      env.NEXT_PUBLIC_APP_URL,
+      request.nextUrl.hostname,
+    );
     return copyCookies(response, NextResponse.redirect(location, 307));
   }
 

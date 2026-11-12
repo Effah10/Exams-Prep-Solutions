@@ -72,6 +72,8 @@ export type ProgressHistoryItem = {
   awaitingAssessment: boolean;
   /** Released past-paper result detail not yet opened. */
   resultUnread: boolean;
+  /** Server sort key (release/submit). Prefer this over submittedAt for display order. */
+  sortAt?: string;
   href: string;
 };
 
@@ -210,6 +212,7 @@ export function parseProgressHistory(data: unknown): ProgressHistory | null {
       learningMode: item.learningMode,
       feedbackMode: feedback,
       submittedAt: typeof item.submittedAt === "string" ? item.submittedAt : "",
+      sortAt: typeof item.sortAt === "string" ? item.sortAt : undefined,
       percentage: accuracy(item.percentage),
       theory: item.questionType === "theory",
       awaitingAssessment: item.questionType === "theory" && item.assessmentStatus !== "marked",
@@ -217,12 +220,6 @@ export function parseProgressHistory(data: unknown): ProgressHistory | null {
       href: progressResultsHref(item.learningMode, item.id),
     }];
   });
-  // Newest first — defensive in case an older RPC omits ORDER BY.
-  items.sort((a, b) => {
-    const aTime = a.submittedAt ? Date.parse(a.submittedAt) : 0;
-    const bTime = b.submittedAt ? Date.parse(b.submittedAt) : 0;
-    if (bTime !== aTime) return bTime - aTime;
-    return b.id.localeCompare(a.id);
-  });
+  // Keep RPC page order. Re-sorting by submittedAt would diverge from sort_at and break pagination.
   return { total: integer(row.total), limit: integer(row.limit) || 10, offset: integer(row.offset), items };
 }

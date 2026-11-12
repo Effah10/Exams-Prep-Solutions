@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 
 import { requireAdminPermission } from "@/lib/admin/access";
 import { adminRoutes } from "@/lib/constants/routes";
-import { MAX_IMPORT_BYTES, MAX_IMPORT_PDF_BYTES, importUiStatus, type ImportWorking } from "@/lib/import/batch-rules";
+import { IMPORT_BUCKET, MAX_IMPORT_BYTES, MAX_IMPORT_PDF_BYTES, importUiStatus, type ImportWorking } from "@/lib/import/batch-rules";
 import {
   attachDuplicateMatches,
   findOpenImportBatchByHash,
@@ -17,6 +17,11 @@ import {
   mapImportItemRow,
 } from "@/lib/import/import-batch-supabase";
 import { downloadImportSource, removeImportSource, safeImportFilename, sha256Hex, uploadImportSource } from "@/lib/import/import-storage";
+import {
+  createImportPdfSignedUpload,
+  downloadImportPdfForFinalize,
+  removeImportPdfObject,
+} from "@/lib/import/import-signed-storage";
 import { importSaveError, type ImportSaveError } from "@/lib/import/rpc-errors";
 import { extractDocx, extractPaperDocx } from "@/lib/import/docx";
 import { extractQuestions } from "@/lib/import/docx/extract";
@@ -81,6 +86,19 @@ export type ImportUploadState = {
   };
 };
 
+export type ImportPdfSignedBegin =
+  | {
+      status: "ok";
+      batchId: string;
+      storagePath: string;
+      token: string;
+      bucket: string;
+      resume?: boolean;
+    }
+  | { status: "error"; error: string };
+
+export type ImportPdfSignedFinalize = ImportUploadState;
+
 function logImportUploadFailure(stage: string, error: unknown) {
   const record = error && typeof error === "object" ? (error as { message?: unknown; name?: unknown; code?: unknown }) : null;
   const message = error instanceof Error ? error.message : typeof record?.message === "string" ? record.message : "unknown";
@@ -109,11 +127,13 @@ export async function uploadImportDocxAction(_previous: ImportUploadState, formD
   const originalName = file.name.split(/[/\\]/).pop()?.trim() ?? "";
   const kind = detectImportFileKind(originalName, file.type);
   if (kind === "unsupported") return { error: "unsupportedFormat" };
+  // PDFs use signed private storage so they never cross the ~12 MB server-action body limit.
+  if (kind === "pdf") return { error: "useSignedUpload" };
   // Answers-only documents must not auto-create an exam paper.
   const linkedPaperId = documentRole === "answers" ? null : examPaperId;
   const filename = safeImportFilename(originalName, kind);
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const limit = kind === "pdf" ? MAX_IMPORT_PDF_BYTES : MAX_IMPORT_BYTES;
+  const limit = MAX_IMPORT_BYTES;
   if (bytes.byteLength > limit) return { error: "file_too_large" };
   const sha256 = sha256Hex(bytes);
   const existing = await findOpenImportBatchByHash(session.supabase, sha256);
@@ -161,19 +181,33 @@ export async function uploadImportDocxAction(_previous: ImportUploadState, formD
     redirect(importPath(batchId));
   }
 
-  if (kind === "pdf") {
-    const pdf = await extractImportPdf(bytes);
-    if (pdf.status === "rejected") {
-      logImportUploadFailure("parse", new Error(pdf.code));
+  const extracted = extractPaperDocx(bytes);
+  if (extracted.status === "rejected") {
+    logImportUploadFailure("parse", new Error(extracted.code));
+    await removeImportSource(storagePath);
+    await writeAuditLog({
+      adminId: session.adminId,
+      action: "import_upload_rejected",
+      entityType: "import_batches",
+      metadata: { code: extracted.code, sha256, bytes: bytes.byteLength },
+    });
+    return { error: extracted.code };
+  }
+
+  const theoryDocument = paperHasTheorySection(extracted.result);
+  if (theoryDocument) {
+    try {
+      buildPaperImportPlan(extracted.result);
+    } catch (error) {
+      logImportUploadFailure("parse", error);
       await removeImportSource(storagePath);
-      return { error: pdf.code === "scanned" ? "needsOcr" : pdf.code };
+      return { error: classifyImportUploadFailure(error) };
     }
-    const objective = extractQuestions(blocksFromPlainText(pdf.text));
-    if (objective.questions.length === 0) {
-      await removeImportSource(storagePath);
-      return { error: "unreadable" };
-    }
-    const { error: createError } = await session.supabase.from("import_batches").insert({
+  }
+
+  const { error: createError } = await session.supabase
+    .from("import_batches")
+    .insert({
       id: batchId,
       created_by: session.adminId,
       status: "uploaded",
@@ -182,112 +216,45 @@ export async function uploadImportDocxAction(_previous: ImportUploadState, formD
       source_sha256: sha256,
       exam_paper_id: linkedPaperId,
       storage_path: storagePath,
-      source_kind: "pdf",
+      source_kind: "docx",
       document_role: documentRole,
     });
-    if (createError) {
-      logImportUploadFailure("batch", createError);
-      await removeImportSource(storagePath);
-      return { error: "uploadFailed" };
-    }
-    try {
-      await finalizeExtractedBatch(session.supabase, { batchId, storagePath, result: objective });
-      await writeAuditLog({
-        adminId: session.adminId,
-        action: "import_upload",
-        entityType: "import_batches",
-        entityId: batchId,
-        metadata: {
-          sha256,
-          bytes: bytes.byteLength,
-          questions: objective.questions.length,
-          sourceKind: "pdf",
-          notes: pdf.notes,
-        },
-      });
-    } catch (error) {
-      logImportUploadFailure("stage", error);
-      const code = classifyImportUploadFailure(error);
-      await removeImportSource(storagePath);
-      await discardUnsavedImport(session.supabase, batchId);
-      return { error: code };
-    }
-  } else {
-    const extracted = extractPaperDocx(bytes);
-    if (extracted.status === "rejected") {
-      logImportUploadFailure("parse", new Error(extracted.code));
-      await removeImportSource(storagePath);
-      await writeAuditLog({
-        adminId: session.adminId,
-        action: "import_upload_rejected",
-        entityType: "import_batches",
-        metadata: { code: extracted.code, sha256, bytes: bytes.byteLength },
-      });
-      return { error: extracted.code };
-    }
+  if (createError) {
+    logImportUploadFailure("batch", createError);
+    await removeImportSource(storagePath);
+    return { error: "uploadFailed" };
+  }
 
-    const theoryDocument = paperHasTheorySection(extracted.result);
+  try {
     if (theoryDocument) {
-      try {
-        buildPaperImportPlan(extracted.result);
-      } catch (error) {
-        logImportUploadFailure("parse", error);
-        await removeImportSource(storagePath);
-        return { error: classifyImportUploadFailure(error) };
-      }
+      await finalizePaperBatch(session.supabase, { batchId, storagePath, result: extracted.result });
+    } else {
+      const objective = extracted.result.sections.find((section) => section.kind === "objective");
+      if (!objective || objective.kind !== "objective") throw new Error("objective_section_missing");
+      await finalizeExtractedBatch(session.supabase, { batchId, storagePath, result: objective.extraction });
     }
-
-    const { error: createError } = await session.supabase
-      .from("import_batches")
-      .insert({
-        id: batchId,
-        created_by: session.adminId,
-        status: "uploaded",
-        source_filename: filename,
-        source_bytes: bytes.byteLength,
-        source_sha256: sha256,
-        exam_paper_id: linkedPaperId,
-        storage_path: storagePath,
-        source_kind: "docx",
-        document_role: documentRole,
-      });
-    if (createError) {
-      logImportUploadFailure("batch", createError);
-      await removeImportSource(storagePath);
-      return { error: "uploadFailed" };
-    }
-
-    try {
-      if (theoryDocument) {
-        await finalizePaperBatch(session.supabase, { batchId, storagePath, result: extracted.result });
-      } else {
-        const objective = extracted.result.sections.find((section) => section.kind === "objective");
-        if (!objective || objective.kind !== "objective") throw new Error("objective_section_missing");
-        await finalizeExtractedBatch(session.supabase, { batchId, storagePath, result: objective.extraction });
-      }
-      await writeAuditLog({
-        adminId: session.adminId,
-        action: "import_upload",
-        entityType: "import_batches",
-        entityId: batchId,
-        metadata: {
-          sha256,
-          bytes: bytes.byteLength,
-          questions: theoryDocument
-            ? extracted.result.summary.objectiveQuestions + extracted.result.summary.theoryQuestions
-            : extracted.result.summary.objectiveQuestions,
-          theory: theoryDocument,
-          sourceKind: "docx",
-          documentRole,
-        },
-      });
-    } catch (error) {
-      logImportUploadFailure("stage", error);
-      const code = classifyImportUploadFailure(error);
-      await removeImportSource(storagePath);
-      await discardUnsavedImport(session.supabase, batchId);
-      return { error: code };
-    }
+    await writeAuditLog({
+      adminId: session.adminId,
+      action: "import_upload",
+      entityType: "import_batches",
+      entityId: batchId,
+      metadata: {
+        sha256,
+        bytes: bytes.byteLength,
+        questions: theoryDocument
+          ? extracted.result.summary.objectiveQuestions + extracted.result.summary.theoryQuestions
+          : extracted.result.summary.objectiveQuestions,
+        theory: theoryDocument,
+        sourceKind: "docx",
+        documentRole,
+      },
+    });
+  } catch (error) {
+    logImportUploadFailure("stage", error);
+    const code = classifyImportUploadFailure(error);
+    await removeImportSource(storagePath);
+    await discardUnsavedImport(session.supabase, batchId);
+    return { error: code };
   }
 
   const batch = await loadImportBatch(session.supabase, batchId);
@@ -316,6 +283,8 @@ async function stageAnswerDocument(input: {
   bytes: Uint8Array;
   kind: "docx" | "pdf";
   matchBatchId: string | null;
+  /** When true, the batch row already exists (signed PDF upload). */
+  skipInsert?: boolean;
 }): Promise<{ error?: string; matchSummary?: ImportUploadState["matchSummary"] }> {
   let chunks: string[] = [];
   if (input.kind === "docx") {
@@ -386,24 +355,43 @@ async function stageAnswerDocument(input: {
     }
   }
 
-  const { error: createError } = await input.session.supabase.from("import_batches").insert({
-    id: input.batchId,
-    created_by: input.session.adminId,
-    status: "in_review",
-    source_filename: input.filename,
-    source_bytes: input.bytes.byteLength,
-    source_sha256: input.sha256,
-    exam_paper_id: null,
-    storage_path: input.storagePath,
-    source_kind: input.kind,
-    document_role: "answers",
-    answer_key: parsed,
-    answer_match_summary: answerMatchSummary,
-  });
-  if (createError) {
-    logImportUploadFailure("batch", createError);
-    await removeImportSource(input.storagePath);
-    return { error: "uploadFailed" };
+  if (input.skipInsert) {
+    const { error: updateError } = await input.session.supabase
+      .from("import_batches")
+      .update({
+        status: "in_review",
+        source_bytes: input.bytes.byteLength,
+        source_sha256: input.sha256,
+        document_role: "answers",
+        answer_key: parsed,
+        answer_match_summary: answerMatchSummary,
+        exam_paper_id: null,
+      })
+      .eq("id", input.batchId);
+    if (updateError) {
+      logImportUploadFailure("batch", updateError);
+      return { error: "uploadFailed" };
+    }
+  } else {
+    const { error: createError } = await input.session.supabase.from("import_batches").insert({
+      id: input.batchId,
+      created_by: input.session.adminId,
+      status: "in_review",
+      source_filename: input.filename,
+      source_bytes: input.bytes.byteLength,
+      source_sha256: input.sha256,
+      exam_paper_id: null,
+      storage_path: input.storagePath,
+      source_kind: input.kind,
+      document_role: "answers",
+      answer_key: parsed,
+      answer_match_summary: answerMatchSummary,
+    });
+    if (createError) {
+      logImportUploadFailure("batch", createError);
+      await removeImportSource(input.storagePath);
+      return { error: "uploadFailed" };
+    }
   }
 
   await writeAuditLog({
@@ -419,6 +407,221 @@ async function stageAnswerDocument(input: {
     },
   });
   return { matchSummary };
+}
+
+/**
+ * Begin a private signed PDF upload. File bytes never enter the server-action body.
+ * Only content.edit admins may call this.
+ */
+export async function beginImportPdfSignedUploadAction(input: {
+  filename: string;
+  byteSize: number;
+  contentSha256: string;
+  documentRole?: string;
+  examPaperId?: string | null;
+  matchBatchId?: string | null;
+}): Promise<ImportPdfSignedBegin> {
+  const session = await editor();
+  if (!session) return { status: "error", error: "permission" };
+  const documentRole = parseDocumentRole(input.documentRole ?? "combined");
+  const originalName = input.filename.split(/[/\\]/).pop()?.trim() ?? "";
+  if (detectImportFileKind(originalName, "application/pdf") !== "pdf") {
+    return { status: "error", error: "unsupportedFormat" };
+  }
+  if (!/^[a-f0-9]{64}$/i.test(input.contentSha256)) return { status: "error", error: "invalid" };
+  if (!Number.isFinite(input.byteSize) || input.byteSize < 1 || input.byteSize > MAX_IMPORT_PDF_BYTES) {
+    return { status: "error", error: "file_too_large" };
+  }
+
+  const sha256 = input.contentSha256.toLowerCase();
+  const existing = await findOpenImportBatchByHash(session.supabase, sha256);
+  if (existing?.status === "failed") {
+    await retireEmptyFailedImport(session.supabase, existing.id);
+  }
+  const stillOpen = await findOpenImportBatchByHash(session.supabase, sha256);
+  if (stillOpen) {
+    return { status: "ok", batchId: stillOpen.id, storagePath: "", token: "", bucket: IMPORT_BUCKET, resume: true };
+  }
+
+  const batchId = randomUUID();
+  const signed = await createImportPdfSignedUpload(batchId, sha256);
+  if (!signed.ok) {
+    logImportUploadFailure("sign", new Error(signed.error));
+    return { status: "error", error: "storageFailed" };
+  }
+
+  const filename = safeImportFilename(originalName, "pdf");
+  const linkedPaperId = documentRole === "answers" ? null : (input.examPaperId || null);
+  const { error: createError } = await session.supabase.from("import_batches").insert({
+    id: batchId,
+    created_by: session.adminId,
+    status: "uploaded",
+    source_filename: filename,
+    source_bytes: Math.floor(input.byteSize),
+    source_sha256: sha256,
+    exam_paper_id: linkedPaperId,
+    storage_path: signed.storagePath,
+    source_kind: "pdf",
+    document_role: documentRole,
+  });
+  if (createError) {
+    logImportUploadFailure("batch", createError);
+    await removeImportPdfObject(signed.storagePath);
+    return { status: "error", error: "uploadFailed" };
+  }
+
+  await writeAuditLog({
+    adminId: session.adminId,
+    action: "import_pdf_signed_begin",
+    entityType: "import_batches",
+    entityId: batchId,
+    metadata: {
+      sha256,
+      bytes: input.byteSize,
+      documentRole,
+      matchBatchId: input.matchBatchId ?? null,
+    },
+  });
+
+  return {
+    status: "ok",
+    batchId,
+    storagePath: signed.storagePath,
+    token: signed.token,
+    bucket: signed.bucket,
+  };
+}
+
+/** After the browser uploads to the signed URL, extract and stage from private storage. */
+export async function finalizeImportPdfSignedUploadAction(input: {
+  batchId: string;
+  documentRole?: string;
+  matchBatchId?: string | null;
+}): Promise<ImportPdfSignedFinalize> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  if (!/^[0-9a-f-]{36}$/i.test(input.batchId)) return { error: "invalid" };
+  const documentRole = parseDocumentRole(input.documentRole ?? "combined");
+
+  const { data: batch, error: batchError } = await session.supabase
+    .from("import_batches")
+    .select("id, status, storage_path, source_sha256, source_filename, exam_paper_id, created_by")
+    .eq("id", input.batchId)
+    .maybeSingle();
+  if (batchError || !batch) return { error: "notFound" };
+  if (batch.created_by !== session.adminId) return { error: "permission" };
+  if (batch.status !== "uploaded") return { error: "invalid" };
+  const storagePath = typeof batch.storage_path === "string" ? batch.storage_path : "";
+  if (!storagePath) return { error: "storageFailed" };
+
+  const downloaded = await downloadImportPdfForFinalize(storagePath);
+  if (!downloaded.ok) {
+    await discardUnsavedImport(session.supabase, input.batchId);
+    await removeImportPdfObject(storagePath);
+    return { error: downloaded.error === "file_too_large" ? "file_too_large" : "storageFailed" };
+  }
+  const bytes = downloaded.bytes;
+  const sha256 = sha256Hex(bytes);
+  if (typeof batch.source_sha256 === "string" && batch.source_sha256.toLowerCase() !== sha256) {
+    await discardUnsavedImport(session.supabase, input.batchId);
+    await removeImportPdfObject(storagePath);
+    return { error: "uploadFailed" };
+  }
+
+  if (documentRole === "answers") {
+    const answerResult = await stageAnswerDocument({
+      session,
+      batchId: input.batchId,
+      storagePath,
+      filename: String(batch.source_filename ?? "answers.pdf"),
+      sha256,
+      bytes,
+      kind: "pdf",
+      matchBatchId: input.matchBatchId ?? null,
+      skipInsert: true,
+    });
+    if (answerResult.error) {
+      await discardUnsavedImport(session.supabase, input.batchId);
+      await removeImportPdfObject(storagePath);
+      return { error: answerResult.error };
+    }
+    revalidatePath(importRoot);
+    return { batchId: input.batchId, role: "answers", matchSummary: answerResult.matchSummary };
+  }
+
+  const pdf = await extractImportPdf(bytes);
+  if (pdf.status === "rejected") {
+    logImportUploadFailure("parse", new Error(pdf.code));
+    await discardUnsavedImport(session.supabase, input.batchId);
+    await removeImportPdfObject(storagePath);
+    return { error: pdf.code === "scanned" ? "needsOcr" : pdf.code };
+  }
+  const objective = extractQuestions(blocksFromPlainText(pdf.text));
+  if (objective.questions.length === 0) {
+    await discardUnsavedImport(session.supabase, input.batchId);
+    await removeImportPdfObject(storagePath);
+    return { error: "unreadable" };
+  }
+  try {
+    await session.supabase
+      .from("import_batches")
+      .update({ source_bytes: bytes.byteLength, source_sha256: sha256, document_role: documentRole })
+      .eq("id", input.batchId);
+    await finalizeExtractedBatch(session.supabase, { batchId: input.batchId, storagePath, result: objective });
+    await writeAuditLog({
+      adminId: session.adminId,
+      action: "import_upload",
+      entityType: "import_batches",
+      entityId: input.batchId,
+      metadata: {
+        sha256,
+        bytes: bytes.byteLength,
+        questions: objective.questions.length,
+        sourceKind: "pdf",
+        signed: true,
+        notes: pdf.notes,
+      },
+    });
+  } catch (error) {
+    logImportUploadFailure("stage", error);
+    const code = classifyImportUploadFailure(error);
+    await discardUnsavedImport(session.supabase, input.batchId);
+    await removeImportPdfObject(storagePath);
+    return { error: code };
+  }
+
+  const loaded = await loadImportBatch(session.supabase, input.batchId);
+  if (loaded?.examPaperId) {
+    const objectiveSection = loaded.sections.find((section) => section.kind === "objective" && !section.examPaperId);
+    if (objectiveSection) {
+      await session.supabase.rpc("admin_link_import_section_paper", {
+        p_section_id: objectiveSection.id,
+        p_paper_id: loaded.examPaperId,
+      });
+    }
+    const { data: paper } = await session.supabase.from("exam_papers").select("subject_id").eq("id", loaded.examPaperId).maybeSingle();
+    if (paper?.subject_id) await attachDuplicateMatches(session.supabase, loaded);
+  }
+  revalidatePath(importRoot);
+  return { batchId: input.batchId, role: documentRole };
+}
+
+export async function abortImportPdfSignedUploadAction(batchId: string): Promise<{ ok: true } | { error: string }> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  if (!/^[0-9a-f-]{36}$/i.test(batchId)) return { error: "invalid" };
+  const { data: batch } = await session.supabase
+    .from("import_batches")
+    .select("id, status, storage_path, created_by")
+    .eq("id", batchId)
+    .maybeSingle();
+  if (!batch || batch.created_by !== session.adminId) return { error: "permission" };
+  if (batch.status !== "uploaded") return { error: "invalid" };
+  const storagePath = typeof batch.storage_path === "string" ? batch.storage_path : null;
+  await discardUnsavedImport(session.supabase, batchId);
+  await removeImportPdfObject(storagePath);
+  revalidatePath(importRoot);
+  return { ok: true };
 }
 
 export async function attachImportPaperAction(formData: FormData) {

@@ -263,6 +263,7 @@ begin
         'learningMode', learning_mode,
         'feedbackMode', feedback_mode,
         'submittedAt', submitted_at,
+        'sortAt', sort_at,
         'percentage', percentage,
         'questionType', case when theory then 'theory' else 'objective' end,
         'assessmentStatus', assessment_status,

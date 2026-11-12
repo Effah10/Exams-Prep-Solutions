@@ -179,6 +179,27 @@ export function trustedAppRedirectLocation(
   return origin ? new URL(path, `${origin}/`).href : path;
 }
 
+/** Loopback hosts used for local Next + local Supabase. Production never serves these. */
+export function isLoopbackHostname(hostname: string | null | undefined): boolean {
+  const host = (hostname ?? "").toLowerCase();
+  return host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "::1";
+}
+
+/**
+ * Anonymous middleware login redirects: stay on the loopback origin when the request
+ * already is local, even if NEXT_PUBLIC_APP_URL still points at a hosted preview.
+ * Production (non-loopback) keeps absolute APP_URL behaviour for Hostinger/proxies.
+ */
+export function middlewareLoginRedirectLocation(
+  pathWithSearch: string,
+  configuredAppUrl: string | undefined | null,
+  requestHostname: string | null | undefined,
+): string {
+  const path = pathWithSearch.startsWith("/") ? pathWithSearch : `/${pathWithSearch}`;
+  if (isLoopbackHostname(requestHostname)) return path;
+  return trustedAppRedirectLocation(path, configuredAppUrl);
+}
+
 /** The completion cookie is a two-minute notice. It is not a session. */
 export function passwordUpdatedCookieOptions(nodeEnv: string | undefined = process.env.NODE_ENV) {
   return {

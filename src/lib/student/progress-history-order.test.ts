@@ -3,53 +3,59 @@ import test from "node:test";
 
 import { parseProgressHistory } from "./progress/parse.ts";
 
-test("progress history parser sorts newest submittedAt first", () => {
+test("progress history parser preserves RPC page order even when submittedAt conflicts with sortAt", () => {
   const parsed = parseProgressHistory({
     total: 3,
     limit: 10,
     offset: 0,
     items: [
       {
-        id: "old-2025",
+        id: "released-late",
         subjectId: "s",
         subjectName: "Social Studies",
         subjectSlug: "social-studies",
         learningMode: "mock",
-        feedbackMode: "instant",
-        submittedAt: "2025-11-12T10:00:00.000Z",
-        percentage: 40,
-        questionType: "objective",
-        resultUnread: false,
+        feedbackMode: "end",
+        submittedAt: "2026-10-01T10:00:00.000Z",
+        sortAt: "2026-11-12T10:00:00.000Z",
+        percentage: 80,
+        questionType: "theory",
+        assessmentStatus: "marked",
+        resultUnread: true,
       },
       {
-        id: "new-2026",
+        id: "submitted-recent",
         subjectId: "s",
         subjectName: "English Language",
         subjectSlug: "english-language",
         learningMode: "mock",
         feedbackMode: "instant",
-        submittedAt: "2026-11-12T10:00:00.000Z",
+        submittedAt: "2026-11-10T10:00:00.000Z",
+        sortAt: "2026-11-10T10:00:00.000Z",
         percentage: 100,
         questionType: "objective",
         resultUnread: true,
       },
       {
-        id: "mid-2026",
+        id: "older",
         subjectId: "s",
         subjectName: "Social Studies",
         subjectSlug: "social-studies",
         learningMode: "mock",
         feedbackMode: "instant",
-        submittedAt: "2026-10-20T10:00:00.000Z",
-        percentage: 100,
+        submittedAt: "2026-09-01T10:00:00.000Z",
+        sortAt: "2026-09-01T10:00:00.000Z",
+        percentage: 40,
         questionType: "objective",
-        resultUnread: true,
+        resultUnread: false,
       },
     ],
   });
   assert.ok(parsed);
+  // Must not re-order by submittedAt (which would put submitted-recent first).
   assert.deepEqual(
     parsed!.items.map((item) => item.id),
-    ["new-2026", "mid-2026", "old-2025"],
+    ["released-late", "submitted-recent", "older"],
   );
+  assert.equal(parsed!.items[0].sortAt, "2026-11-12T10:00:00.000Z");
 });

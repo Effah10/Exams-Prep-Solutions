@@ -5604,7 +5604,7 @@
         "saveFailed": "Enregistrement impossible.",
         "answer": "Confirmez la réponse sélectionnée avant d'enregistrer ce brouillon.",
         "warnings": "Accusez réception des problèmes d'explication avant d'enregistrer ce brouillon.",
-        "duplicate": "Choisissez comment traiter les doublons avant d'enregistrer ce brouillon.",
+        "duplicate": "Un import ouvert existe déjà pour ce fichier.",
         "locked": "Cette question est déjà enregistrée.",
         "protected": "Cette question est publiée. Ouvrez-la dans la banque pour la modifier.",
         "storage": "Le fichier téléversé n'a pas pu être retiré.",
@@ -5628,7 +5628,8 @@
         "too_long": "Le texte du PDF est trop long pour un seul import.",
         "timeout": "L’extraction PDF a expiré. Essayez un fichier plus petit.",
         "unsupported": "Ce format PDF n’est pas pris en charge.",
-        "configuration": "L’extraction PDF n’est pas configurée sur ce serveur."
+        "configuration": "L’extraction PDF n’est pas configurée sur ce serveur.",
+        "useSignedUpload": "Les PDF doivent utiliser le téléversement signé privé."
       },
       "savedNotOnPaper": "{count, plural, one {# question enregistrée n’est pas dans cette épreuve.} other {# questions enregistrées ne sont pas dans cette épreuve.}}",
       "openPaperCount": "{count, plural, =0 {Ouvrir l’épreuve · aucune question} one {Ouvrir l’épreuve · # question} other {Ouvrir l’épreuve · # questions}}",

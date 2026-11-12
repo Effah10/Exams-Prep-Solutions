@@ -21,6 +21,7 @@ import {
   passwordUpdatedLoginDestination,
   passwordUpdatedRedirectLocation,
   passwordUpdatedRedirectOrigin,
+  middlewareLoginRedirectLocation,
   trustedAppRedirectLocation,
   recoveryCallbackUrl,
   recoveryForgotPath,
@@ -147,6 +148,18 @@ test("mocked recovery completion stays successful after the reset session is gon
   assert.equal(passwordUpdatedRedirectLocation(null, null), "/login");
   assert.equal(trustedAppRedirectLocation("/reset-password", "https://examprepsolutions.com"), "https://examprepsolutions.com/reset-password");
   assert.equal(trustedAppRedirectLocation("/reset-password", "https://0.0.0.0:3000"), "/reset-password");
+  assert.equal(
+    middlewareLoginRedirectLocation("/login?next=%2Fstudent%2Fmock", "https://exams-prep-solutions.vercel.app", "localhost"),
+    "/login?next=%2Fstudent%2Fmock",
+  );
+  assert.equal(
+    middlewareLoginRedirectLocation("/login?next=%2Fstudent%2Fmock", "https://exams-prep-solutions.vercel.app", "127.0.0.1"),
+    "/login?next=%2Fstudent%2Fmock",
+  );
+  assert.equal(
+    middlewareLoginRedirectLocation("/login?next=%2Fstudent%2Fmock", "https://exams-prep-solutions.vercel.app", "exams-prep-solutions.vercel.app"),
+    "https://exams-prep-solutions.vercel.app/login?next=%2Fstudent%2Fmock",
+  );
   assert.equal(recoveryLoginBounce({ hasRecoveryUser: true, passwordUpdated: true }), null);
   assert.equal(recoveryLoginBounce({ hasRecoveryUser: false, passwordUpdated: true }), null);
   assert.equal(recoveryLoginBounce({ hasRecoveryUser: true, passwordUpdated: false }), "/reset-password");

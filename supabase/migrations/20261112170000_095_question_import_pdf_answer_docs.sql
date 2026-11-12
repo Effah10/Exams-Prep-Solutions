@@ -1,5 +1,6 @@
 -- 095: Question import PDF + separate answer documents (draft matching metadata).
 -- Does not publish content. Keeps Tutor PDF pipeline unchanged.
+-- Bucket configuration failures are visible — never swallowed.
 
 alter table public.import_batches
   add column if not exists source_kind text,
@@ -44,11 +45,23 @@ comment on column public.import_batches.answer_key is
 comment on column public.import_batches.answer_match_summary is
   'Matched / unmatched / conflicting answer application summary for staff review.';
 
--- Private bucket: accept PDF alongside DOCX. Prefer per-file uploads; do not raise request body to 200 MB.
+-- Private bucket must exist, stay private, accept PDF, and allow 20 MB objects.
+-- Prefer per-file signed uploads; do not raise the server-action body limit to 200 MB.
 do $$
+declare
+  v_updated integer := 0;
+  v_public boolean;
+  v_limit bigint;
+  v_mimes text[];
 begin
+  if to_regclass('storage.buckets') is null then
+    raise exception 'IMPORT_BUCKET_SCHEMA_MISSING: storage.buckets is unavailable'
+      using errcode = 'P0001';
+  end if;
+
   update storage.buckets
   set
+    public = false,
     file_size_limit = 20971520,
     allowed_mime_types = array[
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -56,9 +69,34 @@ begin
       'application/pdf'
     ]
   where id = 'question-imports';
+
+  get diagnostics v_updated = row_count;
+  if v_updated = 0 then
+    raise exception 'IMPORT_BUCKET_MISSING: question-imports bucket was not found'
+      using errcode = 'P0001';
+  end if;
+
+  select b.public, b.file_size_limit, b.allowed_mime_types
+    into v_public, v_limit, v_mimes
+  from storage.buckets b
+  where b.id = 'question-imports';
+
+  if v_public is distinct from false then
+    raise exception 'IMPORT_BUCKET_NOT_PRIVATE: question-imports must remain private'
+      using errcode = 'P0001';
+  end if;
+  if v_limit is distinct from 20971520 then
+    raise exception 'IMPORT_BUCKET_LIMIT: question-imports file_size_limit must be 20971520'
+      using errcode = 'P0001';
+  end if;
+  if v_mimes is null
+     or not ('application/pdf' = any (v_mimes))
+     or not ('application/vnd.openxmlformats-officedocument.wordprocessingml.document' = any (v_mimes)) then
+    raise exception 'IMPORT_BUCKET_MIME: question-imports must allow DOCX and PDF'
+      using errcode = 'P0001';
+  end if;
 exception
-  when undefined_table then
-    null;
   when insufficient_privilege then
-    null;
+    raise exception 'IMPORT_BUCKET_PRIVILEGE: cannot configure question-imports bucket'
+      using errcode = '42501';
 end $$;

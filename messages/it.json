@@ -5604,7 +5604,7 @@
         "saveFailed": "Salvataggio non riuscito.",
         "answer": "Conferma la risposta selezionata prima di salvare questa bozza.",
         "warnings": "Prendi atto dei problemi della spiegazione prima di salvare questa bozza.",
-        "duplicate": "Scegli come gestire i duplicati prima di salvare questa bozza.",
+        "duplicate": "Esiste già un import aperto per questo file.",
         "locked": "Questa domanda è già salvata.",
         "protected": "Questa domanda è pubblicata. Aprilo nella banca per modificarla.",
         "storage": "Il file caricato non è stato rimosso.",
@@ -5628,7 +5628,8 @@
         "too_long": "Il testo del PDF è troppo lungo per un solo import.",
         "timeout": "Estrazione PDF scaduta. Prova un file più piccolo.",
         "unsupported": "Questo formato PDF non è supportato.",
-        "configuration": "L’estrazione PDF non è configurata su questo server."
+        "configuration": "L’estrazione PDF non è configurata su questo server.",
+        "useSignedUpload": "I PDF devono usare il caricamento firmato privato."
       },
       "savedNotOnPaper": "{count, plural, one {# domanda salvata non è in questa prova.} other {# domande salvate non sono in questa prova.}}",
       "openPaperCount": "{count, plural, =0 {Apri prova · nessuna domanda} one {Apri prova · # domanda} other {Apri prova · # domande}}",

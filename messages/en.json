@@ -5604,7 +5604,7 @@
         "saveFailed": "Changes could not be saved.",
         "answer": "Confirm the selected answer before saving this draft.",
         "warnings": "Acknowledge the explanation issues before saving this draft.",
-        "duplicate": "Choose how to handle possible duplicates before saving this draft.",
+        "duplicate": "An open import for this file already exists.",
         "locked": "This question is already saved.",
         "protected": "This question is published. Open it in the question bank to edit it.",
         "storage": "The uploaded file could not be removed.",
@@ -5628,7 +5628,8 @@
         "too_long": "The PDF text is too long for one import.",
         "timeout": "PDF extraction timed out. Try a smaller file.",
         "unsupported": "This PDF format is not supported.",
-        "configuration": "PDF extraction is not configured on this server."
+        "configuration": "PDF extraction is not configured on this server.",
+        "useSignedUpload": "PDF files must use the private signed upload path."
       },
       "savedNotOnPaper": "{count, plural, one {# saved question is not on this paper.} other {# saved questions are not on this paper.}}",
       "openPaperCount": "{count, plural, =0 {Open paper · no questions} one {Open paper · # question} other {Open paper · # questions}}",
