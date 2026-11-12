@@ -3,7 +3,10 @@ import type { QuestionDifficulty } from "@/lib/content/question-rules";
 
 export const EXTRACTOR_VERSION = "docx-1";
 export const IMPORT_BUCKET = "question-imports";
+/** DOCX and default server-action body uploads. */
 export const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
+/** Individual PDFs via private storage (not a 200 MB request body). */
+export const MAX_IMPORT_PDF_BYTES = 20 * 1024 * 1024;
 
 export type ImportBatchStatus = "uploaded" | "extracted" | "failed" | "in_review" | "completed" | "abandoned";
 export type ImportReviewState = "pending" | "approved" | "excluded" | "saved";
@@ -177,14 +180,14 @@ export function importListStatus(
   return stored;
 }
 
-export type ImportListBadge = "in_review" | "completed" | "failed" | "removed";
+export type ImportListBadge = "in_review" | "drafts_saved" | "failed" | "removed";
 export type ImportDocumentKind = "objective" | "theory" | "mixed";
 
-/** Short list badge. Early and in-progress batches share In review. */
+/** Short list badge. “Drafts saved” means bank drafts exist — not published to students. */
 export function importListBadge(status: ImportBatchStatus): ImportListBadge {
   if (status === "abandoned") return "removed";
   if (status === "failed") return "failed";
-  if (status === "completed") return "completed";
+  if (status === "completed") return "drafts_saved";
   return "in_review";
 }
 
@@ -201,14 +204,14 @@ export function importDocumentKind(
   return null;
 }
 
-export type ImportListProgress = "needs" | "ready" | "saved" | "skipped" | "none";
+export type ImportListProgress = "needs" | "ready" | "drafts" | "skipped" | "none";
 
-/** One progress phrase for the list. Review work comes before a saved count. */
+/** One progress phrase for the list. Review work comes before draft counts. */
 export function importListProgress(progress: { total: number; saved: number; skipped: number; ready: number; needs: number }): ImportListProgress {
   if (progress.total === 0) return "none";
   if (progress.needs > 0) return "needs";
   if (progress.ready > 0) return "ready";
-  if (progress.saved > 0) return "saved";
+  if (progress.saved > 0) return "drafts";
   if (progress.skipped > 0) return "skipped";
   return "none";
 }

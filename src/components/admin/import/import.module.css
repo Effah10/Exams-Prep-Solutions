@@ -19,14 +19,54 @@
   border: 1px dashed var(--admin-border);
   border-radius: 0.85rem;
   padding: 0.85rem 1rem;
-  max-width: 36rem;
+  max-width: 42rem;
 }
 
-.uploadBox button[type="submit"] {
+.uploadBox button[type="submit"],
+.uploadBox button[type="button"].button,
+.uploadBox > button {
   justify-self: start;
   min-height: 2.35rem;
   padding-inline: 0.85rem;
   font-size: 0.86rem;
+}
+
+.queueList {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.queueItem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(9rem, auto) auto;
+  gap: 0.55rem;
+  align-items: center;
+  border: 1px solid var(--admin-border);
+  border-radius: 0.7rem;
+  padding: 0.55rem 0.7rem;
+}
+
+.queueName {
+  margin: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .hint {

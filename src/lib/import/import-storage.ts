@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-import { IMPORT_BUCKET, MAX_IMPORT_BYTES } from "@/lib/import/batch-rules";
+import { IMPORT_BUCKET, MAX_IMPORT_BYTES, MAX_IMPORT_PDF_BYTES } from "@/lib/import/batch-rules";
 import { isImportHarnessActive } from "@/lib/import/harness-flags";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -23,13 +23,19 @@ export function sha256Hex(bytes: Uint8Array) {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-export function importObjectPath(batchId: string, sha256: string) {
-  return `${batchId}/${sha256}.docx`;
+export function importObjectPath(batchId: string, sha256: string, kind: "docx" | "pdf" = "docx") {
+  return `${batchId}/${sha256}.${kind}`;
 }
 
-export async function uploadImportSource(batchId: string, sha256: string, bytes: Uint8Array) {
-  if (bytes.byteLength > MAX_IMPORT_BYTES) throw new Error("file_too_large");
-  const objectPath = importObjectPath(batchId, sha256);
+export async function uploadImportSource(
+  batchId: string,
+  sha256: string,
+  bytes: Uint8Array,
+  kind: "docx" | "pdf" = "docx",
+) {
+  const limit = kind === "pdf" ? MAX_IMPORT_PDF_BYTES : MAX_IMPORT_BYTES;
+  if (bytes.byteLength > limit) throw new Error("file_too_large");
+  const objectPath = importObjectPath(batchId, sha256, kind);
   if (harnessStorageEnabled()) {
     const target = harnessFile(objectPath);
     fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -37,8 +43,12 @@ export async function uploadImportSource(batchId: string, sha256: string, bytes:
     return objectPath;
   }
   const admin = createSupabaseAdminClient();
+  const contentType =
+    kind === "pdf"
+      ? "application/pdf"
+      : "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
   const { error } = await admin.storage.from(IMPORT_BUCKET).upload(objectPath, bytes, {
-    contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    contentType,
     upsert: false,
   });
   if (error) {
@@ -82,4 +92,11 @@ export async function removeImportSource(objectPath: string | null): Promise<{ o
 export function safeDocxFilename(name: string) {
   const base = name.split(/[/\\]/).pop()?.trim() ?? "upload.docx";
   return base.toLowerCase().endsWith(".docx") ? base : `${base}.docx`;
+}
+
+export function safeImportFilename(name: string, kind: "docx" | "pdf") {
+  const base = name.split(/[/\\]/).pop()?.trim() || (kind === "pdf" ? "upload.pdf" : "upload.docx");
+  const lower = base.toLowerCase();
+  if (kind === "pdf") return lower.endsWith(".pdf") ? base : `${base}.pdf`;
+  return lower.endsWith(".docx") ? base : `${base}.docx`;
 }

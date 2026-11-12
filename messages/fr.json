@@ -5227,9 +5227,9 @@
       "backToList": "Liste des imports",
       "uploadRules": "DOCX uniquement, jusqu’à 10 Mo. Les macros, fichiers chiffrés et autres formats sont refusés.",
       "unsupportedFormats": "PDF, documents scannés et autres formats ne sont pas pris en charge dans cette phase.",
-      "uploadHeading": "Téléverser le document",
-      "formatHint": "Fichier Word .docx, 10 Mo maximum. Les PDF, numérisations, fichiers chiffrés et macros ne sont pas acceptés.",
-      "fileLabel": "Document Word",
+      "uploadHeading": "Téléverser des documents",
+      "formatHint": "DOCX jusqu’à 10 Mo, ou PDF avec texte sélectionnable jusqu’à 20 Mo. Envoyez les fichiers séparément. Fichiers chiffrés, endommagés ou avec macros refusés.",
+      "fileLabel": "Documents questions ou réponses",
       "uploadAction": "Téléverser et extraire",
       "uploading": "Téléversement…",
       "emptyList": "Aucun import pour l’instant.",
@@ -5344,15 +5344,15 @@
       "listCountsTheory": "{total, plural, one {# question} other {# questions}} · {needs} à vérifier · {ready} prêtes à enregistrer · {saved} enregistrées · {blocked} bloquées · {skipped} ignorées",
       "listBadges": {
         "in_review": "En révision",
-        "completed": "Terminé",
         "failed": "Échec",
-        "removed": "Retiré"
+        "removed": "Retiré",
+        "drafts_saved": "Brouillons enregistrés"
       },
       "listProgress": {
         "needs": "{count, plural, one {# à vérifier} other {# à vérifier}}",
         "ready": "{count, plural, one {# prête à enregistrer} other {# prêtes à enregistrer}}",
-        "saved": "{count, plural, one {# enregistrée} other {# enregistrées}}",
-        "skipped": "{count, plural, one {# ignorée} other {# ignorées}}"
+        "skipped": "{count, plural, one {# ignorée} other {# ignorées}}",
+        "drafts": "{count, plural, one {# brouillon dans la banque} other {# brouillons dans la banque}}"
       },
       "linkedPaperUnknown": "Épreuve liée",
       "removed": "Retiré",
@@ -5594,7 +5594,7 @@
       "errors": {
         "permission": "Vous n’avez pas la permission d’importer des questions.",
         "missingFile": "Choisissez un fichier DOCX.",
-        "unsupportedFormat": "Seuls les fichiers .docx sont pris en charge.",
+        "unsupportedFormat": "Seuls les fichiers .docx et .pdf sont acceptés.",
         "uploadFailed": "Le fichier n’a pas pu être téléversé.",
         "storageFailed": "Nous n’avons pas pu téléverser ce document de façon sécurisée. Réessayez. Si le problème continue, contactez un administrateur.",
         "theoryStorageUnavailable": "Ce document de théorie n’a pas pu être préparé parce que le stockage d’import de théorie n’est pas encore disponible sur cette base. Les documents objectifs peuvent encore être téléversés.",
@@ -5610,7 +5610,7 @@
         "storage": "Le fichier téléversé n'a pas pu être retiré.",
         "cleanup": "L'import n'a pas pu être entièrement supprimé.",
         "conflict": "Cette question a changé depuis que vous l’avez ouverte.",
-        "file_too_large": "Document supérieur à 10 Mo.",
+        "file_too_large": "DOCX ≤ 10 Mo. PDF ≤ 20 Mo.",
         "macro_document": "Documents avec macros refusés.",
         "not_docx": "Document Word invalide.",
         "malformed_xml": "Document illisible.",
@@ -5619,7 +5619,16 @@
         "notApproved": "Approuvez l’élément de théorie avant de l’enregistrer dans la banque.",
         "scope": "Cet élément a encore un avertissement non résolu sur la portée de l’énoncé et de la réponse.",
         "marks": "Chaque point de correction doit avoir des points supérieurs à zéro.",
-        "duplicatePaper": "Une épreuve avec cette matière, cette année, ce numéro et ce type existe déjà. Liez cette épreuve."
+        "duplicatePaper": "Une épreuve avec cette matière, cette année, ce numéro et ce type existe déjà. Liez cette épreuve.",
+        "needsOcr": "Ce PDF n’a pas de texte sélectionnable. OCR ou relecture manuelle requis.",
+        "scanned": "Ce PDF semble scanné. OCR ou relecture manuelle requis.",
+        "encrypted": "Les PDF chiffrés ne sont pas acceptés.",
+        "malformed": "Le PDF n’a pas pu être lu.",
+        "too_many_pages": "Le PDF a trop de pages pour un seul import.",
+        "too_long": "Le texte du PDF est trop long pour un seul import.",
+        "timeout": "L’extraction PDF a expiré. Essayez un fichier plus petit.",
+        "unsupported": "Ce format PDF n’est pas pris en charge.",
+        "configuration": "L’extraction PDF n’est pas configurée sur ce serveur."
       },
       "savedNotOnPaper": "{count, plural, one {# question enregistrée n’est pas dans cette épreuve.} other {# questions enregistrées ne sont pas dans cette épreuve.}}",
       "openPaperCount": "{count, plural, =0 {Ouvrir l’épreuve · aucune question} one {Ouvrir l’épreuve · # question} other {Ouvrir l’épreuve · # questions}}",
@@ -5673,7 +5682,29 @@
         "scope": "La portée de l’énoncé et de la réponse n’est pas résolue.",
         "marks": "Les points du guide de correction manquent.",
         "duplicatePaper": "Cette épreuve existe déjà."
-      }
+      },
+      "journeyHint": "Parcours : Téléverser → Extraire → Relire → Enregistrer les brouillons → Publier via les contrôles autorisés.",
+      "defaultRoleLabel": "Rôle du document par défaut",
+      "roleLabel": "Rôle du document",
+      "matchBatchLabel": "Associer les réponses à un import de questions (id)",
+      "matchBatchPlaceholder": "Coller l’id du lot questions",
+      "queueRemove": "Retirer",
+      "retryRemove": "Ignorer",
+      "queueRetry": "Réessayer",
+      "roles": {
+        "combined": "Questions et réponses ensemble",
+        "questions": "Questions seulement",
+        "answers": "Réponses / barème"
+      },
+      "queueStatus": {
+        "queued": "En file",
+        "uploading": "Téléversement",
+        "extracting": "Extraction",
+        "review": "Prêt à relire",
+        "failed": "Échec",
+        "cancelled": "Annulé"
+      },
+      "postSaveHint": "Les brouillons ne sont pas disponibles dans Examens ou Mock tant que vous n’avez pas publié via les contrôles autorisés."
     },
     "questionBank": {
       "untitledPaper": "Épreuve sans titre",

@@ -5227,9 +5227,9 @@
       "backToList": "Elenco import",
       "uploadRules": "Solo DOCX, fino a 10 MB. Macro, file crittografati e altri formati sono rifiutati.",
       "unsupportedFormats": "PDF, documenti scansionati e altri formati non sono supportati in questa fase.",
-      "uploadHeading": "Carica il documento",
-      "formatHint": "File Word .docx fino a 10 MB. PDF, scansioni, file crittografati e macro non sono accettati.",
-      "fileLabel": "Documento Word",
+      "uploadHeading": "Carica documenti",
+      "formatHint": "DOCX fino a 10 MB, o PDF con testo selezionabile fino a 20 MB. Carica i file separatamente. File crittografati, danneggiati o con macro rifiutati.",
+      "fileLabel": "Documenti domande o risposte",
       "uploadAction": "Carica ed estrai",
       "uploading": "Caricamento…",
       "emptyList": "Nessun import ancora.",
@@ -5344,15 +5344,15 @@
       "listCountsTheory": "{total, plural, one {# domanda} other {# domande}} · {needs} da verificare · {ready} pronte da salvare · {saved} salvate · {blocked} bloccate · {skipped} saltate",
       "listBadges": {
         "in_review": "In revisione",
-        "completed": "Completato",
         "failed": "Non riuscito",
-        "removed": "Rimosso"
+        "removed": "Rimosso",
+        "drafts_saved": "Bozze salvate"
       },
       "listProgress": {
         "needs": "{count, plural, one {# da verificare} other {# da verificare}}",
         "ready": "{count, plural, one {# pronta da salvare} other {# pronte da salvare}}",
-        "saved": "{count, plural, one {# salvata} other {# salvate}}",
-        "skipped": "{count, plural, one {# saltata} other {# saltate}}"
+        "skipped": "{count, plural, one {# saltata} other {# saltate}}",
+        "drafts": "{count, plural, one {# bozza nella banca} other {# bozze nella banca}}"
       },
       "linkedPaperUnknown": "Prova collegata",
       "removed": "Rimosso",
@@ -5594,7 +5594,7 @@
       "errors": {
         "permission": "Non hai il permesso di importare domande.",
         "missingFile": "Scegli un file DOCX.",
-        "unsupportedFormat": "Solo file .docx sono supportati.",
+        "unsupportedFormat": "Sono supportati solo file .docx e .pdf.",
         "uploadFailed": "Caricamento non riuscito.",
         "storageFailed": "Non è stato possibile caricare questo documento in modo sicuro. Riprova. Se il problema continua, contatta un amministratore.",
         "theoryStorageUnavailable": "Questo documento di teoria non è stato preparato perché l’archivio di import della teoria non è ancora disponibile su questo database. I documenti oggettivi si possono ancora caricare.",
@@ -5610,7 +5610,7 @@
         "storage": "Il file caricato non è stato rimosso.",
         "cleanup": "L'importazione non è stata eliminata del tutto.",
         "conflict": "Questa domanda è cambiata da quando l’hai aperta.",
-        "file_too_large": "Documento oltre 10 MB.",
+        "file_too_large": "DOCX ≤ 10 MB. PDF ≤ 20 MB.",
         "macro_document": "Documenti con macro rifiutati.",
         "not_docx": "Documento Word non valido.",
         "malformed_xml": "Documento illeggibile.",
@@ -5619,7 +5619,16 @@
         "notApproved": "Approva l'elemento di teoria prima di salvarlo in banca.",
         "scope": "Questo elemento ha ancora un avviso irrisolto sull'ambito di domanda e risposta.",
         "marks": "Ogni punto di correzione richiede un punteggio maggiore di zero.",
-        "duplicatePaper": "Esiste già una prova con questa materia, anno, numero e tipo. Collega quella prova."
+        "duplicatePaper": "Esiste già una prova con questa materia, anno, numero e tipo. Collega quella prova.",
+        "needsOcr": "Questo PDF non ha testo selezionabile. Serve OCR o revisione manuale.",
+        "scanned": "Questo PDF sembra scansionato. Serve OCR o revisione manuale.",
+        "encrypted": "I PDF crittografati non sono accettati.",
+        "malformed": "Il PDF non può essere letto.",
+        "too_many_pages": "Il PDF ha troppe pagine per un solo import.",
+        "too_long": "Il testo del PDF è troppo lungo per un solo import.",
+        "timeout": "Estrazione PDF scaduta. Prova un file più piccolo.",
+        "unsupported": "Questo formato PDF non è supportato.",
+        "configuration": "L’estrazione PDF non è configurata su questo server."
       },
       "savedNotOnPaper": "{count, plural, one {# domanda salvata non è in questa prova.} other {# domande salvate non sono in questa prova.}}",
       "openPaperCount": "{count, plural, =0 {Apri prova · nessuna domanda} one {Apri prova · # domanda} other {Apri prova · # domande}}",
@@ -5673,7 +5682,29 @@
         "scope": "L'ambito di domanda e risposta non è risolto.",
         "marks": "Mancano i punteggi della guida alla correzione.",
         "duplicatePaper": "Questa prova esiste già."
-      }
+      },
+      "journeyHint": "Percorso: Carica → Estrai → Rivedi → Salva bozze → Pubblica con i controlli autorizzati.",
+      "defaultRoleLabel": "Ruolo documento predefinito",
+      "roleLabel": "Ruolo documento",
+      "matchBatchLabel": "Abbina le risposte a un import domande (id lotto)",
+      "matchBatchPlaceholder": "Incolla id del lotto domande",
+      "queueRemove": "Rimuovi",
+      "retryRemove": "Chiudi",
+      "queueRetry": "Riprova",
+      "roles": {
+        "combined": "Domande e risposte insieme",
+        "questions": "Solo domande",
+        "answers": "Risposte / griglia"
+      },
+      "queueStatus": {
+        "queued": "In coda",
+        "uploading": "Caricamento",
+        "extracting": "Estrazione",
+        "review": "Da rivedere",
+        "failed": "Non riuscito",
+        "cancelled": "Annullato"
+      },
+      "postSaveHint": "Le bozze non sono disponibili in Esami o Mock finché non pubblichi con i controlli autorizzati."
     },
     "questionBank": {
       "untitledPaper": "Prova senza titolo",

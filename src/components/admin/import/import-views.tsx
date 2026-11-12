@@ -109,6 +109,8 @@ export async function ImportListView({
       </header>
       {!canEdit ? <Banner tone="info">{t("viewOnly")}</Banner> : null}
       {canEdit ? <ImportUploadForm action={uploadImportDocxAction} examPaperId={examPaperId} /> : null}
+      <p className={styles.hint}>{t("journeyHint")}</p>
+      <p className={styles.hint}>{t("postSaveHint")}</p>
       {!batches ? (
         <Banner tone="error">{t("loadError")}</Banner>
       ) : batches.length ? (
@@ -135,7 +137,11 @@ export async function ImportListView({
                 </div>
                 <span className={styles.listBadge} data-status={badge} data-testid="import-list-badge">{t(`listBadges.${badge}`)}</span>
                 <span className={styles.hint} data-testid="import-list-counts">
-                  {progressKind === "none" ? "—" : t(`listProgress.${progressKind}`, { count: progress[progressKind] })}
+                  {progressKind === "none"
+                    ? "—"
+                    : t(`listProgress.${progressKind}`, {
+                        count: progressKind === "drafts" ? progress.saved : progress[progressKind],
+                      })}
                 </span>
                 <div className={styles.rowActions}>
                   <Link href={`${importHref}/${batch.id}`} className={common.buttonSecondary}>{openLabel}</Link>

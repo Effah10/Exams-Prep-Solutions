@@ -126,7 +126,7 @@ test("a batch with items still in review is not shown as completed", () => {
 test("import list badges, document kind and progress stay short", () => {
   assert.equal(importListBadge("in_review"), "in_review");
   assert.equal(importListBadge("uploaded"), "in_review");
-  assert.equal(importListBadge("completed"), "completed");
+  assert.equal(importListBadge("completed"), "drafts_saved");
   assert.equal(importListBadge("failed"), "failed");
   assert.equal(importListBadge("abandoned"), "removed");
   assert.equal(importDocumentKind(["objective", "theory"], "theory"), "mixed");
@@ -134,7 +134,7 @@ test("import list badges, document kind and progress stay short", () => {
   assert.equal(importDocumentKind([], "objective"), "objective");
   assert.equal(importDocumentKind([], null), null);
   assert.equal(importListProgress({ total: 10, saved: 6, skipped: 0, ready: 0, needs: 4 }), "needs");
-  assert.equal(importListProgress({ total: 10, saved: 10, skipped: 0, ready: 0, needs: 0 }), "saved");
+  assert.equal(importListProgress({ total: 10, saved: 10, skipped: 0, ready: 0, needs: 0 }), "drafts");
   assert.equal(importListProgress({ total: 0, saved: 0, skipped: 0, ready: 0, needs: 0 }), "none");
 });
 
