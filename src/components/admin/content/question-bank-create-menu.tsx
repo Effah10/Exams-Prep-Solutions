@@ -26,13 +26,13 @@ export function QuestionBankCreateMenu({
 
   return (
     <div className={styles.createMenu} ref={rootRef}>
-      <Link href={importHref} className={c.buttonSecondary}>
+      <Link href={importHref} className={c.button}>
         {t("import")}
       </Link>
       <div className={styles.menuWrap}>
         <button
           type="button"
-          className={c.button}
+          className={c.buttonSecondary}
           aria-expanded={open}
           aria-controls={id}
           onClick={() => setOpen((value) => !value)}

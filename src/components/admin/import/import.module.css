@@ -1512,3 +1512,52 @@
 .theoryActionNote {
   flex: 1 1 100%;
 }
+
+.answersReview {
+  display: grid;
+  gap: 1rem;
+}
+
+.answerStats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+}
+
+.answerStats dt {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--admin-muted);
+}
+
+.answerStats dd {
+  margin: 0.15rem 0 0;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.answerIssueList {
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.answerIssueLabel {
+  font-weight: 600;
+}
+
+.saveDraftsWrap {
+  display: grid;
+  gap: 0.25rem;
+  justify-items: start;
+}
+
+.afterSaveLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.65rem;
+}

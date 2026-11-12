@@ -1,0 +1,586 @@
+"use client";
+
+import { ArrowLeft, ArrowRight, Check, FileUp, Plus, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { useMemo, useRef, useState, useTransition } from "react";
+
+import { AdminSelect } from "@/components/admin/content/admin-select";
+import common from "@/components/admin/content/admin-content.module.css";
+import styles from "@/components/admin/import/guided-import.module.css";
+import { adminRoutes } from "@/lib/constants/routes";
+import {
+  abortImportPdfSignedUploadAction,
+  beginImportPdfSignedUploadAction,
+  finalizeImportPdfSignedUploadAction,
+  uploadImportDocxAction,
+  type ImportUploadState,
+} from "@/lib/import/import-batch-actions";
+import {
+  detectImportFileKind,
+  importFileWithinLimit,
+  type ImportDocumentRole,
+} from "@/lib/import/import-queue";
+import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { cn } from "@/utils/cn";
+
+type SubjectOption = { id: string; name: string };
+type DocMode = "combined" | "separate";
+type SlotKind = "combined" | "questions" | "answers";
+type SlotState = {
+  file: File | null;
+  status: "empty" | "ready" | "uploading" | "extracting" | "failed";
+  errorCode: string | null;
+  batchId: string | null;
+};
+
+type PaperDraft = {
+  id: string;
+  country: string;
+  subjectId: string;
+  exam: string;
+  year: string;
+  session: string;
+  paperType: string;
+  mode: DocMode;
+  mixedAcknowledged: boolean;
+  slots: Record<SlotKind, SlotState>;
+};
+
+const COUNTRIES = [
+  { value: "GH", label: "Ghana" },
+  { value: "NG", label: "Nigeria" },
+  { value: "OTHER", label: "Other" },
+];
+
+const EXAMS = [
+  { value: "WASSCE", label: "WASSCE" },
+  { value: "SSSCE", label: "SSSCE" },
+  { value: "BECE", label: "BECE" },
+  { value: "OTHER", label: "Other" },
+];
+
+const SESSIONS = [
+  { value: "", label: "Not specified" },
+  { value: "May/June", label: "May/June" },
+  { value: "Nov/Dec", label: "Nov/Dec" },
+];
+
+const PAPER_TYPES = [
+  { value: "objective", label: "Objective" },
+  { value: "theory", label: "Theory" },
+];
+
+function emptySlot(): SlotState {
+  return { file: null, status: "empty", errorCode: null, batchId: null };
+}
+
+function newPaperId() {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `paper-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+function emptyPaper(): PaperDraft {
+  return {
+    id: newPaperId(),
+    country: "GH",
+    subjectId: "",
+    exam: "WASSCE",
+    year: "",
+    session: "",
+    paperType: "objective",
+    mode: "separate",
+    mixedAcknowledged: false,
+    slots: {
+      combined: emptySlot(),
+      questions: emptySlot(),
+      answers: emptySlot(),
+    },
+  };
+}
+
+function formatBytes(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function looksMixedCompilation(name: string) {
+  return /\b(19|20)\d{2}\s*[-–—]\s*(19|20)\d{2}\b/.test(name) || /objectives?\s+and\s+theory/i.test(name);
+}
+
+async function sha256Hex(file: File) {
+  const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function yearOptions() {
+  const current = new Date().getFullYear();
+  const years = [{ value: "", label: "Choose year" }];
+  for (let year = current; year >= 1990; year -= 1) years.push({ value: String(year), label: String(year) });
+  return years;
+}
+
+function suggestFromFilename(filename: string) {
+  const yearMatch = filename.match(/\b((?:19|20)\d{2})\b/);
+  const exam = /sssce/i.test(filename) ? "SSSCE" : /bece/i.test(filename) ? "BECE" : /wassce/i.test(filename) ? "WASSCE" : "";
+  const paperType = /theory|essay/i.test(filename) ? "theory" : /object|obj\b|mcq/i.test(filename) ? "objective" : "";
+  const session = /nov|dec/i.test(filename) ? "Nov/Dec" : /may|june/i.test(filename) ? "May/June" : "";
+  return {
+    year: yearMatch && !looksMixedCompilation(filename) ? yearMatch[1] : "",
+    exam,
+    paperType,
+    session,
+  };
+}
+
+export function GuidedImportWizard({
+  subjects,
+  examPaperId,
+}: {
+  subjects: SubjectOption[];
+  examPaperId?: string;
+}) {
+  const t = useTranslations("admin.import.guided");
+  const tErrors = useTranslations("admin.import.errors");
+  const router = useRouter();
+  const [step, setStep] = useState<1 | 2>(1);
+  const [papers, setPapers] = useState<PaperDraft[]>([emptyPaper()]);
+  const [activePaperId, setActivePaperId] = useState(papers[0].id);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const fileInputs = useRef<Record<string, HTMLInputElement | null>>({});
+
+  const active = papers.find((paper) => paper.id === activePaperId) ?? papers[0];
+  const years = useMemo(() => yearOptions(), []);
+  const subjectOptions = useMemo(
+    () => [{ value: "", label: t("chooseSubject") }, ...subjects.map((subject) => ({ value: subject.id, label: subject.name }))],
+    [subjects, t],
+  );
+
+  const updateActive = (patch: Partial<PaperDraft>) => {
+    setPapers((current) => current.map((paper) => (paper.id === active.id ? { ...paper, ...patch } : paper)));
+  };
+
+  const setSlot = (kind: SlotKind, slot: SlotState) => {
+    setPapers((current) =>
+      current.map((paper) =>
+        paper.id === active.id ? { ...paper, slots: { ...paper.slots, [kind]: slot } } : paper,
+      ),
+    );
+  };
+
+  const assignFile = (kind: SlotKind, file: File | null) => {
+    if (!file) {
+      setSlot(kind, emptySlot());
+      return;
+    }
+    const detected = detectImportFileKind(file.name, file.type);
+    if (detected === "unsupported") {
+      setSlot(kind, { file, status: "failed", errorCode: "unsupportedFormat", batchId: null });
+      return;
+    }
+    if (!importFileWithinLimit(detected, file.size)) {
+      setSlot(kind, { file, status: "failed", errorCode: "file_too_large", batchId: null });
+      return;
+    }
+    const suggestion = suggestFromFilename(file.name);
+    updateActive({
+      ...(suggestion.year && !active.year ? { year: suggestion.year } : {}),
+      ...(suggestion.exam && active.exam === "WASSCE" ? { exam: suggestion.exam } : {}),
+      ...(suggestion.paperType && !active.paperType ? { paperType: suggestion.paperType } : {}),
+      ...(suggestion.session && !active.session ? { session: suggestion.session } : {}),
+      mixedAcknowledged: looksMixedCompilation(file.name) ? active.mixedAcknowledged : active.mixedAcknowledged,
+    });
+    setSlot(kind, { file, status: "ready", errorCode: null, batchId: null });
+  };
+
+  const detailsReady = Boolean(active.subjectId && active.exam && active.year && active.paperType && active.country);
+  const activeSlots: SlotKind[] = active.mode === "combined" ? ["combined"] : ["questions", "answers"];
+  const docsReady =
+    activeSlots.every((kind) => active.slots[kind].status === "ready" || active.slots[kind].status === "failed") &&
+    activeSlots.some((kind) => active.slots[kind].file) &&
+    (active.mode === "combined"
+      ? active.slots.combined.status === "ready"
+      : active.slots.questions.status === "ready");
+  const mixedNames = activeSlots
+    .map((kind) => active.slots[kind].file?.name ?? "")
+    .filter((name) => looksMixedCompilation(name));
+  const mixedBlocked = mixedNames.length > 0 && !active.mixedAcknowledged;
+
+  const uploadOne = async (
+    file: File,
+    role: ImportDocumentRole,
+    matchBatchId: string | null,
+    onProgress: (status: SlotState["status"]) => void,
+  ): Promise<ImportUploadState> => {
+    const kind = detectImportFileKind(file.name, file.type);
+    if (kind === "unsupported") return { error: "unsupportedFormat" };
+    if (!importFileWithinLimit(kind, file.size)) return { error: "file_too_large" };
+
+    if (kind === "pdf") {
+      onProgress("uploading");
+      const contentSha256 = await sha256Hex(file);
+      const begun = await beginImportPdfSignedUploadAction({
+        filename: file.name,
+        byteSize: file.size,
+        contentSha256,
+        documentRole: role,
+        examPaperId: role === "answers" ? null : examPaperId,
+        matchBatchId: role === "answers" ? matchBatchId : null,
+      });
+      if (begun.status !== "ok") return { error: begun.error };
+      if (begun.resume) return { batchId: begun.batchId, resume: true, role };
+      const uploaded = await createSupabaseBrowserClient()
+        .storage.from(begun.bucket)
+        .uploadToSignedUrl(begun.storagePath, begun.token, file, {
+          contentType: "application/pdf",
+          upsert: false,
+        });
+      if (uploaded.error) {
+        await abortImportPdfSignedUploadAction(begun.batchId);
+        return { error: "storageFailed" };
+      }
+      onProgress("extracting");
+      return finalizeImportPdfSignedUploadAction({
+        batchId: begun.batchId,
+        documentRole: role,
+        matchBatchId: role === "answers" ? matchBatchId : null,
+      });
+    }
+
+    onProgress("extracting");
+    const formData = new FormData();
+    formData.set("file", file);
+    formData.set("documentRole", role);
+    formData.set("queue", "1");
+    if (examPaperId && role !== "answers") formData.set("examPaperId", examPaperId);
+    if (role === "answers" && matchBatchId) formData.set("matchBatchId", matchBatchId);
+    return uploadImportDocxAction({}, formData);
+  };
+
+  const continueToReview = () => {
+    startTransition(async () => {
+      setError(null);
+      let questionBatchId: string | null = null;
+      const order: { kind: SlotKind; role: ImportDocumentRole }[] =
+        active.mode === "combined"
+          ? [{ kind: "combined", role: "combined" }]
+          : [
+              { kind: "questions", role: "questions" },
+              { kind: "answers", role: "answers" },
+            ];
+
+      for (const entry of order) {
+        const slot = active.slots[entry.kind];
+        if (!slot.file || slot.status === "failed") {
+          if (entry.role === "questions" || entry.role === "combined") {
+            setError(slot.errorCode ?? "missingFile");
+            return;
+          }
+          continue;
+        }
+        setSlot(entry.kind, { ...slot, status: "uploading", errorCode: null });
+        const result = await uploadOne(slot.file, entry.role, questionBatchId, (status) => {
+          setSlot(entry.kind, { ...slot, file: slot.file, status, errorCode: null, batchId: slot.batchId });
+        });
+        if (result.error || !result.batchId) {
+          setSlot(entry.kind, {
+            file: slot.file,
+            status: "failed",
+            errorCode: result.error ?? "uploadFailed",
+            batchId: null,
+          });
+          setError(result.error ?? "uploadFailed");
+          return;
+        }
+        setSlot(entry.kind, { file: slot.file, status: "ready", errorCode: null, batchId: result.batchId });
+        if (entry.role === "questions" || entry.role === "combined") questionBatchId = result.batchId;
+      }
+
+      router.refresh();
+      if (questionBatchId) router.push(`${adminRoutes.questions}/import/${questionBatchId}`);
+    });
+  };
+
+  const subjectName = subjects.find((subject) => subject.id === active.subjectId)?.name ?? "";
+  const summary = [subjectName, active.exam, active.year, active.session || null, active.paperType]
+    .filter(Boolean)
+    .join(" · ");
+
+  return (
+    <section className={styles.wizard} aria-labelledby="guided-import-title">
+      <div>
+        <h2 id="guided-import-title" className={styles.slotTitle}>
+          {t("title")}
+        </h2>
+        <ol className={styles.steps}>
+          {[1, 2, 3, 4].map((value) => (
+            <li
+              key={value}
+              className={styles.step}
+              data-active={step === value || undefined}
+              data-done={(step > value) || undefined}
+            >
+              <span className={styles.stepIndex}>{step > value ? <Check size={12} aria-hidden="true" /> : value}</span>
+              {t(`steps.${value}` as "steps.1")}
+            </li>
+          ))}
+        </ol>
+      </div>
+
+      {step === 2 && summary ? (
+        <div className={styles.summaryBar}>
+          <span>{summary}</span>
+          <button type="button" className={common.buttonQuiet} onClick={() => setStep(1)}>
+            {t("editDetails")}
+          </button>
+        </div>
+      ) : null}
+
+      {step === 1 ? (
+        <div className={cn(styles.grid, styles.gridThree)}>
+          <div>
+            <label id="gi-country-label" htmlFor="gi-country" className={common.label}>
+              {t("country")}
+            </label>
+            <AdminSelect
+              id="gi-country"
+              labelId="gi-country-label"
+              value={active.country}
+              options={COUNTRIES}
+              onChange={(value) => updateActive({ country: value })}
+            />
+          </div>
+          <div>
+            <label id="gi-subject-label" htmlFor="gi-subject" className={common.label}>
+              {t("subject")}
+            </label>
+            <AdminSelect
+              id="gi-subject"
+              labelId="gi-subject-label"
+              value={active.subjectId}
+              options={subjectOptions}
+              search={{ label: t("searchSubjects"), noMatches: t("noSubjectMatches"), searchFrom: 6 }}
+              onChange={(value) => updateActive({ subjectId: value })}
+            />
+          </div>
+          <div>
+            <label id="gi-exam-label" htmlFor="gi-exam" className={common.label}>
+              {t("exam")}
+            </label>
+            <AdminSelect
+              id="gi-exam"
+              labelId="gi-exam-label"
+              value={active.exam}
+              options={EXAMS}
+              onChange={(value) => updateActive({ exam: value })}
+            />
+          </div>
+          <div>
+            <label id="gi-year-label" htmlFor="gi-year" className={common.label}>
+              {t("year")}
+            </label>
+            <AdminSelect
+              id="gi-year"
+              labelId="gi-year-label"
+              value={active.year}
+              options={years}
+              search={{ label: t("searchYears"), noMatches: t("noYearMatches"), searchFrom: 8 }}
+              onChange={(value) => updateActive({ year: value })}
+            />
+          </div>
+          <div>
+            <label id="gi-session-label" htmlFor="gi-session" className={common.label}>
+              {t("session")}
+            </label>
+            <AdminSelect
+              id="gi-session"
+              labelId="gi-session-label"
+              value={active.session}
+              options={SESSIONS.map((row) => ({ ...row, label: row.value ? row.label : t("sessionUnspecified") }))}
+              onChange={(value) => updateActive({ session: value })}
+            />
+          </div>
+          <div>
+            <label id="gi-type-label" htmlFor="gi-type" className={common.label}>
+              {t("paperType")}
+            </label>
+            <AdminSelect
+              id="gi-type"
+              labelId="gi-type-label"
+              value={active.paperType}
+              options={PAPER_TYPES.map((row) => ({ value: row.value, label: t(`types.${row.value}` as "types.objective") }))}
+              onChange={(value) => updateActive({ paperType: value })}
+            />
+          </div>
+        </div>
+      ) : null}
+
+      {step === 2 ? (
+        <div className={styles.grid}>
+          <div className={styles.modeCards} role="radiogroup" aria-label={t("documentMode")}>
+            <button
+              type="button"
+              className={styles.modeCard}
+              role="radio"
+              aria-checked={active.mode === "combined"}
+              data-selected={active.mode === "combined" || undefined}
+              onClick={() => updateActive({ mode: "combined" })}
+            >
+              <strong>{t("oneDocument")}</strong>
+              <span>{t("oneDocumentHint")}</span>
+            </button>
+            <button
+              type="button"
+              className={styles.modeCard}
+              role="radio"
+              aria-checked={active.mode === "separate"}
+              data-selected={active.mode === "separate" || undefined}
+              onClick={() => updateActive({ mode: "separate" })}
+            >
+              <strong>{t("twoDocuments")}</strong>
+              <span>{t("twoDocumentsHint")}</span>
+            </button>
+          </div>
+
+          <div className={cn(styles.grid, active.mode === "separate" ? styles.gridTwo : undefined)}>
+            {activeSlots.map((kind) => {
+              const slot = active.slots[kind];
+              const inputKey = `${active.id}-${kind}`;
+              return (
+                <div key={kind} className={cn(styles.slot, slot.status === "ready" && styles.slotReady)}>
+                  <div className={styles.slotHead}>
+                    <h3 className={styles.slotTitle}>{t(`slots.${kind}` as "slots.questions")}</h3>
+                    {slot.status === "ready" ? (
+                      <span className={styles.ready}>
+                        <Check size={14} aria-hidden="true" /> {t("ready")}
+                      </span>
+                    ) : null}
+                  </div>
+                  {slot.file ? (
+                    <>
+                      <p className={styles.fileName}>{slot.file.name}</p>
+                      <p className={styles.fileMeta}>
+                        {formatBytes(slot.file.size)}
+                        {slot.errorCode ? ` · ${tErrors(slot.errorCode as "permission")}` : null}
+                        {slot.status === "uploading" || slot.status === "extracting"
+                          ? ` · ${t(`status.${slot.status}` as "status.uploading")}`
+                          : null}
+                      </p>
+                    </>
+                  ) : (
+                    <p className={styles.fileMeta}>{t("noFile")}</p>
+                  )}
+                  {slot.errorCode === "file_too_large" ? <p className={styles.notice}>{t("oversizedHint")}</p> : null}
+                  <div className={styles.slotActions}>
+                    <input
+                      ref={(node) => {
+                        fileInputs.current[inputKey] = node;
+                      }}
+                      type="file"
+                      className={styles.srOnly}
+                      accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                      onChange={(event) => {
+                        assignFile(kind, event.target.files?.[0] ?? null);
+                        event.target.value = "";
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className={common.buttonSecondary}
+                      disabled={pending}
+                      onClick={() => fileInputs.current[inputKey]?.click()}
+                    >
+                      <FileUp size={14} aria-hidden="true" />
+                      {slot.file ? t("replace") : t("chooseFile")}
+                    </button>
+                    {slot.file ? (
+                      <button type="button" className={common.buttonQuiet} disabled={pending} onClick={() => assignFile(kind, null)}>
+                        <X size={14} aria-hidden="true" />
+                        {t("remove")}
+                      </button>
+                    ) : null}
+                    {slot.status === "failed" && slot.file && slot.errorCode !== "file_too_large" ? (
+                      <button
+                        type="button"
+                        className={common.buttonQuiet}
+                        disabled={pending}
+                        onClick={() => setSlot(kind, { ...slot, status: "ready", errorCode: null })}
+                      >
+                        {t("retry")}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <p className={styles.fileMeta}>{t("limitsHint")}</p>
+
+          {mixedNames.length ? (
+            <div className={styles.notice}>
+              <p>{t("mixedCompilation")}</p>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={active.mixedAcknowledged}
+                  onChange={(event) => updateActive({ mixedAcknowledged: event.target.checked })}
+                />{" "}
+                {t("mixedAcknowledge")}
+              </label>
+            </div>
+          ) : null}
+
+          <button
+            type="button"
+            className={common.buttonQuiet}
+            onClick={() => {
+              const next = emptyPaper();
+              setPapers((current) => [...current, next]);
+              setActivePaperId(next.id);
+              setStep(1);
+            }}
+          >
+            <Plus size={14} aria-hidden="true" /> {t("addAnotherPaper")}
+          </button>
+        </div>
+      ) : null}
+
+      {error ? (
+        <p className={styles.notice} role="alert">
+          {tErrors(error as "permission")}
+        </p>
+      ) : null}
+
+      <div className={styles.footer}>
+        {step === 2 ? (
+          <button type="button" className={common.buttonSecondary} disabled={pending} onClick={() => setStep(1)}>
+            <ArrowLeft size={14} aria-hidden="true" /> {t("back")}
+          </button>
+        ) : (
+          <span />
+        )}
+        <div className={styles.footerRight}>
+          {step === 1 ? (
+            <button type="button" className={common.button} disabled={!detailsReady} onClick={() => setStep(2)}>
+              {t("continueDocuments")} <ArrowRight size={14} aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={common.button}
+              disabled={pending || !docsReady || mixedBlocked}
+              aria-busy={pending || undefined}
+              onClick={continueToReview}
+            >
+              {pending ? t("uploading") : t("continueReview")} <ArrowRight size={14} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

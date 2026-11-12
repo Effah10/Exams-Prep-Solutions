@@ -11,9 +11,11 @@ import common from "@/components/admin/content/admin-content.module.css";
 import paperStyles from "@/components/admin/content/exam-paper.module.css";
 import { ActionMenu, ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
 import styles from "@/components/admin/import/import.module.css";
+import { AttachAnswersForm, ImportAnswersReview } from "@/components/admin/import/import-answers-review";
 import { ImportRemovalButton, ImportRemovalDialog } from "@/components/admin/import/import-removal";
 import { ImportSections } from "@/components/admin/import/import-sections";
 import { TheoryReview } from "@/components/admin/import/import-theory-review";
+import { questionFilterQuery } from "@/lib/content/question-rules";
 import { adminRoutes } from "@/lib/constants/routes";
 import {
   answerContentChanged,
@@ -129,7 +131,9 @@ export function ImportWorkspace({
 }) {
   const t = useTranslations("admin.import");
   const router = useRouter();
-  const [filter, setFilter] = useState<ImportListFilter>("all");
+  const [filter, setFilter] = useState<ImportListFilter>(
+    () => ((batch.progress?.needs ?? 0) > 0 ? "needs_review" : "all"),
+  );
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -428,7 +432,13 @@ export function ImportWorkspace({
     node.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }, [publishIssues]);
 
+  const answersOnly =
+    batch.documentRole === "answers" || (batch.items.length === 0 && batch.answerKey != null);
+
   if (batch.items.length === 0) {
+    if (answersOnly) {
+      return <ImportAnswersReview batch={batch} listHref={listHref} />;
+    }
     return (
       <section className={styles.panel}>
         <p className={styles.hint}>{t("emptyBatch")}</p>
@@ -539,7 +549,13 @@ export function ImportWorkspace({
       aria-pressed={filter === value}
       onClick={() => changeList(value, search)}
     >
-      <span>{t(`filters.${value}`)}</span>
+      <span>
+        {value === "all"
+          ? t("allQuestionsFilter")
+          : value === "needs_review"
+            ? t("needsAttentionFilter")
+            : t(`filters.${value}`)}
+      </span>
       <span className={styles.filterCount}>{count}</span>
     </button>
   );
@@ -639,7 +655,9 @@ export function ImportWorkspace({
           <p className={styles.batchMetaLine}>
             <span data-testid="import-paper-name">{paperName ?? t("noPaper")}</span>
             <span aria-hidden="true">·</span>
-            <span data-testid="import-progress">{t(hasTheory ? "listCountsTheory" : "listCounts", counts)}</span>
+            <span data-testid="import-progress">
+              {t("reviewSummary", { total: counts.total, ready: counts.ready, needs: counts.needs })}
+            </span>
           </p>
           {membership && missingFromPaper > 0 ? (
             <p className={styles.membershipWarning} role="status" data-testid="import-membership-warning">
@@ -665,16 +683,19 @@ export function ImportWorkspace({
               {pendingKind === "bulk" ? t("bulkConfirming") : t("bulkConfirm")}
             </button>
           ) : null}
-          <button
-            type="button"
-            className={cn(paperStyles.btn, paperStyles.btnSecondary)}
-            disabled={busy || readyItems.length === 0 || readyItems.every((item) => item.itemKind !== "theory" && !linkedPaperId(batch, item))}
-            aria-busy={pendingKind === "bulkSave" || undefined}
-            data-testid="import-save-all"
-            onClick={() => requestBulkSave(null)}
-          >
-            <Save aria-hidden="true" size={16} /> {t("saveAllReady", { count: readyItems.length })}
-          </button>
+          <div className={styles.saveDraftsWrap}>
+            <button
+              type="button"
+              className={cn(paperStyles.btn, paperStyles.btnSecondary)}
+              disabled={busy || readyItems.length === 0 || readyItems.every((item) => item.itemKind !== "theory" && !linkedPaperId(batch, item))}
+              aria-busy={pendingKind === "bulkSave" || undefined}
+              data-testid="import-save-all"
+              onClick={() => requestBulkSave(null)}
+            >
+              <Save aria-hidden="true" size={16} /> {t("saveAllReady", { count: readyItems.length })}
+            </button>
+            {theoryOnly ? null : <p className={styles.hint}>{t("saveDraftsNote")}</p>}
+          </div>
           {hasObjective ? (
             <button
               type="button"
@@ -720,10 +741,19 @@ export function ImportWorkspace({
           <progress max={bulkProgress.total} value={bulkProgress.done} aria-hidden="true" />
         </div>
       ) : null}
+      {hasObjective && !answersOnly ? <AttachAnswersForm matchBatchId={batch.id} /> : null}
       {bulkReport && !bulkProgress ? (
         <BulkReportPanel
           report={bulkReport}
           busy={busy}
+          bankHref={(() => {
+            const subjectId = papers.find((paper) => paper.id === batch.examPaperId)?.subjectId ?? "";
+            return subjectId
+              ? `${adminRoutes.questions}?${questionFilterQuery({ q: "", subjectId, topicId: "", examPaperId: "", year: "", type: "", status: "", page: 1 })}`
+              : adminRoutes.questions;
+          })()}
+          paperHref={paperHref}
+          listHref={listHref}
           onRetry={() => requestBulkSave(bulkReport.failed.map((failure) => failure.itemId))}
           onOpen={openIssueItem}
           onDismiss={() => setBulkReport(null)}
@@ -980,6 +1010,9 @@ function QuestionButtons({ ids, entries, onOpen, t }: { ids: string[]; entries: 
 function BulkReportPanel({
   report,
   busy,
+  bankHref,
+  paperHref,
+  listHref,
   onRetry,
   onOpen,
   onDismiss,
@@ -987,12 +1020,16 @@ function BulkReportPanel({
 }: {
   report: BulkReport;
   busy: boolean;
+  bankHref: string;
+  paperHref?: string;
+  listHref: string;
   onRetry: () => void;
   onOpen: (itemId: string) => void;
   onDismiss: () => void;
   t: Translate;
 }) {
   const failed = report.failed.length;
+  const showAfterSave = report.saved > 0;
   return (
     <section className={cn(styles.summary, failed ? styles.summaryWarn : undefined)} role="status" aria-live="polite" data-testid="import-bulk-report">
       <div className={styles.summaryHead}>
@@ -1007,6 +1044,21 @@ function BulkReportPanel({
         <li data-testid="bulk-needs-review">{t("bulkNeedsReview", { count: report.needsReview })}</li>
         <li data-testid="bulk-failed">{t("bulkFailed", { count: failed })}</li>
       </ul>
+      {showAfterSave ? (
+        <div className={styles.afterSaveLinks}>
+          <Link href={bankHref} className={cn(paperStyles.btn, paperStyles.btnSecondary)}>
+            {t("afterSave.viewQuestions")}
+          </Link>
+          {paperHref ? (
+            <Link href={paperHref} className={cn(paperStyles.btn, paperStyles.btnSecondary)}>
+              {t("afterSave.openPaper")}
+            </Link>
+          ) : null}
+          <Link href={listHref} className={cn(paperStyles.btn, paperStyles.btnSecondary)}>
+            {t("afterSave.importAnother")}
+          </Link>
+        </div>
+      ) : null}
       {failed ? (
         <>
           <ul className={styles.summaryList}>

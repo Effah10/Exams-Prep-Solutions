@@ -224,7 +224,7 @@ test("capabilities follow status and permissions", () => {
 
 test("bank filters: parsing, pagination, return query and search escaping", () => {
   const filters = parseQuestionFilters({ q: "  2x  ", subject: MATHS, topic: ALGEBRA, type: "essay", status: "draft", page: "3" });
-  assert.deepEqual(filters, { q: "2x", subjectId: MATHS, topicId: ALGEBRA, examPaperId: "", type: "", status: "draft", page: 3 });
+  assert.deepEqual(filters, { q: "2x", subjectId: MATHS, topicId: ALGEBRA, examPaperId: "", year: "", type: "", status: "draft", page: 3 });
   assert.equal(parseQuestionFilters({ topic: ALGEBRA }).topicId, "", "a topic needs its subject");
   assert.equal(questionFilterQuery(filters), `q=2x&subject=${MATHS}&topic=${ALGEBRA}&status=draft&page=3`);
   assert.equal(sanitizeReturnQuery("status=draft&next=https://evil.example&page=2"), "status=draft&page=2");

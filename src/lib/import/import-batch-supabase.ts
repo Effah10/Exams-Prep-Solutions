@@ -16,6 +16,8 @@ import {
   type ImportWorking,
   workingFromExtracted,
 } from "@/lib/import/batch-rules";
+import type { AnswerKeyParseResult } from "@/lib/import/answer-key";
+import type { AnswerMatchSummary } from "@/lib/import/answer-match";
 import type { ExtractionResult, ExtractedQuestion } from "@/lib/import/docx/extract";
 import type { PaperExtractionResult } from "@/lib/import/docx/paper";
 import {
@@ -43,6 +45,9 @@ export type ImportBatchListItem = {
   paperYear: number | null;
   paperType: string | null;
   documentKind: ImportDocumentKind | null;
+  documentRole: "questions" | "answers" | "combined" | null;
+  /** Parsed answer-key entry count for answers-only list rows. */
+  answerEntryCount?: number;
   /** Item counts. Null only when the list could not load items. */
   progress: ReturnType<typeof batchProgress> | null;
   summary: Record<string, unknown>;
@@ -122,6 +127,8 @@ export type ImportPaperMembership = {
 
 export type ImportBatchRecord = ImportBatchListItem & {
   sourceSha256: string;
+  answerKey: AnswerKeyParseResult | null;
+  answerMatchSummary: AnswerMatchSummary | null;
   paperMembership?: ImportPaperMembership | null;
   paperSuggestions: ExtractionResult["paperSuggestions"];
   rejectionCode: string | null;
@@ -141,6 +148,38 @@ type PaperFact = {
   expectedQuestionCount: number | null;
   questionCount: number | null;
 };
+
+function parseDocumentRole(value: unknown): ImportBatchListItem["documentRole"] {
+  return value === "questions" || value === "answers" || value === "combined" ? value : null;
+}
+
+function parseAnswerKey(value: unknown): AnswerKeyParseResult | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Partial<AnswerKeyParseResult>;
+  if (!Array.isArray(raw.entries)) return null;
+  return {
+    entries: raw.entries as AnswerKeyParseResult["entries"],
+    conflicts: Array.isArray(raw.conflicts) ? (raw.conflicts as AnswerKeyParseResult["conflicts"]) : [],
+    unmatched: Array.isArray(raw.unmatched) ? (raw.unmatched as AnswerKeyParseResult["unmatched"]) : [],
+    duplicates: Array.isArray(raw.duplicates) ? (raw.duplicates as AnswerKeyParseResult["duplicates"]) : [],
+  };
+}
+
+function parseAnswerMatchSummary(value: unknown): AnswerMatchSummary | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Partial<AnswerMatchSummary>;
+  return {
+    matched: Array.isArray(raw.matched) ? (raw.matched as AnswerMatchSummary["matched"]) : [],
+    conflicts: Array.isArray(raw.conflicts) ? (raw.conflicts as AnswerMatchSummary["conflicts"]) : [],
+    ambiguous: Array.isArray(raw.ambiguous) ? (raw.ambiguous as AnswerMatchSummary["ambiguous"]) : [],
+    unmatchedQuestions: Array.isArray(raw.unmatchedQuestions)
+      ? (raw.unmatchedQuestions as AnswerMatchSummary["unmatchedQuestions"])
+      : [],
+    unmatchedAnswers: Array.isArray(raw.unmatchedAnswers) ? (raw.unmatchedAnswers as AnswerMatchSummary["unmatchedAnswers"]) : [],
+    answerConflicts: Array.isArray(raw.answerConflicts) ? (raw.answerConflicts as AnswerMatchSummary["answerConflicts"]) : [],
+    duplicateAnswers: Array.isArray(raw.duplicateAnswers) ? (raw.duplicateAnswers as AnswerMatchSummary["duplicateAnswers"]) : [],
+  };
+}
 
 function subjectName(value: unknown): string | null {
   const row = Array.isArray(value) ? value[0] : value;
@@ -316,7 +355,9 @@ export async function loadImportPaperMembership(
 export async function listImportBatches(supabase: Client): Promise<ImportBatchListItem[] | null> {
   const { data, error } = await supabase
     .from("import_batches")
-    .select("id, status, source_filename, source_bytes, exam_paper_id, summary, rejection_code, created_at, updated_at")
+    .select(
+      "id, status, source_filename, source_bytes, exam_paper_id, summary, rejection_code, created_at, updated_at, document_role, answer_key, answer_match_summary, source_kind",
+    )
     .order("created_at", { ascending: false })
     .limit(50);
   if (error) return null;
@@ -365,6 +406,8 @@ export async function listImportBatches(supabase: Client): Promise<ImportBatchLi
     const paperId = row.exam_paper_id ?? fallbackPaper.get(row.id) ?? null;
     const paper = paperId ? papers.get(paperId) : undefined;
     const items = grouped.get(row.id) ?? [];
+    const documentRole = parseDocumentRole(row.document_role);
+    const answerKey = parseAnswerKey(row.answer_key);
     return {
       id: row.id,
       status: row.status as ImportBatchStatus,
@@ -376,6 +419,8 @@ export async function listImportBatches(supabase: Client): Promise<ImportBatchLi
       paperYear: paper?.year ?? null,
       paperType: paper?.paperType ?? null,
       documentKind: importDocumentKind(kinds.get(row.id) ?? [], paper?.paperType ?? null),
+      documentRole,
+      answerEntryCount: documentRole === "answers" && answerKey ? answerKey.entries.length : undefined,
       progress: items.length ? batchProgress(items) : batchProgress([]),
       summary: (row.summary as Record<string, unknown>) ?? {},
       rejectionCode: row.rejection_code ? String(row.rejection_code) : null,
@@ -436,7 +481,9 @@ async function loadReviewerNames(supabase: Client, ids: string[]) {
 export async function loadImportBatch(supabase: Client, batchId: string): Promise<ImportBatchRecord | null> {
   const { data: batch, error } = await supabase
     .from("import_batches")
-    .select("id, status, source_filename, source_bytes, source_sha256, exam_paper_id, summary, paper_suggestions, rejection_code, rejection_message, created_at, updated_at")
+    .select(
+      "id, status, source_filename, source_bytes, source_sha256, exam_paper_id, summary, paper_suggestions, rejection_code, rejection_message, created_at, updated_at, document_role, answer_key, answer_match_summary, source_kind",
+    )
     .eq("id", batchId)
     .maybeSingle();
   if (error || !batch) return null;
@@ -480,6 +527,9 @@ export async function loadImportBatch(supabase: Client, batchId: string): Promis
     loadReviewerNames(supabase, reviewerIds(mapped)),
   ]);
   const paper = batch.exam_paper_id ? facts.get(batch.exam_paper_id) : undefined;
+  const documentRole = parseDocumentRole(batch.document_role);
+  const answerKey = parseAnswerKey(batch.answer_key);
+  const answerMatchSummary = parseAnswerMatchSummary(batch.answer_match_summary);
   return {
     paperMembership,
     id: batch.id,
@@ -493,6 +543,10 @@ export async function loadImportBatch(supabase: Client, batchId: string): Promis
     paperYear: paper?.year ?? null,
     paperType: paper?.paperType ?? null,
     documentKind: importDocumentKind(mapped.map((item) => item.itemKind), paper?.paperType ?? null),
+    documentRole,
+    answerEntryCount: documentRole === "answers" && answerKey ? answerKey.entries.length : undefined,
+    answerKey,
+    answerMatchSummary,
     progress: batchProgress(mapped),
     summary: (batch.summary as Record<string, unknown>) ?? {},
     paperSuggestions: (batch.paper_suggestions as ExtractionResult["paperSuggestions"]) ?? [],

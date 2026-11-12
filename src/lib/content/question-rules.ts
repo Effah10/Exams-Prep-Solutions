@@ -428,12 +428,37 @@ export type QuestionFilters = {
   topicId: string;
   /** Exam paper membership filter (within a subject). */
   examPaperId: string;
+  /** Calendar year on the question row, or "". */
+  year: string;
   type: QuestionKind | "";
   status: QuestionState | "";
   page: number;
 };
 
-type FilterInput = { q?: string; subject?: string; topic?: string; paper?: string; type?: string; status?: string; page?: string };
+export type QuestionBankSummary = {
+  total: number;
+  draft: number;
+  published: number;
+  archived: number;
+};
+
+type FilterInput = {
+  q?: string;
+  subject?: string;
+  topic?: string;
+  paper?: string;
+  year?: string;
+  type?: string;
+  status?: string;
+  page?: string;
+};
+
+function parseFilterYear(value: string | undefined) {
+  const year = (value ?? "").trim();
+  if (!/^(19|20)\d{2}$/.test(year)) return "";
+  const n = Number(year);
+  return n >= QUESTION_LIMITS.minYear && n <= QUESTION_LIMITS.maxYear ? year : "";
+}
 
 export function parseQuestionFilters(input: FilterInput): QuestionFilters {
   const subjectId = isUuid(input.subject) ? input.subject : "";
@@ -443,6 +468,7 @@ export function parseQuestionFilters(input: FilterInput): QuestionFilters {
     subjectId,
     topicId: input.topic === NO_TOPIC_FILTER ? NO_TOPIC_FILTER : subjectId && isUuid(input.topic) ? input.topic : "",
     examPaperId: subjectId && isUuid(input.paper) ? input.paper : "",
+    year: parseFilterYear(input.year),
     type: (QUESTION_KINDS as readonly string[]).includes(input.type ?? "") ? (input.type as QuestionKind) : "",
     status: (QUESTION_STATES as readonly string[]).includes(input.status ?? "") ? (input.status as QuestionState) : "",
     page: Number.isFinite(page) && page > 1 ? Math.min(page, MAX_PAGE) : 1,
@@ -456,6 +482,7 @@ export function questionFilterQuery(filters: QuestionFilters, page = filters.pag
   if (filters.subjectId) search.set("subject", filters.subjectId);
   if (filters.topicId) search.set("topic", filters.topicId);
   if (filters.examPaperId) search.set("paper", filters.examPaperId);
+  if (filters.year) search.set("year", filters.year);
   if (filters.type) search.set("type", filters.type);
   if (filters.status) search.set("status", filters.status);
   if (page > 1) search.set("page", String(page));
@@ -463,11 +490,15 @@ export function questionFilterQuery(filters: QuestionFilters, page = filters.pag
 }
 
 export function hasActiveFilters(filters: QuestionFilters) {
-  return Boolean(filters.q || filters.subjectId || filters.topicId || filters.examPaperId || filters.type || filters.status);
+  return Boolean(
+    filters.q || filters.subjectId || filters.topicId || filters.examPaperId || filters.year || filters.type || filters.status,
+  );
 }
 
-export function isQuestionBankOverview(filters: QuestionFilters) {
-  return !filters.subjectId && !filters.q && !filters.topicId && !filters.examPaperId && !filters.type && !filters.status;
+/** Overview wall of subject cards is retired; the bank always opens as a searchable workspace. */
+export function isQuestionBankOverview(_filters?: QuestionFilters) {
+  void _filters;
+  return false;
 }
 
 /**
@@ -483,6 +514,7 @@ export function sanitizeReturnQuery(value: string | undefined | null): string {
       subject: params.get("subject") ?? undefined,
       topic: params.get("topic") ?? undefined,
       paper: params.get("paper") ?? undefined,
+      year: params.get("year") ?? undefined,
       type: params.get("type") ?? undefined,
       status: params.get("status") ?? undefined,
       page: params.get("page") ?? undefined,

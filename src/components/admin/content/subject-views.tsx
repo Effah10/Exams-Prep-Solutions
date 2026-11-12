@@ -290,7 +290,7 @@ export async function SubjectDetailView({
       {!canEdit ? <Banner tone="info">{t("common.viewOnly")}</Banner> : null}
 
       <nav className={styles.subjectHub} aria-label={t("subjectDetail.hubLabel")}>
-        <Link href={`${adminRoutes.questions}?${questionFilterQuery({ q: "", subjectId: subject.id, topicId: "", examPaperId: "", type: "", status: "", page: 1 })}`} className={styles.hubLink}>
+        <Link href={`${adminRoutes.questions}?${questionFilterQuery({ q: "", subjectId: subject.id, topicId: "", examPaperId: "", year: "", type: "", status: "", page: 1 })}`} className={styles.hubLink}>
           <FileQuestion aria-hidden="true" size={17} /> {t("subjectDetail.hubQuestions")}
         </Link>
         <Link href={`${adminRoutes.examPapers}?${examPaperFilterQuery({ q: "", subjectId: subject.id, status: "", type: "" })}`} className={styles.hubLink}>

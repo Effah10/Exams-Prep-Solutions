@@ -10,6 +10,7 @@ import {
   totalMarks,
   type QuestionBankItem,
   type QuestionBankPage,
+  type QuestionBankSummary,
   type QuestionEditorRecord,
   type QuestionFilters,
   type QuestionSubjectOption,
@@ -105,6 +106,7 @@ function filterPairs(filters: QuestionFilters): [string, string][] {
   const pairs: [string, string][] = [];
   if (filters.subjectId) pairs.push(["subject_id", filters.subjectId]);
   if (filters.topicId && filters.topicId !== NO_TOPIC_FILTER) pairs.push(["topic_id", filters.topicId]);
+  if (filters.year) pairs.push(["year", filters.year]);
   if (filters.type) pairs.push(["question_type", filters.type]);
   if (filters.status) pairs.push(["status", filters.status]);
   return pairs;
@@ -215,6 +217,27 @@ function mapBankRow(row: BankRow): QuestionBankItem {
     optionCount: Number((Array.isArray(row.question_options) ? row.question_options[0]?.count : null) ?? 0) || 0,
     totalMarks: totalMarks(Array.isArray(row.theory_marking_points) ? row.theory_marking_points : []),
     updatedAt: row.updated_at,
+  };
+}
+
+/** Unfiltered status totals for the bank header (not affected by the current filter form). */
+export async function listQuestionBankSummary(): Promise<ManageRead<QuestionBankSummary>> {
+  const supabase = await createSupabaseServerClient();
+  const [total, draft, published, archived] = await Promise.all([
+    supabase.from("questions").select("id", { count: "exact", head: true }),
+    supabase.from("questions").select("id", { count: "exact", head: true }).eq("status", "draft"),
+    supabase.from("questions").select("id", { count: "exact", head: true }).eq("status", "published"),
+    supabase.from("questions").select("id", { count: "exact", head: true }).eq("status", "archived"),
+  ]);
+  if (total.error || draft.error || published.error || archived.error) return { ok: false };
+  return {
+    ok: true,
+    data: {
+      total: total.count ?? 0,
+      draft: draft.count ?? 0,
+      published: published.count ?? 0,
+      archived: archived.count ?? 0,
+    },
   };
 }
 

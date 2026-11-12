@@ -4,7 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { ArrowLeft } from "lucide-react";
 import { Banner, PageHead } from "@/components/admin/content/content-parts";
 import { ImportListMenu } from "@/components/admin/import/import-removal";
-import { ImportUploadForm } from "@/components/admin/import/import-upload-form";
+import { GuidedImportWizard } from "@/components/admin/import/guided-import-wizard";
 import { PageTutorial } from "@/components/page-tutorial/page-tutorial";
 import { ImportWorkspace } from "@/components/admin/import/import-workspace";
 import common from "@/components/admin/content/admin-content.module.css";
@@ -13,7 +13,6 @@ import styles from "@/components/admin/import/import.module.css";
 import { adminRoutes } from "@/lib/constants/routes";
 import type { ImportBatchListItem, ImportBatchRecord, ImportPaperOption, ImportSubjectOption } from "@/lib/import/import-batch-supabase";
 import type { ImportRemovalPreview } from "@/lib/import/import-batch-actions";
-import { uploadImportDocxAction } from "@/lib/import/import-batch-actions";
 import { importListBadge, importListProgress, importListStatus } from "@/lib/import/batch-rules";
 import { paperDisplayName } from "@/lib/content/exam-paper-rules";
 
@@ -55,6 +54,7 @@ export async function ImportListView({
   backHref = adminRoutes.questions,
   removalPreviews,
   allowRemovalCommit = true,
+  subjects = [],
 }: {
   batches: ImportBatchListItem[] | null;
   canEdit: boolean;
@@ -108,9 +108,7 @@ export async function ImportListView({
         </div>
       </header>
       {!canEdit ? <Banner tone="info">{t("viewOnly")}</Banner> : null}
-      {canEdit ? <ImportUploadForm action={uploadImportDocxAction} examPaperId={examPaperId} /> : null}
-      <p className={styles.hint}>{t("journeyHint")}</p>
-      <p className={styles.hint}>{t("postSaveHint")}</p>
+      {canEdit ? <GuidedImportWizard subjects={subjects} examPaperId={examPaperId} /> : null}
       {!batches ? (
         <Banner tone="error">{t("loadError")}</Banner>
       ) : batches.length ? (
@@ -137,8 +135,10 @@ export async function ImportListView({
                 </div>
                 <span className={styles.listBadge} data-status={badge} data-testid="import-list-badge">{t(`listBadges.${badge}`)}</span>
                 <span className={styles.hint} data-testid="import-list-counts">
-                  {progressKind === "none"
-                    ? "—"
+                  {batch.documentRole === "answers" && batch.answerEntryCount != null
+                    ? t("answersReview.entriesCount", { count: batch.answerEntryCount })
+                    : progressKind === "none"
+                      ? "—"
                     : t(`listProgress.${progressKind}`, {
                         count: progressKind === "drafts" ? progress.saved : progress[progressKind],
                       })}

@@ -161,6 +161,7 @@ function matches(content: MemoryContent, question: MemoryQuestion, filters: Ques
   const d = detail(question);
   if (filters.subjectId && question.subject_id !== filters.subjectId) return false;
   if (filters.topicId === NO_TOPIC_FILTER ? question.topic_id : filters.topicId && question.topic_id !== filters.topicId) return false;
+  if (filters.year && String(d.year ?? "") !== filters.year) return false;
   if (filters.type && d.question_type !== filters.type) return false;
   if (filters.status && question.status !== filters.status) return false;
   if (filters.q && !d.question_text.toLowerCase().includes(filters.q.toLowerCase())) return false;

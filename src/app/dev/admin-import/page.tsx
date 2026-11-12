@@ -34,6 +34,11 @@ export default async function DevAdminImportPage({
         <ImportListView
           batches={DEV_IMPORT_LIST}
           canEdit
+          subjects={[
+            { id: "sub-social-studies", name: "Social Studies" },
+            { id: "sub-mathematics", name: "Mathematics" },
+            { id: "sub-english", name: "English Language" },
+          ]}
           importHref="/dev/admin-import"
           backHref="/dev/admin-import?layout=list"
           removalPreviews={DEV_IMPORT_LIST_PREVIEW}

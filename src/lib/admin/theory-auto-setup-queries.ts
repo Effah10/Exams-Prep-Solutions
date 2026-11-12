@@ -61,6 +61,7 @@ export async function loadTheoryAutoSetupPage(filters: TheoryAutoSetupFilters): 
         subjectId: filters.subject,
         topicId: "",
         examPaperId: filters.paper,
+        year: "",
         type: "theory",
         status: "",
         page: filters.page,

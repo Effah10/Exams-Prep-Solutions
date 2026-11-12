@@ -23,9 +23,9 @@ import {
 import { AdminAccessState } from "@/components/admin/admin-access-state";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { questionRoutesFor, type ContentRoutes } from "@/components/admin/content/content-routes";
-import { QuestionBankOverviewView, QuestionBankView, QuestionBatchView, QuestionDetailView, QuestionNewView } from "@/components/admin/content/question-views";
+import { QuestionBankView, QuestionBatchView, QuestionDetailView, QuestionNewView } from "@/components/admin/content/question-views";
 import { memoryQuestionBank, memoryQuestionChoices, memoryQuestionRecord } from "@/lib/content/question-memory-store";
-import { isQuestionBankOverview, parseQuestionFilters, parseQuestionNotice, sanitizeReturnQuery } from "@/lib/content/question-rules";
+import { parseQuestionFilters, parseQuestionNotice, sanitizeReturnQuery } from "@/lib/content/question-rules";
 import { SubjectDetailView, SubjectNewView, SubjectsListView } from "@/components/admin/content/subject-views";
 import { TopicDetailView, TopicNewView, TopicsListView } from "@/components/admin/content/topic-views";
 import { adminScopeLabel } from "@/lib/admin/labels";
@@ -151,26 +151,24 @@ export default async function AdminContentDevPreview({
       );
     } else {
       const filters = parseQuestionFilters(query);
-      if (isQuestionBankOverview(filters)) {
-        body = (
-          <QuestionBankOverviewView
-            subjects={subjects}
-            canEdit={canEdit}
-            routes={questionRoutes}
-          />
-        );
-      } else {
-        body = (
-          <QuestionBankView
-            page={failed ? null : memoryQuestionBank(content, filters)}
-            choices={choices}
-            filters={filters}
-            papers={[]}
-            canEdit={canEdit}
-            routes={questionRoutes}
-          />
-        );
-      }
+      const bankPage = failed ? null : memoryQuestionBank(content, filters);
+      const summary = {
+        total: content.questions.length,
+        draft: content.questions.filter((row) => row.status === "draft").length,
+        published: content.questions.filter((row) => row.status === "published").length,
+        archived: content.questions.filter((row) => row.status === "archived").length,
+      };
+      body = (
+        <QuestionBankView
+          page={bankPage}
+          choices={choices}
+          filters={filters}
+          papers={[]}
+          summary={summary}
+          canEdit={canEdit}
+          routes={questionRoutes}
+        />
+      );
     }
   } else if (section === "topics") {
     if (segment === "new") {
