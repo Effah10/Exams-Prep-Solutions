@@ -77,7 +77,13 @@ export async function updateSession(request: NextRequest) {
 
   if (recoveryPath) {
     const location = trustedAppRedirectLocation(recoveryPath, env.NEXT_PUBLIC_APP_URL);
-    return copyCookies(response, NextResponse.redirect(location, 307));
+    // NextResponse.redirect requires an absolute URL; resolve loopback-relative paths
+    // against the request origin so hosted APP_URL never pulls local sessions away.
+    const absolute =
+      location.startsWith("http://") || location.startsWith("https://")
+        ? location
+        : new URL(location, request.nextUrl.origin).href;
+    return copyCookies(response, NextResponse.redirect(absolute, 307));
   }
 
   const loginPath = getAnonymousLoginPath(pathname);
@@ -91,7 +97,11 @@ export async function updateSession(request: NextRequest) {
       env.NEXT_PUBLIC_APP_URL,
       request.nextUrl.hostname,
     );
-    return copyCookies(response, NextResponse.redirect(location, 307));
+    const absolute =
+      location.startsWith("http://") || location.startsWith("https://")
+        ? location
+        : new URL(location, request.nextUrl.origin).href;
+    return copyCookies(response, NextResponse.redirect(absolute, 307));
   }
 
   return response;

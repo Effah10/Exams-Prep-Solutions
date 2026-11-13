@@ -2089,10 +2089,14 @@ function WarningList({
   if (!warnings.length) return null;
   return (
     <ul className={styles.warnings} data-scope={extractedOnly ? "extracted" : undefined}>
-      {warnings.map((warning) => {
+      {warnings.map((warning, index) => {
         const resolved = resolvedWarnings.includes(warning.code);
         return (
-          <li key={warning.code} data-severity={warning.severity} data-resolved={resolved || undefined}>
+          <li
+            key={`${warning.code}:${index}:${warning.message}`}
+            data-severity={warning.severity}
+            data-resolved={resolved || undefined}
+          >
             <span>{extractedOnly ? t("extractedWarning", { message: warning.message }) : warningText(warning, explanation, t)}</span>
             {resolved ? <span className={styles.resolvedTag}>{t("warningResolvedTag")}</span> : null}
           </li>

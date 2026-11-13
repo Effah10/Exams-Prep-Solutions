@@ -851,10 +851,12 @@ export async function bulkConfirmImportAnswersAction(
   const batch = await loadImportBatch(session.supabase, batchId);
   if (!batch) return { error: "notFound" };
   const ids = (itemIds ?? formData.getAll("itemId").map((value) => String(value)).filter(Boolean));
-  const { data, error } = await session.supabase.rpc("admin_bulk_confirm_import_answers", {
-    p_batch_id: batchId,
-    p_item_ids: ids.length ? ids : null,
-  });
+  // Rollout: migrate 100 before shipping selected-item confirms. Until then, omit
+  // p_item_ids so the currently deployed one-argument RPC still accepts confirm-all.
+  // After 100, PostgreSQL default null keeps one-argument PostgREST calls valid.
+  const rpcArgs: { p_batch_id: string; p_item_ids?: string[] } = { p_batch_id: batchId };
+  if (ids.length) rpcArgs.p_item_ids = ids;
+  const { data, error } = await session.supabase.rpc("admin_bulk_confirm_import_answers", rpcArgs);
   if (error) return { error: "saveFailed" };
   const payload = (data ?? {}) as { count?: number; items?: { id?: string; updatedAt?: string }[] } | number;
   const count = typeof payload === "number" ? payload : Number(payload.count ?? 0);

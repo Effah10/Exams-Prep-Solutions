@@ -1,6 +1,14 @@
 -- 100: Allow bulk confirm for a selected subset of import items.
 -- Preserves existing eligibility: only matching extracted candidates, no blocking warnings,
 -- never overwrites staff edits (import_working_matches_extracted_candidate).
+--
+-- Rollout order (hosted):
+--   1. Apply this migration first (drops the old one-arg overload; creates two-arg with
+--      p_item_ids default null so existing PostgREST calls that send only p_batch_id still work).
+--   2. Then activate app code that may pass p_item_ids for selected confirms.
+-- Do not ship selected-item p_item_ids before this migration is applied.
+-- Confirm-all (no p_item_ids) remains compatible with the pre-100 one-arg RPC when the
+-- app omits the parameter entirely.
 
 drop function if exists public.admin_bulk_confirm_import_answers(uuid);
 drop function if exists public.admin_bulk_confirm_import_answers(uuid, uuid[]);
