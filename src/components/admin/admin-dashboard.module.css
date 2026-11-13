@@ -191,6 +191,9 @@
 .dashboard {
   display: grid;
   gap: 1rem;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
   max-width: 88rem;
 }
 

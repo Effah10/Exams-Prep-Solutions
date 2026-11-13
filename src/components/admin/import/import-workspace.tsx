@@ -36,12 +36,15 @@ import {
   attachImportPaperAction,
   bulkConfirmImportAnswersAction,
   loadImportItemVersionAction,
+  applyImportReparseAction,
+  previewImportReparseAction,
   publishImportPaperAction,
   recordBulkImportSaveAction,
   saveImportItemAction,
   saveReadyImportItemsAction,
   updateImportItemAction,
   type BulkSaveItemResult,
+  type ImportReparsePreview,
   type PublishIssue,
   type UpdateImportItemResult,
 } from "@/lib/import/import-batch-actions";
@@ -145,6 +148,8 @@ export function ImportWorkspace({
   const [bulkReport, setBulkReport] = useState<BulkReport | null>(null);
   const [overrides, setOverrides] = useState<Record<string, SavedOverride>>({});
   const [removeOpen, setRemoveOpen] = useState(false);
+  const [reparsePreview, setReparsePreview] = useState<ImportReparsePreview | null>(null);
+  const [reparseBusy, setReparseBusy] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [editorDirty, setEditorDirty] = useState(false);
   const [approvalPatches, setApprovalPatches] = useState<Record<string, Record<string, TheoryApproval>>>({});
@@ -538,6 +543,9 @@ export function ImportWorkspace({
     return hasBlockingImportWarnings(item.warnings, item.resolvedWarnings);
   });
   const stageStatus = warningBlocked && counts.needs > 0 ? "blocked" : counts.needs > 0 ? "needs" : counts.ready > 0 ? "ready" : counts.saved > 0 ? "saved" : "needs";
+  const journeyStep = counts.needs === 0 && counts.ready === 0 && counts.saved > 0 ? 4 : 3;
+  const needsPaperLink = !batch.sections.length && !batch.examPaperId && batch.items.some((item) => item.itemKind !== "theory");
+  const showSetupPanel = Boolean(batch.sections.length) || needsPaperLink || (hasObjective && !answersOnly);
 
   const filterRow = (value: ImportListFilter, count: number) => (
     <button
@@ -646,19 +654,86 @@ export function ImportWorkspace({
     </>
   );
 
+  const canBulkSave =
+    readyItems.length > 0 && !readyItems.every((item) => item.itemKind !== "theory" && !linkedPaperId(batch, item));
+  const primaryIsPublish = hasObjective && !canBulkSave;
+  const moreItems = [
+    ...(paperHref && batch.examPaperId
+      ? [{
+          key: "open-paper",
+          label: membership ? t("openPaperCount", { count: membership.paperTotal }) : t("openPaper"),
+          onSelect: () => router.push(paperHref),
+        }]
+      : []),
+    ...(hasObjective
+      ? [{
+          key: "bulk-confirm",
+          label: pendingKind === "bulk" ? t("bulkConfirming") : t("bulkConfirm"),
+          disabled: busy,
+          onSelect: runBulkConfirm,
+        }]
+      : []),
+    ...(primaryIsPublish
+      ? [{
+          key: "save-all",
+          label: t("saveAllReady", { count: readyItems.length }),
+          disabled: busy || !canBulkSave,
+          onSelect: () => requestBulkSave(null),
+        }]
+      : hasObjective
+        ? [{
+            key: "publish",
+            label: pendingKind === "publish" ? t("publishingPaper") : t("publishPaper"),
+            disabled: busy || !batch.examPaperId,
+            onSelect: runPublish,
+          }]
+        : []),
+    {
+      key: "reparse",
+      label: t("reparse.action"),
+      disabled: busy || reparseBusy || !hasObjective,
+      onSelect: () => {
+        setReparseBusy(true);
+        void previewImportReparseAction(batch.id).then((result) => {
+          setReparseBusy(false);
+          if ("error" in result) {
+            setNotice(t(`errors.${result.error}` as "errors.saveFailed"));
+            return;
+          }
+          setReparsePreview(result.preview);
+        });
+      },
+    },
+    { key: "remove", label: t("removeImport"), icon: <Trash2 size={16} />, tone: "danger" as const, disabled: busy, onSelect: () => setRemoveOpen(true) },
+  ];
+
   return (
     <div className={styles.workspaceShell} data-theory={theoryOnly || undefined}>
       {resume ? <p className={cn(common.banner, common.bannerInfo)} data-testid="import-resume-notice" role="status">{t("resumeNotice")}</p> : null}
       <header className={styles.batchHeader}>
         <div className={styles.batchTitle}>
-          <h2 data-testid="import-filename">{batch.sourceFilename}</h2>
+          <h1 data-testid="import-filename">{batch.sourceFilename}</h1>
           <p className={styles.batchMetaLine}>
             <span data-testid="import-paper-name">{paperName ?? t("noPaper")}</span>
             <span aria-hidden="true">·</span>
             <span data-testid="import-progress">
               {t("reviewSummary", { total: counts.total, ready: counts.ready, needs: counts.needs })}
             </span>
+            <span aria-hidden="true">·</span>
+            <span data-testid="import-stage-status">{t(`stageStatus.${stageStatus}`)}</span>
           </p>
+          <ol className={styles.steps} aria-label={t("journey.label")}>
+            {([1, 2, 3, 4] as const).map((value) => (
+              <li
+                key={value}
+                data-current={journeyStep === value || undefined}
+                data-done={journeyStep > value || undefined}
+              >
+                <span>{value}</span>
+                {t(`guided.steps.${value}` as "guided.steps.1")}
+              </li>
+            ))}
+          </ol>
           {membership && missingFromPaper > 0 ? (
             <p className={styles.membershipWarning} role="status" data-testid="import-membership-warning">
               <AlertCircle aria-hidden="true" size={14} /> {t("savedNotOnPaper", { count: missingFromPaper })}
@@ -666,37 +741,7 @@ export function ImportWorkspace({
           ) : null}
         </div>
         <div className={styles.batchActions} role="toolbar" aria-label={t("batchActionsTitle")}>
-          {paperHref && batch.examPaperId ? (
-            <Link href={paperHref} className={cn(paperStyles.btn, paperStyles.btnSecondary)} data-testid="import-open-paper">
-              {membership ? t("openPaperCount", { count: membership.paperTotal }) : t("openPaper")}
-            </Link>
-          ) : null}
-          {hasObjective ? (
-            <button
-              type="button"
-              className={cn(paperStyles.btn, paperStyles.btnSecondary)}
-              disabled={busy}
-              aria-busy={pendingKind === "bulk" || undefined}
-              data-testid="import-bulk-confirm"
-              onClick={runBulkConfirm}
-            >
-              {pendingKind === "bulk" ? t("bulkConfirming") : t("bulkConfirm")}
-            </button>
-          ) : null}
-          <div className={styles.saveDraftsWrap}>
-            <button
-              type="button"
-              className={cn(paperStyles.btn, paperStyles.btnSecondary)}
-              disabled={busy || readyItems.length === 0 || readyItems.every((item) => item.itemKind !== "theory" && !linkedPaperId(batch, item))}
-              aria-busy={pendingKind === "bulkSave" || undefined}
-              data-testid="import-save-all"
-              onClick={() => requestBulkSave(null)}
-            >
-              <Save aria-hidden="true" size={16} /> {t("saveAllReady", { count: readyItems.length })}
-            </button>
-            {theoryOnly ? null : <p className={styles.hint}>{t("saveDraftsNote")}</p>}
-          </div>
-          {hasObjective ? (
+          {primaryIsPublish ? (
             <button
               type="button"
               className={cn(paperStyles.btn, paperStyles.btnPrimary)}
@@ -707,32 +752,98 @@ export function ImportWorkspace({
             >
               {pendingKind === "publish" ? t("publishingPaper") : t("publishPaper")}
             </button>
+          ) : (
+            <button
+              type="button"
+              className={cn(paperStyles.btn, paperStyles.btnPrimary)}
+              disabled={busy || !canBulkSave}
+              aria-busy={pendingKind === "bulkSave" || undefined}
+              data-testid="import-save-all"
+              onClick={() => requestBulkSave(null)}
+            >
+              <Save aria-hidden="true" size={16} /> {t("saveAllReady", { count: readyItems.length })}
+            </button>
+          )}
+          {!theoryOnly ? (
+            <details className={styles.headerHelp}>
+              <summary>{t("reviewHelpLabel")}</summary>
+              <div className={styles.headerHelpBody}>
+                <p className={styles.hint}>{t("saveDraftNote")}</p>
+                <p className={styles.hint}>{t("saveDraftsNote")}</p>
+                <p className={styles.hint}>{hasTheory ? t("publishNoteMixed") : t("publishNote")}</p>
+              </div>
+            </details>
           ) : null}
           <ActionMenu
             label={t("moreActions")}
             trigger={<><MoreHorizontal aria-hidden="true" size={16} /> {t("moreActions")}</>}
-            items={[{ key: "remove", label: t("removeImport"), icon: <Trash2 size={16} />, tone: "danger", disabled: busy, onSelect: () => setRemoveOpen(true) }]}
+            items={moreItems}
           />
         </div>
       </header>
-      {theoryOnly ? null : <p className={styles.hint}>{t("saveDraftNote")}</p>}
-      {theoryOnly ? null : <p className={styles.hint} data-testid="import-stage-status">{t(`stageStatus.${stageStatus}`)}</p>}
-      {theoryOnly ? null : <p className={styles.hint}>{hasTheory ? t("publishNoteMixed") : t("publishNote")}</p>}
       <ImportRemovalDialog batchId={batch.id} open={removeOpen} onClose={() => setRemoveOpen(false)} />
-      {batch.sections.length ? (
-        <ImportSections
-          sections={batch.sections}
-          items={batch.items}
-          papers={papers}
-          subjects={subjects}
-          onChanged={(error) => {
-            setNotice(error ? t(`errors.${error}` as "errors.saveFailed") : t("paperAttached"));
+      <ConfirmDialog
+        open={reparsePreview !== null}
+        title={t("reparse.title")}
+        description={
+          reparsePreview
+            ? t("reparse.summary", {
+                updateWorking: reparsePreview.updateWorking,
+                keepEdits: reparsePreview.keepEdits,
+                savedLinks: reparsePreview.savedLinks,
+                blockedPublished: reparsePreview.blockedPublished,
+                unchanged: reparsePreview.unchanged,
+                newQuestions: reparsePreview.newQuestions,
+              })
+            : ""
+        }
+        cancelLabel={t("reparse.cancel")}
+        confirmLabel={t("reparse.confirm")}
+        pending={reparseBusy}
+        testId="import-reparse-guard"
+        confirmTestId="import-reparse-confirm"
+        onCancel={() => setReparsePreview(null)}
+        onConfirm={() => {
+          if (!reparsePreview?.canApply) {
+            setNotice(t("reparse.blocked"));
+            setReparsePreview(null);
+            return;
+          }
+          setReparseBusy(true);
+          void applyImportReparseAction(batch.id).then((result) => {
+            setReparseBusy(false);
+            setReparsePreview(null);
+            if ("error" in result) {
+              setNotice(t(`errors.${result.error}` as "errors.saveFailed"));
+              return;
+            }
+            setNotice(t("reparse.done", { updated: result.updated, keptEdits: result.keptEdits }));
             router.refresh();
-          }}
-        />
-      ) : null}
-      {!batch.sections.length && !batch.examPaperId && batch.items.some((item) => item.itemKind !== "theory") ? (
-        <PaperAttach batchId={batch.id} papers={papers} onAttached={() => setNotice(t("paperAttached"))} />
+          });
+        }}
+      />
+      {showSetupPanel ? (
+        <details className={styles.secondaryPanel} open={needsPaperLink || undefined}>
+          <summary>{t("setupActions")}</summary>
+          <div className={styles.secondaryPanelBody}>
+            {batch.sections.length ? (
+              <ImportSections
+                sections={batch.sections}
+                items={batch.items}
+                papers={papers}
+                subjects={subjects}
+                onChanged={(error) => {
+                  setNotice(error ? t(`errors.${error}` as "errors.saveFailed") : t("paperAttached"));
+                  router.refresh();
+                }}
+              />
+            ) : null}
+            {needsPaperLink ? (
+              <PaperAttach batchId={batch.id} papers={papers} onAttached={() => setNotice(t("paperAttached"))} />
+            ) : null}
+            {hasObjective && !answersOnly ? <AttachAnswersForm matchBatchId={batch.id} compact /> : null}
+          </div>
+        </details>
       ) : null}
 
       {bulkProgress ? (
@@ -741,7 +852,6 @@ export function ImportWorkspace({
           <progress max={bulkProgress.total} value={bulkProgress.done} aria-hidden="true" />
         </div>
       ) : null}
-      {hasObjective && !answersOnly ? <AttachAnswersForm matchBatchId={batch.id} /> : null}
       {bulkReport && !bulkProgress ? (
         <BulkReportPanel
           report={bulkReport}
@@ -781,8 +891,6 @@ export function ImportWorkspace({
           t={t}
         />
       ) : null}
-
-      {theoryOnly ? null : <div className={styles.filterBar}>{questionFilters}</div>}
 
       {notice ? <p className={cn(common.banner, common.bannerInfo)} role="status" data-testid="import-notice">{notice}</p> : null}
 
@@ -846,7 +954,7 @@ export function ImportWorkspace({
 
       <div className={styles.layout}>
         <aside className={styles.sidebar}>
-          {theoryOnly ? <div className={styles.sidebarTools}>{questionFilters}</div> : null}
+          <div className={styles.sidebarTools}>{questionFilters}</div>
           {hasTheory ? (
             <div className={styles.theorySelect}>
               <label>
@@ -956,33 +1064,32 @@ export function ImportWorkspace({
               onDirtyChange={(dirty) => { dirtyRef.current = dirty; setEditorDirty(dirty); }}
               registerSave={(fn) => { saveCurrentRef.current = fn; }}
             />
-          ) : current ? <>
-            <p className={styles.kindBadge}>{t("objectiveReviewLabel")}</p>
+          ) : current ? (
             <ReviewPanel
-            key={current.id}
-            batchId={batch.id}
-            item={current}
-            itemUpdatedAt={itemTimestamps[current.id] ?? current.updatedAt}
-            getUpdatedAt={() => stampFor(current.id)}
-            adoptVersion={(updatedAt) => mergeStamp(current.id, updatedAt)}
-            topics={topics}
-            onSave={runItemUpdate}
-            pendingKind={pendingKind}
-            locked={pendingKind === "bulkSave"}
-            canPrevious={previousId != null}
-            canNext={nextId != null}
-            onPrevious={() => requestNavigate(previousId)}
-            onNext={() => requestNavigate(nextId)}
-            onDirtyChange={(dirty) => {
-              dirtyRef.current = dirty;
-              setEditorDirty(dirty);
-            }}
-            registerSave={(fn) => {
-              saveCurrentRef.current = fn;
-            }}
-            t={t}
-          />
-          </> : <p className={styles.hint}>{t("emptyFilter")}</p>}
+              key={current.id}
+              batchId={batch.id}
+              item={current}
+              itemUpdatedAt={itemTimestamps[current.id] ?? current.updatedAt}
+              getUpdatedAt={() => stampFor(current.id)}
+              adoptVersion={(updatedAt) => mergeStamp(current.id, updatedAt)}
+              topics={topics}
+              onSave={runItemUpdate}
+              pendingKind={pendingKind}
+              locked={pendingKind === "bulkSave"}
+              canPrevious={previousId != null}
+              canNext={nextId != null}
+              onPrevious={() => requestNavigate(previousId)}
+              onNext={() => requestNavigate(nextId)}
+              onDirtyChange={(dirty) => {
+                dirtyRef.current = dirty;
+                setEditorDirty(dirty);
+              }}
+              registerSave={(fn) => {
+                saveCurrentRef.current = fn;
+              }}
+              t={t}
+            />
+          ) : <p className={styles.hint}>{t("emptyFilter")}</p>}
         </div>
       </div>
     </div>
@@ -1400,37 +1507,44 @@ function ReviewPanel({
         </div>
         <div className={styles.sectionBlock}>
           <h4 className={styles.sectionLabel}>{t("sectionAnswers")}</h4>
+          <p className={styles.extractedMeta}>
+            {extractedLabel ? t("extractedAnswer", { label: extractedLabel }) : t("noExtractedAnswer")}
+          </p>
           <div className={styles.options}>
-          {working.options.map((option) => (
-            <label key={option.label} className={styles.optionRow} data-correct={working.correctOptionLabel?.toUpperCase() === option.label.toUpperCase() || undefined}>
-              <input
-                type="radio"
-                name={`correct-${item.id}`}
-                checked={working.correctOptionLabel?.toUpperCase() === option.label.toUpperCase()}
-                onChange={() => {
-                  setWorking({ ...working, correctOptionLabel: option.label });
-                  if (option.label.toUpperCase() !== extractedLabel) setConfirmChecked(false);
-                }}
-              />
-              <span className={styles.optionEditor}>
-                <strong>{option.label}.</strong>
-                <input
-                  className={common.input}
-                  value={option.text}
-                  aria-label={t("optionText", { label: option.label })}
-                  data-testid={`import-option-${option.label}`}
-                  onChange={(event) => {
-                    const text = event.currentTarget.value;
-                    setWorking({
-                      ...working,
-                      options: working.options.map((row) => row.label === option.label ? { ...row, text } : row),
-                    });
-                    setConfirmChecked(false);
-                  }}
-                />
-              </span>
-            </label>
-          ))}
+            {working.options.map((option) => {
+              const isCorrect = working.correctOptionLabel?.toUpperCase() === option.label.toUpperCase();
+              return (
+                <div key={option.label} className={styles.optionRow} data-correct={isCorrect || undefined}>
+                  <span className={styles.optionLetter} aria-hidden="true">{option.label}</span>
+                  <input
+                    className={cn(common.input, styles.optionTextInput)}
+                    value={option.text}
+                    aria-label={t("optionText", { label: option.label })}
+                    data-testid={`import-option-${option.label}`}
+                    onChange={(event) => {
+                      const text = event.currentTarget.value;
+                      setWorking({
+                        ...working,
+                        options: working.options.map((row) => (row.label === option.label ? { ...row, text } : row)),
+                      });
+                      setConfirmChecked(false);
+                    }}
+                  />
+                  <label className={styles.optionCorrect}>
+                    <input
+                      type="radio"
+                      name={`correct-${item.id}`}
+                      checked={isCorrect}
+                      onChange={() => {
+                        setWorking({ ...working, correctOptionLabel: option.label });
+                        if (option.label.toUpperCase() !== extractedLabel) setConfirmChecked(false);
+                      }}
+                    />
+                    <span>{t("correctOption")}</span>
+                  </label>
+                </div>
+              );
+            })}
           </div>
           {selected && !explicitSelection ? (
             <label className={styles.confirmCheck}>
@@ -1444,11 +1558,23 @@ function ReviewPanel({
               <span>{t("confirmAnswerCheckbox", { label: selected.label, text: selected.text })}</span>
             </label>
           ) : null}
-          <p className={styles.hint}>{explicitSelection ? t("explicitAnswerHint", { label: selected?.label ?? "" }) : confirmChecked ? t("answerConfirmedState", { label: selected?.label ?? "" }) : t("answerCandidateHint")}</p>
+          <p className={styles.hint}>
+            {explicitSelection
+              ? t("explicitAnswerHint", { label: selected?.label ?? "" })
+              : confirmChecked
+                ? t("answerConfirmedState", { label: selected?.label ?? "" })
+                : t("answerCandidateHint")}
+          </p>
           {fieldError === "answer" && localError ? <p className={styles.error} role="alert">{localError}</p> : null}
         </div>
         <div className={styles.sectionBlock}>
           <h4 className={styles.sectionLabel}>{t("sectionExplanation")}</h4>
+          {(item.extracted.explanation ?? "").trim() ? (
+            <p className={styles.extractedExplanation}>
+              <strong>{t("extractedExplanationLabel")}: </strong>
+              {item.extracted.explanation}
+            </p>
+          ) : null}
           <label>
             <span className="sr-only">{t("explanation")}</span>
             <textarea
@@ -1466,19 +1592,9 @@ function ReviewPanel({
             explanation={working.explanation}
             disabled={busy}
             onToggle={(code, checked) => {
-              setAcknowledged((current) => checked ? [...new Set([...current, code])] : current.filter((itemCode) => itemCode !== code));
+              setAcknowledged((current) => (checked ? [...new Set([...current, code])] : current.filter((itemCode) => itemCode !== code)));
             }}
             t={t}
-          />
-        </div>
-        <div className={styles.sectionBlock}>
-          <h4 className={styles.sectionLabel}>{t("topicOptional")}</h4>
-          <AdminSelect
-            id={`topic-${item.id}`}
-            labelId={`topic-${item.id}-label`}
-            value={working.topicId ?? ""}
-            onChange={(value) => setWorking({ ...working, topicId: value || null })}
-            options={[{ value: "", label: t("noTopic") }, ...topics.map((topic) => ({ value: topic.id, label: topic.name }))]}
           />
           <WarningList
             warnings={otherWarnings}
@@ -1488,60 +1604,72 @@ function ReviewPanel({
             t={t}
           />
         </div>
-      {item.duplicateMatches.length ? (
-        <div className={styles.fieldGrid}>
-          <p className={styles.hint}>{t("duplicateIntro")}</p>
-          <ul className={styles.warnings}>
-            {item.duplicateMatches.map((match) => (
-              <li key={`${match.targetType}:${match.questionId ?? match.itemId}`}>
-                {match.preview} ({match.kind})
-              </li>
-            ))}
-          </ul>
-          <div className={styles.filters}>
-            <button
-              type="button"
-              className={styles.chip}
-              disabled={busy}
-              data-active={duplicateDecision === "new" || undefined}
-              onClick={() => {
-                setDuplicateDecision("new");
-                setLinkedQuestionId(null);
-              }}
-            >
-              {t("duplicateNew")}
-            </button>
-            {item.duplicateMatches
-              .filter((match) => match.targetType === "bank_question" && match.kind === "exact" && Boolean(match.questionId))
-              .map((match) => (
-                <button
-                  key={match.questionId!}
-                  type="button"
-                  className={styles.chip}
-                  disabled={busy}
-                  data-active={linkedQuestionId === match.questionId || undefined}
-                  onClick={() => {
-                    setDuplicateDecision("link_existing");
-                    setLinkedQuestionId(match.questionId!);
-                  }}
-                >
-                  {t("duplicateLink", { preview: match.preview.slice(0, 40) })}
-                </button>
+        {item.duplicateMatches.length ? (
+          <div className={styles.fieldGrid}>
+            <p className={styles.hint}>{t("duplicateIntro")}</p>
+            <ul className={styles.warnings}>
+              {item.duplicateMatches.map((match) => (
+                <li key={`${match.targetType}:${match.questionId ?? match.itemId}`}>
+                  {match.preview} ({match.kind})
+                </li>
               ))}
+            </ul>
+            <div className={styles.filters}>
+              <button
+                type="button"
+                className={styles.chip}
+                disabled={busy}
+                data-active={duplicateDecision === "new" || undefined}
+                onClick={() => {
+                  setDuplicateDecision("new");
+                  setLinkedQuestionId(null);
+                }}
+              >
+                {t("duplicateNew")}
+              </button>
+              {item.duplicateMatches
+                .filter((match) => match.targetType === "bank_question" && match.kind === "exact" && Boolean(match.questionId))
+                .map((match) => (
+                  <button
+                    key={match.questionId!}
+                    type="button"
+                    className={styles.chip}
+                    disabled={busy}
+                    data-active={linkedQuestionId === match.questionId || undefined}
+                    onClick={() => {
+                      setDuplicateDecision("link_existing");
+                      setLinkedQuestionId(match.questionId!);
+                    }}
+                  >
+                    {t("duplicateLink", { preview: match.preview.slice(0, 40) })}
+                  </button>
+                ))}
+            </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+        <details className={styles.source}>
+          <summary>{t("questionMetadata")}</summary>
+          <div className={styles.fieldGrid}>
+            <label>
+              <span className={common.label}>{t("topicOptional")}</span>
+              <AdminSelect
+                id={`topic-${item.id}`}
+                labelId={`topic-${item.id}-label`}
+                value={working.topicId ?? ""}
+                onChange={(value) => setWorking({ ...working, topicId: value || null })}
+                options={[{ value: "", label: t("noTopic") }, ...topics.map((topic) => ({ value: topic.id, label: topic.name }))]}
+              />
+            </label>
+          </div>
+        </details>
         <details className={styles.source}>
           <summary>{t("sourceExtract")}</summary>
           <pre>{item.extracted.questionText}</pre>
-          {item.extracted.statements.length ? <pre>{item.extracted.statements.map((statement) => `${statement.label}. ${statement.text}`).join("\n")}</pre> : null}
+          {item.extracted.statements.length ? (
+            <pre>{item.extracted.statements.map((statement) => `${statement.label}. ${statement.text}`).join("\n")}</pre>
+          ) : null}
           {item.extracted.warnings.length ? (
-            <WarningList
-              warnings={item.extracted.warnings}
-              resolvedWarnings={[]}
-              extractedOnly
-              t={t}
-            />
+            <WarningList warnings={item.extracted.warnings} resolvedWarnings={[]} extractedOnly t={t} />
           ) : null}
         </details>
       </fieldset>

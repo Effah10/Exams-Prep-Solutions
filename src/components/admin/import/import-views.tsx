@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 
 import { ArrowLeft } from "lucide-react";
-import { Banner, PageHead } from "@/components/admin/content/content-parts";
+import { Banner } from "@/components/admin/content/content-parts";
 import { ImportListMenu } from "@/components/admin/import/import-removal";
 import { GuidedImportWizard } from "@/components/admin/import/guided-import-wizard";
 import { PageTutorial } from "@/components/page-tutorial/page-tutorial";
@@ -195,10 +195,10 @@ export async function ImportWorkspaceView({
   }
   return (
     <div className={`${dash.dashboard} ${styles.page}`}>
-      <PageHead
-        title={t("workspaceTitle")}
-        back={{ href: listHref, label: t("backToList") }}
-      />
+      <Link href={listHref} className={common.backLink}>
+        <ArrowLeft aria-hidden="true" size={15} />
+        {t("backToList")}
+      </Link>
       <ImportWorkspace batch={batch} papers={papers} subjects={subjects} topics={topics} listHref={listHref} paperHref={paperHref} paperLabel={paperLabel ?? undefined} resume={resume} />
     </div>
   );

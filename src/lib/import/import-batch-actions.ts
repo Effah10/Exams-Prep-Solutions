@@ -1021,22 +1021,120 @@ export async function abandonImportBatchAction(formData: FormData) {
   return { ok: true };
 }
 
-export async function reextractImportBatchAction(formData: FormData) {
-  const session = await editor();
-  if (!session) return { error: "permission" };
-  const batchId = String(formData.get("batchId") ?? "");
-  const { data: batch } = await session.supabase.from("import_batches").select("storage_path, source_filename, source_bytes, source_sha256, exam_paper_id").eq("id", batchId).maybeSingle();
-  if (!batch?.storage_path) return { error: "notFound" };
+export type ImportReparsePreview = {
+  matched: number;
+  unchanged: number;
+  updateWorking: number;
+  keepEdits: number;
+  savedLinks: number;
+  blockedPublished: number;
+  newQuestions: number;
+  missingFromSource: number;
+  canApply: boolean;
+};
+
+async function loadObjectiveReparseQuestions(session: NonNullable<Awaited<ReturnType<typeof editor>>>, batchId: string) {
+  const { data: batch } = await session.supabase
+    .from("import_batches")
+    .select("storage_path")
+    .eq("id", batchId)
+    .maybeSingle();
+  if (!batch?.storage_path) return { error: "notFound" as const };
   const bytes = await downloadImportSource(batch.storage_path);
   const extracted = extractPaperDocx(bytes);
-  if (extracted.status === "rejected") return { error: extracted.code };
-  if (paperHasTheorySection(extracted.result)) return { error: "invalid" };
+  if (extracted.status === "rejected") return { error: extracted.code ?? "rejected" };
   const objective = extracted.result.sections.find((section) => section.kind === "objective");
-  if (!objective || objective.kind !== "objective") return { error: "invalid" };
-  await session.supabase.rpc("admin_reset_import_batch_items", { p_batch_id: batchId });
-  await finalizeExtractedBatch(session.supabase, { batchId, storagePath: batch.storage_path, result: objective.extraction });
+  if (!objective || objective.kind !== "objective") {
+    // Pure objective DOCX still flows through extractDocx for older batches.
+    const legacy = extractDocx(bytes);
+    if (legacy.status !== "ok") {
+      return { error: legacy.status === "rejected" ? legacy.code ?? "rejected" : "invalid" };
+    }
+    return { questions: legacy.result.questions, storagePath: batch.storage_path as string };
+  }
+  return { questions: objective.extraction.questions, storagePath: batch.storage_path as string };
+}
+
+/** Show what a reparse would change before replacing review content. */
+export async function previewImportReparseAction(batchId: string): Promise<
+  { ok: true; preview: ImportReparsePreview } | { error: string }
+> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  const loaded = await loadObjectiveReparseQuestions(session, batchId);
+  if ("error" in loaded) return { error: loaded.error || "notFound" };
+  const { data, error } = await session.supabase.rpc("admin_preview_import_reparse", {
+    p_batch_id: batchId,
+    p_questions: loaded.questions,
+  });
+  if (error) return { error: error.message.includes("ADMIN_PERMISSION") ? "permission" : "saveFailed" };
+  const preview = (data ?? {}) as ImportReparsePreview;
+  return {
+    ok: true,
+    preview: {
+      matched: Number(preview.matched) || 0,
+      unchanged: Number(preview.unchanged) || 0,
+      updateWorking: Number(preview.updateWorking) || 0,
+      keepEdits: Number(preview.keepEdits) || 0,
+      savedLinks: Number(preview.savedLinks) || 0,
+      blockedPublished: Number(preview.blockedPublished) || 0,
+      newQuestions: Number(preview.newQuestions) || 0,
+      missingFromSource: Number(preview.missingFromSource) || 0,
+      canApply: Boolean(preview.canApply),
+    },
+  };
+}
+
+/**
+ * Apply a reparse revision: refresh extracted fields, update untouched working copies,
+ * preserve staff edits and saved question links, never overwrite published bank content.
+ */
+export async function applyImportReparseAction(batchId: string): Promise<
+  { ok: true; updated: number; keptEdits: number } | { error: string }
+> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  const loaded = await loadObjectiveReparseQuestions(session, batchId);
+  if ("error" in loaded) return { error: loaded.error || "notFound" };
+
+  const { count: itemCount } = await session.supabase
+    .from("import_batch_items")
+    .select("id", { count: "exact", head: true })
+    .eq("batch_id", batchId)
+    .not("item_kind", "eq", "theory");
+
+  // Empty / failed batches with no reviewable items can still use a full restage.
+  if ((itemCount ?? 0) === 0) {
+    const legacy = extractDocx(await downloadImportSource(loaded.storagePath));
+    if (legacy.status !== "ok") return { error: legacy.status === "rejected" ? legacy.code : "invalid" };
+    await session.supabase.rpc("admin_reset_import_batch_items", { p_batch_id: batchId });
+    await finalizeExtractedBatch(session.supabase, {
+      batchId,
+      storagePath: loaded.storagePath,
+      result: legacy.result,
+    });
+    revalidatePath(importPath(batchId));
+    return { ok: true, updated: legacy.result.questions.length, keptEdits: 0 };
+  }
+
+  const { data, error } = await session.supabase.rpc("admin_apply_import_reparse", {
+    p_batch_id: batchId,
+    p_questions: loaded.questions,
+  });
+  if (error) {
+    if (error.message.includes("IMPORT_REPARSE_BLOCKED_PUBLISHED")) return { error: "reparseBlocked" };
+    if (error.message.includes("ADMIN_PERMISSION")) return { error: "permission" };
+    return { error: "saveFailed" };
+  }
+  const result = (data ?? {}) as { updated?: number; keptEdits?: number };
   revalidatePath(importPath(batchId));
-  return { ok: true };
+  return { ok: true, updated: Number(result.updated) || 0, keptEdits: Number(result.keptEdits) || 0 };
+}
+
+/** @deprecated Prefer previewImportReparseAction + applyImportReparseAction. */
+export async function reextractImportBatchAction(formData: FormData) {
+  const batchId = String(formData.get("batchId") ?? "");
+  return applyImportReparseAction(batchId);
 }
 
 export type ImportRemovalItem = {

@@ -7,6 +7,7 @@ import { Banner, EmptyPanel, PageHead } from "@/components/admin/content/content
 import { QuestionBankCreateMenu } from "@/components/admin/content/question-bank-create-menu";
 import { QuestionBankPaperNav } from "@/components/admin/content/question-bank-paper-nav";
 import { QuestionBankFilters } from "@/components/admin/content/question-bank-filters";
+import { QuestionBankRowActions } from "@/components/admin/content/question-bank-row-actions";
 import { QuestionBatchWorkspace } from "@/components/admin/content/question-batch";
 import { QuestionEditor } from "@/components/admin/content/question-editor";
 import { TheoryAutoGuideForm } from "@/components/admin/theory-marking/theory-auto-guide-form";
@@ -148,6 +149,12 @@ export async function QuestionBankView({
             <strong>{format.number(summary.published)}</strong>
             <span>{t("summary.published", { count: summary.published })}</span>
           </p>
+          {summary.archived > 0 ? (
+            <p className={styles.summaryItem}>
+              <strong>{format.number(summary.archived)}</strong>
+              <span>{t("summary.archived", { count: summary.archived })}</span>
+            </p>
+          ) : null}
         </section>
       ) : null}
 
@@ -230,7 +237,7 @@ export async function QuestionBankView({
               <span>{t("sorted")}</span>
             </p>
 
-            <div className={cn(dash.tableWrap, c.desktopOnly)}>
+            <div className={cn(dash.tableWrap, c.desktopOnly, styles.compactTable)}>
               <table className={dash.dataTable}>
                 <caption className="sr-only">{t("tableCaption")}</caption>
                 <thead>
@@ -265,20 +272,12 @@ export async function QuestionBankView({
                         <StatusTag status={item.status} />
                       </td>
                       <td className={c.actionsCol}>
-                        <div className={styles.actionStack}>
-                          <Link
-                            href={routes.question(item.id, from)}
-                            className={c.buttonQuiet}
-                            aria-label={t(canEdit ? "openEditNamed" : "openViewNamed", { name: item.preview.slice(0, 60) })}
-                          >
-                            {t("open")}
-                          </Link>
-                          {canMark && item.questionType === "theory" ? (
-                            <Link href={`${routes.question(item.id, from)}#automatic-marking`} className={c.buttonQuiet} data-testid="question-auto-setup-link">
-                              {setupCopy("bankLink")}
-                            </Link>
-                          ) : null}
-                        </div>
+                        <QuestionBankRowActions
+                          openHref={routes.question(item.id, from)}
+                          openLabel={t(canEdit ? "openEditNamed" : "openViewNamed", { name: item.preview.slice(0, 60) })}
+                          autoHref={canMark && item.questionType === "theory" ? `${routes.question(item.id, from)}#automatic-marking` : null}
+                          autoLabel={canMark && item.questionType === "theory" ? setupCopy("bankLink") : undefined}
+                        />
                       </td>
                     </tr>
                   ))}
@@ -343,19 +342,20 @@ function PageLink({ href, label }: { href: string | null; label: string }) {
 async function QuestionPreviewCell({ item, href }: { item: QuestionBankItem; href: string }) {
   const t = await getTranslations("admin.questionBank");
   const format = await getFormatter();
+  const incomplete = item.previewIncomplete || (item.questionType === "theory" && item.totalMarks <= 0);
   return (
     <span className={styles.previewCell}>
       <Link href={href} className={styles.previewLink}>
         {item.preview || t("untitled")}
       </Link>
       <span className={styles.previewMeta}>
+        {incomplete ? <span className={styles.incompleteTag}>{t("incompletePreview")}</span> : null}
         {item.questionType === "objective" ? (
           <span>{t("optionCount", { count: item.optionCount })}</span>
         ) : (
           <span>{t("markCount", { count: item.totalMarks, label: format.number(item.totalMarks) })}</span>
         )}
         <span>{difficultyLabel(t, item.difficulty, item.difficultyReviewed)}</span>
-        {item.year ? <span>{format.number(item.year, { useGrouping: false })}</span> : null}
       </span>
     </span>
   );

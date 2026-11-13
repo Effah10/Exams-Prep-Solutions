@@ -50,7 +50,7 @@ function summaryCounts(summary: AnswerMatchSummary | null, answerKey: ImportBatc
   return { matched: 0, conflicts: answerKey?.conflicts.length ?? 0, unmatched: answerKey?.unmatched.length ?? 0, total };
 }
 
-export function AttachAnswersForm({ matchBatchId }: { matchBatchId: string }) {
+export function AttachAnswersForm({ matchBatchId, compact = false }: { matchBatchId: string; compact?: boolean }) {
   const t = useTranslations("admin.import.answersReview");
   const tImport = useTranslations("admin.import");
   const tErrors = useTranslations("admin.import.errors");
@@ -123,11 +123,13 @@ export function AttachAnswersForm({ matchBatchId }: { matchBatchId: string }) {
     });
   };
 
-  return (
-    <section className={styles.panel} aria-labelledby="attach-answers-title">
-      <h3 id="attach-answers-title" className={styles.sectionHeading}>
-        {t("attachAnswers")}
-      </h3>
+  const body = (
+    <>
+      {compact ? null : (
+        <h3 id="attach-answers-title" className={styles.sectionHeading}>
+          {t("attachAnswers")}
+        </h3>
+      )}
       <p className={styles.hint}>{t("attachAnswersHint")}</p>
       <input
         ref={inputRef}
@@ -149,6 +151,20 @@ export function AttachAnswersForm({ matchBatchId }: { matchBatchId: string }) {
           {tErrors(error as "permission")}
         </p>
       ) : null}
+    </>
+  );
+
+  if (compact) {
+    return (
+      <section className={styles.attachFormCompact} aria-label={t("attachAnswers")}>
+        {body}
+      </section>
+    );
+  }
+
+  return (
+    <section className={styles.panel} aria-labelledby="attach-answers-title">
+      {body}
     </section>
   );
 }

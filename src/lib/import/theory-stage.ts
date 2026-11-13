@@ -280,8 +280,29 @@ export function correctionTree(tree: TheoryContentTree): TheoryContentTree {
   return next;
 }
 
+function looksLikeSourceLabelOnly(text: string, label: string | null | undefined) {
+  const trimmed = text.replace(/\s+/g, " ").trim();
+  if (!trimmed) return true;
+  const normalisedLabel = (label ?? "").replace(/\s+/g, " ").trim();
+  if (normalisedLabel && trimmed === normalisedLabel) return true;
+  return /^\d{1,3}[.)]?$/.test(trimmed);
+}
+
+/** Bank / save prompt: prefer real wording over a bare source number such as "9.". */
 export function theoryPromptText(tree: TheoryContentTree | null | undefined) {
-  return tree?.prompt?.trim() ?? "";
+  if (!tree) return "";
+  const root = tree.prompt?.trim() ?? "";
+  if (!looksLikeSourceLabelOnly(root, tree.sourceLabel)) return root;
+  const walk = (parts: TheoryContentPart[]): string => {
+    for (const part of parts) {
+      const text = part.prompt?.trim() ?? "";
+      if (text && text !== part.label.trim() && !looksLikeSourceLabelOnly(text, part.label)) return text;
+      const nested = walk(part.parts);
+      if (nested) return nested;
+    }
+    return "";
+  };
+  return walk(tree.parts) || root;
 }
 
 function objectiveStageItem(question: Parameters<typeof workingFromExtracted>[0], sequence: number, sectionOrdinal: number) {

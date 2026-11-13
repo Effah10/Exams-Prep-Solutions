@@ -18,6 +18,7 @@ export type WarningCode =
   | "missing_answer_candidate"
   | "multiple_answer_candidates"
   | "answer_conflict"
+  | "ambiguous_answer_restatement"
   | "explicit_answer_not_an_option"
   | "weak_answer_signal"
   | "missing_explanation"
@@ -129,6 +130,8 @@ const TYPED_OPTION = /^\s*\(?([A-Ha-h])[.)]\s+/;
 const TYPED_STATEMENT = /^\s*\(?(i{1,3}|iv|vi{0,3}|ix|x|I{1,3}|IV|VI{0,3}|IX|X)[.)]\s+/;
 const ANSWER_LINE = /^\s*(?:correct\s+)?answer\s*[:\-–]\s*\(?([A-Ha-h])\)?\s*\.?\s*$/i;
 const ANSWER_WITH_EXPLANATION = /^\s*([A-Ha-h])\s*=\s*(.+?)\s*$/;
+/** Bare answer letter after choices (e.g. "D." alone when the option text is a drawing/equation). */
+const BARE_ANSWER_LETTER = /^\s*\(?([A-Ha-h])\)?\s*[.)]?\s*$/;
 const EXPLANATION_LABEL = /^\s*explanation\s*[:\-–]\s*/i;
 const META_LINE = /^\s*(topic|difficulty)\s*[:\-–]\s*(.+?)\s*$/i;
 
@@ -160,7 +163,19 @@ function classify(p: Paragraph): Role {
         ? { kind: "question", number: p.list.value, label: p.list.label, runs: p.runs, typed: false }
         : { kind: "statement", label: p.list.label, runs: p.runs };
     }
-    if (f === "upperLetter" || f === "lowerLetter") return { kind: "option", label: p.list.label.replace(/[.)(\s]/g, "").toUpperCase(), runs: p.runs };
+    if (f === "upperLetter" || f === "lowerLetter") {
+      const listLabel = p.list.label.replace(/[.)(\s]/g, "").toUpperCase();
+      // Word often continues A–D numbering onto the typed answer line ("B. …"), labelling it E.
+      // Prefer the letter written in the paragraph when it disagrees with the list label.
+      const typed = TYPED_OPTION.exec(text);
+      if (typed) {
+        const typedLabel = typed[1].toUpperCase();
+        if (typedLabel !== listLabel) {
+          return { kind: "option", label: typedLabel, runs: dropChars(p.runs, typed[0].length) };
+        }
+      }
+      return { kind: "option", label: listLabel, runs: p.runs };
+    }
     if (f === "upperRoman" || f === "lowerRoman") return { kind: "statement", label: p.list.label, runs: p.runs };
   }
 
@@ -275,6 +290,130 @@ function expectedLabels(kind: "option" | "statement", count: number): string[] {
 
 const normaliseLabel = (label: string) => label.replace(/[.)(\s]/g, "").toUpperCase();
 
+/** Map common Unicode sub/superscript digits so "H₂" aligns with "H2". */
+function asciiDigits(text: string) {
+  return text.replace(/[₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹]/g, (ch) => {
+    const sub = "₀₁₂₃₄₅₆₇₈₉".indexOf(ch);
+    if (sub >= 0) return String(sub);
+    const sup = "⁰¹²³⁴⁵⁶⁷⁸⁹".indexOf(ch);
+    return sup >= 0 ? String(sup) : ch;
+  });
+}
+
+/** Collapse for comparing option text with a later answer restatement (e.g. "1. 20 Ω" vs "1.2Ω"). */
+function compactOptionText(text: string) {
+  return asciiDigits(text)
+    .toLowerCase()
+    .replace(/\*+/g, "")
+    .replace(/[^a-z0-9\u00c0-\u024f]+/gi, "");
+}
+
+function firstLinePlain(text: string) {
+  return text.split(/\n/)[0]?.replace(/\*+/g, "").replace(/\s+/g, " ").trim() ?? "";
+}
+
+function escapeRegExp(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * When the answer letter was lost (e.g. inside an equation), recover it only if exactly one
+ * option's wording appears as a distinct phrase in the explanation.
+ */
+function uniqueExplanationOptionMatch(explanation: string, opts: ExtractedOption[]): number | null {
+  const hay = asciiDigits(explanation.replace(/\*+/g, "")).replace(/\s+/g, " ").toLowerCase();
+  const hits: { index: number; length: number }[] = [];
+  for (let i = 0; i < opts.length; i += 1) {
+    const opt = asciiDigits(opts[i].text.replace(/\*+/g, ""))
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
+    if (opt.length < 2) continue;
+    const re = new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(opt)}(?=[^a-z0-9]|$)`, "i");
+    if (re.test(hay)) hits.push({ index: i, length: opt.length });
+  }
+  if (!hits.length) return null;
+  // Drop shorter phrases that are only substrings of a longer matched option (e.g. "0.4" vs "0.04").
+  const longest = Math.max(...hits.map((h) => h.length));
+  const primary = hits.filter((h) => h.length === longest);
+  return primary.length === 1 ? primary[0].index : null;
+}
+
+/**
+ * True when a candidate option paragraph restates an existing option's text
+ * (common WASSCE pattern: A–D choices, then "B. 700 N" + explanation).
+ */
+function textsAlignAsRestatement(optionText: string, candidateText: string) {
+  const opt = asciiDigits(optionText.replace(/\*+/g, "").replace(/\s+/g, " ").trim()).toLowerCase();
+  const first = asciiDigits(firstLinePlain(candidateText)).toLowerCase();
+  if (!opt || !first) return false;
+  if (first === opt || first.startsWith(`${opt} `) || first.startsWith(`${opt}.`) || opt.startsWith(first)) return true;
+  const oc = compactOptionText(opt);
+  const fc = compactOptionText(first);
+  return Boolean(oc && fc && (fc === oc || fc.startsWith(oc) || oc.startsWith(fc)));
+}
+
+/** Drop the restated option wording from the start of an answer paragraph; keep the explanation. */
+function stripRestatedOptionPrefix(runs: Run[], optionText: string): Run[] {
+  const target = compactOptionText(optionText);
+  if (!target) return runs;
+  let consumed = "";
+  let cut = 0;
+  for (const run of runs) {
+    for (let i = 0; i < run.text.length; i += 1) {
+      const ch = run.text[i];
+      cut += 1;
+      const next = compactOptionText(consumed + ch);
+      if (target.startsWith(next)) {
+        consumed += ch;
+        if (next === target) return dropChars(runs, cut);
+        continue;
+      }
+      // Skip punctuation/space that compactOptionText ignores.
+      if (!/[a-z0-9\u00c0-\u024f]/i.test(ch)) continue;
+      return runs;
+    }
+  }
+  return dropChars(runs, cut);
+}
+
+/**
+ * After a complete option list, a typed "B. …" line that restates option B is an answer key,
+ * not a fifth choice. Bold alone never decides this — the letter must match an existing option
+ * and the text must align with that option.
+ */
+function answerRestatement(
+  draft: Draft,
+  role: Extract<Role, { kind: "option" }>,
+  expectedOptions: number,
+): { kind: "match"; explanationRuns: Run[] } | { kind: "ambiguous" } | null {
+  if (draft.options.length < 2) return null;
+  const label = normaliseLabel(role.label);
+  const matchedIndex = draft.options.findIndex((option) => normaliseLabel(option.label) === label);
+  const fullSet = draft.options.length >= expectedOptions;
+  const isRepeat = matchedIndex >= 0;
+
+  // New letter after a full A–D set (e.g. E) stays a genuine extra option.
+  if (!isRepeat) return fullSet ? null : null;
+  // Repeated letter before the list is complete is irregular source structure — keep as option.
+  if (!fullSet && draft.phase !== "after") return null;
+
+  const matched = draft.options[matchedIndex];
+  const candidatePlain = plain(role.runs);
+  if (!textsAlignAsRestatement(plain(matched.runs), candidatePlain)) {
+    return fullSet || draft.phase === "after" ? { kind: "ambiguous" } : null;
+  }
+  const remainder = stripRestatedOptionPrefix(role.runs, plain(matched.runs));
+  // Drop a leading newline left after the restated answer line inside the same paragraph.
+  const trimmed =
+    remainder.length && !hasContent(remainder[0].text) && /^[\s\n]*$/.test(remainder[0].text)
+      ? dropChars(remainder, remainder[0].text.length)
+      : remainder[0]?.text.startsWith("\n")
+        ? dropChars(remainder, 1)
+        : remainder;
+  return { kind: "match", explanationRuns: trimmed };
+}
+
 export function extractQuestions(blocks: Block[], options: ExtractOptions = {}): ExtractionResult {
   const expectedOptions = options.expectedOptions ?? 4;
   const drafts: Draft[] = [];
@@ -345,11 +484,36 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
 
     current.all.push(block.index);
     switch (role.kind) {
-      case "option":
+      case "option": {
+        const restatement = answerRestatement(current, role, expectedOptions);
+        if (restatement?.kind === "match") {
+          current.explicitAnswer = { label: normaliseLabel(role.label), paragraph: block.index };
+          current.phase = "after";
+          if (hasContent(plain(restatement.explanationRuns))) {
+            current.explanation.push({ runs: restatement.explanationRuns, paragraph: block.index });
+          }
+          break;
+        }
+        if (restatement?.kind === "ambiguous") {
+          // Repeated letter after a full set still names an answer; keep it as evidence even when
+          // the following text is not a restatement (common for structure/drawing options).
+          current.explicitAnswer = { label: normaliseLabel(role.label), paragraph: block.index };
+          warn(
+            current,
+            "ambiguous_answer_restatement",
+            "warning",
+            `Paragraph ${block.index} names option ${normaliseLabel(role.label)} after the choices, but the wording does not match that option. Confirm the answer.`,
+            { paragraphs: [block.index] },
+          );
+          current.phase = "after";
+          if (hasContent(plain(role.runs))) current.explanation.push({ runs: role.runs, paragraph: block.index });
+          break;
+        }
         if (current.phase === "after") warn(current, "text_between_options", "warning", `An option appears after the explanation (paragraph ${block.index}).`, { paragraphs: [block.index] });
         current.options.push({ label: role.label, runs: role.runs, paragraph: block.index });
         current.phase = "options";
         break;
+      }
       case "statement":
         if (current.phase !== "stem") warn(current, "statement_after_options", "warning", `A numbered statement appears after the options (paragraph ${block.index}).`, { paragraphs: [block.index] });
         current.statements.push({ label: role.label, runs: role.runs, paragraph: block.index });
@@ -366,7 +530,19 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
         current.phase = "after";
         if (hasContent(plain(role.runs))) current.explanation.push({ runs: role.runs, paragraph: block.index });
         break;
-      case "text":
+      case "text": {
+        const bare =
+          !current.explicitAnswer &&
+          current.options.length >= expectedOptions &&
+          BARE_ANSWER_LETTER.exec(plain(role.runs));
+        if (bare) {
+          const label = bare[1].toUpperCase();
+          if (current.options.some((option) => normaliseLabel(option.label) === label)) {
+            current.explicitAnswer = { label, paragraph: block.index };
+            current.phase = "after";
+            break;
+          }
+        }
         if (current.phase === "stem") {
           current.stemRuns.push(role.runs);
         } else {
@@ -377,6 +553,7 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
           current.explanation.push({ runs: role.runs, paragraph: block.index });
         }
         break;
+      }
     }
   }
 
@@ -482,10 +659,23 @@ function finalise(d: Draft, expectedOptions: number): ExtractedQuestion {
   } else if (bold.length > 1) {
     q.answer = { status: "multiple", label: null, optionIndex: null, basis: null, evidence: `Bold options: ${bold.map((i) => opts[i].label).join(", ")}` };
     warn(q, "multiple_answer_candidates", "error", `More than one option is bold (${bold.map((i) => opts[i].label).join(", ")}). Choose the answer manually.`);
-  } else if (opts.length) {
-    warn(q, "missing_answer_candidate", "error", "No option is marked as the answer. Choose the answer manually.");
-    const weak = opts.filter((o) => o.evidence.some((e) => e !== "bold"));
-    if (weak.length) warn(q, "weak_answer_signal", "info", `Other formatting found on ${weak.map((o) => `${o.label} (${o.evidence.join(", ")})`).join("; ")}. It was not used as an answer.`);
+  } else {
+    const fromExplanation = q.explanation ? uniqueExplanationOptionMatch(q.explanation, opts) : null;
+    if (fromExplanation !== null) {
+      const o = opts[fromExplanation];
+      q.answer = {
+        status: "candidate",
+        label: o.label,
+        optionIndex: fromExplanation,
+        basis: "explicit",
+        evidence: `Unambiguous option text for ${o.label} appears in the explanation`,
+      };
+      o.evidence.push("explicit_answer_line");
+    } else if (opts.length) {
+      warn(q, "missing_answer_candidate", "error", "No option is marked as the answer. Choose the answer manually.");
+      const weak = opts.filter((o) => o.evidence.some((e) => e !== "bold"));
+      if (weak.length) warn(q, "weak_answer_signal", "info", `Other formatting found on ${weak.map((o) => `${o.label} (${o.evidence.join(", ")})`).join("; ")}. It was not used as an answer.`);
+    }
   }
 
   if (!q.explanation) warn(q, "missing_explanation", "warning", "No explanation follows this question.");

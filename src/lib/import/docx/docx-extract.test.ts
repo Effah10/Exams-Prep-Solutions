@@ -318,6 +318,100 @@ test("explicit letter-equals lines provide both the objective answer and explana
   assert.equal(question.explanation, "Two is the supported answer.");
 });
 
+test("answer restatement after A-D becomes the answer and explanation, not a fifth option", () => {
+  // Separate option lists per question, matching Word's usual numId restart between items.
+  const numbering = numberingXml(
+    [
+      { id: 1, levels: [["decimal", "%1."]] },
+      { id: 2, levels: [["upperLetter", "%1."]] },
+      { id: 3, levels: [["upperLetter", "%1."]] },
+    ],
+    [
+      { id: 1, abstract: 1 },
+      { id: 2, abstract: 2 },
+      { id: 3, abstract: 3 },
+    ],
+  );
+  const body = [
+    p("A body has a mass of 70 kg. what is the force due to the earth acting on it?", [1, 0]),
+    p("3500 N", [2, 0]),
+    p("700 N", [2, 0]),
+    p("70 N", [2, 0]),
+    p("7000 N", [2, 0]),
+    // Word often continues the letter list onto the answer line (typed B, list E).
+    p("B. 700 N"),
+    p("Weight = mass × gravity = 70 × 10 = 700 N."),
+    p("The main practice carried in the nursery is", [1, 0]),
+    p("Shading", [3, 0]),
+    p("Pricking-out", [3, 0]),
+    p("Hardening-off", [3, 0]),
+    p("Thinning", [3, 0]),
+    p("C. Hardening-off"),
+    p("Hardening-off is done just before transplanting."),
+  ].join("");
+  const [q1, q2] = extract(docx(body, numbering)).questions;
+  assert.equal(q1.options.length, 4);
+  assert.deepEqual(q1.options.map((o) => o.text), ["3500 N", "700 N", "70 N", "7000 N"]);
+  assert.equal(q1.answer.label, "B");
+  assert.equal(q1.answer.basis, "explicit");
+  assert.match(q1.explanation ?? "", /Weight = mass/);
+  assert.equal(q2.options.length, 4);
+  assert.equal(q2.answer.label, "C");
+  assert.match(q2.explanation ?? "", /Hardening-off is done/);
+});
+
+test("bare answer letter after choices selects that option without inventing text", () => {
+  const body = [
+    p("1. The functional group of alkanol is"),
+    p("A. structure A"),
+    p("B. structure B"),
+    p("C. structure C"),
+    p("D. structure D"),
+    p("D."),
+    p("This structure represents a hydroxyl group."),
+  ].join("");
+  const [q] = extract(docx(body)).questions;
+  assert.equal(q.options.length, 4);
+  assert.equal(q.answer.label, "D");
+  assert.equal(q.answer.basis, "explicit");
+  assert.equal(q.explanation, "This structure represents a hydroxyl group.");
+});
+
+test("unambiguous option wording in the explanation recovers a missing answer letter", () => {
+  const body = [
+    p("1. How many moles of HCl is contained in 14.6 g of HCl?"),
+    p("A. 0.4 mol"),
+    p("B. 0.04 mol"),
+    p("C. 0.004 mol"),
+    p("D. 4.0 mol"),
+    p("Molar mass of HCl = 1 + 35.5 = 36.5 g/mol."),
+    p("n = = 0.4 mol"),
+  ].join("");
+  const [q] = extract(docx(body)).questions;
+  assert.equal(q.options.length, 4);
+  assert.equal(q.answer.label, "A");
+  assert.equal(q.answer.basis, "explicit");
+  assert.match(q.answer.evidence, /Unambiguous option text/);
+});
+
+test("a genuine fifth option after A-D is kept and flagged, not treated as the answer", () => {
+  const body = [
+    p("1. Choose the best answer"),
+    p("A. one"),
+    p("B. two"),
+    p("C. three"),
+    p("D. four"),
+    p("E. five"),
+    p("Answer: C"),
+    p("Because three."),
+  ].join("");
+  const [q] = extract(docx(body)).questions;
+  assert.equal(q.options.length, 5);
+  assert.deepEqual(q.options.map((o) => o.label), ["A", "B", "C", "D", "E"]);
+  assert.equal(q.answer.label, "C");
+  assert.ok(codes(q).includes("unexpected_option_count"));
+});
+
 test("mixed papers keep objective and theory sections separate with nested parts and numbered solutions", () => {
   const numbering = numberingXml(
     [

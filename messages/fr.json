@@ -5302,7 +5302,7 @@
       "choosePaper": "Épreuve pour ces questions",
       "choosePaperPlaceholder": "Choisir une épreuve brouillon",
       "attachPaper": "Lier l’épreuve",
-      "paperHint": "Réutilisez une épreuve brouillon existante lorsque c’est possible.",
+      "paperHint": "Réutilisez une épreuve brouillon existante lorsque c’est possible, afin de conserver les totaux, la durée et les consignes connus.",
       "linkedPaper": "Épreuve liée :",
       "linkedPaperUntitled": "Épreuve",
       "openPaper": "Ouvrir l’épreuve",
@@ -5665,6 +5665,22 @@
       "theoryPublishNote": "La publication de la théorie n’est pas encore disponible. Les questions de théorie enregistrées restent des brouillons.",
       "objectiveReviewLabel": "Question objective",
       "theoryReviewLabel": "Question de théorie",
+      "setupActions": "Liaison de l’épreuve et réponses",
+      "reparse": {
+        "action": "Réanalyser depuis la source",
+        "title": "Réanalyser cet import ?",
+        "summary": "Mettre à jour les copies de travail : {updateWorking}. Conserver les modifications : {keepEdits}. Liens brouillon : {savedLinks}. Inchangés : {unchanged}. Nouvelles questions : {newQuestions}. Publiés bloqués : {blockedPublished}.",
+        "confirm": "Appliquer la réanalyse",
+        "cancel": "Annuler",
+        "blocked": "La réanalyse est bloquée car des questions publiées liées seraient affectées.",
+        "done": "Réanalyse appliquée. Mis à jour : {updated}, conservés : {keptEdits}."
+      },
+      "extractedAnswer": "Réponse extraite : {label}",
+      "noExtractedAnswer": "Aucune réponse extraite",
+      "extractedExplanationLabel": "Explication extraite",
+      "questionMetadata": "Sujet et autres détails",
+      "reviewHelpLabel": "Aide",
+      "correctOption": "Correcte",
       "errors": {
         "permission": "Vous n’avez pas la permission d’importer des questions.",
         "missingFile": "Choisissez un fichier DOCX.",
@@ -5681,6 +5697,7 @@
         "duplicate": "Un import ouvert existe déjà pour ce fichier.",
         "locked": "Cette question est déjà enregistrée.",
         "protected": "Cette question est publiée. Ouvrez-la dans la banque pour la modifier.",
+        "reparseBlocked": "La réanalyse est bloquée car des questions publiées liées seraient affectées.",
         "storage": "Le fichier téléversé n'a pas pu être retiré.",
         "cleanup": "L'import n'a pas pu être entièrement supprimé.",
         "conflict": "Cette question a changé depuis que vous l’avez ouverte.",
@@ -6045,6 +6062,7 @@
         "topicMismatch": "Ce thème appartient à une autre matière. Choisissez un thème de la matière sélectionnée.",
         "questionRequired": "Saisissez le texte de la question.",
         "questionTooLong": "Limitez la question à 8 000 caractères.",
+        "questionIncomplete": "Ajoutez le texte complet de la question avant de publier. Un simple numéro ne suffit pas.",
         "optionsMin": "Ajoutez au moins deux options.",
         "optionRequired": "Saisissez cette option ou supprimez-la.",
         "optionTooLong": "Limitez chaque option à 500 caractères.",
@@ -6138,13 +6156,16 @@
         "never": "Pas encore publiée",
         "notRecorded": "Non enregistrée"
       },
-      "filteredSubject": "Showing {name}",
+      "filteredSubject": "Affichage : {name}",
       "summary": {
-        "label": "Question counts",
+        "label": "Totaux des questions",
         "total": "{count, plural, one {question} other {questions}}",
-        "draft": "{count, plural, one {draft} other {drafts}}",
-        "published": "{count, plural, one {published} other {published}}"
+        "draft": "{count, plural, one {brouillon} other {brouillons}}",
+        "published": "{count, plural, one {publiée} other {publiées}}",
+        "archived": "{count, plural, one {archivée} other {archivées}}"
       },
+      "incompletePreview": "Contenu incomplet",
+      "moreActions": "Plus d’actions",
       "yearMissing": "—"
     },
     "tutorAnswer": {

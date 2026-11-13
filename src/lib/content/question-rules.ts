@@ -51,6 +51,7 @@ export const QUESTION_FIELD_ERRORS = [
   "marksInvalid",
   "yearInvalid",
   "sourceTooLong",
+  "questionIncomplete",
 ] as const;
 
 export type QuestionFieldError = (typeof QUESTION_FIELD_ERRORS)[number];
@@ -284,6 +285,7 @@ export function validateQuestion(draft: QuestionDraft, intent: QuestionIntent): 
   const questionText = draft.questionText.trim();
   if (!questionText) errors.questionText = "questionRequired";
   else if (questionText.length > L.text) errors.questionText = "questionTooLong";
+  else if (publishing && isThinQuestionPreview(questionText)) errors.questionText = "questionIncomplete";
 
   let year: number | null = null;
   if (draft.year) {
@@ -547,6 +549,8 @@ export type QuestionBankItem = {
   difficulty: QuestionDifficulty | null;
   difficultyReviewed: boolean;
   preview: string;
+  /** True when stored text is only a source number / empty shell and needs staff repair. */
+  previewIncomplete: boolean;
   subjectId: string;
   subjectName: string;
   topicId: string | null;
@@ -556,6 +560,13 @@ export type QuestionBankItem = {
   totalMarks: number;
   updatedAt: string;
 };
+
+/** Detect theory/objective bank rows whose stored text is only a bare number like "9.". */
+export function isThinQuestionPreview(preview: string) {
+  const text = preview.replace(/\s+/g, " ").trim();
+  if (!text) return true;
+  return /^\d{1,3}[.)]?$/.test(text);
+}
 
 export type QuestionBankPage = {
   items: QuestionBankItem[];

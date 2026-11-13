@@ -5302,7 +5302,7 @@
       "choosePaper": "Prova per queste domande",
       "choosePaperPlaceholder": "Scegli una prova bozza",
       "attachPaper": "Collega prova",
-      "paperHint": "Riutilizza una prova bozza esistente quando possibile.",
+      "paperHint": "Riutilizza una prova bozza esistente quando possibile, così restano coerenti totali, durata e istruzioni già noti.",
       "linkedPaper": "Prova collegata:",
       "linkedPaperUntitled": "Prova d'esame",
       "openPaper": "Apri prova",
@@ -5665,6 +5665,22 @@
       "theoryPublishNote": "La pubblicazione della teoria non è ancora disponibile. Le domande di teoria salvate restano bozze.",
       "objectiveReviewLabel": "Domanda oggettiva",
       "theoryReviewLabel": "Domanda di teoria",
+      "setupActions": "Collegamento prova e risposte",
+      "reparse": {
+        "action": "Rianalizza dalla fonte",
+        "title": "Rianalizzare questa importazione?",
+        "summary": "Aggiorna bozze di lavoro: {updateWorking}. Conserva modifiche: {keepEdits}. Collegamenti salvati: {savedLinks}. Invariati: {unchanged}. Nuove domande: {newQuestions}. Pubblicati bloccati: {blockedPublished}.",
+        "confirm": "Applica rianalisi",
+        "cancel": "Annulla",
+        "blocked": "La rianalisi è bloccata perché verrebbero coinvolte domande pubblicate collegate.",
+        "done": "Rianalisi applicata. Aggiornati {updated}, conservati {keptEdits}."
+      },
+      "extractedAnswer": "Risposta estratta: {label}",
+      "noExtractedAnswer": "Nessuna risposta estratta",
+      "extractedExplanationLabel": "Spiegazione estratta",
+      "questionMetadata": "Argomento e altri dettagli",
+      "reviewHelpLabel": "Aiuto",
+      "correctOption": "Corretta",
       "errors": {
         "permission": "Non hai il permesso di importare domande.",
         "missingFile": "Scegli un file DOCX.",
@@ -5681,6 +5697,7 @@
         "duplicate": "Esiste già un import aperto per questo file.",
         "locked": "Questa domanda è già salvata.",
         "protected": "Questa domanda è pubblicata. Aprilo nella banca per modificarla.",
+        "reparseBlocked": "La rianalisi è bloccata perché verrebbero coinvolte domande pubblicate collegate.",
         "storage": "Il file caricato non è stato rimosso.",
         "cleanup": "L'importazione non è stata eliminata del tutto.",
         "conflict": "Questa domanda è cambiata da quando l’hai aperta.",
@@ -6045,6 +6062,7 @@
         "topicMismatch": "Questo argomento appartiene a un’altra materia. Scegli un argomento della materia selezionata.",
         "questionRequired": "Inserisci il testo della domanda.",
         "questionTooLong": "La domanda deve avere meno di 8.000 caratteri.",
+        "questionIncomplete": "Aggiungi il testo completo della domanda prima di pubblicare. Un solo numero non basta.",
         "optionsMin": "Aggiungi almeno due opzioni.",
         "optionRequired": "Scrivi questa opzione o rimuovila.",
         "optionTooLong": "Ogni opzione deve avere meno di 500 caratteri.",
@@ -6138,13 +6156,16 @@
         "never": "Non ancora pubblicata",
         "notRecorded": "Non registrata"
       },
-      "filteredSubject": "Showing {name}",
+      "filteredSubject": "Mostra: {name}",
       "summary": {
-        "label": "Question counts",
-        "total": "{count, plural, one {question} other {questions}}",
-        "draft": "{count, plural, one {draft} other {drafts}}",
-        "published": "{count, plural, one {published} other {published}}"
+        "label": "Conteggi domande",
+        "total": "{count, plural, one {domanda} other {domande}}",
+        "draft": "{count, plural, one {bozza} other {bozze}}",
+        "published": "{count, plural, one {pubblicata} other {pubblicate}}",
+        "archived": "{count, plural, one {archiviata} other {archiviate}}"
       },
+      "incompletePreview": "Contenuto incompleto",
+      "moreActions": "Altre azioni",
       "yearMissing": "—"
     },
     "tutorAnswer": {

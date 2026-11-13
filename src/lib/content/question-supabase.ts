@@ -6,6 +6,7 @@ import { plainPreview } from "@/lib/content/rich-text";
 import {
   NO_TOPIC_FILTER,
   QUESTION_PAGE_SIZE,
+  isThinQuestionPreview,
   likePattern,
   totalMarks,
   type QuestionBankItem,
@@ -83,7 +84,7 @@ function relationName(value: Named) {
 }
 
 const BANK_SELECT =
-  "id, question_text, question_type, status, difficulty, difficulty_reviewed_at, year, updated_at, subject_id, topic_id, subjects(name), topics(name), question_options(count), theory_marking_points(marks)";
+  "id, question_text, question_type, status, difficulty, difficulty_reviewed_at, year, updated_at, subject_id, topic_id, subjects(name), topics(name), question_options(count), theory_marking_points(point_text, marks)";
 
 type BankRow = {
   id: string;
@@ -99,7 +100,7 @@ type BankRow = {
   subjects: Named;
   topics: Named;
   question_options: { count: number | string }[] | null;
-  theory_marking_points: { marks: number | string }[] | null;
+  theory_marking_points: { point_text?: string | null; marks: number | string }[] | null;
 };
 
 function filterPairs(filters: QuestionFilters): [string, string][] {
@@ -202,20 +203,28 @@ export async function listQuestionBankPaperTabs(subjectId: string): Promise<Mana
 }
 
 function mapBankRow(row: BankRow): QuestionBankItem {
+  const storedPreview = plainPreview(row.question_text || "");
+  const thin = isThinQuestionPreview(storedPreview);
+  const points = Array.isArray(row.theory_marking_points) ? row.theory_marking_points : [];
+  const partPreview =
+    thin && row.question_type === "theory"
+      ? points.map((point) => plainPreview(String(point.point_text ?? ""), 120)).find((text) => text && !isThinQuestionPreview(text))
+      : null;
   return {
     id: row.id,
     questionType: row.question_type,
     status: row.status,
     difficulty: row.difficulty,
     difficultyReviewed: Boolean(row.difficulty && row.difficulty_reviewed_at),
-    preview: plainPreview(row.question_text || ""),
+    preview: partPreview || storedPreview,
+    previewIncomplete: thin,
     subjectId: row.subject_id,
     subjectName: relationName(row.subjects),
     topicId: row.topic_id,
     topicName: row.topic_id ? relationName(row.topics) : null,
     year: row.year,
     optionCount: Number((Array.isArray(row.question_options) ? row.question_options[0]?.count : null) ?? 0) || 0,
-    totalMarks: totalMarks(Array.isArray(row.theory_marking_points) ? row.theory_marking_points : []),
+    totalMarks: totalMarks(points),
     updatedAt: row.updated_at,
   };
 }

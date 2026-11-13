@@ -76,8 +76,8 @@
 
 .bankFilters {
   display: grid;
-  gap: 0.6rem;
-  padding: 0.8rem 0.9rem;
+  gap: 0.45rem;
+  padding: 0.55rem 0.75rem;
 }
 
 @media (min-width: 640px) {
@@ -164,9 +164,22 @@
 }
 
 .actionStack {
-  display: grid;
-  gap: 0.35rem;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
   justify-items: start;
+}
+
+.incompleteTag {
+  color: var(--admin-amber);
+  font-weight: 700;
+}
+
+.compactTable :global(tbody th),
+.compactTable :global(tbody td) {
+  padding-top: 0.4rem;
+  padding-bottom: 0.4rem;
 }
 
 /* Bank rows */

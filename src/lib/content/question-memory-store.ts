@@ -4,6 +4,7 @@ import { plainPreview } from "./rich-text.ts";
 import {
   NO_TOPIC_FILTER,
   QUESTION_PAGE_SIZE,
+  isThinQuestionPreview,
   optionLetter,
   totalMarks,
   type QuestionBankItem,
@@ -183,6 +184,7 @@ export function memoryQuestionBank(content: MemoryContent, filters: QuestionFilt
       difficulty: d.difficulty,
       difficultyReviewed: Boolean(d.difficulty_reviewed_at),
       preview: plainPreview(d.question_text),
+      previewIncomplete: isThinQuestionPreview(plainPreview(d.question_text)),
       subjectId: question.subject_id,
       subjectName: content.subjects.find((subject) => subject.id === question.subject_id)?.name ?? "",
       topicId: question.topic_id,
