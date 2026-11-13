@@ -43,7 +43,7 @@ const start = await student.rpc("student_start_past_paper", {
 const mock = await student.rpc("student_start_mock", {
   p_subject_id: subjectId,
   p_question_count: 5,
-  p_difficulty: null,
+  p_difficulty: "mixed",
   p_feedback_mode: "end",
   p_untimed: true,
   p_duration_minutes: null,
@@ -65,8 +65,9 @@ const out = {
   mock: {
     error: mock.error?.message ?? null,
     keys: mock.data && typeof mock.data === "object" ? Object.keys(mock.data) : null,
-    questionCount: mock.data?.questions?.length ?? null,
-    attemptId: mock.data?.attemptId ?? mock.data?.id ?? null,
+    ok: mock.data?.ok ?? null,
+    questionCount: mock.data?.session?.questions?.length ?? mock.data?.questions?.length ?? null,
+    attemptId: mock.data?.session?.attemptId ?? mock.data?.attemptId ?? mock.data?.id ?? null,
   },
 };
 fs.writeFileSync(path.join(root, "tmp/redesign-screenshots/student-attempt.json"), JSON.stringify(out, null, 2));

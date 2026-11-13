@@ -239,12 +239,50 @@ for (const row of draftIds) {
     [row.id],
   );
 }
+const excludedNums = excluded.rows.map((r) => r.source_number).filter((n) => n != null);
+const linkedCount = (
+  await db.query(`select count(*)::int as n from public.exam_paper_questions where paper_id = $1`, [paperId])
+).rows[0].n;
+const originalSourceTotal = (
+  await db.query(`select count(*)::int as n from public.import_batch_items where batch_id = $1`, [batchId])
+).rows[0].n;
+await db.query(
+  `update public.import_batches
+   set summary = coalesce(summary, '{}'::jsonb) || $2::jsonb,
+       updated_at = now()
+   where id = $1`,
+  [
+    batchId,
+    JSON.stringify({
+      paperCompleteness: linkedCount < originalSourceTotal ? "partial" : "complete",
+      originalSourceTotal,
+      publishedQuestionCount: linkedCount,
+      excludedSourceNumbers: excludedNums,
+      excludedReason: "unsupported_content",
+      staffRestoreHint:
+        "Restore excluded questions by replacing unsupported diagrams/equations, clear unsupported_content warnings, save, link, then republish with expected_question_count matching the original source total.",
+    }),
+  ],
+);
 await db.query(
   `update public.exam_papers
    set questions_confirmed = true,
-       expected_question_count = (select count(*)::int from public.exam_paper_questions where paper_id = $1)
+       -- Match linked count so students can start; original source total stays in import summary.
+       expected_question_count = $4,
+       title = case
+         when $3::int > 0 then format('WASSCE Integrated Science (partial — %s of %s)', $4::int, $2::int)
+         else coalesce(nullif(trim(title), ''), 'WASSCE Integrated Science')
+       end,
+       instructions = case
+         when $3::int > 0 and coalesce(instructions, '') not ilike '%partial paper%'
+           then coalesce(instructions, '') || format(
+             E'\n\nPARTIAL PAPER: %s of %s source questions published. Excluded source numbers: %s. Restore unsupported diagrams/equations, re-save/link them, set expected_question_count=%s, then republish the complete paper.',
+             $4::int, $2::int, $5::text, $2::int
+           )
+         else instructions
+       end
    where id = $1`,
-  [paperId],
+  [paperId, originalSourceTotal, excludedNums.length, linkedCount, excludedNums.join(", ") || "none"],
 );
 const { data: pub, error: pubErr } = await admin.rpc("admin_publish_exam_paper", {
   p_paper_id: paperId,
