@@ -787,14 +787,18 @@ export function ImportWorkspace({
         title={t("reparse.title")}
         description={
           reparsePreview
-            ? t("reparse.summary", {
-                updateWorking: reparsePreview.updateWorking,
-                keepEdits: reparsePreview.keepEdits,
-                savedLinks: reparsePreview.savedLinks,
-                blockedPublished: reparsePreview.blockedPublished,
-                unchanged: reparsePreview.unchanged,
-                newQuestions: reparsePreview.newQuestions,
-              })
+            ? reparsePreview.ambiguous
+              ? t("reparse.ambiguous", { reason: reparsePreview.reason ?? "ambiguous" })
+              : t("reparse.summary", {
+                  updateWorking: reparsePreview.updateWorking,
+                  keepEdits: reparsePreview.keepEdits,
+                  savedLinks: reparsePreview.savedLinks,
+                  blockedPublished: reparsePreview.blockedPublished,
+                  unchanged: reparsePreview.unchanged,
+                  newQuestions: reparsePreview.newQuestions,
+                  missingFromSource: reparsePreview.missingFromSource,
+                  draftNeedsReview: reparsePreview.draftNeedsReview,
+                })
             : ""
         }
         cancelLabel={t("reparse.cancel")}
@@ -804,20 +808,37 @@ export function ImportWorkspace({
         confirmTestId="import-reparse-confirm"
         onCancel={() => setReparsePreview(null)}
         onConfirm={() => {
-          if (!reparsePreview?.canApply) {
-            setNotice(t("reparse.blocked"));
+          if (!reparsePreview?.canApply || !reparsePreview.fingerprint) {
+            setNotice(
+              t(
+                reparsePreview?.ambiguous
+                  ? "errors.reparseAmbiguous"
+                  : reparsePreview?.blockedPublished
+                    ? "errors.reparseBlocked"
+                    : "errors.reparseStale",
+              ),
+            );
             setReparsePreview(null);
             return;
           }
+          const fingerprint = reparsePreview.fingerprint;
           setReparseBusy(true);
-          void applyImportReparseAction(batch.id).then((result) => {
+          void applyImportReparseAction(batch.id, fingerprint).then((result) => {
             setReparseBusy(false);
             setReparsePreview(null);
             if ("error" in result) {
               setNotice(t(`errors.${result.error}` as "errors.saveFailed"));
               return;
             }
-            setNotice(t("reparse.done", { updated: result.updated, keptEdits: result.keptEdits }));
+            setNotice(
+              t("reparse.done", {
+                updated: result.updated,
+                keptEdits: result.keptEdits,
+                inserted: result.inserted,
+                missingFlagged: result.missingFlagged,
+                draftNeedsReview: result.draftNeedsReview,
+              }),
+            );
             router.refresh();
           });
         }}

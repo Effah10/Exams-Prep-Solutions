@@ -1030,8 +1030,30 @@ export type ImportReparsePreview = {
   blockedPublished: number;
   newQuestions: number;
   missingFromSource: number;
+  draftNeedsReview: number;
+  ambiguous: boolean;
+  reason: string | null;
+  fingerprint: string | null;
   canApply: boolean;
 };
+
+function mapReparsePreview(raw: Record<string, unknown>): ImportReparsePreview {
+  return {
+    matched: Number(raw.matched) || 0,
+    unchanged: Number(raw.unchanged) || 0,
+    updateWorking: Number(raw.updateWorking) || 0,
+    keepEdits: Number(raw.keepEdits) || 0,
+    savedLinks: Number(raw.savedLinks) || 0,
+    blockedPublished: Number(raw.blockedPublished) || 0,
+    newQuestions: Number(raw.newQuestions) || 0,
+    missingFromSource: Number(raw.missingFromSource) || 0,
+    draftNeedsReview: Number(raw.draftNeedsReview) || 0,
+    ambiguous: Boolean(raw.ambiguous),
+    reason: raw.reason == null ? null : String(raw.reason),
+    fingerprint: raw.fingerprint == null ? null : String(raw.fingerprint),
+    canApply: Boolean(raw.canApply),
+  };
+}
 
 async function loadObjectiveReparseQuestions(session: NonNullable<Awaited<ReturnType<typeof editor>>>, batchId: string) {
   const { data: batch } = await session.supabase
@@ -1068,29 +1090,19 @@ export async function previewImportReparseAction(batchId: string): Promise<
     p_questions: loaded.questions,
   });
   if (error) return { error: error.message.includes("ADMIN_PERMISSION") ? "permission" : "saveFailed" };
-  const preview = (data ?? {}) as ImportReparsePreview;
-  return {
-    ok: true,
-    preview: {
-      matched: Number(preview.matched) || 0,
-      unchanged: Number(preview.unchanged) || 0,
-      updateWorking: Number(preview.updateWorking) || 0,
-      keepEdits: Number(preview.keepEdits) || 0,
-      savedLinks: Number(preview.savedLinks) || 0,
-      blockedPublished: Number(preview.blockedPublished) || 0,
-      newQuestions: Number(preview.newQuestions) || 0,
-      missingFromSource: Number(preview.missingFromSource) || 0,
-      canApply: Boolean(preview.canApply),
-    },
-  };
+  return { ok: true, preview: mapReparsePreview((data ?? {}) as Record<string, unknown>) };
 }
 
 /**
  * Apply a reparse revision: refresh extracted fields, update untouched working copies,
  * preserve staff edits and saved question links, never overwrite published bank content.
+ * Requires the fingerprint from previewImportReparseAction; stale or ambiguous previews are rejected.
  */
-export async function applyImportReparseAction(batchId: string): Promise<
-  { ok: true; updated: number; keptEdits: number } | { error: string }
+export async function applyImportReparseAction(
+  batchId: string,
+  previewFingerprint?: string | null,
+): Promise<
+  { ok: true; updated: number; keptEdits: number; inserted: number; missingFlagged: number; draftNeedsReview: number } | { error: string }
 > {
   const session = await editor();
   if (!session) return { error: "permission" };
@@ -1106,7 +1118,7 @@ export async function applyImportReparseAction(batchId: string): Promise<
   // Empty / failed batches with no reviewable items can still use a full restage.
   if ((itemCount ?? 0) === 0) {
     const legacy = extractDocx(await downloadImportSource(loaded.storagePath));
-    if (legacy.status !== "ok") return { error: legacy.status === "rejected" ? legacy.code : "invalid" };
+    if (legacy.status !== "ok") return { error: legacy.status === "rejected" ? legacy.code ?? "rejected" : "invalid" };
     await session.supabase.rpc("admin_reset_import_batch_items", { p_batch_id: batchId });
     await finalizeExtractedBatch(session.supabase, {
       batchId,
@@ -1114,27 +1126,50 @@ export async function applyImportReparseAction(batchId: string): Promise<
       result: legacy.result,
     });
     revalidatePath(importPath(batchId));
-    return { ok: true, updated: legacy.result.questions.length, keptEdits: 0 };
+    return { ok: true, updated: legacy.result.questions.length, keptEdits: 0, inserted: 0, missingFlagged: 0, draftNeedsReview: 0 };
   }
+
+  if (!previewFingerprint) return { error: "reparseStale" };
 
   const { data, error } = await session.supabase.rpc("admin_apply_import_reparse", {
     p_batch_id: batchId,
     p_questions: loaded.questions,
+    p_preview_fingerprint: previewFingerprint,
   });
   if (error) {
     if (error.message.includes("IMPORT_REPARSE_BLOCKED_PUBLISHED")) return { error: "reparseBlocked" };
+    if (error.message.includes("IMPORT_REPARSE_AMBIGUOUS")) return { error: "reparseAmbiguous" };
+    if (error.message.includes("IMPORT_REPARSE_STALE")) return { error: "reparseStale" };
     if (error.message.includes("ADMIN_PERMISSION")) return { error: "permission" };
     return { error: "saveFailed" };
   }
-  const result = (data ?? {}) as { updated?: number; keptEdits?: number };
+  const result = (data ?? {}) as {
+    updated?: number;
+    keptEdits?: number;
+    inserted?: number;
+    missingFlagged?: number;
+    draftNeedsReview?: number;
+  };
   revalidatePath(importPath(batchId));
-  return { ok: true, updated: Number(result.updated) || 0, keptEdits: Number(result.keptEdits) || 0 };
+  return {
+    ok: true,
+    updated: Number(result.updated) || 0,
+    keptEdits: Number(result.keptEdits) || 0,
+    inserted: Number(result.inserted) || 0,
+    missingFlagged: Number(result.missingFlagged) || 0,
+    draftNeedsReview: Number(result.draftNeedsReview) || 0,
+  };
 }
 
 /** @deprecated Prefer previewImportReparseAction + applyImportReparseAction. */
 export async function reextractImportBatchAction(formData: FormData) {
   const batchId = String(formData.get("batchId") ?? "");
-  return applyImportReparseAction(batchId);
+  const preview = await previewImportReparseAction(batchId);
+  if ("error" in preview) return preview;
+  if (!preview.preview.canApply || !preview.preview.fingerprint) {
+    return { error: preview.preview.ambiguous ? "reparseAmbiguous" : "reparseBlocked" };
+  }
+  return applyImportReparseAction(batchId, preview.preview.fingerprint);
 }
 
 export type ImportRemovalItem = {

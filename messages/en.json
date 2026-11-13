@@ -5669,11 +5669,12 @@
       "reparse": {
         "action": "Reparse from source",
         "title": "Reparse this import?",
-        "summary": "Update working copies: {updateWorking}. Keep staff edits: {keepEdits}. Saved draft links: {savedLinks}. Unchanged: {unchanged}. New source questions: {newQuestions}. Published blocked: {blockedPublished}.",
+        "summary": "Update working copies: {updateWorking}. Keep staff edits: {keepEdits}. Saved draft links needing review: {draftNeedsReview}. Unchanged: {unchanged}. New source questions: {newQuestions}. Missing from source: {missingFromSource}. Published blocked: {blockedPublished}.",
+        "ambiguous": "Reparse cannot continue because question numbers are ambiguous ({reason}). Resolve duplicate source numbers first.",
         "confirm": "Apply reparse",
         "cancel": "Cancel",
         "blocked": "Reparse is blocked while linked published questions would be affected.",
-        "done": "Reparse applied. Updated {updated}, kept {keptEdits} edited items."
+        "done": "Reparse applied. Updated {updated}, kept {keptEdits} edited items, added {inserted}, flagged missing {missingFlagged}. Linked drafts needing review: {draftNeedsReview}."
       },
       "extractedAnswer": "Extracted answer: {label}",
       "noExtractedAnswer": "No extracted answer",
@@ -5698,6 +5699,8 @@
         "locked": "This question is already saved.",
         "protected": "This question is published. Open it in the question bank to edit it.",
         "reparseBlocked": "Reparse is blocked because published question links would be affected.",
+        "reparseAmbiguous": "Reparse cannot apply because question numbers are ambiguous. Resolve duplicates first.",
+        "reparseStale": "This reparse preview is out of date. Preview again after the latest edits.",
         "storage": "The uploaded file could not be removed.",
         "cleanup": "The import could not be deleted completely.",
         "conflict": "This question changed since you opened it.",

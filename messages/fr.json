@@ -5669,11 +5669,12 @@
       "reparse": {
         "action": "Réanalyser depuis la source",
         "title": "Réanalyser cet import ?",
-        "summary": "Mettre à jour les copies de travail : {updateWorking}. Conserver les modifications : {keepEdits}. Liens brouillon : {savedLinks}. Inchangés : {unchanged}. Nouvelles questions : {newQuestions}. Publiés bloqués : {blockedPublished}.",
+        "summary": "Mettre à jour les copies de travail : {updateWorking}. Conserver les modifications : {keepEdits}. Brouillons liés à revoir : {draftNeedsReview}. Inchangés : {unchanged}. Nouvelles questions : {newQuestions}. Absents de la source : {missingFromSource}. Publiés bloqués : {blockedPublished}.",
+        "ambiguous": "La réanalyse ne peut pas continuer car les numéros de question sont ambigus ({reason}). Résolvez d'abord les doublons.",
         "confirm": "Appliquer la réanalyse",
         "cancel": "Annuler",
         "blocked": "La réanalyse est bloquée car des questions publiées liées seraient affectées.",
-        "done": "Réanalyse appliquée. Mis à jour : {updated}, conservés : {keptEdits}."
+        "done": "Réanalyse appliquée. Mis à jour : {updated}, conservés : {keptEdits}, ajoutés : {inserted}, absents signalés : {missingFlagged}. Brouillons liés à revoir : {draftNeedsReview}."
       },
       "extractedAnswer": "Réponse extraite : {label}",
       "noExtractedAnswer": "Aucune réponse extraite",
@@ -5698,6 +5699,8 @@
         "locked": "Cette question est déjà enregistrée.",
         "protected": "Cette question est publiée. Ouvrez-la dans la banque pour la modifier.",
         "reparseBlocked": "La réanalyse est bloquée car des questions publiées liées seraient affectées.",
+        "reparseAmbiguous": "La réanalyse ne peut pas s'appliquer car les numéros de question sont ambigus. Résolvez d'abord les doublons.",
+        "reparseStale": "Cet aperçu de réanalyse est obsolète. Relancez l'aperçu après les dernières modifications.",
         "storage": "Le fichier téléversé n'a pas pu être retiré.",
         "cleanup": "L'import n'a pas pu être entièrement supprimé.",
         "conflict": "Cette question a changé depuis que vous l’avez ouverte.",

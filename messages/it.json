@@ -5669,11 +5669,12 @@
       "reparse": {
         "action": "Rianalizza dalla fonte",
         "title": "Rianalizzare questa importazione?",
-        "summary": "Aggiorna bozze di lavoro: {updateWorking}. Conserva modifiche: {keepEdits}. Collegamenti salvati: {savedLinks}. Invariati: {unchanged}. Nuove domande: {newQuestions}. Pubblicati bloccati: {blockedPublished}.",
+        "summary": "Aggiorna bozze di lavoro: {updateWorking}. Conserva modifiche: {keepEdits}. Bozze collegate da rivedere: {draftNeedsReview}. Invariati: {unchanged}. Nuove domande: {newQuestions}. Assenti dalla fonte: {missingFromSource}. Pubblicati bloccati: {blockedPublished}.",
+        "ambiguous": "La rianalisi non può continuare perché i numeri di domanda sono ambigui ({reason}). Risolvi prima i duplicati.",
         "confirm": "Applica rianalisi",
         "cancel": "Annulla",
         "blocked": "La rianalisi è bloccata perché verrebbero coinvolte domande pubblicate collegate.",
-        "done": "Rianalisi applicata. Aggiornati {updated}, conservati {keptEdits}."
+        "done": "Rianalisi applicata. Aggiornati {updated}, conservati {keptEdits}, aggiunti {inserted}, assenti segnalati {missingFlagged}. Bozze collegate da rivedere: {draftNeedsReview}."
       },
       "extractedAnswer": "Risposta estratta: {label}",
       "noExtractedAnswer": "Nessuna risposta estratta",
@@ -5698,6 +5699,8 @@
         "locked": "Questa domanda è già salvata.",
         "protected": "Questa domanda è pubblicata. Aprilo nella banca per modificarla.",
         "reparseBlocked": "La rianalisi è bloccata perché verrebbero coinvolte domande pubblicate collegate.",
+        "reparseAmbiguous": "La rianalisi non può essere applicata perché i numeri di domanda sono ambigui. Risolvi prima i duplicati.",
+        "reparseStale": "Questa anteprima di rianalisi non è aggiornata. Genera di nuovo l'anteprima dopo le ultime modifiche.",
         "storage": "Il file caricato non è stato rimosso.",
         "cleanup": "L'importazione non è stata eliminata del tutto.",
         "conflict": "Questa domanda è cambiata da quando l’hai aperta.",

@@ -117,6 +117,12 @@ await db.query(
   paperValues,
 );
 
+// Replace any prior local resume of the same source file for this admin.
+await db.query("begin");
+await db.query(`select set_config('eps.import_item_internal', '1', true)`);
+await db.query(`delete from public.import_batches where created_by = $1 and source_sha256 = $2`, [adminId, sha256]);
+await db.query("commit");
+
 const batchId = randomUUID();
 const storagePath = `${batchId}/${sha256}.docx`;
 await service.storage.from("question-imports").upload(storagePath, Buffer.from(bytes), {
