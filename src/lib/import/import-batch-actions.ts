@@ -39,6 +39,11 @@ import { detectImportFileKind } from "@/lib/import/import-queue";
 import { blocksFromPlainText } from "@/lib/import/pdf/blocks";
 import { extractImportPdf } from "@/lib/import/pdf/extract";
 import { buildPaperImportPlan, paperHasTheorySection } from "@/lib/import/theory-stage";
+import {
+  batchNeedsMixedPaperRecovery,
+  snapshotImportItemForRecovery,
+  type PreservedImportSnapshot,
+} from "@/lib/import/mixed-recovery";
 import { classifyImportUploadFailure } from "@/lib/import/upload-errors";
 import { isImportHarnessActive, loadHarnessDb } from "@/lib/import/harness-loader";
 import { writeAuditLog } from "@/lib/security/audit";
@@ -1109,12 +1114,148 @@ async function loadObjectiveReparseQuestions(session: NonNullable<Awaited<Return
   return { questions: objective.extraction.questions, storagePath: batch.storage_path as string };
 }
 
+async function loadMixedRecoveryContext(session: NonNullable<Awaited<ReturnType<typeof editor>>>, batchId: string) {
+  const { data: batch } = await session.supabase.from("import_batches").select("storage_path").eq("id", batchId).maybeSingle();
+  if (!batch?.storage_path) return { error: "notFound" as const };
+  const bytes = await downloadImportSource(batch.storage_path);
+  const paper = extractPaperDocx(bytes);
+  if (paper.status === "rejected") return { error: (paper.code ?? "rejected") as string };
+  const { count: sectionCount } = await session.supabase
+    .from("import_batch_sections")
+    .select("id", { count: "exact", head: true })
+    .eq("batch_id", batchId);
+  const { data: items } = await session.supabase
+    .from("import_batch_items")
+    .select("id, item_kind, source_number, sequence, working, extracted, answer_confirmed, saved_question_id, review_state")
+    .eq("batch_id", batchId)
+    .order("sequence", { ascending: true });
+  const rows = items ?? [];
+  const theoryItemCount = rows.filter((row) => row.item_kind === "theory").length;
+  const needsRecovery = batchNeedsMixedPaperRecovery({
+    paper: paper.result,
+    sectionCount: sectionCount ?? 0,
+    theoryItemCount,
+    items: rows.map((row) => ({
+      itemKind: row.item_kind === "theory" || row.item_kind === "objective" ? row.item_kind : null,
+      questionText: String((row.working as { questionText?: string } | null)?.questionText ?? ""),
+    })),
+  });
+  return { storagePath: String(batch.storage_path), paper: paper.result, needsRecovery, rows };
+}
+
+async function applyMixedClassificationRecovery(
+  session: NonNullable<Awaited<ReturnType<typeof editor>>>,
+  batchId: string,
+  mixed: Exclude<Awaited<ReturnType<typeof loadMixedRecoveryContext>>, { error: string }>,
+) {
+  if (mixed.rows.some((row) => row.review_state === "saved" || row.saved_question_id)) {
+    return { error: "reparseBlocked" as const };
+  }
+  const snapshots = new Map<string, PreservedImportSnapshot>();
+  for (const row of mixed.rows) {
+    const mapped = mapImportItemRow(row as Record<string, unknown>);
+    const snap = snapshotImportItemForRecovery({
+      itemKind: mapped.itemKind,
+      sourceNumber: mapped.sourceNumber,
+      sequence: mapped.sequence,
+      working: mapped.working,
+      extracted: mapped.extracted,
+      answerConfirmed: mapped.answerConfirmed,
+      savedQuestionId: mapped.savedQuestionId,
+      reviewState: mapped.reviewState,
+    });
+    snapshots.set(snap.key, snap);
+  }
+
+  const reset = await session.supabase.rpc("admin_reset_import_batch_items", { p_batch_id: batchId });
+  if (reset.error) {
+    if (reset.error.message.includes("IMPORT_REEXTRACT_SAVED_ITEMS")) return { error: "reparseBlocked" as const };
+    return { error: "saveFailed" as const };
+  }
+  await session.supabase.from("import_batch_sections").delete().eq("batch_id", batchId);
+  await finalizePaperBatch(session.supabase, {
+    batchId,
+    storagePath: mixed.storagePath,
+    result: mixed.paper,
+  });
+
+  const refreshed = await loadImportBatch(session.supabase, batchId);
+  let keptEdits = 0;
+  let draftNeedsReview = 0;
+  if (refreshed) {
+    for (const item of refreshed.items) {
+      const key =
+        item.itemKind === "theory"
+          ? `theory:${item.sourceNumber ?? item.sequence}`
+          : `objective:${item.sourceNumber ?? item.sequence}`;
+      const snap = snapshots.get(key);
+      if (!snap?.staffEdited) continue;
+      if (item.itemKind === "theory") {
+        // Objective confirmations/options must not carry into theory editors.
+        draftNeedsReview += 1;
+        continue;
+      }
+      const patched = await session.supabase.rpc("admin_patch_import_item_working", {
+        p_item_id: item.id,
+        p_working: {
+          ...item.working,
+          questionText: snap.workingQuestionText,
+          explanation: snap.workingExplanation,
+          correctOptionLabel: snap.correctOptionLabel,
+        },
+        p_clear_answer_confirmed: true,
+      });
+      if (!patched.error) {
+        keptEdits += 1;
+        draftNeedsReview += 1;
+      } else {
+        draftNeedsReview += 1;
+      }
+    }
+  }
+
+  const plan = buildPaperImportPlan(mixed.paper);
+  return {
+    ok: true as const,
+    updated: plan.summary.objectiveQuestions,
+    keptEdits,
+    inserted: plan.summary.theoryQuestions,
+    missingFlagged: Math.max(0, mixed.rows.length - plan.summary.objectiveQuestions - plan.summary.theoryQuestions),
+    draftNeedsReview,
+  };
+}
+
 /** Show what a reparse would change before replacing review content. */
 export async function previewImportReparseAction(batchId: string): Promise<
   { ok: true; preview: ImportReparsePreview } | { error: string }
 > {
   const session = await editor();
   if (!session) return { error: "permission" };
+
+  const mixed = await loadMixedRecoveryContext(session, batchId);
+  if (!("error" in mixed) && mixed.needsRecovery) {
+    const plan = buildPaperImportPlan(mixed.paper);
+    const fingerprint = `mixed-recovery:${plan.summary.objectiveQuestions}:${plan.summary.theoryQuestions}:${mixed.rows.length}`;
+    return {
+      ok: true,
+      preview: {
+        matched: plan.summary.objectiveQuestions,
+        updateWorking: plan.summary.objectiveQuestions,
+        keepEdits: 0,
+        unchanged: 0,
+        savedLinks: mixed.rows.filter((row) => row.saved_question_id).length,
+        blockedPublished: 0,
+        newQuestions: plan.summary.theoryQuestions,
+        missingFromSource: Math.max(0, mixed.rows.length - plan.summary.objectiveQuestions - plan.summary.theoryQuestions),
+        draftNeedsReview: 0,
+        ambiguous: false,
+        reason: "mixed_classification_recovery",
+        fingerprint,
+        canApply: mixed.rows.every((row) => row.review_state !== "saved" && !row.saved_question_id),
+      },
+    };
+  }
+
   const loaded = await loadObjectiveReparseQuestions(session, batchId);
   if ("error" in loaded) return { error: loaded.error || "notFound" };
   const { data, error } = await session.supabase.rpc("admin_preview_import_reparse", {
@@ -1138,6 +1279,16 @@ export async function applyImportReparseAction(
 > {
   const session = await editor();
   if (!session) return { error: "permission" };
+
+  const mixed = await loadMixedRecoveryContext(session, batchId);
+  if (!("error" in mixed) && mixed.needsRecovery) {
+    if (!previewFingerprint?.startsWith("mixed-recovery:")) return { error: "reparseStale" };
+    const recovered = await applyMixedClassificationRecovery(session, batchId, mixed);
+    if ("error" in recovered) return recovered;
+    revalidatePath(importPath(batchId));
+    return recovered;
+  }
+
   const loaded = await loadObjectiveReparseQuestions(session, batchId);
   if ("error" in loaded) return { error: loaded.error || "notFound" };
 

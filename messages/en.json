@@ -5749,7 +5749,7 @@
       "bulkUnsaved": "Question {number} has unsaved changes. Save them before saving all ready questions?",
       "bulkUnsavedSave": "Save changes and continue",
       "changesSavedTag": "Changes saved",
-      "bulkConfirmed": "{count, plural, =0 {No bold answers needed confirming.} one {# bold answer confirmed.} other {# bold answers confirmed.}}",
+      "bulkConfirmed": "{count, plural, =0 {No extracted answers needed confirming.} one {# extracted answer confirmed.} other {# extracted answers confirmed.}}",
       "dismiss": "Dismiss",
       "bulkReportDone": "Bulk save finished.",
       "bulkReportPartial": "Bulk save finished with failures. Questions that saved stay saved.",
@@ -5815,7 +5815,8 @@
         "failed": "Failed",
         "cancelled": "Cancelled"
       },
-      "postSaveHint": "Drafts are not available in Exams or Mock until you publish through the authorised paper controls."
+      "postSaveHint": "Drafts are not available in Exams or Mock until you publish through the authorised paper controls.",
+      "ambiguousOptionLabels": "Option labels are duplicated or blank. Fix the labels before confirming or saving an answer."
     },
     "questionBank": {
       "untitledPaper": "Untitled paper",

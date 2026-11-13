@@ -1007,17 +1007,23 @@ export function ImportWorkspace({
               </details>
             </div>
           ) : null}
-          {needsPaperLink ? (
-            <PaperAttach
-              batchId={batch.id}
-              papers={papers}
-              subjects={subjects}
-              linkedPaperId={batch.examPaperId}
-              typeLabel={(type) => (type ? paperTypesT(type as "objective") : "")}
-              onAttached={() => setNotice(t("paperAttached"))}
-            />
+          {needsPaperLink || (hasObjective && !answersOnly && !batch.examPaperId) ? (
+            <div className={styles.paperBarActions} data-testid="import-paper-actions">
+              {needsPaperLink ? (
+                <PaperAttach
+                  batchId={batch.id}
+                  papers={papers}
+                  subjects={subjects}
+                  linkedPaperId={batch.examPaperId}
+                  typeLabel={(type) => (type ? paperTypesT(type as "objective") : "")}
+                  onAttached={() => setNotice(t("paperAttached"))}
+                />
+              ) : null}
+              {hasObjective && !answersOnly ? <AttachAnswersForm matchBatchId={batch.id} compact /> : null}
+            </div>
+          ) : hasObjective && !answersOnly ? (
+            <AttachAnswersForm matchBatchId={batch.id} compact />
           ) : null}
-          {hasObjective && !answersOnly ? <AttachAnswersForm matchBatchId={batch.id} compact /> : null}
           {paperTypeConflict !== "none" ? (
             <p className={cn(common.banner, common.bannerWarning)} role="alert" data-testid="import-paper-type-conflict">
               {t(`paperTypeConflict.${paperTypeConflict}`, {
@@ -1574,7 +1580,14 @@ function ReviewPanel({
   const selectedLabel = (working.correctOptionLabel ?? "").trim().toUpperCase();
   const explicitSelection = selectedLabel !== "" && selectedLabel !== extractedLabel;
   const dirty = workingSnapshot(working) !== baseline;
-  const selected = working.options.find((option) => option.label.toUpperCase() === (working.correctOptionLabel ?? "").toUpperCase()) ?? null;
+  const selectedMatches = working.options.filter(
+    (option) => option.label.trim().toUpperCase() === (working.correctOptionLabel ?? "").trim().toUpperCase(),
+  );
+  const selected = selectedMatches.length === 1 ? selectedMatches[0] : null;
+  const ambiguousOptions = working.options.some(
+    (option, _index, all) =>
+      all.filter((row) => row.label.trim().toUpperCase() === option.label.trim().toUpperCase()).length !== 1,
+  );
   useEffect(() => {
     dirtyNow.current = dirty;
     onDirtyChange(dirty);
@@ -1732,21 +1745,34 @@ function ReviewPanel({
             </p>
           ) : null}
           <div className={styles.options}>
-            {working.options.map((option) => {
-              const isCorrect = working.correctOptionLabel?.toUpperCase() === option.label.toUpperCase();
+            {working.options.map((option, optionIndex) => {
+              const labelMatches = working.options.filter(
+                (row) => row.label.trim().toUpperCase() === option.label.trim().toUpperCase(),
+              ).length;
+              const ambiguousLabel = labelMatches !== 1;
+              const isCorrect =
+                !ambiguousLabel &&
+                Boolean(working.correctOptionLabel) &&
+                working.correctOptionLabel!.trim().toUpperCase() === option.label.trim().toUpperCase();
               return (
-                <div key={option.label} className={styles.optionRow} data-correct={isCorrect || undefined}>
-                  <span className={styles.optionLetter} aria-hidden="true">{option.label}</span>
+                <div
+                  key={`${item.id}-opt-${optionIndex}`}
+                  className={styles.optionRow}
+                  data-correct={isCorrect || undefined}
+                  data-ambiguous={ambiguousLabel || undefined}
+                >
+                  <span className={styles.optionLetter} aria-hidden="true">{option.label || "—"}</span>
                   <input
+                    id={`import-option-${item.id}-${optionIndex}`}
                     className={cn(common.input, styles.optionTextInput)}
                     value={option.text}
-                    aria-label={t("optionText", { label: option.label })}
-                    data-testid={`import-option-${option.label}`}
+                    aria-label={t("optionText", { label: option.label || String(optionIndex + 1) })}
+                    data-testid={`import-option-${optionIndex}`}
                     onChange={(event) => {
                       const text = event.currentTarget.value;
                       setWorking({
                         ...working,
-                        options: working.options.map((row) => (row.label === option.label ? { ...row, text } : row)),
+                        options: working.options.map((row, index) => (index === optionIndex ? { ...row, text } : row)),
                       });
                       setConfirmChecked(false);
                     }}
@@ -1755,8 +1781,11 @@ function ReviewPanel({
                     <input
                       type="radio"
                       name={`correct-${item.id}`}
+                      value={`${optionIndex}:${option.label}`}
                       checked={isCorrect}
+                      disabled={ambiguousLabel}
                       onChange={() => {
+                        if (ambiguousLabel) return;
                         setWorking({ ...working, correctOptionLabel: option.label });
                         if (option.label.toUpperCase() !== extractedLabel) setConfirmChecked(false);
                       }}
@@ -1767,7 +1796,15 @@ function ReviewPanel({
               );
             })}
           </div>
-          {selected && !explicitSelection ? (
+          {working.options.some(
+            (option, index, all) =>
+              all.filter((row) => row.label.trim().toUpperCase() === option.label.trim().toUpperCase()).length !== 1,
+          ) ? (
+            <p className={styles.hint} role="status" data-testid="import-ambiguous-options">
+              {t("ambiguousOptionLabels")}
+            </p>
+          ) : null}
+          {selected && !explicitSelection && !ambiguousOptions ? (
             <label className={styles.confirmCheck}>
               <input
                 type="checkbox"
@@ -1790,12 +1827,6 @@ function ReviewPanel({
         </div>
         <div className={styles.sectionBlock}>
           <h4 className={styles.sectionLabel}>{t("sectionExplanation")}</h4>
-          {(item.extracted.explanation ?? "").trim() ? (
-            <p className={styles.extractedExplanation}>
-              <strong>{t("extractedExplanationLabel")}: </strong>
-              {item.extracted.explanation}
-            </p>
-          ) : null}
           <div className={styles.explanationBox} data-expanded={explanationExpanded || undefined}>
             <label>
               <span className="sr-only">{t("explanation")}</span>
@@ -1811,6 +1842,13 @@ function ReviewPanel({
               {explanationExpanded ? t("explanationCollapse") : t("explanationExpand")}
             </button>
           </div>
+          {(item.extracted.explanation ?? "").trim() &&
+          (item.extracted.explanation ?? "").trim() !== (working.explanation ?? "").trim() ? (
+            <details className={styles.extractedDisclosure}>
+              <summary>{t("extractedExplanationLabel")}</summary>
+              <p className={styles.extractedExplanation}>{item.extracted.explanation}</p>
+            </details>
+          ) : null}
           {fieldError === "warning" && localError ? <p className={styles.error} role="alert">{localError}</p> : null}
           <ExplanationReview
             warnings={explanationWarnings}

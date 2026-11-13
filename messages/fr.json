@@ -5749,7 +5749,7 @@
       "bulkUnsaved": "La question {number} a des modifications non enregistrées. Les enregistrer avant d’enregistrer toutes les questions prêtes ?",
       "bulkUnsavedSave": "Enregistrer et continuer",
       "changesSavedTag": "Modifications enregistrées",
-      "bulkConfirmed": "{count, plural, =0 {Aucune réponse en gras à confirmer.} one {# réponse en gras confirmée.} other {# réponses en gras confirmées.}}",
+      "bulkConfirmed": "{count, plural, =0 {Aucune réponse extraite à confirmer.} one {# réponse extraite confirmée.} other {# réponses extraites confirmées.}}",
       "dismiss": "Fermer",
       "bulkReportDone": "Enregistrement groupé terminé.",
       "bulkReportPartial": "Enregistrement groupé terminé avec des échecs. Les questions enregistrées le restent.",
@@ -5815,7 +5815,8 @@
         "failed": "Échec",
         "cancelled": "Annulé"
       },
-      "postSaveHint": "Les brouillons ne sont pas disponibles dans Examens ou Mock tant que vous n’avez pas publié via les contrôles autorisés."
+      "postSaveHint": "Les brouillons ne sont pas disponibles dans Examens ou Mock tant que vous n’avez pas publié via les contrôles autorisés.",
+      "ambiguousOptionLabels": "Des libellés d’options sont en double ou vides. Corrigez-les avant de confirmer ou d’enregistrer une réponse."
     },
     "questionBank": {
       "untitledPaper": "Épreuve sans titre",

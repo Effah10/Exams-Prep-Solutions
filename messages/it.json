@@ -5749,7 +5749,7 @@
       "bulkUnsaved": "La domanda {number} ha modifiche non salvate. Salvarle prima di salvare tutte le domande pronte?",
       "bulkUnsavedSave": "Salva e continua",
       "changesSavedTag": "Modifiche salvate",
-      "bulkConfirmed": "{count, plural, =0 {Nessuna risposta in grassetto da confermare.} one {# risposta in grassetto confermata.} other {# risposte in grassetto confermate.}}",
+      "bulkConfirmed": "{count, plural, =0 {Nessuna risposta estratta da confermare.} one {# risposta estratta confermata.} other {# risposte estratte confermate.}}",
       "dismiss": "Chiudi",
       "bulkReportDone": "Salvataggio in blocco completato.",
       "bulkReportPartial": "Salvataggio in blocco completato con errori. Le domande salvate restano salvate.",
@@ -5815,7 +5815,8 @@
         "failed": "Non riuscito",
         "cancelled": "Annullato"
       },
-      "postSaveHint": "Le bozze non sono disponibili in Esami o Mock finché non pubblichi con i controlli autorizzati."
+      "postSaveHint": "Le bozze non sono disponibili in Esami o Mock finché non pubblichi con i controlli autorizzati.",
+      "ambiguousOptionLabels": "Le etichette delle opzioni sono duplicate o vuote. Correggile prima di confermare o salvare una risposta."
     },
     "questionBank": {
       "untitledPaper": "Prova senza titolo",

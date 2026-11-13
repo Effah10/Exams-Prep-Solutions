@@ -1,5 +1,6 @@
 import type { ExtractedQuestion, ExtractionResult } from "@/lib/import/docx/extract";
 import type { QuestionDifficulty } from "@/lib/content/question-rules";
+import { optionLabelsUnique, selectedOptionUnambiguous } from "./mixed-recovery.ts";
 
 export const EXTRACTOR_VERSION = "docx-1";
 export const IMPORT_BUCKET = "question-imports";
@@ -74,7 +75,7 @@ export type ImportStatusInput = {
   duplicateMatches: unknown[];
   duplicateDecision: ImportDuplicateDecision | null;
   linkedQuestionId: string | null;
-  working: { correctOptionLabel: string | null };
+  working: { correctOptionLabel: string | null; options?: { label: string; text?: string }[] };
   itemKind?: "objective" | "theory" | null;
   theoryCanSave?: boolean;
 };
@@ -83,6 +84,8 @@ export type ImportStatusInput = {
 export function importItemReadyToSave(item: ImportStatusInput) {
   if (item.reviewState === "saved" || item.reviewState === "excluded") return false;
   if (!item.answerConfirmed) return false;
+  if (!optionLabelsUnique(item.working.options ?? [])) return false;
+  if (!selectedOptionUnambiguous(item.working.options ?? [], item.working.correctOptionLabel)) return false;
   const resolved = new Set(item.resolvedWarnings);
   const blocked = item.warnings.some(
     (warning) =>
@@ -154,6 +157,8 @@ export function canBulkConfirmImportItem(item: ImportBulkConfirmItem): boolean {
   if (item.reviewState === "saved" || item.reviewState === "excluded") return false;
   if (item.answerConfirmed) return false;
   if (item.extracted.options.length < 2) return false;
+  if (!optionLabelsUnique(item.working.options) || !optionLabelsUnique(item.extracted.options)) return false;
+  if (!selectedOptionUnambiguous(item.working.options, item.working.correctOptionLabel)) return false;
   if (item.extracted.answer.status !== "candidate") return false;
   if (item.extracted.reviewStatus !== "needs_confirmation" && item.extracted.answer.status !== "candidate") return false;
   if (!workingMatchesExtractedCandidate(item.working, item.extracted)) return false;
@@ -179,7 +184,8 @@ export function canApproveItem(item: {
   if (item.duplicateDecision !== "link_existing") {
     const label = item.working.correctOptionLabel?.trim().toUpperCase();
     if (!label) return false;
-    if (!item.working.options.some((option) => option.label.toUpperCase() === label)) return false;
+    if (!optionLabelsUnique(item.working.options)) return false;
+    if (!selectedOptionUnambiguous(item.working.options, item.working.correctOptionLabel)) return false;
   }
   return true;
 }

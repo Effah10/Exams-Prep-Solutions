@@ -87,8 +87,24 @@ test("import item bulk confirm follows review state and blocking warnings", () =
   assert.equal(canBulkConfirmImportItem(base), true);
   assert.equal(canBulkConfirmImportItem({ ...base, answerConfirmed: true }), false);
   assert.equal(canBulkConfirmImportItem({ ...base, reviewState: "saved" }), false);
+  assert.equal(canBulkConfirmImportItem({ ...base, itemKind: "theory" }), false);
   assert.equal(
     canBulkConfirmImportItem({ ...base, warnings: [{ code: "missing_answer_candidate", severity: "error", message: "x" }] }),
+    false,
+  );
+  assert.equal(
+    canBulkConfirmImportItem({
+      ...base,
+      working: {
+        ...working,
+        options: [
+          { label: "B", text: "one" },
+          { label: "C", text: "two" },
+          { label: "A", text: "three" },
+          { label: "B", text: "four" },
+        ],
+      },
+    }),
     false,
   );
 });
@@ -188,7 +204,15 @@ function statusItem(partial: Partial<Parameters<typeof importUiStatus>[0]> = {})
     duplicateMatches: [],
     duplicateDecision: null,
     linkedQuestionId: null,
-    working: { correctOptionLabel: "B" },
+    working: {
+      correctOptionLabel: "B",
+      options: [
+        { label: "A", text: "one" },
+        { label: "B", text: "two" },
+        { label: "C", text: "three" },
+        { label: "D", text: "four" },
+      ],
+    },
     ...partial,
   };
 }
