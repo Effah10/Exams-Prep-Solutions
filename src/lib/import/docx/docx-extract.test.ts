@@ -484,6 +484,51 @@ test("mixed papers keep objective and theory sections separate with nested parts
   }
 });
 
+test("year-prefixed objective and theory headings split a mixed document", () => {
+  const body = [
+    p({ t: "2025 OBJECTIVE QUESTIONS", b: true }),
+    p("1. Capital is best described as"),
+    p("A. money only."),
+    p("B. physical assets used in production."),
+    p("C. labour input."),
+    p("D. consumer goods."),
+    p("Answer: B"),
+    p("Explanation: Capital means physical assets."),
+    p({ t: "2025 THEORY", b: true }),
+    p("SECTION A"),
+    p("1. (a) Explain three causes of inflation."),
+    p({ t: "Suggested answer", b: true }),
+    p("Demand-pull inflation."),
+  ].join("");
+  const out = extractPaperDocx(docx(body));
+  assert.equal(out.status, "ok");
+  if (out.status === "ok") {
+    assert.equal(out.result.contentKind, "mixed");
+    assert.deepEqual(out.result.summary.sectionKinds, ["objective", "theory"]);
+    assert.equal(out.result.summary.objectiveQuestions, 1);
+    assert.ok(out.result.summary.theoryQuestions >= 1);
+    const objective = out.result.sections[0];
+    assert.equal(objective.kind, "objective");
+    if (objective.kind === "objective") {
+      assert.equal(objective.extraction.questions[0].answer.label, "B");
+      assert.ok(!objective.extraction.questions.some((question) => question.options.some((option) => /explain three/i.test(option.text))));
+    }
+  }
+});
+
+test("theory prompts staged as objective options are flagged", () => {
+  const body = [
+    p("1. Which item is not an option?"),
+    p("A. one"),
+    p("B. Explain three problems associated with the distribution of goods in your country."),
+    p("C. three"),
+    p("D. four"),
+    p("Answer: A"),
+  ].join("");
+  const [q] = extract(docx(body)).questions;
+  assert.ok(codes(q).includes("theory_prompt_in_option"));
+});
+
 test("the paper prototype leaves existing objective-only extraction behavior intact", () => {
   const body = [p("1. Stem"), p("A. one"), p({ t: "B. two", b: true }), p("C. three"), p("D. four"), p("Why two.")].join("");
   const legacy = extractDocx(docx(body));

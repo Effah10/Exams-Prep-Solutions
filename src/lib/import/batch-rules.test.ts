@@ -6,9 +6,12 @@ import {
   batchProgress,
   canApproveItem,
   canBulkConfirmAnswer,
+  canBulkConfirmImportItem,
+  workingMatchesExtractedCandidate,
   exactDuplicateKey,
   hasBlockingImportWarnings,
   importDocumentKind,
+  importPaperTypeConflict,
   importListBadge,
   importListProgress,
   importListStatus,
@@ -53,6 +56,41 @@ test("bulk confirm only applies to structurally valid confirmation items", () =>
   assert.equal(canBulkConfirmAnswer(question({})), true);
   assert.equal(canBulkConfirmAnswer(question({ answer: { status: "missing", label: null, optionIndex: null, basis: null, evidence: "" } })), false);
   assert.equal(canBulkConfirmAnswer(question({ warnings: [{ code: "missing_answer_candidate", severity: "error", message: "x" }] })), false);
+});
+
+test("working match requires unchanged extracted candidate content", () => {
+  const extracted = question({});
+  const working = workingFromExtracted(extracted);
+  assert.equal(workingMatchesExtractedCandidate(working, extracted), true);
+  assert.equal(workingMatchesExtractedCandidate({ ...working, correctOptionLabel: "A" }, extracted), false);
+  assert.equal(
+    workingMatchesExtractedCandidate(
+      { ...working, options: working.options.map((option) => option.label === "A" ? { ...option, text: "Changed" } : option) },
+      extracted,
+    ),
+    false,
+  );
+});
+
+test("import item bulk confirm follows review state and blocking warnings", () => {
+  const extracted = question({});
+  const working = workingFromExtracted(extracted);
+  const base = {
+    reviewState: "pending" as const,
+    answerConfirmed: false,
+    working,
+    extracted,
+    warnings: [] as ExtractedQuestion["warnings"],
+    resolvedWarnings: [] as string[],
+    itemKind: "objective" as const,
+  };
+  assert.equal(canBulkConfirmImportItem(base), true);
+  assert.equal(canBulkConfirmImportItem({ ...base, answerConfirmed: true }), false);
+  assert.equal(canBulkConfirmImportItem({ ...base, reviewState: "saved" }), false);
+  assert.equal(
+    canBulkConfirmImportItem({ ...base, warnings: [{ code: "missing_answer_candidate", severity: "error", message: "x" }] }),
+    false,
+  );
 });
 
 test("duplicate keys ignore punctuation and rich-text markers", () => {
@@ -133,6 +171,9 @@ test("import list badges, document kind and progress stay short", () => {
   assert.equal(importDocumentKind(["theory"], null), "theory");
   assert.equal(importDocumentKind([], "objective"), "objective");
   assert.equal(importDocumentKind([], null), null);
+  assert.equal(importPaperTypeConflict("mixed", "objective"), "objective_vs_mixed");
+  assert.equal(importPaperTypeConflict("objective", "theory"), "objective_vs_theory");
+  assert.equal(importPaperTypeConflict("mixed", "mixed"), "none");
   assert.equal(importListProgress({ total: 10, saved: 6, skipped: 0, ready: 0, needs: 4 }), "needs");
   assert.equal(importListProgress({ total: 10, saved: 10, skipped: 0, ready: 0, needs: 0 }), "drafts");
   assert.equal(importListProgress({ total: 0, saved: 0, skipped: 0, ready: 0, needs: 0 }), "none");

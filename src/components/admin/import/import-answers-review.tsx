@@ -130,7 +130,7 @@ export function AttachAnswersForm({ matchBatchId, compact = false }: { matchBatc
           {t("attachAnswers")}
         </h3>
       )}
-      <p className={styles.hint}>{t("attachAnswersHint")}</p>
+      {compact ? null : <p className={styles.hint}>{t("attachAnswersHint")}</p>}
       <input
         ref={inputRef}
         type="file"
@@ -144,7 +144,7 @@ export function AttachAnswersForm({ matchBatchId, compact = false }: { matchBatc
       />
       <button type="button" className={common.buttonSecondary} disabled={pending} onClick={() => inputRef.current?.click()}>
         <FileUp size={14} aria-hidden="true" />
-        {pending ? tImport("uploading") : t("attachAnswers")}
+        {pending ? tImport("uploading") : compact ? tImport("attachAnswersShort") : t("attachAnswers")}
       </button>
       {error ? (
         <p className={styles.error} role="alert">

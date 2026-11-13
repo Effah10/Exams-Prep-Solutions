@@ -1,3 +1,10 @@
+import {
+  OBJECTIVE_SECTION_HEADING,
+  paperContentKind,
+  looksLikeTheoryPrompt,
+  THEORY_SECTION_HEADING,
+  type PaperContentKind,
+} from "./content-kinds.ts";
 import { extractQuestions, type ExtractionResult } from "./extract.ts";
 import { extractTheory, type TheoryExtractionResult } from "./theory.ts";
 import type { Block, Paragraph } from "./wordml.ts";
@@ -6,17 +13,23 @@ export type PaperSection =
   | { kind: "objective"; heading: { text: string; paragraph: number } | null; extraction: ExtractionResult }
   | { kind: "theory"; heading: { text: string; paragraph: number } | null; extraction: TheoryExtractionResult };
 
+export type PaperSectionWarningCode =
+  | "section_boundary_ambiguous"
+  | "theory_prompts_in_objective"
+  | "mixed_content_unsplit";
+
 export type PaperExtractionResult = {
   format: "paper-sections-prototype-v1";
   sections: PaperSection[];
-  warnings: { code: "section_boundary_ambiguous"; message: string; paragraphs?: number[] }[];
+  warnings: { code: PaperSectionWarningCode; message: string; paragraphs?: number[] }[];
+  contentKind: PaperContentKind | null;
   summary: { objectiveQuestions: number; theoryQuestions: number; sectionKinds: PaperSection["kind"][] };
 };
 
 const objectiveHeading = (block: Block): block is Paragraph =>
-  block.kind === "paragraph" && /^\s*OBJECTIVE(?:\s+TEST)?\s*$/i.test(block.text);
+  block.kind === "paragraph" && OBJECTIVE_SECTION_HEADING.test(block.text.trim());
 const theoryHeading = (block: Block): block is Paragraph =>
-  block.kind === "paragraph" && /^\s*(?:THEORY|ESSAY)(?:\s+TEST)?\s*$/i.test(block.text);
+  block.kind === "paragraph" && THEORY_SECTION_HEADING.test(block.text.trim());
 
 /**
  * Prototype section router over the same validated Word blocks used by the production objective
@@ -64,14 +77,40 @@ export function extractPaperSections(blocks: Block[]): PaperExtractionResult {
     sections.push({ kind: "objective", heading: objective ? { text: objective.text.trim(), paragraph: objective.index } : null, extraction: extractQuestions(blocks) });
   }
 
+  const objectiveSection = sections.find((section) => section.kind === "objective");
+  if (objectiveSection?.kind === "objective") {
+    const theoryInOptions = objectiveSection.extraction.questions.flatMap((question) =>
+      question.options.filter((option) => looksLikeTheoryPrompt(option.text)).map((option) => ({ question: question.sourceNumber ?? question.sequence, label: option.label })),
+    );
+    if (theoryInOptions.length) {
+      warnings.push({
+        code: "theory_prompts_in_objective",
+        message:
+          theoryInOptions.length === 1
+            ? `Question ${theoryInOptions[0].question} has an option that reads like a theory prompt. Split the document or confirm section boundaries before saving.`
+            : `${theoryInOptions.length} objective questions have options that read like theory prompts (e.g. question ${theoryInOptions[0].question} option ${theoryInOptions[0].label}). The file may be mixed theory and objective content.`,
+      });
+    }
+    if (!sections.some((section) => section.kind === "theory") && theoryInOptions.length >= 3) {
+      warnings.push({
+        code: "mixed_content_unsplit",
+        message:
+          "Several theory-style prompts appear inside objective options. Link a Mixed exam paper or re-upload a file split into objective and theory sections.",
+      });
+    }
+  }
+
+  const sectionKinds = sections.map((section) => section.kind);
+
   return {
     format: "paper-sections-prototype-v1",
     sections,
     warnings,
+    contentKind: paperContentKind(sectionKinds),
     summary: {
       objectiveQuestions: sections.filter((section) => section.kind === "objective").reduce((total, section) => total + section.extraction.summary.questions, 0),
       theoryQuestions: sections.filter((section) => section.kind === "theory").reduce((total, section) => total + section.extraction.summary.questions, 0),
-      sectionKinds: sections.map((section) => section.kind),
+      sectionKinds,
     },
   };
 }

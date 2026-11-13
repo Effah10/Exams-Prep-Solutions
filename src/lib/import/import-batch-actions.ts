@@ -7,7 +7,15 @@ import { redirect } from "next/navigation";
 
 import { requireAdminPermission } from "@/lib/admin/access";
 import { adminRoutes } from "@/lib/constants/routes";
-import { IMPORT_BUCKET, MAX_IMPORT_BYTES, MAX_IMPORT_PDF_BYTES, importUiStatus, type ImportWorking } from "@/lib/import/batch-rules";
+import {
+  IMPORT_BUCKET,
+  MAX_IMPORT_BYTES,
+  MAX_IMPORT_PDF_BYTES,
+  importDocumentKind,
+  importPaperTypeConflict,
+  importUiStatus,
+  type ImportWorking,
+} from "@/lib/import/batch-rules";
 import {
   attachDuplicateMatches,
   findOpenImportBatchByHash,
@@ -630,19 +638,27 @@ export async function attachImportPaperAction(formData: FormData) {
   const batchId = String(formData.get("batchId") ?? "");
   const examPaperId = String(formData.get("examPaperId") ?? "");
   if (!batchId || !examPaperId) return { error: "invalid" };
+  const batch = await loadImportBatch(session.supabase, batchId);
+  const { data: paper } = await session.supabase.from("exam_papers").select("paper_type").eq("id", examPaperId).maybeSingle();
+  if (batch) {
+    const kinds = batch.items.map((item) => item.itemKind);
+    const documentKind = importDocumentKind(kinds, (batch.summary.contentKind as string | null) ?? null) ?? importDocumentKind(kinds, null);
+    const conflict = importPaperTypeConflict(documentKind, paper?.paper_type ? String(paper.paper_type) : null);
+    if (conflict !== "none") return { error: "paperTypeConflict" };
+  }
   const { error } = await session.supabase.from("import_batches").update({ exam_paper_id: examPaperId }).eq("id", batchId);
   if (error) return { error: "saveFailed" };
-  const batch = await loadImportBatch(session.supabase, batchId);
-  if (batch?.examPaperId) {
-    const objectiveSection = batch.sections.find((section) => section.kind === "objective" && !section.examPaperId);
+  const linkedBatch = await loadImportBatch(session.supabase, batchId);
+  if (linkedBatch?.examPaperId) {
+    const objectiveSection = linkedBatch.sections.find((section) => section.kind === "objective" && !section.examPaperId);
     if (objectiveSection) {
       await session.supabase.rpc("admin_link_import_section_paper", {
         p_section_id: objectiveSection.id,
-        p_paper_id: batch.examPaperId,
+        p_paper_id: linkedBatch.examPaperId,
       });
     }
-    const { data: paper } = await session.supabase.from("exam_papers").select("subject_id").eq("id", batch.examPaperId).maybeSingle();
-    if (paper?.subject_id) await attachDuplicateMatches(session.supabase, batch);
+    const { data: subjectPaper } = await session.supabase.from("exam_papers").select("subject_id").eq("id", linkedBatch.examPaperId).maybeSingle();
+    if (subjectPaper?.subject_id) await attachDuplicateMatches(session.supabase, linkedBatch);
   }
   revalidatePath(importRoot, "layout");
   redirect(importPath(batchId));
@@ -822,7 +838,10 @@ export type ImportItemVersion = {
   updatedAt: string;
 };
 
-export async function bulkConfirmImportAnswersAction(formData: FormData): Promise<
+export async function bulkConfirmImportAnswersAction(
+  formData: FormData,
+  itemIds?: string[],
+): Promise<
   | { error: "permission" | "notFound" | "saveFailed" }
   | { ok: true; count: number; items: ImportItemVersion[] }
 > {
@@ -831,8 +850,10 @@ export async function bulkConfirmImportAnswersAction(formData: FormData): Promis
   const batchId = String(formData.get("batchId") ?? "");
   const batch = await loadImportBatch(session.supabase, batchId);
   if (!batch) return { error: "notFound" };
+  const ids = (itemIds ?? formData.getAll("itemId").map((value) => String(value)).filter(Boolean));
   const { data, error } = await session.supabase.rpc("admin_bulk_confirm_import_answers", {
     p_batch_id: batchId,
+    p_item_ids: ids.length ? ids : null,
   });
   if (error) return { error: "saveFailed" };
   const payload = (data ?? {}) as { count?: number; items?: { id?: string; updatedAt?: string }[] } | number;
@@ -912,7 +933,7 @@ export type BulkSaveItemResult = {
 };
 
 export type BulkSaveResult =
-  | { error: "permission" | "notFound" | "paperRequired" | "invalid" }
+  | { error: "permission" | "notFound" | "paperRequired" | "invalid" | "paperTypeConflict" }
   | { ok: true; results: BulkSaveItemResult[] };
 
 /** A few items per call keeps progress visible without one request per question. */
@@ -939,9 +960,18 @@ export async function saveReadyImportItemsAction(batchId: string, entries: BulkS
   if (!batchId || !Array.isArray(entries) || entries.length === 0 || entries.length > BULK_SAVE_CHUNK_LIMIT) return { error: "invalid" };
   if (entries.some((entry) => !entry?.itemId || !entry.expectedUpdatedAt)) return { error: "invalid" };
 
-  const { data: batch } = await session.supabase.from("import_batches").select("id, exam_paper_id").eq("id", batchId).maybeSingle();
-  if (!batch) return { error: "notFound" };
-  if (!batch.exam_paper_id) return { error: "paperRequired" };
+  const { data: batchRow } = await session.supabase.from("import_batches").select("id, exam_paper_id").eq("id", batchId).maybeSingle();
+  if (!batchRow) return { error: "notFound" };
+  if (!batchRow.exam_paper_id) return { error: "paperRequired" };
+
+  const batch = await loadImportBatch(session.supabase, batchId);
+  const { data: paper } = await session.supabase.from("exam_papers").select("paper_type").eq("id", batchRow.exam_paper_id).maybeSingle();
+  if (batch) {
+    const kinds = batch.items.map((item) => item.itemKind);
+    const documentKind = importDocumentKind(kinds, (batch.summary.contentKind as string | null) ?? null) ?? importDocumentKind(kinds, null);
+    const conflict = importPaperTypeConflict(documentKind, paper?.paper_type ? String(paper.paper_type) : null);
+    if (conflict !== "none") return { error: "paperTypeConflict" };
+  }
 
   const { data: rows, error: rowsError } = await session.supabase
     .from("import_batch_items")

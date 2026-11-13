@@ -98,6 +98,7 @@ function mixedPaper(): PaperExtractionResult {
       { kind: "theory", heading: { text: "THEORY", paragraph: 2 }, extraction: theoryResult() },
     ],
     warnings: [],
+    contentKind: "mixed",
     summary: { objectiveQuestions: 0, theoryQuestions: 1, sectionKinds: ["objective", "theory"] },
   };
 }
@@ -114,6 +115,7 @@ test("a part-only question keeps its source label and warns instead of rejecting
     format: "paper-sections-prototype-v1",
     sections: [{ kind: "theory", heading: { text: "THEORY", paragraph: 1 }, extraction: { ...theoryResult(), questions: [question] } }],
     warnings: [],
+    contentKind: "theory",
     summary: { objectiveQuestions: 0, theoryQuestions: 1, sectionKinds: ["theory"] },
   });
   assert.equal(plan.theoryItems[0]?.warnings.some((warning) => warning.code === "missing_stem"), true);
@@ -149,6 +151,7 @@ test("documents without a theory section stay off the theory staging plan", () =
     format: "paper-sections-prototype-v1",
     sections: [{ kind: "objective", heading: null, extraction: objectiveResult() }],
     warnings: [],
+    contentKind: "objective",
     summary: { objectiveQuestions: 0, theoryQuestions: 0, sectionKinds: ["objective"] },
   };
   assert.equal(paperHasTheorySection(objectiveOnly), false);

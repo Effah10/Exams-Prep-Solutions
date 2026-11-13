@@ -121,6 +121,46 @@ export function canBulkConfirmAnswer(question: ExtractedQuestion): boolean {
   );
 }
 
+/** Mirrors public.import_working_matches_extracted_candidate for client eligibility. */
+export function workingMatchesExtractedCandidate(working: ImportWorking, extracted: ExtractedQuestion): boolean {
+  if (extracted.reviewStatus !== "needs_confirmation") return false;
+  if (extracted.answer.status !== "candidate") return false;
+  const candidate = (extracted.answer.label ?? "").trim().toUpperCase();
+  if (!candidate) return false;
+  if ((working.correctOptionLabel ?? "").trim().toUpperCase() !== candidate) return false;
+  if (confirmationText(working.questionText) !== confirmationText(extracted.questionText)) return false;
+  if (working.options.length !== extracted.options.length) return false;
+  for (const extOpt of extracted.options) {
+    const label = extOpt.label.toUpperCase();
+    const workOpt = working.options.find((option) => option.label.toUpperCase() === label);
+    if (!workOpt) return false;
+    if (confirmationText(workOpt.text) !== confirmationText(extOpt.text)) return false;
+  }
+  return true;
+}
+
+export type ImportBulkConfirmItem = {
+  reviewState: ImportReviewState;
+  answerConfirmed: boolean;
+  working: ImportWorking;
+  extracted: ExtractedQuestion;
+  warnings: ExtractedQuestion["warnings"];
+  resolvedWarnings: string[];
+  itemKind?: "objective" | "theory" | null;
+};
+
+export function canBulkConfirmImportItem(item: ImportBulkConfirmItem): boolean {
+  if (item.itemKind === "theory") return false;
+  if (item.reviewState === "saved" || item.reviewState === "excluded") return false;
+  if (item.answerConfirmed) return false;
+  if (item.extracted.options.length < 2) return false;
+  if (item.extracted.answer.status !== "candidate") return false;
+  if (item.extracted.reviewStatus !== "needs_confirmation" && item.extracted.answer.status !== "candidate") return false;
+  if (!workingMatchesExtractedCandidate(item.working, item.extracted)) return false;
+  if (hasBlockingImportWarnings(item.warnings, item.resolvedWarnings)) return false;
+  return true;
+}
+
 export function canApproveItem(item: {
   reviewState: ImportReviewState;
   answerConfirmed: boolean;
@@ -202,6 +242,23 @@ export function importDocumentKind(
   if (present.has("objective")) return "objective";
   if (paperType === "objective" || paperType === "theory" || paperType === "mixed") return paperType;
   return null;
+}
+
+export type ImportPaperTypeConflict = "none" | "objective_vs_mixed" | "theory_vs_mixed" | "objective_vs_theory";
+
+/** Staff must correct the linked paper or split the upload before save when kinds disagree. */
+export function importPaperTypeConflict(
+  documentKind: ImportDocumentKind | null,
+  paperType: string | null,
+): ImportPaperTypeConflict {
+  if (!documentKind || !paperType) return "none";
+  const paper = paperType === "practical" ? null : paperType;
+  if (!paper || paper === documentKind) return "none";
+  if (documentKind === "mixed" && paper !== "mixed") return paper === "objective" ? "objective_vs_mixed" : "theory_vs_mixed";
+  if (paper === "mixed" && documentKind !== "mixed") return documentKind === "objective" ? "objective_vs_mixed" : "theory_vs_mixed";
+  if (documentKind === "objective" && paper === "theory") return "objective_vs_theory";
+  if (documentKind === "theory" && paper === "objective") return "objective_vs_theory";
+  return "none";
 }
 
 export type ImportListProgress = "needs" | "ready" | "drafts" | "skipped" | "none";

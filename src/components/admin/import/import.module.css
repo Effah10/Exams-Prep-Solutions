@@ -192,10 +192,12 @@
 }
 
 .attachForm {
-  display: grid;
-  gap: 0.45rem;
-  width: 100%;
-  max-width: 28rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.45rem 0.65rem;
+  width: auto;
+  max-width: none;
   min-width: 0;
 }
 
@@ -412,13 +414,18 @@
   gap: 0.5rem;
   min-width: 0;
   min-height: 0;
-  max-height: min(calc(100dvh - var(--admin-topbar-height, 3.75rem) - 2rem), 36rem);
-  position: sticky;
-  top: calc(var(--admin-topbar-height, 3.75rem) + 0.75rem);
   border: 1px solid var(--admin-border);
   border-radius: 1rem;
   background: var(--admin-surface);
   padding: 0.65rem;
+}
+
+@media (min-width: 961px) {
+  .sidebar {
+    max-height: min(calc(100dvh - var(--admin-topbar-height, 3.75rem) - 2rem), 36rem);
+    position: sticky;
+    top: calc(var(--admin-topbar-height, 3.75rem) + 0.75rem);
+  }
 }
 
 .sidebarTools {
@@ -529,8 +536,6 @@
   flex-direction: column;
   width: 100%;
   min-width: 0;
-  max-height: min(calc(100dvh - var(--admin-topbar-height, 3.75rem) - 7.5rem), 54rem);
-  overflow: hidden;
   border: 1px solid var(--admin-border);
   border-radius: 1rem;
   background: var(--admin-surface);
@@ -547,8 +552,7 @@
   min-inline-size: 0;
   width: 100%;
   overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow-y: visible;
 }
 
 .reviewBody:disabled {
@@ -584,7 +588,8 @@
   justify-content: flex-end;
   gap: 0.45rem;
   flex: 0 0 auto;
-  position: relative;
+  position: sticky;
+  bottom: 0;
   z-index: 2;
   border-top: 1px solid var(--admin-border);
   padding: 0.65rem 0.85rem;
@@ -855,6 +860,42 @@
   min-width: 0;
 }
 
+.titleWithHelp {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.titleWithHelp h1 {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.linkedPaperRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.75rem;
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.changePaper {
+  font-size: 0.8rem;
+}
+
+.changePaper > summary {
+  cursor: pointer;
+  color: var(--sea-blue);
+  font-weight: 650;
+}
+
+.changePaper[open] > summary {
+  margin-bottom: 0.35rem;
+}
+
 .batchTitle h1,
 .batchTitle h2 {
   margin: 0;
@@ -862,6 +903,69 @@
   font-size: 1.15rem;
   font-weight: 700;
   line-height: 1.25;
+}
+
+.paperBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.55rem 0.75rem;
+  border: 1px solid var(--admin-border);
+  border-radius: 0.75rem;
+  background: var(--admin-surface);
+  padding: 0.55rem 0.75rem;
+  min-width: 0;
+}
+
+.paperBarSelect {
+  flex: 1 1 14rem;
+  min-width: 12rem;
+}
+
+.selectionBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.55rem;
+  margin-bottom: 0.35rem;
+  font-size: 0.75rem;
+}
+
+.statusSummary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.statusSummary li {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.65rem;
+  border: 1px solid var(--admin-border);
+  border-radius: 999px;
+  padding: 0.12rem 0.5rem;
+  color: var(--admin-muted);
+  font-size: 0.72rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.explanationBox {
+  display: grid;
+  gap: 0.35rem;
+  border: 1px solid color-mix(in srgb, var(--sea-blue) 25%, var(--admin-border));
+  border-radius: 0.55rem;
+  background: color-mix(in srgb, var(--sea-blue) 8%, var(--admin-surface));
+  padding: 0.45rem 0.55rem;
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+.explanationBox[data-expanded] {
+  max-height: none;
 }
 
 .batchMetaLine {

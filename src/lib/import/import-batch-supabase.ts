@@ -595,6 +595,7 @@ export async function finalizeExtractedBatch(
     byStatus: input.result.summary.byStatus,
     missingExplanations: input.result.summary.missingExplanations,
     extractorVersion: EXTRACTOR_VERSION,
+    contentKind: "objective",
   };
   const rows = buildItemsFromExtraction(input.result);
   const { error: itemsError } = await supabase.rpc("admin_insert_import_batch_items", {
@@ -664,6 +665,7 @@ export async function finalizePaperBatch(
     theoryQuestions: plan.summary.theoryQuestions,
     options: objective?.kind === "objective" ? objective.extraction.summary.options : 0,
     extractorVersion: EXTRACTOR_VERSION,
+    contentKind: input.result.contentKind,
   };
   const { error } = await supabase
     .from("import_batches")

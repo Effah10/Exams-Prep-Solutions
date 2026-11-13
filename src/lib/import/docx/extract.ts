@@ -1,3 +1,4 @@
+import { looksLikeTheoryPrompt } from "./content-kinds.ts";
 import type { Block, Paragraph, Run, Unsupported } from "./wordml.ts";
 
 /**
@@ -32,7 +33,8 @@ export type WarningCode =
   | "numbering_duplicate"
   | "manual_numbering"
   | "unsupported_content"
-  | "orphan_content";
+  | "orphan_content"
+  | "theory_prompt_in_option";
 
 export type ExtractionWarning = {
   code: WarningCode;
@@ -638,6 +640,17 @@ function finalise(d: Draft, expectedOptions: number): ExtractedQuestion {
   const sLabels = statements.map((s) => s.label);
   if (statements.length && sLabels.join() !== expectedLabels("statement", statements.length).join()) {
     warn(q, "statement_labels_irregular", "warning", `Statement labels read ${sLabels.join(", ")}.`);
+  }
+  for (const option of opts) {
+    if (looksLikeTheoryPrompt(option.text)) {
+      warn(
+        q,
+        "theory_prompt_in_option",
+        "error",
+        `Option ${option.label} reads like a theory question prompt, not a multiple-choice answer. Confirm section boundaries or move this content to theory review.`,
+        { paragraphs: [option.paragraph] },
+      );
+    }
   }
 
   // Answer candidate: explicit line first, then bold formatting. General knowledge is never used.

@@ -15,12 +15,17 @@ import { AttachAnswersForm, ImportAnswersReview } from "@/components/admin/impor
 import { ImportRemovalButton, ImportRemovalDialog } from "@/components/admin/import/import-removal";
 import { ImportSections } from "@/components/admin/import/import-sections";
 import { TheoryReview } from "@/components/admin/import/import-theory-review";
+import { PageTutorial } from "@/components/page-tutorial/page-tutorial";
 import { questionFilterQuery } from "@/lib/content/question-rules";
+import { paperDisplayName } from "@/lib/content/exam-paper-rules";
 import { adminRoutes } from "@/lib/constants/routes";
 import {
   answerContentChanged,
+  canBulkConfirmImportItem,
   confirmationText,
   hasBlockingImportWarnings,
+  importDocumentKind,
+  importPaperTypeConflict,
   importUiStatus,
   isExplanationWarning,
   type ImportUiStatus,
@@ -133,6 +138,7 @@ export function ImportWorkspace({
   externalTimestamps?: Record<string, string>;
 }) {
   const t = useTranslations("admin.import");
+  const paperTypesT = useTranslations("admin.examPapers.types");
   const router = useRouter();
   const [filter, setFilter] = useState<ImportListFilter>(
     () => ((batch.progress?.needs ?? 0) > 0 ? "needs_review" : "all"),
@@ -155,6 +161,8 @@ export function ImportWorkspace({
   const [approvalPatches, setApprovalPatches] = useState<Record<string, Record<string, TheoryApproval>>>({});
   const [theoryBulk, setTheoryBulk] = useState<{ mode: "suggestions" | "items" | "save"; completed: number; skipped: TheoryBulkSkip[] } | null>(null);
   const summaryRef = useRef<HTMLElement>(null);
+  const editorPaneRef = useRef<HTMLDivElement>(null);
+  const reviewScrollRef = useRef(0);
   const focusSummaryRef = useRef(false);
   const dirtyRef = useRef(false);
   const pendingNavRef = useRef<string | null>(null);
@@ -293,7 +301,10 @@ export function ImportWorkspace({
               setOverrides((previous) => ({ ...previous, [savedId]: override }));
             }
             if (kind === "save") {
-              setNotice(result.held ? t("savedReviewRequired") : result.savedQuestionId ? t("savedToBank") : t("changesSaved"));
+              if (result.savedQuestionId) setNotice(t("savedToBank"));
+              else if (result.reviewState === "approved" && result.answerConfirmed) setNotice(t("readySaved"));
+              else if (result.held) setNotice(t("savedReviewRequired"));
+              else setNotice(t("changesSaved"));
             } else {
               setNotice(null);
             }
@@ -437,8 +448,67 @@ export function ImportWorkspace({
     node.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }, [publishIssues]);
 
+  const paperName = paperLabel ?? batch.paperTitle ?? papers.find((paper) => paper.id === batch.examPaperId)?.title ?? null;
+  const bulkConfirmEligibleCount = useMemo(
+    () => allItems.filter((entry) => entry.item.itemKind !== "theory" && canBulkConfirmImportItem(entry.item)).length,
+    [allItems],
+  );
+  const eligibleInFilter = useMemo(
+    () => items.filter((entry) => {
+      if (entry.status === "skipped") return false;
+      if (entry.item.itemKind === "theory") return entry.status === "ready";
+      return canBulkConfirmImportItem(entry.item) || entry.status === "ready";
+    }),
+    [items],
+  );
+  const selectedReadyCount = useMemo(
+    () => selectedIds.filter((id) => allItems.find((entry) => entry.item.id === id)?.status === "ready").length,
+    [allItems, selectedIds],
+  );
+  const tutorialSteps = useMemo(
+    () => [
+      { title: t("tutorial.steps.prepareTitle"), body: t("tutorial.steps.prepareBody") },
+      { title: t("tutorial.steps.uploadTitle"), body: t("tutorial.steps.uploadBody") },
+      { title: t("tutorial.steps.reviewTitle"), body: t("tutorial.steps.reviewBody") },
+      { title: t("tutorial.steps.saveTitle"), body: t("tutorial.steps.saveBody") },
+      { title: t("tutorial.steps.publishTitle"), body: t("tutorial.steps.publishBody") },
+    ],
+    [t],
+  );
+  const tutorialNotes = useMemo(
+    () => [
+      { term: t("tutorial.notes.objectiveTerm"), body: t("tutorial.notes.objectiveBody") },
+      { term: t("tutorial.notes.theoryTerm"), body: t("tutorial.notes.theoryBody") },
+      { term: t("tutorial.notes.mixedTerm"), body: t("tutorial.notes.mixedBody") },
+      { term: t("tutorial.notes.draftTerm"), body: t("tutorial.notes.draftBody") },
+      { term: t("tutorial.notes.publishedTerm"), body: t("tutorial.notes.publishedBody") },
+      { term: t("tutorial.notes.suggestionTerm"), body: t("tutorial.notes.suggestionBody") },
+    ],
+    [t],
+  );
+
+  useEffect(() => {
+    const scrollHost = editorPaneRef.current?.querySelector(`.${styles.reviewBody}`);
+    if (scrollHost instanceof HTMLElement && reviewScrollRef.current > 0) {
+      scrollHost.scrollTop = reviewScrollRef.current;
+    }
+  }, [currentId]);
+
   const answersOnly =
     batch.documentRole === "answers" || (batch.items.length === 0 && batch.answerKey != null);
+  const linkedPaper = batch.examPaperId ? papers.find((paper) => paper.id === batch.examPaperId) ?? null : null;
+  const documentKind = useMemo(
+    () =>
+      importDocumentKind(
+        batch.items.map((item) => item.itemKind),
+        (batch.summary.contentKind as string | null) ?? null,
+      ) ?? batch.documentKind,
+    [batch],
+  );
+  const paperTypeConflict = useMemo(
+    () => importPaperTypeConflict(documentKind, linkedPaper?.paperType ?? null),
+    [documentKind, linkedPaper?.paperType],
+  );
 
   if (batch.items.length === 0) {
     if (answersOnly) {
@@ -478,6 +548,8 @@ export function ImportWorkspace({
 
   const requestNavigate = (targetId: string | null) => {
     if (!targetId || targetId === current?.id) return;
+    const scrollHost = editorPaneRef.current?.querySelector(`.${styles.reviewBody}`);
+    if (scrollHost instanceof HTMLElement) reviewScrollRef.current = scrollHost.scrollTop;
     if (dirtyRef.current) setNavGuard({ targetId });
     else setSelectedId(targetId);
   };
@@ -505,15 +577,17 @@ export function ImportWorkspace({
     requestNavigate(itemId);
   };
 
-  const runBulkConfirm = () => {
+  const runBulkConfirm = (itemIds?: string[]) => {
     if (writeLockRef.current) return;
     writeLockRef.current = true;
     setPendingKind("bulk");
     const formData = new FormData();
     formData.set("batchId", batch.id);
+    const ids = itemIds ?? (selectedIds.length ? selectedIds : []);
+    for (const id of ids) formData.append("itemId", id);
     startTransition(async () => {
       try {
-        const result = await bulkConfirmImportAnswersAction(formData);
+        const result = await bulkConfirmImportAnswersAction(formData, ids.length ? ids : undefined);
         if (result && "items" in result) {
           for (const item of result.items) mergeStamp(item.id, item.updatedAt);
           setNotice(t("bulkConfirmed", { count: result.count }));
@@ -528,7 +602,32 @@ export function ImportWorkspace({
     });
   };
 
-  const paperName = paperLabel ?? batch.paperTitle ?? papers.find((paper) => paper.id === batch.examPaperId)?.title ?? null;
+  const runConfirmAndSaveSelected = () => {
+    if (writeLockRef.current || !selectedIds.length) return;
+    const ids = [...selectedIds];
+    writeLockRef.current = true;
+    setPendingKind("bulk");
+    const formData = new FormData();
+    formData.set("batchId", batch.id);
+    for (const id of ids) formData.append("itemId", id);
+    startTransition(async () => {
+      try {
+        const result = await bulkConfirmImportAnswersAction(formData, ids);
+        if (result && "items" in result) {
+          for (const item of result.items) mergeStamp(item.id, item.updatedAt);
+        } else if (result && "error" in result) {
+          setNotice(t(`errors.${result.error}` as "errors.permission"));
+          return;
+        }
+        router.refresh();
+        setQueuedBulk({ onlyIds: ids });
+      } finally {
+        writeLockRef.current = false;
+        setPendingKind(null);
+      }
+    });
+  };
+
   const membership = batch.paperMembership ?? null;
   const missingFromPaper = membership ? Math.max(0, membership.savedTotal - membership.savedOnPaper) : 0;
   const busy = pendingKind !== null;
@@ -545,7 +644,17 @@ export function ImportWorkspace({
   const stageStatus = warningBlocked && counts.needs > 0 ? "blocked" : counts.needs > 0 ? "needs" : counts.ready > 0 ? "ready" : counts.saved > 0 ? "saved" : "needs";
   const journeyStep = counts.needs === 0 && counts.ready === 0 && counts.saved > 0 ? 4 : 3;
   const needsPaperLink = !batch.sections.length && !batch.examPaperId && batch.items.some((item) => item.itemKind !== "theory");
-  const showSetupPanel = Boolean(batch.sections.length) || needsPaperLink || (hasObjective && !answersOnly);
+  const showPaperBar = Boolean(batch.sections.length) || needsPaperLink || (hasObjective && !answersOnly);
+  const allEligibleInFilterSelected =
+    eligibleInFilter.length > 0 && eligibleInFilter.every((entry) => selectedIds.includes(entry.item.id));
+  const linkedPaperRichLabel = linkedPaper
+    ? paperDisplayName({
+        subjectName: subjects.find((subject) => subject.id === linkedPaper.subjectId)?.name ?? batch.paperSubject,
+        year: linkedPaper.year ?? batch.paperYear,
+        typeLabel: linkedPaper.paperType ? paperTypesT(linkedPaper.paperType as "objective") : null,
+      })
+    : paperName;
+  const canPublish = Boolean(batch.examPaperId) && counts.needs === 0 && counts.ready === 0 && counts.saved > 0;
 
   const filterRow = (value: ImportListFilter, count: number) => (
     <button
@@ -570,7 +679,6 @@ export function ImportWorkspace({
 
   const visibleTheory = items.filter((entry) => entry.item.itemKind === "theory");
   const selectedTheory = visibleTheory.filter((entry) => selectedIds.includes(entry.item.id));
-  const allVisibleSelected = visibleTheory.length > 0 && visibleTheory.every((entry) => selectedIds.includes(entry.item.id));
   const toggleSelected = (itemId: string) => {
     setSelectedIds((previous) => previous.includes(itemId) ? previous.filter((id) => id !== itemId) : [...previous, itemId]);
   };
@@ -656,7 +764,7 @@ export function ImportWorkspace({
 
   const canBulkSave =
     readyItems.length > 0 && !readyItems.every((item) => item.itemKind !== "theory" && !linkedPaperId(batch, item));
-  const primaryIsPublish = hasObjective && !canBulkSave;
+  const saveActionCount = selectedIds.length ? selectedReadyCount : readyItems.length;
   const moreItems = [
     ...(paperHref && batch.examPaperId
       ? [{
@@ -665,29 +773,6 @@ export function ImportWorkspace({
           onSelect: () => router.push(paperHref),
         }]
       : []),
-    ...(hasObjective
-      ? [{
-          key: "bulk-confirm",
-          label: pendingKind === "bulk" ? t("bulkConfirming") : t("bulkConfirm"),
-          disabled: busy,
-          onSelect: runBulkConfirm,
-        }]
-      : []),
-    ...(primaryIsPublish
-      ? [{
-          key: "save-all",
-          label: t("saveAllReady", { count: readyItems.length }),
-          disabled: busy || !canBulkSave,
-          onSelect: () => requestBulkSave(null),
-        }]
-      : hasObjective
-        ? [{
-            key: "publish",
-            label: pendingKind === "publish" ? t("publishingPaper") : t("publishPaper"),
-            disabled: busy || !batch.examPaperId,
-            onSelect: runPublish,
-          }]
-        : []),
     {
       key: "reparse",
       label: t("reparse.action"),
@@ -712,7 +797,24 @@ export function ImportWorkspace({
       {resume ? <p className={cn(common.banner, common.bannerInfo)} data-testid="import-resume-notice" role="status">{t("resumeNotice")}</p> : null}
       <header className={styles.batchHeader}>
         <div className={styles.batchTitle}>
-          <h1 data-testid="import-filename">{batch.sourceFilename}</h1>
+          <div className={styles.titleWithHelp}>
+            <h1 data-testid="import-filename">{batch.sourceFilename}</h1>
+            <PageTutorial
+              compact
+              label={t("tutorial.label")}
+              title={t("tutorial.title")}
+              introduction={t("tutorial.introduction")}
+              closeLabel={t("tutorial.close")}
+              notesTitle={t("tutorial.notesTitle")}
+              steps={tutorialSteps}
+              notes={tutorialNotes}
+            />
+          </div>
+          <ul className={styles.statusSummary} aria-label={t("batchProgressLabel")}>
+            <li>{t("progressNeeds", { count: counts.needs })}</li>
+            <li>{t("progressReady", { count: counts.ready })}</li>
+            <li>{t("progressSaved", { count: counts.saved })}</li>
+          </ul>
           <p className={styles.batchMetaLine}>
             <span data-testid="import-paper-name">{paperName ?? t("noPaper")}</span>
             <span aria-hidden="true">·</span>
@@ -741,38 +843,62 @@ export function ImportWorkspace({
           ) : null}
         </div>
         <div className={styles.batchActions} role="toolbar" aria-label={t("batchActionsTitle")}>
-          {primaryIsPublish ? (
+          {hasObjective ? (
+            <button
+              type="button"
+              className={cn(paperStyles.btn, paperStyles.btnSecondary)}
+              disabled={busy || bulkConfirmEligibleCount === 0}
+              aria-busy={pendingKind === "bulk" || undefined}
+              data-testid="import-bulk-confirm"
+              onClick={() => runBulkConfirm()}
+            >
+              {pendingKind === "bulk" && !selectedIds.length ? t("bulkConfirming") : t("bulkConfirm")}
+            </button>
+          ) : null}
+          {selectedIds.length ? (
+            <>
+              <button
+                type="button"
+                className={cn(paperStyles.btn, paperStyles.btnPrimary)}
+                disabled={busy}
+                data-testid="import-confirm-save-selected"
+                onClick={runConfirmAndSaveSelected}
+              >
+                <Save aria-hidden="true" size={16} /> {t("confirmAndSaveSelected", { count: selectedIds.length })}
+              </button>
+              <button
+                type="button"
+                className={cn(paperStyles.btn, paperStyles.btnSecondary)}
+                disabled={busy || selectedReadyCount === 0 || !canBulkSave}
+                data-testid="import-save-selected"
+                onClick={() => requestBulkSave(selectedIds)}
+              >
+                <Save aria-hidden="true" size={16} /> {t("saveSelected", { count: selectedReadyCount })}
+              </button>
+            </>
+          ) : (
             <button
               type="button"
               className={cn(paperStyles.btn, paperStyles.btnPrimary)}
-              disabled={busy || !batch.examPaperId}
+              disabled={busy || !canBulkSave || saveActionCount === 0}
+              aria-busy={pendingKind === "bulkSave" || undefined}
+              data-testid="import-save-all"
+              onClick={() => requestBulkSave(null)}
+            >
+              <Save aria-hidden="true" size={16} /> {t("saveAllReady", { count: saveActionCount })}
+            </button>
+          )}
+          {hasObjective ? (
+            <button
+              type="button"
+              className={cn(paperStyles.btn, paperStyles.btnSecondary)}
+              disabled={busy || !canPublish}
               aria-busy={pendingKind === "publish" || undefined}
               data-testid="import-publish"
               onClick={runPublish}
             >
               {pendingKind === "publish" ? t("publishingPaper") : t("publishPaper")}
             </button>
-          ) : (
-            <button
-              type="button"
-              className={cn(paperStyles.btn, paperStyles.btnPrimary)}
-              disabled={busy || !canBulkSave}
-              aria-busy={pendingKind === "bulkSave" || undefined}
-              data-testid="import-save-all"
-              onClick={() => requestBulkSave(null)}
-            >
-              <Save aria-hidden="true" size={16} /> {t("saveAllReady", { count: readyItems.length })}
-            </button>
-          )}
-          {!theoryOnly ? (
-            <details className={styles.headerHelp}>
-              <summary>{t("reviewHelpLabel")}</summary>
-              <div className={styles.headerHelpBody}>
-                <p className={styles.hint}>{t("saveDraftNote")}</p>
-                <p className={styles.hint}>{t("saveDraftsNote")}</p>
-                <p className={styles.hint}>{hasTheory ? t("publishNoteMixed") : t("publishNote")}</p>
-              </div>
-            </details>
           ) : null}
           <ActionMenu
             label={t("moreActions")}
@@ -787,18 +913,21 @@ export function ImportWorkspace({
         title={t("reparse.title")}
         description={
           reparsePreview
-            ? reparsePreview.ambiguous
-              ? t("reparse.ambiguous", { reason: reparsePreview.reason ?? "ambiguous" })
-              : t("reparse.summary", {
-                  updateWorking: reparsePreview.updateWorking,
-                  keepEdits: reparsePreview.keepEdits,
-                  savedLinks: reparsePreview.savedLinks,
-                  blockedPublished: reparsePreview.blockedPublished,
-                  unchanged: reparsePreview.unchanged,
-                  newQuestions: reparsePreview.newQuestions,
-                  missingFromSource: reparsePreview.missingFromSource,
-                  draftNeedsReview: reparsePreview.draftNeedsReview,
-                })
+            ? [
+                reparsePreview.ambiguous
+                  ? t("reparse.ambiguous", { reason: reparsePreview.reason ?? "ambiguous" })
+                  : t("reparse.summary", {
+                      updateWorking: reparsePreview.updateWorking,
+                      keepEdits: reparsePreview.keepEdits,
+                      savedLinks: reparsePreview.savedLinks,
+                      blockedPublished: reparsePreview.blockedPublished,
+                      unchanged: reparsePreview.unchanged,
+                      newQuestions: reparsePreview.newQuestions,
+                      missingFromSource: reparsePreview.missingFromSource,
+                      draftNeedsReview: reparsePreview.draftNeedsReview,
+                    }),
+                t("reparse.staleExtractorNote"),
+              ].join("\n\n")
             : ""
         }
         cancelLabel={t("reparse.cancel")}
@@ -843,28 +972,61 @@ export function ImportWorkspace({
           });
         }}
       />
-      {showSetupPanel ? (
-        <details className={styles.secondaryPanel} open={needsPaperLink || undefined}>
-          <summary>{t("setupActions")}</summary>
-          <div className={styles.secondaryPanelBody}>
-            {batch.sections.length ? (
-              <ImportSections
-                sections={batch.sections}
-                items={batch.items}
-                papers={papers}
-                subjects={subjects}
-                onChanged={(error) => {
-                  setNotice(error ? t(`errors.${error}` as "errors.saveFailed") : t("paperAttached"));
-                  router.refresh();
-                }}
-              />
-            ) : null}
-            {needsPaperLink ? (
-              <PaperAttach batchId={batch.id} papers={papers} onAttached={() => setNotice(t("paperAttached"))} />
-            ) : null}
-            {hasObjective && !answersOnly ? <AttachAnswersForm matchBatchId={batch.id} compact /> : null}
-          </div>
-        </details>
+      {showPaperBar ? (
+        <div className={styles.paperBar} data-testid="import-paper-bar">
+          {batch.sections.length ? (
+            <ImportSections
+              sections={batch.sections}
+              items={batch.items}
+              papers={papers}
+              subjects={subjects}
+              onChanged={(error) => {
+                setNotice(error ? t(`errors.${error}` as "errors.saveFailed") : t("paperAttached"));
+                router.refresh();
+              }}
+            />
+          ) : null}
+          {batch.examPaperId && !needsPaperLink ? (
+            <div className={styles.linkedPaperRow}>
+              <p className={styles.metaLine}>
+                <span>{t("linkedPaper")} {linkedPaperRichLabel ?? paperName ?? t("linkedPaperUntitled")}</span>
+                {paperHref ? (
+                  <Link href={paperHref} className={styles.metaLink}>{t("openPaper")}</Link>
+                ) : null}
+              </p>
+              <details className={styles.changePaper}>
+                <summary>{t("changePaper")}</summary>
+                <PaperAttach
+                  batchId={batch.id}
+                  papers={papers}
+                  subjects={subjects}
+                  linkedPaperId={batch.examPaperId}
+                  typeLabel={(type) => (type ? paperTypesT(type as "objective") : "")}
+                  onAttached={() => setNotice(t("paperAttached"))}
+                />
+              </details>
+            </div>
+          ) : null}
+          {needsPaperLink ? (
+            <PaperAttach
+              batchId={batch.id}
+              papers={papers}
+              subjects={subjects}
+              linkedPaperId={batch.examPaperId}
+              typeLabel={(type) => (type ? paperTypesT(type as "objective") : "")}
+              onAttached={() => setNotice(t("paperAttached"))}
+            />
+          ) : null}
+          {hasObjective && !answersOnly ? <AttachAnswersForm matchBatchId={batch.id} compact /> : null}
+          {paperTypeConflict !== "none" ? (
+            <p className={cn(common.banner, common.bannerWarning)} role="alert" data-testid="import-paper-type-conflict">
+              {t(`paperTypeConflict.${paperTypeConflict}`, {
+                documentKind: documentKind ? paperTypesT(documentKind as "objective") : t("notSet"),
+                paperType: linkedPaper?.paperType ? paperTypesT(linkedPaper.paperType as "objective") : t("notSet"),
+              })}
+            </p>
+          ) : null}
+        </div>
       ) : null}
 
       {bulkProgress ? (
@@ -898,7 +1060,7 @@ export function ImportWorkspace({
           entries={allItems}
           busy={busy}
           readyCount={readyItems.length}
-          canSave={Boolean(batch.examPaperId)}
+          canSave={Boolean(batch.examPaperId) && paperTypeConflict === "none"}
           paperHref={paperHref}
           onSaveReady={() => requestBulkSave(null)}
           onReview={() => {
@@ -976,28 +1138,33 @@ export function ImportWorkspace({
       <div className={styles.layout}>
         <aside className={styles.sidebar}>
           <div className={styles.sidebarTools}>{questionFilters}</div>
-          {hasTheory ? (
-            <div className={styles.theorySelect}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={allVisibleSelected}
-                  onChange={() => {
-                    const visible = visibleTheory.map((entry) => entry.item.id);
-                    setSelectedIds(allVisibleSelected ? [] : visible);
-                  }}
-                />
-                {t("selectVisible")}
-              </label>
-            </div>
+          <div className={styles.selectionBar}>
+            <button
+              type="button"
+              className={paperStyles.btn}
+              disabled={!eligibleInFilter.length}
+              onClick={() => {
+                setSelectedIds(allEligibleInFilterSelected ? [] : eligibleInFilter.map((entry) => entry.item.id));
+              }}
+            >
+              {t("selectAllEligible", { count: eligibleInFilter.length })}
+            </button>
+            {selectedIds.length ? (
+              <button type="button" className={paperStyles.btn} onClick={() => setSelectedIds([])}>{t("clearSelection")}</button>
+            ) : null}
+          </div>
+          {eligibleInFilter.length ? (
+            <p className={styles.hint}>{t("selectionScopeFilter")}</p>
           ) : null}
-          {selectedIds.length ? (
+          {selectedIds.length && selectedTheory.length < selectedIds.length ? (
+            <p className={styles.hint}>{t("selectedCount", { count: selectedIds.length })}</p>
+          ) : null}
+          {selectedTheory.length ? (
             <div className={styles.theoryBulk}>
               <p>{t("selectedCount", { count: selectedTheory.length })}</p>
               <div>
                 <button type="button" className={paperStyles.btn} disabled={busy || !selectedTheory.length} onClick={() => runTheoryBulk("suggestions")}>{t("bulkApproveSuggestions")}</button>
                 <button type="button" className={paperStyles.btn} disabled={busy || !selectedTheory.length} onClick={() => runTheoryBulk("save")}>{t("bulkSaveEligible")}</button>
-                <button type="button" className={paperStyles.btn} onClick={() => setSelectedIds([])}>{t("clearSelection")}</button>
               </div>
               {theoryBulk ? (
                 <p role="status">
@@ -1019,16 +1186,14 @@ export function ImportWorkspace({
             {items.map(({ item, status, display }) => {
               const badge = item.itemKind === "theory" ? display : status;
               return (
-              <li key={item.id} className={item.itemKind === "theory" ? styles.itemRow : undefined}>
-                {item.itemKind === "theory" ? (
-                  <input
-                    type="checkbox"
-                    className={styles.itemCheck}
-                    checked={selectedIds.includes(item.id)}
-                    aria-label={t("selectQuestion", { number: itemNumber(item) })}
-                    onChange={() => toggleSelected(item.id)}
-                  />
-                ) : null}
+              <li key={item.id} className={styles.itemRow}>
+                <input
+                  type="checkbox"
+                  className={styles.itemCheck}
+                  checked={selectedIds.includes(item.id)}
+                  aria-label={t("selectQuestion", { number: itemNumber(item) })}
+                  onChange={() => toggleSelected(item.id)}
+                />
                 <button
                   type="button"
                   className={styles.itemButton}
@@ -1051,7 +1216,7 @@ export function ImportWorkspace({
           </ol>
         </aside>
 
-        <div className={styles.editorPane}>
+        <div className={styles.editorPane} ref={editorPaneRef}>
           {current?.itemKind === "theory" ? (
             <TheoryReview
               key={current.id}
@@ -1301,23 +1466,52 @@ function PublishSummary({ issues, entries, busy, readyCount, canSave, paperHref,
   );
 }
 
-function PaperAttach({ batchId, papers, onAttached }: { batchId: string; papers: PaperOption[]; onAttached: () => void }) {
+function paperRichLabel(
+  paper: PaperOption,
+  subjects: ImportSubjectOption[],
+  typeLabel: (type: string | null) => string,
+) {
+  const subject = subjects.find((entry) => entry.id === paper.subjectId)?.name ?? "";
+  const year = paper.year != null ? String(paper.year) : "";
+  const type = paper.paperType ? typeLabel(paper.paperType) : "";
+  const rich = [subject, year, type].filter(Boolean).join(" · ");
+  return rich || paper.title;
+}
+
+function PaperAttach({
+  batchId,
+  papers,
+  subjects,
+  linkedPaperId,
+  typeLabel,
+  onAttached,
+}: {
+  batchId: string;
+  papers: PaperOption[];
+  subjects: ImportSubjectOption[];
+  linkedPaperId: string | null;
+  typeLabel: (type: string | null) => string;
+  onAttached: () => void;
+}) {
   const t = useTranslations("admin.import");
   return (
     <form action={async (formData) => { await attachImportPaperAction(formData); onAttached(); }} className={styles.attachForm}>
       <input type="hidden" name="batchId" value={batchId} />
-      <label>
-        <span className={common.label}>{t("choosePaper")}</span>
+      <label className={styles.paperBarSelect}>
+        <span className={common.label}>{linkedPaperId ? t("choosePaper") : t("choosePaper")}</span>
         <AdminSelectField
           id="import-paper"
           labelId="import-paper-label"
           name="examPaperId"
-          defaultValue=""
-          options={[{ value: "", label: t("choosePaperPlaceholder") }, ...papers.map((paper) => ({ value: paper.id, label: paper.title }))]}
+          defaultValue={linkedPaperId ?? ""}
+          options={[
+            { value: "", label: t("choosePaperPlaceholder") },
+            ...papers.map((paper) => ({ value: paper.id, label: paperRichLabel(paper, subjects, typeLabel) })),
+          ]}
         />
+        <span className={styles.hint}>{t("linkedPaperLabel")}</span>
       </label>
       <button type="submit" className={common.buttonSecondary}>{t("attachPaper")}</button>
-      <p className={styles.hint}>{t("paperHint")}</p>
     </form>
   );
 }
@@ -1363,6 +1557,7 @@ function ReviewPanel({
   const [localError, setLocalError] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<"answer" | "warning" | "save" | "duplicate" | null>(null);
   const [skipPrompt, setSkipPrompt] = useState(false);
+  const [explanationExpanded, setExplanationExpanded] = useState(false);
   const dirtyNow = useRef(false);
   const seenItem = useRef(item.id);
   const acceptedAt = useRef(item.updatedAt);
@@ -1531,6 +1726,11 @@ function ReviewPanel({
           <p className={styles.extractedMeta}>
             {extractedLabel ? t("extractedAnswer", { label: extractedLabel }) : t("noExtractedAnswer")}
           </p>
+          {selected ? (
+            <p className={styles.extractedMeta}>
+              {t("selectedAnswer", { label: selected.label })}
+            </p>
+          ) : null}
           <div className={styles.options}>
             {working.options.map((option) => {
               const isCorrect = working.correctOptionLabel?.toUpperCase() === option.label.toUpperCase();
@@ -1596,16 +1796,21 @@ function ReviewPanel({
               {item.extracted.explanation}
             </p>
           ) : null}
-          <label>
-            <span className="sr-only">{t("explanation")}</span>
-            <textarea
-              className={`${common.textarea} ${styles.compactField}`}
-              rows={Math.min(8, Math.max(3, (working.explanation ?? "").split("\n").length || 3))}
-              value={working.explanation ?? ""}
-              data-testid="import-explanation"
-              onChange={(event) => setWorking({ ...working, explanation: event.currentTarget.value })}
-            />
-          </label>
+          <div className={styles.explanationBox} data-expanded={explanationExpanded || undefined}>
+            <label>
+              <span className="sr-only">{t("explanation")}</span>
+              <textarea
+                className={`${common.textarea} ${styles.compactField}`}
+                rows={explanationExpanded ? 12 : Math.min(6, Math.max(3, (working.explanation ?? "").split("\n").length || 3))}
+                value={working.explanation ?? ""}
+                data-testid="import-explanation"
+                onChange={(event) => setWorking({ ...working, explanation: event.currentTarget.value })}
+              />
+            </label>
+            <button type="button" className={styles.textButton} onClick={() => setExplanationExpanded((value) => !value)}>
+              {explanationExpanded ? t("explanationCollapse") : t("explanationExpand")}
+            </button>
+          </div>
           {fieldError === "warning" && localError ? <p className={styles.error} role="alert">{localError}</p> : null}
           <ExplanationReview
             warnings={explanationWarnings}
