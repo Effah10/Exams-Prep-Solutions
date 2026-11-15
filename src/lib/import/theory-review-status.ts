@@ -1,3 +1,4 @@
+import { isImportWarningResolved } from "./warning-identity.ts";
 import {
   type TheoryApproval,
   type TheoryContentPart,
@@ -104,14 +105,20 @@ export function rubricReviewPending(tree: TheoryWorkingTree) {
   return !currentRubricApproval(tree, tree.rubric, tree.rubricApproval);
 }
 
-export function theoryReviewBlocked(warnings: { code: string; severity: string }[], resolvedWarnings: string[]) {
-  const resolved = new Set(resolvedWarnings);
-  return warnings.some((warning) => !resolved.has(warning.code) && (warning.severity === "error" || warning.code === "prompt_answer_scope_mismatch"));
+export function theoryReviewBlocked(
+  warnings: { code: string; severity: string; message?: string; paragraphs?: number[] | null }[],
+  resolvedWarnings: string[],
+) {
+  return warnings.some(
+    (warning) =>
+      !isImportWarningResolved(warning, resolvedWarnings) &&
+      (warning.severity === "error" || warning.code === "prompt_answer_scope_mismatch"),
+  );
 }
 
 export function theoryDisplayStatus(item: {
   reviewState: string;
-  warnings: { code: string; severity: string }[];
+  warnings: { code: string; severity: string; message?: string; paragraphs?: number[] | null }[];
   resolvedWarnings: string[];
   sectionPaperId: string | null;
   theory: TheoryWorkingTree | null;

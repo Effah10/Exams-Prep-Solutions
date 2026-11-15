@@ -5195,9 +5195,12 @@
         "session": "Session",
         "sessionUnspecified": "Not specified",
         "paperType": "Paper type",
+        "documentContentType": "Contenuto del documento",
+        "documentContentTypeHint": "Cosa contiene questo file. Separato dal tipo di ciascuna prova collegata — i file Misti possono collegare prove Objective e Theory per sezione.",
         "types": {
           "objective": "Objective",
-          "theory": "Theory"
+          "theory": "Theory",
+          "mixed": "Misto: Objective + Theory"
         },
         "chooseSubject": "Choose subject",
         "searchSubjects": "Search subjects",
@@ -5587,6 +5590,14 @@
       "assetAlt": "Descrizione accessibile",
       "assetEnlarge": "Ingrandisci figura",
       "assetClose": "Chiudi",
+      "unsupportedReplaceTitle": "Figure non supportate",
+      "unsupportedReplaceHelp": "Allega un’immagine sostitutiva per ogni paragrafo bloccato, oppure segnala lo spazio di disegno vuoto quando la fonte fornisce solo un foglio risposta.",
+      "unsupportedReplaceRequired": "Risolvi ogni figura non supportata prima di salvare.",
+      "unsupportedUploadLabel": "Carica immagine sostitutiva",
+      "unsupportedAdoptRecovered": "Usa incorporamento recuperato",
+      "unsupportedBlankSheet": "Spazio di disegno vuoto — nessuna figura richiesta",
+      "unsupportedPreviewPending": "Anteprima non disponibile finché non viene recuperata o caricata una figura.",
+      "unsupportedResolved": "Risolto",
       "bulkConfirmObjectiveOnly": "Conferma risposte estratte (solo obiettive)",
       "createPaper": "Crea prova",
       "createPaperCancel": "Annulla",
@@ -5741,9 +5752,13 @@
       "selectedAnswer": "Risposta selezionata: {label}",
       "extractedExplanationLabel": "Spiegazione estratta",
       "paperTypeConflict": {
-        "objective_vs_mixed": "Questo file contiene sezioni oggettiva e teoria ({documentKind}) ma la prova collegata è {paperType}. Collega una prova Mista, dividi il caricamento o cambia la prova prima di salvare.",
-        "theory_vs_mixed": "Questo file contiene sezioni oggettiva e teoria ({documentKind}) ma la prova collegata è {paperType}. Collega una prova Mista o cambia la prova prima di salvare.",
+        "objective_vs_mixed": "Questo file contiene sezioni oggettiva e teoria ({documentKind}) ma la prova del lotto è {paperType}. Collega ogni sezione a una prova Objective o Theory adeguata (o una prova Mixed) prima di salvare. Entrambe le sezioni sono state conservate.",
+        "theory_vs_mixed": "Questo file contiene sezioni oggettiva e teoria ({documentKind}) ma la prova del lotto è {paperType}. Collega ogni sezione a una prova Objective o Theory adeguata (o una prova Mixed) prima di salvare. Entrambe le sezioni sono state conservate.",
         "objective_vs_theory": "Il contenuto del file è {documentKind} ma la prova collegata è {paperType}. Correggi il collegamento o dividi il documento prima di salvare."
+      },
+      "contentKindMismatch": {
+        "title": "Tipo di documento da correggere",
+        "body": "Hai scelto {declared}, ma l’estrazione ha trovato {detected}. Entrambe le sezioni Objective e Theory sono state conservate. Collega ogni sezione alla prova corrispondente — l’intero file non viene forzato nel tipo selezionato all’inizio."
       },
       "questionMetadata": "Argomento e altri dettagli",
       "reviewHelpLabel": "Aiuto",

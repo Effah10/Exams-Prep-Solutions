@@ -1,4 +1,5 @@
-import { workingFromExtracted } from "./batch-rules.ts";
+import { workingFromExtracted, type ImportWorkingAsset } from "./batch-rules.ts";
+import { isImportWarningResolved } from "./warning-identity.ts";
 import type { PaperSuggestion } from "./docx/extract.ts";
 import type { PaperExtractionResult, PaperSection } from "./docx/paper.ts";
 import type { ExtractedTheoryQuestion, SuggestedAnswer, TheoryPart } from "./docx/theory.ts";
@@ -36,6 +37,8 @@ export type TheoryWorkingTree = TheoryContentTree & {
   approvals: Record<string, TheoryApproval>;
   rubric: TheoryRubricPoint[];
   rubricApproval: TheoryApproval | null;
+  /** Staff-attached or recovered figures keyed by source paragraph. */
+  assets?: ImportWorkingAsset[];
 };
 
 export type TheoryDetected = {
@@ -177,20 +180,23 @@ export function theoryItemCanSave(item: {
 }) {
   if (item.reviewState !== "approved") return false;
   if (!item.sectionPaperId) return false;
-  const resolved = new Set(item.resolvedWarnings);
   return !item.warnings.some(
-    (warning) => !resolved.has(warning.code) && (warning.severity === "error" || warning.code === "prompt_answer_scope_mismatch"),
+    (warning) =>
+      !isImportWarningResolved(warning, item.resolvedWarnings) &&
+      (warning.severity === "error" || warning.code === "prompt_answer_scope_mismatch"),
   );
 }
 
 export function parseTheoryWorking(raw: unknown): TheoryWorkingTree {
   const content = parseTheoryContent(raw);
   const value = asRecord(raw);
+  const assets = parseTheoryAssets(value.assets);
   return {
     ...content,
     approvals: parseApprovals(value.approvals),
     rubric: parseRubric(value.rubric),
     rubricApproval: parseApproval(value.rubricApproval),
+    ...(assets.length ? { assets } : {}),
   };
 }
 
@@ -512,6 +518,32 @@ function parseApproval(raw: unknown): TheoryApproval | null {
   const value = asRecord(raw);
   if (typeof value.by !== "string" || typeof value.at !== "string" || typeof value.revision !== "string") return null;
   return { by: value.by, at: value.at, revision: value.revision };
+}
+
+function parseTheoryAssets(raw: unknown): ImportWorkingAsset[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry) => {
+    const asset = asRecord(entry);
+    const id = typeof asset.id === "string" ? asset.id : "";
+    const paragraph = Number(asset.paragraph);
+    const role = asset.role === "explanation" || asset.role === "shared" ? asset.role : "question";
+    const alt = typeof asset.alt === "string" ? asset.alt : "";
+    const mime = typeof asset.mime === "string" ? asset.mime : "application/octet-stream";
+    const sourcePath = typeof asset.sourcePath === "string" ? asset.sourcePath : "";
+    const storagePath = typeof asset.storagePath === "string" && asset.storagePath ? asset.storagePath : null;
+    if (!id || !Number.isFinite(paragraph)) return [];
+    return [{
+      id,
+      paragraph,
+      role,
+      alt,
+      mime,
+      sourcePath,
+      storagePath,
+      recovered: Boolean(asset.recovered),
+      ...(asset.staffReplacement ? { staffReplacement: true } : {}),
+    }];
+  });
 }
 
 function asRecord(raw: unknown): Record<string, unknown> {

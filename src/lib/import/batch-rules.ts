@@ -1,5 +1,6 @@
 import type { ExtractedQuestion, ExtractionResult } from "@/lib/import/docx/extract";
 import type { QuestionDifficulty } from "@/lib/content/question-rules";
+import { isImportWarningResolved } from "@/lib/import/warning-identity";
 import { optionLabelsUnique, selectedOptionUnambiguous } from "./mixed-recovery.ts";
 
 export const EXTRACTOR_VERSION = "docx-1";
@@ -111,13 +112,12 @@ export function importItemReadyToSave(item: ImportStatusInput) {
   if (!item.answerConfirmed) return false;
   if (!optionLabelsUnique(item.working.options ?? [])) return false;
   if (!selectedOptionUnambiguous(item.working.options ?? [], item.working.correctOptionLabel)) return false;
-  const resolved = new Set(item.resolvedWarnings);
   const hasAnswer = Boolean((item.working.correctOptionLabel ?? "").trim());
   // Absent explanations are optional. Mismatch / displacement explanation warnings still need review.
   // missing_answer_candidate is cleared once a valid answer is selected.
   const blocked = item.warnings.some(
     (warning) =>
-      !resolved.has(warning.code) &&
+      !isImportWarningResolved(warning, item.resolvedWarnings) &&
       !(warning.code === "missing_answer_candidate" && hasAnswer) &&
       (warning.severity === "error" || (warning.severity === "warning" && isExplanationMismatchWarning(warning.code))),
   );
@@ -146,10 +146,9 @@ export function hasBlockingImportWarnings(
   resolvedWarnings: string[],
   _selectedAnswer?: string | null,
 ): boolean {
-  const resolved = new Set(resolvedWarnings);
   return warnings.some(
     (warning) =>
-      !resolved.has(warning.code) &&
+      !isImportWarningResolved(warning, resolvedWarnings) &&
       warning.code !== "missing_answer_candidate" &&
       (warning.severity === "error" ||
         (warning.severity === "warning" && isExplanationMismatchWarning(warning.code))),

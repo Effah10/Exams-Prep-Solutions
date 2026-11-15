@@ -493,3 +493,238 @@ export async function bulkReviewTheoryAction(
   revalidatePath(batchPath(batchId));
   return { ok: true, completed, completedIds, approvedSuggestions, skipped };
 }
+
+const REPLACE_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/bmp", "image/webp"]);
+const MAX_REPLACE_BYTES = 8 * 1024 * 1024;
+
+export type TheoryUnsupportedResult =
+  | {
+      ok: true;
+      updatedAt: string;
+      reviewState?: string;
+      resolvedWarnings: string[];
+      previewUrl?: string | null;
+      asset?: {
+        id: string;
+        paragraph: number;
+        role: "question" | "explanation" | "shared";
+        alt: string;
+        mime: string;
+        sourcePath: string;
+        storagePath: string | null;
+        recovered: boolean;
+        staffReplacement?: boolean;
+      };
+    }
+  | { error: ImportSaveError };
+
+async function loadOwnedImportItem(
+  supabase: NonNullable<Awaited<ReturnType<typeof editor>>>["supabase"],
+  itemId: string,
+) {
+  const { data: item } = await supabase
+    .from("import_batch_items")
+    .select("id, batch_id, item_kind, review_state, warnings, resolved_warnings, working, updated_at")
+    .eq("id", itemId)
+    .maybeSingle();
+  if (!item) return null;
+  const { data: batch } = await supabase
+    .from("import_batches")
+    .select("id, storage_path")
+    .eq("id", item.batch_id)
+    .maybeSingle();
+  if (!batch) return null;
+  return { item, batch };
+}
+
+function resolvedWarningList(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.map(String) : [];
+}
+
+export async function attachTheoryUnsupportedReplacementAction(
+  itemId: string,
+  expectedUpdatedAt: string,
+  paragraph: number,
+  formData: FormData,
+): Promise<TheoryUnsupportedResult> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  if (!itemId || !expectedUpdatedAt || !Number.isFinite(paragraph) || paragraph < 0) return { error: "invalid" };
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size < 1) return { error: "invalid" };
+  if (file.size > MAX_REPLACE_BYTES) return { error: "invalid" };
+  const mime = (file.type || "application/octet-stream").toLowerCase();
+  if (!REPLACE_IMAGE_TYPES.has(mime) && !/\.(png|jpe?g|gif|bmp|webp)$/i.test(file.name)) {
+    return { error: "invalid" };
+  }
+  const owned = await loadOwnedImportItem(session.supabase, itemId);
+  if (!owned) return { error: "notFound" };
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const { importAssetObjectPath, signImportAsset, uploadImportAsset } = await import("@/lib/import/import-storage");
+  const assetId = `replace-p${paragraph}-${Date.now()}`;
+  const objectPath = importAssetObjectPath(String(owned.batch.id), itemId, assetId, mime.startsWith("image/") ? mime : "image/png");
+  try {
+    await uploadImportAsset(objectPath, bytes, mime.startsWith("image/") ? mime : "image/png");
+  } catch {
+    return { error: "storageFailed" };
+  }
+  const asset = {
+    id: assetId,
+    paragraph,
+    role: "question" as const,
+    alt: `Replacement figure for paragraph ${paragraph}`,
+    mime: mime.startsWith("image/") ? mime : "image/png",
+    sourcePath: file.name || objectPath,
+    storagePath: objectPath,
+    recovered: false,
+    staffReplacement: true,
+  };
+  const { data, error } = await session.supabase.rpc("admin_attach_import_unsupported_replacement", {
+    p_item_id: itemId,
+    p_expected_updated_at: expectedUpdatedAt,
+    p_paragraph: paragraph,
+    p_asset: asset,
+    p_inject_prompt: owned.item.item_kind === "theory",
+  });
+  if (error) return { error: importSaveError(error) };
+  const stamp = await itemStamp(session.supabase, itemId);
+  const { data: refreshed } = await session.supabase.from("import_batch_items").select("resolved_warnings").eq("id", itemId).maybeSingle();
+  let previewUrl: string | null = null;
+  try {
+    previewUrl = await signImportAsset(objectPath);
+  } catch {
+    previewUrl = null;
+  }
+  revalidatePath(importRoot, "layout");
+  return {
+    ok: true,
+    updatedAt: data ? String(data) : stamp.updatedAt,
+    reviewState: stamp.reviewState,
+    resolvedWarnings: resolvedWarningList(refreshed?.resolved_warnings),
+    previewUrl,
+    asset,
+  };
+}
+
+export async function adoptTheoryRecoveredUnsupportedAction(
+  itemId: string,
+  expectedUpdatedAt: string,
+  paragraph: number,
+): Promise<TheoryUnsupportedResult> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  if (!itemId || !expectedUpdatedAt || !Number.isFinite(paragraph) || paragraph < 0) return { error: "invalid" };
+  const owned = await loadOwnedImportItem(session.supabase, itemId);
+  if (!owned?.batch.storage_path) return { error: "invalid" };
+  const { downloadImportSource, importAssetObjectPath, signImportAsset, uploadImportAsset } = await import("@/lib/import/import-storage");
+  const { recoverDocxAssets } = await import("@/lib/import/docx");
+  let bytes: Uint8Array;
+  try {
+    bytes = await downloadImportSource(String(owned.batch.storage_path));
+  } catch {
+    return { error: "storageFailed" };
+  }
+  const recovered = recoverDocxAssets(bytes);
+  if (recovered.status === "rejected") return { error: "invalid" };
+  const match = recovered.assets.find((asset) => asset.paragraph === paragraph && asset.bytes?.byteLength);
+  if (!match) return { error: "invalid" };
+  const assetId = `recovered-p${paragraph}-${match.key}`.slice(0, 120);
+  const objectPath = importAssetObjectPath(String(owned.batch.id), itemId, assetId, match.mime);
+  try {
+    await uploadImportAsset(objectPath, match.bytes, match.mime);
+  } catch {
+    return { error: "storageFailed" };
+  }
+  const asset = {
+    id: assetId,
+    paragraph,
+    role: "question" as const,
+    alt: `Recovered figure for paragraph ${paragraph}`,
+    mime: match.mime,
+    sourcePath: match.path || match.key,
+    storagePath: objectPath,
+    recovered: true,
+    staffReplacement: true,
+  };
+  const { data, error } = await session.supabase.rpc("admin_attach_import_unsupported_replacement", {
+    p_item_id: itemId,
+    p_expected_updated_at: expectedUpdatedAt,
+    p_paragraph: paragraph,
+    p_asset: asset,
+    p_inject_prompt: owned.item.item_kind === "theory",
+  });
+  if (error) return { error: importSaveError(error) };
+  const stamp = await itemStamp(session.supabase, itemId);
+  const { data: refreshed } = await session.supabase.from("import_batch_items").select("resolved_warnings").eq("id", itemId).maybeSingle();
+  let previewUrl: string | null = null;
+  try {
+    previewUrl = await signImportAsset(objectPath);
+  } catch {
+    previewUrl = null;
+  }
+  revalidatePath(importRoot, "layout");
+  return {
+    ok: true,
+    updatedAt: data ? String(data) : stamp.updatedAt,
+    reviewState: stamp.reviewState,
+    resolvedWarnings: resolvedWarningList(refreshed?.resolved_warnings),
+    previewUrl,
+    asset,
+  };
+}
+
+export async function resolveTheoryUnsupportedBlankAction(
+  itemId: string,
+  expectedUpdatedAt: string,
+  paragraph: number,
+): Promise<TheoryUnsupportedResult> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  if (!itemId || !expectedUpdatedAt || !Number.isFinite(paragraph) || paragraph < 0) return { error: "invalid" };
+  const { data, error } = await session.supabase.rpc("admin_resolve_import_unsupported_blank", {
+    p_item_id: itemId,
+    p_expected_updated_at: expectedUpdatedAt,
+    p_paragraph: paragraph,
+  });
+  if (error) return { error: importSaveError(error) };
+  const stamp = await itemStamp(session.supabase, itemId);
+  const { data: refreshed } = await session.supabase.from("import_batch_items").select("resolved_warnings").eq("id", itemId).maybeSingle();
+  revalidatePath(importRoot, "layout");
+  return {
+    ok: true,
+    updatedAt: data ? String(data) : stamp.updatedAt,
+    reviewState: stamp.reviewState,
+    resolvedWarnings: resolvedWarningList(refreshed?.resolved_warnings),
+  };
+}
+
+export async function previewTheoryUnsupportedRecoveredAction(
+  itemId: string,
+  paragraph: number,
+): Promise<{ ok: true; url: string; mime: string } | { error: ImportSaveError }> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  if (!itemId || !Number.isFinite(paragraph) || paragraph < 0) return { error: "invalid" };
+  const owned = await loadOwnedImportItem(session.supabase, itemId);
+  if (!owned?.batch.storage_path) return { error: "invalid" };
+  const { downloadImportSource, importAssetObjectPath, signImportAsset, uploadImportAsset } = await import("@/lib/import/import-storage");
+  const { recoverDocxAssets } = await import("@/lib/import/docx");
+  let bytes: Uint8Array;
+  try {
+    bytes = await downloadImportSource(String(owned.batch.storage_path));
+  } catch {
+    return { error: "storageFailed" };
+  }
+  const recovered = recoverDocxAssets(bytes);
+  if (recovered.status === "rejected") return { error: "invalid" };
+  const match = recovered.assets.find((asset) => asset.paragraph === paragraph && asset.bytes?.byteLength);
+  if (!match) return { error: "invalid" };
+  const assetId = `preview-p${paragraph}-${match.key}`.slice(0, 120);
+  const objectPath = importAssetObjectPath(String(owned.batch.id), itemId, assetId, match.mime);
+  try {
+    await uploadImportAsset(objectPath, match.bytes, match.mime);
+    return { ok: true, url: await signImportAsset(objectPath), mime: match.mime };
+  } catch {
+    return { error: "storageFailed" };
+  }
+}

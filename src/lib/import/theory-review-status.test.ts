@@ -95,4 +95,18 @@ test("ready follows suggestion review and a linked paper, not rubric or item app
     warnings: [{ code: "prompt_answer_scope_mismatch", severity: "warning" }],
   }), "blocked");
   assert.equal(theoryDisplayStatus({ ...base, reviewState: "excluded", sectionPaperId: "paper" }), "skipped");
+  assert.equal(theoryDisplayStatus({
+    ...base,
+    reviewState: "pending",
+    sectionPaperId: "paper",
+    warnings: [{ code: "unsupported_content", severity: "error", message: "Paragraph 490 contains unsupported content." }],
+    resolvedWarnings: [],
+  }), "blocked");
+  assert.equal(theoryDisplayStatus({
+    ...base,
+    reviewState: "pending",
+    sectionPaperId: "paper",
+    warnings: [{ code: "unsupported_content", severity: "error", message: "Paragraph 490 contains unsupported content." }],
+    resolvedWarnings: ["unsupported_content:490"],
+  }), "ready");
 });

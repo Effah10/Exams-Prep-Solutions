@@ -69,6 +69,54 @@ function importPath(batchId: string, query?: Record<string, string>) {
   return suffix ? `${root}/${batchId}?${suffix}` : `${root}/${batchId}`;
 }
 
+function parseDeclaredContentKind(raw: FormDataEntryValue | string | null | undefined) {
+  const value = String(raw ?? "").trim();
+  return value === "objective" || value === "theory" || value === "mixed" ? value : null;
+}
+
+async function recordDeclaredContentKind(
+  supabase: NonNullable<Awaited<ReturnType<typeof editor>>>["supabase"],
+  batchId: string,
+  summary: Record<string, unknown> | null | undefined,
+  declared: "objective" | "theory" | "mixed" | null,
+  detected: string | null | undefined,
+) {
+  if (!declared && !detected) return;
+  const next = {
+    ...(summary && typeof summary === "object" ? summary : {}),
+    ...(declared ? { declaredContentKind: declared } : {}),
+    ...(detected ? { contentKind: detected } : {}),
+    contentKindMismatch: Boolean(
+      declared &&
+        detected &&
+        declared !== detected &&
+        !(declared === "mixed" && (detected === "objective" || detected === "theory")),
+    ),
+  };
+  await supabase.from("import_batches").update({ summary: next }).eq("id", batchId);
+}
+
+async function linkCompatibleSectionPaper(
+  supabase: NonNullable<Awaited<ReturnType<typeof editor>>>["supabase"],
+  batch: NonNullable<Awaited<ReturnType<typeof loadImportBatch>>>,
+  paperId: string,
+) {
+  const { data: paper } = await supabase.from("exam_papers").select("paper_type").eq("id", paperId).maybeSingle();
+  const paperType = paper?.paper_type ? String(paper.paper_type) : null;
+  if (!paperType || paperType === "practical") return;
+  const section = batch.sections.find(
+    (entry) =>
+      !entry.examPaperId &&
+      (entry.kind === "objective" || entry.kind === "theory") &&
+      importSectionPaperCompatible(entry.kind, paperType),
+  );
+  if (!section) return;
+  await supabase.rpc("admin_link_import_section_paper", {
+    p_section_id: section.id,
+    p_paper_id: paperId,
+  });
+}
+
 async function editor(): Promise<{ supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>; adminId: string } | null> {
   if (isImportHarnessActive()) {
     const { harnessEditor } = await loadHarnessDb();
@@ -250,6 +298,7 @@ export async function uploadImportDocxAction(_previous: ImportUploadState, formD
     }
   }
 
+  const declaredContentKind = parseDeclaredContentKind(formData.get("declaredContentKind"));
   const { error: createError } = await session.supabase
     .from("import_batches")
     .insert({
@@ -263,6 +312,7 @@ export async function uploadImportDocxAction(_previous: ImportUploadState, formD
       storage_path: storagePath,
       source_kind: "docx",
       document_role: documentRole,
+      summary: declaredContentKind ? { declaredContentKind } : {},
     });
   if (createError) {
     logImportUploadFailure("batch", createError);
@@ -303,14 +353,18 @@ export async function uploadImportDocxAction(_previous: ImportUploadState, formD
   }
 
   const batch = await loadImportBatch(session.supabase, batchId);
+  if (batch) {
+    const declared =
+      declaredContentKind ??
+      parseDeclaredContentKind(
+        batch.summary && typeof batch.summary === "object"
+          ? String(batch.summary.declaredContentKind ?? "")
+          : null,
+      );
+    await recordDeclaredContentKind(session.supabase, batchId, batch.summary, declared, extracted.result.contentKind);
+  }
   if (batch?.examPaperId) {
-    const objectiveSection = batch.sections.find((section) => section.kind === "objective" && !section.examPaperId);
-    if (objectiveSection) {
-      await session.supabase.rpc("admin_link_import_section_paper", {
-        p_section_id: objectiveSection.id,
-        p_paper_id: batch.examPaperId,
-      });
-    }
+    await linkCompatibleSectionPaper(session.supabase, batch, batch.examPaperId);
     const { data: paper } = await session.supabase.from("exam_papers").select("subject_id").eq("id", batch.examPaperId).maybeSingle();
     if (paper?.subject_id) await attachDuplicateMatches(session.supabase, batch);
   }
@@ -465,6 +519,7 @@ export async function beginImportPdfSignedUploadAction(input: {
   documentRole?: string;
   examPaperId?: string | null;
   matchBatchId?: string | null;
+  declaredContentKind?: string | null;
 }): Promise<ImportPdfSignedBegin> {
   const session = await editor();
   if (!session) return { status: "error", error: "permission" };
@@ -497,6 +552,7 @@ export async function beginImportPdfSignedUploadAction(input: {
 
   const filename = safeImportFilename(originalName, "pdf");
   const linkedPaperId = documentRole === "answers" ? null : (input.examPaperId || null);
+  const declaredContentKind = parseDeclaredContentKind(input.declaredContentKind);
   const { error: createError } = await session.supabase.from("import_batches").insert({
     id: batchId,
     created_by: session.adminId,
@@ -508,6 +564,7 @@ export async function beginImportPdfSignedUploadAction(input: {
     storage_path: signed.storagePath,
     source_kind: "pdf",
     document_role: documentRole,
+    summary: declaredContentKind ? { declaredContentKind } : {},
   });
   if (createError) {
     logImportUploadFailure("batch", createError);
@@ -525,6 +582,7 @@ export async function beginImportPdfSignedUploadAction(input: {
       bytes: input.byteSize,
       documentRole,
       matchBatchId: input.matchBatchId ?? null,
+      declaredContentKind,
     },
   });
 
@@ -542,6 +600,7 @@ export async function finalizeImportPdfSignedUploadAction(input: {
   batchId: string;
   documentRole?: string;
   matchBatchId?: string | null;
+  declaredContentKind?: string | null;
 }): Promise<ImportPdfSignedFinalize> {
   const session = await editor();
   if (!session) return { error: "permission" };
@@ -636,14 +695,18 @@ export async function finalizeImportPdfSignedUploadAction(input: {
   }
 
   const loaded = await loadImportBatch(session.supabase, input.batchId);
+  if (loaded) {
+    const declared =
+      parseDeclaredContentKind(input.declaredContentKind) ??
+      parseDeclaredContentKind(
+        loaded.summary && typeof loaded.summary === "object"
+          ? String((loaded.summary as Record<string, unknown>).declaredContentKind ?? "")
+          : null,
+      );
+    await recordDeclaredContentKind(session.supabase, input.batchId, loaded.summary, declared, "objective");
+  }
   if (loaded?.examPaperId) {
-    const objectiveSection = loaded.sections.find((section) => section.kind === "objective" && !section.examPaperId);
-    if (objectiveSection) {
-      await session.supabase.rpc("admin_link_import_section_paper", {
-        p_section_id: objectiveSection.id,
-        p_paper_id: loaded.examPaperId,
-      });
-    }
+    await linkCompatibleSectionPaper(session.supabase, loaded, loaded.examPaperId);
     const { data: paper } = await session.supabase.from("exam_papers").select("subject_id").eq("id", loaded.examPaperId).maybeSingle();
     if (paper?.subject_id) await attachDuplicateMatches(session.supabase, loaded);
   }

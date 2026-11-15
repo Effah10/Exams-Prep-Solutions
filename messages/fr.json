@@ -5195,9 +5195,12 @@
         "session": "Session",
         "sessionUnspecified": "Not specified",
         "paperType": "Paper type",
+        "documentContentType": "Contenu du document",
+        "documentContentTypeHint": "Ce que contient ce fichier. Distinct du type de chaque épreuve liée — un fichier Mixte peut lier des épreuves Objectif et Théorie par section.",
         "types": {
           "objective": "Objective",
-          "theory": "Theory"
+          "theory": "Theory",
+          "mixed": "Mixte : Objectif + Théorie"
         },
         "chooseSubject": "Choose subject",
         "searchSubjects": "Search subjects",
@@ -5587,6 +5590,14 @@
       "assetAlt": "Description accessible",
       "assetEnlarge": "Agrandir la figure",
       "assetClose": "Fermer",
+      "unsupportedReplaceTitle": "Figures non prises en charge",
+      "unsupportedReplaceHelp": "Joignez une image de remplacement pour chaque paragraphe bloqué, ou marquez un espace de dessin vide lorsque la source ne fournit qu’une feuille-réponse.",
+      "unsupportedReplaceRequired": "Résolvez chaque figure non prise en charge avant d’enregistrer.",
+      "unsupportedUploadLabel": "Téléverser une image de remplacement",
+      "unsupportedAdoptRecovered": "Utiliser l’élément récupéré",
+      "unsupportedBlankSheet": "Espace de dessin vide — aucune figure requise",
+      "unsupportedPreviewPending": "Aperçu indisponible tant qu’aucune figure n’est récupérée ou téléversée.",
+      "unsupportedResolved": "Résolu",
       "bulkConfirmObjectiveOnly": "Confirmer les réponses extraites (objectif seulement)",
       "createPaper": "Créer une épreuve",
       "createPaperCancel": "Annuler",
@@ -5741,9 +5752,13 @@
       "selectedAnswer": "Réponse sélectionnée : {label}",
       "extractedExplanationLabel": "Explication extraite",
       "paperTypeConflict": {
-        "objective_vs_mixed": "Ce fichier contient des sections objectif et théorie ({documentKind}) mais l’épreuve liée est {paperType}. Liez une épreuve Mixte, scindez l’import ou changez l’épreuve avant d’enregistrer.",
-        "theory_vs_mixed": "Ce fichier contient des sections objectif et théorie ({documentKind}) mais l’épreuve liée est {paperType}. Liez une épreuve Mixte ou changez l’épreuve avant d’enregistrer.",
+        "objective_vs_mixed": "Ce fichier contient des sections objectif et théorie ({documentKind}) mais l’épreuve du lot est {paperType}. Liez chaque section à une épreuve Objectif ou Théorie adaptée (ou une épreuve Mixte) avant d’enregistrer. Les deux sections ont été conservées.",
+        "theory_vs_mixed": "Ce fichier contient des sections objectif et théorie ({documentKind}) mais l’épreuve du lot est {paperType}. Liez chaque section à une épreuve Objectif ou Théorie adaptée (ou une épreuve Mixte) avant d’enregistrer. Les deux sections ont été conservées.",
         "objective_vs_theory": "Le contenu du fichier est {documentKind} mais l’épreuve liée est {paperType}. Corrigez le lien ou scindez le document avant d’enregistrer."
+      },
+      "contentKindMismatch": {
+        "title": "Type de document à corriger",
+        "body": "Vous avez choisi {declared}, mais l’extraction a trouvé {detected}. Les sections Objectif et Théorie ont été conservées. Liez chaque section à l’épreuve correspondante — le fichier entier n’est pas forcé dans le type initialement sélectionné."
       },
       "questionMetadata": "Sujet et autres détails",
       "reviewHelpLabel": "Aide",

@@ -5195,9 +5195,12 @@
         "session": "Session",
         "sessionUnspecified": "Not specified",
         "paperType": "Paper type",
+        "documentContentType": "Document content",
+        "documentContentTypeHint": "What this file contains. Separate from each linked exam paper’s type — Mixed files can link Objective and Theory papers by section.",
         "types": {
           "objective": "Objective",
-          "theory": "Theory"
+          "theory": "Theory",
+          "mixed": "Mixed: Objective + Theory"
         },
         "chooseSubject": "Choose subject",
         "searchSubjects": "Search subjects",
@@ -5587,6 +5590,14 @@
       "assetAlt": "Accessible description",
       "assetEnlarge": "Enlarge figure",
       "assetClose": "Close",
+      "unsupportedReplaceTitle": "Unsupported figures",
+      "unsupportedReplaceHelp": "Attach a replacement image for each blocked paragraph, or mark blank drawing space when the source only provides an answer sheet.",
+      "unsupportedReplaceRequired": "Resolve each unsupported figure before saving.",
+      "unsupportedUploadLabel": "Upload replacement image",
+      "unsupportedAdoptRecovered": "Use recovered embed",
+      "unsupportedBlankSheet": "Blank drawing space — no figure required",
+      "unsupportedPreviewPending": "Preview unavailable until a figure is recovered or uploaded.",
+      "unsupportedResolved": "Resolved",
       "bulkConfirmObjectiveOnly": "Confirm extracted answers (objective only)",
       "createPaper": "Create paper",
       "createPaperCancel": "Cancel",
@@ -5741,9 +5752,13 @@
       "selectedAnswer": "Selected answer: {label}",
       "extractedExplanationLabel": "Extracted explanation",
       "paperTypeConflict": {
-        "objective_vs_mixed": "This file contains objective and theory sections ({documentKind}) but the linked paper is {paperType}. Link a Mixed paper, split the upload, or change the exam paper before saving.",
-        "theory_vs_mixed": "This file contains objective and theory sections ({documentKind}) but the linked paper is {paperType}. Link a Mixed paper or change the exam paper before saving.",
+        "objective_vs_mixed": "This file contains objective and theory sections ({documentKind}) but the batch paper is {paperType}. Link each section to a matching Objective or Theory paper (or a Mixed paper) before saving. Both sections were kept.",
+        "theory_vs_mixed": "This file contains objective and theory sections ({documentKind}) but the batch paper is {paperType}. Link each section to a matching Objective or Theory paper (or a Mixed paper) before saving. Both sections were kept.",
         "objective_vs_theory": "The file content is {documentKind} but the linked paper is {paperType}. Correct the paper link or split the document before saving."
+      },
+      "contentKindMismatch": {
+        "title": "Document type needs correction",
+        "body": "You chose {declared}, but extraction found {detected}. Both Objective and Theory sections were kept. Link each section to the matching exam paper — the whole file is not forced into the type you first selected."
       },
       "questionMetadata": "Topic and other details",
       "reviewHelpLabel": "Help",

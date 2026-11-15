@@ -12,11 +12,15 @@ import type { ImportReviewState } from "@/lib/import/batch-rules";
 import type { ImportBatchItemRecord } from "@/lib/import/import-batch-supabase";
 import type { ImportSaveError } from "@/lib/import/rpc-errors";
 import {
+  adoptTheoryRecoveredUnsupportedAction,
+  attachTheoryUnsupportedReplacementAction,
   approveTheoryImportItemAction,
   approveTheorySuggestionAction,
   correctTheoryImportItemAction,
+  previewTheoryUnsupportedRecoveredAction,
   recordTheoryScopeCorrectionAction,
   resetTheoryImportItemAction,
+  resolveTheoryUnsupportedBlankAction,
   saveTheoryImportItemAction,
   setTheoryImportRubricAction,
 } from "@/lib/import/theory-import-actions";
@@ -37,7 +41,8 @@ import {
 } from "@/lib/import/theory-stage";
 import { formatItemIdentity } from "@/lib/import/item-identity";
 import type { ImportSectionRecord } from "@/lib/import/import-batch-supabase";
-import { warningInstanceKey } from "@/lib/import/warning-identity";
+import { isImportWarningResolved, unsupportedContentResolutionKey, warningInstanceKey, warningParagraphs } from "@/lib/import/warning-identity";
+import type { ImportWorkingAsset } from "@/lib/import/batch-rules";
 
 export function TheoryReview({
   batchId,
@@ -60,7 +65,12 @@ export function TheoryReview({
   sectionLinked: boolean;
   getUpdatedAt: () => string;
   adoptVersion: (updatedAt: string) => void;
-  onSaved: (result: { updatedAt: string; reviewState?: string; savedQuestionId?: string | null }) => void;
+  onSaved: (result: {
+    updatedAt: string;
+    reviewState?: string;
+    savedQuestionId?: string | null;
+    resolvedWarnings?: string[];
+  }) => void;
   onContinue: () => void;
   onDirtyChange: (dirty: boolean) => void;
   registerSave: (fn: (() => void) | null) => void;
@@ -79,8 +89,13 @@ export function TheoryReview({
   const [removeOpen, setRemoveOpen] = useState(false);
   const [granted, setGranted] = useState<Record<string, TheoryApproval>>({});
   const [grantedRubric, setGrantedRubric] = useState<TheoryApproval | null>(null);
+  const [resolvedOverride, setResolvedOverride] = useState<string[] | null>(null);
+  const [assetOverride, setAssetOverride] = useState<ImportWorkingAsset[] | null>(null);
   const [pending, startTransition] = useTransition();
-  const scopeBlocked = item.warnings.some((warning) => (warning.code as string) === "prompt_answer_scope_mismatch" && !item.resolvedWarnings.includes(warning.code));
+  const resolvedWarnings = resolvedOverride ?? item.resolvedWarnings;
+  const scopeBlocked = item.warnings.some(
+    (warning) => (warning.code as string) === "prompt_answer_scope_mismatch" && !isImportWarningResolved(warning, resolvedWarnings),
+  );
   const dirty = useMemo(() => {
     const storedTree = JSON.stringify(correctionTree(stored ?? tree));
     const rubricDirty = JSON.stringify(rubric) !== JSON.stringify(stored?.rubric ?? []);
@@ -185,19 +200,65 @@ export function TheoryReview({
     onSuggestionApproved?.(key, revision);
   };
   const partChoices = flattenParts(stored.parts);
-  const unresolved = item.warnings.filter((warning) => !item.resolvedWarnings.includes(warning.code));
-  const blocking = unresolved.filter((warning) => warning.severity === "error" || String(warning.code) === "prompt_answer_scope_mismatch");
-  const generalWarnings = unresolved.filter((warning) => !blocking.includes(warning) && !warning.code.startsWith("missing_part_prompt_"));
-  const scopeOpen = item.warnings.some((warning) => String(warning.code) === "prompt_answer_scope_mismatch" && !item.resolvedWarnings.includes(warning.code));
+  const unresolved = item.warnings.filter((warning) => !isImportWarningResolved(warning, resolvedWarnings));
+  const unsupported = unresolved.filter((warning) => warning.code === "unsupported_content" && warning.severity === "error");
+  const blocking = unresolved.filter(
+    (warning) =>
+      warning.code !== "unsupported_content" &&
+      (warning.severity === "error" || String(warning.code) === "prompt_answer_scope_mismatch"),
+  );
+  const generalWarnings = unresolved.filter(
+    (warning) => !blocking.includes(warning) && warning.code !== "unsupported_content" && !warning.code.startsWith("missing_part_prompt_"),
+  );
+  const scopeOpen = item.warnings.some(
+    (warning) => String(warning.code) === "prompt_answer_scope_mismatch" && !isImportWarningResolved(warning, resolvedWarnings),
+  );
   const scopeConflict = theoryScopeMismatch(tree);
   const scopeChanged = extracted ? theoryScopeText(tree) !== theoryScopeText(extracted) : false;
   const savedToBank = item.reviewState === "saved" || Boolean(item.savedQuestionId);
-  const saveDisabled = pending || scopeBlocked || !sectionLinked || invalidMarks;
+  const unsupportedOpen = unsupported.length > 0;
+  const saveDisabled = pending || scopeBlocked || !sectionLinked || invalidMarks || unsupportedOpen;
   const suggestionsOpen = pendingSuggestionKeys(extracted, reviewedWorking()).length > 0;
-  const saveReason = invalidMarks ? t("marksInvalid") : scopeBlocked ? t("errors.scope") : !sectionLinked ? t("errors.paperRequired") : suggestionsOpen ? t("suggestionReviewRequired") : "";
+  const saveReason = invalidMarks
+    ? t("marksInvalid")
+    : unsupportedOpen
+      ? t("unsupportedReplaceRequired")
+      : scopeBlocked
+        ? t("errors.scope")
+        : !sectionLinked
+          ? t("errors.paperRequired")
+          : suggestionsOpen
+            ? t("suggestionReviewRequired")
+            : "";
   const approveReason = scopeBlocked ? t("errors.scope") : dirty ? t("saveBeforeReady") : "";
+  const attachedAssets = assetOverride ?? stored.assets ?? [];
 
   const identity = formatItemIdentity(item, t, sections);
+
+  const applyUnsupportedResult = (result: {
+    updatedAt: string;
+    reviewState?: string;
+    resolvedWarnings: string[];
+    asset?: ImportWorkingAsset;
+  }) => {
+    adoptVersion(result.updatedAt);
+    setResolvedOverride(result.resolvedWarnings);
+    if (result.asset) {
+      setAssetOverride((previous) => {
+        const base = previous ?? stored.assets ?? [];
+        return [...base.filter((asset) => asset.paragraph !== result.asset!.paragraph), result.asset!];
+      });
+      if (result.asset.storagePath) {
+        const marker = `![${result.asset.alt || "Figure"}](eps-asset:${result.asset.storagePath})`;
+        setTree((current) =>
+          current.prompt.includes(marker)
+            ? current
+            : { ...current, prompt: current.prompt.trim() ? `${current.prompt.trim()}\n\n${marker}` : marker },
+        );
+      }
+    }
+    onSaved({ updatedAt: result.updatedAt, reviewState: result.reviewState, resolvedWarnings: result.resolvedWarnings });
+  };
 
   return (
     <div className={styles.theoryReview} data-testid="theory-review">
@@ -211,6 +272,19 @@ export function TheoryReview({
           <p key={key} className={styles.error} role="alert" data-testid={`theory-warning-${warning.code}`} data-warning-key={key}>{warning.message || warning.code}</p>
         );
       })}
+      {unsupported.length ? (
+        <UnsupportedContentPanel
+          itemId={item.id}
+          warnings={unsupported}
+          resolvedWarnings={resolvedWarnings}
+          assets={attachedAssets}
+          locked={savedToBank || pending}
+          getUpdatedAt={getUpdatedAt}
+          onError={(code) => fail(code)}
+          onResolved={applyUnsupportedResult}
+          t={t}
+        />
+      ) : null}
       <section className={styles.theoryCard}>
         <header className={styles.theoryCardHead}>
           <h3>{t("questionSection")}</h3>
@@ -713,4 +787,178 @@ function formatWhen(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date);
+}
+
+function UnsupportedContentPanel({
+  itemId,
+  warnings,
+  resolvedWarnings,
+  assets,
+  locked,
+  getUpdatedAt,
+  onError,
+  onResolved,
+  t,
+}: {
+  itemId: string;
+  warnings: ImportBatchItemRecord["warnings"];
+  resolvedWarnings: string[];
+  assets: ImportWorkingAsset[];
+  locked: boolean;
+  getUpdatedAt: () => string;
+  onError: (code: ImportSaveError) => void;
+  onResolved: (result: {
+    updatedAt: string;
+    reviewState?: string;
+    resolvedWarnings: string[];
+    asset?: ImportWorkingAsset;
+  }) => void;
+  t: ReturnType<typeof useTranslations<"admin.import">>;
+}) {
+  const [pending, startTransition] = useTransition();
+  const [previews, setPreviews] = useState<Record<number, string>>({});
+  const [enlarged, setEnlarged] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const next: Record<number, string> = {};
+      for (const warning of warnings) {
+        for (const paragraph of warningParagraphs(warning)) {
+          const attached = assets.find((asset) => asset.paragraph === paragraph && asset.storagePath);
+          if (attached?.storagePath) {
+            const { signImportAssetAction } = await import("@/lib/import/import-batch-actions");
+            const signed = await signImportAssetAction(attached.storagePath);
+            if (!cancelled && signed && "url" in signed) next[paragraph] = signed.url;
+            continue;
+          }
+          const recovered = await previewTheoryUnsupportedRecoveredAction(itemId, paragraph);
+          if (!cancelled && recovered && "url" in recovered) next[paragraph] = recovered.url;
+        }
+      }
+      if (!cancelled) setPreviews((previous) => ({ ...previous, ...next }));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [itemId, warnings, assets]);
+
+  return (
+    <section className={styles.theoryCard} data-testid="theory-unsupported-panel" id="theory-unsupported-panel">
+      <header className={styles.theoryCardHead}>
+        <h3>{t("unsupportedReplaceTitle")}</h3>
+      </header>
+      <p className={styles.hint}>{t("unsupportedReplaceHelp")}</p>
+      <ul className={styles.assetList}>
+        {warnings.map((warning, index) => {
+          const paragraphs = warningParagraphs(warning);
+          const paragraph = paragraphs[0];
+          const key = warningInstanceKey(warning, index, "unsupported");
+          const resolved = isImportWarningResolved(warning, resolvedWarnings);
+          const preview = paragraph != null ? previews[paragraph] : null;
+          const attached = paragraph != null ? assets.find((asset) => asset.paragraph === paragraph) : null;
+          return (
+            <li key={key} className={styles.assetCard} data-testid={`theory-unsupported-${paragraph ?? index}`} data-warning-key={key}>
+              <p className={styles.error} role="alert">{warning.message || warning.code}</p>
+              {resolved ? (
+                <p className={styles.theoryNote}>
+                  <span className={styles.statusTag} data-status="saved">{t("unsupportedResolved")}</span>
+                  {attached?.staffReplacement ? ` · ${t("assetReplaced")}` : attached?.recovered ? ` · ${t("assetRecovered")}` : null}
+                </p>
+              ) : null}
+              {preview ? (
+                <button
+                  type="button"
+                  className={styles.assetThumb}
+                  onClick={() => setEnlarged(preview)}
+                  aria-label={t("assetEnlarge")}
+                  data-testid={`theory-unsupported-preview-${paragraph}`}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={preview} alt={attached?.alt || t("assetsTitle")} />
+                </button>
+              ) : (
+                <p className={styles.hint}>{t("unsupportedPreviewPending")}</p>
+              )}
+              {!resolved && paragraph != null ? (
+                <div className={styles.sectionActions}>
+                  <label className={styles.confirmCheck}>
+                    <span>{t("unsupportedUploadLabel")}</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/gif,image/bmp,image/webp,.png,.jpg,.jpeg,.gif,.bmp,.webp"
+                      disabled={locked || pending}
+                      data-testid={`theory-unsupported-upload-${paragraph}`}
+                      onChange={(event) => {
+                        const file = event.currentTarget.files?.[0];
+                        event.currentTarget.value = "";
+                        if (!file) return;
+                        const fd = new FormData();
+                        fd.set("file", file);
+                        startTransition(async () => {
+                          const result = await attachTheoryUnsupportedReplacementAction(itemId, getUpdatedAt(), paragraph, fd);
+                          if ("error" in result) onError(result.error);
+                          else {
+                            if (result.previewUrl) setPreviews((current) => ({ ...current, [paragraph]: result.previewUrl! }));
+                            onResolved(result);
+                          }
+                        });
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className={common.buttonSecondary}
+                    disabled={locked || pending}
+                    data-testid={`theory-unsupported-adopt-${paragraph}`}
+                    onClick={() => {
+                      startTransition(async () => {
+                        const result = await adoptTheoryRecoveredUnsupportedAction(itemId, getUpdatedAt(), paragraph);
+                        if ("error" in result) onError(result.error);
+                        else {
+                          if (result.previewUrl) setPreviews((current) => ({ ...current, [paragraph]: result.previewUrl! }));
+                          onResolved(result);
+                        }
+                      });
+                    }}
+                  >
+                    {t("unsupportedAdoptRecovered")}
+                  </button>
+                  <button
+                    type="button"
+                    className={common.buttonSecondary}
+                    disabled={locked || pending}
+                    data-testid={`theory-unsupported-blank-${paragraph}`}
+                    onClick={() => {
+                      startTransition(async () => {
+                        const result = await resolveTheoryUnsupportedBlankAction(itemId, getUpdatedAt(), paragraph);
+                        if ("error" in result) onError(result.error);
+                        else onResolved(result);
+                      });
+                    }}
+                  >
+                    {t("unsupportedBlankSheet")}
+                  </button>
+                </div>
+              ) : null}
+              {paragraph != null ? (
+                <p className={styles.hint} hidden>
+                  {unsupportedContentResolutionKey(paragraph)}
+                </p>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+      {enlarged ? (
+        <div className={styles.assetLightbox} role="dialog" aria-modal="true" aria-label={t("assetEnlarge")}>
+          <button type="button" className={common.buttonSecondary} onClick={() => setEnlarged(null)}>
+            {t("assetClose")}
+          </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={enlarged} alt="" />
+        </div>
+      ) : null}
+    </section>
+  );
 }

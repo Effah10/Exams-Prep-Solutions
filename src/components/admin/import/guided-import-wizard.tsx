@@ -66,10 +66,11 @@ const SESSIONS = [
   { value: "Nov/Dec", label: "Nov/Dec" },
 ];
 
-const PAPER_TYPES = [
+const DOCUMENT_CONTENT_TYPES = [
   { value: "objective", label: "Objective" },
   { value: "theory", label: "Theory" },
-];
+  { value: "mixed", label: "Mixed: Objective + Theory" },
+] as const;
 
 function emptySlot(): SlotState {
   return { file: null, status: "empty", errorCode: null, batchId: null };
@@ -125,7 +126,13 @@ function yearOptions() {
 function suggestFromFilename(filename: string) {
   const yearMatch = filename.match(/\b((?:19|20)\d{2})\b/);
   const exam = /sssce/i.test(filename) ? "SSSCE" : /bece/i.test(filename) ? "BECE" : /wassce/i.test(filename) ? "WASSCE" : "";
-  const paperType = /theory|essay/i.test(filename) ? "theory" : /object|obj\b|mcq/i.test(filename) ? "objective" : "";
+  const paperType = /theory|essay/i.test(filename)
+    ? "theory"
+    : /object|obj\b|mcq/i.test(filename)
+      ? "objective"
+      : /complete|objectives?\s+and\s+theory|mixed/i.test(filename)
+        ? "mixed"
+        : "";
   const session = /nov|dec/i.test(filename) ? "Nov/Dec" : /may|june/i.test(filename) ? "May/June" : "";
   return {
     year: yearMatch && !looksMixedCompilation(filename) ? yearMatch[1] : "",
@@ -218,6 +225,10 @@ export function GuidedImportWizard({
     const kind = detectImportFileKind(file.name, file.type);
     if (kind === "unsupported") return { error: "unsupportedFormat" };
     if (!importFileWithinLimit(kind, file.size)) return { error: "file_too_large" };
+    const declaredContentKind =
+      active.paperType === "mixed" || active.paperType === "theory" || active.paperType === "objective"
+        ? active.paperType
+        : "";
 
     if (kind === "pdf") {
       onProgress("uploading");
@@ -229,6 +240,7 @@ export function GuidedImportWizard({
         documentRole: role,
         examPaperId: role === "answers" ? null : examPaperId,
         matchBatchId: role === "answers" ? matchBatchId : null,
+        declaredContentKind: role === "answers" ? null : declaredContentKind || null,
       });
       if (begun.status !== "ok") return { error: begun.error };
       if (begun.resume) return { batchId: begun.batchId, resume: true, role };
@@ -247,6 +259,7 @@ export function GuidedImportWizard({
         batchId: begun.batchId,
         documentRole: role,
         matchBatchId: role === "answers" ? matchBatchId : null,
+        declaredContentKind: role === "answers" ? null : declaredContentKind || null,
       });
     }
 
@@ -255,6 +268,7 @@ export function GuidedImportWizard({
     formData.set("file", file);
     formData.set("documentRole", role);
     formData.set("queue", "1");
+    if (declaredContentKind) formData.set("declaredContentKind", declaredContentKind);
     if (examPaperId && role !== "answers") formData.set("examPaperId", examPaperId);
     if (role === "answers" && matchBatchId) formData.set("matchBatchId", matchBatchId);
     return uploadImportDocxAction({}, formData);
@@ -405,15 +419,19 @@ export function GuidedImportWizard({
           </div>
           <div>
             <label id="gi-type-label" htmlFor="gi-type" className={common.label}>
-              {t("paperType")}
+              {t("documentContentType")}
             </label>
             <AdminSelect
               id="gi-type"
               labelId="gi-type-label"
               value={active.paperType}
-              options={PAPER_TYPES.map((row) => ({ value: row.value, label: t(`types.${row.value}` as "types.objective") }))}
+              options={DOCUMENT_CONTENT_TYPES.map((row) => ({
+                value: row.value,
+                label: t(`types.${row.value}` as "types.objective"),
+              }))}
               onChange={(value) => updateActive({ paperType: value })}
             />
+            <p className={styles.fileMeta}>{t("documentContentTypeHint")}</p>
           </div>
         </div>
       ) : null}

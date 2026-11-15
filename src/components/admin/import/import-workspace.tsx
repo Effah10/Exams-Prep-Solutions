@@ -65,7 +65,7 @@ import {
 } from "@/lib/import/import-batch-actions";
 import { compareImportStamps } from "@/lib/import/import-stamp";
 import { bulkReviewTheoryAction, saveReadyTheoryItemsAction, type TheoryBulkSkip } from "@/lib/import/theory-import-actions";
-import { theoryDisplayStatus, theorySuggestionRevision } from "@/lib/import/theory-review-status";
+import { theoryDisplayStatus, theoryReviewBlocked, theorySuggestionRevision } from "@/lib/import/theory-review-status";
 import type { TheoryApproval } from "@/lib/import/theory-stage";
 import { cn } from "@/utils/cn";
 
@@ -604,6 +604,11 @@ export function ImportWorkspace({
       }),
     [batch.sections, documentKind, linkedPaper?.paperType],
   );
+  const contentKindMismatch = Boolean(batch.summary.contentKindMismatch);
+  const declaredContentKind =
+    typeof batch.summary.declaredContentKind === "string" ? batch.summary.declaredContentKind : null;
+  const detectedContentKind =
+    typeof batch.summary.contentKind === "string" ? batch.summary.contentKind : documentKind;
 
   if (batch.items.length === 0) {
     if (answersOnly) {
@@ -733,7 +738,7 @@ export function ImportWorkspace({
   const warningBlocked = allItems.some((entry) => {
     const item = entry.item;
     if (item.itemKind === "theory") {
-      return item.warnings.some((warning) => !item.resolvedWarnings.includes(warning.code) && (warning.severity === "error" || String(warning.code) === "prompt_answer_scope_mismatch"));
+      return theoryReviewBlocked(item.warnings, item.resolvedWarnings);
     }
     return hasBlockingImportWarnings(item.warnings, item.resolvedWarnings);
   });
@@ -1166,6 +1171,17 @@ export function ImportWorkspace({
           ) : hasObjective && !answersOnly ? (
             <AttachAnswersForm matchBatchId={batch.id} compact />
           ) : null}
+          {contentKindMismatch ? (
+            <div className={cn(common.banner, common.bannerWarning)} role="alert" data-testid="import-content-kind-mismatch">
+              <strong>{t("contentKindMismatch.title")}</strong>
+              <p>
+                {t("contentKindMismatch.body", {
+                  declared: declaredContentKind ? paperTypesT(declaredContentKind as "objective") : t("notSet"),
+                  detected: detectedContentKind ? paperTypesT(detectedContentKind as "objective") : t("notSet"),
+                })}
+              </p>
+            </div>
+          ) : null}
           {paperTypeConflict !== "none" ? (
             <p className={cn(common.banner, common.bannerWarning)} role="alert" data-testid="import-paper-type-conflict">
               {t(`paperTypeConflict.${paperTypeConflict}`, {
@@ -1390,13 +1406,19 @@ export function ImportWorkspace({
               adoptVersion={(updatedAt) => mergeStamp(current.id, updatedAt)}
               onSaved={(result) => {
                 mergeStamp(current.id, result.updatedAt);
-                if (result.reviewState === "saved" || result.reviewState === "approved") {
+                if (result.reviewState === "saved" || result.reviewState === "approved" || result.resolvedWarnings) {
                   setOverrides((previous) => ({
                     ...previous,
                     [current.id]: {
                       updatedAt: result.updatedAt,
-                      reviewState: result.reviewState === "saved" ? "saved" : "approved",
-                      savedQuestionId: result.savedQuestionId ?? current.savedQuestionId,
+                      reviewState:
+                        result.reviewState === "saved"
+                          ? "saved"
+                          : result.reviewState === "approved"
+                            ? "approved"
+                            : previous[current.id]?.reviewState ?? current.reviewState,
+                      savedQuestionId: result.savedQuestionId ?? previous[current.id]?.savedQuestionId ?? current.savedQuestionId,
+                      resolvedWarnings: result.resolvedWarnings ?? previous[current.id]?.resolvedWarnings ?? current.resolvedWarnings,
                     },
                   }));
                 }

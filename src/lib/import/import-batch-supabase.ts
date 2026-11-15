@@ -663,7 +663,10 @@ export async function finalizePaperBatch(
     }
   }
   const objective = input.result.sections.find((section) => section.kind === "objective");
+  const { data: prior } = await supabase.from("import_batches").select("summary").eq("id", input.batchId).maybeSingle();
+  const priorSummary = (prior?.summary as Record<string, unknown> | null) ?? {};
   const summary = {
+    ...priorSummary,
     paragraphs: objective?.kind === "objective" ? objective.extraction.summary.paragraphs : 0,
     questions: plan.summary.objectiveQuestions + plan.summary.theoryQuestions,
     objectiveQuestions: plan.summary.objectiveQuestions,

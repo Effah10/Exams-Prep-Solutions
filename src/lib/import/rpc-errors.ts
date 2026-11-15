@@ -24,7 +24,9 @@ export type ImportSaveError =
   | "notApproved"
   | "scope"
   | "marks"
-  | "duplicatePaper";
+  | "duplicatePaper"
+  | "notFound"
+  | "storageFailed";
 
 /** Maps a database exception to a specific recoverable message. Unknown failures stay saveFailed. */
 export function importSaveError(error: RpcErrorLike | null | undefined): ImportSaveError {
@@ -45,5 +47,14 @@ export function importSaveError(error: RpcErrorLike | null | undefined): ImportS
   if (message.includes("PAPER_IDENTITY_DUPLICATE")) return "duplicatePaper";
   if (message.includes("THEORY_RUBRIC_MARKS_REQUIRED") || message.includes("THEORY_MARKS_INVALID")) return "marks";
   if (message.includes("PAPER_DUPLICATE")) return "duplicatePaper";
+  if (message.includes("IMPORT_ITEM_NOT_FOUND") || message.includes("IMPORT_WARNING_NOT_RESOLVABLE")) return "invalid";
+  if (
+    message.includes("IMPORT_ASSET_INVALID") ||
+    message.includes("IMPORT_ASSET_UNAUTHORIZED") ||
+    message.includes("IMPORT_ASSET_MISSING") ||
+    message.includes("IMPORT_ASSET_MIME")
+  ) {
+    return "invalid";
+  }
   return "saveFailed";
 }
