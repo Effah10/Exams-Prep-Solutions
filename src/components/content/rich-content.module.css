@@ -39,6 +39,33 @@
   font-style: italic;
 }
 
+.figure {
+  margin: 0;
+  display: grid;
+  gap: 0.35rem;
+  justify-items: start;
+}
+
+.figure img {
+  max-width: min(100%, 36rem);
+  height: auto;
+  border: 1px solid var(--admin-border, #d5dde7);
+  border-radius: 0.4rem;
+  background: #fff;
+}
+
+.figure figcaption {
+  font-size: 0.85em;
+  color: var(--admin-muted, #5b6b7c);
+}
+
+.figureMissing {
+  padding: 0.55rem 0.7rem;
+  border: 1px dashed var(--admin-border, #d5dde7);
+  border-radius: 0.4rem;
+  color: var(--admin-muted, #5b6b7c);
+}
+
 .inline {
   overflow-wrap: anywhere;
 }

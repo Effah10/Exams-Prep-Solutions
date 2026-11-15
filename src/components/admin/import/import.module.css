@@ -1331,8 +1331,96 @@
   align-items: center;
 }
 
+.sectionHeadMain {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.55rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.sectionMeta {
+  color: var(--admin-muted);
+  font-size: 0.92rem;
+}
+
 .sectionActions {
+  display: grid;
+  grid-template-columns: minmax(14rem, 1fr) auto auto;
+  gap: 0.4rem 0.55rem;
   width: 100%;
+  align-items: center;
+}
+
+@media (max-width: 720px) {
+  .sectionActions {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sectionSource {
+  border: 1px solid var(--admin-border);
+  border-radius: 0.55rem;
+  padding: 0.35rem 0.55rem;
+}
+
+.sectionSource summary {
+  cursor: pointer;
+  color: var(--admin-muted);
+  font-size: 0.92rem;
+}
+
+.sectionSourceBody {
+  max-height: 12rem;
+  overflow: auto;
+  margin-top: 0.35rem;
+  white-space: pre-wrap;
+  line-height: 1.45;
+}
+
+.sectionSourceBody p {
+  margin: 0 0 0.45rem;
+}
+
+.createPaperActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+  grid-column: 1 / -1;
+}
+
+.reparseDetails {
+  margin-top: 0.35rem;
+}
+
+.reparseDetails summary {
+  cursor: pointer;
+  color: var(--admin-muted);
+}
+
+.reparseDetails pre {
+  margin: 0.35rem 0 0;
+  white-space: pre-wrap;
+  font: inherit;
+  max-height: 10rem;
+  overflow: auto;
+}
+
+.saveReasons {
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.saveReasons a,
+.saveReasons button {
+  background: none;
+  border: 0;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0;
+  font: inherit;
 }
 
 .detectedList {
@@ -1597,6 +1685,121 @@
   flex: none;
   width: 100%;
   min-width: 0;
+}
+
+.scopeTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  width: 100%;
+}
+
+.scopeTab {
+  border: 1px solid var(--admin-border);
+  border-radius: 0.55rem;
+  background: var(--admin-surface);
+  color: var(--admin-ink);
+  padding: 0.35rem 0.65rem;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.scopeTab[data-active] {
+  border-color: var(--admin-navy, #0b1f3a);
+  background: var(--admin-navy, #0b1f3a);
+  color: #fff;
+}
+
+.scopeTab:focus-visible {
+  outline: 2px solid var(--admin-navy, #0b1f3a);
+  outline-offset: 2px;
+}
+
+.itemGroup {
+  display: grid;
+  gap: 0.35rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.itemGroupList {
+  display: grid;
+  gap: 0.35rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.itemGroupLabel {
+  margin: 0.35rem 0 0.15rem;
+  padding: 0 0.15rem;
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--admin-muted, #5b6b7c);
+}
+
+.confirmReviewBody {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.confirmReviewIdentity {
+  margin: 0;
+  font-weight: 650;
+}
+
+.assetGallery {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.assetList {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.assetCard {
+  display: grid;
+  gap: 0.4rem;
+  border: 1px solid var(--admin-border);
+  border-radius: 0.65rem;
+  padding: 0.55rem 0.7rem;
+  background: var(--admin-surface);
+}
+
+.assetThumb {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.assetThumb img,
+.assetLightbox img {
+  max-width: min(100%, 28rem);
+  height: auto;
+  border-radius: 0.4rem;
+  border: 1px solid var(--admin-border);
+  background: #fff;
+}
+
+.assetLightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-content: center;
+  gap: 0.75rem;
+  padding: 1.25rem;
+  background: rgba(11, 31, 58, 0.72);
 }
 
 .theoryChipRow {

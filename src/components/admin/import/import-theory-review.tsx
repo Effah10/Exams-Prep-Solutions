@@ -35,10 +35,14 @@ import {
   type TheorySuggestionContent,
   type TheoryWorkingTree,
 } from "@/lib/import/theory-stage";
+import { formatItemIdentity } from "@/lib/import/item-identity";
+import type { ImportSectionRecord } from "@/lib/import/import-batch-supabase";
+import { warningInstanceKey } from "@/lib/import/warning-identity";
 
 export function TheoryReview({
   batchId,
   item,
+  sections = [],
   reviewerNames,
   sectionLinked,
   registerSave,
@@ -51,6 +55,7 @@ export function TheoryReview({
 }: {
   batchId: string;
   item: ImportBatchItemRecord;
+  sections?: ImportSectionRecord[];
   reviewerNames: Record<string, string>;
   sectionLinked: boolean;
   getUpdatedAt: () => string;
@@ -192,21 +197,33 @@ export function TheoryReview({
   const saveReason = invalidMarks ? t("marksInvalid") : scopeBlocked ? t("errors.scope") : !sectionLinked ? t("errors.paperRequired") : suggestionsOpen ? t("suggestionReviewRequired") : "";
   const approveReason = scopeBlocked ? t("errors.scope") : dirty ? t("saveBeforeReady") : "";
 
+  const identity = formatItemIdentity(item, t, sections);
+
   return (
     <div className={styles.theoryReview} data-testid="theory-review">
-      {blocking.map((warning) => (
-        <p key={warning.code} className={styles.error} role="alert" data-testid={`theory-warning-${warning.code}`}>{warning.message || warning.code}</p>
-      ))}
+      <div className={styles.reviewHead}>
+        <h3 data-testid="import-review-identity">{identity}</h3>
+        {savedToBank ? <span className={styles.changesTag}>{t("savedToBankTag")}</span> : null}
+      </div>
+      {blocking.map((warning, index) => {
+        const key = warningInstanceKey(warning, index, "blocking");
+        return (
+          <p key={key} className={styles.error} role="alert" data-testid={`theory-warning-${warning.code}`} data-warning-key={key}>{warning.message || warning.code}</p>
+        );
+      })}
       <section className={styles.theoryCard}>
         <header className={styles.theoryCardHead}>
           <h3>{t("questionSection")}</h3>
         </header>
-        {generalWarnings.map((warning) => (
-          <p key={warning.code} className={styles.theoryNote} data-testid={`theory-warning-${warning.code}`}>
-            <span className={styles.statusTag} data-status="needs_review">{t("statuses.needs_review")}</span>
-            <span>{warning.message || warning.code}</span>
-          </p>
-        ))}
+        {generalWarnings.map((warning, index) => {
+          const key = warningInstanceKey(warning, index, "general");
+          return (
+            <p key={key} className={styles.theoryNote} data-testid={`theory-warning-${warning.code}`} data-warning-key={key}>
+              <span className={styles.statusTag} data-status="needs_review">{t("statuses.needs_review")}</span>
+              <span>{warning.message || warning.code}</span>
+            </p>
+          );
+        })}
         <PromptFields
           label={t("theoryPrompt")}
           extracted={extracted.prompt}

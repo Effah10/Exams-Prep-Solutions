@@ -484,6 +484,44 @@ test("mixed papers keep objective and theory sections separate with nested parts
   }
 });
 
+test("QUESTION headings and SECTION A suffix recover data-response theory items", () => {
+  const body = [
+    p({ t: "2025 THEORY", b: true }),
+    p("SECTION A: DATA RESPONSE QUESTIONS"),
+    p("The diagram below represent the tax revenues for a country from 2010 to 2015. Study it and answer the questions that follow."),
+    p("(a) Calculate the total Direct tax."),
+    p("(b) Which year recorded the highest amount of direct tax? Explain your answer."),
+    p({ t: "SUGGESTED SOLUTION", b: true }),
+    p("Total direct tax equals 220."),
+    p("QUESTION 2"),
+    p("The percentage population distribution of a hypothetical country is given below."),
+    p("(a) Calculate the total number of youthful population."),
+    p("(b) If 60% of the working population decides to emigrate, what will be the number left?"),
+    p({ t: "SUGGESTED SOLUTION", b: true }),
+    p("Youthful population is 12 million."),
+    p("QUESTION 3"),
+    p("(a) Define production possibility curve."),
+    p("(b) Draw a production possibility curve."),
+    p("4. (a) Define the following agents in the chain of distribution:"),
+    p("(b) Explain two functions of a retailer."),
+    p({ t: "SUGGESTED SOLUTION", b: true }),
+    p("(a) Wholesaler and retailer."),
+  ].join("");
+  const out = extractPaperDocx(docx(body));
+  assert.equal(out.status, "ok");
+  if (out.status !== "ok") return;
+  const theory = out.result.sections.find((section) => section.kind === "theory");
+  assert.ok(theory && theory.kind === "theory");
+  if (!theory || theory.kind !== "theory") return;
+  assert.equal(theory.extraction.sections[0]?.title, "DATA RESPONSE QUESTIONS");
+  assert.equal(theory.extraction.sections[0]?.sharedPrompts.length, 0);
+  assert.deepEqual(theory.extraction.questions.map((question) => question.sourceNumber), [1, 2, 3, 4]);
+  assert.ok(theory.extraction.questions[0].prompt.toLowerCase().includes("tax revenues"));
+  assert.deepEqual(theory.extraction.questions[0].parts.map((part) => part.label), ["a", "b"]);
+  assert.deepEqual(theory.extraction.questions[1].parts.map((part) => part.label), ["a", "b"]);
+  assert.ok(theory.extraction.questions[3].parts.some((part) => part.label === "a"));
+});
+
 test("year-prefixed objective and theory headings split a mixed document", () => {
   const body = [
     p({ t: "2025 OBJECTIVE QUESTIONS", b: true }),
@@ -539,6 +577,69 @@ test("the paper prototype leaves existing objective-only extraction behavior int
     assert.equal(paper.result.sections[0].kind, "objective");
     assert.deepEqual(paper.result.sections[0].extraction, legacy.result);
     assert.equal(paper.result.warnings[0].code, "section_boundary_ambiguous");
+  }
+});
+
+test("inline ANSWER/EXPLANATION on the last option is split out of the choice text", () => {
+  const body = [
+    p("1. Which was not an aspect of assimilation?"),
+    p("A. Economic integration"),
+    p({ t: "B. Ruling through chiefs", b: true }),
+    p("C. Representation in the chamber"),
+    p("D. Treating educated Africans as Frenchmen ANSWER: B EXPLANATION: assimilation was a direct rule system."),
+  ].join("");
+  const [q] = extract(docx(body)).questions;
+  assert.equal(q.options[3]?.text, "Treating educated Africans as Frenchmen");
+  assert.equal(q.answer.label, "B");
+  assert.match(q.explanation ?? "", /direct rule system/i);
+  assert.ok(!q.options.some((option) => /ANSWER:/i.test(option.text)));
+});
+
+test("heads of state option text is not flagged as a theory prompt", () => {
+  const body = [
+    p("1. Which is not an organ of ECOWAS?"),
+    p("A. The Assembly of Heads of state"),
+    p({ t: "B. The Authority of Heads of state", b: true }),
+    p("C. The Tribunal"),
+    p("D. The council of ministers"),
+    p("Answer: B"),
+  ].join("");
+  const [q] = extract(docx(body)).questions;
+  assert.ok(!codes(q).includes("theory_prompt_in_option"));
+  assert.equal(q.reviewStatus, "needs_confirmation");
+});
+
+test("subject-prefixed Objective/Theory headings and Q-prefixed theory stems split correctly", () => {
+  const body = [
+    p({ t: "Government 1993 - Objectives Test", b: true }),
+    p("1. In a monarchical government, succession is by…"),
+    p("A. Inheritance"),
+    p({ t: "B. Nomination", b: true }),
+    p("C. Appointment"),
+    p("D. Election"),
+    p("Answer: A"),
+    p({ t: "Government 1993 - Theory", b: true }),
+    p("Q1. Explain the functions and limitations on the legislature."),
+    p("The points explained below are some of the functions of the legislature:"),
+    p("Enactment of laws is the basic function."),
+    p("Q2. How is a public corporation controlled?"),
+    p("Judicial and legislative controls apply."),
+  ].join("");
+  const out = extractPaperDocx(docx(body));
+  assert.equal(out.status, "ok");
+  if (out.status === "ok") {
+    assert.equal(out.result.contentKind, "mixed");
+    assert.deepEqual(out.result.summary.sectionKinds, ["objective", "theory"]);
+    assert.equal(out.result.summary.objectiveQuestions, 1);
+    assert.equal(out.result.summary.theoryQuestions, 2);
+    const theory = out.result.sections[1];
+    assert.equal(theory.kind, "theory");
+    if (theory.kind === "theory") {
+      assert.equal(theory.heading?.text, "Government 1993 - Theory");
+      assert.equal(theory.extraction.questions[0]?.sourceNumber, 1);
+      assert.match(theory.extraction.questions[0]?.prompt ?? "", /functions and limitations/i);
+      assert.equal(theory.extraction.questions[1]?.sourceNumber, 2);
+    }
   }
 });
 

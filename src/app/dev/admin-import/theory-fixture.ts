@@ -177,6 +177,7 @@ export const DEV_THEORY_IMPORT_FIXTURE: ImportBatchRecord = {
         year: 2022,
         paperType: "theory",
         paperNumber: null,
+        examBody: "WAEC",
         durationMinutes: 90,
         expectedQuestionCount: 10,
         questionCount: 10,
@@ -215,7 +216,7 @@ export const DEV_THEORY_IMPORT_FIXTURE: ImportBatchRecord = {
 };
 
 export const DEV_THEORY_IMPORT_PAPERS = [
-  { id: PAPER, title: "Social Studies theory draft", paperType: "theory", subjectId: "23000000-0000-4000-8000-000000000010", year: 2022, paperNumber: "2" },
+  { id: PAPER, title: "Social Studies theory draft", paperType: "theory", subjectId: "23000000-0000-4000-8000-000000000010", subjectName: "Social Studies", year: 2022, paperNumber: "2", examBody: "WAEC" },
 ];
 
 export const DEV_THEORY_IMPORT_SUBJECTS = [{ id: "23000000-0000-4000-8000-000000000010", name: "Social Studies" }];

@@ -1,4 +1,5 @@
 import { looksLikeTheoryPrompt } from "./content-kinds.ts";
+import { isRecoverableImageMime, mimeForMediaPath } from "./media.ts";
 import type { Block, Paragraph, Run, Unsupported } from "./wordml.ts";
 
 /**
@@ -66,6 +67,17 @@ export type AnswerCandidate = {
 
 export type ReviewStatus = "needs_confirmation" | "needs_attention" | "blocked";
 
+export type ExtractedAsset = {
+  key: string;
+  paragraph: number;
+  embedId: string;
+  path: string;
+  mime: string;
+  role: "question" | "explanation" | "shared";
+  alt: string;
+  recoverable: boolean;
+};
+
 export type ExtractedQuestion = {
   sequence: number;
   sourceNumber: number | null;
@@ -82,6 +94,8 @@ export type ExtractedQuestion = {
   metadata: { topic?: string; difficulty?: string };
   paragraphs: { question: number; all: number[] };
   unsupported: Unsupported[];
+  /** Recoverable embeds discovered for this question (bytes resolved later). */
+  assets?: ExtractedAsset[];
   warnings: ExtractionWarning[];
   reviewStatus: ReviewStatus;
 };
@@ -132,6 +146,8 @@ const TYPED_OPTION = /^\s*\(?([A-Ha-h])[.)]\s+/;
 const TYPED_STATEMENT = /^\s*\(?(i{1,3}|iv|vi{0,3}|ix|x|I{1,3}|IV|VI{0,3}|IX|X)[.)]\s+/;
 const ANSWER_LINE = /^\s*(?:correct\s+)?answer\s*[:\-–]\s*\(?([A-Ha-h])\)?\s*\.?\s*$/i;
 const ANSWER_WITH_EXPLANATION = /^\s*([A-Ha-h])\s*=\s*(.+?)\s*$/;
+/** Option text that continues into "ANSWER: B EXPLANATION: …" on the same paragraph. */
+const INLINE_ANSWER_TAIL = /\s+(?:\*\*)?(?:correct\s+)?answer\s*[:\-–]\s*\(?([A-Ha-h])\)?/i;
 /** Bare answer letter after choices (e.g. "D." alone when the option text is a drawing/equation). */
 const BARE_ANSWER_LETTER = /^\s*\(?([A-Ha-h])\)?\s*[.)]?\s*$/;
 const EXPLANATION_LABEL = /^\s*explanation\s*[:\-–]\s*/i;
@@ -438,7 +454,10 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
     if (role.kind === "empty") {
       if (block.unsupported.length) {
         const target = current ?? document;
-        if (current) current.unsupported.push(...block.unsupported);
+        if (current) {
+          current.unsupported.push(...block.unsupported);
+          current.all.push(block.index);
+        }
         warn(target, "unsupported_content", "error", `Paragraph ${block.index} contains ${describe(block.unsupported)} with no text.`, { paragraphs: [block.index] });
       }
       continue;
@@ -512,6 +531,39 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
           break;
         }
         if (current.phase === "after") warn(current, "text_between_options", "warning", `An option appears after the explanation (paragraph ${block.index}).`, { paragraphs: [block.index] });
+        const rawOption = role.runs.map((run) => run.text).join("");
+        const inline = INLINE_ANSWER_TAIL.exec(rawOption);
+        if (inline && inline.index !== undefined && inline.index > 0) {
+          // Keep only the option wording before the inline ANSWER marker.
+          const cut = inline.index;
+          const optionRuns: Run[] = [];
+          let seen = 0;
+          for (const run of role.runs) {
+            if (seen >= cut) break;
+            if (seen + run.text.length <= cut) {
+              optionRuns.push(run);
+              seen += run.text.length;
+              continue;
+            }
+            optionRuns.push({ ...run, text: run.text.slice(0, cut - seen) });
+            break;
+          }
+          current.options.push({ label: role.label, runs: optionRuns, paragraph: block.index });
+          current.explicitAnswer = { label: inline[1].toUpperCase(), paragraph: block.index };
+          current.phase = "after";
+          const afterAnswer = rawOption
+            .slice(inline.index + inline[0].length)
+            .replace(/^\s*(?:\*\*)?explanation\s*[:\-–]\s*/i, "")
+            .replace(/\*\*/g, "")
+            .trim();
+          if (hasContent(afterAnswer)) {
+            current.explanation.push({
+              runs: [{ text: afterAnswer, bold: false, italic: false, underline: false, highlight: null, color: null }],
+              paragraph: block.index,
+            });
+          }
+          break;
+        }
         current.options.push({ label: role.label, runs: role.runs, paragraph: block.index });
         current.phase = "options";
         break;
@@ -560,6 +612,8 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
   }
 
   const questions = drafts.map((d) => finalise(d, expectedOptions));
+  rehomeDiagramBridges(questions, drafts, blocks);
+  attachRecoverableAssets(questions, blocks);
   crossChecks(questions, drafts);
   numberingChecks(questions);
   for (const q of questions) q.reviewStatus = statusFor(q);
@@ -624,6 +678,7 @@ function finalise(d: Draft, expectedOptions: number): ExtractedQuestion {
     metadata: d.metadata,
     paragraphs: { question: d.paragraph, all: d.all },
     unsupported: d.unsupported,
+    assets: [],
     warnings: d.warnings,
     reviewStatus: "needs_attention",
   };
@@ -691,7 +746,8 @@ function finalise(d: Draft, expectedOptions: number): ExtractedQuestion {
     }
   }
 
-  if (!q.explanation) warn(q, "missing_explanation", "warning", "No explanation follows this question.");
+  // Absent explanations are optional for objective items; keep as info so they stay confirmable.
+  if (!q.explanation) warn(q, "missing_explanation", "info", "No explanation follows this question.");
   return q;
 }
 
@@ -772,6 +828,127 @@ function numberingChecks(questions: ExtractedQuestion[]) {
     }
     seen.set(q.sourceNumber, q.sequence);
     previous = q.sourceNumber;
+  }
+}
+
+const DIAGRAM_BRIDGE = /Use the diagram below to answer question\s+(\d+)\.?/i;
+
+/** Move “Use the diagram below to answer question N” (and following empty image paras) onto question N. */
+function rehomeDiagramBridges(questions: ExtractedQuestion[], drafts: Draft[], blocks: Block[]) {
+  const byNumber = new Map(questions.filter((q) => q.sourceNumber != null).map((q) => [q.sourceNumber!, q]));
+  const draftBySeq = new Map(drafts.map((d) => [d.sequence, d]));
+
+  for (const q of questions) {
+    if (!q.explanation) continue;
+    const lines = q.explanation.split(/\n+/);
+    const kept: string[] = [];
+    let movedTo: ExtractedQuestion | null = null;
+    let bridgeParagraph: number | null = null;
+    for (const line of lines) {
+      const match = DIAGRAM_BRIDGE.exec(line.trim());
+      if (match) {
+        const target = byNumber.get(Number(match[1]));
+        if (target && target !== q) {
+          movedTo = target;
+          const prefix = line.trim();
+          target.stem = [prefix, target.stem].filter(Boolean).join("\n\n");
+          target.questionText = [prefix, target.questionText].filter(Boolean).join("\n\n");
+          const draft = draftBySeq.get(q.sequence);
+          const bridgeLine = draft?.explanation.find((entry) => DIAGRAM_BRIDGE.test(plain(entry.runs)));
+          bridgeParagraph = bridgeLine?.paragraph ?? null;
+          continue;
+        }
+      }
+      kept.push(line);
+    }
+    if (!movedTo) continue;
+    q.explanation = kept.map((line) => line.trim()).filter(Boolean).join("\n\n") || null;
+
+    // Empty image paragraphs between the bridge and the target question belong to the target.
+    const targetStart = movedTo.paragraphs.question;
+    const sourceParas = q.paragraphs.all.filter((index) => {
+      if (bridgeParagraph != null && index < bridgeParagraph) return false;
+      if (index >= targetStart) return false;
+      const block = blocks.find((row) => row.index === index);
+      if (!block) return false;
+      if (block.kind !== "paragraph") return false;
+      return !block.text.trim() && block.mediaRefs.length > 0;
+    });
+    for (const index of sourceParas) {
+      q.paragraphs.all = q.paragraphs.all.filter((value) => value !== index);
+      if (!movedTo.paragraphs.all.includes(index)) movedTo.paragraphs.all.push(index);
+      movedTo.paragraphs.all.sort((a, b) => a - b);
+      const draftFrom = draftBySeq.get(q.sequence);
+      const draftTo = draftBySeq.get(movedTo.sequence);
+      if (draftFrom && draftTo) {
+        const block = blocks.find((row) => row.index === index);
+        if (block) {
+          draftFrom.unsupported = draftFrom.unsupported.filter((item) => !(item.kind === "image" && block.mediaRefs.some((ref) => ref.embedId === item.embedId)));
+          draftTo.unsupported.push(...block.unsupported.filter((item) => item.kind === "image"));
+          draftTo.all = [...new Set([...draftTo.all, index])].sort((a, b) => a - b);
+          draftFrom.all = draftFrom.all.filter((value) => value !== index);
+        }
+      }
+      q.warnings = q.warnings.filter((warning) => !(warning.code === "unsupported_content" && warning.paragraphs?.includes(index)));
+      q.unsupported = q.unsupported.filter((item) => {
+        const block = blocks.find((row) => row.index === index);
+        return !(block && item.kind === "image" && block.mediaRefs.some((ref) => ref.embedId === item.embedId));
+      });
+      const block = blocks.find((row) => row.index === index);
+      if (block) movedTo.unsupported.push(...block.unsupported.filter((item) => item.kind === "image"));
+      if (!movedTo.warnings.some((warning) => warning.code === "unsupported_content" && warning.paragraphs?.includes(index))) {
+        movedTo.warnings.push({
+          code: "unsupported_content",
+          severity: "error",
+          message: `Paragraph ${index} contains a image with no text.`,
+          paragraphs: [index],
+        });
+      }
+    }
+  }
+}
+
+function attachRecoverableAssets(questions: ExtractedQuestion[], blocks: Block[]) {
+  const blockByIndex = new Map(blocks.map((block) => [block.index, block]));
+  for (const q of questions) {
+    const assets: ExtractedAsset[] = [];
+    const recoveredParagraphs = new Set<number>();
+    for (const index of q.paragraphs.all) {
+      const block = blockByIndex.get(index);
+      if (!block?.mediaRefs.length) continue;
+      const inExplanation = q.explanation != null && index > q.paragraphs.question && !q.stem.includes(`paragraph ${index}`);
+      const role: ExtractedAsset["role"] = DIAGRAM_BRIDGE.test(q.stem.split("\n")[0] ?? "") && index > q.paragraphs.question - 5
+        ? "shared"
+        : inExplanation
+          ? "explanation"
+          : "question";
+      for (const ref of block.mediaRefs) {
+        const path = ref.target ? (ref.target.startsWith("word/") ? ref.target : `word/${ref.target}`) : "";
+        const mime = path ? mimeForMediaPath(path) : "application/octet-stream";
+        const recoverable = Boolean(path) && isRecoverableImageMime(mime);
+        assets.push({
+          key: `${index}:${ref.embedId}:${path || ref.embedId}`,
+          paragraph: index,
+          embedId: ref.embedId,
+          path: path || ref.embedId,
+          mime,
+          role,
+          alt: role === "explanation" ? `Explanation figure for Q${q.sourceNumber ?? q.sequence}` : `Diagram for Q${q.sourceNumber ?? q.sequence}`,
+          recoverable,
+        });
+        if (recoverable) recoveredParagraphs.add(index);
+      }
+    }
+    q.assets = assets;
+    if (!recoveredParagraphs.size) continue;
+    // Clear image unsupported_content only when every image embed on that paragraph is recoverable.
+    q.warnings = q.warnings.filter((warning) => {
+      if (warning.code !== "unsupported_content") return true;
+      const paras = warning.paragraphs ?? [];
+      if (!paras.length) return true;
+      return !paras.every((paragraph) => recoveredParagraphs.has(paragraph));
+    });
+    q.unsupported = q.unsupported.filter((item) => !(item.kind === "image" && item.embedId && assets.some((asset) => asset.embedId === item.embedId && asset.recoverable)));
   }
 }
 

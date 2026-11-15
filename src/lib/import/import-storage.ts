@@ -100,3 +100,44 @@ export function safeImportFilename(name: string, kind: "docx" | "pdf") {
   if (kind === "pdf") return lower.endsWith(".pdf") ? base : `${base}.pdf`;
   return lower.endsWith(".docx") ? base : `${base}.docx`;
 }
+
+export function importAssetObjectPath(batchId: string, itemId: string, assetId: string, mime: string) {
+  const ext =
+    mime === "image/png"
+      ? "png"
+      : mime === "image/jpeg"
+        ? "jpg"
+        : mime === "image/gif"
+          ? "gif"
+          : mime === "image/bmp"
+            ? "bmp"
+            : "bin";
+  const safeId = assetId.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 120);
+  return `${batchId}/assets/${itemId}/${safeId}.${ext}`;
+}
+
+export async function uploadImportAsset(objectPath: string, bytes: Uint8Array, contentType: string) {
+  if (harnessStorageEnabled()) {
+    const target = harnessFile(objectPath);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, bytes);
+    return objectPath;
+  }
+  const admin = createSupabaseAdminClient();
+  const { error } = await admin.storage.from(IMPORT_BUCKET).upload(objectPath, bytes, {
+    contentType,
+    upsert: true,
+  });
+  if (error) throw new Error(error.message);
+  return objectPath;
+}
+
+export async function signImportAsset(objectPath: string, expiresIn = 60 * 60) {
+  if (harnessStorageEnabled()) {
+    return `/api/dev/import-asset?path=${encodeURIComponent(objectPath)}`;
+  }
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin.storage.from(IMPORT_BUCKET).createSignedUrl(objectPath, expiresIn);
+  if (error || !data?.signedUrl) throw new Error(error?.message ?? "sign_failed");
+  return data.signedUrl;
+}

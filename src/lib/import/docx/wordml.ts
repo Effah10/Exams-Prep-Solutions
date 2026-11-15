@@ -21,7 +21,15 @@ export type UnsupportedKind =
   | "comment"
   | "tracked_change";
 
-export type Unsupported = { kind: UnsupportedKind; detail?: string };
+export type Unsupported = { kind: UnsupportedKind; detail?: string; /** Relationship id for recoverable drawings (rIdN). */ embedId?: string };
+
+/** Embedded media referenced from a paragraph drawing. */
+export type MediaRef = {
+  paragraph: number;
+  embedId: string;
+  /** Relationship target such as media/image1.jpeg once resolved. */
+  target?: string;
+};
 
 export type ListInfo = {
   numId: string;
@@ -43,9 +51,10 @@ export type Paragraph = {
   runs: Run[];
   text: string;
   unsupported: Unsupported[];
+  mediaRefs: MediaRef[];
 };
 
-export type TableBlock = { kind: "table"; index: number; text: string; unsupported: Unsupported[] };
+export type TableBlock = { kind: "table"; index: number; text: string; unsupported: Unsupported[]; mediaRefs: MediaRef[] };
 
 export type Block = Paragraph | TableBlock;
 
@@ -252,9 +261,17 @@ function collectRuns(
           else if (part.name === "w:noBreakHyphen") text += "\u2011";
           else if (part.name === "w:softHyphen") text += "";
           else if (part.name === "w:sym") unsupported.push({ kind: "symbol", detail: `${part.attrs["w:font"] ?? ""} ${part.attrs["w:char"] ?? ""}`.trim() });
-          else if (part.name === "w:drawing" || part.name === "w:pict") unsupported.push({ kind: descendantsNamed(part, "w:txbxContent") ? "text_box" : "image" });
+          else if (part.name === "w:drawing" || part.name === "w:pict") {
+            const textBox = descendantsNamed(part, "w:txbxContent");
+            const embedId = drawingEmbedId(part);
+            unsupported.push({ kind: textBox ? "text_box" : "image", embedId: embedId ?? undefined });
+          }
           else if (part.name === "w:object") unsupported.push({ kind: "embedded_object" });
-          else if (part.name === "mc:AlternateContent") unsupported.push({ kind: descendantsNamed(part, "w:txbxContent") ? "text_box" : "image" });
+          else if (part.name === "mc:AlternateContent") {
+            const textBox = descendantsNamed(part, "w:txbxContent");
+            const embedId = drawingEmbedId(part);
+            unsupported.push({ kind: textBox ? "text_box" : "image", embedId: embedId ?? undefined });
+          }
           else if (part.name === "w:instrText") unsupported.push({ kind: "field", detail: part.children.filter((c) => typeof c === "string").join("").trim().slice(0, 60) });
           else if (part.name === "w:footnoteReference" || part.name === "w:endnoteReference") unsupported.push({ kind: "footnote" });
           else if (part.name === "w:commentReference") unsupported.push({ kind: "comment" });
@@ -291,6 +308,20 @@ function descendantsNamed(el: XmlElement, name: string): boolean {
     if (c.name === name || descendantsNamed(c, name)) return true;
   }
   return false;
+}
+
+function drawingEmbedId(el: XmlElement): string | null {
+  const walk = (node: XmlElement): string | null => {
+    const embed = node.attrs["r:embed"] ?? node.attrs["r:link"];
+    if (embed) return embed;
+    for (const childNode of node.children) {
+      if (!isElement(childNode)) continue;
+      const found = walk(childNode);
+      if (found) return found;
+    }
+    return null;
+  };
+  return walk(el);
 }
 
 function tableText(el: XmlElement): string {
@@ -331,7 +362,7 @@ export function readBlocks(parts: DocxParts): Block[] {
       }
       if (node.name === "w:tbl") {
         index += 1;
-        blocks.push({ kind: "table", index, text: tableText(node), unsupported: [{ kind: "table" }] });
+        blocks.push({ kind: "table", index, text: tableText(node), unsupported: [{ kind: "table" }], mediaRefs: [] });
         continue;
       }
       if (node.name !== "w:p") continue;
@@ -346,6 +377,9 @@ export function readBlocks(parts: DocxParts): Block[] {
       const unsupported: Unsupported[] = [];
       collectRuns(node, base, styles, runs, unsupported);
       const text = runs.map((r) => r.text).join("");
+      const mediaRefs: MediaRef[] = unsupported
+        .filter((item) => item.embedId && (item.kind === "image" || item.kind === "text_box"))
+        .map((item) => ({ paragraph: index, embedId: item.embedId! }));
       blocks.push({
         kind: "paragraph",
         index,
@@ -354,9 +388,27 @@ export function readBlocks(parts: DocxParts): Block[] {
         runs,
         text,
         unsupported,
+        mediaRefs,
       });
     }
   };
   visit(body);
   return blocks;
+}
+
+/** Resolves document relationship targets for media embed ids. */
+export function resolveDocumentRelationships(relsXml: string | null): Map<string, string> {
+  const map = new Map<string, string>();
+  if (!relsXml) return map;
+  try {
+    const root = child(parseXml(relsXml), "Relationships");
+    for (const rel of children(root, "Relationship")) {
+      const id = rel.attrs.Id;
+      const target = rel.attrs.Target;
+      if (id && target) map.set(id, target.replace(/^\//, "").replace(/\\/g, "/"));
+    }
+  } catch {
+    return map;
+  }
+  return map;
 }

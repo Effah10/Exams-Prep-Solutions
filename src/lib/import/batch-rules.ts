@@ -16,6 +16,17 @@ export type ImportUiStatus = "needs_review" | "ready" | "saved" | "skipped";
 export const IMPORT_UI_STATUSES: readonly ImportUiStatus[] = ["needs_review", "ready", "saved", "skipped"];
 
 export type ImportWorkingOption = { label: string; text: string };
+export type ImportWorkingAsset = {
+  id: string;
+  paragraph: number;
+  role: "question" | "explanation" | "shared";
+  alt: string;
+  mime: string;
+  sourcePath: string;
+  storagePath: string | null;
+  recovered: boolean;
+  staffReplacement?: boolean;
+};
 export type ImportWorking = {
   questionText: string;
   options: ImportWorkingOption[];
@@ -24,6 +35,7 @@ export type ImportWorking = {
   topicId: string | null;
   difficulty: QuestionDifficulty | null;
   sourceLabel: string | null;
+  assets?: ImportWorkingAsset[];
 };
 
 export type ImportDuplicateMatch = {
@@ -52,6 +64,18 @@ export type ImportReviewHistoryEntry = {
 
 export function workingFromExtracted(question: ExtractedQuestion): ImportWorking {
   const candidate = question.answer.status === "candidate" ? question.answer.label : null;
+  const assets = (question.assets ?? [])
+    .filter((asset) => asset.recoverable)
+    .map((asset) => ({
+      id: asset.key,
+      paragraph: asset.paragraph,
+      role: asset.role,
+      alt: asset.alt,
+      mime: asset.mime,
+      sourcePath: asset.path,
+      storagePath: null as string | null,
+      recovered: true,
+    }));
   return {
     questionText: question.questionText,
     options: question.options.map((option) => ({ label: option.label, text: option.text })),
@@ -60,6 +84,7 @@ export function workingFromExtracted(question: ExtractedQuestion): ImportWorking
     topicId: null,
     difficulty: null,
     sourceLabel: question.sourceLabel,
+    ...(assets.length ? { assets } : {}),
   };
 }
 
@@ -87,10 +112,14 @@ export function importItemReadyToSave(item: ImportStatusInput) {
   if (!optionLabelsUnique(item.working.options ?? [])) return false;
   if (!selectedOptionUnambiguous(item.working.options ?? [], item.working.correctOptionLabel)) return false;
   const resolved = new Set(item.resolvedWarnings);
+  const hasAnswer = Boolean((item.working.correctOptionLabel ?? "").trim());
+  // Absent explanations are optional. Mismatch / displacement explanation warnings still need review.
+  // missing_answer_candidate is cleared once a valid answer is selected.
   const blocked = item.warnings.some(
     (warning) =>
       !resolved.has(warning.code) &&
-      (warning.severity === "error" || (warning.severity === "warning" && isExplanationWarning(warning.code))),
+      !(warning.code === "missing_answer_candidate" && hasAnswer) &&
+      (warning.severity === "error" || (warning.severity === "warning" && isExplanationMismatchWarning(warning.code))),
   );
   if (blocked) return false;
   if (item.duplicateMatches.length > 0) {
@@ -110,9 +139,16 @@ export function importUiStatus(item: ImportStatusInput): ImportUiStatus {
 export function hasBlockingImportWarnings(
   warnings: ExtractedQuestion["warnings"],
   resolvedWarnings: string[],
+  selectedAnswer?: string | null,
 ): boolean {
   const resolved = new Set(resolvedWarnings);
-  return warnings.some((warning) => warning.severity === "error" && !resolved.has(warning.code));
+  const hasAnswer = Boolean((selectedAnswer ?? "").trim());
+  return warnings.some(
+    (warning) =>
+      warning.severity === "error" &&
+      !resolved.has(warning.code) &&
+      !(warning.code === "missing_answer_candidate" && hasAnswer),
+  );
 }
 
 export function canBulkConfirmAnswer(question: ExtractedQuestion): boolean {
@@ -194,6 +230,16 @@ export function isExplanationWarning(code: string) {
   return code === "missing_explanation" || code.startsWith("explanation_");
 }
 
+/** Explanation exists but may belong to another question — still needs acknowledgement. */
+export function isExplanationMismatchWarning(code: string) {
+  return code.startsWith("explanation_") && code !== "missing_explanation";
+}
+
+/** Blank / missing explanation must not block confirmation, save or publication. */
+export function isAbsentExplanationWarning(code: string) {
+  return code === "missing_explanation";
+}
+
 /** Matches public.import_confirmation_text: case and whitespace only. Signs such as + and − stay. */
 export function confirmationText(value: string) {
   return value.toLowerCase().replace(/\s+/g, " ").trim();
@@ -265,6 +311,40 @@ export function importPaperTypeConflict(
   if (documentKind === "objective" && paper === "theory") return "objective_vs_theory";
   if (documentKind === "theory" && paper === "objective") return "objective_vs_theory";
   return "none";
+}
+
+/**
+ * Mixed uploads may link an Objective paper to the objective section and a Theory paper to the
+ * theory section. When every present section kind has a compatible linked paper, the batch-level
+ * Mixed vs Objective/Theory warning must not block saving.
+ */
+export function importSectionPaperCompatible(sectionKind: "objective" | "theory", paperType: string | null): boolean {
+  if (!paperType || paperType === "practical") return false;
+  return paperType === sectionKind || paperType === "mixed";
+}
+
+export function importMixedSectionsResolved(
+  sections: ReadonlyArray<{ kind: string; paperType: string | null }>,
+  documentKind: ImportDocumentKind | null,
+): boolean {
+  if (documentKind !== "mixed") return false;
+  const kinds = new Set(sections.map((section) => section.kind).filter((kind) => kind === "objective" || kind === "theory"));
+  if (!kinds.has("objective") || !kinds.has("theory")) return false;
+  for (const kind of kinds) {
+    const matches = sections.filter((section) => section.kind === kind);
+    if (!matches.some((section) => importSectionPaperCompatible(kind, section.paperType))) return false;
+  }
+  return true;
+}
+
+/** Prefer section-linked papers for Mixed documents; otherwise use the batch paper conflict. */
+export function importResolvedPaperTypeConflict(input: {
+  documentKind: ImportDocumentKind | null;
+  batchPaperType: string | null;
+  sections: ReadonlyArray<{ kind: string; paperType: string | null }>;
+}): ImportPaperTypeConflict {
+  if (importMixedSectionsResolved(input.sections, input.documentKind)) return "none";
+  return importPaperTypeConflict(input.documentKind, input.batchPaperType);
 }
 
 export type ImportListProgress = "needs" | "ready" | "drafts" | "skipped" | "none";

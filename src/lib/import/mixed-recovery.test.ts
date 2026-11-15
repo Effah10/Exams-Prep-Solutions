@@ -94,6 +94,18 @@ test("flat mixed batches without theory items need recovery", () => {
     }),
     false,
   );
+  assert.equal(
+    batchNeedsMixedPaperRecovery({
+      paper: {
+        ...paper,
+        summary: { ...paper.summary, theoryQuestions: 8 },
+      },
+      sectionCount: 2,
+      theoryItemCount: 3,
+      items: [{ itemKind: "theory", questionText: "(a) Define price elasticity of supply." }],
+    }),
+    true,
+  );
 });
 
 test("staff edits captured before preview are included in preserved payload", () => {

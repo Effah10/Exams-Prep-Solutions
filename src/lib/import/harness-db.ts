@@ -651,7 +651,8 @@ export async function loadHarnessDraftPapers() {
   await db.connect();
   try {
     const rows = await db.query(
-      `select id::text, coalesce(title, '') as title, paper_type, subject_id::text, year, paper_number
+      `select id::text, coalesce(title, '') as title, paper_type, subject_id::text, year, paper_number, exam_body,
+              (select name from public.subjects s where s.id = exam_papers.subject_id) as subject_name
        from public.exam_papers where status = 'draft' order by updated_at desc limit 100`,
     );
     return rows.rows.map((row) => ({
@@ -659,8 +660,10 @@ export async function loadHarnessDraftPapers() {
       title: String(row.title || "Exam paper"),
       paperType: row.paper_type ? String(row.paper_type) : null,
       subjectId: row.subject_id ? String(row.subject_id) : null,
+      subjectName: row.subject_name ? String(row.subject_name) : null,
       year: row.year == null ? null : Number(row.year),
       paperNumber: row.paper_number ? String(row.paper_number) : null,
+      examBody: row.exam_body ? String(row.exam_body) : null,
     }));
   } finally {
     await db.end();

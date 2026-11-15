@@ -204,6 +204,7 @@ test("mixed objective items keep the section they were detected in", () => {
             metadata: {},
             paragraphs: { question: 1, all: [1] },
             unsupported: [],
+            assets: [],
             warnings: [],
             reviewStatus: "needs_confirmation",
           }],

@@ -42,7 +42,15 @@ export function batchNeedsMixedPaperRecovery(input: {
   items: { itemKind?: "objective" | "theory" | null; questionText?: string | null }[];
 }): boolean {
   if (!paperHasTheorySection(input.paper)) return false;
-  if (input.theoryItemCount > 0 && input.sectionCount > 0) return false;
+  const plannedTheory = input.paper.summary.theoryQuestions;
+  // Re-stage when the current extractor finds more theory items than the batch holds
+  // (e.g. QUESTION 1–3 previously swallowed into section shared text).
+  if (plannedTheory > input.theoryItemCount) return true;
+  if (input.theoryItemCount > 0 && input.sectionCount > 0) {
+    return input.items.some(
+      (item) => item.itemKind !== "theory" && looksLikeMisclassifiedTheory(item.questionText ?? ""),
+    );
+  }
   if (input.sectionCount === 0) return true;
   return input.items.some(
     (item) => item.itemKind !== "theory" && looksLikeMisclassifiedTheory(item.questionText ?? ""),

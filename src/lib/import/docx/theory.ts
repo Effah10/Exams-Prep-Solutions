@@ -96,10 +96,15 @@ type MutablePart = {
   lastParagraph: number;
 };
 
-const SECTION_HEADING = /^SECTION\s+([A-Z0-9]+)\s*$/i;
-const TYPED_MAIN = /^\s*(\d{1,3})[.)]\s+(.+)$/;
-const COMMAND = /\b(discuss|differentiate|define|explain|highlight|identify|justify|list|mention|outline|state|suggest|distinguish)\b/i;
-const THEORY_HEADING = /^\s*(THEORY|ESSAY)(?:\s+TEST)?\s*$/i;
+const SECTION_HEADING = /^SECTION\s+([A-Z0-9]+)\b/i;
+/** Typed stems such as "1. …", "Q1. …", or "Question 2. …". */
+const TYPED_MAIN = /^\s*(?:Q(?:uestion)?\s*)?(\d{1,3})[.)]\s+(.+)$/i;
+/** Explicit "QUESTION 2" / "THEORY QUESTION 3" headings used in some WASSCE packs. */
+const QUESTION_HEADING = /^\s*(?:THEORY\s+)?QUESTION\s+(\d{1,3})\b(?:\s*[:.\-–—]\s*|\s+|$)/i;
+const COMMAND = /\b(discuss|differentiate|define|explain|highlight|identify|justify|list|mention|outline|state|suggest|distinguish|calculate|express|draw)\b/i;
+/** Matches bare "THEORY"/"ESSAY TEST" and subject-prefixed titles like "Government 1993 - Theory". */
+const THEORY_HEADING =
+  /^\s*(?:[\w .,'()/-]+?\s+)?(?:(?:19|20)\d{2}\s*[-–:]?\s*)?(?:THEORY|ESSAY)(?:\s+(?:TEST|QUESTIONS?))?\s*$/i;
 
 const plain = (p: Paragraph) => p.text.replace(/\s+/g, " ").trim();
 const hasText = (value: string) => /[\p{L}\p{N}]/u.test(value);
@@ -156,8 +161,11 @@ function leadingMarkers(text: string): Marker[] {
 
 function listMarker(block: Paragraph): Marker | null {
   const format = block.list?.format;
-  if (format !== "lowerRoman" && format !== "upperRoman") return null;
-  return { label: block.list!.label.replace(/[.()\s]/g, "").toLowerCase(), level: "roman", consumed: 0 };
+  if (!format || !block.list) return null;
+  const label = block.list.label.replace(/[.()\s]/g, "").toLowerCase();
+  if (format === "lowerRoman" || format === "upperRoman") return { label, level: "roman", consumed: 0 };
+  if (format === "lowerLetter" || format === "upperLetter") return { label, level: "letter", consumed: 0 };
+  return null;
 }
 
 function countParts(parts: TheoryPart[]): number {
@@ -223,18 +231,94 @@ function questionFamily(blocks: Block[]): { key: string; paragraphs: Set<number>
   return best ? { key: best.key, paragraphs: new Set(best.items.map((item) => item.index)) } : null;
 }
 
-function findMainQuestions(blocks: Block[]) {
-  const family = questionFamily(blocks);
-  const word = family
-    ? blocks.filter((block): block is Paragraph => block.kind === "paragraph" && family.paragraphs.has(block.index))
-    : [];
-  if (word.length) return word.map((block) => ({ block, number: block.list!.value, label: block.list!.label, typed: false, promptRuns: block.runs }));
+type MainQuestion = {
+  block: Paragraph;
+  number: number;
+  label: string;
+  typed: boolean;
+  promptRuns: Run[];
+};
 
-  return blocks.flatMap((block) => {
-    if (block.kind !== "paragraph" || block.list) return [];
-    const match = TYPED_MAIN.exec(block.text);
-    return match ? [{ block, number: Number(match[1]), label: match[1], typed: true, promptRuns: dropChars(block.runs, match[0].length - match[2].length) }] : [];
-  });
+function findMainQuestions(blocks: Block[]): MainQuestion[] {
+  const family = questionFamily(blocks);
+  const byNumber = new Map<number, MainQuestion>();
+  const take = (entry: MainQuestion) => {
+    const existing = byNumber.get(entry.number);
+    // Earliest wins so "QUESTION 6" owns the range; a following "6. (a)…" is parsed in-range.
+    if (!existing || entry.block.index < existing.block.index) byNumber.set(entry.number, entry);
+  };
+
+  if (family) {
+    for (const block of blocks) {
+      if (block.kind !== "paragraph" || !family.paragraphs.has(block.index) || !block.list) continue;
+      take({
+        block,
+        number: block.list.value,
+        label: block.list.label,
+        typed: false,
+        promptRuns: block.runs,
+      });
+    }
+  }
+
+  for (const block of blocks) {
+    if (block.kind !== "paragraph") continue;
+    const heading = QUESTION_HEADING.exec(block.text);
+    if (heading) {
+      take({
+        block,
+        number: Number(heading[1]),
+        label: heading[1],
+        typed: true,
+        promptRuns: dropChars(block.runs, heading[0].length),
+      });
+      continue;
+    }
+    if (block.list) continue;
+    const typed = TYPED_MAIN.exec(block.text);
+    if (!typed) continue;
+    take({
+      block,
+      number: Number(typed[1]),
+      label: String(typed[1]),
+      typed: true,
+      promptRuns: dropChars(block.runs, typed[0].length - typed[2].length),
+    });
+  }
+
+  let mains = [...byNumber.values()].sort((a, b) => a.block.index - b.block.index);
+
+  // Data-response packs often omit "QUESTION 1" and start lettered parts after SECTION A.
+  if (mains.length && mains[0].number > 1 && !byNumber.has(1)) {
+    const first = mains[0];
+    const section = [...blocks]
+      .reverse()
+      .find((block) => block.kind === "paragraph" && block.index < first.block.index && SECTION_HEADING.test(plain(block)));
+    if (section && section.kind === "paragraph") {
+      const start = blocks.find(
+        (block): block is Paragraph =>
+          block.kind === "paragraph" &&
+          block.index > section.index &&
+          block.index < first.block.index &&
+          Boolean(plain(block)) &&
+          !QUESTION_HEADING.test(block.text) &&
+          !/^SUGGESTED\s+SOLUTION\b/i.test(plain(block)) &&
+          (COMMAND.test(plain(block)) || plain(block).length >= 40),
+      );
+      if (start) {
+        byNumber.set(1, {
+          block: start,
+          number: 1,
+          label: "1",
+          typed: true,
+          promptRuns: start.runs,
+        });
+        mains = [...byNumber.values()].sort((a, b) => a.block.index - b.block.index);
+      }
+    }
+  }
+
+  return mains;
 }
 
 function paperSuggestions(blocks: Block[]): PaperSuggestion[] {
@@ -271,13 +355,19 @@ function parseQuestion(
   const parts: MutablePart[] = [];
   let activeLetter: MutablePart | null = null;
   let active: MutablePart | null = null;
+  let answerMode = false;
   let rootPrompt = "";
   const rootPromptParagraphs: number[] = [];
   let rootLast = entry.block.index;
 
-  const firstMarkers = leadingMarkers(entry.block.text);
+  const entryPromptText = runsToRich(entry.promptRuns);
+  const firstMarkers = leadingMarkers(entryPromptText).length
+    ? leadingMarkers(entryPromptText)
+    : leadingMarkers(entry.block.text);
   const firstConsumed = firstMarkers.at(-1)?.consumed ?? 0;
-  const firstPrompt = runsToRich(dropChars(entry.promptRuns, firstConsumed));
+  const firstPrompt = firstMarkers.length
+    ? runsToRich(dropChars(entry.promptRuns, firstConsumed))
+    : entryPromptText;
   if (firstMarkers.length) {
     const letter = firstMarkers.find((marker) => marker.level === "letter");
     const roman = firstMarkers.find((marker) => marker.level === "roman");
@@ -288,7 +378,7 @@ function parseQuestion(
       activeLetter.parts.push(child);
       active = child;
     } else active = activeLetter;
-  } else {
+  } else if (firstPrompt.trim()) {
     rootPrompt = firstPrompt;
     rootPromptParagraphs.push(entry.block.index);
   }
@@ -310,34 +400,60 @@ function parseQuestion(
       questionWarnings.push({ code: "unsupported_content", severity: "error", message: `Paragraph ${block.index} contains unsupported content.`, paragraphs: [block.index] });
     }
 
-    const markers = leadingMarkers(block.text);
+    let workingRuns = block.runs;
+    let workingText = block.text;
+    const typedSame = TYPED_MAIN.exec(block.text);
+    if (typedSame && Number(typedSame[1]) === entry.number) {
+      workingRuns = dropChars(block.runs, typedSame[0].length - typedSame[2].length);
+      workingText = typedSame[2];
+    }
+
+    const markers = leadingMarkers(workingText);
     const marker = markers[0] ?? listMarker(block);
     const consumed = markers.at(-1)?.consumed ?? 0;
-    const markerText = runsToRich(consumed ? dropChars(block.runs, consumed) : block.runs);
+    const markerText = runsToRich(consumed ? dropChars(workingRuns, consumed) : workingRuns);
     const targetHasAnswer = Boolean(active ? active.answer.heading || active.answer.blocks.length : rootAnswer.heading || rootAnswer.blocks.length);
 
-    if (marker?.level === "letter" && COMMAND.test(markerText)) {
-      activeLetter = newPart(marker.label, markerText, block.index);
-      parts.push(activeLetter);
-      active = activeLetter;
-      const nested = markers.find((candidate) => candidate.level === "roman");
-      if (nested) {
-        activeLetter.prompt = "";
-        const child = newPart(nested.label, markerText, block.index);
-        activeLetter.parts.push(child);
-        active = child;
-      }
+    if (/^SUGGESTED\s+SOLUTION\b/i.test(plain(block))) {
+      answerMode = true;
+      addAnswer(active ?? { answer: rootAnswer, lastParagraph: rootLast }, contentBlock(block, "heading"));
       continue;
+    }
+
+    if (!marker && !activeLetter && parts.length === 0 && !answerMode && !rootAnswer.heading && rootAnswer.blocks.length === 0) {
+      rootPrompt = rootPrompt ? `${rootPrompt}\n${markerText}` : markerText;
+      rootPromptParagraphs.push(block.index);
+      continue;
+    }
+
+    if (marker?.level === "letter" && !answerMode) {
+      const fromList = Boolean(listMarker(block));
+      const looksLikeAnswerHeading = !COMMAND.test(markerText) && allFormatted(block);
+      if (!fromList && looksLikeAnswerHeading) {
+        answerMode = true;
+      } else {
+        activeLetter = newPart(marker.label, markerText, block.index);
+        parts.push(activeLetter);
+        active = activeLetter;
+        const nested = markers.find((candidate) => candidate.level === "roman");
+        if (nested) {
+          activeLetter.prompt = "";
+          const child = newPart(nested.label, markerText, block.index);
+          activeLetter.parts.push(child);
+          active = child;
+        }
+        continue;
+      }
     }
 
     if (marker?.level === "roman" && activeLetter) {
       const existing = activeLetter.parts.find((part) => part.label === marker.label) as MutablePart | undefined;
-      if (existing && (allFormatted(block) || targetHasAnswer)) {
+      if (existing && (allFormatted(block) || targetHasAnswer || answerMode)) {
         active = existing;
-        addAnswer(active, contentBlock(block, "heading", consumed ? dropChars(block.runs, consumed) : block.runs));
+        addAnswer(active, contentBlock(block, "heading", consumed ? dropChars(workingRuns, consumed) : workingRuns));
         continue;
       }
-      if (!existing && (!targetHasAnswer || COMMAND.test(markerText) || !allFormatted(block))) {
+      if (!existing && (!answerMode || !targetHasAnswer || COMMAND.test(markerText) || !allFormatted(block))) {
         const child = newPart(marker.label, markerText, block.index);
         activeLetter.parts.push(child);
         active = child;
@@ -345,15 +461,17 @@ function parseQuestion(
       }
     }
 
-    if (marker?.level === "letter" && !COMMAND.test(markerText)) {
-      const answerHeading = contentBlock(block, "heading", consumed ? dropChars(block.runs, consumed) : block.runs);
+    if (marker?.level === "letter" && answerMode) {
+      const answerHeading = contentBlock(block, "heading", consumed ? dropChars(workingRuns, consumed) : workingRuns);
       addAnswer(active ?? { answer: rootAnswer, lastParagraph: rootLast }, answerHeading);
-      questionWarnings.push({
-        code: "ambiguous_boundary",
-        severity: "warning",
-        message: `Paragraph ${block.index} resembles a part label but not a question prompt; it was staged as a suggested-answer heading.`,
-        paragraphs: [block.index],
-      });
+      if (!COMMAND.test(markerText)) {
+        questionWarnings.push({
+          code: "ambiguous_boundary",
+          severity: "warning",
+          message: `Paragraph ${block.index} resembles a part label but not a question prompt; it was staged as a suggested-answer heading.`,
+          paragraphs: [block.index],
+        });
+      }
       continue;
     }
 
@@ -416,16 +534,23 @@ export function extractTheory(blocks: Block[], metadataBlocks: Block[] = blocks)
     if (block.kind !== "paragraph") return [];
     const match = SECTION_HEADING.exec(plain(block));
     if (!match) return [];
+    const inlineTitle = plain(block)
+      .slice(match[0].length)
+      .replace(/^[:.\-–—\s]+/, "")
+      .trim();
     const next = blocks.slice(index + 1).find((candidate) => candidate.kind === "paragraph" && Boolean(plain(candidate))) as Paragraph | undefined;
-    return [{ label: match[1].toUpperCase(), heading: block, title: next && !mainParagraphs.has(next.index) && !SECTION_HEADING.test(plain(next)) ? next : null }];
+    const titleBlock = !inlineTitle && next && !mainParagraphs.has(next.index) && !SECTION_HEADING.test(plain(next)) && !QUESTION_HEADING.test(next.text)
+      ? next
+      : null;
+    return [{ label: match[1].toUpperCase(), heading: block, inlineTitle: inlineTitle || null, title: titleBlock }];
   });
-  const sections: TheorySection[] = sectionHeadings.map(({ label, heading: sectionHeading, title }, index) => {
+  const sections: TheorySection[] = sectionHeadings.map(({ label, heading: sectionHeading, inlineTitle, title }, index) => {
     const nextSection = sectionHeadings[index + 1]?.heading.index ?? Number.POSITIVE_INFINITY;
     const nextMain = mains.find((main) => main.block.index > sectionHeading.index && main.block.index < nextSection)?.block.index ?? nextSection;
     const afterHeading = title?.index ?? sectionHeading.index;
     return {
       label,
-      title: title ? plain(title) : null,
+      title: inlineTitle ?? (title ? plain(title) : null),
       headingParagraph: sectionHeading.index,
       titleParagraph: title?.index ?? null,
       sharedPrompts: blocks

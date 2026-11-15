@@ -12,6 +12,7 @@ import {
   hasBlockingImportWarnings,
   importDocumentKind,
   importPaperTypeConflict,
+  importResolvedPaperTypeConflict,
   importListBadge,
   importListProgress,
   importListStatus,
@@ -39,6 +40,7 @@ function question(partial: Partial<ExtractedQuestion>): ExtractedQuestion {
     metadata: {},
     paragraphs: { question: 1, all: [1, 2, 3] },
     unsupported: [],
+    assets: [],
     warnings: [],
     reviewStatus: "needs_confirmation",
     ...partial,
@@ -190,6 +192,28 @@ test("import list badges, document kind and progress stay short", () => {
   assert.equal(importPaperTypeConflict("mixed", "objective"), "objective_vs_mixed");
   assert.equal(importPaperTypeConflict("objective", "theory"), "objective_vs_theory");
   assert.equal(importPaperTypeConflict("mixed", "mixed"), "none");
+  assert.equal(
+    importResolvedPaperTypeConflict({
+      documentKind: "mixed",
+      batchPaperType: "objective",
+      sections: [
+        { kind: "objective", paperType: "objective" },
+        { kind: "theory", paperType: "theory" },
+      ],
+    }),
+    "none",
+  );
+  assert.equal(
+    importResolvedPaperTypeConflict({
+      documentKind: "mixed",
+      batchPaperType: "objective",
+      sections: [
+        { kind: "objective", paperType: "objective" },
+        { kind: "theory", paperType: null },
+      ],
+    }),
+    "objective_vs_mixed",
+  );
   assert.equal(importListProgress({ total: 10, saved: 6, skipped: 0, ready: 0, needs: 4 }), "needs");
   assert.equal(importListProgress({ total: 10, saved: 10, skipped: 0, ready: 0, needs: 0 }), "drafts");
   assert.equal(importListProgress({ total: 0, saved: 0, skipped: 0, ready: 0, needs: 0 }), "none");
@@ -224,9 +248,11 @@ test("ui statuses use the same readiness as the save function", () => {
   assert.equal(importUiStatus(statusItem({ reviewState: "pending" })), "ready");
   assert.equal(importUiStatus(statusItem({ answerConfirmed: false })), "needs_review");
   assert.equal(importUiStatus(statusItem({ working: { correctOptionLabel: " " } })), "needs_review");
-  const explanation = [{ code: "missing_explanation", severity: "warning" }];
-  assert.equal(importUiStatus(statusItem({ warnings: explanation })), "needs_review");
-  assert.equal(importUiStatus(statusItem({ warnings: explanation, resolvedWarnings: ["missing_explanation"] })), "ready");
+  const missingExplanation = [{ code: "missing_explanation", severity: "info" }];
+  assert.equal(importUiStatus(statusItem({ warnings: missingExplanation })), "ready");
+  const displaced = [{ code: "explanation_possibly_displaced", severity: "warning" }];
+  assert.equal(importUiStatus(statusItem({ warnings: displaced })), "needs_review");
+  assert.equal(importUiStatus(statusItem({ warnings: displaced, resolvedWarnings: ["explanation_possibly_displaced"] })), "ready");
   assert.equal(importUiStatus(statusItem({ warnings: [{ code: "style_note", severity: "warning" }] })), "ready");
   const matches = [{ targetType: "bank_question", questionId: "q1" }];
   assert.equal(importUiStatus(statusItem({ duplicateMatches: matches })), "needs_review");

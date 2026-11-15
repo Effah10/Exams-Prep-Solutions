@@ -183,5 +183,5 @@ export const DEV_IMPORT_FIXTURE: ImportBatchRecord = {
   ],
 };
 
-export const DEV_IMPORT_PAPERS = [{ id: PAPER, title: "Social Studies · 2022 · Objective", paperType: "objective", subjectId: null, year: 2022, paperNumber: "2" }];
+export const DEV_IMPORT_PAPERS = [{ id: PAPER, title: "Social Studies · 2022 · Objective", paperType: "objective", subjectId: null, subjectName: "Social Studies", year: 2022, paperNumber: "2", examBody: "WAEC" }];
 export const DEV_IMPORT_TOPICS = [{ id: "23000000-0000-4000-8000-000000000020", name: "Governance" }];

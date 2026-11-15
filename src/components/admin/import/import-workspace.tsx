@@ -26,12 +26,21 @@ import {
   hasBlockingImportWarnings,
   importDocumentKind,
   importPaperTypeConflict,
+  importResolvedPaperTypeConflict,
   importUiStatus,
+  isExplanationMismatchWarning,
   isExplanationWarning,
   type ImportUiStatus,
   type ImportWorking,
 } from "@/lib/import/batch-rules";
 import type { ImportBatchItemRecord, ImportBatchRecord, ImportPaperOption, ImportSubjectOption } from "@/lib/import/import-batch-supabase";
+import {
+  formatItemIdentity,
+  matchesReviewScope,
+  theorySectionKey,
+  type ImportReviewScope,
+} from "@/lib/import/item-identity";
+import { warningInstanceKey } from "@/lib/import/warning-identity";
 
 function linkedPaperId(batch: ImportBatchRecord, item: ImportBatchItemRecord) {
   if (item.sectionId) return batch.sections.find((section) => section.id === item.sectionId)?.examPaperId ?? null;
@@ -47,6 +56,7 @@ import {
   recordBulkImportSaveAction,
   saveImportItemAction,
   saveReadyImportItemsAction,
+  signImportAssetAction,
   updateImportItemAction,
   type BulkSaveItemResult,
   type ImportReparsePreview,
@@ -76,7 +86,14 @@ const BULK_SAVE_CHUNK = 4;
 
 type BulkFailure = { itemId: string; number: number; error: NonNullable<BulkSaveItemResult["error"]> };
 type BulkReport = { saved: number; alreadySaved: number; needsReview: number; failed: BulkFailure[] };
-type SavedOverride = { updatedAt: string; reviewState: ImportBatchItemRecord["reviewState"]; savedQuestionId: string | null };
+type SavedOverride = {
+  updatedAt: string;
+  reviewState: ImportBatchItemRecord["reviewState"];
+  savedQuestionId: string | null;
+  heldForReview?: boolean;
+  answerConfirmed?: boolean;
+  resolvedWarnings?: string[];
+};
 
 const ITEM_ISSUE_CODES = ["needs_review", "unconfirmed", "explanation", "not_publishable"] as const;
 type IssueGroupKey = "unsaved_ready" | (typeof ITEM_ISSUE_CODES)[number];
@@ -143,6 +160,7 @@ export function ImportWorkspace({
   const [filter, setFilter] = useState<ImportListFilter>(
     () => ((batch.progress?.needs ?? 0) > 0 ? "needs_review" : "all"),
   );
+  const [reviewScope, setReviewScope] = useState<ImportReviewScope>("all");
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -199,8 +217,16 @@ export function ImportWorkspace({
       batch.items.map((item) => {
         const override = overrides[item.id];
         const order = override ? compareImportStamps(override.updatedAt, item.updatedAt) : null;
-        let effective = override && order != null && order > 0
-          ? { ...item, reviewState: override.reviewState, savedQuestionId: override.savedQuestionId, updatedAt: override.updatedAt, heldForReview: false }
+        let effective = override && order != null && order >= 0
+          ? {
+              ...item,
+              reviewState: override.reviewState,
+              savedQuestionId: override.savedQuestionId,
+              updatedAt: override.updatedAt,
+              heldForReview: override.heldForReview ?? item.heldForReview,
+              answerConfirmed: override.answerConfirmed ?? item.answerConfirmed,
+              resolvedWarnings: override.resolvedWarnings ?? item.resolvedWarnings,
+            }
           : item;
         const patch = approvalPatches[effective.id];
         if (patch && effective.theory) {
@@ -227,7 +253,22 @@ export function ImportWorkspace({
     [approvalPatches, batch.items, batch.sections, overrides],
   );
 
-  const counts = useMemo(() => {
+  const scopeTotals = useMemo(() => {
+    const tally = { all: 0, objective: 0, theory: 0 };
+    for (const entry of allItems) {
+      tally.all += 1;
+      if (entry.item.itemKind === "theory") tally.theory += 1;
+      else tally.objective += 1;
+    }
+    return tally;
+  }, [allItems]);
+
+  const scopedItems = useMemo(
+    () => allItems.filter((entry) => matchesReviewScope(entry.item, reviewScope)),
+    [allItems, reviewScope],
+  );
+
+  const batchCounts = useMemo(() => {
     const tally = { total: allItems.length, needs: 0, ready: 0, saved: 0, skipped: 0, blocked: 0 };
     for (const entry of allItems) {
       if (entry.status === "needs_review") tally.needs += 1;
@@ -239,20 +280,53 @@ export function ImportWorkspace({
     return tally;
   }, [allItems]);
 
+  const counts = useMemo(() => {
+    const tally = { total: scopedItems.length, needs: 0, ready: 0, saved: 0, skipped: 0, blocked: 0 };
+    for (const entry of scopedItems) {
+      if (entry.status === "needs_review") tally.needs += 1;
+      else if (entry.status === "ready") tally.ready += 1;
+      else if (entry.status === "saved") tally.saved += 1;
+      else if (entry.status === "blocked") tally.blocked += 1;
+      else tally.skipped += 1;
+    }
+    return tally;
+  }, [scopedItems]);
+
   const listFor = useCallback(
-    (nextFilter: ImportListFilter, nextSearch: string) => {
+    (nextFilter: ImportListFilter, nextSearch: string, nextScope: ImportReviewScope = reviewScope) => {
       const needle = nextSearch.trim().toLowerCase();
       return allItems.filter((entry) => {
+        if (!matchesReviewScope(entry.item, nextScope)) return false;
         if (nextFilter !== "all" && entry.status !== nextFilter) return false;
         if (!needle) return true;
-        return itemPreview(entry.item).toLowerCase().includes(needle) || String(itemNumber(entry.item)).includes(needle);
+        const identity = formatItemIdentity(entry.item, t, batch.sections).toLowerCase();
+        return (
+          itemPreview(entry.item).toLowerCase().includes(needle) ||
+          String(itemNumber(entry.item)).includes(needle) ||
+          identity.includes(needle)
+        );
       });
     },
-    [allItems],
+    [allItems, batch.sections, reviewScope, t],
   );
 
-  const items = useMemo(() => listFor(filter, search), [listFor, filter, search]);
-  const readyItems = allItems.filter((entry) => entry.status === "ready").map((entry) => entry.item);
+  const items = useMemo(() => listFor(filter, search, reviewScope), [listFor, filter, search, reviewScope]);
+  const readyItems = scopedItems.filter((entry) => entry.status === "ready").map((entry) => entry.item);
+  const groupedList = useMemo(() => {
+    if (reviewScope !== "theory") return [{ key: "all", label: null as string | null, entries: items }];
+    const groups = new Map<string, typeof items>();
+    for (const entry of items) {
+      const key = theorySectionKey(entry.item);
+      const list = groups.get(key) ?? [];
+      list.push(entry);
+      groups.set(key, list);
+    }
+    return [...groups.entries()].map(([key, entries]) => ({
+      key,
+      label: key.replace(/^SECTION\s+/i, "") || key,
+      entries,
+    }));
+  }, [items, reviewScope]);
 
   const selectedEntry = (selectedId ? allItems.find((entry) => entry.item.id === selectedId) : null) ?? items[0] ?? null;
   const current = selectedEntry?.item ?? null;
@@ -296,14 +370,20 @@ export function ImportWorkspace({
             const savedId = String(formData.get("itemId") ?? "");
             mergeStamp(savedId, result.updatedAt);
             dirtyRef.current = false;
-            if (result.reviewState === "saved" && result.savedQuestionId) {
-              const override: SavedOverride = { updatedAt: result.updatedAt, reviewState: "saved", savedQuestionId: result.savedQuestionId };
-              setOverrides((previous) => ({ ...previous, [savedId]: override }));
-            }
+            const nextState = (result.reviewState ?? batch.items.find((row) => row.id === savedId)?.reviewState ?? "pending") as ImportBatchItemRecord["reviewState"];
+            const override: SavedOverride = {
+              updatedAt: result.updatedAt,
+              reviewState: nextState,
+              savedQuestionId: result.savedQuestionId ?? null,
+              heldForReview: Boolean(result.held),
+              answerConfirmed: result.answerConfirmed,
+              resolvedWarnings: result.resolvedWarnings,
+            };
+            setOverrides((previous) => ({ ...previous, [savedId]: override }));
             if (kind === "save") {
-              if (result.savedQuestionId) setNotice(t("savedToBank"));
-              else if (result.reviewState === "approved" && result.answerConfirmed) setNotice(t("readySaved"));
-              else if (result.held) setNotice(t("savedReviewRequired"));
+              if (result.savedQuestionId && nextState === "saved") setNotice(t("savedToBank"));
+              else if (nextState === "approved" && result.answerConfirmed && !result.held) setNotice(t("readySaved"));
+              else if (result.held || (nextState === "pending" && !result.savedQuestionId)) setNotice(t("changesSavedNotBank"));
               else setNotice(t("changesSaved"));
             } else {
               setNotice(null);
@@ -339,8 +419,8 @@ export function ImportWorkspace({
     const objectiveLinked = objectiveTargets.filter((item) => linkedPaperId(batch, item));
     const theoryTargets = targets.filter((item) => item.itemKind === "theory");
     if (!targets.length || (objectiveLinked.length === 0 && theoryTargets.length === 0)) return;
-    const savedBefore = counts.saved;
-    const needsBefore = counts.needs;
+    const savedBefore = batchCounts.saved;
+    const needsBefore = batchCounts.needs;
     writeLockRef.current = true;
     setPendingKind("bulkSave");
     setBulkReport(null);
@@ -375,10 +455,11 @@ export function ImportWorkspace({
             }
             if (!outcome || "error" in outcome) {
               const reason = outcome && "error" in outcome ? outcome.error : null;
-              const error: BulkSaveItemResult["error"] = reason === "permission" || reason === "paperRequired" ? reason : "saveFailed";
+              const error: BulkSaveItemResult["error"] =
+                reason === "permission" || reason === "paperRequired" || reason === "paperTypeConflict" ? reason : "saveFailed";
               const rest: BulkSaveItemResult[] = group.items.slice(start).map((item) => ({ itemId: item.id, outcome: "failed", error }));
-              results.push(...(error === "permission" || error === "paperRequired" ? rest : rest.slice(0, chunk.length)));
-              if (error === "permission" || error === "paperRequired") stop = true;
+              results.push(...(error === "permission" || error === "paperRequired" || error === "paperTypeConflict" ? rest : rest.slice(0, chunk.length)));
+              if (error === "permission" || error === "paperRequired" || error === "paperTypeConflict") stop = true;
               if (stop) break;
             } else {
               const saved: Record<string, SavedOverride> = {};
@@ -450,8 +531,14 @@ export function ImportWorkspace({
 
   const paperName = paperLabel ?? batch.paperTitle ?? papers.find((paper) => paper.id === batch.examPaperId)?.title ?? null;
   const bulkConfirmEligibleCount = useMemo(
-    () => allItems.filter((entry) => entry.item.itemKind !== "theory" && canBulkConfirmImportItem(entry.item)).length,
-    [allItems],
+    () =>
+      allItems.filter(
+        (entry) =>
+          entry.item.itemKind !== "theory" &&
+          matchesReviewScope(entry.item, reviewScope === "theory" ? "objective" : reviewScope) &&
+          canBulkConfirmImportItem(entry.item),
+      ).length,
+    [allItems, reviewScope],
   );
   const eligibleInFilter = useMemo(
     () => items.filter((entry) => {
@@ -506,8 +593,16 @@ export function ImportWorkspace({
     [batch],
   );
   const paperTypeConflict = useMemo(
-    () => importPaperTypeConflict(documentKind, linkedPaper?.paperType ?? null),
-    [documentKind, linkedPaper?.paperType],
+    () =>
+      importResolvedPaperTypeConflict({
+        documentKind,
+        batchPaperType: linkedPaper?.paperType ?? null,
+        sections: batch.sections.map((section) => ({
+          kind: section.kind,
+          paperType: section.linkedPaper?.paperType ?? null,
+        })),
+      }),
+    [batch.sections, documentKind, linkedPaper?.paperType],
   );
 
   if (batch.items.length === 0) {
@@ -554,19 +649,20 @@ export function ImportWorkspace({
     else setSelectedId(targetId);
   };
 
-  const changeList = (nextFilter: ImportListFilter, nextSearch: string) => {
-    if (nextFilter !== filter) setSelectedIds([]);
+  const changeList = (nextFilter: ImportListFilter, nextSearch: string, nextScope: ImportReviewScope = reviewScope) => {
+    if (nextFilter !== filter || nextScope !== reviewScope) setSelectedIds([]);
     else if (nextSearch !== search) {
-      const visible = new Set(listFor(nextFilter, nextSearch).map((entry) => entry.item.id));
+      const visible = new Set(listFor(nextFilter, nextSearch, nextScope).map((entry) => entry.item.id));
       setSelectedIds((previous) => previous.filter((id) => visible.has(id)));
     }
     setFilter(nextFilter);
     setSearch(nextSearch);
+    setReviewScope(nextScope);
     if (editorDirty) {
       setSelectedId(current?.id ?? null);
       return;
     }
-    setSelectedId(listFor(nextFilter, nextSearch)[0]?.item.id ?? null);
+    setSelectedId(listFor(nextFilter, nextSearch, nextScope)[0]?.item.id ?? null);
   };
 
   const openIssueItem = (itemId: string) => {
@@ -641,8 +737,8 @@ export function ImportWorkspace({
     }
     return hasBlockingImportWarnings(item.warnings, item.resolvedWarnings);
   });
-  const stageStatus = warningBlocked && counts.needs > 0 ? "blocked" : counts.needs > 0 ? "needs" : counts.ready > 0 ? "ready" : counts.saved > 0 ? "saved" : "needs";
-  const journeyStep = counts.needs === 0 && counts.ready === 0 && counts.saved > 0 ? 4 : 3;
+  const stageStatus = warningBlocked && batchCounts.needs > 0 ? "blocked" : batchCounts.needs > 0 ? "needs" : batchCounts.ready > 0 ? "ready" : batchCounts.saved > 0 ? "saved" : "needs";
+  const journeyStep = batchCounts.needs === 0 && batchCounts.ready === 0 && batchCounts.saved > 0 ? 4 : 3;
   const needsPaperLink = !batch.sections.length && !batch.examPaperId && batch.items.some((item) => item.itemKind !== "theory");
   const showPaperBar = Boolean(batch.sections.length) || needsPaperLink || (hasObjective && !answersOnly);
   const allEligibleInFilterSelected =
@@ -654,7 +750,7 @@ export function ImportWorkspace({
         typeLabel: linkedPaper.paperType ? paperTypesT(linkedPaper.paperType as "objective") : null,
       })
     : paperName;
-  const canPublish = Boolean(batch.examPaperId) && counts.needs === 0 && counts.ready === 0 && counts.saved > 0;
+  const canPublish = Boolean(batch.examPaperId) && batchCounts.needs === 0 && batchCounts.ready === 0 && batchCounts.saved > 0;
 
   const filterRow = (value: ImportListFilter, count: number) => (
     <button
@@ -739,8 +835,29 @@ export function ImportWorkspace({
     });
   };
 
+  const scopeTab = (value: ImportReviewScope, count: number, label: string) => (
+    <button
+      key={value}
+      type="button"
+      className={styles.scopeTab}
+      data-active={reviewScope === value || undefined}
+      data-testid={`import-scope-${value}`}
+      aria-pressed={reviewScope === value}
+      onClick={() => changeList(filter, search, value)}
+    >
+      {t("reviewScopeCount", { label, count })}
+    </button>
+  );
+
   const questionFilters = (
     <>
+      {hasTheory && hasObjective ? (
+        <div className={styles.scopeTabs} role="tablist" aria-label={t("reviewScopeAll")}>
+          {scopeTab("all", scopeTotals.all, t("reviewScopeAll"))}
+          {scopeTab("objective", scopeTotals.objective, t("reviewScopeObjective"))}
+          {scopeTab("theory", scopeTotals.theory, t("reviewScopeTheory"))}
+        </div>
+      ) : null}
       <label className={styles.filterSearch}>
         <span className="sr-only">{t("searchQuestions")}</span>
         <input
@@ -811,15 +928,15 @@ export function ImportWorkspace({
             />
           </div>
           <ul className={styles.statusSummary} aria-label={t("batchProgressLabel")}>
-            <li>{t("progressNeeds", { count: counts.needs })}</li>
-            <li>{t("progressReady", { count: counts.ready })}</li>
-            <li>{t("progressSaved", { count: counts.saved })}</li>
+            <li>{t("progressNeeds", { count: batchCounts.needs })}</li>
+            <li>{t("progressReady", { count: batchCounts.ready })}</li>
+            <li>{t("progressSaved", { count: batchCounts.saved })}</li>
           </ul>
           <p className={styles.batchMetaLine}>
             <span data-testid="import-paper-name">{paperName ?? t("noPaper")}</span>
             <span aria-hidden="true">·</span>
             <span data-testid="import-progress">
-              {t("reviewSummary", { total: counts.total, ready: counts.ready, needs: counts.needs })}
+              {t("reviewSummary", { total: batchCounts.total, ready: batchCounts.ready, needs: batchCounts.needs })}
             </span>
             <span aria-hidden="true">·</span>
             <span data-testid="import-stage-status">{t(`stageStatus.${stageStatus}`)}</span>
@@ -852,7 +969,11 @@ export function ImportWorkspace({
               data-testid="import-bulk-confirm"
               onClick={() => runBulkConfirm()}
             >
-              {pendingKind === "bulk" && !selectedIds.length ? t("bulkConfirming") : t("bulkConfirm")}
+              {pendingKind === "bulk" && !selectedIds.length
+                ? t("bulkConfirming")
+                : hasTheory
+                  ? t("bulkConfirmObjectiveOnly")
+                  : t("bulkConfirm")}
             </button>
           ) : null}
           {selectedIds.length ? (
@@ -926,8 +1047,11 @@ export function ImportWorkspace({
                       missingFromSource: reparsePreview.missingFromSource,
                       draftNeedsReview: reparsePreview.draftNeedsReview,
                     }),
+                reparsePreview.blockedPublished > 0 ? t("reparse.blocked") : null,
                 t("reparse.staleExtractorNote"),
-              ].join("\n\n")
+              ]
+                .filter(Boolean)
+                .join("\n\n")
             : ""
         }
         cancelLabel={t("reparse.cancel")}
@@ -971,7 +1095,25 @@ export function ImportWorkspace({
             router.refresh();
           });
         }}
-      />
+      >
+        {reparsePreview && !reparsePreview.ambiguous ? (
+          <details className={styles.reparseDetails}>
+            <summary>{t("reparse.viewDetails")}</summary>
+            <pre>
+              {t("reparse.details", {
+                updateWorking: reparsePreview.updateWorking,
+                keepEdits: reparsePreview.keepEdits,
+                savedLinks: reparsePreview.savedLinks,
+                blockedPublished: reparsePreview.blockedPublished,
+                unchanged: reparsePreview.unchanged,
+                newQuestions: reparsePreview.newQuestions,
+                missingFromSource: reparsePreview.missingFromSource,
+                draftNeedsReview: reparsePreview.draftNeedsReview,
+              })}
+            </pre>
+          </details>
+        ) : null}
+      </ConfirmDialog>
       {showPaperBar ? (
         <div className={styles.paperBar} data-testid="import-paper-bar">
           {batch.sections.length ? (
@@ -1189,36 +1331,49 @@ export function ImportWorkspace({
             </div>
           ) : null}
           <ol className={styles.itemList} aria-label={t("questionList")}>
-            {items.map(({ item, status, display }) => {
-              const badge = item.itemKind === "theory" ? display : status;
-              return (
-              <li key={item.id} className={styles.itemRow}>
-                <input
-                  type="checkbox"
-                  className={styles.itemCheck}
-                  checked={selectedIds.includes(item.id)}
-                  aria-label={t("selectQuestion", { number: itemNumber(item) })}
-                  onChange={() => toggleSelected(item.id)}
-                />
-                <button
-                  type="button"
-                  className={styles.itemButton}
-                  data-active={current?.id === item.id || undefined}
-                  aria-current={current?.id === item.id || undefined}
-                  data-testid={`import-item-${itemNumber(item)}`}
-                  onClick={() => requestNavigate(item.id)}
-                >
-                  <span className={styles.itemHead}>
-                    <span className={styles.itemNumber}>Q{itemNumber(item)}</span>
-                    <span className={styles.statusTag} data-status={badge} data-kind={item.itemKind === "theory" ? "theory" : undefined}>{t(`statuses.${badge}`)}</span>
-                  </span>
-                  <span className={styles.itemPreview}>{itemPreview(item)}</span>
-                  {hasTheory && hasObjective ? <span className={styles.changesTag}>{t(item.itemKind === "theory" ? "sectionKinds.theory" : "sectionKinds.objective")}</span> : null}
-                  {status === "needs_review" && item.heldForReview ? <span className={styles.changesTag}>{t("changesSavedTag")}</span> : null}
-                </button>
+            {groupedList.map((group) => (
+              <li key={group.key} className={styles.itemGroup}>
+                {group.label ? (
+                  <p className={styles.itemGroupLabel} data-testid={`import-theory-group-${group.key}`}>
+                    {t("theorySectionGroup", { label: group.label })}
+                  </p>
+                ) : null}
+                <ol className={styles.itemGroupList}>
+                  {group.entries.map(({ item, status, display }) => {
+                    const badge = item.itemKind === "theory" ? display : status;
+                    const identity = formatItemIdentity(item, t, batch.sections);
+                    return (
+                      <li key={item.id} className={styles.itemRow}>
+                        <input
+                          type="checkbox"
+                          className={styles.itemCheck}
+                          checked={selectedIds.includes(item.id)}
+                          aria-label={identity}
+                          onChange={() => toggleSelected(item.id)}
+                        />
+                        <button
+                          type="button"
+                          className={styles.itemButton}
+                          data-active={current?.id === item.id || undefined}
+                          aria-current={current?.id === item.id || undefined}
+                          data-testid={`import-item-${item.itemKind === "theory" ? "theory" : "objective"}-${itemNumber(item)}`}
+                          data-identity={identity}
+                          onClick={() => requestNavigate(item.id)}
+                        >
+                          <span className={styles.itemHead}>
+                            <span className={styles.itemNumber}>{identity}</span>
+                            <span className={styles.statusTag} data-status={badge} data-kind={item.itemKind === "theory" ? "theory" : undefined}>{t(`statuses.${badge}`)}</span>
+                          </span>
+                          <span className={styles.itemPreview}>{itemPreview(item)}</span>
+                          {status === "saved" ? <span className={styles.changesTag}>{t("savedToBankTag")}</span> : null}
+                          {status === "needs_review" && item.heldForReview ? <span className={styles.changesTag}>{t("changesSavedTag")}</span> : null}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
               </li>
-              );
-            })}
+            ))}
           </ol>
         </aside>
 
@@ -1228,6 +1383,7 @@ export function ImportWorkspace({
               key={current.id}
               batchId={batch.id}
               item={current}
+              sections={batch.sections}
               reviewerNames={batch.reviewerNames}
               sectionLinked={Boolean(batch.sections.find((section) => section.id === current.sectionId)?.examPaperId)}
               getUpdatedAt={() => stampFor(current.id)}
@@ -1261,6 +1417,8 @@ export function ImportWorkspace({
               key={current.id}
               batchId={batch.id}
               item={current}
+              sections={batch.sections}
+              sectionLinked={Boolean(linkedPaperId(batch, current))}
               itemUpdatedAt={itemTimestamps[current.id] ?? current.updatedAt}
               getUpdatedAt={() => stampFor(current.id)}
               adoptVersion={(updatedAt) => mergeStamp(current.id, updatedAt)}
@@ -1525,6 +1683,8 @@ function PaperAttach({
 function ReviewPanel({
   batchId,
   item,
+  sections,
+  sectionLinked,
   itemUpdatedAt,
   getUpdatedAt,
   adoptVersion,
@@ -1542,6 +1702,8 @@ function ReviewPanel({
 }: {
   batchId: string;
   item: ImportBatchItemRecord;
+  sections: ImportBatchRecord["sections"];
+  sectionLinked: boolean;
   itemUpdatedAt: string;
   getUpdatedAt: () => string;
   adoptVersion: (updatedAt: string) => void;
@@ -1563,6 +1725,9 @@ function ReviewPanel({
   const [localError, setLocalError] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<"answer" | "warning" | "save" | "duplicate" | null>(null);
   const [skipPrompt, setSkipPrompt] = useState(false);
+  const [confirmReviewOpen, setConfirmReviewOpen] = useState(false);
+  const [confirmReviewAck, setConfirmReviewAck] = useState(false);
+  const [linkPaperPrompt, setLinkPaperPrompt] = useState(false);
   const [explanationExpanded, setExplanationExpanded] = useState(false);
   const dirtyNow = useRef(false);
   const seenItem = useRef(item.id);
@@ -1611,6 +1776,9 @@ function ReviewPanel({
       setConflict(false);
       setLatest(null);
       setSkipPrompt(false);
+      setConfirmReviewOpen(false);
+      setConfirmReviewAck(false);
+      setLinkPaperPrompt(false);
       return;
     }
     if (order != null && order < 0) return;
@@ -1625,8 +1793,22 @@ function ReviewPanel({
     }
   }, [item.id, item.updatedAt, item.working, item.answerConfirmed, item.resolvedWarnings, item.duplicateDecision, item.linkedQuestionId]);
 
-  const explanationWarnings = item.warnings.filter((warning) => isExplanationWarning(warning.code));
-  const otherWarnings = item.warnings.filter((warning) => !isExplanationWarning(warning.code));
+  const explanationWarnings = item.warnings.filter((warning) => isExplanationMismatchWarning(warning.code));
+  const otherWarnings = item.warnings.filter((warning) => !isExplanationMismatchWarning(warning.code));
+
+  const pendingReviewWarnings = item.warnings.filter(
+    (warning) =>
+      isExplanationMismatchWarning(warning.code) &&
+      !acknowledged.includes(warning.code) &&
+      !item.resolvedWarnings.includes(warning.code),
+  );
+  const hardContentErrors = item.warnings.filter(
+    (warning) =>
+      warning.severity === "error" &&
+      !acknowledged.includes(warning.code) &&
+      !item.resolvedWarnings.includes(warning.code) &&
+      warning.code === "unsupported_content",
+  );
 
   const buildForm = (patch: {
     reviewState?: string;
@@ -1636,6 +1818,7 @@ function ReviewPanel({
     duplicateDecision?: string | null;
     linkedQuestionId?: string | null;
     workingOverride?: ImportWorking;
+    acknowledgeOverride?: string[];
   }) => {
     const nextWorking = patch.workingOverride ?? working;
     const fd = new FormData();
@@ -1649,11 +1832,12 @@ function ReviewPanel({
     fd.set("topicId", nextWorking.topicId ?? "");
     fd.set("difficulty", nextWorking.difficulty ?? "");
     fd.set("sourceLabel", nextWorking.sourceLabel ?? "");
+    fd.set("assetsJson", JSON.stringify(nextWorking.assets ?? item.working.assets ?? []));
     fd.set("reviewState", patch.reviewState ?? item.reviewState);
     fd.set("duplicateDecision", patch.duplicateDecision ?? duplicateDecision ?? "");
     fd.set("linkedQuestionId", patch.linkedQuestionId ?? linkedQuestionId ?? "");
     fd.set("answerConfirmed", String(patch.answerConfirmed ?? false));
-    fd.set("acknowledgeWarnings", JSON.stringify(acknowledged));
+    fd.set("acknowledgeWarnings", JSON.stringify(patch.acknowledgeOverride ?? acknowledged));
     if (patch.reviewEvent) {
       fd.set("reviewEvent", patch.reviewEvent);
       if (patch.eventRef) fd.set("eventRef", patch.eventRef);
@@ -1665,6 +1849,9 @@ function ReviewPanel({
     onOk: (updatedAt) => {
       acceptedAt.current = updatedAt;
       setBaseline(workingSnapshot(source));
+      setConfirmReviewOpen(false);
+      setConfirmReviewAck(false);
+      setLinkPaperPrompt(false);
     },
     onError: (error) => {
       setProtectedEdit(error === "protected");
@@ -1675,13 +1862,50 @@ function ReviewPanel({
     },
   });
 
+  const identity = formatItemIdentity(item, t, sections);
+  const answerConfirmedNow = explicitSelection || confirmChecked;
+
   const saveChanges = () => {
     setLocalError(null);
     setFieldError(null);
     setProtectedEdit(false);
-    onSave(buildForm({
-      answerConfirmed: explicitSelection || confirmChecked,
-    }), "save", savedHooks(working));
+    if (!sectionLinked) {
+      setLinkPaperPrompt(true);
+      return;
+    }
+    if (hardContentErrors.length) {
+      onSave(buildForm({ answerConfirmed: answerConfirmedNow }), "save", savedHooks(working));
+      return;
+    }
+    if (pendingReviewWarnings.length && answerConfirmedNow) {
+      setConfirmReviewAck(false);
+      setConfirmReviewOpen(true);
+      return;
+    }
+    onSave(buildForm({ answerConfirmed: answerConfirmedNow }), "save", savedHooks(working));
+  };
+
+  const confirmReviewAndSave = () => {
+    if (!confirmReviewAck) return;
+    const codes = [
+      ...new Set([
+        ...acknowledged,
+        ...pendingReviewWarnings.map((warning) => warning.code),
+        ...explanationWarnings.map((warning) => warning.code),
+      ]),
+    ];
+    if (!codes.length && !pendingReviewWarnings.length) return;
+    setAcknowledged(codes);
+    setLocalError(null);
+    setFieldError(null);
+    onSave(
+      buildForm({
+        answerConfirmed: true,
+        acknowledgeOverride: codes,
+      }),
+      "save",
+      savedHooks(working),
+    );
   };
 
   const skipItem = (keepEdits: boolean) => {
@@ -1710,8 +1934,9 @@ function ReviewPanel({
   return (
     <section className={styles.review} aria-labelledby="import-review-title">
       <div className={styles.reviewHead}>
-        <h3 id="import-review-title">{t("reviewTitle", { number: item.sourceNumber ?? item.sequence })}</h3>
+        <h3 id="import-review-title" data-testid="import-review-identity">{identity}</h3>
         <span className={styles.reviewTags}>
+          {status === "saved" ? <span className={styles.changesTag} data-testid="import-saved-bank">{t("savedToBankTag")}</span> : null}
           {status === "needs_review" && item.heldForReview && !dirty ? <span className={styles.changesTag} data-testid="import-changes-saved">{t("changesSavedTag")}</span> : null}
           <span className={styles.statusTag} data-status={status} data-testid="import-review-status">{t(`statuses.${status}`)}</span>
         </span>
@@ -1744,7 +1969,7 @@ function ReviewPanel({
               {t("selectedAnswer", { label: selected.label })}
             </p>
           ) : null}
-          <div className={styles.options}>
+          <div className={styles.options} id="import-answer-options">
             {working.options.map((option, optionIndex) => {
               const labelMatches = working.options.filter(
                 (row) => row.label.trim().toUpperCase() === option.label.trim().toUpperCase(),
@@ -1849,6 +2074,7 @@ function ReviewPanel({
               <p className={styles.extractedExplanation}>{item.extracted.explanation}</p>
             </details>
           ) : null}
+          <ImportAssetGallery assets={working.assets ?? item.working.assets ?? []} t={t} />
           {fieldError === "warning" && localError ? <p className={styles.error} role="alert">{localError}</p> : null}
           <ExplanationReview
             warnings={explanationWarnings}
@@ -1865,8 +2091,19 @@ function ReviewPanel({
             resolvedWarnings={acknowledged}
             extractedOnly={false}
             explanation={working.explanation}
+            selectedAnswer={working.correctOptionLabel}
             t={t}
           />
+          {item.heldForReview && !dirty && status === "needs_review" ? (
+            <SaveReviewReasons
+              item={item}
+              working={working}
+              acknowledged={acknowledged}
+              confirmChecked={confirmChecked}
+              sectionLinked={sectionLinked}
+              t={t}
+            />
+          ) : null}
         </div>
         {item.duplicateMatches.length ? (
           <div className={styles.fieldGrid}>
@@ -1947,6 +2184,62 @@ function ReviewPanel({
         alternative={{ label: t("skipDiscard"), onSelect: () => skipItem(false) }}
         onCancel={() => setSkipPrompt(false)}
         onConfirm={() => skipItem(true)}
+      />
+      <ConfirmDialog
+        open={confirmReviewOpen}
+        title={t("confirmReviewTitle")}
+        description={t("confirmReviewBody")}
+        cancelLabel={t("confirmReviewBack")}
+        confirmLabel={t("confirmReviewSave")}
+        pending={pendingKind === "save"}
+        confirmDisabled={!confirmReviewAck}
+        wide
+        testId="import-confirm-review"
+        confirmTestId="import-confirm-review-save"
+        onCancel={() => {
+          setConfirmReviewOpen(false);
+          setConfirmReviewAck(false);
+        }}
+        onConfirm={confirmReviewAndSave}
+      >
+        <div className={styles.confirmReviewBody}>
+          <p className={styles.confirmReviewIdentity} data-testid="import-confirm-review-identity">{identity}</p>
+          {selected ? (
+            <p className={styles.hint} data-testid="import-confirm-review-answer">
+              {t("answerConfirmedState", { label: selected.label })} — {selected.text}
+            </p>
+          ) : null}
+          <ul className={styles.warnings} data-testid="import-confirm-review-warnings">
+            {pendingReviewWarnings.map((warning, index) => (
+              <li key={warningInstanceKey(warning, index, "confirm-review")} data-severity={warning.severity}>
+                {explanationIssueText(warning, working.explanation, t)}
+              </li>
+            ))}
+          </ul>
+          <label className={styles.confirmCheck}>
+            <input
+              type="checkbox"
+              data-testid="import-confirm-review-ack"
+              checked={confirmReviewAck}
+              onChange={(event) => setConfirmReviewAck(event.currentTarget.checked)}
+            />
+            <span>{t("confirmReviewAck")}</span>
+          </label>
+        </div>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={linkPaperPrompt}
+        title={t("saveReasonLinkPaper")}
+        description={t("linkPaperBeforeSave")}
+        cancelLabel={t("confirmReviewBack")}
+        confirmLabel={t("choosePaper")}
+        pending={false}
+        testId="import-link-paper-prompt"
+        onCancel={() => setLinkPaperPrompt(false)}
+        onConfirm={() => {
+          setLinkPaperPrompt(false);
+          document.getElementById("import-sections")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }}
       />
       {(fieldError === "save" || fieldError === "duplicate") && localError ? <p className={styles.error} role="alert" data-testid="import-save-error">{localError}</p> : null}
       {conflict ? (
@@ -2045,6 +2338,77 @@ function explanationIssueText(
   return warning.message;
 }
 
+function ImportAssetGallery({
+  assets,
+  t,
+}: {
+  assets: NonNullable<ImportWorking["assets"]>;
+  t: ReturnType<typeof useTranslations<"admin.import">>;
+}) {
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  const [enlarged, setEnlarged] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const next: Record<string, string> = {};
+      for (const asset of assets) {
+        if (!asset.storagePath) continue;
+        const result = await signImportAssetAction(asset.storagePath);
+        if (result && "url" in result && !cancelled) next[asset.id] = result.url;
+      }
+      if (!cancelled) setUrls(next);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [assets]);
+  if (!assets.length) return null;
+  return (
+    <section className={styles.assetGallery} aria-label={t("assetsTitle")} data-testid="import-asset-gallery">
+      <h4 className={styles.sectionLabel}>{t("assetsTitle")}</h4>
+      <ul className={styles.assetList}>
+        {assets.map((asset) => {
+          const url = asset.storagePath ? urls[asset.id] : null;
+          return (
+            <li key={asset.id} className={styles.assetCard} data-role={asset.role}>
+              <p className={styles.hint}>
+                {t("assetRole", { role: t(`assetRoles.${asset.role}` as "assetRoles.question") })}
+                {asset.staffReplacement ? ` · ${t("assetReplaced")}` : asset.recovered ? ` · ${t("assetRecovered")}` : null}
+              </p>
+              {url ? (
+                <button type="button" className={styles.assetThumb} onClick={() => setEnlarged(url)} aria-label={t("assetEnlarge")}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={url} alt={asset.alt || t("assetsTitle")} />
+                </button>
+              ) : (
+                <p className={styles.hint}>{asset.alt || t("assetPending")}</p>
+              )}
+              <label className={styles.confirmCheck}>
+                <span className="sr-only">{t("assetAlt")}</span>
+                <input
+                  className={common.input}
+                  value={asset.alt}
+                  readOnly
+                  aria-label={t("assetAlt")}
+                />
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+      {enlarged ? (
+        <div className={styles.assetLightbox} role="dialog" aria-modal="true" aria-label={t("assetEnlarge")}>
+          <button type="button" className={common.buttonSecondary} onClick={() => setEnlarged(null)}>
+            {t("assetClose")}
+          </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={enlarged} alt="" />
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 function ExplanationReview({
   warnings,
   acknowledged,
@@ -2069,13 +2433,14 @@ function ExplanationReview({
     groups.set(text, list);
   }
   return (
-    <section className={styles.warningPanel} aria-label={t("explanationReview")}>
+    <section id="import-explanation-review" className={styles.warningPanel} aria-label={t("explanationReview")}>
       <h4 className={styles.sectionLabel}>{t("explanationReview")}</h4>
       <ul className={styles.warnings}>
-        {[...groups.entries()].map(([text, group]) => {
+        {[...groups.entries()].map(([text, group], groupIndex) => {
           const checked = group.every((warning) => acknowledged.includes(warning.code));
+          const key = group.map((warning, index) => warningInstanceKey(warning, index, `explain-${groupIndex}`)).join("|");
           return (
-            <li key={group.map((warning) => warning.code).join("|")} data-severity={group[0]?.severity}>
+            <li key={key} data-severity={group[0]?.severity} data-warning-key={key}>
               <span>{text}</span>
               <label className={styles.confirmCheck}>
                 <input
@@ -2101,8 +2466,14 @@ function warningText(
   warning: ImportBatchItemRecord["warnings"][number],
   explanation: string | null | undefined,
   t: ReturnType<typeof useTranslations<"admin.import">>,
+  selectedAnswer?: string | null,
 ) {
-  if (!isExplanationWarning(warning.code)) return warning.message;
+  if (warning.code === "missing_answer_candidate" && selectedAnswer) {
+    return t("warningAnswerNowSelected", { label: selectedAnswer });
+  }
+  if (!isExplanationWarning(warning.code)) {
+    return extractedStyleWarning(warning) ? t("warningExtractionOnly", { message: warning.message }) : warning.message;
+  }
   if ((explanation ?? "").trim()) {
     return warning.code === "missing_explanation" || warning.code === "explanation_possibly_displaced"
       ? t("warningMissingOriginal")
@@ -2111,17 +2482,72 @@ function warningText(
   return t("warningStillMissing");
 }
 
+function extractedStyleWarning(warning: ImportBatchItemRecord["warnings"][number]) {
+  return warning.code === "manual_numbering" || warning.code === "missing_answer_candidate" || warning.code === "weak_answer_signal";
+}
+
+function SaveReviewReasons({
+  item,
+  working,
+  acknowledged,
+  confirmChecked,
+  sectionLinked,
+  t,
+}: {
+  item: ImportBatchItemRecord;
+  working: ImportWorking;
+  acknowledged: string[];
+  confirmChecked: boolean;
+  sectionLinked: boolean;
+  t: ReturnType<typeof useTranslations<"admin.import">>;
+}) {
+  const reasons: { id: string; label: string; href?: string }[] = [];
+  const selected = (working.correctOptionLabel ?? "").trim();
+  if (!selected || (!confirmChecked && !item.answerConfirmed)) {
+    reasons.push({ id: "confirm-answer", label: t("saveReasonConfirmAnswer"), href: "#import-answer-options" });
+  }
+  const openExplanation = item.warnings.some(
+    (warning) =>
+      isExplanationMismatchWarning(warning.code) &&
+      !acknowledged.includes(warning.code) &&
+      !item.resolvedWarnings.includes(warning.code),
+  );
+  if (openExplanation) reasons.push({ id: "explanation", label: t("saveReasonExplanation"), href: "#import-explanation-review" });
+  if (!sectionLinked) reasons.push({ id: "paper", label: t("saveReasonLinkPaper"), href: "#import-sections" });
+  if (item.duplicateMatches.length && !item.duplicateDecision) {
+    reasons.push({ id: "duplicate", label: t("saveReasonDuplicate") });
+  }
+  if (item.warnings.some((warning) => warning.severity === "error" && warning.code === "unsupported_content" && !acknowledged.includes(warning.code))) {
+    reasons.push({ id: "unsupported", label: t("saveReasonUnsupported") });
+  }
+  if (!reasons.length) reasons.push({ id: "generic", label: t("saveReasonGeneric") });
+  return (
+    <div className={styles.theoryNote} data-testid="import-save-reasons">
+      <strong>{t("saveReasonsTitle")}</strong>
+      <ul className={styles.saveReasons}>
+        {reasons.map((reason) => (
+          <li key={reason.id}>
+            {reason.href ? <a href={reason.href}>{reason.label}</a> : reason.label}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function WarningList({
   warnings,
   resolvedWarnings,
   extractedOnly,
   explanation,
+  selectedAnswer,
   t,
 }: {
   warnings: ImportBatchItemRecord["warnings"];
   resolvedWarnings: string[];
   extractedOnly: boolean;
   explanation?: string | null;
+  selectedAnswer?: string | null;
   t: ReturnType<typeof useTranslations<"admin.import">>;
 }) {
   if (!warnings.length) return null;
@@ -2129,13 +2555,16 @@ function WarningList({
     <ul className={styles.warnings} data-scope={extractedOnly ? "extracted" : undefined}>
       {warnings.map((warning, index) => {
         const resolved = resolvedWarnings.includes(warning.code);
+        const key = warningInstanceKey(warning, index, extractedOnly ? "extracted" : "working");
         return (
           <li
-            key={`${warning.code}:${index}:${warning.message}`}
+            key={key}
             data-severity={warning.severity}
             data-resolved={resolved || undefined}
+            data-warning-key={key}
+            data-testid={`import-warning-${warning.code}`}
           >
-            <span>{extractedOnly ? t("extractedWarning", { message: warning.message }) : warningText(warning, explanation, t)}</span>
+            <span>{extractedOnly ? t("extractedWarning", { message: warning.message }) : warningText(warning, explanation, t, selectedAnswer)}</span>
             {resolved ? <span className={styles.resolvedTag}>{t("warningResolvedTag")}</span> : null}
           </li>
         );

@@ -101,6 +101,7 @@ export type ImportLinkedPaper = {
   year: number | null;
   paperType: string | null;
   paperNumber: string | null;
+  examBody: string | null;
   durationMinutes: number | null;
   expectedQuestionCount: number | null;
   questionCount: number | null;
@@ -111,8 +112,10 @@ export type ImportPaperOption = {
   title: string;
   paperType: string | null;
   subjectId: string | null;
+  subjectName: string | null;
   year: number | null;
   paperNumber: string | null;
+  examBody: string | null;
 };
 
 export type ImportSubjectOption = { id: string; name: string };
@@ -144,6 +147,7 @@ type PaperFact = {
   year: number | null;
   paperType: string | null;
   paperNumber: string | null;
+  examBody: string | null;
   durationMinutes: number | null;
   expectedQuestionCount: number | null;
   questionCount: number | null;
@@ -194,7 +198,7 @@ async function loadPaperFacts(supabase: Client, ids: string[]) {
   if (!unique.length) return facts;
   const { data } = await supabase
     .from("exam_papers")
-    .select("id, title, year, paper_type, paper_number, duration_minutes, expected_question_count, subjects(name)")
+    .select("id, title, year, paper_type, paper_number, exam_body, duration_minutes, expected_question_count, subjects(name)")
     .in("id", unique);
   const { data: members, error: membersError } = await supabase
     .from("exam_paper_questions")
@@ -216,6 +220,7 @@ async function loadPaperFacts(supabase: Client, ids: string[]) {
       year: row.year == null ? null : Number(row.year),
       paperType: row.paper_type ? String(row.paper_type) : null,
       paperNumber: row.paper_number ? String(row.paper_number).trim() || null : null,
+      examBody: row.exam_body ? String(row.exam_body).trim() || null : null,
       durationMinutes: row.duration_minutes == null ? null : Number(row.duration_minutes),
       expectedQuestionCount: row.expected_question_count == null ? null : Number(row.expected_question_count),
       questionCount: membersError ? null : counts.get(id) ?? 0,

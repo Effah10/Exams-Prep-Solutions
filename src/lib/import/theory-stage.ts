@@ -20,6 +20,8 @@ export type TheoryContentPart = {
 export type TheoryContentTree = {
   prompt: string;
   sourceLabel: string | null;
+  /** Source section identity from the document (e.g. SECTION A — …). Independent of paper type. */
+  section?: string | null;
   /** Explicit question total. Null or omitted means unknown. Never inferred. */
   totalMarks?: number | null;
   parts: TheoryContentPart[];
@@ -103,6 +105,7 @@ export function theoryTreeFromQuestion(question: ExtractedTheoryQuestion): Theor
   const tree: TheoryContentTree = {
     prompt: presentPrompt(question.prompt, question.sourceLabel ?? ""),
     sourceLabel: question.sourceLabel,
+    section: question.section,
     totalMarks: null,
     parts: question.parts.map((part, index) => contentPart(part, null, index)),
   };
@@ -273,6 +276,7 @@ export function correctionTree(tree: TheoryContentTree): TheoryContentTree {
   const next: TheoryContentTree = {
     prompt: tree.prompt,
     sourceLabel: tree.sourceLabel,
+    section: tree.section ?? null,
     totalMarks: storedMark(tree.totalMarks),
     parts: tree.parts.map(copyPart),
   };
@@ -445,6 +449,7 @@ function parseTheoryContent(raw: unknown): TheoryContentTree {
   const tree: TheoryContentTree = {
     prompt: typeof value.prompt === "string" ? value.prompt : "",
     sourceLabel: typeof value.sourceLabel === "string" ? value.sourceLabel : null,
+    section: typeof value.section === "string" ? value.section : null,
     totalMarks: storedMark(value.totalMarks),
     parts: Array.isArray(value.parts) ? value.parts.map(parsePart) : [],
   };

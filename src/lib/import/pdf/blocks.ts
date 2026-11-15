@@ -17,6 +17,7 @@ export function blocksFromPlainText(text: string): Block[] {
       runs: [{ text: trimmed, bold: false, italic: false, underline: false, highlight: null, color: null }],
       text: trimmed,
       unsupported: [],
+      mediaRefs: [],
     });
   }
   return blocks;

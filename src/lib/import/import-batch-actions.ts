@@ -14,6 +14,8 @@ import {
   MAX_IMPORT_PDF_BYTES,
   importDocumentKind,
   importPaperTypeConflict,
+  importResolvedPaperTypeConflict,
+  importSectionPaperCompatible,
   importUiStatus,
   type ImportWorking,
 } from "@/lib/import/batch-rules";
@@ -80,6 +82,16 @@ async function editor(): Promise<{ supabase: Awaited<ReturnType<typeof createSup
 
 function parseWorking(raw: FormData): ImportWorking {
   const options = JSON.parse(String(raw.get("optionsJson") ?? "[]")) as ImportWorking["options"];
+  let assets: ImportWorking["assets"];
+  const assetsRaw = String(raw.get("assetsJson") ?? "").trim();
+  if (assetsRaw) {
+    try {
+      const parsed = JSON.parse(assetsRaw) as unknown;
+      if (Array.isArray(parsed)) assets = parsed as NonNullable<ImportWorking["assets"]>;
+    } catch {
+      assets = undefined;
+    }
+  }
   return {
     questionText: String(raw.get("questionText") ?? ""),
     options,
@@ -88,7 +100,22 @@ function parseWorking(raw: FormData): ImportWorking {
     topicId: String(raw.get("topicId") ?? "") || null,
     difficulty: (String(raw.get("difficulty") ?? "") || null) as ImportWorking["difficulty"],
     sourceLabel: String(raw.get("sourceLabel") ?? "") || null,
+    ...(assets?.length ? { assets } : {}),
   };
+}
+
+export async function signImportAssetAction(storagePath: string): Promise<{ ok: true; url: string } | { error: string }> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  if (!storagePath || storagePath.includes("..") || !/^[0-9a-f-]{36}\/assets\//i.test(storagePath)) {
+    return { error: "invalid" };
+  }
+  try {
+    const { signImportAsset } = await import("@/lib/import/import-storage");
+    return { ok: true, url: await signImportAsset(storagePath) };
+  } catch {
+    return { error: "storageFailed" };
+  }
 }
 
 export type ImportUploadState = {
@@ -941,7 +968,7 @@ export type BulkSaveItemResult = {
   updatedAt?: string;
   reviewState?: string;
   savedQuestionId?: string | null;
-  error?: ImportSaveError | "busy";
+  error?: ImportSaveError | "busy" | "paperTypeConflict";
 };
 
 export type BulkSaveResult =
@@ -974,15 +1001,40 @@ export async function saveReadyImportItemsAction(batchId: string, entries: BulkS
 
   const { data: batchRow } = await session.supabase.from("import_batches").select("id, exam_paper_id").eq("id", batchId).maybeSingle();
   if (!batchRow) return { error: "notFound" };
-  if (!batchRow.exam_paper_id) return { error: "paperRequired" };
 
   const batch = await loadImportBatch(session.supabase, batchId);
-  const { data: paper } = await session.supabase.from("exam_papers").select("paper_type").eq("id", batchRow.exam_paper_id).maybeSingle();
-  if (batch) {
-    const kinds = batch.items.map((item) => item.itemKind);
-    const documentKind = importDocumentKind(kinds, (batch.summary.contentKind as string | null) ?? null) ?? importDocumentKind(kinds, null);
-    const conflict = importPaperTypeConflict(documentKind, paper?.paper_type ? String(paper.paper_type) : null);
-    if (conflict !== "none") return { error: "paperTypeConflict" };
+  if (!batch) return { error: "notFound" };
+  const kinds = batch.items.map((item) => item.itemKind);
+  const documentKind = importDocumentKind(kinds, (batch.summary.contentKind as string | null) ?? null) ?? importDocumentKind(kinds, null);
+  const sectionPaperFacts = batch.sections.map((section) => ({
+    kind: section.kind,
+    paperType: section.linkedPaper?.paperType ?? null,
+  }));
+  const mixedResolved = importResolvedPaperTypeConflict({
+    documentKind,
+    batchPaperType: batch.paperType ?? null,
+    sections: sectionPaperFacts,
+  }) === "none";
+  // Section-linked items save against their own paper. Only fall back to the batch Mixed check
+  // when an entry has no section paper of its own.
+  const entryPaperOk = entries.every((entry) => {
+    const item = batch.items.find((row) => row.id === entry.itemId);
+    if (!item) return false;
+    const section = item.sectionId ? batch.sections.find((row) => row.id === item.sectionId) : null;
+    if (section?.examPaperId) {
+      const kind = item.itemKind === "theory" ? "theory" : "objective";
+      return importSectionPaperCompatible(kind, section.linkedPaper?.paperType ?? null);
+    }
+    return mixedResolved && Boolean(batchRow.exam_paper_id);
+  });
+  if (!entryPaperOk) {
+    const anyPaper = entries.some((entry) => {
+      const item = batch.items.find((row) => row.id === entry.itemId);
+      if (!item) return false;
+      if (item.sectionId && batch.sections.some((row) => row.id === item.sectionId && row.examPaperId)) return true;
+      return Boolean(batchRow.exam_paper_id);
+    });
+    return { error: anyPaper ? "paperTypeConflict" : "paperRequired" };
   }
 
   const { data: rows, error: rowsError } = await session.supabase

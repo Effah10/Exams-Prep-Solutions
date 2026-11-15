@@ -28,6 +28,8 @@ export type ZipArchive = {
   has(name: string): boolean;
   /** Returns the entry as UTF-8 text, or null when it does not exist. */
   text(name: string): string | null;
+  /** Returns the entry bytes, or null when it does not exist. */
+  bytes(name: string): Uint8Array | null;
 };
 
 const EOCD = 0x06054b50;
@@ -102,6 +104,10 @@ export function readZip(input: Uint8Array, limits: ZipLimits = DEFAULT_ZIP_LIMIT
     text: (name) => {
       const entry = entries.get(name);
       return entry ? read(entry).toString("utf8") : null;
+    },
+    bytes: (name) => {
+      const entry = entries.get(name);
+      return entry ? new Uint8Array(read(entry)) : null;
     },
   };
 }

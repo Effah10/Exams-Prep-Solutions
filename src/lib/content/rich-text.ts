@@ -6,6 +6,7 @@
  *   - item / * item       bulleted list
  *   1. item               numbered list
  *   **bold**  *italic*    emphasis (\* for a literal asterisk)
+ *   ![alt](eps-asset:path)  authorised import/question figure
  *   \( ... \)             inline maths      \[ ... \]  displayed maths
  *
  * Maths supports x^2, x^{10}, H_2O, a_{n}, \frac{a}{b}, \sqrt{x}, \sqrt[3]{x}, \text{...}, common
@@ -34,7 +35,8 @@ export type Inline =
 export type Block =
   | { type: "paragraph"; children: Inline[] }
   | { type: "list"; ordered: boolean; start: number; items: Inline[][] }
-  | { type: "math"; nodes: MathNode[]; raw?: string };
+  | { type: "math"; nodes: MathNode[]; raw?: string }
+  | { type: "figure"; alt: string; src: string };
 
 const ESCAPED_STAR = "\uE000";
 const MAX_DEPTH = 12;
@@ -391,6 +393,7 @@ export function parseInline(source: string): Inline[] {
 
 const BULLET = /^\s*[-*•]\s+(.*)$/;
 const NUMBERED = /^\s*(\d{1,3})[.)]\s+(.*)$/;
+const FIGURE = /^!\[([^\]]*)\]\((eps-asset:[^)\s]+)\)$/;
 
 export function parseRichText(source: string): Block[] {
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
@@ -414,6 +417,14 @@ export function parseRichText(source: string): Block[] {
     if (!trimmed) {
       flushParagraph();
       flushList();
+      continue;
+    }
+
+    const figure = FIGURE.exec(trimmed);
+    if (figure) {
+      flushParagraph();
+      flushList();
+      blocks.push({ type: "figure", alt: figure[1], src: figure[2] });
       continue;
     }
 
@@ -541,6 +552,7 @@ export function richTextToPlain(source: string): string {
     .map((block) => {
       if (block.type === "paragraph") return inlinePlain(block.children);
       if (block.type === "math") return block.raw ?? mathPlain(block.nodes);
+      if (block.type === "figure") return block.alt || "Figure";
       return block.items.map((item, index) => `${block.ordered ? `${block.start + index}.` : "•"} ${inlinePlain(item)}`).join(" ");
     })
     .join(" ")

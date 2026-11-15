@@ -5,7 +5,16 @@ import { cn } from "@/utils/cn";
 import styles from "@/components/content/rich-content.module.css";
 
 /** Renders question content written in the lightweight syntax from `rich-text.ts`, as React elements only. */
-export function RichContent({ source, className }: { source: string; className?: string }) {
+export function RichContent({
+  source,
+  className,
+  resolveAssetUrl,
+}: {
+  source: string;
+  className?: string;
+  /** Maps `eps-asset:…` figure sources to a browser-loadable URL. */
+  resolveAssetUrl?: (src: string) => string | null | undefined;
+}) {
   const blocks = parseRichText(source);
   return (
     <div className={cn(styles.rich, className)}>
@@ -16,6 +25,23 @@ export function RichContent({ source, className }: { source: string; className?:
             <div key={index} className={styles.displayMath}>
               {block.raw !== undefined ? <RawMath source={block.raw} /> : <MathSpan nodes={block.nodes} />}
             </div>
+          );
+        }
+        if (block.type === "figure") {
+          const href = resolveAssetUrl?.(block.src) ?? (block.src.startsWith("eps-asset:") ? null : block.src);
+          if (!href) {
+            return (
+              <p key={index} className={styles.figureMissing}>
+                {block.alt || "Figure"}
+              </p>
+            );
+          }
+          return (
+            <figure key={index} className={styles.figure}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URLs are runtime-only */}
+              <img src={href} alt={block.alt} loading="lazy" />
+              {block.alt ? <figcaption>{block.alt}</figcaption> : null}
+            </figure>
           );
         }
         const items = block.items.map((item, itemIndex) => <li key={itemIndex}>{renderInline(item)}</li>);

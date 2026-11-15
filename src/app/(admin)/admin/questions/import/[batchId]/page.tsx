@@ -27,7 +27,7 @@ export default async function AdminImportWorkspacePage({
   if (!batch) notFound();
 
   const [{ data: papers }, { data: subjects }, { data: topics }] = await Promise.all([
-    supabase.from("exam_papers").select("id, title, paper_type, subject_id, year, paper_number").eq("status", "draft").order("updated_at", { ascending: false }).limit(100),
+    supabase.from("exam_papers").select("id, title, paper_type, subject_id, year, paper_number, exam_body, subjects(name)").eq("status", "draft").order("updated_at", { ascending: false }).limit(100),
     supabase.from("subjects").select("id, name").eq("is_active", true).order("name"),
     batch.examPaperId
       ? supabase
@@ -55,14 +55,22 @@ export default async function AdminImportWorkspacePage({
     <AdminPermissionGate permission="content.edit">
       <ImportWorkspaceView
         batch={batch}
-        papers={(papers ?? []).map((row) => ({
-          id: String(row.id),
-          title: String(row.title || "Exam paper"),
-          paperType: row.paper_type ? String(row.paper_type) : null,
-          subjectId: row.subject_id ? String(row.subject_id) : null,
-          year: row.year == null ? null : Number(row.year),
-          paperNumber: row.paper_number ? String(row.paper_number) : null,
-        }))}
+        papers={(papers ?? []).map((row) => {
+          const subjectJoin = Array.isArray(row.subjects) ? row.subjects[0] : row.subjects;
+          const subjectName = subjectJoin && typeof subjectJoin === "object" && "name" in subjectJoin
+            ? String((subjectJoin as { name?: string }).name ?? "").trim() || null
+            : null;
+          return {
+            id: String(row.id),
+            title: String(row.title || "Exam paper"),
+            paperType: row.paper_type ? String(row.paper_type) : null,
+            subjectId: row.subject_id ? String(row.subject_id) : null,
+            subjectName,
+            year: row.year == null ? null : Number(row.year),
+            paperNumber: row.paper_number ? String(row.paper_number) : null,
+            examBody: row.exam_body ? String(row.exam_body).trim() || null : null,
+          };
+        })}
         subjects={(subjects ?? []).map((row) => ({ id: String(row.id), name: String(row.name) }))}
         topics={(topics ?? []).map((row) => ({ id: row.id as string, name: row.name as string }))}
         paperHref={paperHref}
