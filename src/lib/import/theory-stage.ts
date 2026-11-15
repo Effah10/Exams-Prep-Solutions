@@ -357,7 +357,7 @@ function contentPart(part: TheoryPart, parentKey: string | null, index: number):
   const node: TheoryContentPart = {
     stableKey,
     label,
-    prompt: presentPrompt(part.prompt, label),
+    prompt: presentPartPrompt(part.prompt, label),
     order: index + 1,
     marks: null,
     parts: part.parts.map((child, childIndex) => contentPart(child, stableKey, childIndex)),
@@ -379,10 +379,16 @@ function suggestionContent(answer: SuggestedAnswer | null): TheorySuggestionCont
 }
 
 /**
- * A part-only question has no stem, and a parent part can hold only a nested marker.
- * The database still requires a prompt, so the visible source label is kept and the item is warned.
+ * Keep the extracted stem as-is. Part-only questions may have an empty root prompt when
+ * the source starts at (a)/(b); do not invent a root sentence from the question number.
+ * Part prompts still require real wording (see presentPartPrompt).
  */
-function presentPrompt(value: string, fallback: string) {
+function presentPrompt(value: string, _fallback: string) {
+  return value.replace(/\s+/g, " ").trim();
+}
+
+/** Nested parts must keep a non-empty prompt for identity; fall back to the part label only. */
+function presentPartPrompt(value: string, fallback: string) {
   const prompt = value.replace(/\s+/g, " ").trim();
   if (prompt) return prompt;
   const label = fallback.replace(/\s+/g, " ").trim();

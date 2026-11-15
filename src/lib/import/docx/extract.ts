@@ -143,8 +143,11 @@ type Role =
 
 const TYPED_QUESTION = /^\s*(?:Q(?:uestion)?\s*)?(\d{1,3})\s*[.)]\s+/i;
 const TYPED_OPTION = /^\s*\(?([A-Ha-h])[.)]\s+/;
+/** Source sometimes drops the dot: "C individuals changing jobs." — only used once options have started. */
+const LOOSE_TYPED_OPTION = /^\s*([A-Ha-h])\s+(?=[a-z])/;
 const TYPED_STATEMENT = /^\s*\(?(i{1,3}|iv|vi{0,3}|ix|x|I{1,3}|IV|VI{0,3}|IX|X)[.)]\s+/;
-const ANSWER_LINE = /^\s*(?:correct\s+)?answer\s*[:\-–]\s*\(?([A-Ha-h])\)?\s*\.?\s*$/i;
+/** "Answer: C", "ANSWER C", or "correct answer - B". */
+const ANSWER_LINE = /^\s*(?:correct\s+)?answer\s*[:\-–]?\s*\(?([A-Ha-h])\)?\s*\.?\s*$/i;
 const ANSWER_WITH_EXPLANATION = /^\s*([A-Ha-h])\s*=\s*(.+?)\s*$/;
 /** Option text that continues into "ANSWER: B EXPLANATION: …" on the same paragraph. */
 const INLINE_ANSWER_TAIL = /\s+(?:\*\*)?(?:correct\s+)?answer\s*[:\-–]\s*\(?([A-Ha-h])\)?/i;
@@ -594,6 +597,18 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
           if (current.options.some((option) => normaliseLabel(option.label) === label)) {
             current.explicitAnswer = { label, paragraph: block.index };
             current.phase = "after";
+            break;
+          }
+        }
+        // Recover "C individuals …" once A./B. options have started (missing punctuation in source).
+        if (current.phase === "options" && current.options.length > 0 && current.options.length < expectedOptions) {
+          const loose = LOOSE_TYPED_OPTION.exec(plain(role.runs));
+          if (loose) {
+            current.options.push({
+              label: loose[1].toUpperCase(),
+              runs: dropChars(role.runs, loose[0].length),
+              paragraph: block.index,
+            });
             break;
           }
         }

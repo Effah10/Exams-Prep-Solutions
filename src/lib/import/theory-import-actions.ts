@@ -55,7 +55,11 @@ async function theoryCall(
 }
 
 export async function correctTheoryImportItemAction(itemId: string, expectedUpdatedAt: string, tree: TheoryContentTree): Promise<TheoryActionResult> {
-  if (!itemId || !expectedUpdatedAt || !tree?.prompt?.trim()) return { error: "invalid" };
+  // Empty root is valid when the source is part-only; parts carry the prompts.
+  if (!itemId || !expectedUpdatedAt || !tree) return { error: "invalid" };
+  const rootOk = Boolean(tree.prompt?.trim());
+  const partsOk = Array.isArray(tree.parts) && tree.parts.some((part) => Boolean(part.prompt?.trim()) || part.parts?.length);
+  if (!rootOk && !partsOk) return { error: "invalid" };
   return theoryCall(itemId, (supabase) => supabase.rpc("admin_correct_theory_import_item", {
     p_item_id: itemId,
     p_expected_updated_at: expectedUpdatedAt,

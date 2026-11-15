@@ -108,7 +108,7 @@ test("a part-only question keeps its source label and warns instead of rejecting
   question.prompt = "";
   question.parts[0]!.prompt = "";
   const tree = theoryTreeFromQuestion(question);
-  assert.equal(tree.prompt, "1.");
+  assert.equal(tree.prompt, "");
   assert.equal(tree.parts[0]?.prompt, "a");
   assert.equal(tree.parts[0]?.parts[0]?.prompt, "Name the group.");
   const plan = buildPaperImportPlan({

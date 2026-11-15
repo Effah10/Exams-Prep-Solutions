@@ -136,7 +136,11 @@ export function importUiStatus(item: ImportStatusInput): ImportUiStatus {
   return importItemReadyToSave(item) ? "ready" : "needs_review";
 }
 
-/** Mirrors public.import_batch_has_blocking_warnings (migration 107). Answer presence is a separate gate. */
+/**
+ * Mirrors public.import_batch_has_blocking_warnings (migration 109).
+ * Errors block (except missing_answer_candidate). Unresolved explanation mismatch /
+ * displacement warnings also block so publication cannot skip intended review.
+ */
 export function hasBlockingImportWarnings(
   warnings: ExtractedQuestion["warnings"],
   resolvedWarnings: string[],
@@ -145,9 +149,10 @@ export function hasBlockingImportWarnings(
   const resolved = new Set(resolvedWarnings);
   return warnings.some(
     (warning) =>
-      warning.severity === "error" &&
+      !resolved.has(warning.code) &&
       warning.code !== "missing_answer_candidate" &&
-      !resolved.has(warning.code),
+      (warning.severity === "error" ||
+        (warning.severity === "warning" && isExplanationMismatchWarning(warning.code))),
   );
 }
 

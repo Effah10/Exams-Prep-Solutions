@@ -698,6 +698,40 @@ test("theory extraction flags missing answer boundaries and unsupported content 
   }
 });
 
+test("ANSWER C without a colon is still an explicit answer line", () => {
+  const body = [
+    p("41. Frictional unemployment occurs as a result of"),
+    p("A. physical disability."),
+    p("B. economic depression."),
+    p("C. individuals changing jobs."),
+    p("D. change in taste and fashion."),
+    p("ANSWER C"),
+  ].join("");
+  const [q] = extract(docx(body)).questions;
+  assert.equal(q.answer.status, "candidate");
+  assert.equal(q.answer.label, "C");
+  assert.equal(q.answer.basis, "explicit");
+});
+
+test("a missing-dot option is recovered after A./B. options have started", () => {
+  const body = [
+    p("41. Frictional unemployment occurs as a result of"),
+    p("A. physical disability."),
+    p("B. economic depression."),
+    p("C individuals changing jobs."),
+    p("D. change in taste and fashion."),
+    p("ANSWER C"),
+  ].join("");
+  const [q] = extract(docx(body)).questions;
+  assert.deepEqual(
+    q.options.map((o) => o.label),
+    ["A", "B", "C", "D"],
+  );
+  assert.equal(q.options[2]?.text, "individuals changing jobs.");
+  assert.equal(q.answer.label, "C");
+  assert.ok(!codes(q).includes("option_labels_irregular"));
+});
+
 test("an explanation that describes a neighbouring answer is flagged on both questions", () => {
   const body = [
     p("How are disputes usually settled by a neutral party?", [7, 0]),

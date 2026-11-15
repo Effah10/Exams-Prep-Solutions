@@ -146,6 +146,28 @@ test("blocking warnings require resolution before approval", () => {
     ),
     false,
   );
+  // Explanation mismatch / displacement warnings must still block (migration 109).
+  assert.equal(
+    hasBlockingImportWarnings(
+      [{ code: "explanation_mismatch_suspected", severity: "warning", message: "x" }],
+      [],
+    ),
+    true,
+  );
+  assert.equal(
+    hasBlockingImportWarnings(
+      [{ code: "explanation_mismatch_suspected", severity: "warning", message: "x" }],
+      ["explanation_mismatch_suspected"],
+    ),
+    false,
+  );
+  assert.equal(
+    hasBlockingImportWarnings(
+      [{ code: "missing_explanation", severity: "warning", message: "x" }],
+      [],
+    ),
+    false,
+  );
 });
 
 test("duplicate matches require an explicit decision", () => {
