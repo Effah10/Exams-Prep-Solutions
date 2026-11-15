@@ -31,6 +31,7 @@ export function importSaveError(error: RpcErrorLike | null | undefined): ImportS
   const message = error?.message ?? "";
   if (isImportConflictError(error)) return "conflict";
   if (message.includes("IMPORT_ANSWER_NOT_CONFIRMED")) return "answer";
+  if (message.includes("IMPORT_OPTIONS_AMBIGUOUS") || message.includes("IMPORT_INVALID_PAYLOAD")) return "invalid";
   if (message.includes("IMPORT_WARNINGS_UNACKNOWLEDGED") || message.includes("IMPORT_BLOCKING_WARNINGS")) return "warnings";
   if (message.includes("IMPORT_DUPLICATE_DECISION_REQUIRED") || message.includes("IMPORT_LINK_TARGET")) return "duplicate";
   if (message.includes("IMPORT_PAPER_REQUIRED")) return "paperRequired";

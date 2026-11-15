@@ -14,6 +14,8 @@ test("legacy 40001 and lock timeouts map to a conflict", () => {
 
 test("save failures name the recoverable cause", () => {
   assert.equal(importSaveError({ message: "IMPORT_ANSWER_NOT_CONFIRMED" }), "answer");
+  assert.equal(importSaveError({ message: "IMPORT_OPTIONS_AMBIGUOUS" }), "invalid");
+  assert.equal(importSaveError({ message: "IMPORT_INVALID_PAYLOAD" }), "invalid");
   assert.equal(importSaveError({ message: "IMPORT_WARNINGS_UNACKNOWLEDGED" }), "warnings");
   assert.equal(importSaveError({ message: "IMPORT_DUPLICATE_DECISION_REQUIRED" }), "duplicate");
   assert.equal(importSaveError({ message: "IMPORT_ITEM_LOCKED" }), "locked");

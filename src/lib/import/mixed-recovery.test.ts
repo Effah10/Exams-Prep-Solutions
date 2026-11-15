@@ -5,7 +5,10 @@ import {
   batchNeedsMixedPaperRecovery,
   importClassificationKey,
   looksLikeMisclassifiedTheory,
+  mixedRecoveryBlockedByLinkedItems,
+  mixedRecoveryPreviewFingerprint,
   optionLabelsUnique,
+  parseMixedRecoveryFingerprint,
   selectedOptionUnambiguous,
   snapshotImportItemForRecovery,
 } from "./mixed-recovery.ts";
@@ -30,7 +33,15 @@ test("classification keys separate objective and theory source numbers", () => {
   );
 });
 
-test("repeated option labels are ambiguous and not confirmable", () => {
+test("option helpers reject non-arrays, null, missing and duplicate labels", () => {
+  assert.equal(optionLabelsUnique(null), false);
+  assert.equal(optionLabelsUnique(undefined), false);
+  assert.equal(optionLabelsUnique({ label: "A" }), false);
+  assert.equal(optionLabelsUnique("A"), false);
+  assert.equal(optionLabelsUnique([]), false);
+  assert.equal(optionLabelsUnique([{ label: "", text: "x" }, { label: "B", text: "y" }]), false);
+  assert.equal(optionLabelsUnique([{ label: "A", text: "x" }, { label: " a ", text: "y" }]), false);
+
   const options = [
     { label: "B", text: "Outline three roles" },
     { label: "C", text: "Explain three problems" },
@@ -40,6 +51,7 @@ test("repeated option labels are ambiguous and not confirmable", () => {
   assert.equal(optionLabelsUnique(options), false);
   assert.equal(selectedOptionUnambiguous(options, "B"), false);
   assert.equal(selectedOptionUnambiguous(options, "C"), true);
+  assert.equal(selectedOptionUnambiguous(null, "C"), false);
   assert.equal(optionLabelsUnique([
     { label: "A", text: "one" },
     { label: "B", text: "two" },
@@ -112,4 +124,28 @@ test("misclassified theory detection and staff-edit snapshot", () => {
   assert.equal(snap.key, "theory:6");
   assert.equal(snap.staffEdited, true);
   assert.equal(snap.answerConfirmed, true);
+});
+
+test("mixed recovery fingerprint encodes batch revision and planned counts", () => {
+  const batchFingerprint = "a".repeat(64);
+  const fingerprint = mixedRecoveryPreviewFingerprint({
+    batchFingerprint,
+    objectiveQuestions: 50,
+    theoryQuestions: 3,
+  });
+  assert.equal(fingerprint, `mixed-recovery:${batchFingerprint}:50:3`);
+  assert.deepEqual(parseMixedRecoveryFingerprint(fingerprint), {
+    batchFingerprint,
+    objectiveQuestions: 50,
+    theoryQuestions: 3,
+  });
+  assert.equal(parseMixedRecoveryFingerprint("mixed-recovery:50:3:53"), null);
+  assert.equal(parseMixedRecoveryFingerprint("mixed-recovery:only"), null);
+  assert.equal(parseMixedRecoveryFingerprint(`mixed-recovery:${"b".repeat(63)}:50:3`), null);
+});
+
+test("linked saved_question_id blocks destructive mixed recovery", () => {
+  assert.equal(mixedRecoveryBlockedByLinkedItems([{ reviewState: "pending", savedQuestionId: null }]), false);
+  assert.equal(mixedRecoveryBlockedByLinkedItems([{ reviewState: "pending", savedQuestionId: "q1" }]), true);
+  assert.equal(mixedRecoveryBlockedByLinkedItems([{ reviewState: "saved", savedQuestionId: null }]), true);
 });

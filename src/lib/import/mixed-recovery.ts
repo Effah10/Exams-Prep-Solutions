@@ -6,6 +6,11 @@ function confirmationText(value: string) {
   return value.toLowerCase().replace(/\s+/g, " ").trim();
 }
 
+function asOptionList(options: unknown): { label: string; text?: string }[] | null {
+  if (!Array.isArray(options)) return null;
+  return options as { label: string; text?: string }[];
+}
+
 /** Stable identity across objective/theory sections that reuse source numbers. */
 export function importClassificationKey(input: {
   itemKind?: "objective" | "theory" | null;
@@ -44,25 +49,72 @@ export function batchNeedsMixedPaperRecovery(input: {
   );
 }
 
-export function optionLabelsUnique(options: { label: string; text?: string }[]): boolean {
+/**
+ * True when every option has a non-empty label and normalised labels are unique.
+ * Safely rejects non-arrays, null, missing labels, and duplicates.
+ */
+export function optionLabelsUnique(options: unknown): boolean {
+  const list = asOptionList(options);
+  if (!list || list.length === 0) return false;
   const seen = new Set<string>();
-  for (const option of options) {
-    const label = option.label.trim().toUpperCase();
+  for (const option of list) {
+    if (!option || typeof option !== "object") return false;
+    const label = String((option as { label?: unknown }).label ?? "")
+      .trim()
+      .toUpperCase();
     if (!label) return false;
     if (seen.has(label)) return false;
     seen.add(label);
   }
-  return options.length > 0;
+  return true;
 }
 
 /** True when exactly one option row matches the selected label. */
 export function selectedOptionUnambiguous(
-  options: { label: string; text?: string }[],
+  options: unknown,
   correctOptionLabel: string | null | undefined,
 ): boolean {
+  const list = asOptionList(options);
+  if (!list) return false;
   const selected = (correctOptionLabel ?? "").trim().toUpperCase();
   if (!selected) return false;
-  return options.filter((option) => option.label.trim().toUpperCase() === selected).length === 1;
+  return (
+    list.filter((option) => {
+      if (!option || typeof option !== "object") return false;
+      return (
+        String((option as { label?: unknown }).label ?? "")
+          .trim()
+          .toUpperCase() === selected
+      );
+    }).length === 1
+  );
+}
+
+/** Preview/apply token: batch revision + planned objective/theory counts. */
+export function mixedRecoveryPreviewFingerprint(input: {
+  batchFingerprint: string;
+  objectiveQuestions: number;
+  theoryQuestions: number;
+}): string {
+  return `mixed-recovery:${input.batchFingerprint}:${input.objectiveQuestions}:${input.theoryQuestions}`;
+}
+
+const MIXED_RECOVERY_FP =
+  /^mixed-recovery:([a-f0-9]{64}):(\d+):(\d+)$/;
+
+export function parseMixedRecoveryFingerprint(value: string | null | undefined): {
+  batchFingerprint: string;
+  objectiveQuestions: number;
+  theoryQuestions: number;
+} | null {
+  if (!value) return null;
+  const match = MIXED_RECOVERY_FP.exec(value);
+  if (!match) return null;
+  return {
+    batchFingerprint: match[1],
+    objectiveQuestions: Number(match[2]),
+    theoryQuestions: Number(match[3]),
+  };
 }
 
 export type PreservedImportSnapshot = {
@@ -111,4 +163,11 @@ export function snapshotImportItemForRecovery(item: {
     reviewState: item.reviewState,
     staffEdited,
   };
+}
+
+/** Linked bank rows cannot use destructive mixed restage; they need the supported reparse path. */
+export function mixedRecoveryBlockedByLinkedItems(
+  rows: { reviewState?: string | null; savedQuestionId?: string | null }[],
+): boolean {
+  return rows.some((row) => row.reviewState === "saved" || Boolean(row.savedQuestionId));
 }
