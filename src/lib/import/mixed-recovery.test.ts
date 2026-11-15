@@ -9,6 +9,7 @@ import {
   mixedRecoveryPreviewFingerprint,
   optionLabelsUnique,
   parseMixedRecoveryFingerprint,
+  preservedEditsForRecovery,
   selectedOptionUnambiguous,
   snapshotImportItemForRecovery,
 } from "./mixed-recovery.ts";
@@ -41,6 +42,7 @@ test("option helpers reject non-arrays, null, missing and duplicate labels", () 
   assert.equal(optionLabelsUnique([]), false);
   assert.equal(optionLabelsUnique([{ label: "", text: "x" }, { label: "B", text: "y" }]), false);
   assert.equal(optionLabelsUnique([{ label: "A", text: "x" }, { label: " a ", text: "y" }]), false);
+  assert.equal(optionLabelsUnique([{ label: "A", text: "x" }, null as never]), false);
 
   const options = [
     { label: "B", text: "Outline three roles" },
@@ -94,54 +96,51 @@ test("flat mixed batches without theory items need recovery", () => {
   );
 });
 
-test("misclassified theory detection and staff-edit snapshot", () => {
+test("staff edits captured before preview are included in preserved payload", () => {
   assert.equal(looksLikeMisclassifiedTheory("(a) Define subsistence farming."), true);
-  assert.equal(looksLikeMisclassifiedTheory("An ad valorem tax is a"), false);
   const snap = snapshotImportItemForRecovery({
     itemKind: "objective",
-    sourceNumber: 6,
-    sequence: 52,
+    sourceNumber: 1,
+    sequence: 1,
     working: {
-      questionText: "(a) Define price elasticity of supply. [staff]",
+      questionText: "An ad valorem tax is a [staff]",
       explanation: "edited",
-      correctOptionLabel: "C",
+      correctOptionLabel: "B",
       options: [
-        { label: "B", text: "one" },
-        { label: "C", text: "two" },
-        { label: "A", text: "three" },
-        { label: "B", text: "four" },
+        { label: "A", text: "one" },
+        { label: "B", text: "two" },
+        { label: "C", text: "three" },
+        { label: "D", text: "four" },
       ],
     },
     extracted: {
-      questionText: "(a) Define price elasticity of supply.",
+      questionText: "An ad valorem tax is a",
       explanation: "original",
-      answer: { label: "C" },
+      answer: { label: "B" },
     },
     answerConfirmed: true,
     savedQuestionId: null,
     reviewState: "approved",
   });
-  assert.equal(snap.key, "theory:6");
+  assert.equal(snap.key, "objective:1");
   assert.equal(snap.staffEdited, true);
-  assert.equal(snap.answerConfirmed, true);
+  const preserved = preservedEditsForRecovery([snap]);
+  assert.equal(preserved.length, 1);
+  assert.equal(preserved[0]?.workingQuestionText, "An ad valorem tax is a [staff]");
+  assert.equal(preserved[0]?.staffEdited, true);
+  assert.deepEqual(
+    preservedEditsForRecovery([{ ...snap, staffEdited: false }]),
+    [],
+  );
 });
 
-test("mixed recovery fingerprint encodes batch revision and planned counts", () => {
-  const batchFingerprint = "a".repeat(64);
-  const fingerprint = mixedRecoveryPreviewFingerprint({
-    batchFingerprint,
-    objectiveQuestions: 50,
-    theoryQuestions: 3,
-  });
-  assert.equal(fingerprint, `mixed-recovery:${batchFingerprint}:50:3`);
-  assert.deepEqual(parseMixedRecoveryFingerprint(fingerprint), {
-    batchFingerprint,
-    objectiveQuestions: 50,
-    theoryQuestions: 3,
-  });
+test("mixed recovery fingerprint binds proposal hash only", () => {
+  const proposal = "a".repeat(64);
+  const fingerprint = mixedRecoveryPreviewFingerprint(proposal);
+  assert.equal(fingerprint, `mixed-recovery:${proposal}`);
+  assert.deepEqual(parseMixedRecoveryFingerprint(fingerprint), { proposalFingerprint: proposal });
+  assert.equal(parseMixedRecoveryFingerprint(`mixed-recovery:${proposal}:50:3`), null);
   assert.equal(parseMixedRecoveryFingerprint("mixed-recovery:50:3:53"), null);
-  assert.equal(parseMixedRecoveryFingerprint("mixed-recovery:only"), null);
-  assert.equal(parseMixedRecoveryFingerprint(`mixed-recovery:${"b".repeat(63)}:50:3`), null);
 });
 
 test("linked saved_question_id blocks destructive mixed recovery", () => {

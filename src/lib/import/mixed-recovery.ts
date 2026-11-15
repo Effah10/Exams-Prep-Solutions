@@ -90,31 +90,20 @@ export function selectedOptionUnambiguous(
   );
 }
 
-/** Preview/apply token: batch revision + planned objective/theory counts. */
-export function mixedRecoveryPreviewFingerprint(input: {
-  batchFingerprint: string;
-  objectiveQuestions: number;
-  theoryQuestions: number;
-}): string {
-  return `mixed-recovery:${input.batchFingerprint}:${input.objectiveQuestions}:${input.theoryQuestions}`;
+/** Preview/apply token bound to the proposal fingerprint (full payload + revisions). */
+export function mixedRecoveryPreviewFingerprint(proposalFingerprint: string): string {
+  return `mixed-recovery:${proposalFingerprint}`;
 }
 
-const MIXED_RECOVERY_FP =
-  /^mixed-recovery:([a-f0-9]{64}):(\d+):(\d+)$/;
+const MIXED_RECOVERY_FP = /^mixed-recovery:([a-f0-9]{64})$/;
 
 export function parseMixedRecoveryFingerprint(value: string | null | undefined): {
-  batchFingerprint: string;
-  objectiveQuestions: number;
-  theoryQuestions: number;
+  proposalFingerprint: string;
 } | null {
   if (!value) return null;
   const match = MIXED_RECOVERY_FP.exec(value);
   if (!match) return null;
-  return {
-    batchFingerprint: match[1],
-    objectiveQuestions: Number(match[2]),
-    theoryQuestions: Number(match[3]),
-  };
+  return { proposalFingerprint: match[1] };
 }
 
 export type PreservedImportSnapshot = {
@@ -122,6 +111,7 @@ export type PreservedImportSnapshot = {
   workingQuestionText: string;
   workingExplanation: string | null;
   correctOptionLabel: string | null;
+  options: { label: string; text: string }[];
   answerConfirmed: boolean;
   savedQuestionId: string | null;
   reviewState: string;
@@ -158,11 +148,26 @@ export function snapshotImportItemForRecovery(item: {
     workingQuestionText: item.working.questionText,
     workingExplanation: item.working.explanation,
     correctOptionLabel: item.working.correctOptionLabel,
+    options: item.working.options ?? [],
     answerConfirmed: item.answerConfirmed,
     savedQuestionId: item.savedQuestionId,
     reviewState: item.reviewState,
     staffEdited,
   };
+}
+
+/** Snapshots captured before preview that must survive delete/restage. */
+export function preservedEditsForRecovery(snapshots: PreservedImportSnapshot[]) {
+  return snapshots
+    .filter((snap) => snap.staffEdited)
+    .map((snap) => ({
+      key: snap.key,
+      workingQuestionText: snap.workingQuestionText,
+      workingExplanation: snap.workingExplanation,
+      correctOptionLabel: snap.correctOptionLabel,
+      options: snap.options,
+      staffEdited: true,
+    }));
 }
 
 /** Linked bank rows cannot use destructive mixed restage; they need the supported reparse path. */
