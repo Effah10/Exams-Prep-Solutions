@@ -638,7 +638,40 @@ test("subject-prefixed Objective/Theory headings and Q-prefixed theory stems spl
       assert.equal(theory.heading?.text, "Government 1993 - Theory");
       assert.equal(theory.extraction.questions[0]?.sourceNumber, 1);
       assert.match(theory.extraction.questions[0]?.prompt ?? "", /functions and limitations/i);
+      assert.doesNotMatch(theory.extraction.questions[0]?.prompt ?? "", /explained below/i);
+      assert.match(theory.extraction.questions[0]?.suggestedAnswer?.heading?.text ?? "", /explained below/i);
+      assert.match(theory.extraction.questions[0]?.suggestedAnswer?.blocks?.[0]?.text ?? "", /Enactment of laws/i);
       assert.equal(theory.extraction.questions[1]?.sourceNumber, 2);
+      assert.match(theory.extraction.questions[1]?.prompt ?? "", /public corporation/i);
+    }
+  }
+});
+
+test("Government-style answer lead-ins stay out of the student theory prompt", () => {
+  const numbering = numberingXml([{ id: 9, levels: [["upperRoman", "%1."]] }], [{ id: 90, abstract: 9 }]);
+  const body = [
+    p({ t: "Government 1993 - Theory", b: true }),
+    p({ t: "Q3. What are the duties and obligations of citizens?", b: true }),
+    p("Some of the duties and obligations of citizens are discussed below:"),
+    p("Citizens must obey rules and regulations.", [90, 0]),
+    p("Payment of taxes.", [90, 0]),
+    p({ t: "Q4. What functions does the Electoral Commission perform?", b: true }),
+    p("Functions of the Electoral Commission include the following:"),
+    p("The Electoral Commission organizes and supervises elections.", [90, 0]),
+  ].join("");
+  const out = extractPaperDocx(docx(body, numbering));
+  assert.equal(out.status, "ok");
+  if (out.status === "ok") {
+    const theory = out.result.sections[0];
+    assert.equal(theory.kind, "theory");
+    if (theory.kind === "theory") {
+      const [q3, q4] = theory.extraction.questions;
+      assert.equal(q3.prompt.trim(), "What are the duties and obligations of citizens?");
+      assert.match(q3.suggestedAnswer?.heading?.text ?? "", /discussed below/i);
+      assert.match(q3.suggestedAnswer?.blocks?.[0]?.text ?? "", /obey rules/i);
+      assert.equal(q4.prompt.trim(), "What functions does the Electoral Commission perform?");
+      assert.match(q4.suggestedAnswer?.heading?.text ?? "", /include the following/i);
+      assert.doesNotMatch(q4.prompt, /include the following/i);
     }
   }
 });

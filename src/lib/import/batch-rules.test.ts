@@ -90,8 +90,13 @@ test("import item bulk confirm follows review state and blocking warnings", () =
   assert.equal(canBulkConfirmImportItem({ ...base, answerConfirmed: true }), false);
   assert.equal(canBulkConfirmImportItem({ ...base, reviewState: "saved" }), false);
   assert.equal(canBulkConfirmImportItem({ ...base, itemKind: "theory" }), false);
+  // missing_answer_candidate alone does not block bulk confirm; answer candidate matching still required.
   assert.equal(
     canBulkConfirmImportItem({ ...base, warnings: [{ code: "missing_answer_candidate", severity: "error", message: "x" }] }),
+    true,
+  );
+  assert.equal(
+    canBulkConfirmImportItem({ ...base, warnings: [{ code: "unsupported_content", severity: "error", message: "x" }] }),
     false,
   );
   assert.equal(
@@ -119,17 +124,25 @@ test("duplicate keys ignore punctuation and rich-text markers", () => {
 });
 
 test("blocking warnings require resolution before approval", () => {
+  // missing_answer_candidate is not a shared blocking warning (migration 107); answer gates are separate.
   assert.equal(
     hasBlockingImportWarnings(
       [{ code: "missing_answer_candidate", severity: "error", message: "x" }],
+      [],
+    ),
+    false,
+  );
+  assert.equal(
+    hasBlockingImportWarnings(
+      [{ code: "unsupported_content", severity: "error", message: "x" }],
       [],
     ),
     true,
   );
   assert.equal(
     hasBlockingImportWarnings(
-      [{ code: "missing_answer_candidate", severity: "error", message: "x" }],
-      ["missing_answer_candidate"],
+      [{ code: "unsupported_content", severity: "error", message: "x" }],
+      ["unsupported_content"],
     ),
     false,
   );

@@ -113,6 +113,26 @@ const allFormatted = (p: Paragraph) => {
   return runs.length > 0 && runs.every((run) => run.bold || run.italic);
 };
 
+/**
+ * Answer prefaces such as "…discussed below:" or "…include the following:" must not
+ * stay in the student prompt when the real marking points follow as a separate list.
+ */
+export function looksLikeAnswerLeadIn(text: string): boolean {
+  const value = text.replace(/\*+/g, "").replace(/\s+/g, " ").trim();
+  if (!value || /\?\s*$/.test(value)) return false;
+  if (COMMAND.test(value) && value.length > 80) return false;
+  if (/\b(?:discussed|explained|outlined|listed|presented|attributed)\s+below\b/i.test(value)) return true;
+  if (/\binclude(?:s|d)?\s+the\s+following\b/i.test(value)) return true;
+  if (/\b(?:are|were)\s+some\s+(?:of\s+the\s+)?(?:functions|features|factors|points|measures|roles|duties|limitations)\b/i.test(value)) return true;
+  if (
+    /^(?:the\s+)?(?:following|points?|measures?|functions?|factors?|features?|roles?|duties)\b/i.test(value) &&
+    /:\s*$/.test(value)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 function dropChars(runs: Run[], count: number): Run[] {
   const out: Run[] = [];
   let remaining = count;
@@ -421,6 +441,12 @@ function parseQuestion(
     }
 
     if (!marker && !activeLetter && parts.length === 0 && !answerMode && !rootAnswer.heading && rootAnswer.blocks.length === 0) {
+      // Prefaces that introduce the marking scheme belong with the suggested answer, not the student stem.
+      if (rootPrompt.trim() && looksLikeAnswerLeadIn(markerText)) {
+        answerMode = true;
+        addAnswer({ answer: rootAnswer, lastParagraph: rootLast }, contentBlock(block, "heading"));
+        continue;
+      }
       rootPrompt = rootPrompt ? `${rootPrompt}\n${markerText}` : markerText;
       rootPromptParagraphs.push(block.index);
       continue;

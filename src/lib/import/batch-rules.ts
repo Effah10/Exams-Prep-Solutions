@@ -136,18 +136,18 @@ export function importUiStatus(item: ImportStatusInput): ImportUiStatus {
   return importItemReadyToSave(item) ? "ready" : "needs_review";
 }
 
+/** Mirrors public.import_batch_has_blocking_warnings (migration 107). Answer presence is a separate gate. */
 export function hasBlockingImportWarnings(
   warnings: ExtractedQuestion["warnings"],
   resolvedWarnings: string[],
-  selectedAnswer?: string | null,
+  _selectedAnswer?: string | null,
 ): boolean {
   const resolved = new Set(resolvedWarnings);
-  const hasAnswer = Boolean((selectedAnswer ?? "").trim());
   return warnings.some(
     (warning) =>
       warning.severity === "error" &&
-      !resolved.has(warning.code) &&
-      !(warning.code === "missing_answer_candidate" && hasAnswer),
+      warning.code !== "missing_answer_candidate" &&
+      !resolved.has(warning.code),
   );
 }
 
