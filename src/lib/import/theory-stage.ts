@@ -315,6 +315,20 @@ export function theoryPromptText(tree: TheoryContentTree | null | undefined) {
   return walk(tree.parts) || root;
 }
 
+/** Stable key + prompt signature for verified theory reuse (order-preserving). */
+export function theoryPartSignature(tree: TheoryContentTree | null | undefined): string {
+  if (!tree) return "";
+  const parts: string[] = [];
+  const walk = (nodes: TheoryContentPart[]) => {
+    for (const part of nodes) {
+      parts.push(`${part.stableKey}|${(part.prompt ?? "").replace(/\s+/g, " ").trim()}`);
+      if (part.parts.length) walk(part.parts);
+    }
+  };
+  walk(tree.parts);
+  return parts.join("::");
+}
+
 function objectiveStageItem(question: Parameters<typeof workingFromExtracted>[0], sequence: number, sectionOrdinal: number) {
   return {
     sequence,

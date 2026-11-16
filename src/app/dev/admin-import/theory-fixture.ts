@@ -79,6 +79,7 @@ function item(
     updatedAt: "2026-10-11T10:00:00.000Z",
     ...extra,
     theoryExtracted: structuredClone(extra.theory),
+    paperNumberOccupancy: extra.paperNumberOccupancy ?? null,
   };
 }
 

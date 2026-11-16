@@ -89,6 +89,7 @@ export const DEV_IMPORT_FIXTURE: ImportBatchRecord = {
       theory: null,
       theoryExtracted: null,
       theoryCanSave: false,
+      paperNumberOccupancy: null,
       updatedAt: "2026-09-30T10:00:00.000Z",
     },
     {
@@ -129,6 +130,7 @@ export const DEV_IMPORT_FIXTURE: ImportBatchRecord = {
       theory: null,
       theoryExtracted: null,
       theoryCanSave: false,
+      paperNumberOccupancy: null,
       updatedAt: "2026-09-30T10:00:00.000Z",
     },
     {
@@ -178,6 +180,7 @@ export const DEV_IMPORT_FIXTURE: ImportBatchRecord = {
       theory: null,
       theoryExtracted: null,
       theoryCanSave: false,
+      paperNumberOccupancy: null,
       updatedAt: "2026-09-30T10:05:00.000Z",
     },
   ],

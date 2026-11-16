@@ -109,4 +109,16 @@ test("ready follows suggestion review and a linked paper, not rubric or item app
     warnings: [{ code: "unsupported_content", severity: "error", message: "Paragraph 490 contains unsupported content." }],
     resolvedWarnings: ["unsupported_content:490"],
   }), "ready");
+  assert.equal(theoryDisplayStatus({
+    ...base,
+    reviewState: "pending",
+    sectionPaperId: "paper",
+    paperNumberOccupied: true,
+  }), "needs_review");
+  assert.equal(theoryDisplayStatus({
+    ...base,
+    reviewState: "pending",
+    sectionPaperId: "paper",
+    hasUnresolvedExactMatch: true,
+  }), "needs_review");
 });

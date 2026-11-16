@@ -17,14 +17,15 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function AdminImportListPage({
   searchParams,
 }: {
-  searchParams: Promise<{ paper?: string }>;
+  searchParams: Promise<{ paper?: string; archived?: string }>;
 }) {
   const context = await getAdminContext();
   if (context.state !== "ok") return null;
   const query = await searchParams;
+  const archivedOnly = query.archived === "1";
   const supabase = await createSupabaseServerClient();
   const [batches, choices, targetPaper] = await Promise.all([
-    listImportBatches(supabase),
+    listImportBatches(supabase, archivedOnly ? { archivedOnly: true } : undefined),
     listQuestionChoices(),
     query.paper ? getExamPaper(query.paper) : Promise.resolve({ ok: true as const, data: null }),
   ]);
@@ -36,6 +37,7 @@ export default async function AdminImportListPage({
       canEdit={hasAdminPermission(context.access, "content.edit")}
       examPaperId={paper?.id ?? query.paper}
       subjects={subjects}
+      archivedOnly={archivedOnly}
       targetPaper={
         paper
           ? {

@@ -24,6 +24,7 @@ import {
   findOpenImportBatchByHash,
   finalizeExtractedBatch,
   finalizePaperBatch,
+  importBatchProgressSummary,
   loadImportBatch,
   mapImportItemRow,
 } from "@/lib/import/import-batch-supabase";
@@ -41,7 +42,7 @@ import { matchAnswerKeyToQuestions } from "@/lib/import/answer-match";
 import { detectImportFileKind } from "@/lib/import/import-queue";
 import { blocksFromPlainText } from "@/lib/import/pdf/blocks";
 import { extractImportPdf } from "@/lib/import/pdf/extract";
-import { buildPaperImportPlan, paperHasTheorySection } from "@/lib/import/theory-stage";
+import { buildPaperImportPlan, paperHasTheorySection, theoryPartSignature } from "@/lib/import/theory-stage";
 import {
   batchNeedsMixedPaperRecovery,
   mixedRecoveryBlockedByLinkedItems,
@@ -150,10 +151,20 @@ export async function signImportAssetAction(storagePath: string): Promise<{ ok: 
   }
 }
 
+export type ImportDuplicateExisting = {
+  batchId: string;
+  sourceFilename: string;
+  createdAt: string;
+  status: string;
+  progress: { total: number; saved: number; ready: number; needs: number };
+};
+
 export type ImportUploadState = {
   error?: string;
   batchId?: string;
   resume?: boolean;
+  /** Present when an identical file hash already has an open import — show the dialog instead of creating another. */
+  duplicateExisting?: ImportDuplicateExisting;
   role?: string;
   matchSummary?: {
     matched: number;
@@ -163,6 +174,25 @@ export type ImportUploadState = {
   };
 };
 
+async function duplicateExistingPayload(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  existing: NonNullable<Awaited<ReturnType<typeof findOpenImportBatchByHash>>>,
+): Promise<ImportDuplicateExisting> {
+  const progress = await importBatchProgressSummary(supabase, existing.id);
+  return {
+    batchId: existing.id,
+    sourceFilename: existing.sourceFilename,
+    createdAt: existing.createdAt,
+    status: existing.status,
+    progress: {
+      total: progress.total,
+      saved: progress.saved,
+      ready: progress.ready,
+      needs: progress.needs,
+    },
+  };
+}
+
 export type ImportPdfSignedBegin =
   | {
       status: "ok";
@@ -171,6 +201,7 @@ export type ImportPdfSignedBegin =
       token: string;
       bucket: string;
       resume?: boolean;
+      duplicateExisting?: ImportDuplicateExisting;
     }
   | { status: "error"; error: string };
 
@@ -219,11 +250,13 @@ export async function uploadImportDocxAction(_previous: ImportUploadState, formD
     await retireEmptyFailedImport(session.supabase, existing.id);
     const stillOpen = await findOpenImportBatchByHash(session.supabase, sha256);
     if (stillOpen) {
-      if (queueMode) return { batchId: stillOpen.id, resume: true, role: documentRole };
+      const duplicateExisting = await duplicateExistingPayload(session.supabase, stillOpen);
+      if (queueMode) return { batchId: stillOpen.id, resume: true, role: documentRole, duplicateExisting };
       redirect(importPath(stillOpen.id, { resume: "1" }));
     }
   } else if (existing) {
-    if (queueMode) return { batchId: existing.id, resume: true, role: documentRole };
+    const duplicateExisting = await duplicateExistingPayload(session.supabase, existing);
+    if (queueMode) return { batchId: existing.id, resume: true, role: documentRole, duplicateExisting };
     redirect(importPath(existing.id, { resume: "1" }));
   }
 
@@ -526,7 +559,16 @@ export async function beginImportPdfSignedUploadAction(input: {
     }
     const stillOpen = await findOpenImportBatchByHash(session.supabase, sha256);
     if (stillOpen) {
-      return { status: "ok", batchId: stillOpen.id, storagePath: "", token: "", bucket: IMPORT_BUCKET, resume: true };
+      const duplicateExisting = await duplicateExistingPayload(session.supabase, stillOpen);
+      return {
+        status: "ok",
+        batchId: stillOpen.id,
+        storagePath: "",
+        token: "",
+        bucket: IMPORT_BUCKET,
+        resume: true,
+        duplicateExisting,
+      };
     }
   }
 
@@ -1184,6 +1226,11 @@ async function loadBankReuseCandidates(
     .select("question_id, option_label, option_text, is_correct, display_order")
     .in("question_id", unique)
     .order("display_order", { ascending: true });
+  const { data: parts } = await supabase
+    .from("theory_question_parts")
+    .select("question_id, stable_key, prompt, display_order")
+    .in("question_id", unique)
+    .order("display_order", { ascending: true });
   const optionsByQuestion = new Map<string, { label: string; text: string; isCorrect: boolean }[]>();
   for (const row of options ?? []) {
     const questionId = String((row as { question_id: unknown }).question_id);
@@ -1195,19 +1242,28 @@ async function loadBankReuseCandidates(
     });
     optionsByQuestion.set(questionId, list);
   }
+  const partsByQuestion = new Map<string, string>();
+  for (const row of parts ?? []) {
+    const questionId = String((row as { question_id: unknown }).question_id);
+    const piece = `${String((row as { stable_key: unknown }).stable_key ?? "")}|${String((row as { prompt: unknown }).prompt ?? "").replace(/\s+/g, " ").trim()}`;
+    const previous = partsByQuestion.get(questionId);
+    partsByQuestion.set(questionId, previous ? `${previous}::${piece}` : piece);
+  }
   for (const row of questions ?? []) {
     const id = String((row as { id: unknown }).id);
     const opts = optionsByQuestion.get(id) ?? [];
     const correct = opts.find((option) => option.isCorrect)?.label ?? null;
     const questionText = String((row as { question_text: unknown }).question_text ?? "");
+    const questionType = String((row as { question_type: unknown }).question_type ?? "");
     map.set(id, {
       id,
       subjectId: String((row as { subject_id: unknown }).subject_id ?? ""),
-      questionType: String((row as { question_type: unknown }).question_type ?? ""),
+      questionType,
       questionText,
       options: opts.map((option) => ({ label: option.label, text: option.text })),
       correctOptionLabel: correct,
       preview: questionText.slice(0, 160),
+      theoryPartSignature: questionType === "theory" ? partsByQuestion.get(id) ?? "" : null,
     });
   }
   return map;
@@ -1266,6 +1322,7 @@ export async function previewBulkLinkExactMatchesAction(batchId: string): Promis
       working: item.working,
       matches: item.duplicateMatches,
       bankById,
+      theoryPartSignature: item.itemKind === "theory" ? theoryPartSignature(item.theory) : null,
     });
     if (!verified.ok) {
       rejected.push({ itemId: item.id, sourceNumber: item.sourceNumber, reason: verified.reason });
@@ -1347,9 +1404,36 @@ export async function confirmBulkLinkExactMatchesAction(
       working: item.working,
       matches: item.duplicateMatches,
       bankById,
+      theoryPartSignature: item.itemKind === "theory" ? theoryPartSignature(item.theory) : null,
     });
     if (!verified.ok) {
       failed.push({ itemId: item.id, sourceNumber: item.sourceNumber, reason: verified.reason });
+      continue;
+    }
+
+    if (item.itemKind === "theory") {
+      const { data, error } = await session.supabase.rpc("admin_link_theory_import_item", {
+        p_item_id: item.id,
+        p_expected_updated_at: item.updatedAt,
+        p_linked_question_id: verified.bank.id,
+      });
+      if (error) {
+        failed.push({
+          itemId: item.id,
+          sourceNumber: item.sourceNumber,
+          reason: error.code === "55P03" ? "busy" : error.message?.includes("IMPORT_CONFLICT") ? "stale" : importSaveError(error),
+        });
+        results.push({ itemId: item.id, outcome: "failed", error: importSaveError(error) });
+        continue;
+      }
+      linked += 1;
+      results.push({
+        itemId: item.id,
+        outcome: "saved",
+        updatedAt: new Date().toISOString(),
+        reviewState: "saved",
+        savedQuestionId: data ? String(data) : verified.bank.id,
+      });
       continue;
     }
 
@@ -1400,9 +1484,39 @@ export async function abandonImportBatchAction(formData: FormData) {
   const session = await editor();
   if (!session) return { error: "permission" };
   const batchId = String(formData.get("batchId") ?? "");
+  if (!batchId) return { error: "invalid" };
+  const { data: batch } = await session.supabase.from("import_batches").select("id, status").eq("id", batchId).maybeSingle();
+  if (!batch) return { error: "notFound" };
   await session.supabase.from("import_batches").update({ status: "abandoned" }).eq("id", batchId);
   await writeAuditLog({ adminId: session.adminId, action: "import_abandon", entityType: "import_batches", entityId: batchId });
   revalidatePath(importRoot);
+  return { ok: true };
+}
+
+/** Restore an archived (abandoned) import to in_review without touching saved questions or paper links. */
+export async function restoreImportBatchAction(batchId: string): Promise<{ ok: true } | { error: ImportSaveError | "notFound" }> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  if (!batchId) return { error: "invalid" };
+  const { data: batch } = await session.supabase.from("import_batches").select("id, status").eq("id", batchId).maybeSingle();
+  if (!batch) return { error: "notFound" };
+  if (batch.status !== "abandoned") return { error: "invalid" };
+  const { error } = await session.supabase.from("import_batches").update({ status: "in_review" }).eq("id", batchId);
+  if (error) return { error: "saveFailed" };
+  await writeAuditLog({ adminId: session.adminId, action: "import_restore", entityType: "import_batches", entityId: batchId });
+  revalidatePath(importRoot);
+  revalidatePath(importPath(batchId));
+  return { ok: true };
+}
+
+export async function archiveImportBatchAction(batchId: string): Promise<{ ok: true } | { error: ImportSaveError | "notFound" }> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  if (!batchId) return { error: "invalid" };
+  const formData = new FormData();
+  formData.set("batchId", batchId);
+  const result = await abandonImportBatchAction(formData);
+  if ("error" in result && result.error) return { error: result.error as ImportSaveError };
   return { ok: true };
 }
 

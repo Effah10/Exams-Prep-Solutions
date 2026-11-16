@@ -6,6 +6,7 @@ import { AdminSelectField } from "@/components/admin/content/admin-select";
 import { BackToPapers, ExamPaperForm, ExamPaperHeader } from "@/components/admin/content/exam-paper-form";
 import { ExamPaperMembers } from "@/components/admin/content/exam-paper-members";
 import { Banner, EmptyPanel, PageHead } from "@/components/admin/content/content-parts";
+import { ExamPaperListActions } from "@/components/admin/content/exam-paper-list-actions";
 import { Button } from "@/components/ui/button";
 import { displayCountryName } from "@/i18n/display";
 import { adminRoutes } from "@/lib/constants/routes";
@@ -57,6 +58,7 @@ export async function ExamPaperListView({
   notice,
   paperHref,
   newHref = `${adminRoutes.examPapers}/new`,
+  statusAction,
 }: {
   papers: ExamPaperListItem[] | null;
   subjects: AdminSubjectRow[] | null;
@@ -65,6 +67,7 @@ export async function ExamPaperListView({
   notice?: ExamPaperNotice;
   paperHref?: (id: string) => string;
   newHref?: string;
+  statusAction?: StatusAction;
 }) {
   const t = await getTranslations("admin.examPapers");
   const moreFiltersOpen = Boolean(filters.type);
@@ -132,7 +135,10 @@ export async function ExamPaperListView({
                   <p className={styles.meta}>{detailBits.join(" · ")}</p>
                 </div>
                 <span className={styles.chip}>{t(`statuses.${paper.status}`)}</span>
-                <Button href={href} variant="secondary">{t("view")}</Button>
+                <div className={styles.paperActions}>
+                  <Button href={href} variant="secondary">{t("view")}</Button>
+                  <ExamPaperListActions paperId={paper.id} status={paper.status} href={href} canEdit={canEdit} statusAction={statusAction} />
+                </div>
               </article>
             );
           })}

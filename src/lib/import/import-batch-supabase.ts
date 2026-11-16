@@ -21,11 +21,16 @@ import type { AnswerMatchSummary } from "@/lib/import/answer-match";
 import type { ExtractionResult, ExtractedQuestion } from "@/lib/import/docx/extract";
 import type { PaperExtractionResult } from "@/lib/import/docx/paper";
 import {
+  normalizeTheoryPrompt,
+  type PaperNumberOccupancy,
+} from "@/lib/import/exact-reuse";
+import {
   buildPaperImportPlan,
   overlayCanonicalPaperMarks,
   parseTheoryWorking,
   storedMark,
   theoryItemCanSave,
+  theoryPartSignature,
   theoryPromptText,
   type TheoryDetected,
   type TheoryWorkingTree,
@@ -79,6 +84,8 @@ export type ImportBatchItemRecord = {
   theory: TheoryWorkingTree | null;
   theoryExtracted: TheoryWorkingTree | null;
   theoryCanSave: boolean;
+  /** Occupant of this item's source number on the linked theory paper, when present. */
+  paperNumberOccupancy: PaperNumberOccupancy | null;
 };
 
 export type ImportSectionRecord = {
@@ -283,6 +290,7 @@ export function mapImportItemRow(row: Record<string, unknown>): ImportBatchItemR
     theory,
     theoryExtracted,
     theoryCanSave: false,
+    paperNumberOccupancy: null,
   };
 }
 
@@ -361,14 +369,20 @@ export async function loadImportPaperMembership(
   };
 }
 
-export async function listImportBatches(supabase: Client): Promise<ImportBatchListItem[] | null> {
-  const { data, error } = await supabase
+export async function listImportBatches(
+  supabase: Client,
+  options?: { includeArchived?: boolean; archivedOnly?: boolean },
+): Promise<ImportBatchListItem[] | null> {
+  let query = supabase
     .from("import_batches")
     .select(
       "id, status, source_filename, source_bytes, exam_paper_id, summary, rejection_code, created_at, updated_at, document_role, answer_key, answer_match_summary, source_kind",
     )
     .order("created_at", { ascending: false })
     .limit(50);
+  if (options?.archivedOnly) query = query.eq("status", "abandoned");
+  else if (!options?.includeArchived) query = query.not("status", "eq", "abandoned");
+  const { data, error } = await query;
   if (error) return null;
   const rows = data ?? [];
   const ids = rows.map((row) => row.id);
@@ -442,11 +456,36 @@ export async function listImportBatches(supabase: Client): Promise<ImportBatchLi
 export async function findOpenImportBatchByHash(supabase: Client, sha256: string) {
   const { data } = await supabase
     .from("import_batches")
-    .select("id, status")
+    .select("id, status, source_filename, created_at, summary")
     .eq("source_sha256", sha256)
     .not("status", "eq", "abandoned")
+    .order("created_at", { ascending: false })
+    .limit(1)
     .maybeSingle();
-  return data ? { id: data.id as string, status: data.status as ImportBatchStatus } : null;
+  if (!data) return null;
+  return {
+    id: data.id as string,
+    status: data.status as ImportBatchStatus,
+    sourceFilename: String(data.source_filename ?? ""),
+    createdAt: String(data.created_at ?? ""),
+    summary: (data.summary as Record<string, unknown>) ?? {},
+  };
+}
+
+/** Progress snapshot for duplicate-upload dialogs. */
+export async function importBatchProgressSummary(supabase: Client, batchId: string) {
+  const { data: items } = await supabase
+    .from("import_batch_items")
+    .select("review_state, answer_confirmed, warnings, resolved_warnings, duplicate_matches, duplicate_decision, linked_question_id, item_kind, section_id, correct_option_label:working->>correctOptionLabel")
+    .eq("batch_id", batchId);
+  if (!items) return { total: 0, saved: 0, ready: 0, needs: 0 };
+  const { data: sections } = await supabase.from("import_batch_sections").select("id, exam_paper_id").eq("batch_id", batchId);
+  const papers = new Map((sections ?? []).map((section) => [String(section.id), section.exam_paper_id ? String(section.exam_paper_id) : null]));
+  const mapped = (items as Record<string, unknown>[]).map((row) => {
+    const sectionId = row.section_id ? String(row.section_id) : null;
+    return statusInput(row, sectionId ? papers.get(sectionId) ?? null : null);
+  });
+  return batchProgress(mapped);
 }
 
 function detectedRecord(raw: unknown): TheoryDetected {
@@ -531,9 +570,10 @@ export async function loadImportBatch(supabase: Client, batchId: string): Promis
     sections,
     await loadCanonicalPaperMarks(supabase, paperIds),
   );
+  const withOccupancy = await attachTheoryPaperOccupancy(supabase, mapped, sections);
   const [paperMembership, reviewerNames] = await Promise.all([
-    loadImportPaperMembership(supabase, batch.exam_paper_id, mapped),
-    loadReviewerNames(supabase, reviewerIds(mapped)),
+    loadImportPaperMembership(supabase, batch.exam_paper_id, withOccupancy),
+    loadReviewerNames(supabase, reviewerIds(withOccupancy)),
   ]);
   const paper = batch.exam_paper_id ? facts.get(batch.exam_paper_id) : undefined;
   const documentRole = parseDocumentRole(batch.document_role);
@@ -551,22 +591,160 @@ export async function loadImportBatch(supabase: Client, batchId: string): Promis
     paperSubject: paper?.subject ?? null,
     paperYear: paper?.year ?? null,
     paperType: paper?.paperType ?? null,
-    documentKind: importDocumentKind(mapped.map((item) => item.itemKind), paper?.paperType ?? null),
+    documentKind: importDocumentKind(withOccupancy.map((item) => item.itemKind), paper?.paperType ?? null),
     documentRole,
     answerEntryCount: documentRole === "answers" && answerKey ? answerKey.entries.length : undefined,
     answerKey,
     answerMatchSummary,
-    progress: batchProgress(mapped),
+    progress: batchProgress(withOccupancy),
     summary: (batch.summary as Record<string, unknown>) ?? {},
     paperSuggestions: (batch.paper_suggestions as ExtractionResult["paperSuggestions"]) ?? [],
     rejectionCode: batch.rejection_code,
     rejectionMessage: batch.rejection_message,
     createdAt: batch.created_at,
     updatedAt: batch.updated_at,
-    items: mapped,
+    items: withOccupancy,
     sections,
     reviewerNames,
   };
+}
+
+/** Attach paper-number occupants for theory items and exact matches when prompts match. */
+export async function attachTheoryPaperOccupancy(
+  supabase: Pick<Client, "from">,
+  items: ImportBatchItemRecord[],
+  sections: ImportSectionRecord[],
+): Promise<ImportBatchItemRecord[]> {
+  const theoryPaperIds = [
+    ...new Set(
+      sections
+        .filter((section) => section.kind === "theory" && section.examPaperId)
+        .map((section) => section.examPaperId as string),
+    ),
+  ];
+  if (!theoryPaperIds.length) return items;
+
+  const { data: memberships, error } = await supabase
+    .from("exam_paper_questions")
+    .select("paper_id, question_id, source_number")
+    .in("paper_id", theoryPaperIds);
+  if (error || !memberships?.length) return items;
+
+  const questionIds = [...new Set(memberships.map((row) => String((row as { question_id: unknown }).question_id)))];
+  const { data: questions } = await supabase
+    .from("questions")
+    .select("id, subject_id, question_type, question_text")
+    .in("id", questionIds);
+  const { data: parts } = await supabase
+    .from("theory_question_parts")
+    .select("question_id, stable_key, prompt, display_order")
+    .in("question_id", questionIds)
+    .order("display_order", { ascending: true });
+
+  const questionById = new Map(
+    (questions ?? []).map((row) => [
+      String((row as { id: unknown }).id),
+      {
+        id: String((row as { id: unknown }).id),
+        subjectId: String((row as { subject_id: unknown }).subject_id ?? ""),
+        questionType: String((row as { question_type: unknown }).question_type ?? ""),
+        questionText: String((row as { question_text: unknown }).question_text ?? ""),
+      },
+    ]),
+  );
+  const partsByQuestion = new Map<string, string>();
+  for (const row of parts ?? []) {
+    const questionId = String((row as { question_id: unknown }).question_id);
+    const piece = `${String((row as { stable_key: unknown }).stable_key ?? "")}|${String((row as { prompt: unknown }).prompt ?? "").replace(/\s+/g, " ").trim()}`;
+    const previous = partsByQuestion.get(questionId);
+    partsByQuestion.set(questionId, previous ? `${previous}::${piece}` : piece);
+  }
+
+  const occupantByPaperNumber = new Map<string, { questionId: string; preview: string; contentMatch: boolean; partSignature: string }>();
+  for (const row of memberships) {
+    const paperId = String((row as { paper_id: unknown }).paper_id);
+    const sourceNumber = (row as { source_number: unknown }).source_number;
+    if (sourceNumber == null) continue;
+    const questionId = String((row as { question_id: unknown }).question_id);
+    const question = questionById.get(questionId);
+    if (!question || question.questionType !== "theory") continue;
+    occupantByPaperNumber.set(`${paperId}:${Number(sourceNumber)}`, {
+      questionId,
+      preview: question.questionText.slice(0, 160),
+      contentMatch: false,
+      partSignature: partsByQuestion.get(questionId) ?? "",
+    });
+  }
+
+  const sectionPaper = new Map(sections.map((section) => [section.id, section.examPaperId]));
+  return items.map((item) => {
+    if (item.itemKind !== "theory" || item.sourceNumber == null || !item.sectionId) return item;
+    const paperId = sectionPaper.get(item.sectionId);
+    if (!paperId) return item;
+    const occupant = occupantByPaperNumber.get(`${paperId}:${item.sourceNumber}`);
+    if (!occupant) return { ...item, paperNumberOccupancy: null };
+
+    const itemPrompt = normalizeTheoryPrompt(item.working.questionText || theoryPromptText(item.theory));
+    const bankPrompt = normalizeTheoryPrompt(questionById.get(occupant.questionId)?.questionText ?? "");
+    const itemParts = theoryPartSignature(item.theory);
+    const contentMatch =
+      Boolean(itemPrompt) &&
+      itemPrompt === bankPrompt &&
+      (!itemParts || !occupant.partSignature || itemParts === occupant.partSignature);
+
+    const occupancy: PaperNumberOccupancy = {
+      questionId: occupant.questionId,
+      preview: occupant.preview,
+      contentMatch,
+    };
+
+    let duplicateMatches = item.duplicateMatches;
+    if (contentMatch && item.reviewState !== "saved") {
+      const already = duplicateMatches.some(
+        (match) => match.kind === "exact" && match.targetType === "bank_question" && match.questionId === occupant.questionId,
+      );
+      if (!already) {
+        duplicateMatches = [
+          ...duplicateMatches,
+          {
+            targetType: "bank_question" as const,
+            questionId: occupant.questionId,
+            preview: occupant.preview,
+            kind: "exact" as const,
+          },
+        ];
+      }
+    } else if (!contentMatch && item.reviewState !== "saved") {
+      const already = duplicateMatches.some(
+        (match) => match.targetType === "bank_question" && match.questionId === occupant.questionId,
+      );
+      if (!already) {
+        duplicateMatches = [
+          ...duplicateMatches,
+          {
+            targetType: "bank_question" as const,
+            questionId: occupant.questionId,
+            preview: occupant.preview,
+            kind: "possible" as const,
+            score: 0,
+          },
+        ];
+      }
+    }
+
+    const unresolved =
+      item.duplicateDecision !== "link_existing" &&
+      item.duplicateDecision !== "new" &&
+      item.reviewState !== "saved";
+
+    return {
+      ...item,
+      paperNumberOccupancy: occupancy,
+      duplicateMatches,
+      // Occupied numbers are never Ready until reuse or an explicit decision.
+      theoryCanSave: unresolved ? false : item.theoryCanSave,
+    };
+  });
 }
 
 export async function attachDuplicateMatches(supabase: Client, batch: ImportBatchRecord) {

@@ -123,6 +123,9 @@ export function theoryDisplayStatus(item: {
   sectionPaperId: string | null;
   theory: TheoryWorkingTree | null;
   theoryExtracted: TheoryContentTree | null;
+  /** Unresolved paper-number collision blocks Ready until reuse or an explicit decision. */
+  paperNumberOccupied?: boolean;
+  hasUnresolvedExactMatch?: boolean;
 }): TheoryDisplayStatus {
   if (item.reviewState === "excluded") return "skipped";
   if (theoryReviewBlocked(item.warnings, item.resolvedWarnings)) return "blocked";
@@ -130,5 +133,6 @@ export function theoryDisplayStatus(item: {
   if (suggestionsPending) return "needs_review";
   if (item.reviewState === "saved") return "saved";
   if (!item.sectionPaperId) return "needs_review";
+  if (item.paperNumberOccupied || item.hasUnresolvedExactMatch) return "needs_review";
   return "ready";
 }

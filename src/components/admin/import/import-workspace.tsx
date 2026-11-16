@@ -246,6 +246,16 @@ export function ImportWorkspace({
           }
           effective = { ...effective, theory: { ...effective.theory, approvals } };
         }
+        const hasUnresolvedExactMatch =
+          effective.duplicateMatches.some((match) => match.kind === "exact" && match.targetType === "bank_question") &&
+          effective.duplicateDecision !== "link_existing" &&
+          effective.duplicateDecision !== "new" &&
+          effective.reviewState !== "saved";
+        const paperNumberOccupied =
+          Boolean(effective.paperNumberOccupancy) &&
+          effective.duplicateDecision !== "link_existing" &&
+          effective.duplicateDecision !== "new" &&
+          effective.reviewState !== "saved";
         const status = effective.itemKind === "theory"
           ? theoryDisplayStatus({
             reviewState: effective.reviewState,
@@ -254,6 +264,8 @@ export function ImportWorkspace({
             sectionPaperId: batch.sections.find((section) => section.id === effective.sectionId)?.examPaperId ?? null,
             theory: effective.theory,
             theoryExtracted: effective.theoryExtracted,
+            paperNumberOccupied,
+            hasUnresolvedExactMatch,
           })
           : importUiStatus(effective);
         return { item: effective, status, display: status };
@@ -1141,15 +1153,17 @@ export function ImportWorkspace({
           ) : null}
           {selectedIds.length ? (
             <>
-              <button
-                type="button"
-                className={cn(paperStyles.btn, paperStyles.btnPrimary)}
-                disabled={busy}
-                data-testid="import-confirm-save-selected"
-                onClick={runConfirmAndSaveSelected}
-              >
-                <Save aria-hidden="true" size={16} /> {t("confirmAndSaveSelected", { count: selectedIds.length })}
-              </button>
+              {selectedIds.some((id) => allItems.find((entry) => entry.item.id === id)?.item.itemKind !== "theory") ? (
+                <button
+                  type="button"
+                  className={cn(paperStyles.btn, paperStyles.btnPrimary)}
+                  disabled={busy}
+                  data-testid="import-confirm-save-selected"
+                  onClick={runConfirmAndSaveSelected}
+                >
+                  <Save aria-hidden="true" size={16} /> {t("confirmAndSaveSelected", { count: selectedIds.length })}
+                </button>
+              ) : null}
               <button
                 type="button"
                 className={cn(paperStyles.btn, paperStyles.btnSecondary)}
@@ -1157,7 +1171,10 @@ export function ImportWorkspace({
                 data-testid="import-save-selected"
                 onClick={() => requestBulkSave(selectedIds)}
               >
-                <Save aria-hidden="true" size={16} /> {t("saveSelected", { count: selectedReadyCount })}
+                <Save aria-hidden="true" size={16} />{" "}
+                {selectedIds.every((id) => allItems.find((entry) => entry.item.id === id)?.item.itemKind === "theory")
+                  ? t("saveSelectedTheory", { count: selectedReadyCount })
+                  : t("saveSelected", { count: selectedReadyCount })}
               </button>
             </>
           ) : (
@@ -1388,7 +1405,17 @@ export function ImportWorkspace({
           })()}
           paperHref={paperHref}
           listHref={listHref}
-          onRetry={() => requestBulkSave(bulkReport.failed.map((failure) => failure.itemId))}
+          onRetry={() => {
+            const retryable = bulkReport.failed.filter((failure) => failure.error !== "paperLink");
+            if (retryable.length) requestBulkSave(retryable.map((failure) => failure.itemId));
+          }}
+          onReviewExisting={() => {
+            if (awaitingExactReuseCount > 0) openExactReusePreview();
+            else {
+              const first = bulkReport.failed[0]?.itemId;
+              if (first) openIssueItem(first);
+            }
+          }}
           onOpen={openIssueItem}
           onDismiss={() => setBulkReport(null)}
           t={t}
@@ -1512,10 +1539,10 @@ export function ImportWorkspace({
             {exactReusePreview.matches.length > 40 ? (
               <p className={styles.hint}>{t("exactReuseMore", { count: exactReusePreview.matches.length - 40 })}</p>
             ) : null}
-            {exactReusePreview.rejected.filter((row) => row.reason !== "saved" && row.reason !== "theory_unsupported").length ? (
+            {exactReusePreview.rejected.filter((row) => row.reason !== "saved").length ? (
               <p className={styles.hint} data-testid="import-exact-reuse-skipped">
                 {t("exactReuseSkipped", {
-                  count: exactReusePreview.rejected.filter((row) => row.reason !== "saved" && row.reason !== "theory_unsupported").length,
+                  count: exactReusePreview.rejected.filter((row) => row.reason !== "saved").length,
                 })}
               </p>
             ) : null}
@@ -1544,10 +1571,9 @@ export function ImportWorkspace({
           </div>
           {selectedTheory.length ? (
             <div className={styles.theoryBulk}>
-              <p>{t("selectedCount", { count: selectedTheory.length })}</p>
               <div>
                 <button type="button" className={paperStyles.btn} disabled={busy || !selectedTheory.length} onClick={() => runTheoryBulk("suggestions")}>{t("bulkApproveSuggestions")}</button>
-                <button type="button" className={paperStyles.btn} disabled={busy || !selectedTheory.length} onClick={() => runTheoryBulk("save")}>{t("bulkSaveEligible")}</button>
+                <button type="button" className={paperStyles.btn} disabled={busy || !selectedTheory.length} onClick={() => runTheoryBulk("save")}>{t("saveSelectedTheory", { count: selectedTheory.length })}</button>
               </div>
               {theoryBulk ? (
                 <p role="status">
@@ -1607,6 +1633,9 @@ export function ImportWorkspace({
                           {status === "saved" ? <span className={styles.changesTag}>{t("savedToBankTag")}</span> : null}
                           {status === "needs_review" && item.heldForReview ? <span className={styles.changesTag}>{t("changesSavedTag")}</span> : null}
                           {reuse === "awaiting_reuse" ? <span className={styles.changesTag}>{t("awaitingReuseTag")}</span> : null}
+                          {status === "needs_review" && item.paperNumberOccupancy && !item.paperNumberOccupancy.contentMatch && item.duplicateDecision !== "link_existing" && item.duplicateDecision !== "new" ? (
+                            <span className={styles.changesTag} data-testid="import-number-occupied">{t("numberOccupiedTag")}</span>
+                          ) : null}
                         </button>
                       </li>
                     );
@@ -1717,6 +1746,7 @@ function BulkReportPanel({
   paperHref,
   listHref,
   onRetry,
+  onReviewExisting,
   onOpen,
   onDismiss,
   t,
@@ -1727,11 +1757,14 @@ function BulkReportPanel({
   paperHref?: string;
   listHref: string;
   onRetry: () => void;
+  onReviewExisting: () => void;
   onOpen: (itemId: string) => void;
   onDismiss: () => void;
   t: Translate;
 }) {
   const failed = report.failed.length;
+  const paperLinkFailed = report.failed.filter((failure) => failure.error === "paperLink");
+  const retryableFailed = report.failed.filter((failure) => failure.error !== "paperLink");
   const showAfterSave = report.saved > 0;
   return (
     <section className={cn(styles.summary, failed ? styles.summaryWarn : undefined)} role="status" aria-live="polite" data-testid="import-bulk-report">
@@ -1768,14 +1801,25 @@ function BulkReportPanel({
             {report.failed.map((failure) => (
               <li key={failure.itemId}>
                 <button type="button" className={styles.issueRef} onClick={() => onOpen(failure.itemId)}>Q{failure.number}</button>
-                <span>{t(`bulkErrors.${failure.error}` as "bulkErrors.saveFailed")}</span>
+                <span>
+                  {failure.error === "paperLink"
+                    ? t("numberOccupiedNeedsAttention")
+                    : t(`bulkErrors.${failure.error}` as "bulkErrors.saveFailed")}
+                </span>
               </li>
             ))}
           </ul>
-          <div>
-            <button type="button" className={cn(paperStyles.btn, paperStyles.btnSecondary)} disabled={busy} data-testid="import-retry-failed" onClick={onRetry}>
-              {t("retryFailed", { count: failed })}
-            </button>
+          <div className={styles.afterSaveLinks}>
+            {paperLinkFailed.length ? (
+              <button type="button" className={cn(paperStyles.btn, paperStyles.btnPrimary)} disabled={busy} data-testid="import-review-existing" onClick={onReviewExisting}>
+                {t("reviewExistingQuestion")}
+              </button>
+            ) : null}
+            {retryableFailed.length ? (
+              <button type="button" className={cn(paperStyles.btn, paperStyles.btnSecondary)} disabled={busy} data-testid="import-retry-failed" onClick={onRetry}>
+                {t("retryFailed", { count: retryableFailed.length })}
+              </button>
+            ) : null}
           </div>
         </>
       ) : null}

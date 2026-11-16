@@ -27,6 +27,8 @@ export type BankReuseCandidate = {
   options: ImportWorkingOption[];
   correctOptionLabel: string | null;
   preview: string;
+  /** Theory parts signature when loaded for theory reuse (stableKey|prompt). */
+  theoryPartSignature?: string | null;
 };
 
 export type ExactReusePreviewRow = {
@@ -50,9 +52,15 @@ export type ExactReuseRejectReason =
   | "subject_mismatch"
   | "stem_mismatch"
   | "options_mismatch"
+  | "parts_mismatch"
   | "missing_answer"
-  | "theory_unsupported"
   | "conflict";
+
+export type PaperNumberOccupancy = {
+  questionId: string;
+  preview: string;
+  contentMatch: boolean;
+};
 
 function normalizeImportText(value: string) {
   return value
@@ -74,15 +82,19 @@ function exactDuplicateKey(subjectId: string, questionText: string, options: Imp
   return `${subjectId}::${normalizeImportText(questionText)}::${optionSignature(options)}`;
 }
 
-/** Exact stem+options key plus correct-answer check. Similarity scores never qualify. */
+export function normalizeTheoryPrompt(value: string) {
+  return normalizeImportText(value);
+}
+
+/** Exact stem+options+answer for objective; exact prompt (+ optional parts) for theory. */
 export function verifiedExactBankReuse(input: {
   subjectId: string;
   itemKind: "objective" | "theory" | null | undefined;
   working: ImportWorking;
   matches: ImportDuplicateMatch[];
   bankById: Map<string, BankReuseCandidate>;
+  theoryPartSignature?: string | null;
 }): { ok: true; bank: BankReuseCandidate } | { ok: false; reason: ExactReuseRejectReason } {
-  if (input.itemKind === "theory") return { ok: false, reason: "theory_unsupported" };
   const exact = input.matches.filter(
     (match) => match.kind === "exact" && match.targetType === "bank_question" && match.questionId,
   );
@@ -92,6 +104,20 @@ export function verifiedExactBankReuse(input: {
   const bank = input.bankById.get(uniqueIds[0]!);
   if (!bank) return { ok: false, reason: "no_exact" };
   if (bank.subjectId !== input.subjectId) return { ok: false, reason: "subject_mismatch" };
+
+  if (input.itemKind === "theory") {
+    if (bank.questionType !== "theory") return { ok: false, reason: "type_mismatch" };
+    if (normalizeTheoryPrompt(input.working.questionText) !== normalizeTheoryPrompt(bank.questionText)) {
+      return { ok: false, reason: "stem_mismatch" };
+    }
+    const itemParts = (input.theoryPartSignature ?? "").trim();
+    const bankParts = (bank.theoryPartSignature ?? "").trim();
+    if (itemParts && bankParts && itemParts !== bankParts) {
+      return { ok: false, reason: "parts_mismatch" };
+    }
+    return { ok: true, bank };
+  }
+
   if (bank.questionType !== "objective") return { ok: false, reason: "type_mismatch" };
 
   const itemKey = exactDuplicateKey(input.subjectId, input.working.questionText, input.working.options);
@@ -125,4 +151,11 @@ export function reuseStateLabel(input: {
     return "awaiting_reuse";
   }
   return "awaiting_new_save";
+}
+
+/** Unresolved paper-number collision: exact content match can reuse; differing content needs an explicit decision. */
+export function paperOccupancyReadyState(occupancy: PaperNumberOccupancy | null | undefined, duplicateDecision: string | null) {
+  if (!occupancy) return null;
+  if (duplicateDecision === "link_existing" || duplicateDecision === "new") return null;
+  return occupancy.contentMatch ? ("awaiting_reuse" as const) : ("number_occupied" as const);
 }

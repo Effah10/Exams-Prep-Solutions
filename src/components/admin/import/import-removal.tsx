@@ -11,11 +11,13 @@ import { ActionMenu, AdminDialog, ConfirmDialog } from "@/components/admin/conte
 import styles from "@/components/admin/import/import.module.css";
 import { adminRoutes } from "@/lib/constants/routes";
 import {
+  archiveImportBatchAction,
   deleteAbandonedImportAction,
   previewImportRemovalAction,
   removeFailedImportAction,
   removeImportBatchAction,
   removeImportItemAction,
+  restoreImportBatchAction,
   type ImportRemovalPreview,
 } from "@/lib/import/import-batch-actions";
 
@@ -350,6 +352,48 @@ export function ImportItemRemovalDialog({
   );
 }
 
+function ImportArchiveDialog({
+  batchId,
+  mode,
+  onClose,
+}: {
+  batchId: string;
+  mode: "archive" | "restore";
+  onClose: () => void;
+}) {
+  const t = useTranslations("admin.import");
+  const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const restore = mode === "restore";
+  return (
+    <ConfirmDialog
+      open
+      title={t(restore ? "restoreImportTitle" : "archiveImportTitle")}
+      description={restore ? undefined : t("archiveImportBody")}
+      cancelLabel={t("removeCancel")}
+      confirmLabel={t(restore ? "restoreImportConfirm" : "archiveImportConfirm")}
+      pendingLabel={t("saving")}
+      pending={pending}
+      error={error}
+      onCancel={onClose}
+      testId={restore ? "import-restore-dialog" : "import-archive-dialog"}
+      onConfirm={() => {
+        setError(null);
+        startTransition(async () => {
+          const result = restore ? await restoreImportBatchAction(batchId) : await archiveImportBatchAction(batchId);
+          if ("error" in result && result.error) {
+            setError(t(`errors.${result.error}` as "errors.saveFailed"));
+            return;
+          }
+          onClose();
+          router.refresh();
+        });
+      }}
+    />
+  );
+}
+
 export function ImportListMenu({
   batchId,
   removed,
@@ -366,25 +410,42 @@ export function ImportListMenu({
   const t = useTranslations("admin.import");
   const [open, setOpen] = useState(false);
   const [permanent, setPermanent] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [restoreOpen, setRestoreOpen] = useState(false);
   if (!canEdit) return null;
   return (
     <>
       <ActionMenu
         label={t("moreActions")}
         trigger={<><MoreHorizontal aria-hidden="true" size={16} /> {t("moreActions")}</>}
-        items={[{
-          key: "delete",
-          label: t("deleteImport"),
-          hint: removed ? t("deleteKeepsBank") : t("deleteChoicesBody"),
-          tone: "danger",
-          onSelect: () => {
-            if (removed) setPermanent(true);
-            else setOpen(true);
+        items={[
+          removed
+            ? {
+                key: "restore",
+                label: t("restoreImport"),
+                onSelect: () => setRestoreOpen(true),
+              }
+            : {
+                key: "archive",
+                label: t("archiveImport"),
+                onSelect: () => setArchiveOpen(true),
+              },
+          {
+            key: "delete",
+            label: t("deleteImport"),
+            hint: removed ? t("deleteKeepsBank") : t("deleteChoicesBody"),
+            tone: "danger",
+            onSelect: () => {
+              if (removed) setPermanent(true);
+              else setOpen(true);
+            },
           },
-        }]}
+        ]}
       />
       <ImportRemovalDialog batchId={batchId} open={open} onClose={() => setOpen(false)} staticPreview={staticPreview} allowCommit={allowCommit} />
       {permanent ? <PermanentImportDelete batchId={batchId} onClose={() => setPermanent(false)} /> : null}
+      {archiveOpen ? <ImportArchiveDialog batchId={batchId} mode="archive" onClose={() => setArchiveOpen(false)} /> : null}
+      {restoreOpen ? <ImportArchiveDialog batchId={batchId} mode="restore" onClose={() => setRestoreOpen(false)} /> : null}
     </>
   );
 }

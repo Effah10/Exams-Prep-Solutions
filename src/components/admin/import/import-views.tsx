@@ -41,6 +41,16 @@ export function linkedPaperLabel(
   return batch.paperTitle || unknown;
 }
 
+function importListFilterHref(importHref: string, examPaperId: string | undefined, archived: boolean) {
+  const [path, query = ""] = importHref.split("?");
+  const params = new URLSearchParams(query);
+  if (examPaperId) params.set("paper", examPaperId);
+  if (archived) params.set("archived", "1");
+  else params.delete("archived");
+  const next = params.toString();
+  return next ? `${path}?${next}` : path;
+}
+
 export async function paperTypeLabel(paperType: string | null) {
   const types = await getTranslations("admin.examPapers.types");
   return paperType && PAPER_TYPES.includes(paperType as (typeof PAPER_TYPES)[number]) ? types(paperType as (typeof PAPER_TYPES)[number]) : null;
@@ -56,6 +66,7 @@ export async function ImportListView({
   allowRemovalCommit = true,
   subjects = [],
   targetPaper = null,
+  archivedOnly = false,
 }: {
   batches: ImportBatchListItem[] | null;
   canEdit: boolean;
@@ -67,6 +78,7 @@ export async function ImportListView({
   removalPreviews?: Record<string, ImportRemovalPreview>;
   allowRemovalCommit?: boolean;
   targetPaper?: GuidedImportTargetPaper | null;
+  archivedOnly?: boolean;
 }) {
   const t = await getTranslations("admin.import");
   const papersT = await getTranslations("admin.examPapers");
@@ -111,6 +123,24 @@ export async function ImportListView({
       </header>
       {!canEdit ? <Banner tone="info">{t("viewOnly")}</Banner> : null}
       {canEdit ? <GuidedImportWizard subjects={subjects} examPaperId={examPaperId} targetPaper={targetPaper} /> : null}
+      <nav className={styles.filters} aria-label={t("archivedFilter")} data-testid="import-archived-filter">
+        <Link
+          href={importListFilterHref(importHref, examPaperId, false)}
+          className={styles.chip}
+          data-active={archivedOnly ? undefined : true}
+          aria-current={archivedOnly ? undefined : "page"}
+        >
+          {t("showActiveImports")}
+        </Link>
+        <Link
+          href={importListFilterHref(importHref, examPaperId, true)}
+          className={styles.chip}
+          data-active={archivedOnly ? true : undefined}
+          aria-current={archivedOnly ? "page" : undefined}
+        >
+          {t("showArchivedImports")}
+        </Link>
+      </nav>
       {!batches ? (
         <Banner tone="error">{t("loadError")}</Banner>
       ) : batches.length ? (

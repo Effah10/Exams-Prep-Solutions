@@ -12,11 +12,12 @@ import { adminNavGroups } from "@/lib/admin/navigation";
 export default async function DevAdminImportPage({
   searchParams,
 }: {
-  searchParams: Promise<{ layout?: string }>;
+  searchParams: Promise<{ layout?: string; archived?: string }>;
 }) {
   if (!allowDevFixtures()) notFound();
   const params = await searchParams;
   const layout = params.layout === "theory" || params.layout === "list" ? params.layout : "objective";
+  const archivedOnly = params.archived === "1";
 
   const persona = "super" as const;
   const access = adminFixtureAccess(persona);
@@ -32,14 +33,15 @@ export default async function DevAdminImportPage({
     >
       {layout === "list" ? (
         <ImportListView
-          batches={DEV_IMPORT_LIST}
+          batches={DEV_IMPORT_LIST.filter((batch) => (archivedOnly ? batch.status === "abandoned" : batch.status !== "abandoned"))}
           canEdit
+          archivedOnly={archivedOnly}
           subjects={[
             { id: "sub-social-studies", name: "Social Studies" },
             { id: "sub-mathematics", name: "Mathematics" },
             { id: "sub-english", name: "English Language" },
           ]}
-          importHref="/dev/admin-import"
+          importHref="/dev/admin-import?layout=list"
           backHref="/dev/admin-import?layout=list"
           removalPreviews={DEV_IMPORT_LIST_PREVIEW}
           allowRemovalCommit={false}

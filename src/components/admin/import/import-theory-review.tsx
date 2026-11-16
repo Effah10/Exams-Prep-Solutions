@@ -1,6 +1,7 @@
 "use client";
 
 import { MoreHorizontal } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 
@@ -39,6 +40,7 @@ import {
   type TheorySuggestionContent,
   type TheoryWorkingTree,
 } from "@/lib/import/theory-stage";
+import { adminRoutes } from "@/lib/constants/routes";
 import { formatItemIdentity } from "@/lib/import/item-identity";
 import type { ImportSectionRecord } from "@/lib/import/import-batch-supabase";
 import { isImportWarningResolved, unsupportedContentResolutionKey, warningInstanceKey, warningParagraphs } from "@/lib/import/warning-identity";
@@ -266,6 +268,14 @@ export function TheoryReview({
         <h3 data-testid="import-review-identity">{identity}</h3>
         {savedToBank ? <span className={styles.changesTag}>{t("savedToBankTag")}</span> : null}
       </div>
+      {item.paperNumberOccupancy && !item.paperNumberOccupancy.contentMatch && item.duplicateDecision !== "link_existing" && item.duplicateDecision !== "new" && item.reviewState !== "saved" ? (
+        <p className={styles.notice} role="alert" data-testid="theory-number-occupied">
+          {t("numberOccupiedNeedsAttention")}{" "}
+          <Link className={styles.metaLink} href={`${adminRoutes.questions}/${item.paperNumberOccupancy.questionId}`}>
+            {t("reviewExistingQuestion")}
+          </Link>
+        </p>
+      ) : null}
       {blocking.map((warning, index) => {
         const key = warningInstanceKey(warning, index, "blocking");
         return (

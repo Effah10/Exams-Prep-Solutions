@@ -320,6 +320,7 @@ export default async function AdminExamPapersFixture({
       subjects={failed ? null : subjects}
       filters={parseExamPaperFilters(query)}
       canEdit={canEdit}
+      statusAction={fixturePaperStatus}
       paperHref={() => pageHref}
       newHref={`/dev/admin-exam-papers?${newParams}`}
     />

@@ -2,10 +2,11 @@
 
 import { ArrowLeft, ArrowRight, Check, FileUp, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useRef, useState, useTransition } from "react";
 
 import { AdminSelect } from "@/components/admin/content/admin-select";
+import { ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
 import common from "@/components/admin/content/admin-content.module.css";
 import styles from "@/components/admin/import/guided-import.module.css";
 import { adminRoutes } from "@/lib/constants/routes";
@@ -14,6 +15,7 @@ import {
   beginImportPdfSignedUploadAction,
   finalizeImportPdfSignedUploadAction,
   uploadImportDocxAction,
+  type ImportDuplicateExisting,
   type ImportUploadState,
 } from "@/lib/import/import-batch-actions";
 import {
@@ -140,6 +142,12 @@ function formatBytes(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function formatImportDate(value: string, locale: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(date);
+}
+
 function looksMixedCompilation(name: string) {
   return /\b(19|20)\d{2}\s*[-–—]\s*(19|20)\d{2}\b/.test(name) || /objectives?\s+and\s+theory/i.test(name);
 }
@@ -185,8 +193,10 @@ export function GuidedImportWizard({
   targetPaper?: GuidedImportTargetPaper | null;
 }) {
   const t = useTranslations("admin.import.guided");
+  const tImport = useTranslations("admin.import");
   const tErrors = useTranslations("admin.import.errors");
   const papersT = useTranslations("admin.examPapers");
+  const locale = useLocale();
   const router = useRouter();
   const [step, setStep] = useState<1 | 2>(1);
   const [papers, setPapers] = useState<PaperDraft[]>(() => [emptyPaper(targetPaper)]);
@@ -194,6 +204,11 @@ export function GuidedImportWizard({
   const [error, setError] = useState<string | null>(null);
   const [acknowledgeConflict, setAcknowledgeConflict] = useState(false);
   const [forceNewImport, setForceNewImport] = useState(false);
+  const [duplicatePrompt, setDuplicatePrompt] = useState<{
+    existing: ImportDuplicateExisting;
+    paperId: string;
+    slot: SlotKind;
+  } | null>(null);
   const [pending, startTransition] = useTransition();
   const fileInputs = useRef<Record<string, HTMLInputElement | null>>({});
   const uploadLock = useRef(false);
@@ -305,7 +320,14 @@ export function GuidedImportWizard({
         forceNew: forceNewImport,
       });
       if (begun.status !== "ok") return { error: begun.error };
-      if (begun.resume && !forceNewImport) return { batchId: begun.batchId, resume: true, role };
+      if (!forceNewImport && (begun.resume || begun.duplicateExisting)) {
+        return {
+          batchId: begun.batchId,
+          resume: true,
+          role,
+          ...(begun.duplicateExisting ? { duplicateExisting: begun.duplicateExisting } : {}),
+        };
+      }
       const uploaded = await createSupabaseBrowserClient()
         .storage.from(begun.bucket)
         .uploadToSignedUrl(begun.storagePath, begun.token, file, {
@@ -337,8 +359,16 @@ export function GuidedImportWizard({
     return uploadImportDocxAction({}, formData);
   };
 
+  const clearPaperSlot = (paperId: string, kind: SlotKind) => {
+    setPapers((current) =>
+      current.map((paper) =>
+        paper.id === paperId ? { ...paper, slots: { ...paper.slots, [kind]: emptySlot() } } : paper,
+      ),
+    );
+  };
+
   const continueToReview = () => {
-    if (uploadLock.current || pending) return;
+    if (uploadLock.current || pending || duplicatePrompt) return;
     if (conflicts.length && !acknowledgeConflict) {
       setError("paperContextConflict");
       return;
@@ -379,6 +409,11 @@ export function GuidedImportWizard({
             setError(result.error ?? "uploadFailed");
             return;
           }
+          if (result.duplicateExisting) {
+            setSlot(entry.kind, { file: slot.file, status: "ready", errorCode: null, batchId: null });
+            setDuplicatePrompt({ existing: result.duplicateExisting, paperId: active.id, slot: entry.kind });
+            return;
+          }
           setSlot(entry.kind, { file: slot.file, status: "ready", errorCode: null, batchId: result.batchId });
           if (entry.role === "questions" || entry.role === "combined") questionBatchId = result.batchId;
         }
@@ -395,6 +430,7 @@ export function GuidedImportWizard({
   const summary = [subjectName, active.exam, active.year, active.session || null, active.paperNumber || null, active.paperType]
     .filter(Boolean)
     .join(" · ");
+  const interactionLocked = pending || duplicatePrompt != null;
 
   return (
     <section className={styles.wizard} aria-labelledby="guided-import-title" data-testid="guided-import-wizard">
@@ -629,14 +665,14 @@ export function GuidedImportWizard({
                     <button
                       type="button"
                       className={common.buttonSecondary}
-                      disabled={pending}
+                      disabled={interactionLocked}
                       onClick={() => fileInputs.current[inputKey]?.click()}
                     >
                       <FileUp size={14} aria-hidden="true" />
                       {slot.file ? t("replace") : t("chooseFile")}
                     </button>
                     {slot.file ? (
-                      <button type="button" className={common.buttonQuiet} disabled={pending} onClick={() => assignFile(kind, null)}>
+                      <button type="button" className={common.buttonQuiet} disabled={interactionLocked} onClick={() => assignFile(kind, null)}>
                         <X size={14} aria-hidden="true" />
                         {t("remove")}
                       </button>
@@ -645,7 +681,7 @@ export function GuidedImportWizard({
                       <button
                         type="button"
                         className={common.buttonQuiet}
-                        disabled={pending}
+                        disabled={interactionLocked}
                         onClick={() => setSlot(kind, { ...slot, status: "ready", errorCode: null })}
                       >
                         {t("retry")}
@@ -709,7 +745,7 @@ export function GuidedImportWizard({
 
       <div className={styles.footer}>
         {step === 2 ? (
-          <button type="button" className={common.buttonSecondary} disabled={pending} onClick={() => setStep(1)}>
+          <button type="button" className={common.buttonSecondary} disabled={interactionLocked} onClick={() => setStep(1)}>
             <ArrowLeft size={14} aria-hidden="true" /> {t("back")}
           </button>
         ) : (
@@ -724,7 +760,7 @@ export function GuidedImportWizard({
             <button
               type="button"
               className={common.button}
-              disabled={pending || !docsReady || mixedBlocked}
+              disabled={interactionLocked || !docsReady || mixedBlocked}
               aria-busy={pending || undefined}
               onClick={continueToReview}
             >
@@ -733,6 +769,42 @@ export function GuidedImportWizard({
           )}
         </div>
       </div>
+      <ConfirmDialog
+        open={duplicatePrompt != null}
+        title={tImport("duplicateUploadTitle")}
+        cancelLabel={tImport("duplicateUploadCancel")}
+        confirmLabel={tImport("duplicateUploadOpen")}
+        onCancel={() => setDuplicatePrompt(null)}
+        onConfirm={() => {
+          const batchId = duplicatePrompt?.existing.batchId;
+          setDuplicatePrompt(null);
+          if (batchId) router.push(`${adminRoutes.questions}/import/${batchId}`);
+        }}
+        alternative={{
+          label: tImport("duplicateUploadChooseOther"),
+          testId: "import-duplicate-choose-other",
+          onSelect: () => {
+            if (duplicatePrompt) clearPaperSlot(duplicatePrompt.paperId, duplicatePrompt.slot);
+            setDuplicatePrompt(null);
+          },
+        }}
+        testId="import-duplicate-dialog"
+        confirmTestId="import-duplicate-open"
+      >
+        {duplicatePrompt ? (
+          <>
+            <p className={styles.fileName}>
+              {tImport("duplicateUploadBody", {
+                name: duplicatePrompt.existing.sourceFilename,
+                date: formatImportDate(duplicatePrompt.existing.createdAt, locale),
+              })}
+            </p>
+            <p className={styles.fileMeta}>
+              {tImport("duplicateUploadProgress", duplicatePrompt.existing.progress)}
+            </p>
+          </>
+        ) : null}
+      </ConfirmDialog>
     </section>
   );
 }
