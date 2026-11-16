@@ -116,6 +116,10 @@ export type ImportPaperOption = {
   year: number | null;
   paperNumber: string | null;
   examBody: string | null;
+  session?: string | null;
+  status?: string | null;
+  updatedAt?: string | null;
+  questionCount?: number | null;
 };
 
 export type ImportSubjectOption = { id: string; name: string };

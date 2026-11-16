@@ -1498,6 +1498,30 @@
   font-size: 0.92rem;
 }
 
+.linkedSummary {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.linkedActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  align-items: center;
+}
+
+.notice {
+  display: grid;
+  gap: 0.35rem;
+  border: 1px solid color-mix(in srgb, var(--admin-amber, #b45309) 35%, var(--admin-border));
+  border-radius: 0.65rem;
+  background: color-mix(in srgb, var(--admin-amber, #b45309) 8%, var(--admin-surface));
+  padding: 0.55rem 0.7rem;
+  color: var(--admin-ink);
+  font-size: 0.86rem;
+}
+
 .sectionActions {
   display: grid;
   grid-template-columns: minmax(14rem, 1fr) auto auto;

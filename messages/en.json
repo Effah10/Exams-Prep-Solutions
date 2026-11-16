@@ -4993,7 +4993,11 @@
         "needs_review": "This imported question is still awaiting review."
       },
       "saveNumber": "Save",
-      "originalNumberHint": "The number printed on the original paper. It does not change the order in this paper."
+      "originalNumberHint": "The number printed on the original paper. It does not change the order in this paper.",
+      "saveAndImport": "Save and import questions",
+      "updatedAt": "Updated {date}",
+      "expectedQuestionCountHintDetailed": "Total questions in the source paper. Currently {members} on this paper. Separate from how many the student must answer.",
+      "theoryCountDistinction": "Total questions in the source paper: {source}. Questions the student must answer: {answer}."
     },
     "manage": {
       "common": {
@@ -5236,7 +5240,22 @@
         "status": {
           "uploading": "Uploading",
           "extracting": "Extracting"
-        }
+        },
+        "importingInto": "Importing into {paper}",
+        "targetPaperMeta": "{status} · {count, plural, one {# question on paper} other {# questions on paper}}",
+        "paperNumber": "Paper number",
+        "documentContentTypeHintWithPaper": "Document content is separate from this paper’s type ({paperType}). Mixed files can still link the matching section here and the other section to another paper.",
+        "paperContextConflict": "These details differ from the target paper: {fields}. Confirm before continuing — the paper itself will not be overwritten.",
+        "acknowledgePaperConflict": "I understand these edits are for this import only and will not change the linked paper.",
+        "conflictFields": {
+          "subject": "Subject",
+          "year": "Year",
+          "paperNumber": "Paper number",
+          "country": "Country",
+          "session": "Session"
+        },
+        "forceSeparateImport": "Start a separate import even if this file was uploaded before",
+        "forceSeparateImportHint": "Leave unchecked to resume an open import of the same document when available."
       },
       "tutorial": {
         "label": "Tutorial",
@@ -5838,7 +5857,8 @@
         "timeout": "PDF extraction timed out. Try a smaller file.",
         "unsupported": "This PDF format is not supported.",
         "configuration": "PDF extraction is not configured on this server.",
-        "useSignedUpload": "PDF files must use the private signed upload path."
+        "useSignedUpload": "PDF files must use the private signed upload path.",
+        "paperContextConflict": "Resolve the paper detail conflict before continuing."
       },
       "savedNotOnPaper": "{count, plural, one {# saved question is not on this paper.} other {# saved questions are not on this paper.}}",
       "openPaperCount": "{count, plural, =0 {Open paper · no questions} one {Open paper · # question} other {Open paper · # questions}}",
@@ -5916,7 +5936,17 @@
         "cancelled": "Cancelled"
       },
       "postSaveHint": "Drafts are not available in Exams or Mock until you publish through the authorised paper controls.",
-      "ambiguousOptionLabels": "Option labels are duplicated or blank. Fix the labels before confirming or saving an answer."
+      "ambiguousOptionLabels": "Option labels are duplicated or blank. Fix the labels before confirming or saving an answer.",
+      "uploadedAt": "Uploaded {date}",
+      "listProgressDetail": "{saved} saved · {ready} ready · {needs} need attention · {total} total",
+      "similarPapersHint": "{count, plural, one {# similar draft paper is available to link.} other {# similar draft papers are available to link.}}",
+      "similarPapersBeforeCreate": "{count, plural, one {# similar draft paper already exists. Prefer linking it unless you need a separate paper.} other {# similar draft papers already exist. Prefer linking one unless you need a separate paper.}}",
+      "createSeparatePaperAnyway": "Create a separate paper anyway",
+      "confirmDetectedQuestionCount": "Detected in this section: {count}. Confirm or edit before creating the paper. Extraction may not include every source question.",
+      "savedReuseResult": "Reuse result: linked existing bank question — {preview}",
+      "savedNewBankQuestion": "Saved as a new Question Bank draft from this import.",
+      "savedBankQuestion": "Saved bank question",
+      "openSavedBankQuestion": "Open saved question"
     },
     "questionBank": {
       "untitledPaper": "Untitled paper",

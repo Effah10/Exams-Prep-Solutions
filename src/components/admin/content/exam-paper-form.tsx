@@ -120,6 +120,9 @@ function SelectionRuleBuilder({
           { value: "required_plus_any", label: t("selectionRules.required_plus_any") },
         ]}
       />
+      <p className={styles.hint} data-testid="theory-source-vs-answer-count">
+        {t("theoryCountDistinction", { source: total, answer: Number(count) || 0 })}
+      </p>
       {rule === "answer_any" ? (
         <p className={styles.ruleSentence}>
           {t.rich("ruleFields.any", {
@@ -227,8 +230,10 @@ export function ExamPaperForm({
     countryOptions.push({ value: paper.countryCode, label: displayCountryName(paper.countryCode, locale) });
   }
   if (paper?.countryCode === "REGIONAL") countryOptions.push({ value: "REGIONAL", label: t("regional") });
-  const moreHasValues = Boolean(paper?.session || paper?.countryCode || paper?.paperNumber || paper?.instructions || paper?.expectedQuestionCount);
+  const expectedMissing = !paper?.expectedQuestionCount;
+  const moreHasValues = Boolean(paper?.session || paper?.countryCode || paper?.paperNumber || paper?.instructions);
   const [moreOpen, setMoreOpen] = useState(moreHasValues);
+  const showExpectedOutsideMore = expectedMissing || Boolean(errors.expectedQuestionCount) || paper?.paperType === "theory";
 
   return (
     <form action={formAction} className={editing ? styles.formBody : styles.panel} noValidate aria-busy={pending}>
@@ -284,6 +289,32 @@ export function ExamPaperForm({
             <input id="durationMinutes" name="durationMinutes" type="number" min={1} max={1440} className={common.input} defaultValue={paper?.durationMinutes ?? ""} aria-invalid={invalid || undefined} aria-describedby={describedBy} />
           )}
         </Field>
+        {showExpectedOutsideMore ? (
+          <Field
+            id="expectedQuestionCount"
+            label={t("fields.expectedQuestionCount")}
+            error={errors.expectedQuestionCount}
+            hint={t("expectedQuestionCountHintDetailed", {
+              members: questions.length || paper?.expectedQuestionCount || 0,
+            })}
+          >
+            {({ invalid, describedBy }) => (
+              <input
+                id="expectedQuestionCount"
+                name="expectedQuestionCount"
+                type="number"
+                min={1}
+                max={500}
+                step={1}
+                className={common.input}
+                defaultValue={paper?.expectedQuestionCount || (questions.length ? String(questions.length) : "")}
+                aria-invalid={invalid || undefined}
+                aria-describedby={describedBy}
+                data-testid="exam-paper-expected-count"
+              />
+            )}
+          </Field>
+        ) : null}
         {paper?.paperType === "theory" ? (
           <SelectionRuleBuilder paper={paper} questions={questions} error={errors.questionSelectionRule} />
         ) : null}
@@ -322,22 +353,24 @@ export function ExamPaperForm({
               <input id="paperNumber" name="paperNumber" className={common.input} defaultValue={paper?.paperNumber ?? ""} maxLength={20} aria-invalid={invalid || undefined} aria-describedby={describedBy} />
             )}
           </Field>
-          <Field id="expectedQuestionCount" label={t("fields.expectedQuestionCount")} error={errors.expectedQuestionCount} hint={t("expectedQuestionCountHint")}>
-            {({ invalid, describedBy }) => (
-              <input
-                id="expectedQuestionCount"
-                name="expectedQuestionCount"
-                type="number"
-                min={1}
-                max={500}
-                step={1}
-                className={common.input}
-                defaultValue={paper?.expectedQuestionCount ?? ""}
-                aria-invalid={invalid || undefined}
-                aria-describedby={describedBy}
-              />
-            )}
-          </Field>
+          {!showExpectedOutsideMore ? (
+            <Field id="expectedQuestionCount" label={t("fields.expectedQuestionCount")} error={errors.expectedQuestionCount} hint={t("expectedQuestionCountHint")}>
+              {({ invalid, describedBy }) => (
+                <input
+                  id="expectedQuestionCount"
+                  name="expectedQuestionCount"
+                  type="number"
+                  min={1}
+                  max={500}
+                  step={1}
+                  className={common.input}
+                  defaultValue={paper?.expectedQuestionCount ?? ""}
+                  aria-invalid={invalid || undefined}
+                  aria-describedby={describedBy}
+                />
+              )}
+            </Field>
+          ) : null}
           <Field id="instructions" label={t("fields.instructions")} error={errors.instructions} wide>
             {({ invalid, describedBy }) => (
               <textarea id="instructions" name="instructions" className={common.textarea} defaultValue={paper?.instructions ?? ""} maxLength={4000} rows={3} aria-invalid={invalid || undefined} aria-describedby={describedBy} />
@@ -347,8 +380,19 @@ export function ExamPaperForm({
       </details>
       <div className={styles.formFoot}>
         <Link href={cancelHref} className={cn(styles.btn, styles.btnSecondary)}>{t("cancel")}</Link>
-        <button type="submit" className={cn(styles.btn, styles.btnPrimary)} disabled={pending} aria-busy={pending || undefined}>
+        <button type="submit" className={cn(styles.btn, styles.btnSecondary)} disabled={pending} aria-busy={pending || undefined}>
           <Save aria-hidden="true" size={16} /> {pending ? t("saving") : paper?.id ? t("save") : t("create")}
+        </button>
+        <button
+          type="submit"
+          name="intent"
+          value="import"
+          className={cn(styles.btn, styles.btnPrimary)}
+          disabled={pending}
+          aria-busy={pending || undefined}
+          data-testid="exam-paper-save-and-import"
+        >
+          {pending ? t("saving") : t("saveAndImport")}
         </button>
       </div>
     </form>

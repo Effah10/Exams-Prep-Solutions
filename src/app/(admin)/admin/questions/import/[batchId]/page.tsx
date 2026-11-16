@@ -27,7 +27,7 @@ export default async function AdminImportWorkspacePage({
   if (!batch) notFound();
 
   const [{ data: papers }, { data: subjects }, { data: topics }] = await Promise.all([
-    supabase.from("exam_papers").select("id, title, paper_type, subject_id, year, paper_number, exam_body, subjects(name)").eq("status", "draft").order("updated_at", { ascending: false }).limit(100),
+    supabase.from("exam_papers").select("id, title, paper_type, subject_id, year, paper_number, exam_body, session, status, updated_at, subjects(name)").eq("status", "draft").order("updated_at", { ascending: false }).limit(100),
     supabase.from("subjects").select("id, name").eq("is_active", true).order("name"),
     batch.examPaperId
       ? supabase
@@ -69,6 +69,10 @@ export default async function AdminImportWorkspacePage({
             year: row.year == null ? null : Number(row.year),
             paperNumber: row.paper_number ? String(row.paper_number) : null,
             examBody: row.exam_body ? String(row.exam_body).trim() || null : null,
+            session: row.session ? String(row.session) : null,
+            status: row.status ? String(row.status) : null,
+            updatedAt: row.updated_at ? String(row.updated_at) : null,
+            questionCount: null,
           };
         })}
         subjects={(subjects ?? []).map((row) => ({ id: String(row.id), name: String(row.name) }))}

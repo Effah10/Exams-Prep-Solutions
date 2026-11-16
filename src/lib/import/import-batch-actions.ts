@@ -213,7 +213,8 @@ export async function uploadImportDocxAction(_previous: ImportUploadState, formD
   const limit = MAX_IMPORT_BYTES;
   if (bytes.byteLength > limit) return { error: "file_too_large" };
   const sha256 = sha256Hex(bytes);
-  const existing = await findOpenImportBatchByHash(session.supabase, sha256);
+  const forceNew = String(formData.get("forceNew") ?? "") === "1";
+  const existing = forceNew ? null : await findOpenImportBatchByHash(session.supabase, sha256);
   if (existing?.status === "failed") {
     await retireEmptyFailedImport(session.supabase, existing.id);
     const stillOpen = await findOpenImportBatchByHash(session.supabase, sha256);
@@ -503,6 +504,7 @@ export async function beginImportPdfSignedUploadAction(input: {
   examPaperId?: string | null;
   matchBatchId?: string | null;
   declaredContentKind?: string | null;
+  forceNew?: boolean;
 }): Promise<ImportPdfSignedBegin> {
   const session = await editor();
   if (!session) return { status: "error", error: "permission" };
@@ -517,13 +519,15 @@ export async function beginImportPdfSignedUploadAction(input: {
   }
 
   const sha256 = input.contentSha256.toLowerCase();
-  const existing = await findOpenImportBatchByHash(session.supabase, sha256);
-  if (existing?.status === "failed") {
-    await retireEmptyFailedImport(session.supabase, existing.id);
-  }
-  const stillOpen = await findOpenImportBatchByHash(session.supabase, sha256);
-  if (stillOpen) {
-    return { status: "ok", batchId: stillOpen.id, storagePath: "", token: "", bucket: IMPORT_BUCKET, resume: true };
+  if (!input.forceNew) {
+    const existing = await findOpenImportBatchByHash(session.supabase, sha256);
+    if (existing?.status === "failed") {
+      await retireEmptyFailedImport(session.supabase, existing.id);
+    }
+    const stillOpen = await findOpenImportBatchByHash(session.supabase, sha256);
+    if (stillOpen) {
+      return { status: "ok", batchId: stillOpen.id, storagePath: "", token: "", bucket: IMPORT_BUCKET, resume: true };
+    }
   }
 
   const batchId = randomUUID();

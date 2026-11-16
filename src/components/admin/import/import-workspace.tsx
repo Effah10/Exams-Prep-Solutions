@@ -2351,14 +2351,28 @@ function ReviewPanel({
             />
           ) : null}
         </div>
-        {item.duplicateMatches.length ? (
+        {item.reviewState === "saved" && item.savedQuestionId ? (
+          <div className={styles.fieldGrid} data-testid="import-saved-bank-link">
+            <p className={styles.hint}>{t("duplicateStateSavedFromImport")}</p>
+            <p className={styles.hint}>
+              {item.duplicateDecision === "link_existing"
+                ? t("savedReuseResult", {
+                    preview:
+                      item.duplicateMatches.find((match) => match.questionId === (item.linkedQuestionId || item.savedQuestionId))?.preview?.slice(0, 80) ||
+                      t("savedBankQuestion"),
+                  })
+                : t("savedNewBankQuestion")}
+            </p>
+            <Link href={`${adminRoutes.questions}/${item.savedQuestionId}`} className={styles.metaLink} data-testid="import-open-saved-question">
+              {t("openSavedBankQuestion")}
+            </Link>
+          </div>
+        ) : item.duplicateMatches.length ? (
           <div className={styles.fieldGrid} data-testid="import-duplicate-panel">
             <p className={styles.hint}>
-              {item.reviewState === "saved" && item.savedQuestionId
-                ? t("duplicateStateSavedFromImport")
-                : item.duplicateMatches.some((match) => match.kind === "exact" && match.targetType === "bank_question")
-                  ? t("duplicateStateAwaitingReuse")
-                  : t("duplicateStateAwaitingNew")}
+              {item.duplicateMatches.some((match) => match.kind === "exact" && match.targetType === "bank_question")
+                ? t("duplicateStateAwaitingReuse")
+                : t("duplicateStateAwaitingNew")}
             </p>
             <p className={styles.hint}>{t("duplicateIntro")}</p>
             <ul className={styles.warnings}>
@@ -2372,7 +2386,7 @@ function ReviewPanel({
               <button
                 type="button"
                 className={styles.chip}
-                disabled={busy || Boolean(item.savedQuestionId)}
+                disabled={busy}
                 data-active={duplicateDecision === "new" || undefined}
                 onClick={() => {
                   setDuplicateDecision("new");
@@ -2388,7 +2402,7 @@ function ReviewPanel({
                     key={match.questionId!}
                     type="button"
                     className={styles.chip}
-                    disabled={busy || Boolean(item.savedQuestionId)}
+                    disabled={busy}
                     data-active={linkedQuestionId === match.questionId || undefined}
                     onClick={() => {
                       setDuplicateDecision("link_existing");

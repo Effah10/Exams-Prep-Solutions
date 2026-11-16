@@ -77,6 +77,9 @@ export async function saveExamPaperAction(previous: ExamPaperFormState, formData
   }
   if (error || typeof data !== "string") return { error: paperError(error), attempt };
   refresh(data);
+  if (String(formData.get("intent") ?? "") === "import") {
+    redirect(`${adminRoutes.questionImport}?paper=${encodeURIComponent(data)}`);
+  }
   redirect(`${papersHome()}/${data}?${paperQuery(formData, draft.id ? "saved" : "created")}`);
 }
 

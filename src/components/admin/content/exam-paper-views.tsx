@@ -116,12 +116,21 @@ export async function ExamPaperListView({
             const name = paperName(paper, paper.paperType ? t(`types.${paper.paperType}`) : null);
             const from = examPaperFilterQuery(filters);
             const href = paperHref ? paperHref(paper.id) : `${adminRoutes.examPapers}/${paper.id}${from ? `?from=${encodeURIComponent(from)}` : ""}`;
+            const updatedAt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(paper.updatedAt));
+            const detailBits = [
+              paper.subjectName,
+              paper.year != null ? String(paper.year) : null,
+              paper.session ? t(`sessions.${paper.session}`) : null,
+              paper.paperNumber ? `#${paper.paperNumber}` : null,
+              t("questionCount", { count: paper.readiness.memberCount }),
+              t("updatedAt", { date: updatedAt }),
+            ].filter(Boolean);
             return (
-              <article key={paper.id} className={styles.paper}>
-                <Link className={styles.paperTitle} href={href}>{name}</Link>
-                <span>{paper.subjectName}</span>
-                <span>{paper.year ?? t("unspecified")}</span>
-                <span>{t("questionCount", { count: paper.readiness.memberCount })}</span>
+              <article key={paper.id} className={styles.paper} data-testid="exam-paper-list-row">
+                <div className={styles.paperMain}>
+                  <Link className={styles.paperTitle} href={href}>{name}</Link>
+                  <p className={styles.meta}>{detailBits.join(" · ")}</p>
+                </div>
                 <span className={styles.chip}>{t(`statuses.${paper.status}`)}</span>
                 <Button href={href} variant="secondary">{t("view")}</Button>
               </article>

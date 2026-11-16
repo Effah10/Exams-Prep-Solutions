@@ -4,7 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { ArrowLeft } from "lucide-react";
 import { Banner } from "@/components/admin/content/content-parts";
 import { ImportListMenu } from "@/components/admin/import/import-removal";
-import { GuidedImportWizard } from "@/components/admin/import/guided-import-wizard";
+import { GuidedImportWizard, type GuidedImportTargetPaper } from "@/components/admin/import/guided-import-wizard";
 import { PageTutorial } from "@/components/page-tutorial/page-tutorial";
 import { ImportWorkspace } from "@/components/admin/import/import-workspace";
 import common from "@/components/admin/content/admin-content.module.css";
@@ -55,6 +55,7 @@ export async function ImportListView({
   removalPreviews,
   allowRemovalCommit = true,
   subjects = [],
+  targetPaper = null,
 }: {
   batches: ImportBatchListItem[] | null;
   canEdit: boolean;
@@ -65,6 +66,7 @@ export async function ImportListView({
   backHref?: string;
   removalPreviews?: Record<string, ImportRemovalPreview>;
   allowRemovalCommit?: boolean;
+  targetPaper?: GuidedImportTargetPaper | null;
 }) {
   const t = await getTranslations("admin.import");
   const papersT = await getTranslations("admin.examPapers");
@@ -108,7 +110,7 @@ export async function ImportListView({
         </div>
       </header>
       {!canEdit ? <Banner tone="info">{t("viewOnly")}</Banner> : null}
-      {canEdit ? <GuidedImportWizard subjects={subjects} examPaperId={examPaperId} /> : null}
+      {canEdit ? <GuidedImportWizard subjects={subjects} examPaperId={examPaperId} targetPaper={targetPaper} /> : null}
       {!batches ? (
         <Banner tone="error">{t("loadError")}</Banner>
       ) : batches.length ? (
@@ -122,6 +124,7 @@ export async function ImportListView({
             const rejectionKey = batch.rejectionCode && batch.rejectionCode in REJECTION_KEYS ? REJECTION_KEYS[batch.rejectionCode as keyof typeof REJECTION_KEYS] : null;
             const typeLabel = batch.documentKind ? papersT(`types.${batch.documentKind}`) : t("notSet");
             const openLabel = status === "completed" || status === "failed" || status === "abandoned" ? t("openImport") : t("resume");
+            const uploadedAt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(batch.createdAt));
             return (
               <article key={batch.id} className={styles.row} data-testid="import-list-row">
                 <div className={styles.rowMain}>
@@ -130,8 +133,19 @@ export async function ImportListView({
                     <span>{batch.paperSubject || t("notSet")}</span>
                     <span>{batch.paperYear ? String(batch.paperYear) : t("notSet")}</span>
                     <span>{typeLabel}</span>
+                    <span>{t("uploadedAt", { date: uploadedAt })}</span>
                   </p>
                   {emptyFailure ? <p className={styles.hint}>{rejectionKey ? t(`errors.${rejectionKey}`) : t("failedEmpty")}</p> : null}
+                  {!emptyFailure && progress.total > 0 ? (
+                    <p className={styles.hint} data-testid="import-list-progress-detail">
+                      {t("listProgressDetail", {
+                        saved: progress.saved,
+                        ready: progress.ready,
+                        needs: progress.needs,
+                        total: progress.total,
+                      })}
+                    </p>
+                  ) : null}
                 </div>
                 <span className={styles.listBadge} data-status={badge} data-testid="import-list-badge">{t(`listBadges.${badge}`)}</span>
                 <span className={styles.hint} data-testid="import-list-counts">

@@ -25,6 +25,20 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { cn } from "@/utils/cn";
 
 type SubjectOption = { id: string; name: string };
+export type GuidedImportTargetPaper = {
+  id: string;
+  subjectId: string;
+  subjectName: string;
+  year: number | null;
+  paperType: string | null;
+  examBody: string | null;
+  examination: string | null;
+  session: string | null;
+  countryCode: string | null;
+  paperNumber: string | null;
+  status: string;
+  questionCount: number;
+};
 type DocMode = "combined" | "separate";
 type SlotKind = "combined" | "questions" | "answers";
 type SlotState = {
@@ -41,6 +55,7 @@ type PaperDraft = {
   exam: string;
   year: string;
   session: string;
+  paperNumber: string;
   paperType: string;
   mode: DocMode;
   mixedAcknowledged: boolean;
@@ -82,15 +97,33 @@ function newPaperId() {
     : `paper-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
-function emptyPaper(): PaperDraft {
+function mapPaperSession(value: string | null | undefined) {
+  if (value === "may_june") return "May/June";
+  if (value === "nov_dec") return "Nov/Dec";
+  if (value === "May/June" || value === "Nov/Dec") return value;
+  return "";
+}
+
+function mapExamBody(value: string | null | undefined) {
+  const raw = String(value ?? "").trim().toUpperCase();
+  if (raw === "WASSCE" || raw === "SSSCE" || raw === "BECE") return raw;
+  if (raw === "WAEC") return "WASSCE";
+  return raw ? "OTHER" : "WASSCE";
+}
+
+function emptyPaper(target?: GuidedImportTargetPaper | null): PaperDraft {
   return {
     id: newPaperId(),
-    country: "GH",
-    subjectId: "",
-    exam: "WASSCE",
-    year: "",
-    session: "",
-    paperType: "objective",
+    country: target?.countryCode || "GH",
+    subjectId: target?.subjectId || "",
+    exam: mapExamBody(target?.examination || target?.examBody),
+    year: target?.year != null ? String(target.year) : "",
+    session: mapPaperSession(target?.session),
+    paperNumber: target?.paperNumber || "",
+    paperType:
+      target?.paperType === "theory" || target?.paperType === "objective" || target?.paperType === "mixed"
+        ? target.paperType
+        : "objective",
     mode: "separate",
     mixedAcknowledged: false,
     slots: {
@@ -145,19 +178,25 @@ function suggestFromFilename(filename: string) {
 export function GuidedImportWizard({
   subjects,
   examPaperId,
+  targetPaper = null,
 }: {
   subjects: SubjectOption[];
   examPaperId?: string;
+  targetPaper?: GuidedImportTargetPaper | null;
 }) {
   const t = useTranslations("admin.import.guided");
   const tErrors = useTranslations("admin.import.errors");
+  const papersT = useTranslations("admin.examPapers");
   const router = useRouter();
   const [step, setStep] = useState<1 | 2>(1);
-  const [papers, setPapers] = useState<PaperDraft[]>([emptyPaper()]);
+  const [papers, setPapers] = useState<PaperDraft[]>(() => [emptyPaper(targetPaper)]);
   const [activePaperId, setActivePaperId] = useState(papers[0].id);
   const [error, setError] = useState<string | null>(null);
+  const [acknowledgeConflict, setAcknowledgeConflict] = useState(false);
+  const [forceNewImport, setForceNewImport] = useState(false);
   const [pending, startTransition] = useTransition();
   const fileInputs = useRef<Record<string, HTMLInputElement | null>>({});
+  const uploadLock = useRef(false);
 
   const active = papers.find((paper) => paper.id === activePaperId) ?? papers[0];
   const years = useMemo(() => yearOptions(), []);
@@ -165,6 +204,28 @@ export function GuidedImportWizard({
     () => [{ value: "", label: t("chooseSubject") }, ...subjects.map((subject) => ({ value: subject.id, label: subject.name }))],
     [subjects, t],
   );
+  const targetPaperId = targetPaper?.id || examPaperId || null;
+  const targetLabel = targetPaper
+    ? [
+        targetPaper.subjectName,
+        targetPaper.year,
+        targetPaper.paperType ? papersT(`types.${targetPaper.paperType as "objective"}`) : null,
+        targetPaper.paperNumber ? `#${targetPaper.paperNumber}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
+  const conflicts = useMemo(() => {
+    if (!targetPaper) return [] as string[];
+    const rows: string[] = [];
+    if (active.subjectId && active.subjectId !== targetPaper.subjectId) rows.push("subject");
+    if (active.year && targetPaper.year != null && active.year !== String(targetPaper.year)) rows.push("year");
+    if (active.paperNumber && targetPaper.paperNumber && active.paperNumber !== targetPaper.paperNumber) rows.push("paperNumber");
+    if (active.country && targetPaper.countryCode && active.country !== targetPaper.countryCode) rows.push("country");
+    const targetSession = mapPaperSession(targetPaper.session);
+    if (active.session && targetSession && active.session !== targetSession) rows.push("session");
+    return rows;
+  }, [active.country, active.paperNumber, active.session, active.subjectId, active.year, targetPaper]);
 
   const updateActive = (patch: Partial<PaperDraft>) => {
     setPapers((current) => current.map((paper) => (paper.id === active.id ? { ...paper, ...patch } : paper)));
@@ -238,12 +299,13 @@ export function GuidedImportWizard({
         byteSize: file.size,
         contentSha256,
         documentRole: role,
-        examPaperId: role === "answers" ? null : examPaperId,
+        examPaperId: role === "answers" ? null : targetPaperId,
         matchBatchId: role === "answers" ? matchBatchId : null,
         declaredContentKind: role === "answers" ? null : declaredContentKind || null,
+        forceNew: forceNewImport,
       });
       if (begun.status !== "ok") return { error: begun.error };
-      if (begun.resume) return { batchId: begun.batchId, resume: true, role };
+      if (begun.resume && !forceNewImport) return { batchId: begun.batchId, resume: true, role };
       const uploaded = await createSupabaseBrowserClient()
         .storage.from(begun.bucket)
         .uploadToSignedUrl(begun.storagePath, begun.token, file, {
@@ -269,12 +331,19 @@ export function GuidedImportWizard({
     formData.set("documentRole", role);
     formData.set("queue", "1");
     if (declaredContentKind) formData.set("declaredContentKind", declaredContentKind);
-    if (examPaperId && role !== "answers") formData.set("examPaperId", examPaperId);
+    if (targetPaperId && role !== "answers") formData.set("examPaperId", targetPaperId);
+    if (forceNewImport) formData.set("forceNew", "1");
     if (role === "answers" && matchBatchId) formData.set("matchBatchId", matchBatchId);
     return uploadImportDocxAction({}, formData);
   };
 
   const continueToReview = () => {
+    if (uploadLock.current || pending) return;
+    if (conflicts.length && !acknowledgeConflict) {
+      setError("paperContextConflict");
+      return;
+    }
+    uploadLock.current = true;
     startTransition(async () => {
       setError(null);
       let questionBatchId: string | null = null;
@@ -286,45 +355,63 @@ export function GuidedImportWizard({
               { kind: "answers", role: "answers" },
             ];
 
-      for (const entry of order) {
-        const slot = active.slots[entry.kind];
-        if (!slot.file || slot.status === "failed") {
-          if (entry.role === "questions" || entry.role === "combined") {
-            setError(slot.errorCode ?? "missingFile");
+      try {
+        for (const entry of order) {
+          const slot = active.slots[entry.kind];
+          if (!slot.file || slot.status === "failed") {
+            if (entry.role === "questions" || entry.role === "combined") {
+              setError(slot.errorCode ?? "missingFile");
+              return;
+            }
+            continue;
+          }
+          setSlot(entry.kind, { ...slot, status: "uploading", errorCode: null });
+          const result = await uploadOne(slot.file, entry.role, questionBatchId, (status) => {
+            setSlot(entry.kind, { ...slot, file: slot.file, status, errorCode: null, batchId: slot.batchId });
+          });
+          if (result.error || !result.batchId) {
+            setSlot(entry.kind, {
+              file: slot.file,
+              status: "failed",
+              errorCode: result.error ?? "uploadFailed",
+              batchId: null,
+            });
+            setError(result.error ?? "uploadFailed");
             return;
           }
-          continue;
+          setSlot(entry.kind, { file: slot.file, status: "ready", errorCode: null, batchId: result.batchId });
+          if (entry.role === "questions" || entry.role === "combined") questionBatchId = result.batchId;
         }
-        setSlot(entry.kind, { ...slot, status: "uploading", errorCode: null });
-        const result = await uploadOne(slot.file, entry.role, questionBatchId, (status) => {
-          setSlot(entry.kind, { ...slot, file: slot.file, status, errorCode: null, batchId: slot.batchId });
-        });
-        if (result.error || !result.batchId) {
-          setSlot(entry.kind, {
-            file: slot.file,
-            status: "failed",
-            errorCode: result.error ?? "uploadFailed",
-            batchId: null,
-          });
-          setError(result.error ?? "uploadFailed");
-          return;
-        }
-        setSlot(entry.kind, { file: slot.file, status: "ready", errorCode: null, batchId: result.batchId });
-        if (entry.role === "questions" || entry.role === "combined") questionBatchId = result.batchId;
-      }
 
-      router.refresh();
-      if (questionBatchId) router.push(`${adminRoutes.questions}/import/${questionBatchId}`);
+        router.refresh();
+        if (questionBatchId) router.push(`${adminRoutes.questions}/import/${questionBatchId}`);
+      } finally {
+        uploadLock.current = false;
+      }
     });
   };
 
   const subjectName = subjects.find((subject) => subject.id === active.subjectId)?.name ?? "";
-  const summary = [subjectName, active.exam, active.year, active.session || null, active.paperType]
+  const summary = [subjectName, active.exam, active.year, active.session || null, active.paperNumber || null, active.paperType]
     .filter(Boolean)
     .join(" · ");
 
   return (
-    <section className={styles.wizard} aria-labelledby="guided-import-title">
+    <section className={styles.wizard} aria-labelledby="guided-import-title" data-testid="guided-import-wizard">
+      {targetPaper ? (
+        <div className={styles.summaryBar} data-testid="importing-into-paper">
+          <span>{t("importingInto", { paper: targetLabel || targetPaper.subjectName })}</span>
+          <span className={styles.fileMeta} aria-hidden="true">
+            ·
+          </span>
+          <span className={styles.fileMeta}>
+            {t("targetPaperMeta", {
+              status: papersT(`statuses.${targetPaper.status as "draft"}`),
+              count: targetPaper.questionCount,
+            })}
+          </span>
+        </div>
+      ) : null}
       <div>
         <h2 id="guided-import-title" className={styles.slotTitle}>
           {t("title")}
@@ -418,6 +505,19 @@ export function GuidedImportWizard({
             />
           </div>
           <div>
+            <label id="gi-paper-number-label" htmlFor="gi-paper-number" className={common.label}>
+              {t("paperNumber")}
+            </label>
+            <input
+              id="gi-paper-number"
+              className={common.input}
+              value={active.paperNumber}
+              onChange={(event) => updateActive({ paperNumber: event.target.value })}
+              maxLength={20}
+              data-testid="guided-paper-number"
+            />
+          </div>
+          <div>
             <label id="gi-type-label" htmlFor="gi-type" className={common.label}>
               {t("documentContentType")}
             </label>
@@ -431,8 +531,29 @@ export function GuidedImportWizard({
               }))}
               onChange={(value) => updateActive({ paperType: value })}
             />
-            <p className={styles.fileMeta}>{t("documentContentTypeHint")}</p>
+            <p className={styles.fileMeta}>
+              {targetPaper
+                ? t("documentContentTypeHintWithPaper", {
+                    paperType: targetPaper.paperType
+                      ? papersT(`types.${targetPaper.paperType as "objective"}`)
+                      : t("types.objective"),
+                  })
+                : t("documentContentTypeHint")}
+            </p>
           </div>
+          {conflicts.length ? (
+            <div className={styles.notice} data-testid="guided-paper-conflict">
+              <p>{t("paperContextConflict", { fields: conflicts.map((field) => t(`conflictFields.${field}` as "conflictFields.subject")).join(", ") })}</p>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={acknowledgeConflict}
+                  onChange={(event) => setAcknowledgeConflict(event.target.checked)}
+                />{" "}
+                {t("acknowledgePaperConflict")}
+              </label>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -551,6 +672,19 @@ export function GuidedImportWizard({
               </label>
             </div>
           ) : null}
+
+          <div className={styles.notice}>
+            <label>
+              <input
+                type="checkbox"
+                checked={forceNewImport}
+                onChange={(event) => setForceNewImport(event.target.checked)}
+                data-testid="guided-force-new-import"
+              />{" "}
+              {t("forceSeparateImport")}
+            </label>
+            <p className={styles.fileMeta}>{t("forceSeparateImportHint")}</p>
+          </div>
 
           <button
             type="button"

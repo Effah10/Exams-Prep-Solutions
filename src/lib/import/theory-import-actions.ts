@@ -159,6 +159,7 @@ export async function createImportSectionPaperAction(input: {
   year: string;
   paperNumber: string;
   examBody: string;
+  expectedQuestionCount?: string;
 }): Promise<TheoryActionResult & { paperId?: string }> {
   const session = await editor();
   if (!session) return { error: "permission" };
@@ -167,6 +168,11 @@ export async function createImportSectionPaperAction(input: {
   const { data: section } = await session.supabase.from("import_batch_sections").select("id, batch_id, kind").eq("id", input.sectionId).maybeSingle();
   if (!section || (section.kind !== "objective" && section.kind !== "theory")) return { error: "invalid" };
   const paperNumber = input.paperNumber.trim();
+  const expectedRaw = String(input.expectedQuestionCount ?? "").trim();
+  const expectedQuestionCount = expectedRaw ? Number(expectedRaw) : null;
+  if (expectedRaw && (!Number.isInteger(expectedQuestionCount) || expectedQuestionCount! < 1 || expectedQuestionCount! > 500)) {
+    return { error: "invalid" };
+  }
   const { data: existing } = await session.supabase
     .from("exam_papers")
     .select("id, title, status, paper_number")
@@ -184,7 +190,7 @@ export async function createImportSectionPaperAction(input: {
       exam_body: input.examBody.trim() || null,
       duration_minutes: null,
       instructions: null,
-      expected_question_count: null,
+      expected_question_count: expectedQuestionCount,
       country_code: null,
       session: null,
     },

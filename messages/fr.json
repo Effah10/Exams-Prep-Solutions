@@ -4993,7 +4993,11 @@
         "needs_review": "Cette question importée attend encore une relecture."
       },
       "saveNumber": "Enregistrer",
-      "originalNumberHint": "Le numéro imprimé sur l'épreuve d'origine. Il ne change pas l'ordre dans cette épreuve."
+      "originalNumberHint": "Le numéro imprimé sur l'épreuve d'origine. Il ne change pas l'ordre dans cette épreuve.",
+      "saveAndImport": "Save and import questions",
+      "updatedAt": "Updated {date}",
+      "expectedQuestionCountHintDetailed": "Total questions in the source paper. Currently {members} on this paper. Separate from how many the student must answer.",
+      "theoryCountDistinction": "Total questions in the source paper: {source}. Questions the student must answer: {answer}."
     },
     "manage": {
       "common": {
@@ -5236,7 +5240,22 @@
         "status": {
           "uploading": "Uploading",
           "extracting": "Extracting"
-        }
+        },
+        "importingInto": "Importing into {paper}",
+        "targetPaperMeta": "{status} · {count, plural, one {# question on paper} other {# questions on paper}}",
+        "paperNumber": "Paper number",
+        "documentContentTypeHintWithPaper": "Document content is separate from this paper’s type ({paperType}). Mixed files can still link the matching section here and the other section to another paper.",
+        "paperContextConflict": "These details differ from the target paper: {fields}. Confirm before continuing — the paper itself will not be overwritten.",
+        "acknowledgePaperConflict": "I understand these edits are for this import only and will not change the linked paper.",
+        "conflictFields": {
+          "subject": "Subject",
+          "year": "Year",
+          "paperNumber": "Paper number",
+          "country": "Country",
+          "session": "Session"
+        },
+        "forceSeparateImport": "Start a separate import even if this file was uploaded before",
+        "forceSeparateImportHint": "Leave unchecked to resume an open import of the same document when available."
       },
       "tutorial": {
         "label": "Tutoriel",
@@ -5838,7 +5857,8 @@
         "timeout": "L’extraction PDF a expiré. Essayez un fichier plus petit.",
         "unsupported": "Ce format PDF n’est pas pris en charge.",
         "configuration": "L’extraction PDF n’est pas configurée sur ce serveur.",
-        "useSignedUpload": "Les PDF doivent utiliser le téléversement signé privé."
+        "useSignedUpload": "Les PDF doivent utiliser le téléversement signé privé.",
+        "paperContextConflict": "Resolve the paper detail conflict before continuing."
       },
       "savedNotOnPaper": "{count, plural, one {# question enregistrée n’est pas dans cette épreuve.} other {# questions enregistrées ne sont pas dans cette épreuve.}}",
       "openPaperCount": "{count, plural, =0 {Ouvrir l’épreuve · aucune question} one {Ouvrir l’épreuve · # question} other {Ouvrir l’épreuve · # questions}}",
@@ -5916,7 +5936,17 @@
         "cancelled": "Annulé"
       },
       "postSaveHint": "Les brouillons ne sont pas disponibles dans Examens ou Mock tant que vous n’avez pas publié via les contrôles autorisés.",
-      "ambiguousOptionLabels": "Des libellés d’options sont en double ou vides. Corrigez-les avant de confirmer ou d’enregistrer une réponse."
+      "ambiguousOptionLabels": "Des libellés d’options sont en double ou vides. Corrigez-les avant de confirmer ou d’enregistrer une réponse.",
+      "uploadedAt": "Uploaded {date}",
+      "listProgressDetail": "{saved} saved · {ready} ready · {needs} need attention · {total} total",
+      "similarPapersHint": "{count, plural, one {# similar draft paper is available to link.} other {# similar draft papers are available to link.}}",
+      "similarPapersBeforeCreate": "{count, plural, one {# similar draft paper already exists. Prefer linking it unless you need a separate paper.} other {# similar draft papers already exist. Prefer linking one unless you need a separate paper.}}",
+      "createSeparatePaperAnyway": "Create a separate paper anyway",
+      "confirmDetectedQuestionCount": "Detected in this section: {count}. Confirm or edit before creating the paper. Extraction may not include every source question.",
+      "savedReuseResult": "Reuse result: linked existing bank question — {preview}",
+      "savedNewBankQuestion": "Saved as a new Question Bank draft from this import.",
+      "savedBankQuestion": "Saved bank question",
+      "openSavedBankQuestion": "Open saved question"
     },
     "questionBank": {
       "untitledPaper": "Épreuve sans titre",
@@ -6445,5 +6475,3 @@
     "ticketConcurrent": "Un autre administrateur a mis à jour ce ticket. Actualisez et réessayez."
   }
 }
-
-

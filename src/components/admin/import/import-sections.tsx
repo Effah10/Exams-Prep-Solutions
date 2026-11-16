@@ -53,6 +53,7 @@ function SectionCard({
   const papersT = useTranslations("admin.examPapers");
   const [paperId, setPaperId] = useState(section.examPaperId ?? "");
   const [creating, setCreating] = useState(false);
+  const [changing, setChanging] = useState(false);
   const [pending, startTransition] = useTransition();
   const sectionItems = items.filter((item) => item.sectionId === section.id);
   const savedFromSection = sectionItems.filter((item) => item.reviewState === "saved" && item.savedQuestionId).length;
@@ -61,11 +62,28 @@ function SectionCard({
   const mismatched = papers.filter((paper) => paper.paperType && paper.paperType !== section.kind);
   const detected = section.detected;
   const linked = section.linkedPaper;
+  const isLinked = Boolean(linked?.id || section.examPaperId);
+  const showLinkControls = (!isLinked || changing) && !locked;
   const typeLabel = papersT(`types.${section.kind}`);
   const linkedType = linked ? paperTypeName(papersT, linked.paperType, typeLabel) : typeLabel;
   const linkedLabel = linked
-    ? [linked.subject, linked.year, linked.examBody, linkedType].filter(Boolean).join(" · ")
+    ? [linked.subject, linked.year, linked.examBody, linkedType, linked.paperNumber ? `#${linked.paperNumber}` : null]
+        .filter(Boolean)
+        .join(" · ")
     : "";
+
+  const similarPapers = useMemo(() => {
+    const year = detected.year ? Number(detected.year) : null;
+    const subjectName = (detected.subject ?? "").trim().toLowerCase();
+    return compatible.filter((paper) => {
+      const yearMatch = year == null || paper.year === year;
+      const subjectMatch =
+        !subjectName ||
+        (paper.subjectName ?? "").trim().toLowerCase() === subjectName ||
+        subjects.find((row) => row.id === paper.subjectId)?.name.toLowerCase() === subjectName;
+      return yearMatch && subjectMatch;
+    });
+  }, [compatible, detected.subject, detected.year, subjects]);
 
   const options = useMemo(
     () => [
@@ -97,6 +115,7 @@ function SectionCard({
     if (!paperId || paperId.startsWith("mismatch:") || locked || pending) return;
     startTransition(async () => {
       const result = await linkImportSectionPaperAction(section.id, paperId);
+      if (!("error" in result)) setChanging(false);
       onChanged("error" in result ? result.error : undefined);
     });
   };
@@ -111,20 +130,40 @@ function SectionCard({
           <span className={styles.sectionMeta} data-testid={`import-section-saved-${section.ordinal}`}>
             {t("sectionSavedFromImport", { count: savedFromSection })}
           </span>
-          <span className={styles.statusTag} data-status={linked ? "ready" : "needs_review"} data-testid={`import-section-link-status-${section.ordinal}`}>
-            {linked ? t("sectionLinkedShort") : t("sectionUnlinkedShort")}
+          <span className={styles.statusTag} data-status={isLinked ? "ready" : "needs_review"} data-testid={`import-section-link-status-${section.ordinal}`}>
+            {isLinked ? t("sectionLinkedShort") : t("sectionUnlinkedShort")}
           </span>
         </div>
       </header>
-      {linked ? (
-        <p className={styles.hint} data-testid={`import-section-paper-${section.ordinal}`}>
-          {t("linkedTo", { label: linkedLabel })}
-          {linked.questionCount != null ? ` · ${t("sectionPaperTotal", { count: linked.questionCount })}` : null}
-          {" · "}
-          <Link href={`${adminRoutes.examPapers}/${linked.id}`} className={styles.metaLink} data-testid={`import-view-paper-${section.ordinal}`}>
-            {t(section.kind === "objective" ? "openObjectivePaper" : "openTheoryPaper")}
-          </Link>
-        </p>
+      {isLinked && linked ? (
+        <div className={styles.linkedSummary} data-testid={`import-section-paper-${section.ordinal}`}>
+          <p className={styles.hint}>
+            {t("linkedTo", { label: linkedLabel })}
+            {linked.questionCount != null ? ` · ${t("sectionPaperTotal", { count: linked.questionCount })}` : null}
+          </p>
+          <div className={styles.linkedActions}>
+            <Link href={`${adminRoutes.examPapers}/${linked.id}`} className={styles.metaLink} data-testid={`import-view-paper-${section.ordinal}`}>
+              {t(section.kind === "objective" ? "openObjectivePaper" : "openTheoryPaper")}
+            </Link>
+            {locked ? (
+              <p className={styles.hint}>{t("sectionLocked")}</p>
+            ) : (
+              <button
+                type="button"
+                className={common.buttonQuiet}
+                disabled={pending}
+                aria-expanded={changing}
+                onClick={() => {
+                  setChanging((open) => !open);
+                  setCreating(false);
+                }}
+                data-testid={`import-change-paper-${section.ordinal}`}
+              >
+                {t("changePaper")}
+              </button>
+            )}
+          </div>
+        </div>
       ) : (
         <dl className={styles.detectedList} data-testid={`import-section-detected-${section.ordinal}`}>
           <div><dt>{papersT("fields.subject")}</dt><dd>{detected.subject || t("notSet")}</dd></div>
@@ -144,10 +183,13 @@ function SectionCard({
           </div>
         </details>
       ) : null}
-      {locked ? (
-        <p className={styles.hint}>{t("sectionLocked")}</p>
-      ) : (
+      {showLinkControls ? (
         <div className={styles.sectionActions} data-testid={`import-section-actions-${section.ordinal}`}>
+          {similarPapers.length && !isLinked ? (
+            <p className={styles.hint} data-testid={`import-section-similar-${section.ordinal}`}>
+              {t("similarPapersHint", { count: similarPapers.length })}
+            </p>
+          ) : null}
           <div className={styles.sectionLink}>
             <span id={`import-paper-label-${section.ordinal}`} className="sr-only">{t("linkExistingPaper")}</span>
             <AdminSelect
@@ -176,16 +218,26 @@ function SectionCard({
           >
             {t("createPaper")}
           </button>
+          {changing ? (
+            <button type="button" className={common.buttonQuiet} disabled={pending} onClick={() => setChanging(false)}>
+              {t("createPaperCancel")}
+            </button>
+          ) : null}
         </div>
-      )}
-      {creating && !locked ? (
+      ) : null}
+      {creating && showLinkControls ? (
         <CreatePaper
           section={section}
           subjects={subjects}
+          similarCount={similarPapers.length}
+          detectedItemCount={sectionItems.length}
           pending={pending}
           startTransition={startTransition}
           onClose={() => setCreating(false)}
-          onChanged={onChanged}
+          onChanged={(error) => {
+            if (!error) setChanging(false);
+            onChanged(error);
+          }}
         />
       ) : null}
     </article>
@@ -209,13 +261,24 @@ function paperLabel(
 ) {
   const subject = paper.subjectName || subjects.find((row) => row.id === paper.subjectId)?.name || null;
   const type = paperTypeName(papersT, paper.paperType, paper.paperType || "");
-  const parts = [subject, paper.year, paper.examBody, type, paper.paperNumber ? `#${paper.paperNumber}` : null].filter(Boolean);
+  const parts = [
+    subject,
+    paper.year,
+    paper.examBody,
+    type,
+    paper.paperNumber ? `#${paper.paperNumber}` : null,
+    paper.session ? papersT(`sessions.${paper.session as "may_june"}` as "sessions.may_june") : null,
+    paper.status ? papersT(`statuses.${paper.status as "draft"}` as "statuses.draft") : null,
+    paper.questionCount != null ? papersT("questionCount", { count: paper.questionCount }) : null,
+  ].filter(Boolean);
   return parts.length ? parts.join(" · ") : paper.title;
 }
 
 function CreatePaper({
   section,
   subjects,
+  similarCount,
+  detectedItemCount,
   pending,
   startTransition,
   onClose,
@@ -223,6 +286,8 @@ function CreatePaper({
 }: {
   section: ImportSectionRecord;
   subjects: ImportSubjectOption[];
+  similarCount: number;
+  detectedItemCount: number;
   pending: boolean;
   startTransition: (action: () => Promise<void>) => void;
   onClose: () => void;
@@ -235,9 +300,12 @@ function CreatePaper({
   const [year, setYear] = useState(section.detected.year ?? "");
   const [paperNumber, setPaperNumber] = useState(section.detected.paperNumber ?? "");
   const [examBody, setExamBody] = useState(section.detected.examBody ?? "");
+  const [expectedCount, setExpectedCount] = useState(detectedItemCount ? String(detectedItemCount) : "");
+  const [forceCreate, setForceCreate] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const busy = pending || submitting;
   const typeLabel = papersT(`types.${section.kind}`);
+  const needsConfirm = similarCount > 0 && !forceCreate;
 
   return (
     <form
@@ -245,11 +313,18 @@ function CreatePaper({
       data-testid={`import-create-paper-${section.ordinal}`}
       onSubmit={(event) => {
         event.preventDefault();
-        if (busy || !subjectId) return;
+        if (busy || !subjectId || needsConfirm) return;
         setSubmitting(true);
         startTransition(async () => {
           try {
-            const result = await createImportSectionPaperAction({ sectionId: section.id, subjectId, year, paperNumber, examBody });
+            const result = await createImportSectionPaperAction({
+              sectionId: section.id,
+              subjectId,
+              year,
+              paperNumber,
+              examBody,
+              expectedQuestionCount: expectedCount,
+            });
             if ("error" in result) {
               onChanged(result.error);
               return;
@@ -263,6 +338,15 @@ function CreatePaper({
       }}
     >
       <p className={styles.hint}>{t("createPaperHint", { type: t(`sectionKinds.${section.kind}`) })}</p>
+      {similarCount > 0 ? (
+        <div className={styles.notice} data-testid={`import-create-similar-${section.ordinal}`}>
+          <p>{t("similarPapersBeforeCreate", { count: similarCount })}</p>
+          <label>
+            <input type="checkbox" checked={forceCreate} onChange={(event) => setForceCreate(event.target.checked)} />{" "}
+            {t("createSeparatePaperAnyway")}
+          </label>
+        </div>
+      ) : null}
       <label>
         <span className={common.label}>{t("detectedSubject")}</span>
         <select
@@ -299,9 +383,26 @@ function CreatePaper({
         <span className={common.label}>{t("examBody")}</span>
         <input className={common.input} value={examBody} onChange={(event) => setExamBody(event.target.value)} />
       </label>
+      <label>
+        <span className={common.label}>{papersT("fields.expectedQuestionCount")}</span>
+        <input
+          className={common.input}
+          inputMode="numeric"
+          min={1}
+          max={500}
+          value={expectedCount}
+          onChange={(event) => setExpectedCount(event.target.value)}
+          data-testid={`import-create-expected-${section.ordinal}`}
+        />
+        <span className={styles.hint}>
+          {t("confirmDetectedQuestionCount", {
+            count: detectedItemCount || "—",
+          })}
+        </span>
+      </label>
       <div className={styles.createPaperActions}>
         <button type="button" className={common.buttonSecondary} disabled={busy} onClick={onClose}>{t("createPaperCancel")}</button>
-        <button type="submit" className={common.button} disabled={busy || !subjectId} data-testid={`import-create-submit-${section.ordinal}`}>
+        <button type="submit" className={common.button} disabled={busy || !subjectId || needsConfirm} data-testid={`import-create-submit-${section.ordinal}`}>
           {t("createAndLink")}
         </button>
       </div>
