@@ -55,6 +55,7 @@ function SectionCard({
   const [creating, setCreating] = useState(false);
   const [pending, startTransition] = useTransition();
   const sectionItems = items.filter((item) => item.sectionId === section.id);
+  const savedFromSection = sectionItems.filter((item) => item.reviewState === "saved" && item.savedQuestionId).length;
   const locked = sectionItems.some((item) => item.reviewState === "saved" || item.savedQuestionId);
   const compatible = papers.filter((paper) => paper.paperType === section.kind);
   const mismatched = papers.filter((paper) => paper.paperType && paper.paperType !== section.kind);
@@ -107,6 +108,9 @@ function SectionCard({
           <strong>{section.sourceTitle || section.sourceLabel || t(`sectionKinds.${section.kind}`)}</strong>
           <span className={styles.statusTag}>{t(`sectionKinds.${section.kind}`)}</span>
           <span className={styles.sectionMeta}>{t("sectionQuestionCount", { count: sectionItems.length })}</span>
+          <span className={styles.sectionMeta} data-testid={`import-section-saved-${section.ordinal}`}>
+            {t("sectionSavedFromImport", { count: savedFromSection })}
+          </span>
           <span className={styles.statusTag} data-status={linked ? "ready" : "needs_review"} data-testid={`import-section-link-status-${section.ordinal}`}>
             {linked ? t("sectionLinkedShort") : t("sectionUnlinkedShort")}
           </span>
@@ -115,9 +119,10 @@ function SectionCard({
       {linked ? (
         <p className={styles.hint} data-testid={`import-section-paper-${section.ordinal}`}>
           {t("linkedTo", { label: linkedLabel })}
+          {linked.questionCount != null ? ` · ${t("sectionPaperTotal", { count: linked.questionCount })}` : null}
           {" · "}
           <Link href={`${adminRoutes.examPapers}/${linked.id}`} className={styles.metaLink} data-testid={`import-view-paper-${section.ordinal}`}>
-            {t("viewPaperDetails")}
+            {t(section.kind === "objective" ? "openObjectivePaper" : "openTheoryPaper")}
           </Link>
         </p>
       ) : (

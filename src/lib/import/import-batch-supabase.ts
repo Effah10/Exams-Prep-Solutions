@@ -585,12 +585,31 @@ export function buildItemsFromExtraction(result: ExtractionResult) {
   }));
 }
 
+function summaryContentMeta(
+  declared: "objective" | "theory" | "mixed" | null | undefined,
+  detected: string | null | undefined,
+) {
+  const declaredContentKind = declared ?? null;
+  const contentKind = detected ?? null;
+  return {
+    ...(declaredContentKind ? { declaredContentKind } : {}),
+    ...(contentKind ? { contentKind } : {}),
+    contentKindMismatch: Boolean(
+      declaredContentKind &&
+        contentKind &&
+        declaredContentKind !== contentKind &&
+        !(declaredContentKind === "mixed" && (contentKind === "objective" || contentKind === "theory")),
+    ),
+  };
+}
+
 export async function finalizeExtractedBatch(
   supabase: Client,
   input: {
     batchId: string;
     result: ExtractionResult;
     storagePath: string;
+    declaredContentKind?: "objective" | "theory" | "mixed" | null;
   },
 ) {
   const summary = {
@@ -600,7 +619,7 @@ export async function finalizeExtractedBatch(
     byStatus: input.result.summary.byStatus,
     missingExplanations: input.result.summary.missingExplanations,
     extractorVersion: EXTRACTOR_VERSION,
-    contentKind: "objective",
+    ...summaryContentMeta(input.declaredContentKind, "objective"),
   };
   const rows = buildItemsFromExtraction(input.result);
   const { error: itemsError } = await supabase.rpc("admin_insert_import_batch_items", {
@@ -631,6 +650,7 @@ export async function finalizePaperBatch(
     batchId: string;
     result: PaperExtractionResult;
     storagePath: string;
+    declaredContentKind?: "objective" | "theory" | "mixed" | null;
   },
 ) {
   const plan = buildPaperImportPlan(input.result);
@@ -663,17 +683,14 @@ export async function finalizePaperBatch(
     }
   }
   const objective = input.result.sections.find((section) => section.kind === "objective");
-  const { data: prior } = await supabase.from("import_batches").select("summary").eq("id", input.batchId).maybeSingle();
-  const priorSummary = (prior?.summary as Record<string, unknown> | null) ?? {};
   const summary = {
-    ...priorSummary,
     paragraphs: objective?.kind === "objective" ? objective.extraction.summary.paragraphs : 0,
     questions: plan.summary.objectiveQuestions + plan.summary.theoryQuestions,
     objectiveQuestions: plan.summary.objectiveQuestions,
     theoryQuestions: plan.summary.theoryQuestions,
     options: objective?.kind === "objective" ? objective.extraction.summary.options : 0,
     extractorVersion: EXTRACTOR_VERSION,
-    contentKind: input.result.contentKind,
+    ...summaryContentMeta(input.declaredContentKind, input.result.contentKind),
   };
   const { error } = await supabase
     .from("import_batches")

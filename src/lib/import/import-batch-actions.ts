@@ -53,6 +53,12 @@ import {
 } from "@/lib/import/mixed-recovery";
 import { classifyImportUploadFailure } from "@/lib/import/upload-errors";
 import { isImportHarnessActive, loadHarnessDb } from "@/lib/import/harness-loader";
+import {
+  verifiedExactBankReuse,
+  type BankReuseCandidate,
+  type ExactReusePreviewRow,
+  type ExactReuseRejectReason,
+} from "@/lib/import/exact-reuse";
 import { writeAuditLog } from "@/lib/security/audit";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -72,28 +78,6 @@ function importPath(batchId: string, query?: Record<string, string>) {
 function parseDeclaredContentKind(raw: FormDataEntryValue | string | null | undefined) {
   const value = String(raw ?? "").trim();
   return value === "objective" || value === "theory" || value === "mixed" ? value : null;
-}
-
-async function recordDeclaredContentKind(
-  supabase: NonNullable<Awaited<ReturnType<typeof editor>>>["supabase"],
-  batchId: string,
-  summary: Record<string, unknown> | null | undefined,
-  declared: "objective" | "theory" | "mixed" | null,
-  detected: string | null | undefined,
-) {
-  if (!declared && !detected) return;
-  const next = {
-    ...(summary && typeof summary === "object" ? summary : {}),
-    ...(declared ? { declaredContentKind: declared } : {}),
-    ...(detected ? { contentKind: detected } : {}),
-    contentKindMismatch: Boolean(
-      declared &&
-        detected &&
-        declared !== detected &&
-        !(declared === "mixed" && (detected === "objective" || detected === "theory")),
-    ),
-  };
-  await supabase.from("import_batches").update({ summary: next }).eq("id", batchId);
 }
 
 async function linkCompatibleSectionPaper(
@@ -312,7 +296,6 @@ export async function uploadImportDocxAction(_previous: ImportUploadState, formD
       storage_path: storagePath,
       source_kind: "docx",
       document_role: documentRole,
-      summary: declaredContentKind ? { declaredContentKind } : {},
     });
   if (createError) {
     logImportUploadFailure("batch", createError);
@@ -322,11 +305,21 @@ export async function uploadImportDocxAction(_previous: ImportUploadState, formD
 
   try {
     if (theoryDocument) {
-      await finalizePaperBatch(session.supabase, { batchId, storagePath, result: extracted.result });
+      await finalizePaperBatch(session.supabase, {
+        batchId,
+        storagePath,
+        result: extracted.result,
+        declaredContentKind,
+      });
     } else {
       const objective = extracted.result.sections.find((section) => section.kind === "objective");
       if (!objective || objective.kind !== "objective") throw new Error("objective_section_missing");
-      await finalizeExtractedBatch(session.supabase, { batchId, storagePath, result: objective.extraction });
+      await finalizeExtractedBatch(session.supabase, {
+        batchId,
+        storagePath,
+        result: objective.extraction,
+        declaredContentKind,
+      });
     }
     await writeAuditLog({
       adminId: session.adminId,
@@ -353,16 +346,6 @@ export async function uploadImportDocxAction(_previous: ImportUploadState, formD
   }
 
   const batch = await loadImportBatch(session.supabase, batchId);
-  if (batch) {
-    const declared =
-      declaredContentKind ??
-      parseDeclaredContentKind(
-        batch.summary && typeof batch.summary === "object"
-          ? String(batch.summary.declaredContentKind ?? "")
-          : null,
-      );
-    await recordDeclaredContentKind(session.supabase, batchId, batch.summary, declared, extracted.result.contentKind);
-  }
   if (batch?.examPaperId) {
     await linkCompatibleSectionPaper(session.supabase, batch, batch.examPaperId);
     const { data: paper } = await session.supabase.from("exam_papers").select("subject_id").eq("id", batch.examPaperId).maybeSingle();
@@ -564,7 +547,6 @@ export async function beginImportPdfSignedUploadAction(input: {
     storage_path: signed.storagePath,
     source_kind: "pdf",
     document_role: documentRole,
-    summary: declaredContentKind ? { declaredContentKind } : {},
   });
   if (createError) {
     logImportUploadFailure("batch", createError);
@@ -666,12 +648,18 @@ export async function finalizeImportPdfSignedUploadAction(input: {
     await removeImportPdfObject(storagePath);
     return { error: "unreadable" };
   }
+  const declaredContentKind = parseDeclaredContentKind(input.declaredContentKind);
   try {
     await session.supabase
       .from("import_batches")
       .update({ source_bytes: bytes.byteLength, source_sha256: sha256, document_role: documentRole })
       .eq("id", input.batchId);
-    await finalizeExtractedBatch(session.supabase, { batchId: input.batchId, storagePath, result: objective });
+    await finalizeExtractedBatch(session.supabase, {
+      batchId: input.batchId,
+      storagePath,
+      result: objective,
+      declaredContentKind,
+    });
     await writeAuditLog({
       adminId: session.adminId,
       action: "import_upload",
@@ -695,16 +683,6 @@ export async function finalizeImportPdfSignedUploadAction(input: {
   }
 
   const loaded = await loadImportBatch(session.supabase, input.batchId);
-  if (loaded) {
-    const declared =
-      parseDeclaredContentKind(input.declaredContentKind) ??
-      parseDeclaredContentKind(
-        loaded.summary && typeof loaded.summary === "object"
-          ? String((loaded.summary as Record<string, unknown>).declaredContentKind ?? "")
-          : null,
-      );
-    await recordDeclaredContentKind(session.supabase, input.batchId, loaded.summary, declared, "objective");
-  }
   if (loaded?.examPaperId) {
     await linkCompatibleSectionPaper(session.supabase, loaded, loaded.examPaperId);
     const { data: paper } = await session.supabase.from("exam_papers").select("subject_id").eq("id", loaded.examPaperId).maybeSingle();
@@ -1168,6 +1146,252 @@ export async function recordBulkImportSaveAction(batchId: string, summary: { sav
   return { ok: true as const };
 }
 
+export type ExactReusePreviewResult =
+  | { error: "permission" | "notFound" | "paperRequired" }
+  | {
+      ok: true;
+      matches: ExactReusePreviewRow[];
+      rejected: { itemId: string; sourceNumber: number | null; reason: ExactReuseRejectReason }[];
+    };
+
+export type ExactReuseConfirmResult =
+  | { error: "permission" | "notFound" | "paperRequired" | "invalid" }
+  | {
+      ok: true;
+      linked: number;
+      alreadySaved: number;
+      failed: { itemId: string; sourceNumber: number | null; reason: ExactReuseRejectReason | ImportSaveError | "busy" | "stale" }[];
+      results: BulkSaveItemResult[];
+    };
+
+async function loadBankReuseCandidates(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  questionIds: string[],
+): Promise<Map<string, BankReuseCandidate>> {
+  const map = new Map<string, BankReuseCandidate>();
+  const unique = [...new Set(questionIds.filter(Boolean))];
+  if (!unique.length) return map;
+  const { data: questions } = await supabase
+    .from("questions")
+    .select("id, subject_id, question_type, question_text")
+    .in("id", unique);
+  const { data: options } = await supabase
+    .from("question_options")
+    .select("question_id, option_label, option_text, is_correct, display_order")
+    .in("question_id", unique)
+    .order("display_order", { ascending: true });
+  const optionsByQuestion = new Map<string, { label: string; text: string; isCorrect: boolean }[]>();
+  for (const row of options ?? []) {
+    const questionId = String((row as { question_id: unknown }).question_id);
+    const list = optionsByQuestion.get(questionId) ?? [];
+    list.push({
+      label: String((row as { option_label: unknown }).option_label ?? ""),
+      text: String((row as { option_text: unknown }).option_text ?? ""),
+      isCorrect: Boolean((row as { is_correct: unknown }).is_correct),
+    });
+    optionsByQuestion.set(questionId, list);
+  }
+  for (const row of questions ?? []) {
+    const id = String((row as { id: unknown }).id);
+    const opts = optionsByQuestion.get(id) ?? [];
+    const correct = opts.find((option) => option.isCorrect)?.label ?? null;
+    const questionText = String((row as { question_text: unknown }).question_text ?? "");
+    map.set(id, {
+      id,
+      subjectId: String((row as { subject_id: unknown }).subject_id ?? ""),
+      questionType: String((row as { question_type: unknown }).question_type ?? ""),
+      questionText,
+      options: opts.map((option) => ({ label: option.label, text: option.text })),
+      correctOptionLabel: correct,
+      preview: questionText.slice(0, 160),
+    });
+  }
+  return map;
+}
+
+function subjectIdForImportItem(
+  batch: NonNullable<Awaited<ReturnType<typeof loadImportBatch>>>,
+  item: (typeof batch.items)[number],
+  papersById: Map<string, string | null>,
+): string | null {
+  const section = item.sectionId ? batch.sections.find((row) => row.id === item.sectionId) : null;
+  const paperId = section?.examPaperId ?? batch.examPaperId;
+  if (!paperId) return null;
+  return papersById.get(paperId) ?? null;
+}
+
+/** Preview verified exact bank matches eligible for reuse (never uses similarity alone). */
+export async function previewBulkLinkExactMatchesAction(batchId: string): Promise<ExactReusePreviewResult> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  const batch = await loadImportBatch(session.supabase, batchId);
+  if (!batch) return { error: "notFound" };
+  await attachDuplicateMatches(session.supabase, batch);
+
+  const paperIds = [
+    batch.examPaperId,
+    ...batch.sections.map((section) => section.examPaperId),
+  ].filter((id): id is string => Boolean(id));
+  if (!paperIds.length) return { error: "paperRequired" };
+  const { data: paperRows } = await session.supabase.from("exam_papers").select("id, subject_id").in("id", paperIds);
+  const papersById = new Map((paperRows ?? []).map((row) => [String(row.id), row.subject_id ? String(row.subject_id) : null]));
+
+  const candidateIds = batch.items.flatMap((item) =>
+    item.duplicateMatches.filter((match) => match.kind === "exact" && match.questionId).map((match) => String(match.questionId)),
+  );
+  const bankById = await loadBankReuseCandidates(session.supabase, candidateIds);
+  const paperQuestionIds = new Set<string>();
+  const { data: memberships } = await session.supabase.from("exam_paper_questions").select("question_id").in("paper_id", paperIds);
+  for (const row of memberships ?? []) paperQuestionIds.add(String((row as { question_id: unknown }).question_id));
+
+  const matches: ExactReusePreviewRow[] = [];
+  const rejected: { itemId: string; sourceNumber: number | null; reason: ExactReuseRejectReason }[] = [];
+  for (const item of batch.items) {
+    if (item.reviewState === "saved" && item.savedQuestionId) {
+      rejected.push({ itemId: item.id, sourceNumber: item.sourceNumber, reason: "saved" });
+      continue;
+    }
+    const subjectId = subjectIdForImportItem(batch, item, papersById);
+    if (!subjectId) {
+      rejected.push({ itemId: item.id, sourceNumber: item.sourceNumber, reason: "conflict" });
+      continue;
+    }
+    const verified = verifiedExactBankReuse({
+      subjectId,
+      itemKind: item.itemKind,
+      working: item.working,
+      matches: item.duplicateMatches,
+      bankById,
+    });
+    if (!verified.ok) {
+      rejected.push({ itemId: item.id, sourceNumber: item.sourceNumber, reason: verified.reason });
+      continue;
+    }
+    matches.push({
+      itemId: item.id,
+      sourceNumber: item.sourceNumber,
+      itemKind: item.itemKind === "theory" ? "theory" : "objective",
+      stemPreview: item.working.questionText.slice(0, 160),
+      bankQuestionId: verified.bank.id,
+      bankPreview: verified.bank.preview,
+      correctLabel: item.working.correctOptionLabel,
+      bankCorrectLabel: verified.bank.correctOptionLabel,
+      alreadyOnLinkedPaper: paperQuestionIds.has(verified.bank.id),
+    });
+  }
+  return { ok: true, matches, rejected };
+}
+
+/** Link and complete verified exact matches without creating new bank questions. */
+export async function confirmBulkLinkExactMatchesAction(
+  batchId: string,
+  itemIds: string[],
+): Promise<ExactReuseConfirmResult> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  if (!itemIds.length) return { error: "invalid" };
+  const batch = await loadImportBatch(session.supabase, batchId);
+  if (!batch) return { error: "notFound" };
+  await attachDuplicateMatches(session.supabase, batch);
+
+  const paperIds = [
+    batch.examPaperId,
+    ...batch.sections.map((section) => section.examPaperId),
+  ].filter((id): id is string => Boolean(id));
+  if (!paperIds.length) return { error: "paperRequired" };
+  const { data: paperRows } = await session.supabase.from("exam_papers").select("id, subject_id").in("id", paperIds);
+  const papersById = new Map((paperRows ?? []).map((row) => [String(row.id), row.subject_id ? String(row.subject_id) : null]));
+
+  const wanted = new Set(itemIds);
+  const candidates = batch.items.filter((item) => wanted.has(item.id));
+  const bankById = await loadBankReuseCandidates(
+    session.supabase,
+    candidates.flatMap((item) =>
+      item.duplicateMatches.filter((match) => match.kind === "exact" && match.questionId).map((match) => String(match.questionId)),
+    ),
+  );
+
+  let linked = 0;
+  let alreadySaved = 0;
+  const failed: {
+    itemId: string;
+    sourceNumber: number | null;
+    reason: ExactReuseRejectReason | ImportSaveError | "busy" | "stale";
+  }[] = [];
+  const results: BulkSaveItemResult[] = [];
+
+  for (const item of candidates) {
+    if (item.reviewState === "saved" && item.savedQuestionId) {
+      alreadySaved += 1;
+      results.push({
+        itemId: item.id,
+        outcome: "already_saved",
+        updatedAt: item.updatedAt,
+        reviewState: item.reviewState,
+        savedQuestionId: item.savedQuestionId,
+      });
+      continue;
+    }
+    const subjectId = subjectIdForImportItem(batch, item, papersById);
+    if (!subjectId) {
+      failed.push({ itemId: item.id, sourceNumber: item.sourceNumber, reason: "conflict" });
+      continue;
+    }
+    const verified = verifiedExactBankReuse({
+      subjectId,
+      itemKind: item.itemKind,
+      working: item.working,
+      matches: item.duplicateMatches,
+      bankById,
+    });
+    if (!verified.ok) {
+      failed.push({ itemId: item.id, sourceNumber: item.sourceNumber, reason: verified.reason });
+      continue;
+    }
+
+    const { data, error } = await session.supabase.rpc("admin_save_import_item", {
+      p_item_id: item.id,
+      p_expected_updated_at: item.updatedAt,
+      p_working: item.working,
+      p_answer_confirmed: true,
+      p_acknowledge_warnings: null,
+      p_duplicate_decision: "link_existing",
+      p_linked_question_id: verified.bank.id,
+    });
+    if (error) {
+      failed.push({
+        itemId: item.id,
+        sourceNumber: item.sourceNumber,
+        reason: error.code === "55P03" ? "busy" : error.message?.includes("UPDATED_AT") ? "stale" : importSaveError(error),
+      });
+      results.push({ itemId: item.id, outcome: "failed", error: importSaveError(error) });
+      continue;
+    }
+    const state = (data ?? {}) as { updatedAt?: string; reviewState?: string; savedQuestionId?: string | null };
+    if (state.reviewState === "saved") linked += 1;
+    results.push({
+      itemId: item.id,
+      outcome: state.reviewState === "saved" ? "saved" : "needs_review",
+      updatedAt: String(state.updatedAt ?? ""),
+      reviewState: state.reviewState,
+      savedQuestionId: state.savedQuestionId ?? verified.bank.id,
+    });
+  }
+
+  await writeAuditLog({
+    adminId: session.adminId,
+    action: "import_bulk_link_exact",
+    entityType: "import_batches",
+    entityId: batchId,
+    metadata: { linked, alreadySaved, failed: failed.length, requested: itemIds.length },
+  });
+  revalidatePath(importRoot, "layout");
+  revalidatePath(importPath(batchId));
+  revalidatePath(adminRoutes.questions, "layout");
+  revalidatePath(adminRoutes.examPapers, "layout");
+  return { ok: true, linked, alreadySaved, failed, results };
+}
+
 export async function abandonImportBatchAction(formData: FormData) {
   const session = await editor();
   if (!session) return { error: "permission" };
@@ -1595,9 +1819,10 @@ async function discardUnsavedImport(supabase: Awaited<ReturnType<typeof createSu
   if (!batch || batch.status === "abandoned") return false;
   const storagePath = (batch.storage_path as string | null) ?? (batch.source_sha256 ? `${batchId}/${batch.source_sha256}.docx` : null);
   if (storagePath) await removeImportSource(storagePath);
+  // Do not clear storage_path here: import_batches_before_update treats an existing path as immutable.
   const { error: abandonError } = await supabase
     .from("import_batches")
-    .update({ status: "abandoned", storage_path: null })
+    .update({ status: "abandoned" })
     .eq("id", batchId)
     .neq("status", "abandoned");
   if (abandonError) return false;
@@ -1627,7 +1852,8 @@ export async function removeFailedImportAction(batchId: string): Promise<{ ok: t
     const removed = await removeImportSource(storagePath);
     if (!removed.ok) return { error: "storage" };
   }
-  const { error: abandonError } = await session.supabase.from("import_batches").update({ status: "abandoned", storage_path: null }).eq("id", batchId).eq("status", "failed");
+  // Do not clear storage_path: import_batches_before_update treats an existing path as immutable.
+  const { error: abandonError } = await session.supabase.from("import_batches").update({ status: "abandoned" }).eq("id", batchId).eq("status", "failed");
   if (abandonError) return { error: "cleanup" };
   const { error } = await session.supabase.rpc("admin_delete_abandoned_import", { p_batch_id: batchId, p_delete_drafts: false });
   if (error) return { error: "cleanup" };

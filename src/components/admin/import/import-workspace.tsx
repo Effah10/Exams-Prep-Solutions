@@ -49,8 +49,10 @@ function linkedPaperId(batch: ImportBatchRecord, item: ImportBatchItemRecord) {
 import {
   attachImportPaperAction,
   bulkConfirmImportAnswersAction,
+  confirmBulkLinkExactMatchesAction,
   loadImportItemVersionAction,
   applyImportReparseAction,
+  previewBulkLinkExactMatchesAction,
   previewImportReparseAction,
   publishImportPaperAction,
   recordBulkImportSaveAction,
@@ -59,10 +61,12 @@ import {
   signImportAssetAction,
   updateImportItemAction,
   type BulkSaveItemResult,
+  type ExactReusePreviewResult,
   type ImportReparsePreview,
   type PublishIssue,
   type UpdateImportItemResult,
 } from "@/lib/import/import-batch-actions";
+import { reuseStateLabel } from "@/lib/import/exact-reuse";
 import { compareImportStamps } from "@/lib/import/import-stamp";
 import { bulkReviewTheoryAction, saveReadyTheoryItemsAction, type TheoryBulkSkip } from "@/lib/import/theory-import-actions";
 import { theoryDisplayStatus, theoryReviewBlocked, theorySuggestionRevision } from "@/lib/import/theory-review-status";
@@ -79,7 +83,8 @@ type UpdateImportItemFn = (
 type PaperOption = ImportPaperOption;
 type TopicOption = { id: string; name: string };
 
-type PendingKind = "save" | "skip" | "resolve" | "bulk" | "bulkSave" | "theoryBulk" | "publish" | null;
+type PendingKind = "save" | "skip" | "resolve" | "bulk" | "bulkSave" | "theoryBulk" | "publish" | "linkExact" | null;
+type ExactReusePreview = Extract<ExactReusePreviewResult, { ok: true }>;
 
 /** Items per Server Function call. Calls are dispatched one at a time, so this also sets the progress step. */
 const BULK_SAVE_CHUNK = 4;
@@ -165,6 +170,9 @@ export function ImportWorkspace({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [publishIssues, setPublishIssues] = useState<PublishIssue[] | null>(null);
+  const [exactReusePreview, setExactReusePreview] = useState<ExactReusePreview | null>(null);
+  const [navOpen, setNavOpen] = useState(false);
+  const itemListRef = useRef<HTMLOListElement | null>(null);
   const [pendingKind, setPendingKind] = useState<PendingKind>(null);
   const [navGuard, setNavGuard] = useState<{ targetId: string } | null>(null);
   const [bulkGuard, setBulkGuard] = useState<{ onlyIds: string[] | null } | null>(null);
@@ -581,6 +589,14 @@ export function ImportWorkspace({
     }
   }, [currentId]);
 
+  useEffect(() => {
+    if (!currentId || !itemListRef.current) return;
+    const active = itemListRef.current.querySelector(`[data-item-id="${currentId}"]`);
+    if (active instanceof HTMLElement) {
+      active.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+    }
+  }, [currentId]);
+
   const answersOnly =
     batch.documentRole === "answers" || (batch.items.length === 0 && batch.answerKey != null);
   const linkedPaper = batch.examPaperId ? papers.find((paper) => paper.id === batch.examPaperId) ?? null : null;
@@ -735,6 +751,31 @@ export function ImportWorkspace({
   const hasTheory = allItems.some((entry) => entry.item.itemKind === "theory");
   const hasObjective = allItems.some((entry) => entry.item.itemKind !== "theory");
   const theoryOnly = hasTheory && !hasObjective;
+  const awaitingExactReuseCount = allItems.filter((entry) => {
+    const hasExact = entry.item.duplicateMatches.some((match) => match.kind === "exact" && match.targetType === "bank_question");
+    return (
+      reuseStateLabel({
+        reviewState: entry.item.reviewState,
+        savedQuestionId: entry.item.savedQuestionId,
+        duplicateDecision: entry.item.duplicateDecision,
+        hasExactMatch: hasExact,
+      }) === "awaiting_reuse"
+    );
+  }).length;
+  const linkedPapersMissingDuration = useMemo(() => {
+    const rows: { id: string; label: string }[] = [];
+    const seen = new Set<string>();
+    for (const section of batch.sections) {
+      const paper = section.linkedPaper;
+      if (!paper || paper.durationMinutes != null || seen.has(paper.id)) continue;
+      seen.add(paper.id);
+      rows.push({
+        id: paper.id,
+        label: [paper.subject, paper.year, section.kind].filter(Boolean).join(" · ") || section.sourceTitle || section.kind,
+      });
+    }
+    return rows;
+  }, [batch.sections]);
   const warningBlocked = allItems.some((entry) => {
     const item = entry.item;
     if (item.itemKind === "theory") {
@@ -772,11 +813,81 @@ export function ImportWorkspace({
           ? t("allQuestionsFilter")
           : value === "needs_review"
             ? t("needsAttentionFilter")
-            : t(`filters.${value}`)}
+            : value === "saved"
+              ? t("savedFromImportFilter")
+              : t(`filters.${value}`)}
       </span>
       <span className={styles.filterCount}>{count}</span>
     </button>
   );
+
+  const openExactReusePreview = () => {
+    if (writeLockRef.current || busy) return;
+    writeLockRef.current = true;
+    setPendingKind("linkExact");
+    startTransition(async () => {
+      try {
+        const result = await previewBulkLinkExactMatchesAction(batch.id);
+        if ("error" in result) {
+          setNotice(t(`errors.${result.error}` as "errors.permission"));
+          return;
+        }
+        setExactReusePreview(result);
+      } finally {
+        writeLockRef.current = false;
+        setPendingKind(null);
+      }
+    });
+  };
+
+  const confirmExactReuse = () => {
+    if (!exactReusePreview?.matches.length || writeLockRef.current) return;
+    const ids = exactReusePreview.matches.map((row) => row.itemId);
+    writeLockRef.current = true;
+    setPendingKind("linkExact");
+    startTransition(async () => {
+      try {
+        const result = await confirmBulkLinkExactMatchesAction(batch.id, ids);
+        if ("error" in result) {
+          setNotice(t(`errors.${result.error}` as "errors.permission"));
+          return;
+        }
+        const saved: Record<string, SavedOverride> = {};
+        for (const row of result.results) {
+          if (!row.updatedAt) continue;
+          saved[row.itemId] = {
+            updatedAt: row.updatedAt,
+            reviewState: row.reviewState === "saved" ? "saved" : row.reviewState === "approved" ? "approved" : "pending",
+            savedQuestionId: row.savedQuestionId ?? null,
+          };
+          if (row.updatedAt) mergeStamp(row.itemId, row.updatedAt);
+        }
+        setOverrides((previous) => ({ ...previous, ...saved }));
+        setExactReusePreview(null);
+        setNotice(
+          t("exactReuseResult", {
+            linked: result.linked,
+            alreadySaved: result.alreadySaved,
+            failed: result.failed.length,
+          }),
+        );
+        setBulkReport({
+          saved: result.linked,
+          alreadySaved: result.alreadySaved,
+          needsReview: result.failed.length,
+          failed: result.failed.map((row) => ({
+            itemId: row.itemId,
+            number: row.sourceNumber ?? 0,
+            error: "saveFailed",
+          })),
+        });
+        router.refresh();
+      } finally {
+        writeLockRef.current = false;
+        setPendingKind(null);
+      }
+    });
+  };
 
   const visibleTheory = items.filter((entry) => entry.item.itemKind === "theory");
   const selectedTheory = visibleTheory.filter((entry) => selectedIds.includes(entry.item.id));
@@ -873,7 +984,7 @@ export function ImportWorkspace({
           placeholder={t("searchPlaceholder")}
         />
       </label>
-      <div className={theoryOnly ? styles.theoryChipRow : styles.filterChips} role="group" aria-label={t("statusFilters")}>
+      <div className={styles.filterChips} role="group" aria-label={t("statusFilters")}>
         {filterRow("all", counts.total)}
         {filterRow("needs_review", counts.needs)}
         {filterRow("ready", counts.ready)}
@@ -935,9 +1046,21 @@ export function ImportWorkspace({
           <ul className={styles.statusSummary} aria-label={t("batchProgressLabel")}>
             <li>{t("progressNeeds", { count: batchCounts.needs })}</li>
             <li>{t("progressReady", { count: batchCounts.ready })}</li>
-            <li>{t("progressSaved", { count: batchCounts.saved })}</li>
+            <li data-testid="import-saved-from-batch">{t("progressSavedFromImport", { count: batchCounts.saved })}</li>
+            {membership ? <li data-testid="import-paper-total">{t("progressPaperTotal", { count: membership.paperTotal })}</li> : null}
           </ul>
           <p className={styles.batchMetaLine}>
+            <span data-testid="import-document-kind">
+              {documentKind === "mixed"
+                ? t("documentKindMixed", {
+                    objective: scopeTotals.objective,
+                    theory: scopeTotals.theory,
+                  })
+                : documentKind
+                  ? paperTypesT(documentKind as "objective")
+                  : t("notSet")}
+            </span>
+            <span aria-hidden="true">·</span>
             <span data-testid="import-paper-name">{paperName ?? t("noPaper")}</span>
             <span aria-hidden="true">·</span>
             <span data-testid="import-progress">
@@ -946,6 +1069,27 @@ export function ImportWorkspace({
             <span aria-hidden="true">·</span>
             <span data-testid="import-stage-status">{t(`stageStatus.${stageStatus}`)}</span>
           </p>
+          {documentKind === "mixed" && batch.sections.length ? (
+            <ul className={styles.sectionProgress} data-testid="import-section-progress" aria-label={t("sectionProgressLabel")}>
+              {batch.sections.map((section) => {
+                const sectionItems = allItems.filter((entry) => entry.item.sectionId === section.id);
+                const saved = sectionItems.filter((entry) => entry.status === "saved").length;
+                const needs = sectionItems.filter((entry) => entry.status === "needs_review" || entry.status === "blocked").length;
+                const ready = sectionItems.filter((entry) => entry.status === "ready").length;
+                return (
+                  <li key={section.id}>
+                    {t("sectionProgressLine", {
+                      kind: paperTypesT(section.kind as "objective"),
+                      total: sectionItems.length,
+                      saved,
+                      ready,
+                      needs,
+                    })}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
           <ol className={styles.steps} aria-label={t("journey.label")}>
             {([1, 2, 3, 4] as const).map((value) => (
               <li
@@ -979,6 +1123,20 @@ export function ImportWorkspace({
                 : hasTheory
                   ? t("bulkConfirmObjectiveOnly")
                   : t("bulkConfirm")}
+            </button>
+          ) : null}
+          {awaitingExactReuseCount > 0 ? (
+            <button
+              type="button"
+              className={cn(paperStyles.btn, paperStyles.btnSecondary)}
+              disabled={busy}
+              aria-busy={pendingKind === "linkExact" || undefined}
+              data-testid="import-review-link-exact"
+              onClick={openExactReusePreview}
+            >
+              {pendingKind === "linkExact" && !exactReusePreview
+                ? t("exactReuseLoading")
+                : t("exactReuseAction", { count: awaitingExactReuseCount })}
             </button>
           ) : null}
           {selectedIds.length ? (
@@ -1133,7 +1291,7 @@ export function ImportWorkspace({
               }}
             />
           ) : null}
-          {batch.examPaperId && !needsPaperLink ? (
+          {!batch.sections.length && batch.examPaperId && !needsPaperLink ? (
             <div className={styles.linkedPaperRow}>
               <p className={styles.metaLine}>
                 <span>{t("linkedPaper")} {linkedPaperRichLabel ?? paperName ?? t("linkedPaperUntitled")}</span>
@@ -1154,7 +1312,7 @@ export function ImportWorkspace({
               </details>
             </div>
           ) : null}
-          {needsPaperLink || (hasObjective && !answersOnly && !batch.examPaperId) ? (
+          {needsPaperLink || (hasObjective && !answersOnly && !batch.examPaperId && !batch.sections.length) ? (
             <div className={styles.paperBarActions} data-testid="import-paper-actions">
               {needsPaperLink ? (
                 <PaperAttach
@@ -1168,8 +1326,27 @@ export function ImportWorkspace({
               ) : null}
               {hasObjective && !answersOnly ? <AttachAnswersForm matchBatchId={batch.id} compact /> : null}
             </div>
-          ) : hasObjective && !answersOnly ? (
+          ) : hasObjective && !answersOnly && !batch.sections.length ? (
             <AttachAnswersForm matchBatchId={batch.id} compact />
+          ) : hasObjective && !answersOnly ? (
+            <div className={styles.paperBarActions}>
+              <AttachAnswersForm matchBatchId={batch.id} compact />
+            </div>
+          ) : null}
+          {linkedPapersMissingDuration.length ? (
+            <div className={cn(common.banner, common.bannerWarning)} role="status" data-testid="import-duration-required">
+              <strong>{t("durationRequiredTitle")}</strong>
+              <p>{t("durationRequiredBody")}</p>
+              <ul className={styles.durationLinks}>
+                {linkedPapersMissingDuration.map((paper) => (
+                  <li key={paper.id}>
+                    <Link href={`${adminRoutes.examPapers}/${paper.id}?edit=duration`} className={styles.metaLink}>
+                      {t("addTimeAllowed", { label: paper.label })}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : null}
           {contentKindMismatch ? (
             <div className={cn(common.banner, common.bannerWarning)} role="alert" data-testid="import-content-kind-mismatch">
@@ -1284,6 +1461,15 @@ export function ImportWorkspace({
       />
 
       <div className={styles.navMobile}>
+        <button
+          type="button"
+          className={cn(paperStyles.btn, paperStyles.btnSecondary, styles.navToggle)}
+          data-testid="import-nav-toggle"
+          aria-expanded={navOpen}
+          onClick={() => setNavOpen((open) => !open)}
+        >
+          {navOpen ? t("hideQuestionNavigator") : t("showQuestionNavigator", { count: items.length })}
+        </button>
         <AdminSelect
           id="import-mobile-picker"
           labelId="import-mobile-picker-label"
@@ -1299,13 +1485,51 @@ export function ImportWorkspace({
         />
       </div>
 
+      <ConfirmDialog
+        open={exactReusePreview !== null}
+        title={t("exactReuseTitle")}
+        description={t("exactReuseDescription", { count: exactReusePreview?.matches.length ?? 0 })}
+        cancelLabel={t("unsavedCancel")}
+        confirmLabel={t("exactReuseConfirm", { count: exactReusePreview?.matches.length ?? 0 })}
+        pending={pendingKind === "linkExact"}
+        testId="import-exact-reuse-dialog"
+        confirmTestId="import-exact-reuse-confirm"
+        onCancel={() => setExactReusePreview(null)}
+        onConfirm={confirmExactReuse}
+      >
+        {exactReusePreview ? (
+          <div className={styles.exactReuseBody}>
+            <p className={styles.hint}>{t("exactReuseChecks")}</p>
+            <ul className={styles.exactReuseList} data-testid="import-exact-reuse-list">
+              {exactReusePreview.matches.slice(0, 40).map((row) => (
+                <li key={row.itemId}>
+                  <strong>{t("exactReuseRow", { number: row.sourceNumber ?? "–", answer: row.correctLabel ?? "–" })}</strong>
+                  <span>{row.stemPreview}</span>
+                  {row.alreadyOnLinkedPaper ? <em>{t("exactReuseAlreadyOnPaper")}</em> : null}
+                </li>
+              ))}
+            </ul>
+            {exactReusePreview.matches.length > 40 ? (
+              <p className={styles.hint}>{t("exactReuseMore", { count: exactReusePreview.matches.length - 40 })}</p>
+            ) : null}
+            {exactReusePreview.rejected.filter((row) => row.reason !== "saved" && row.reason !== "theory_unsupported").length ? (
+              <p className={styles.hint} data-testid="import-exact-reuse-skipped">
+                {t("exactReuseSkipped", {
+                  count: exactReusePreview.rejected.filter((row) => row.reason !== "saved" && row.reason !== "theory_unsupported").length,
+                })}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+      </ConfirmDialog>
+
       <div className={styles.layout}>
-        <aside className={styles.sidebar}>
+        <aside className={styles.sidebar} data-open={navOpen || undefined}>
           <div className={styles.sidebarTools}>{questionFilters}</div>
-          <div className={styles.selectionBar}>
+          <div className={styles.selectionBar} data-testid="import-selection-bar">
             <button
               type="button"
-              className={paperStyles.btn}
+              className={styles.selectionAction}
               disabled={!eligibleInFilter.length}
               onClick={() => {
                 setSelectedIds(allEligibleInFilterSelected ? [] : eligibleInFilter.map((entry) => entry.item.id));
@@ -1314,15 +1538,10 @@ export function ImportWorkspace({
               {t("selectAllEligible", { count: eligibleInFilter.length })}
             </button>
             {selectedIds.length ? (
-              <button type="button" className={paperStyles.btn} onClick={() => setSelectedIds([])}>{t("clearSelection")}</button>
+              <button type="button" className={styles.selectionAction} onClick={() => setSelectedIds([])}>{t("clearSelection")}</button>
             ) : null}
+            <span className={styles.selectionCount}>{t("selectedCount", { count: selectedIds.length })}</span>
           </div>
-          {eligibleInFilter.length ? (
-            <p className={styles.hint}>{t("selectionScopeFilter")}</p>
-          ) : null}
-          {selectedIds.length && selectedTheory.length < selectedIds.length ? (
-            <p className={styles.hint}>{t("selectedCount", { count: selectedIds.length })}</p>
-          ) : null}
           {selectedTheory.length ? (
             <div className={styles.theoryBulk}>
               <p>{t("selectedCount", { count: selectedTheory.length })}</p>
@@ -1346,7 +1565,7 @@ export function ImportWorkspace({
               ) : null}
             </div>
           ) : null}
-          <ol className={styles.itemList} aria-label={t("questionList")}>
+          <ol className={styles.itemList} ref={itemListRef} aria-label={t("questionList")}>
             {groupedList.map((group) => (
               <li key={group.key} className={styles.itemGroup}>
                 {group.label ? (
@@ -1358,8 +1577,14 @@ export function ImportWorkspace({
                   {group.entries.map(({ item, status, display }) => {
                     const badge = item.itemKind === "theory" ? display : status;
                     const identity = formatItemIdentity(item, t, batch.sections);
+                    const reuse = reuseStateLabel({
+                      reviewState: item.reviewState,
+                      savedQuestionId: item.savedQuestionId,
+                      duplicateDecision: item.duplicateDecision,
+                      hasExactMatch: item.duplicateMatches.some((match) => match.kind === "exact" && match.targetType === "bank_question"),
+                    });
                     return (
-                      <li key={item.id} className={styles.itemRow}>
+                      <li key={item.id} className={styles.itemRow} data-item-id={item.id}>
                         <input
                           type="checkbox"
                           className={styles.itemCheck}
@@ -1376,13 +1601,12 @@ export function ImportWorkspace({
                           data-identity={identity}
                           onClick={() => requestNavigate(item.id)}
                         >
-                          <span className={styles.itemHead}>
-                            <span className={styles.itemNumber}>{identity}</span>
-                            <span className={styles.statusTag} data-status={badge} data-kind={item.itemKind === "theory" ? "theory" : undefined}>{t(`statuses.${badge}`)}</span>
-                          </span>
+                          <span className={styles.itemNumber}>{identity}</span>
+                          <span className={styles.statusTag} data-status={badge} data-kind={item.itemKind === "theory" ? "theory" : undefined}>{t(`statuses.${badge}`)}</span>
                           <span className={styles.itemPreview}>{itemPreview(item)}</span>
                           {status === "saved" ? <span className={styles.changesTag}>{t("savedToBankTag")}</span> : null}
                           {status === "needs_review" && item.heldForReview ? <span className={styles.changesTag}>{t("changesSavedTag")}</span> : null}
+                          {reuse === "awaiting_reuse" ? <span className={styles.changesTag}>{t("awaitingReuseTag")}</span> : null}
                         </button>
                       </li>
                     );
@@ -2128,12 +2352,19 @@ function ReviewPanel({
           ) : null}
         </div>
         {item.duplicateMatches.length ? (
-          <div className={styles.fieldGrid}>
+          <div className={styles.fieldGrid} data-testid="import-duplicate-panel">
+            <p className={styles.hint}>
+              {item.reviewState === "saved" && item.savedQuestionId
+                ? t("duplicateStateSavedFromImport")
+                : item.duplicateMatches.some((match) => match.kind === "exact" && match.targetType === "bank_question")
+                  ? t("duplicateStateAwaitingReuse")
+                  : t("duplicateStateAwaitingNew")}
+            </p>
             <p className={styles.hint}>{t("duplicateIntro")}</p>
             <ul className={styles.warnings}>
               {item.duplicateMatches.map((match) => (
                 <li key={`${match.targetType}:${match.questionId ?? match.itemId}`}>
-                  {match.preview} ({match.kind})
+                  {match.preview} ({match.kind === "exact" ? t("duplicateKindExact") : match.kind === "possible" ? t("duplicateKindPossible") : match.kind})
                 </li>
               ))}
             </ul>
@@ -2141,7 +2372,7 @@ function ReviewPanel({
               <button
                 type="button"
                 className={styles.chip}
-                disabled={busy}
+                disabled={busy || Boolean(item.savedQuestionId)}
                 data-active={duplicateDecision === "new" || undefined}
                 onClick={() => {
                   setDuplicateDecision("new");
@@ -2157,7 +2388,7 @@ function ReviewPanel({
                     key={match.questionId!}
                     type="button"
                     className={styles.chip}
-                    disabled={busy}
+                    disabled={busy || Boolean(item.savedQuestionId)}
                     data-active={linkedQuestionId === match.questionId || undefined}
                     onClick={() => {
                       setDuplicateDecision("link_existing");
