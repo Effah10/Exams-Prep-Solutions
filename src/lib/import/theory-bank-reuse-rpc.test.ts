@@ -4,11 +4,13 @@
  */
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import path from "node:path";
 import test from "node:test";
 
 const localUrl =
   process.env.EPS_LOCAL_DB_URL ??
   "postgresql://postgres:postgres@127.0.0.1:55431/postgres";
+const pgRequire = createRequire(path.join(process.cwd(), "scripts", "local-016-ticket-reads-verify", "package.json"));
 
 const BATCH_ID = "8f0ab66c-f17a-4819-97b9-f107f1271283";
 const OWNER_ID = "b42545a7-93b1-4d0c-8326-1b17d68fcc26";
@@ -33,8 +35,7 @@ type SqlClient = {
 };
 
 function createLocalClient(): SqlClient {
-  const require = createRequire(import.meta.url);
-  const pg = require("pg") as { Client: new (config: { connectionString: string }) => SqlClient };
+  const pg = pgRequire("pg") as { Client: new (config: { connectionString: string }) => SqlClient };
   return new pg.Client({ connectionString: localUrl });
 }
 
@@ -236,7 +237,7 @@ test("admin_link and save reuse paths reject mismatches and leave rows unchanged
   if (result === "skipped") return;
 });
 
-test("recheck reports solution differences for the ten saved Government theory items without rewriting them", async () => {
+test("recheck confirms the ten Government theory items now match full fingerprints after lead-in correction", async () => {
   const result = await withLocalClient(async (client) => {
     const before = await client.query(
       `select i.source_number,
@@ -247,7 +248,8 @@ test("recheck reports solution differences for the ten saved Government theory i
                 from theory_suggested_solutions s
                 left join lateral jsonb_array_elements(coalesce(s.working_content->'blocks','[]'::jsonb)) with ordinality t(b,ord) on true
                 where s.question_id = i.saved_question_id
-              ) as bank_sol_md5
+              ) as bank_sol_md5,
+              i.review_state
          from import_batch_items i
          join questions q on q.id = i.saved_question_id
         where i.batch_id = $1 and i.item_kind = 'theory'
@@ -258,11 +260,12 @@ test("recheck reports solution differences for the ten saved Government theory i
 
     const diffs = await client.query(
       `with items as (
-         select i.source_number, i.saved_question_id as qid, i.working
+         select i.source_number, i.saved_question_id as qid, i.working, i.review_state
          from import_batch_items i
          where i.batch_id = $1 and i.item_kind = 'theory'
        )
        select i.source_number,
+              i.review_state,
               public.theory_import_norm_text(public.theory_import_bank_prompt(i.working))
                 = public.theory_import_norm_text(q.question_text) as prompt_match,
               (public.theory_import_working_reuse_fingerprint(i.working) -> 'parts')
@@ -280,9 +283,10 @@ test("recheck reports solution differences for the ten saved Government theory i
     );
 
     for (const row of diffs.rows) {
+      assert.equal(row.review_state, "saved", `Q${row.source_number} saved`);
       assert.equal(row.prompt_match, true, `Q${row.source_number} prompt`);
       assert.equal(row.parts_match, true, `Q${row.source_number} parts`);
-      assert.equal(row.solutions_match, false, `Q${row.source_number} solutions should differ`);
+      assert.equal(row.solutions_match, true, `Q${row.source_number} solutions`);
       assert.equal(row.rubric_match, true, `Q${row.source_number} rubric`);
       assert.equal(row.assets_match, true, `Q${row.source_number} assets`);
     }
@@ -296,7 +300,8 @@ test("recheck reports solution differences for the ten saved Government theory i
                 from theory_suggested_solutions s
                 left join lateral jsonb_array_elements(coalesce(s.working_content->'blocks','[]'::jsonb)) with ordinality t(b,ord) on true
                 where s.question_id = i.saved_question_id
-              ) as bank_sol_md5
+              ) as bank_sol_md5,
+              i.review_state
          from import_batch_items i
          join questions q on q.id = i.saved_question_id
         where i.batch_id = $1 and i.item_kind = 'theory'

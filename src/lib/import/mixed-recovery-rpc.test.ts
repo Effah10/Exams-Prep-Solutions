@@ -4,6 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import path from "node:path";
 import test from "node:test";
 
 const localUrl =
@@ -26,7 +27,7 @@ type SqlClient = {
 };
 
 function createLocalClient(): SqlClient {
-  const require = createRequire(import.meta.url);
+  const require = createRequire(path.join(process.cwd(), "scripts", "local-016-ticket-reads-verify", "package.json"));
   const pg = require("pg") as { Client: new (config: { connectionString: string }) => SqlClient };
   return new pg.Client({ connectionString: localUrl });
 }

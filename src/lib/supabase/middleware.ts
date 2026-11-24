@@ -34,9 +34,13 @@ export async function updateSession(request: NextRequest) {
   const env = getPublicEnv();
   const { pathname } = request.nextUrl;
 
-  // Disposable import harness must not be reachable in production, even when
-  // EPS_ALLOW_DEV_FIXTURES=1. Return a real HTTP 404 before page render.
-  if (process.env.NODE_ENV === "production" && pathname.startsWith("/dev/import-save-harness")) {
+  // Disposable local harnesses and /api/dev helpers must not be reachable in
+  // production, even when EPS_ALLOW_DEV_FIXTURES=1. Return a real HTTP 404
+  // before page/API render so harness-db never runs on hosted.
+  if (
+    process.env.NODE_ENV === "production"
+    && (pathname.startsWith("/dev/") || pathname.startsWith("/api/dev/"))
+  ) {
     return new NextResponse("Not Found", {
       status: 404,
       headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },

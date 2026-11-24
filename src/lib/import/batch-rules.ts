@@ -1,6 +1,6 @@
-import type { ExtractedQuestion, ExtractionResult } from "@/lib/import/docx/extract";
-import type { QuestionDifficulty } from "@/lib/content/question-rules";
-import { isImportWarningResolved } from "@/lib/import/warning-identity";
+import type { ExtractedQuestion, ExtractionResult } from "./docx/extract.ts";
+import type { QuestionDifficulty } from "../content/question-rules.ts";
+import { isImportWarningResolved } from "./warning-identity.ts";
 import { optionLabelsUnique, selectedOptionUnambiguous } from "./mixed-recovery.ts";
 
 export const EXTRACTOR_VERSION = "docx-1";
