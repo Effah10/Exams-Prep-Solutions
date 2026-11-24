@@ -1,0 +1,151 @@
+[
+  {
+    "n": 1,
+    "unsupportedParas": [
+      435
+    ],
+    "unsupportedKinds": [
+      "image",
+      "image",
+      "image"
+    ],
+    "recoveredForParas": [
+      {
+        "name": "q1-p435-435_rId9_word_media_image5.jpeg.jpg",
+        "paragraph": 435,
+        "mime": "image/jpeg",
+        "bytes": 6156,
+        "path": "word/media/image5.jpeg"
+      }
+    ],
+    "partB": "Which year recorded the **highest** amount of direct tax? Explain your anser."
+  },
+  {
+    "n": 2,
+    "unsupportedParas": [
+      443,
+      458,
+      462,
+      463,
+      464,
+      465,
+      469,
+      475,
+      476,
+      477
+    ],
+    "unsupportedKinds": [
+      "table",
+      "image",
+      "image",
+      "image",
+      "image",
+      "image",
+      "image",
+      "image",
+      "image",
+      "image",
+      "image"
+    ],
+    "recoveredForParas": [
+      {
+        "name": "q2-p458-458_rId12_word_media_image8.jpeg.jpg",
+        "paragraph": 458,
+        "mime": "image/jpeg",
+        "bytes": 8163,
+        "path": "word/media/image8.jpeg"
+      },
+      {
+        "name": "q2-p462-462_rId13_word_media_image9.jpeg.jpg",
+        "paragraph": 462,
+        "mime": "image/jpeg",
+        "bytes": 8290,
+        "path": "word/media/image9.jpeg"
+      },
+      {
+        "name": "q2-p463-463_rId14_word_media_image10.jpeg.jpg",
+        "paragraph": 463,
+        "mime": "image/jpeg",
+        "bytes": 971,
+        "path": "word/media/image10.jpeg"
+      },
+      {
+        "name": "q2-p464-464_rId15_word_media_image11.jpeg.jpg",
+        "paragraph": 464,
+        "mime": "image/jpeg",
+        "bytes": 3975,
+        "path": "word/media/image11.jpeg"
+      },
+      {
+        "name": "q2-p465-465_rId16_word_media_image12.jpeg.jpg",
+        "paragraph": 465,
+        "mime": "image/jpeg",
+        "bytes": 3736,
+        "path": "word/media/image12.jpeg"
+      },
+      {
+        "name": "q2-p469-469_rId17_word_media_image13.jpeg.jpg",
+        "paragraph": 469,
+        "mime": "image/jpeg",
+        "bytes": 6071,
+        "path": "word/media/image13.jpeg"
+      },
+      {
+        "name": "q2-p475-475_rId18_word_media_image14.jpeg.jpg",
+        "paragraph": 475,
+        "mime": "image/jpeg",
+        "bytes": 5788,
+        "path": "word/media/image14.jpeg"
+      },
+      {
+        "name": "q2-p476-476_rId19_word_media_image15.jpeg.jpg",
+        "paragraph": 476,
+        "mime": "image/jpeg",
+        "bytes": 5866,
+        "path": "word/media/image15.jpeg"
+      },
+      {
+        "name": "q2-p477-477_rId20_word_media_image16.jpeg.jpg",
+        "paragraph": 477,
+        "mime": "image/jpeg",
+        "bytes": 4164,
+        "path": "word/media/image16.jpeg"
+      }
+    ],
+    "partB": "If 60% of the working population decides to emigrate, what will be the number of the working population left in the country?"
+  },
+  {
+    "n": 3,
+    "unsupportedParas": [
+      490
+    ],
+    "unsupportedKinds": [
+      "image",
+      "image",
+      "image",
+      "image",
+      "image",
+      "image",
+      "image",
+      "image",
+      "image"
+    ],
+    "recoveredForParas": [
+      {
+        "name": "q3-p490-490_rId21_word_media_image17.png.png",
+        "paragraph": 490,
+        "mime": "image/png",
+        "bytes": 9477,
+        "path": "word/media/image17.png"
+      },
+      {
+        "name": "q3-p490-490_rId22_word_media_image18.png.png",
+        "paragraph": 490,
+        "mime": "image/png",
+        "bytes": 235506,
+        "path": "word/media/image18.png"
+      }
+    ],
+    "partB": "Using the graph sheet, draw a production possibility curve and indicate one pont each where resources are:"
+  }
+]

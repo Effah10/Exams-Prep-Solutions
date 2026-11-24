@@ -1,0 +1,12 @@
+﻿import { createClient } from '@supabase/supabase-js';
+import { writeFileSync } from 'fs';
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const path = '0d375f82-dafa-4e5f-ada0-e0dbb6a66e06/assets/c32fd46c-6ace-4c58-ae9e-bb60946dd6c2/replace-test-b.png';
+const sb = createClient(url, service, { auth: { persistSession:false, autoRefreshToken:false } });
+const { data, error } = await sb.storage.from('question-imports').createSignedUrl(path, 120);
+if (error) throw error;
+const res = await fetch(data.signedUrl);
+const buf = Buffer.from(await res.arrayBuffer());
+writeFileSync('tmp/replace-test-b-preview.png', buf);
+console.log(JSON.stringify({ status: res.status, bytes: buf.length, contentType: res.headers.get('content-type'), ok: res.ok && buf.length > 0 }, null, 2));

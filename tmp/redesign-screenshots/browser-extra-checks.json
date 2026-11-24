@@ -1,0 +1,41 @@
+{
+  "ok": true,
+  "report": {
+    "scannedPdf": {
+      "status": "rejected",
+      "code": "scanned",
+      "message": "No selectable text was found. Pages need OCR or manual review."
+    },
+    "textPdf": {
+      "status": "ok",
+      "code": null
+    },
+    "separateAnswersUi": {
+      "documentRole": "combined",
+      "hasAnswerKey": false,
+      "attachControlPresent": true,
+      "note": "Review UI exposes Attach answers document for separate Q/A pairing."
+    },
+    "itemStates": {
+      "saved": 48,
+      "excluded": [
+        3,
+        9
+      ],
+      "publishedLinked": 48,
+      "draftLinked": 0
+    },
+    "reparseEditedSaved": {
+      "canApply": false,
+      "draftNeedsReview": 0,
+      "updateWorking": 0,
+      "blockedPublished": 0,
+      "fingerprint": false
+    },
+    "linkedBankFingerprint": {
+      "rejected": true,
+      "message": "IMPORT_REPARSE_STALE",
+      "linkedStatus": "published"
+    }
+  }
+}

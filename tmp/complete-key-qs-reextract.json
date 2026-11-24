@@ -1,0 +1,499 @@
+{
+  "objectives": [
+    {
+      "n": 19,
+      "ans": {
+        "status": "candidate",
+        "label": "A",
+        "optionIndex": 0,
+        "basis": "explicit",
+        "evidence": "Answer line at paragraph 156"
+      },
+      "opts": [
+        {
+          "label": "A",
+          "text": "$ 83.33 m."
+        },
+        {
+          "label": "B",
+          "text": "$ 138.88 m."
+        },
+        {
+          "label": "C",
+          "text": "$300.00 m."
+        },
+        {
+          "label": "D",
+          "text": "$ 3000.00 m."
+        }
+      ],
+      "assets": [
+        {
+          "role": "explanation",
+          "mime": "image/jpeg",
+          "path": "word/media/image1.jpeg",
+          "recoverable": true
+        }
+      ],
+      "warnings": [
+        {
+          "code": "manual_numbering",
+          "severity": "info",
+          "message": "The question number is typed text rather than Word numbering."
+        }
+      ],
+      "expl": "The total export value = $500 million.\n\nThe full circle = 360°.\n\nThe cocoa sector = 60°.\n\nValue of cocoa exports = million = $ 83.33 million",
+      "stem": "The total value of cash crops exported in a country was $ 500 m. If the value of cocoa exports is represented by a pie c"
+    },
+    {
+      "n": 31,
+      "ans": {
+        "status": "candidate",
+        "label": "C",
+        "optionIndex": 2,
+        "basis": "explicit",
+        "evidence": "Answer line at paragraph 255"
+      },
+      "opts": [
+        {
+          "label": "A",
+          "text": "Land and wages"
+        },
+        {
+          "label": "B",
+          "text": "Capital and rental income"
+        },
+        {
+          "label": "C",
+          "text": "Entrepreneurial ability and profit"
+        },
+        {
+          "label": "D",
+          "text": "Labour and interest"
+        }
+      ],
+      "assets": [],
+      "warnings": [
+        {
+          "code": "manual_numbering",
+          "severity": "info",
+          "message": "The question number is typed text rather than Word numbering."
+        },
+        {
+          "code": "explanation_style_differs",
+          "severity": "info",
+          "message": "The explanation is formatted differently from most others in this document. Confirm it belongs to this question."
+        }
+      ],
+      "expl": "Entrepreneurial ability and profit matches correctly, as profit is the reward for entrepreneurship.",
+      "stem": "Which of the following factor inputs matches correctly with its reward?"
+    },
+    {
+      "n": 32,
+      "ans": {
+        "status": "candidate",
+        "label": "B",
+        "optionIndex": 1,
+        "basis": "explicit",
+        "evidence": "Answer line at paragraph 264"
+      },
+      "opts": [
+        {
+          "label": "A",
+          "text": "a production possibility curve."
+        },
+        {
+          "label": "B",
+          "text": "a total product curve."
+        },
+        {
+          "label": "C",
+          "text": "an average product curve."
+        },
+        {
+          "label": "D",
+          "text": "a marginal cost curve."
+        }
+      ],
+      "assets": [
+        {
+          "role": "shared",
+          "mime": "image/png",
+          "path": "word/media/image2.png",
+          "recoverable": true
+        }
+      ],
+      "warnings": [
+        {
+          "code": "manual_numbering",
+          "severity": "info",
+          "message": "The question number is typed text rather than Word numbering."
+        }
+      ],
+      "expl": "The shape represents the total product (TP) curve in the short run, showing the law of diminishing. After a certain point, adding more of a variable factor (labour) to a fixed factor leads to a fall in total output.",
+      "stem": "Use the diagram below to answer question 32.\n\nThe curve shown in the diagram is"
+    },
+    {
+      "n": 34,
+      "ans": {
+        "status": "candidate",
+        "label": "B",
+        "optionIndex": 1,
+        "basis": "explicit",
+        "evidence": "Answer line at paragraph 279"
+      },
+      "opts": [
+        {
+          "label": "A",
+          "text": "$30."
+        },
+        {
+          "label": "B",
+          "text": "$40."
+        },
+        {
+          "label": "C",
+          "text": "$50."
+        },
+        {
+          "label": "D",
+          "text": "$60."
+        }
+      ],
+      "assets": [
+        {
+          "role": "explanation",
+          "mime": "image/jpeg",
+          "path": "word/media/image3.jpeg",
+          "recoverable": true
+        }
+      ],
+      "warnings": [
+        {
+          "code": "manual_numbering",
+          "severity": "info",
+          "message": "The question number is typed text rather than Word numbering."
+        }
+      ],
+      "expl": "The average total cost per unit is calculated as total cost divided by quantity, where\n\nTotal cost = fixed cost + variable cost.\n\nTotal cost = $500 + $1500\n\nTotal cost = $2000\n\nAverage total cost = = $40 per unit",
+      "stem": "The variable cost of producing 50 units of a commodity is $ 1500. If the fixed cost is $ 500, the average total cost of "
+    },
+    {
+      "n": 41,
+      "ans": {
+        "status": "candidate",
+        "label": "C",
+        "optionIndex": 2,
+        "basis": "explicit",
+        "evidence": "Answer line at paragraph 340"
+      },
+      "opts": [
+        {
+          "label": "A",
+          "text": "physical disability."
+        },
+        {
+          "label": "B",
+          "text": "economic depression."
+        },
+        {
+          "label": "C",
+          "text": "individuals changing jobs."
+        },
+        {
+          "label": "D",
+          "text": "change in taste and fashion."
+        }
+      ],
+      "assets": [],
+      "warnings": [
+        {
+          "code": "manual_numbering",
+          "severity": "info",
+          "message": "The question number is typed text rather than Word numbering."
+        }
+      ],
+      "expl": "Frictional unemployment happens when people are temporarily unemployed while transitioning between jobs. It includes fresh graduates looking for their first jobs, or workers who have left one job and are searching for another.",
+      "stem": "Frictional unemployment occurs as a result of"
+    },
+    {
+      "n": 45,
+      "ans": {
+        "status": "candidate",
+        "label": "C",
+        "optionIndex": 2,
+        "basis": "explicit",
+        "evidence": "Answer line at paragraph 371"
+      },
+      "opts": [
+        {
+          "label": "A",
+          "text": "one."
+        },
+        {
+          "label": "B",
+          "text": "zero."
+        },
+        {
+          "label": "C",
+          "text": "equal to infinity."
+        },
+        {
+          "label": "D",
+          "text": "less than unity."
+        }
+      ],
+      "assets": [],
+      "warnings": [
+        {
+          "code": "manual_numbering",
+          "severity": "info",
+          "message": "The question number is typed text rather than Word numbering."
+        }
+      ],
+      "expl": "A horizontal demand curve means that consumers are perfectly responsive to price changes, even a tiny increase in price will reduce quantity demanded to zero, and a decrease in price will leading to everything being demanded from the market.",
+      "stem": "When the demand curve for a good is horizontal, its coefficient of price elasticity is"
+    }
+  ],
+  "theory": [
+    {
+      "n": 1,
+      "prompt": "The diagram below represent the tax revenues for a country from 2010 to 2015. Study it and answer the questions that follow.",
+      "parts": [
+        {
+          "label": "a",
+          "prompt": "Calculate the total",
+          "suggestion": "no",
+          "parts": 2
+        },
+        {
+          "label": "b",
+          "prompt": "Which year recorded the **highest** amount of direct tax? Explain your anser.",
+          "suggestion": "no",
+          "parts": 0
+        },
+        {
+          "label": "c",
+          "prompt": "Express the total amount of direct tax collected as a percentage of total tax revenue for the entire",
+          "suggestion": "no",
+          "parts": 0
+        },
+        {
+          "label": "d",
+          "prompt": "Differentiate between a direct tax and an indirect tax.",
+          "suggestion": "yes",
+          "parts": 2
+        }
+      ],
+      "status": "blocked",
+      "warnings": [
+        "ambiguous_boundary",
+        "unsupported_content",
+        "ambiguous_boundary",
+        "ambiguous_boundary"
+      ]
+    },
+    {
+      "n": 2,
+      "prompt": "The percentage population distribution of a hypothetical country in 2020 is given in table 1 below. The total population of the country is 40 million and the birth rate is 0.8%. Study the table and answer the questions that follow.",
+      "parts": [
+        {
+          "label": "a",
+          "prompt": "Calculate the total number of:",
+          "suggestion": "no",
+          "parts": 4
+        },
+        {
+          "label": "b",
+          "prompt": "If 60% of the working population decides to emigrate, what will be the number of the working populat",
+          "suggestion": "no",
+          "parts": 0
+        },
+        {
+          "label": "c",
+          "prompt": "If the total number of birth in 2021 is 500,000, calculate the new birth rate in the country.",
+          "suggestion": "yes",
+          "parts": 4
+        }
+      ],
+      "status": "blocked",
+      "warnings": [
+        "unsupported_content",
+        "unsupported_content",
+        "unsupported_content",
+        "unsupported_content",
+        "unsupported_content",
+        "unsupported_content",
+        "ambiguous_boundary",
+        "unsupported_content",
+        "unsupported_content",
+        "unsupported_content",
+        "ambiguous_boundary",
+        "unsupported_content"
+      ]
+    },
+    {
+      "n": 3,
+      "prompt": "",
+      "parts": [
+        {
+          "label": "a",
+          "prompt": "Define production possibility curve.",
+          "suggestion": "no",
+          "parts": 0
+        },
+        {
+          "label": "b",
+          "prompt": "Using the graph sheet, draw a production possibility curve and indicate one pont each where resource",
+          "suggestion": "no",
+          "parts": 3
+        },
+        {
+          "label": "c",
+          "prompt": "Using the diagram in 3(*b), draw a curve to show an increase in the production of both goods.*",
+          "suggestion": "no",
+          "parts": 0
+        },
+        {
+          "label": "d",
+          "prompt": "Explain why the production possibility curve has a negative slope.",
+          "suggestion": "yes",
+          "parts": 0
+        }
+      ],
+      "status": "blocked",
+      "warnings": [
+        "ambiguous_boundary",
+        "unsupported_content",
+        "ambiguous_boundary",
+        "ambiguous_boundary"
+      ]
+    },
+    {
+      "n": 4,
+      "prompt": "",
+      "parts": [
+        {
+          "label": "a",
+          "prompt": "Define the following agents in the chain of distribution:",
+          "suggestion": "no",
+          "parts": 2
+        },
+        {
+          "label": "b",
+          "prompt": "Explain four problems associated with the distribution of goods in your country.",
+          "suggestion": "no",
+          "parts": 0
+        },
+        {
+          "label": "c",
+          "prompt": "Suggest solutions to any two of the problems identified in 4(b).",
+          "suggestion": "yes",
+          "parts": 10
+        }
+      ],
+      "status": "needs_attention",
+      "warnings": [
+        "ambiguous_boundary",
+        "ambiguous_boundary",
+        "ambiguous_boundary"
+      ]
+    },
+    {
+      "n": 5,
+      "prompt": "Explain the effect of the following conditions on the demand curve for good X when",
+      "parts": [],
+      "status": "needs_confirmation",
+      "warnings": []
+    },
+    {
+      "n": 6,
+      "prompt": "",
+      "parts": [
+        {
+          "label": "a",
+          "prompt": "Define price elasticity of supply.",
+          "suggestion": "no",
+          "parts": 0
+        },
+        {
+          "label": "b",
+          "prompt": "With the aid of diagrams, distinguish between elastic supply and inelastic supply.",
+          "suggestion": "no",
+          "parts": 0
+        },
+        {
+          "label": "c",
+          "prompt": "State any three factors that can influence the elasticity of supply of a product.",
+          "suggestion": "yes",
+          "parts": 9
+        }
+      ],
+      "status": "needs_attention",
+      "warnings": [
+        "ambiguous_boundary",
+        "ambiguous_boundary",
+        "ambiguous_boundary"
+      ]
+    },
+    {
+      "n": 7,
+      "prompt": "",
+      "parts": [
+        {
+          "label": "a",
+          "prompt": "Define subsistence farming.",
+          "suggestion": "no",
+          "parts": 0
+        },
+        {
+          "label": "b",
+          "prompt": "Outline three roles of agriculture in the socio-economic development of your country.",
+          "suggestion": "no",
+          "parts": 0
+        },
+        {
+          "label": "c",
+          "prompt": "Explain three problems faced by commercial farmers in your country.",
+          "suggestion": "yes",
+          "parts": 10
+        }
+      ],
+      "status": "needs_attention",
+      "warnings": [
+        "ambiguous_boundary",
+        "ambiguous_boundary",
+        "ambiguous_boundary"
+      ]
+    },
+    {
+      "n": 8,
+      "prompt": "",
+      "parts": [
+        {
+          "label": "a",
+          "prompt": "State any **two** roles of the *International Monetary Fund (IMF).*",
+          "suggestion": "no",
+          "parts": 0
+        },
+        {
+          "label": "b",
+          "prompt": "Explain any **four** achievements of the Organization of Petroleum Exporting Countries *(OPEC)*.",
+          "suggestion": "no",
+          "parts": 0
+        },
+        {
+          "label": "c",
+          "prompt": "Identify any **four** problems confronting the organization of Petroleum Exporting Countries *(OPEC)",
+          "suggestion": "yes",
+          "parts": 7
+        }
+      ],
+      "status": "needs_attention",
+      "warnings": [
+        "ambiguous_boundary",
+        "ambiguous_boundary"
+      ]
+    }
+  ]
+}

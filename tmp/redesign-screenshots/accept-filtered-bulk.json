@@ -1,0 +1,16 @@
+{
+  "selectedCount": 1,
+  "selectedError": null,
+  "afterSelected": [
+    {
+      "source_number": 14,
+      "answer_confirmed": true
+    },
+    {
+      "source_number": 15,
+      "answer_confirmed": false
+    }
+  ],
+  "remainingConfirm": 1,
+  "remainingError": null
+}

@@ -1,0 +1,26 @@
+CRUD / confirm dialogs (local audit after 60b6a63 gaps)
+
+Question Bank
+- View/edit: existing editor + bank list Open action (unchanged).
+- Archive / restore / unpublish: centred ConfirmDialog with Cancel + specific action
+  (QuestionStatusControls). No permanent deletion — history preserved via archive.
+- Safe deletion: not offered; intentional. Shared questions and student history stay.
+
+Exam papers
+- Archive / restore from list: ConfirmDialog (already present).
+- Safe delete: detail page only, ConfirmDialog, blocked when published/archived/referenced
+  or when prior publication history needs publish permission. Questions remain in the bank.
+- Remove from paper: centred ConfirmDialog with Cancel + “Remove from paper”; question stays in bank.
+- List page: no delete action (delete stays on detail where deleteBlocker is known).
+
+Import duplicate upload (server)
+- Open-batch unique index: (created_by, source_sha256) WHERE status <> abandoned.
+- Renamed identical file: hash lookup resumes existing batch (filename ignored).
+- Concurrent identical inserts: unique index rejects the second row; upload actions now
+  treat 23505 / resume-sha conflicts as resume of the winner instead of uploadFailed.
+- Verified by theory-bank-reuse-rpc.test.ts (index + concurrent) — rolled back locally.
+
+Government theory Q1–Q10 recheck (read-only)
+- prompt/parts/rubric/assets: match for all 10.
+- solutions: differ for all 10 (import working has an extra lead-in block vs bank).
+- Existing import/bank/paper rows were not rewritten.

@@ -1,0 +1,33 @@
+{
+  "desktopScience": {
+    "batchId": "ee494aa4-bf9d-4b56-bf7e-806e4a454051",
+    "counts": { "needReview": 5, "ready": 37, "saved": 8 },
+    "toolbar": ["Confirm extracted answers", "Save all ready (37)", "Publish paper", "More actions"],
+    "linkedPaper": "Integrated Science · 2025 · Objective",
+    "staffEditVisibleOnQ5": true,
+    "extractedVsSelected": true,
+    "bottomGapPx": 25
+  },
+  "tutorial": {
+    "title": "Importing a paper",
+    "mentionsDocxPdf": true,
+    "mentionsBulkConfirmSave": true,
+    "escapeCloses": true,
+    "centeredAboveChrome": true
+  },
+  "complete": {
+    "batchId": "8ed76ed5-7dc0-4d53-b621-270c85f24224",
+    "total": 53,
+    "objective": 50,
+    "theory": 3,
+    "linkedPaper": "Economics · 2025 · Mixed",
+    "theoryItemsLabeledTheory": true,
+    "selectAllEligible": 44,
+    "selectionScope": "current filter",
+    "mobileBottomGapPx": 24,
+    "mobileScrollHeight": 4463
+  },
+  "mig100": {
+    "rollout": "Apply migration 100 before app code that sends p_item_ids. Confirm-all omits p_item_ids for pre-100 compatibility."
+  }
+}

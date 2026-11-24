@@ -1,0 +1,160 @@
+{
+  "media": [
+    "word/media/image18.png",
+    "word/media/image17.png",
+    "word/media/image16.jpeg",
+    "word/media/image15.jpeg",
+    "word/media/image19.png",
+    "word/media/image20.png",
+    "word/media/image21.png",
+    "word/media/image25.jpeg",
+    "word/media/image24.png",
+    "word/media/image23.png",
+    "word/media/image22.png",
+    "word/media/image14.jpeg",
+    "word/media/image13.jpeg",
+    "word/media/image12.jpeg",
+    "word/media/image4.png",
+    "word/media/image3.jpeg",
+    "word/media/image2.png",
+    "word/media/image1.jpeg",
+    "word/media/image5.jpeg",
+    "word/media/image6.jpeg",
+    "word/media/image7.jpeg",
+    "word/media/image11.jpeg",
+    "word/media/image10.jpeg",
+    "word/media/image9.jpeg",
+    "word/media/image8.jpeg",
+    "word/media/image26.jpeg"
+  ],
+  "relHits": [
+    {
+      "id": "rId8",
+      "target": "media/image4.png"
+    },
+    {
+      "id": "rId13",
+      "target": "media/image9.jpeg"
+    },
+    {
+      "id": "rId18",
+      "target": "media/image14.jpeg"
+    },
+    {
+      "id": "rId26",
+      "target": "media/image22.png"
+    },
+    {
+      "id": "rId3",
+      "target": "settings.xml"
+    },
+    {
+      "id": "rId21",
+      "target": "media/image17.png"
+    },
+    {
+      "id": "rId7",
+      "target": "media/image3.jpeg"
+    },
+    {
+      "id": "rId12",
+      "target": "media/image8.jpeg"
+    },
+    {
+      "id": "rId17",
+      "target": "media/image13.jpeg"
+    },
+    {
+      "id": "rId25",
+      "target": "media/image21.png"
+    },
+    {
+      "id": "rId2",
+      "target": "styles.xml"
+    },
+    {
+      "id": "rId16",
+      "target": "media/image12.jpeg"
+    },
+    {
+      "id": "rId20",
+      "target": "media/image16.jpeg"
+    },
+    {
+      "id": "rId29",
+      "target": "media/image25.jpeg"
+    },
+    {
+      "id": "rId1",
+      "target": "numbering.xml"
+    },
+    {
+      "id": "rId6",
+      "target": "media/image2.png"
+    },
+    {
+      "id": "rId11",
+      "target": "media/image7.jpeg"
+    },
+    {
+      "id": "rId24",
+      "target": "media/image20.png"
+    },
+    {
+      "id": "rId32",
+      "target": "theme/theme1.xml"
+    },
+    {
+      "id": "rId5",
+      "target": "media/image1.jpeg"
+    },
+    {
+      "id": "rId15",
+      "target": "media/image11.jpeg"
+    },
+    {
+      "id": "rId23",
+      "target": "media/image19.png"
+    },
+    {
+      "id": "rId28",
+      "target": "media/image24.png"
+    },
+    {
+      "id": "rId10",
+      "target": "media/image6.jpeg"
+    },
+    {
+      "id": "rId19",
+      "target": "media/image15.jpeg"
+    },
+    {
+      "id": "rId31",
+      "target": "fontTable.xml"
+    },
+    {
+      "id": "rId4",
+      "target": "webSettings.xml"
+    },
+    {
+      "id": "rId9",
+      "target": "media/image5.jpeg"
+    },
+    {
+      "id": "rId14",
+      "target": "media/image10.jpeg"
+    },
+    {
+      "id": "rId22",
+      "target": "media/image18.png"
+    },
+    {
+      "id": "rId27",
+      "target": "media/image23.png"
+    },
+    {
+      "id": "rId30",
+      "target": "media/image26.jpeg"
+    }
+  ]
+}

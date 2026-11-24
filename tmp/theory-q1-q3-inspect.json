@@ -1,0 +1,379 @@
+{
+  "mediaSample": [
+    {
+      "key": "160:rId5:word/media/image1.jpeg",
+      "path": "word/media/image1.jpeg",
+      "mime": "image/jpeg",
+      "paragraph": 160
+    },
+    {
+      "key": "258:rId6:word/media/image2.png",
+      "path": "word/media/image2.png",
+      "mime": "image/png",
+      "paragraph": 258
+    },
+    {
+      "key": "284:rId7:word/media/image3.jpeg",
+      "path": "word/media/image3.jpeg",
+      "mime": "image/jpeg",
+      "paragraph": 284
+    },
+    {
+      "key": "422:rId8:word/media/image4.png",
+      "path": "word/media/image4.png",
+      "mime": "image/png",
+      "paragraph": 422
+    },
+    {
+      "key": "435:rId9:word/media/image5.jpeg",
+      "path": "word/media/image5.jpeg",
+      "mime": "image/jpeg",
+      "paragraph": 435
+    }
+  ],
+  "questions": [
+    {
+      "n": 1,
+      "prompt": "The diagram below represent the tax revenues for a country from 2010 to 2015. Study it and answer the questions that follow.",
+      "parts": [
+        {
+          "label": "a",
+          "prompt": "Calculate the total",
+          "unsupported": []
+        },
+        {
+          "label": "b",
+          "prompt": "Which year recorded the **highest** amount of direct tax? Explain your anser.",
+          "unsupported": []
+        },
+        {
+          "label": "c",
+          "prompt": "Express the total amount of direct tax collected as a percentage of total tax revenue for the entire period.",
+          "unsupported": []
+        },
+        {
+          "label": "d",
+          "prompt": "Differentiate between a direct tax and an indirect tax.",
+          "unsupported": []
+        }
+      ],
+      "warnings": [
+        {
+          "code": "ambiguous_boundary",
+          "severity": "warning",
+          "message": "Paragraph 434 resembles a part label but not a question prompt; it was staged as a suggested-answer heading.",
+          "paragraphs": [
+            434
+          ]
+        },
+        {
+          "code": "unsupported_content",
+          "severity": "error",
+          "message": "Paragraph 435 contains unsupported content.",
+          "paragraphs": [
+            435
+          ]
+        },
+        {
+          "code": "ambiguous_boundary",
+          "severity": "warning",
+          "message": "Paragraph 435 resembles a part label but not a question prompt; it was staged as a suggested-answer heading.",
+          "paragraphs": [
+            435
+          ]
+        },
+        {
+          "code": "ambiguous_boundary",
+          "severity": "warning",
+          "message": "Paragraph 439 resembles a part label but not a question prompt; it was staged as a suggested-answer heading.",
+          "paragraphs": [
+            439
+          ]
+        }
+      ],
+      "unsupported": [
+        {
+          "kind": "image",
+          "detail": ""
+        },
+        {
+          "kind": "image",
+          "detail": ""
+        },
+        {
+          "kind": "image",
+          "detail": ""
+        }
+      ],
+      "suggestedHeading": null,
+      "answerBlocks": []
+    },
+    {
+      "n": 2,
+      "prompt": "The percentage population distribution of a hypothetical country in 2020 is given in table 1 below. The total population of the country is 40 million and the birth rate is 0.8%. Study the table and answer the questions that follow.",
+      "parts": [
+        {
+          "label": "a",
+          "prompt": "Calculate the total number of:",
+          "unsupported": []
+        },
+        {
+          "label": "b",
+          "prompt": "If 60% of the working population decides to emigrate, what will be the number of the working population left in the country?",
+          "unsupported": []
+        },
+        {
+          "label": "c",
+          "prompt": "If the total number of birth in 2021 is 500,000, calculate the new birth rate in the country.",
+          "unsupported": []
+        }
+      ],
+      "warnings": [
+        {
+          "code": "unsupported_content",
+          "severity": "error",
+          "message": "A table at paragraph 443 requires manual review.",
+          "paragraphs": [
+            443
+          ]
+        },
+        {
+          "code": "unsupported_content",
+          "severity": "error",
+          "message": "Paragraph 458 contains unsupported content.",
+          "paragraphs": [
+            458
+          ]
+        },
+        {
+          "code": "unsupported_content",
+          "severity": "error",
+          "message": "Paragraph 462 contains unsupported content.",
+          "paragraphs": [
+            462
+          ]
+        },
+        {
+          "code": "unsupported_content",
+          "severity": "error",
+          "message": "Paragraph 463 contains unsupported content.",
+          "paragraphs": [
+            463
+          ]
+        },
+        {
+          "code": "unsupported_content",
+          "severity": "error",
+          "message": "Paragraph 464 contains unsupported content.",
+          "paragraphs": [
+            464
+          ]
+        },
+        {
+          "code": "unsupported_content",
+          "severity": "error",
+          "message": "Paragraph 465 contains unsupported content.",
+          "paragraphs": [
+            465
+          ]
+        },
+        {
+          "code": "ambiguous_boundary",
+          "severity": "warning",
+          "message": "Paragraph 467 resembles a part label but not a question prompt; it was staged as a suggested-answer heading.",
+          "paragraphs": [
+            467
+          ]
+        },
+        {
+          "code": "unsupported_content",
+          "severity": "error",
+          "message": "Paragraph 469 contains unsupported content.",
+          "paragraphs": [
+            469
+          ]
+        },
+        {
+          "code": "unsupported_content",
+          "severity": "error",
+          "message": "Paragraph 475 contains unsupported content.",
+          "paragraphs": [
+            475
+          ]
+        },
+        {
+          "code": "unsupported_content",
+          "severity": "error",
+          "message": "Paragraph 476 contains unsupported content.",
+          "paragraphs": [
+            476
+          ]
+        },
+        {
+          "code": "ambiguous_boundary",
+          "severity": "warning",
+          "message": "Paragraph 476 resembles a part label but not a question prompt; it was staged as a suggested-answer heading.",
+          "paragraphs": [
+            476
+          ]
+        },
+        {
+          "code": "unsupported_content",
+          "severity": "error",
+          "message": "Paragraph 477 contains unsupported content.",
+          "paragraphs": [
+            477
+          ]
+        }
+      ],
+      "unsupported": [
+        {
+          "kind": "table",
+          "detail": ""
+        },
+        {
+          "kind": "image",
+          "detail": ""
+        },
+        {
+          "kind": "image",
+          "detail": ""
+        },
+        {
+          "kind": "image",
+          "detail": ""
+        },
+        {
+          "kind": "image",
+          "detail": ""
+        },
+        {
+          "kind": "image",
+          "detail": ""
+        },
+        {
+          "kind": "image",
+          "detail": ""
+        },
+        {
+          "kind": "image",
+          "detail": ""
+        },
+        {
+          "kind": "image",
+          "detail": ""
+        },
+        {
+          "kind": "image",
+          "detail": ""
+        },
+        {
+          "kind": "image",
+          "detail": ""
+        }
+      ],
+      "suggestedHeading": "AGE GROUP (YEARS) | POPULATION DISTRIBUTION(%)\n0 - 101819 - 4546 - 6061 - 7071+ | 5425202521",
+      "answerBlocks": []
+    },
+    {
+      "n": 3,
+      "prompt": "",
+      "parts": [
+        {
+          "label": "a",
+          "prompt": "Define production possibility curve.",
+          "unsupported": []
+        },
+        {
+          "label": "b",
+          "prompt": "Using the graph sheet, draw a production possibility curve and indicate one pont each where resources are:",
+          "unsupported": []
+        },
+        {
+          "label": "c",
+          "prompt": "Using the diagram in 3(*b), draw a curve to show an increase in the production of both goods.*",
+          "unsupported": []
+        },
+        {
+          "label": "d",
+          "prompt": "Explain why the production possibility curve has a negative slope.",
+          "unsupported": []
+        }
+      ],
+      "warnings": [
+        {
+          "code": "ambiguous_boundary",
+          "severity": "warning",
+          "message": "Paragraph 489 resembles a part label but not a question prompt; it was staged as a suggested-answer heading.",
+          "paragraphs": [
+            489
+          ]
+        },
+        {
+          "code": "unsupported_content",
+          "severity": "error",
+          "message": "Paragraph 490 contains unsupported content.",
+          "paragraphs": [
+            490
+          ]
+        },
+        {
+          "code": "ambiguous_boundary",
+          "severity": "warning",
+          "message": "Paragraph 490 resembles a part label but not a question prompt; it was staged as a suggested-answer heading.",
+          "paragraphs": [
+            490
+          ]
+        },
+        {
+          "code": "ambiguous_boundary",
+          "severity": "warning",
+          "message": "Paragraph 498 resembles a part label but not a question prompt; it was staged as a suggested-answer heading.",
+          "paragraphs": [
+            498
+          ]
+        }
+      ],
+      "unsupported": [
+        {
+          "kind": "image",
+          "detail": ""
+        },
+        {
+          "kind": "image",
+          "detail": ""
+        },
+        {
+          "kind": "image",
+          "detail": ""
+        },
+        {
+          "kind": "image",
+          "detail": ""
+        },
+        {
+          "kind": "image",
+          "detail": ""
+        },
+        {
+          "kind": "image",
+          "detail": ""
+        },
+        {
+          "kind": "image",
+          "detail": ""
+        },
+        {
+          "kind": "image",
+          "detail": ""
+        },
+        {
+          "kind": "image",
+          "detail": ""
+        }
+      ],
+      "suggestedHeading": null,
+      "answerBlocks": []
+    }
+  ]
+}

@@ -1,0 +1,1152 @@
+[
+  {
+    "index": 419,
+    "list": null,
+    "text": "2025 THEORY"
+  },
+  {
+    "index": 420,
+    "list": null,
+    "text": "SECTION A: DATA RESPONSE QUESTIONS"
+  },
+  {
+    "index": 421,
+    "list": null,
+    "text": "The diagram below represent the tax revenues for a country from 2010 to 2015. Study it and answer the questions that follow."
+  },
+  {
+    "index": 423,
+    "list": "lowerLetter@L0=1:(a)",
+    "text": "Calculate the total"
+  },
+  {
+    "index": 424,
+    "list": "lowerRoman@L0=1:(i)",
+    "text": "Direct tax;"
+  },
+  {
+    "index": 425,
+    "list": "lowerRoman@L0=2:(ii)",
+    "text": "Indirect tax;"
+  },
+  {
+    "index": 426,
+    "list": "lowerLetter@L0=2:(b)",
+    "text": "Which year recorded the highest amount of direct tax? Explain your anser."
+  },
+  {
+    "index": 427,
+    "list": "lowerLetter@L0=3:(c)",
+    "text": "Express the total amount of direct tax collected as a percentage of total tax revenue for the entire period."
+  },
+  {
+    "index": 428,
+    "list": "lowerLetter@L0=4:(d)",
+    "text": "Differentiate between a direct tax and an indirect tax."
+  },
+  {
+    "index": 429,
+    "list": null,
+    "text": "SUGGESTED SOLUTION"
+  },
+  {
+    "index": 430,
+    "list": "lowerLetter@L0=1:(a)",
+    "text": "(i) Total direct tax = $(42 + 44 + 16 + 38 + 46 + 34)m"
+  },
+  {
+    "index": 431,
+    "list": null,
+    "text": "= $220m"
+  },
+  {
+    "index": 432,
+    "list": "lowerRoman@L0=3:(iii)",
+    "text": "Total indirect tax = $ ( 58 + 66 + 60 + 50 + 70 + 56)m"
+  },
+  {
+    "index": 433,
+    "list": null,
+    "text": "= $360m"
+  },
+  {
+    "index": 434,
+    "list": "lowerLetter@L0=2:(b)",
+    "text": "The highest amount of direct tax was recorded in the year 2014 which amounted to $ 46m"
+  },
+  {
+    "index": 435,
+    "list": "lowerLetter@L0=3:(c)",
+    "text": "The total amount of direct tax collected as a percentage of total tax revenue for the entire period="
+  },
+  {
+    "index": 436,
+    "list": null,
+    "text": "Total tax revenue = Total direct tax + Total indirect tax"
+  },
+  {
+    "index": 437,
+    "list": null,
+    "text": "Total tax revenue = $220m + $360m = $580m"
+  },
+  {
+    "index": 439,
+    "list": "lowerLetter@L0=4:(d)",
+    "text": "A direct tax is a compulsory levy made on incomes and properties thant cannot be passed on to a third party while an indirect is a compulsory levy on goods and services that can be"
+  },
+  {
+    "index": 441,
+    "list": null,
+    "text": "QUESTION 2"
+  },
+  {
+    "index": 442,
+    "list": null,
+    "text": "The percentage population distribution of a hypothetical country in 2020 is given in table 1 below. The total population of the country is 40 million and the birth rate is 0.8%. St"
+  },
+  {
+    "index": 443,
+    "kind": "table",
+    "text": "[table]"
+  },
+  {
+    "index": 445,
+    "list": "lowerLetter@L0=1:(a)",
+    "text": "Calculate the total number of:"
+  },
+  {
+    "index": 446,
+    "list": "lowerRoman@L0=1:(i)",
+    "text": "Youthful population"
+  },
+  {
+    "index": 447,
+    "list": "lowerRoman@L0=2:(ii)",
+    "text": "Working population"
+  },
+  {
+    "index": 448,
+    "list": "lowerRoman@L0=3:(iii)",
+    "text": "Aged population"
+  },
+  {
+    "index": 449,
+    "list": "lowerRoman@L0=4:(iv)",
+    "text": "Births"
+  },
+  {
+    "index": 450,
+    "list": "lowerLetter@L0=2:(b)",
+    "text": "If 60% of the working population decides to emigrate, what will be the number of the working population left in the country?"
+  },
+  {
+    "index": 451,
+    "list": "lowerLetter@L0=3:(c)",
+    "text": "If the total number of birth in 2021 is 500,000, calculate the new birth rate in the country."
+  },
+  {
+    "index": 452,
+    "list": null,
+    "text": "SUGGESTED SOLUTION"
+  },
+  {
+    "index": 453,
+    "list": "lowerLetter@L0=1:(a)",
+    "text": "(i) Youthful population = Population distribution (0 - 10 years) + (11 - 18 years)"
+  },
+  {
+    "index": 454,
+    "list": null,
+    "text": "Youthful population = 5% + 4% = 9%"
+  },
+  {
+    "index": 456,
+    "list": null,
+    "text": "(ii) Working population = Population distribution (19 - 45 years) + (46 - 60 years)"
+  },
+  {
+    "index": 457,
+    "list": null,
+    "text": "Working population = 25% + 20% = 45%"
+  },
+  {
+    "index": 458,
+    "list": null,
+    "text": "Number of working population ="
+  },
+  {
+    "index": 460,
+    "list": null,
+    "text": "(iii) Aged population = Population distribution(61 - 70 years) + (71+ years)"
+  },
+  {
+    "index": 461,
+    "list": null,
+    "text": "Aged population = 25% + 21% = 46%"
+  },
+  {
+    "index": 462,
+    "list": null,
+    "text": "Number of aged population ="
+  },
+  {
+    "index": 463,
+    "list": "lowerRoman@L0=5:(v)",
+    "text": "Number of births = Birth rate Total population"
+  },
+  {
+    "index": 464,
+    "list": null,
+    "text": "Number of births ="
+  },
+  {
+    "index": 465,
+    "list": null,
+    "text": "Number of births ="
+  },
+  {
+    "index": 466,
+    "list": null,
+    "text": "Number of births = 320,000"
+  },
+  {
+    "index": 467,
+    "list": "lowerLetter@L0=2:(b)",
+    "text": "If Working population =18 million"
+  },
+  {
+    "index": 468,
+    "list": null,
+    "text": "Emigrants = 60% of the working population"
+  },
+  {
+    "index": 469,
+    "list": null,
+    "text": "Emigrants ="
+  },
+  {
+    "index": 470,
+    "list": null,
+    "text": "Number of working population left = Working population - Emigration"
+  },
+  {
+    "index": 471,
+    "list": null,
+    "text": "Number of working population left =18,000,000 - 10,800,000"
+  },
+  {
+    "index": 472,
+    "list": null,
+    "text": "Number of working population left =7,200,000"
+  },
+  {
+    "index": 473,
+    "list": null,
+    "text": "OR"
+  },
+  {
+    "index": 474,
+    "list": null,
+    "text": "Percentage of working population left = (100% - 60%) = 40%"
+  },
+  {
+    "index": 475,
+    "list": null,
+    "text": "40% of the working population ="
+  },
+  {
+    "index": 476,
+    "list": "lowerLetter@L0=3:(c)",
+    "text": "Birth rate ="
+  },
+  {
+    "index": 477,
+    "list": null,
+    "text": "Birth rate =%"
+  },
+  {
+    "index": 478,
+    "list": null,
+    "text": "Birth rate = 1.25% or 0.0125 or 12.5 live birth per 1000 people"
+  },
+  {
+    "index": 480,
+    "list": null,
+    "text": "QUESTION 3"
+  },
+  {
+    "index": 481,
+    "list": "lowerLetter@L0=1:(a)",
+    "text": "Define production possibility curve."
+  },
+  {
+    "index": 482,
+    "list": "lowerLetter@L0=2:(b)",
+    "text": "Using the graph sheet, draw a production possibility curve and indicate one pont each where resources are:"
+  },
+  {
+    "index": 483,
+    "list": "lowerRoman@L0=1:(i)",
+    "text": "fully utilised (point M);"
+  },
+  {
+    "index": 484,
+    "list": "lowerRoman@L0=2:(ii)",
+    "text": "underutilised (point Q)"
+  },
+  {
+    "index": 485,
+    "list": "lowerRoman@L0=3:(iii)",
+    "text": "unattainable (point T)"
+  },
+  {
+    "index": 486,
+    "list": "lowerLetter@L0=3:(c)",
+    "text": "Using the diagram in 3(b), draw a curve to show an increase in the production of both goods."
+  },
+  {
+    "index": 487,
+    "list": "lowerLetter@L0=4:(d)",
+    "text": "Explain why the production possibility curve has a negative slope."
+  },
+  {
+    "index": 488,
+    "list": null,
+    "text": "SUGGESTED SOLUTION"
+  },
+  {
+    "index": 489,
+    "list": "lowerLetter@L0=1:(a)",
+    "text": "A production possibility curve (PPC) is a curve that shows the different combination of two commodities that can be produced efficiently in a country using the available resources "
+  },
+  {
+    "index": 490,
+    "list": "lowerLetter@L0=2:(b)",
+    "text": "& (c)"
+  },
+  {
+    "index": 498,
+    "list": "lowerLetter@L0=3:(c)",
+    "text": "The production possibility curve has a negative slop because of the concept of opportunity cost. As an economy moves down the curve, more units of good Y are produced and this mean"
+  },
+  {
+    "index": 500,
+    "list": null,
+    "text": "4. (a) Define the following agents in the chain of distribution:"
+  },
+  {
+    "index": 501,
+    "list": null,
+    "text": "(i) wholesaler,"
+  },
+  {
+    "index": 502,
+    "list": null,
+    "text": "(ii) retailer."
+  },
+  {
+    "index": 503,
+    "list": null,
+    "text": "(b) Explain four problems associated with the distribution of goods in your country."
+  },
+  {
+    "index": 504,
+    "list": null,
+    "text": "(c) Suggest solutions to any two of the problems identified in 4(b)."
+  },
+  {
+    "index": 506,
+    "list": null,
+    "text": "SUGGESTED SOLUTION"
+  },
+  {
+    "index": 507,
+    "list": null,
+    "text": "(a) (i) The wholesaler is an agent who purchases goods in bulk from the producer and re-sells in smaller quantities to the retailer. He is the link between the manufacturer and the"
+  },
+  {
+    "index": 508,
+    "list": null,
+    "text": "(ii) The retailer is an agent who purchases goods from the wholesaler and sells in small quantities to the final consumer. He is the link between the wholesaler and the final consu"
+  },
+  {
+    "index": 509,
+    "list": null,
+    "text": "(b) Problems Associated with the Distribution of Goods"
+  },
+  {
+    "index": 511,
+    "list": null,
+    "text": "i. Poor Transport Network:"
+  },
+  {
+    "index": 512,
+    "list": null,
+    "text": "Inadequate and poorly maintained road networks make it difficult for goods especially agricultural produce to reach markets on time. This often results in spoilage and wastage of p"
+  },
+  {
+    "index": 513,
+    "list": null,
+    "text": "ii. Exploitation by Middlemen:"
+  },
+  {
+    "index": 514,
+    "list": null,
+    "text": "Middlemen sometimes take advantage of producers by buying goods at very low prices and selling them to consumers at very high prices. Some even hoard goods to create artificial sca"
+  },
+  {
+    "index": 515,
+    "list": null,
+    "text": "iii. Difficulty in Accessing Loans:"
+  },
+  {
+    "index": 516,
+    "list": null,
+    "text": "Individuals who wish to become wholesalers or retailers often find it difficult to obtain loans from financial institutions. This limits their ability to invest in distribution fac"
+  },
+  {
+    "index": 517,
+    "list": null,
+    "text": "iv. Inadequate Storage Facilities:"
+  },
+  {
+    "index": 518,
+    "list": null,
+    "text": "The lack of sufficient silos and warehouses leads to spoilage of large quantities of goods, especially agricultural produce, which reduces overall supply."
+  },
+  {
+    "index": 519,
+    "list": null,
+    "text": "v. High Cost of Packaging:"
+  },
+  {
+    "index": 520,
+    "list": null,
+    "text": "Packaging materials are often expensive, and this cost is passed on to consumers, leading to higher prices of goods."
+  },
+  {
+    "index": 521,
+    "list": null,
+    "text": "vi. Too Many Middlemen:"
+  },
+  {
+    "index": 522,
+    "list": null,
+    "text": "The presence of several intermediaries in the distribution chain increases the cost of goods at each stage, making them more expensive to the final consumer."
+  },
+  {
+    "index": 523,
+    "list": null,
+    "text": "vii. Road Checks and Administrative Bottlenecks:"
+  },
+  {
+    "index": 524,
+    "list": null,
+    "text": "Numerous police and customs checkpoints, coupled with bureaucratic delays, cause loss of time and inconvenience in the movement of goods."
+  },
+  {
+    "index": 525,
+    "list": null,
+    "text": "Viii. Poor Communication Network:"
+  },
+  {
+    "index": 526,
+    "list": null,
+    "text": "Weak communication systems make it difficult for distributors, wholesalers, and retailers to coordinate effectively, resulting in delayed deliveries and payments."
+  },
+  {
+    "index": 527,
+    "list": null,
+    "text": "ix. Bribery and Corruption:"
+  },
+  {
+    "index": 528,
+    "list": null,
+    "text": "Corrupt practices at ports, checkpoints, and offices increase distribution costs and delay the movement of goods."
+  },
+  {
+    "index": 529,
+    "list": null,
+    "text": "x. Adulteration of Products:"
+  },
+  {
+    "index": 530,
+    "list": null,
+    "text": "Some middlemen tamper with products to increase profit margins. This reduces the quality of goods and may pose health risks to consumers."
+  },
+  {
+    "index": 531,
+    "list": null,
+    "text": "xi. Insecurity on Roads and Waterways:"
+  },
+  {
+    "index": 532,
+    "list": null,
+    "text": "Attacks by robbers and pirates on transporters lead to loss of goods, injuries, and delays, discouraging the free flow of trade."
+  },
+  {
+    "index": 533,
+    "list": null,
+    "text": "xii. High Distribution Costs:"
+  },
+  {
+    "index": 534,
+    "list": null,
+    "text": "Expenses such as fuel, taxes, and maintenance costs increase the overall cost of distribution, making goods more expensive to consumers."
+  },
+  {
+    "index": 535,
+    "list": null,
+    "text": "xiii. Low Aggregate Demand:"
+  },
+  {
+    "index": 536,
+    "list": null,
+    "text": "Due to low income levels, many consumers cannot afford to buy goods in large quantities. This reduces the efficiency and profitability of distribution systems."
+  },
+  {
+    "index": 538,
+    "list": null,
+    "text": "c. Solutions to Problems Associated with the Distribution of Goods"
+  },
+  {
+    "index": 539,
+    "list": null,
+    "text": "i. Improvement of Transport Networks:"
+  },
+  {
+    "index": 540,
+    "list": null,
+    "text": "The government should construct and maintain good road networks, especially in rural and farming areas. This will help to speed up the movement of goods from production centres to "
+  },
+  {
+    "index": 542,
+    "list": null,
+    "text": "ii. Provision of Adequate Storage Facilities:"
+  },
+  {
+    "index": 543,
+    "list": null,
+    "text": "Modern silos and warehouses should be built and properly maintained in major producing areas. This will help preserve agricultural produce, prevent wastage, and ensure steady suppl"
+  },
+  {
+    "index": 544,
+    "list": null,
+    "text": "iii. Access to Capital: Financial institutions should make loans available to traders and distributors at low interest rates to promote efficient distribution."
+  },
+  {
+    "index": 545,
+    "list": null,
+    "text": "iv. Use of Local Packaging Materials: Local substitutes for packaging should be encouraged to reduce production and distribution costs."
+  },
+  {
+    "index": 546,
+    "list": null,
+    "text": "v. Improved Communication Systems: There should be free flow of information about market prices and availability of goods to reduce exploitation and ensure fair competition."
+  },
+  {
+    "index": 547,
+    "list": null,
+    "text": "vi. Reduction of Administrative Bottlenecks:"
+  },
+  {
+    "index": 548,
+    "list": null,
+    "text": "Unnecessary road checks and bureaucratic procedures should be minimized to speed up the movement of goods and reduce costs."
+  },
+  {
+    "index": 549,
+    "list": null,
+    "text": "vii. Control of Middlemen Activities:"
+  },
+  {
+    "index": 550,
+    "list": null,
+    "text": "The activities of middlemen should be regulated to prevent exploitation of both producers and consumers."
+  },
+  {
+    "index": 551,
+    "list": null,
+    "text": "viii. Improvement of Security:"
+  },
+  {
+    "index": 552,
+    "list": null,
+    "text": "Security should be strengthened along major trade routes and waterways to protect traders and prevent loss of goods through theft and attacks."
+  },
+  {
+    "index": 553,
+    "list": null,
+    "text": "ix. Reduction of Corruption:"
+  },
+  {
+    "index": 554,
+    "list": null,
+    "text": "Strict measures should be enforced to curb bribery and corruption at ports, checkpoints, and offices to reduce distribution delays and costs."
+  },
+  {
+    "index": 556,
+    "list": null,
+    "text": "QUESTION 5"
+  },
+  {
+    "index": 557,
+    "list": null,
+    "text": "Explain the effect of the following conditions on the demand curve for good X when"
+  },
+  {
+    "index": 558,
+    "list": null,
+    "text": "(i) the price of a complementary good Y increases"
+  },
+  {
+    "index": 559,
+    "list": null,
+    "text": "(ii) tastes of consumers are in favour of good X"
+  },
+  {
+    "index": 560,
+    "list": null,
+    "text": "(iii) incomes fall and good X is an inferior guod"
+  },
+  {
+    "index": 561,
+    "list": null,
+    "text": "(iv) consumers anticipate that the price of good X will fall in the near future"
+  },
+  {
+    "index": 562,
+    "list": null,
+    "text": "(v) the pice of a sabsumate good Pincmases"
+  },
+  {
+    "index": 563,
+    "list": null,
+    "text": "(No diagrams required)"
+  },
+  {
+    "index": 565,
+    "list": null,
+    "text": "SUGGESTED SOLUTION"
+  },
+  {
+    "index": 566,
+    "list": null,
+    "text": "Effect on demand for good X when"
+  },
+  {
+    "index": 567,
+    "list": null,
+    "text": "(i) the price of a complementary good Y increases."
+  },
+  {
+    "index": 568,
+    "list": null,
+    "text": "If good X and Y are complements and the price of Y increases, quantity demanded of Y will fall because it has become more expensive. Since complementary goods are consumed together"
+  },
+  {
+    "index": 569,
+    "list": null,
+    "text": "(ii) tastes of consumers are in favour of good X"
+  },
+  {
+    "index": 570,
+    "list": null,
+    "text": "If the tastes of consumers are in favour of good X, more people will buy it at the existing price. This will cause the demand curve for X to shift to the right as more of the good "
+  },
+  {
+    "index": 571,
+    "list": null,
+    "text": "(iii) incomes fall and good X is an inferior guod"
+  },
+  {
+    "index": 572,
+    "list": null,
+    "text": "For inferior goods, as one's income rises, less is demanded. Therefore if incomes fall, purchasing power falls so less normal goods will be demanded. Consumers being rational will "
+  },
+  {
+    "index": 573,
+    "list": null,
+    "text": "(iv) consumers anticipate that the price of good X will fall in the near future"
+  },
+  {
+    "index": 574,
+    "list": null,
+    "text": "If consumers anticipate positively that the price of good X will fall in the near future, they will reduce their consumption of good X now and wait for its price to fall in order t"
+  },
+  {
+    "index": 575,
+    "list": null,
+    "text": "(v) If the price of good P, a substitute to good X increases, the quantity demanded of good P will fall. The two goods can be used interchangeably therefore rational consumers will"
+  },
+  {
+    "index": 577,
+    "list": null,
+    "text": "QUESTION 6"
+  },
+  {
+    "index": 578,
+    "list": null,
+    "text": "6. (a) Define price elasticity of supply."
+  },
+  {
+    "index": 579,
+    "list": null,
+    "text": "(b) With the aid of diagrams, distinguish between elastic supply and inelastic supply."
+  },
+  {
+    "index": 580,
+    "list": null,
+    "text": "(c) State any three factors that can influence the elasticity of supply of a product."
+  },
+  {
+    "index": 581,
+    "list": null,
+    "text": "SUGGESTED SOLUTION"
+  },
+  {
+    "index": 582,
+    "list": null,
+    "text": "(a) Price elasticity of supply is the degree of responsiveness of quantity supplied of a commodity to a change in its price"
+  },
+  {
+    "index": 583,
+    "list": null,
+    "text": "(b) (i) Supply is said to be elastic when a change in the price of a good leads to a more than proportionate change in the quantity supplied of the good. From Figure 1, a rise in p"
+  },
+  {
+    "index": 585,
+    "list": null,
+    "text": "On the other hand, Supply is said to be inelastic when a change in price leads to a less than proportionate change in quantity supplied of the good. From Figure 2, a rise in price "
+  },
+  {
+    "index": 587,
+    "list": null,
+    "text": "(c) Factors that can influence the elasticity of supply of a product include"
+  },
+  {
+    "index": 588,
+    "list": null,
+    "text": "(i) Time"
+  },
+  {
+    "index": 589,
+    "list": null,
+    "text": "In the short-run/market period, supply is inelastic because production cannot immediately respond to price changes, but in the long-run, supply is elastic e.g. agricultural produce"
+  },
+  {
+    "index": 590,
+    "list": null,
+    "text": "(ii) Mobility of factors of production"
+  },
+  {
+    "index": 591,
+    "list": null,
+    "text": "If factors of production are not easily mobile, supply is inelastic, but if they are easily mobile, supply is elastic because factors are easily available and can switch roles."
+  },
+  {
+    "index": 592,
+    "list": null,
+    "text": "(iii) Availability of factors of production"
+  },
+  {
+    "index": 593,
+    "list": null,
+    "text": "If factors of production are not easily available, supply will be inelastic, because they cannot easily be acquired to increase production. If these factors are easily available, s"
+  },
+  {
+    "index": 594,
+    "list": null,
+    "text": "(iv) If it is difficult to enter an industry, supply will be stalled even if price increases making supply inelastic. If it is easy to enter an industry, supply becomes elastic."
+  },
+  {
+    "index": 595,
+    "list": null,
+    "text": "(v) Nature of the commodity"
+  },
+  {
+    "index": 596,
+    "list": null,
+    "text": "Manufactured goods have elastic supply because their supply can be easily increased by running more production shifts. Agricultural goods have inelastic supply because supply canno"
+  },
+  {
+    "index": 598,
+    "list": null,
+    "text": "(vi) Excess capacity"
+  },
+  {
+    "index": 599,
+    "list": null,
+    "text": "If a firm has no excess capacity, supply is inelastic because production cannot increase to meet price increases. If there is excess capacity, supply is elastic since production ca"
+  },
+  {
+    "index": 601,
+    "list": null,
+    "text": "(vii) Storage facilities"
+  },
+  {
+    "index": 602,
+    "list": null,
+    "text": "If storage facilities are not available, supply is inelastic. If storage facilities are available, supply is elastic since goods can be stored and released to the market when neces"
+  },
+  {
+    "index": 604,
+    "list": null,
+    "text": "(viii) Number of markets served"
+  },
+  {
+    "index": 605,
+    "list": null,
+    "text": "If the seller serves a single market, supply is inelastic since he has no other market to shift goods from if price rises. If the seller serves various markets, a fall in price in "
+  },
+  {
+    "index": 607,
+    "list": null,
+    "text": "(ix) Cost of production"
+  },
+  {
+    "index": 608,
+    "list": null,
+    "text": "The higher the cost of production, the more inelastic supply will be and the lower the cost of production, the more clastic supply will be."
+  },
+  {
+    "index": 610,
+    "list": null,
+    "text": "7. (a) Define subsistence farming."
+  },
+  {
+    "index": 611,
+    "list": null,
+    "text": "(b) Outline three roles of agriculture in the socio-economic development of your country."
+  },
+  {
+    "index": 612,
+    "list": null,
+    "text": "(c) Explain three problems faced by commercial farmers in your country."
+  },
+  {
+    "index": 613,
+    "list": null,
+    "text": "SUGGESTED SOLUTION"
+  },
+  {
+    "index": 614,
+    "list": null,
+    "text": "(a) Subsistence farming is a system of agriculture where a farmer cultivates crops or rears animals solely for his personal consumption."
+  },
+  {
+    "index": 615,
+    "list": null,
+    "text": "(b) Role of Agriculture in Socio-Economic Development"
+  },
+  {
+    "index": 617,
+    "list": null,
+    "text": "Agriculture plays a vital role in the overall socio-economic development of a country, especially in developing nations where it remains a dominant sector. The key roles include th"
+  },
+  {
+    "index": 619,
+    "list": null,
+    "text": "(i) Agriculture provides food to feed the growing population of a country."
+  },
+  {
+    "index": 620,
+    "list": null,
+    "text": "It ensures food security by supplying basic staples such as grains, fruits, vegetables, and livestock products that sustain human life. A healthy and well-fed population contribute"
+  },
+  {
+    "index": 622,
+    "list": null,
+    "text": "(ii) It helps to feed agro-based industries with raw materials."
+  },
+  {
+    "index": 623,
+    "list": null,
+    "text": "Industries such as food processing, textiles, sugar, beverage, and oil manufacturing depend heavily on agricultural raw materials like fruits, seeds, cotton, and sugarcane. Without"
+  },
+  {
+    "index": 625,
+    "list": null,
+    "text": "(iii) It provides employment opportunities for many people."
+  },
+  {
+    "index": 626,
+    "list": null,
+    "text": "A large percentage of the labour force in developing countries is employed in agriculture, whether in farming, processing, or distribution. This helps to reduce unemployment and ru"
+  },
+  {
+    "index": 628,
+    "list": null,
+    "text": "(iv) It helps to raise the standard of living."
+  },
+  {
+    "index": 629,
+    "list": null,
+    "text": "As people engaged in agriculture earn incomes, they are able to purchase other goods and services, improve their housing, education, and health conditions, thereby enhancing their "
+  },
+  {
+    "index": 631,
+    "list": null,
+    "text": "(v) Agriculture helps a country earn foreign exchange through the export of cash crops."
+  },
+  {
+    "index": 632,
+    "list": null,
+    "text": "Products such as cocoa, coffee, cotton, palm oil, and timber are exported to other countries, bringing in much-needed foreign exchange that can be used to finance development proje"
+  },
+  {
+    "index": 634,
+    "list": null,
+    "text": "(vi) It serves as a ready market for industrial goods."
+  },
+  {
+    "index": 635,
+    "list": null,
+    "text": "The agricultural sector creates demand for manufactured goods such as tractors, harvesters, fertilizers, pesticides, and storage facilities. This interdependence stimulates industr"
+  },
+  {
+    "index": 637,
+    "list": null,
+    "text": "(vii) Government earns tax revenue from the agricultural sector."
+  },
+  {
+    "index": 638,
+    "list": null,
+    "text": "Through export duties, land taxes, and levies imposed on agricultural produce and activities, the government generates income which can be reinvested in infrastructure and social d"
+  },
+  {
+    "index": 640,
+    "list": null,
+    "text": "(viii) Agriculture serves as a source of capital formation."
+  },
+  {
+    "index": 641,
+    "list": null,
+    "text": "Savings and profits from agricultural activities can be reinvested or channeled into other sectors of the economy, particularly industry. This process aids capital accumulation nec"
+  },
+  {
+    "index": 643,
+    "list": null,
+    "text": "(ix) It contributes significantly to the Gross Domestic Product (GDP)."
+  },
+  {
+    "index": 644,
+    "list": null,
+    "text": "In many West African countries, agriculture remains a major contributor to national income, playing a central role in determining the overall growth rate of the economy."
+  },
+  {
+    "index": 646,
+    "list": null,
+    "text": "(x) Agriculture promotes international trade and global supply chains."
+  },
+  {
+    "index": 647,
+    "list": null,
+    "text": "By providing agricultural inputs and products to other countries, agriculture fosters trade relations, enhances interdependence among nations, and integrates the country into the g"
+  },
+  {
+    "index": 648,
+    "list": null,
+    "text": "(c) Problems Faced by Commercial Farmers"
+  },
+  {
+    "index": 650,
+    "list": null,
+    "text": "(i) Since commercial farming is done on a large scale, acquisition of large expanse of land is very difficult as lands are fragmented and vested in families or clans."
+  },
+  {
+    "index": 651,
+    "list": null,
+    "text": "In many areas, land ownership systems are traditional and based on inheritance, making it difficult to acquire large, continuous plots of land for commercial use. Negotiating with "
+  },
+  {
+    "index": 653,
+    "list": null,
+    "text": "(ii) It is difficult for farmers to acquire capital to purchase the necessary inputs e.g. seeds, fertilizers etc."
+  },
+  {
+    "index": 654,
+    "list": null,
+    "text": "Commercial farming requires heavy investment in machinery, irrigation facilities, fertilizers, pesticides, and improved seeds. Many farmers lack access to affordable credit facilit"
+  },
+  {
+    "index": 655,
+    "list": null,
+    "text": "(iii) Pests and diseases if not managed well can destroy a whole farm and inflict great losses on farmers."
+  },
+  {
+    "index": 656,
+    "list": null,
+    "text": "Outbreaks of pests such as armyworms, locusts, and crop diseases like blight or rust can devastate entire fields. Similarly, livestock farmers may lose animals to diseases like foo"
+  },
+  {
+    "index": 657,
+    "list": null,
+    "text": "(iv) Changes in weather patterns e.g. extreme conditions (drought or flood) can negatively reduce yield."
+  },
+  {
+    "index": 658,
+    "list": null,
+    "text": "Unpredictable climatic conditions caused by climate change pose a major challenge to farmers. Droughts lead to water shortages for irrigation and crop failure, while floods destroy"
+  },
+  {
+    "index": 659,
+    "list": null,
+    "text": "(v) Continuous cultivation of land without engaging in any proper soil management practices results in soil erosion and reduced soil fertility which leads to a reduction in yield."
+  },
+  {
+    "index": 660,
+    "list": null,
+    "text": "When farmers cultivate the same land season after season without allowing it to rest or without applying organic manure and fertilizers, soil nutrients become depleted. Poor land m"
+  },
+  {
+    "index": 661,
+    "list": null,
+    "text": "(vi) Urbanization and mining reduce the land available for commercial farming."
+  },
+  {
+    "index": 662,
+    "list": null,
+    "text": "As towns expand and new industries and mining operations develop, large tracts of fertile agricultural land are converted for residential, commercial, or industrial use. This encro"
+  },
+  {
+    "index": 664,
+    "list": null,
+    "text": "(vii) The absence of guaranteed prices for farm produce results in fluctuations in farmers’ incomes."
+  },
+  {
+    "index": 665,
+    "list": null,
+    "text": "Without fixed or stable prices, farmers are exposed to market uncertainties. When supply exceeds demand, prices drop sharply, and farmers earn little or even make losses. Such pric"
+  },
+  {
+    "index": 666,
+    "list": null,
+    "text": "(viii) High cost of farm inputs puts a stress on the budget of farmers."
+  },
+  {
+    "index": 667,
+    "list": null,
+    "text": "Modern farming depends heavily on inputs such as fertilizers, improved seeds, fuel, and agro-chemicals, all of which are often expensive. When input prices rise, the cost of produc"
+  },
+  {
+    "index": 669,
+    "list": null,
+    "text": "QUESTION 8"
+  },
+  {
+    "index": 670,
+    "list": "lowerLetter@L0=1:(a)",
+    "text": "State any two roles of the International Monetary Fund (IMF)."
+  },
+  {
+    "index": 671,
+    "list": "lowerLetter@L0=2:(b)",
+    "text": "Explain any four achievements of the Organization of Petroleum Exporting Countries (OPEC)."
+  },
+  {
+    "index": 672,
+    "list": "lowerLetter@L0=3:(c)",
+    "text": "Identify any four problems confronting the organization of Petroleum Exporting Countries (OPEC)."
+  },
+  {
+    "index": 673,
+    "list": null,
+    "text": "SUGGESTED SOLUTION"
+  },
+  {
+    "index": 674,
+    "list": "lowerLetter@L0=1:(a)",
+    "text": "The roles of the International Monetary Fund (IMF) is to:"
+  },
+  {
+    "index": 675,
+    "list": "lowerRoman@L0=1:(i)",
+    "text": "establish and stabilize exchange rates among member nations."
+  },
+  {
+    "index": 676,
+    "list": "lowerRoman@L0=2:(ii)",
+    "text": "make short-term and medium-term funds available to members to finance balance of payments deficits e.g. Special Drawing Rights (SDR)."
+  },
+  {
+    "index": 677,
+    "list": "lowerRoman@L0=3:(iii)",
+    "text": "make recommendations to members concerning economic policies to be adopted."
+  },
+  {
+    "index": 678,
+    "list": "lowerRoman@L0=4:(iv)",
+    "text": "encourage the development of international trade."
+  },
+  {
+    "index": 679,
+    "list": "lowerRoman@L0=5:(v)",
+    "text": "promote cooperation among member countries on financial matters."
+  },
+  {
+    "index": 680,
+    "list": "lowerRoman@L0=6:(vi)",
+    "text": "facilitate settlement of debts in foreign transactions."
+  },
+  {
+    "index": 682,
+    "list": "lowerLetter@L0=2:(b)",
+    "text": "(i) Formation of a common forum:"
+  },
+  {
+    "index": 683,
+    "list": null,
+    "text": "OPEC has successfully created a common platform where member countries can come together to discuss and address issues affecting their petroleum industries. This forum enables memb"
+  },
+  {
+    "index": 685,
+    "list": null,
+    "text": "(ii) Price regulation:"
+  },
+  {
+    "index": 686,
+    "list": null,
+    "text": "One of OPEC’s major achievements is the regulation and stabilization of crude oil prices in the global market. By coordinating production levels among its members, OPEC can influen"
+  },
+  {
+    "index": 688,
+    "list": null,
+    "text": "(iii) Establishment of a common fund:"
+  },
+  {
+    "index": 689,
+    "list": null,
+    "text": "OPEC has established a common financial institution known as the OPEC Fund for International Development (OFID). This fund provides financial support to member countries facing eco"
+  },
+  {
+    "index": 691,
+    "list": null,
+    "text": "(iv) Product regulation:"
+  },
+  {
+    "index": 692,
+    "list": null,
+    "text": "OPEC has achieved significant control over the regulation of oil production by assigning production quotas to its member states. These quotas prevent excessive production that coul"
+  },
+  {
+    "index": 694,
+    "list": null,
+    "text": "(v) Engagement in oil exploration:"
+  },
+  {
+    "index": 695,
+    "list": null,
+    "text": "The organization’s success in maintaining favorable and stable oil prices has encouraged member states to increase investment in oil exploration and development. OPEC’s influence h"
+  },
+  {
+    "index": 697,
+    "list": null,
+    "text": "(vi) Reduced dominance of multinational oil companies:"
+  },
+  {
+    "index": 698,
+    "list": null,
+    "text": "Before the formation of OPEC, multinational oil corporations mostly based in Western countries had significant control over global oil production, pricing, and marketing. OPEC’s em"
+  }
+]

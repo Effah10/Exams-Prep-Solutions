@@ -1,0 +1,9 @@
+{
+  "batchId": "0d375f82-dafa-4e5f-ada0-e0dbb6a66e06",
+  "note": "User screenshots were taken with localhost:3000 while .env.local pointed at hosted Supabase. Hosted data was not modified. The same batch ID was reproduced locally as a legacy flat extract, then recovered.",
+  "rootCause": "Stale stored classification from the legacy flat extractDocx path. COMPLETE 2025.docx has year-prefixed OBJECTIVE and THEORY sections. The flat extractor produced 53 objective-shaped items: 50 real MCQs plus theory Q4/Q6/Q7 staged as objective rows with subparts/suggested solutions forced into options (including duplicate B labels). item_kind stayed objective; no import_batch_sections. Reparse previously refreshed objective working only and did not convert those rows to theory.",
+  "freshPaperExtract": { "contentKind": "mixed", "objective": 50, "theory": 3 },
+  "freshLegacyExtract": { "total": 53, "misclassifiedTheorySequences": [51, 52, 53], "sourceNumbers": [4, 6, 7] },
+  "recovery": "Reparse from source now detects flat mixed documents and restages via finalizePaperBatch (50 objective + 3 theory). Matching uses classification keys objective:N vs theory:N so objective Q4 and theory Q4 do not collide. Invalid objective confirmations are cleared on theory conversion. Staff objective edits are restored via admin_patch_import_item_working; theory conversion conflicts are surfaced as draftNeedsReview.",
+  "afterLocalRecovery": { "objective": 50, "theory": 3 }
+}

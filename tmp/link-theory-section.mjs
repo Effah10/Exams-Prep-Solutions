@@ -1,0 +1,11 @@
+﻿import { createClient } from '@supabase/supabase-js';
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const admin = createClient(url, anon, { auth: { persistSession:false, autoRefreshToken:false } });
+await admin.auth.signInWithPassword({ email: 'sec-admin@synthetic.test', password: 'Sec-Admin-Test-2026!' });
+const sectionId = 'c9573b7d-f9b0-4627-8003-7383b58877cc';
+const theoryPaper = '68eba5c4-44ce-4488-b0f4-3d481d4f44bb';
+const { error } = await admin.rpc('admin_link_import_section_paper', { p_section_id: sectionId, p_paper_id: theoryPaper });
+if (error) throw error;
+const { data: sections } = await admin.from('import_batch_sections').select('kind, exam_paper_id').eq('batch_id', 'c4b5055f-e67f-45c9-b032-8f94cac869ab');
+console.log(JSON.stringify(sections, null, 2));

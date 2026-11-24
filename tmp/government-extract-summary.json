@@ -1,0 +1,21 @@
+{
+  "status": "ok",
+  "summary": {
+    "objectiveQuestions": 70,
+    "theoryQuestions": 0,
+    "sectionKinds": [
+      "objective"
+    ]
+  },
+  "sections": [
+    {
+      "kind": "objective",
+      "heading": null,
+      "qCount": 70,
+      "first": "In a monarchical government, succession to the throne is by…",
+      "last": "What factors accounted for nationalism in Senegal?\n\nNationalism in Senegal can b"
+    }
+  ],
+  "hasTheory": false,
+  "code": null
+}

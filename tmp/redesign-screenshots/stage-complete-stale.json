@@ -1,0 +1,65 @@
+{
+  "batchId": "0d375f82-dafa-4e5f-ada0-e0dbb6a66e06",
+  "reviewUrl": "http://127.0.0.1:3000/admin/questions/import/0d375f82-dafa-4e5f-ada0-e0dbb6a66e06",
+  "before": [
+    {
+      "item_kind": "objective",
+      "n": 53
+    }
+  ],
+  "after": [
+    {
+      "item_kind": "objective",
+      "n": 50
+    },
+    {
+      "item_kind": "theory",
+      "n": 3
+    }
+  ],
+  "recovery": {
+    "previewSkipped": false,
+    "plan": {
+      "objectiveQuestions": 50,
+      "theoryQuestions": 3
+    }
+  },
+  "theorySamples": [
+    {
+      "source_number": 4,
+      "item_kind": "objective",
+      "has_section": true,
+      "preview": "Roads, bridges and electricity provided by the government constitute"
+    },
+    {
+      "source_number": 6,
+      "item_kind": "objective",
+      "has_section": true,
+      "preview": "In order to increase government tax revenue, goods to be taxed should have"
+    },
+    {
+      "source_number": 7,
+      "item_kind": "objective",
+      "has_section": true,
+      "preview": "The factor which has the least influence on transactions demand for money is the"
+    },
+    {
+      "source_number": 4,
+      "item_kind": "theory",
+      "has_section": true,
+      "preview": "(a) Define the following agents in the chain of distribution:"
+    },
+    {
+      "source_number": 6,
+      "item_kind": "theory",
+      "has_section": true,
+      "preview": "(a) Define price elasticity of supply."
+    },
+    {
+      "source_number": 7,
+      "item_kind": "theory",
+      "has_section": true,
+      "preview": "(a) Define subsistence farming."
+    }
+  ]
+}

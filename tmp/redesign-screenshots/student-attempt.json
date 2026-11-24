@@ -1,0 +1,41 @@
+{
+  "paperStatus": {
+    "status": "published"
+  },
+  "leakRows": 0,
+  "draftRows": 0,
+  "pastPaper": {
+    "error": null,
+    "keys": [
+      "mode",
+      "paper",
+      "counts",
+      "review",
+      "status",
+      "attemptId",
+      "expiresAt",
+      "questions",
+      "serverNow",
+      "startedAt",
+      "subjectId",
+      "percentage",
+      "submittedAt",
+      "learningMode",
+      "maximumScore",
+      "practiceSetup",
+      "objectiveScore"
+    ],
+    "questionCount": 48,
+    "attemptId": "fc6e34a2-880a-4212-8c95-945b4d28af8f"
+  },
+  "mock": {
+    "error": null,
+    "keys": [
+      "ok",
+      "session"
+    ],
+    "ok": true,
+    "questionCount": 5,
+    "attemptId": "1711b41d-4a2d-4ee0-9ab3-d369c74eafb2"
+  }
+}

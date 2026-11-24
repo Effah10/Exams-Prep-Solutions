@@ -1,0 +1,17 @@
+{
+  "firstPath": "0d375f82-dafa-4e5f-ada0-e0dbb6a66e06/assets/c32fd46c-6ace-4c58-ae9e-bb60946dd6c2/replace-test-a.png",
+  "secondPath": "0d375f82-dafa-4e5f-ada0-e0dbb6a66e06/assets/c32fd46c-6ace-4c58-ae9e-bb60946dd6c2/replace-test-b.png",
+  "assetCount1": 1,
+  "assetCount2": 1,
+  "assetsFor435": [
+    "0d375f82-dafa-4e5f-ada0-e0dbb6a66e06/assets/c32fd46c-6ace-4c58-ae9e-bb60946dd6c2/replace-test-b.png"
+  ],
+  "markers": [
+    "0d375f82-dafa-4e5f-ada0-e0dbb6a66e06/assets/c32fd46c-6ace-4c58-ae9e-bb60946dd6c2/replace-test-b.png"
+  ],
+  "hasOldMarker": false,
+  "hasNewMarker": true,
+  "resolved": [
+    "unsupported_content:435"
+  ]
+}

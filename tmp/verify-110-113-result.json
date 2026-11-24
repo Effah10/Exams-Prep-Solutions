@@ -1,0 +1,9 @@
+{
+  "dbName": "eps_migcheck_1795518065848",
+  "through109": [
+    "20260913120000_enums_and_helpers.sql"
+  ],
+  "chain": [],
+  "ok": false,
+  "error": "psql failed on 20260913120100_foundation_tables.sql: ERROR:  schema \"auth\" does not exist\n"
+}

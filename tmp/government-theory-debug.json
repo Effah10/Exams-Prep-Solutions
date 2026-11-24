@@ -1,0 +1,429 @@
+{
+  "theoryIdx": 480,
+  "sample": [
+    {
+      "i": 481,
+      "list": null,
+      "t": "Government 1993 - Theory"
+    },
+    {
+      "i": 482,
+      "list": null,
+      "t": "Q1. Explain the functions and limitations on the legislature."
+    },
+    {
+      "i": 483,
+      "list": null,
+      "t": "The points explained below are some of the functions of the legislature:"
+    },
+    {
+      "i": 484,
+      "list": {
+        "numId": "13",
+        "level": 0,
+        "abstractNumId": "13",
+        "format": "upperRoman",
+        "label": "I.",
+        "value": 1
+      },
+      "t": "Enactment of laws: The basic function of the legislature is to enact laws. Law-making is also called legislation. Rules and regulations are "
+    },
+    {
+      "i": 485,
+      "list": {
+        "numId": "13",
+        "level": 0,
+        "abstractNumId": "13",
+        "format": "upperRoman",
+        "label": "II.",
+        "value": 2
+      },
+      "t": "The legislature controls the public purse: The legislature controls the finance of the entire government, this means it must approve governm"
+    },
+    {
+      "i": 486,
+      "list": {
+        "numId": "13",
+        "level": 0,
+        "abstractNumId": "13",
+        "format": "upperRoman",
+        "label": "III.",
+        "value": 3
+      },
+      "t": "The legislature supervises the work of the executive and other state institutions: This is also known as the oversight function of the legis"
+    },
+    {
+      "i": 487,
+      "list": {
+        "numId": "13",
+        "level": 0,
+        "abstractNumId": "13",
+        "format": "upperRoman",
+        "label": "IV.",
+        "value": 4
+      },
+      "t": "Representative function: The legislature represents the interests, views and opinions of the people in government. Parliamentarians are the "
+    },
+    {
+      "i": 488,
+      "list": {
+        "numId": "13",
+        "level": 0,
+        "abstractNumId": "13",
+        "format": "upperRoman",
+        "label": "V.",
+        "value": 5
+      },
+      "t": "The legislature educates the people on national issues: in the course of discussing and debating national issues, technical and complex issu"
+    },
+    {
+      "i": 489,
+      "list": {
+        "numId": "13",
+        "level": 0,
+        "abstractNumId": "13",
+        "format": "upperRoman",
+        "label": "VI.",
+        "value": 6
+      },
+      "t": "The legislature approves top presidential appointees: it is the function of the legislature to vet and either approve or reject persons appo"
+    },
+    {
+      "i": 490,
+      "list": {
+        "numId": "13",
+        "level": 0,
+        "abstractNumId": "13",
+        "format": "upperRoman",
+        "label": "VII.",
+        "value": 7
+      },
+      "t": "The legislature ratifies foreign treaties and loans: Agreements made between the government of Ghana and any foreign organization must be ap"
+    },
+    {
+      "i": 491,
+      "list": {
+        "numId": "13",
+        "level": 0,
+        "abstractNumId": "13",
+        "format": "upperRoman",
+        "label": "VIII.",
+        "value": 8
+      },
+      "t": "The legislature performs judicial function: the official process of removing a president known as impeachment is performed by the legislatur"
+    },
+    {
+      "i": 492,
+      "list": null,
+      "t": "The factors that limit the performance of legislative functions include:"
+    },
+    {
+      "i": 493,
+      "list": {
+        "numId": "2",
+        "level": 0,
+        "abstractNumId": "2",
+        "format": "upperRoman",
+        "label": "I.",
+        "value": 1
+      },
+      "t": "Constitutional limits: The constitution clearly states the functions of the legislature, with this, the legislature cannot carry out any fun"
+    },
+    {
+      "i": 494,
+      "list": {
+        "numId": "2",
+        "level": 0,
+        "abstractNumId": "2",
+        "format": "upperRoman",
+        "label": "II.",
+        "value": 2
+      },
+      "t": "Executive control: The president who is the head of the executive can reject bills submitted to him for presidential assent. He does this th"
+    },
+    {
+      "i": 495,
+      "list": {
+        "numId": "2",
+        "level": 0,
+        "abstractNumId": "2",
+        "format": "upperRoman",
+        "label": "III.",
+        "value": 3
+      },
+      "t": "International treatise: Agreements between a state and other states or international bodies like ECOWAS and UN guides laws made by the legis"
+    },
+    {
+      "i": 496,
+      "list": {
+        "numId": "2",
+        "level": 0,
+        "abstractNumId": "2",
+        "format": "upperRoman",
+        "label": "IV.",
+        "value": 4
+      },
+      "t": "Judicial review: the power of judicial review as vested in the Supreme Court empowers it to strike down laws and decisions of the legislatur"
+    },
+    {
+      "i": 497,
+      "list": {
+        "numId": "2",
+        "level": 0,
+        "abstractNumId": "2",
+        "format": "upperRoman",
+        "label": "V.",
+        "value": 5
+      },
+      "t": "The standing orders of a legislature: these are the laws, codes and guidelines that guide the operations, processes and procedures of the le"
+    },
+    {
+      "i": 498,
+      "list": {
+        "numId": "2",
+        "level": 0,
+        "abstractNumId": "2",
+        "format": "upperRoman",
+        "label": "VI.",
+        "value": 6
+      },
+      "t": "Media control: the media, both print and electronic, have enormous limitations on the functions of the legislature. By scrutinizing and expo"
+    },
+    {
+      "i": 499,
+      "list": {
+        "numId": "2",
+        "level": 0,
+        "abstractNumId": "2",
+        "format": "upperRoman",
+        "label": "VII.",
+        "value": 7
+      },
+      "t": "Elections or popular control: the masses control and limit the functions of the legislature. During elections, electorates are empowered to "
+    },
+    {
+      "i": 500,
+      "list": null,
+      "t": "Q2. How is a public corporation controlled?"
+    },
+    {
+      "i": 501,
+      "list": null,
+      "t": "The following measures have been adopted to control public corporations:"
+    },
+    {
+      "i": 502,
+      "list": {
+        "numId": "3",
+        "level": 0,
+        "abstractNumId": "3",
+        "format": "upperRoman",
+        "label": "I.",
+        "value": 1
+      },
+      "t": "Judicial Control: the power of judicial review vested with a court is used to overturn unconstitutional acts of public corporations. Also, m"
+    },
+    {
+      "i": 503,
+      "list": {
+        "numId": "3",
+        "level": 0,
+        "abstractNumId": "3",
+        "format": "upperRoman",
+        "label": "II.",
+        "value": 2
+      },
+      "t": "Legislative Control: because public corporations are established by an Act of Parliament, the operations of such corporations must be within"
+    },
+    {
+      "i": 504,
+      "list": {
+        "numId": "3",
+        "level": 0,
+        "abstractNumId": "3",
+        "format": "upperRoman",
+        "label": "III.",
+        "value": 3
+      },
+      "t": "Control by regulatory bodies: Regulatory bodies are organizations set up to oversee the works of a public corporation. Such bodies are taske"
+    },
+    {
+      "i": 505,
+      "list": {
+        "numId": "3",
+        "level": 0,
+        "abstractNumId": "3",
+        "format": "upperRoman",
+        "label": "IV.",
+        "value": 4
+      },
+      "t": "Media control: media houses serve as a watchdog by monitoring and reporting to the public, and the rightful regulatory bodies of public corp"
+    },
+    {
+      "i": 506,
+      "list": {
+        "numId": "3",
+        "level": 0,
+        "abstractNumId": "3",
+        "format": "upperRoman",
+        "label": "V.",
+        "value": 5
+      },
+      "t": "Financial Controls: the central government commissions auditors to scrutinize the budget and accounts of public corporations. In Ghana, this"
+    },
+    {
+      "i": 507,
+      "list": {
+        "numId": "3",
+        "level": 0,
+        "abstractNumId": "3",
+        "format": "upperRoman",
+        "label": "VI.",
+        "value": 6
+      },
+      "t": "Popular control: the populace in a country controls the operations of a public corporation. Whenever the people feel the activities of a cor"
+    },
+    {
+      "i": 508,
+      "list": {
+        "numId": "3",
+        "level": 0,
+        "abstractNumId": "3",
+        "format": "upperRoman",
+        "label": "VII.",
+        "value": 7
+      },
+      "t": "Performance Contracts: public corporations are guided by performance contracts signed with the government. Such contracts contain various Ke"
+    },
+    {
+      "i": 509,
+      "list": null,
+      "t": "Q3. What are the duties and obligations of citizens?"
+    },
+    {
+      "i": 510,
+      "list": null,
+      "t": "Some of the duties and obligations of citizens are discussed below:"
+    },
+    {
+      "i": 511,
+      "list": {
+        "numId": "4",
+        "level": 0,
+        "abstractNumId": "4",
+        "format": "upperRoman",
+        "label": "I.",
+        "value": 1
+      },
+      "t": "Citizens must obey rules and regulations. Laws of a state must be followed and respected by citizens. Obeying laws will reduce chaos and con"
+    },
+    {
+      "i": 512,
+      "list": {
+        "numId": "4",
+        "level": 0,
+        "abstractNumId": "4",
+        "format": "upperRoman",
+        "label": "II.",
+        "value": 2
+      },
+      "t": "Payment of taxes. Taxes are needed by the government to provide the needs of the people. In Ghana every individual or company must pay taxes"
+    },
+    {
+      "i": 513,
+      "list": {
+        "numId": "4",
+        "level": 0,
+        "abstractNumId": "4",
+        "format": "upperRoman",
+        "label": "III.",
+        "value": 3
+      },
+      "t": "Citizens must defend the Constitution. It is the duty of every citizen to protect and uphold the Constitution. Citizens must not support tho"
+    },
+    {
+      "i": 514,
+      "list": {
+        "numId": "4",
+        "level": 0,
+        "abstractNumId": "4",
+        "format": "upperRoman",
+        "label": "IV.",
+        "value": 4
+      },
+      "t": "It is the responsibility of all citizens to help the security services in maintaining law and order. Citizens can do this by reporting suspe"
+    },
+    {
+      "i": 515,
+      "list": {
+        "numId": "4",
+        "level": 0,
+        "abstractNumId": "4",
+        "format": "upperRoman",
+        "label": "V.",
+        "value": 5
+      },
+      "t": "Citizens must protect state property. A citizen must make good use of public property including school and hospital facilities, state vehicl"
+    },
+    {
+      "i": 516,
+      "list": {
+        "numId": "4",
+        "level": 0,
+        "abstractNumId": "4",
+        "format": "upperRoman",
+        "label": "VI.",
+        "value": 6
+      },
+      "t": "Citizens must take part in the political process. This includes voting, peaceful demonstration, discussion of national issues and holding au"
+    },
+    {
+      "i": 517,
+      "list": {
+        "numId": "4",
+        "level": 0,
+        "abstractNumId": "4",
+        "format": "upperRoman",
+        "label": "VII.",
+        "value": 7
+      },
+      "t": "Citizens must respect and uphold the rights of other citizens: a citizen has an obligation to defend and advocate for the fundamental human "
+    },
+    {
+      "i": 518,
+      "list": null,
+      "t": "Q4. What functions does the Electoral Commission perform?"
+    },
+    {
+      "i": 519,
+      "list": null,
+      "t": "Functions of the Electoral Commission include the following:"
+    },
+    {
+      "i": 520,
+      "list": {
+        "numId": "5",
+        "level": 0,
+        "abstractNumId": "5",
+        "format": "upperRoman",
+        "label": "I.",
+        "value": 1
+      },
+      "t": "The Electoral Commission organizes and supervises elections. National and local government elections like the presidential, parliamentary an"
+    }
+  ],
+  "summary": {
+    "paragraphs": 115,
+    "questions": 0,
+    "parts": 0,
+    "suggestedAnswers": 0,
+    "ambiguousItems": 0,
+    "unsupportedItems": 0,
+    "byStatus": {
+      "needs_confirmation": 0,
+      "needs_attention": 0,
+      "blocked": 0
+    }
+  },
+  "qCount": 0
+}

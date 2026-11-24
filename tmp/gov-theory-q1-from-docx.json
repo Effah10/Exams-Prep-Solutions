@@ -1,0 +1,843 @@
+[
+  {
+    "n": 1,
+    "prompt": "Explain the functions and limitations on the legislature.",
+    "suggestedAnswer": {
+      "heading": {
+        "kind": "heading",
+        "text": "The points explained below are some of the functions of the legislature:",
+        "paragraph": 483,
+        "listLabel": null,
+        "unsupported": []
+      },
+      "blocks": [
+        {
+          "kind": "list_item",
+          "text": "Enactment of laws: The basic function of the legislature is to enact laws. Law-making is also called legislation. Rules and regulations are needed to guide the behavior of people, protect rights and ensure peace. Laws enacted by the legislature are called Acts of Parliament.",
+          "paragraph": 484,
+          "listLabel": "I.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The legislature controls the public purse: The legislature controls the finance of the entire government, this means it must approve government policies that seek to raise revenue and how to spend such resources. In other words, the state budget needs parliamentary approval before implementation.",
+          "paragraph": 485,
+          "listLabel": "II.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The legislature supervises the work of the executive and other state institutions: This is also known as the oversight function of the legislature. For instance, parliament must approve Ministers and some judges before they assume work. Also, the legislature must ratify all foreign loans and international agreements before they can be implemented. Again, parliament can investigate members of the executive and also call them for questioning.",
+          "paragraph": 486,
+          "listLabel": "III.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Representative function: The legislature represents the interests, views and opinions of the people in government. Parliamentarians are the intermediary between the people and the government, they lobby for projects, present the problems of the people to the government, and explain government policies to the people.",
+          "paragraph": 487,
+          "listLabel": "IV.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The legislature educates the people on national issues: in the course of discussing and debating national issues, technical and complex issues are made understandable to citizens. Also, the minority, through criticism of government policies, educate the people.",
+          "paragraph": 488,
+          "listLabel": "V.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The legislature approves top presidential appointees: it is the function of the legislature to vet and either approve or reject persons appointed by the president to occupy high state offices. For instance, in Ghana, the Chief Justice, ministers of state, Administrator of the District Assembly Common Fund etc must be approved by the legislature.",
+          "paragraph": 489,
+          "listLabel": "VI.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The legislature ratifies foreign treaties and loans: Agreements made between the government of Ghana and any foreign organization must be approved by the state’s legislature before it can be affected. For instance, a financial deal with the International Monetary Fund (IMF) must be tabled in the legislature for approval.",
+          "paragraph": 490,
+          "listLabel": "VII.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The legislature performs judicial function: the official process of removing a president known as impeachment is performed by the legislature. Whenever the need arises to remove from office the president due to gross misconduct, the legislature is called upon.",
+          "paragraph": 491,
+          "listLabel": "VIII.",
+          "unsupported": []
+        },
+        {
+          "kind": "heading",
+          "text": "The factors that limit the performance of legislative functions include:",
+          "paragraph": 492,
+          "listLabel": null,
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Constitutional limits: The constitution clearly states the functions of the legislature, with this, the legislature cannot carry out any functions not stated in the constitution.",
+          "paragraph": 493,
+          "listLabel": "I.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Executive control: The president who is the head of the executive can reject bills submitted to him for presidential assent. He does this through the power of veto.",
+          "paragraph": 494,
+          "listLabel": "II.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "International treatise: Agreements between a state and other states or international bodies like ECOWAS and UN guides laws made by the legislature. For instance, Ghana cannot pass laws against free movement of people and goods from ECOWAS member states.",
+          "paragraph": 495,
+          "listLabel": "III.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Judicial review: the power of judicial review as vested in the Supreme Court empowers it to strike down laws and decisions of the legislature that conflict with the constitution as null and void.",
+          "paragraph": 496,
+          "listLabel": "IV.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The standing orders of a legislature: these are the laws, codes and guidelines that guide the operations, processes and procedures of the legislature. The standing orders limit the activities of the house.",
+          "paragraph": 497,
+          "listLabel": "V.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Media control: the media, both print and electronic, have enormous limitations on the functions of the legislature. By scrutinizing and exposing unethical, corruption and misconduct, legislators are compelled to pass laws and policies that promote good governance and welfare of the people.",
+          "paragraph": 498,
+          "listLabel": "VI.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Elections or popular control: the masses control and limit the functions of the legislature. During elections, electorates are empowered to hold to account MP’s that have not lived up to expectations by voting them out.",
+          "paragraph": 499,
+          "listLabel": "VII.",
+          "unsupported": []
+        }
+      ],
+      "source": {
+        "startParagraph": 483,
+        "endParagraph": 499
+      }
+    }
+  },
+  {
+    "n": 2,
+    "prompt": "How is a public corporation controlled?",
+    "suggestedAnswer": {
+      "heading": {
+        "kind": "heading",
+        "text": "The following measures have been adopted to control public corporations:",
+        "paragraph": 501,
+        "listLabel": null,
+        "unsupported": []
+      },
+      "blocks": [
+        {
+          "kind": "list_item",
+          "text": "Judicial Control: the power of judicial review vested with a court is used to overturn unconstitutional acts of public corporations. Also, mismanagement and fraud by staff of public corporations are punished by the courts.",
+          "paragraph": 502,
+          "listLabel": "I.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Legislative Control: because public corporations are established by an Act of Parliament, the operations of such corporations must be within the law establishing it. Moreover, the legislature can amend the act to either reduce or expand the scope and powers of a public corporation.",
+          "paragraph": 503,
+          "listLabel": "II.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Control by regulatory bodies: Regulatory bodies are organizations set up to oversee the works of a public corporation. Such bodies are tasked to ensure corporations abide by the rules that established them. For instance, the Public Utilities Regulatory Commission (PURC) regulates Ghana Water Company Limited (GWCL) and Electricity Company of Ghana (ECG).",
+          "paragraph": 504,
+          "listLabel": "III.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Media control: media houses serve as a watchdog by monitoring and reporting to the public, and the rightful regulatory bodies of public corporations the ills and rots that happen at these corporations. This compels its staff to act responsibly.",
+          "paragraph": 505,
+          "listLabel": "IV.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Financial Controls: the central government commissions auditors to scrutinize the budget and accounts of public corporations. In Ghana, this function is performed by the Auditor-General.",
+          "paragraph": 506,
+          "listLabel": "V.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Popular control: the populace in a country controls the operations of a public corporation. Whenever the people feel the activities of a corporation are inimical, they resort to demonstrations and protest to compel the corporation to change its ways.",
+          "paragraph": 507,
+          "listLabel": "VI.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Performance Contracts: public corporations are guided by performance contracts signed with the government. Such contracts contain various Key Performance Indicators (KPI), targets and benchmarks that must be achieved. Failure to achieve could result in dismissal of top officers, or privatization of the corporation.",
+          "paragraph": 508,
+          "listLabel": "VII.",
+          "unsupported": []
+        }
+      ],
+      "source": {
+        "startParagraph": 501,
+        "endParagraph": 508
+      }
+    }
+  },
+  {
+    "n": 3,
+    "prompt": "What are the duties and obligations of citizens?",
+    "suggestedAnswer": {
+      "heading": {
+        "kind": "heading",
+        "text": "Some of the duties and obligations of citizens are discussed below:",
+        "paragraph": 510,
+        "listLabel": null,
+        "unsupported": []
+      },
+      "blocks": [
+        {
+          "kind": "list_item",
+          "text": "Citizens must obey rules and regulations. Laws of a state must be followed and respected by citizens. Obeying laws will reduce chaos and conflicts, and promote peace.",
+          "paragraph": 511,
+          "listLabel": "I.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Payment of taxes. Taxes are needed by the government to provide the needs of the people. In Ghana every individual or company must pay taxes to the Ghana Revenue Authority.",
+          "paragraph": 512,
+          "listLabel": "II.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Citizens must defend the Constitution. It is the duty of every citizen to protect and uphold the Constitution. Citizens must not support those who intend to suspend or overthrow the Constitution.",
+          "paragraph": 513,
+          "listLabel": "III.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "It is the responsibility of all citizens to help the security services in maintaining law and order. Citizens can do this by reporting suspected criminals, also aid in investigation, and serve as witnesses.",
+          "paragraph": 514,
+          "listLabel": "IV.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Citizens must protect state property. A citizen must make good use of public property including school and hospital facilities, state vehicles and accommodation. A citizen must eschew activities like galamsey and sand wining that pollutes and degrade the lands and water bodies.",
+          "paragraph": 515,
+          "listLabel": "V.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Citizens must take part in the political process. This includes voting, peaceful demonstration, discussion of national issues and holding authority accountable for their actions.",
+          "paragraph": 516,
+          "listLabel": "VI.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Citizens must respect and uphold the rights of other citizens: a citizen has an obligation to defend and advocate for the fundamental human rights of all people regardless of the ethnic, religious and political inclinations. The interest and dignities of others must be respected and not abused.",
+          "paragraph": 517,
+          "listLabel": "VII.",
+          "unsupported": []
+        }
+      ],
+      "source": {
+        "startParagraph": 510,
+        "endParagraph": 517
+      }
+    }
+  },
+  {
+    "n": 4,
+    "prompt": "What functions does the Electoral Commission perform?",
+    "suggestedAnswer": {
+      "heading": {
+        "kind": "heading",
+        "text": "Functions of the Electoral Commission include the following:",
+        "paragraph": 519,
+        "listLabel": null,
+        "unsupported": []
+      },
+      "blocks": [
+        {
+          "kind": "list_item",
+          "text": "The Electoral Commission organizes and supervises elections. National and local government elections like the presidential, parliamentary and district level elections are conducted by the electoral commission.",
+          "paragraph": 520,
+          "listLabel": "I.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The Electoral Commission enact laws that guide the conduct of elections. Rules that determine who should vote, who can contest and how to challenge results in court are made by the electoral commission. This rule must however be approved by the legislature.",
+          "paragraph": 521,
+          "listLabel": "II.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The Electoral Commission registers political parties, candidates and electorates. It is the duty of the Electoral Commission to licence political parties, register and issue identification cards to voters, and open and accept nominations from qualified candidates to contest an election.",
+          "paragraph": 522,
+          "listLabel": "III.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The Electoral Commission demarcates the State into constituencies. A constituency is an area created for election purposes. For instance, prior to the 2024 general election in Ghana, the electoral commission created the Guan constituency in the Oti region.",
+          "paragraph": 523,
+          "listLabel": "IV.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The Electoral Commission collate and declare election results: It is the sole function of the Electoral Commission to compile election results and declare winners. Although media houses can project the possible winners in an election, the final say rest with the electoral commission.",
+          "paragraph": 524,
+          "listLabel": "V.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The Electoral Commission compiles an electoral register: the register contains the basic details of all qualified voters for election purposes. The electoral roll serves as the reference document for all who are qualified to vote on the election day.",
+          "paragraph": 525,
+          "listLabel": "VI.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The Electoral Commission recruits electoral personnel: qualified people are appointed as both permanent and temporary staff for the purpose of dispensing its functions. These officers include a presiding officer, returning officer, ballot issuer etc.",
+          "paragraph": 526,
+          "listLabel": "VII.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The Electoral Commission educates the people: for electoral purposes, the electoral commission informs and educates the people on the laws governing the electoral process. It creates awareness on the locations of polling stations, the rights of voters and candidates, etc.",
+          "paragraph": 527,
+          "listLabel": "VIII.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The Electoral Commission procure electoral materials: it is the duty of the electoral commission to distribute various electoral materials like ballot papers, indelible ink, ballot boxes and voting booths for a smooth and credible electoral process.",
+          "paragraph": 528,
+          "listLabel": "IX.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The Electoral Commission provides security for electoral activities: it is the function of the electoral commission to seek and collaborate with the relevant security service to protect voters, candidates and electoral materials throughout the electoral process. This is to ensure the credibility of the process.",
+          "paragraph": 529,
+          "listLabel": "X.",
+          "unsupported": []
+        }
+      ],
+      "source": {
+        "startParagraph": 519,
+        "endParagraph": 529
+      }
+    }
+  },
+  {
+    "n": 5,
+    "prompt": "Why was indirect rule adopted in British West Africa?",
+    "suggestedAnswer": {
+      "heading": {
+        "kind": "heading",
+        "text": "The British adopted the indirect rule in West Africa for reasons such as those discussed below:",
+        "paragraph": 531,
+        "listLabel": null,
+        "unsupported": []
+      },
+      "blocks": [
+        {
+          "kind": "list_item",
+          "text": "Insufficient funds: one of the major reasons for the adoption of indirect rule was financial constraints. Britain had numerous colonies across the world which was financially draining; hence it found it prudent to use the existing traditional rulers to govern its west African colonies.",
+          "paragraph": 532,
+          "listLabel": "I.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Limited British colonial personnel: Britain did not have enough administrators qualified to undertake the needed responsibilities to support the colonial regime. The prevailing weather in West Africa was harsh for the survival of most British.",
+          "paragraph": 533,
+          "listLabel": "II.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Language difference: there was a language barrier that affected smooth communication between the indigenes and the British colonial officers. To remedy this difficulty, the regime decided to employ the indirect rule system.",
+          "paragraph": 534,
+          "listLabel": "III.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Indirect rule succeeded in other areas: before the implementation of indirect rule in West Africa, the system was tried in Asia (India & Burma) and East Africa (Uganda) and was a success. This success encouraged Frederick Lugard to employ indirect rule in West Africa.",
+          "paragraph": 535,
+          "listLabel": "IV.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Less knowledge of the jurisdiction: Indirect rule was adopted in West Africa because British colonial administrators were not familiar with the geographical terrain of the area. To ease their affairs, the regime adopted the indirect rule policy.",
+          "paragraph": 536,
+          "listLabel": "V.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Cautious about opposition by the indigenes: the British colonial government adopted indirect rule in West Africa to forestall any possibility of stern opposition to a foreign governance system by the locals.",
+          "paragraph": 537,
+          "listLabel": "VI.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Existence of a well-functioning political system: British colonial government met an institutionalized, strong and mature political arrangement in West Africa, rooted in the customs and traditions of the people. The colonial government had no reason to adopt direct rule, hence the adoption of indirect rule.",
+          "paragraph": 538,
+          "listLabel": "VII.",
+          "unsupported": []
+        }
+      ],
+      "source": {
+        "startParagraph": 531,
+        "endParagraph": 538
+      }
+    }
+  },
+  {
+    "n": 6,
+    "prompt": "What were the demands and achievements of the National Congress of British West Africa?",
+    "suggestedAnswer": {
+      "heading": {
+        "kind": "heading",
+        "text": "The demands of the National Congress of British West Africa (NCBWA) included the following:",
+        "paragraph": 540,
+        "listLabel": null,
+        "unsupported": []
+      },
+      "blocks": [
+        {
+          "kind": "list_item",
+          "text": "The congress demanded the introduction of elective principle. The elective principle was to enable the local people in British West Africa to elect their own representatives into the legislative and executive councils.",
+          "paragraph": 541,
+          "listLabel": "I.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The congress demanded the British colonial government to set up a university for each of the four colonies in British West Africa. This was to increase access to tertiary education in the region.",
+          "paragraph": 542,
+          "listLabel": "II.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The congress called for the establishment of the West African Bank to ensure financial inclusion for the people of British West Africa.",
+          "paragraph": 543,
+          "listLabel": "III.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The congress demanded the inclusion of Africans in the public and civil service. Africanization of the public and civil service was to train West Africans for self-government and job opportunities.",
+          "paragraph": 544,
+          "listLabel": "IV.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The congress demanded for a West African Court of Appeal. Also, it demanded the appointments of West Africans to the existing courts in the area as judges and magistrates.",
+          "paragraph": 545,
+          "listLabel": "V.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The congress called on the colonial government to cease all sort of interference in selection of traditional rulers in all colonies.",
+          "paragraph": 546,
+          "listLabel": "VI.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The congress called on the colonial regime to enhance the colonies with health, education and road infrastructure.",
+          "paragraph": 547,
+          "listLabel": "VII.",
+          "unsupported": []
+        },
+        {
+          "kind": "paragraph",
+          "text": "Achievements of the National Congress of British West Africa included:",
+          "paragraph": 548,
+          "listLabel": null,
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The congress succeeded in convincing the colonial regime to effect constitutional reforms: a new constitution in 1925 granted the demand by people of Gold Coast an elective principle. Nigeria and Sierra Leone had new constitutions in 1922 and 1924 respectively.",
+          "paragraph": 549,
+          "listLabel": "I.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "As the first inter-territorial nationalist organization, the congress succeeded in uniting the nationalists and people of British West Africa to collectively champion for sociopolitical reform.",
+          "paragraph": 550,
+          "listLabel": "II.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The congress succeeded in its demand for a West African Court of Appeal: the new court was important in serving justice in the area. It also separated the judiciary from the executive council.",
+          "paragraph": 551,
+          "listLabel": "III.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The congress aroused the conscience of the people in British West Africa. The traditions and customs of the people were popularized as something to be proud of and not backwards. Also, the people became aware of the need to continue demanding for what is due them.",
+          "paragraph": 552,
+          "listLabel": "IV.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Tertiary institutions were established in British West Africa: this was a response to a key demand by the congress. Achimota College (Gold Coast), Ibadan University (Nigeria), and Fourah Bay College (Sierra Leone) were established to support higher education in British West Africa.",
+          "paragraph": 553,
+          "listLabel": "V.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The congress succeeded the Aborigines Rights Protection Society as the torch bearer of the fight against colonialism, and strongest advocate for the participation of the educated elites in the affairs of British West African.",
+          "paragraph": 554,
+          "listLabel": "VI.",
+          "unsupported": []
+        }
+      ],
+      "source": {
+        "startParagraph": 540,
+        "endParagraph": 554
+      }
+    }
+  },
+  {
+    "n": 7,
+    "prompt": "What were the features of the 1957 constitution of Ghana?",
+    "suggestedAnswer": {
+      "heading": {
+        "kind": "heading",
+        "text": "These are some features of the 1957 constitution of Ghana:",
+        "paragraph": 556,
+        "listLabel": null,
+        "unsupported": []
+      },
+      "blocks": [
+        {
+          "kind": "list_item",
+          "text": "The 1957 constitution established a parliamentary system of government. This means that the executive organ of government is created out of the legislature, hence there existed fusion of powers between the two organs.",
+          "paragraph": 557,
+          "listLabel": "I.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The 1957 constitution provided for a bicephalous executive. This means, the head of state was different from the head of government. The monarch of England served as the ceremonial head of Ghana. The prime minister was the leader of the majority party in the legislature.",
+          "paragraph": 558,
+          "listLabel": "II.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The 1957 constitution provided for a multi-party democracy.",
+          "paragraph": 559,
+          "listLabel": "III.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The Governor-General represented the English monarch in Ghana, hence performed all ceremonial functions on behalf of the monarch.",
+          "paragraph": 560,
+          "listLabel": "IV.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The 1957 constitution provided for a single-house legislative system (Unicameralism). The National Assembly was made up of 104 members elected through a Universal Adult Suffrage.",
+          "paragraph": 561,
+          "listLabel": "V.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The 1957 constitution provided and entrenched Fundamental Human Rights. This made it uneasy to change such clauses based on the whims of any politician.",
+          "paragraph": 562,
+          "listLabel": "VI.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The 1957 constitution of Ghana established the Regional House of Chiefs as a forum to solve and deliberate customary issues in the various regions.",
+          "paragraph": 563,
+          "listLabel": "VII.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The 1957 constitution of Ghana created a unitary state structure. It however established regional assemblies that deliberated and remedied local level issues.",
+          "paragraph": 564,
+          "listLabel": "VIII.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The 1957 constitution established the judicial arm of government and enshrined its independence. The Judicial Committee of the Privy Council became the highest court of appeal. Also, the constitution set up the Judicial Service Commission tasked with the duty of recruiting and promoting judges.",
+          "paragraph": 565,
+          "listLabel": "IX.",
+          "unsupported": []
+        }
+      ],
+      "source": {
+        "startParagraph": 556,
+        "endParagraph": 565
+      }
+    }
+  },
+  {
+    "n": 8,
+    "prompt": "What functions did the president under the 1979 constitution perform?",
+    "suggestedAnswer": {
+      "heading": {
+        "kind": "heading",
+        "text": "The following functions are some of the roles assigned to the president under the 1979 constitution:",
+        "paragraph": 567,
+        "listLabel": null,
+        "unsupported": []
+      },
+      "blocks": [
+        {
+          "kind": "list_item",
+          "text": "The president appointed, reshuffled and dismissed ministers under the guidance of the constitution, and with the endorsement of the legislature.",
+          "paragraph": 568,
+          "listLabel": "I.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The president, as the head of the executive branch of government, chaired the cabinet. The cabinet is made up of highly ranked ministers that deliberate and take on important national issues.",
+          "paragraph": 569,
+          "listLabel": "II.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The president was responsible for assenting bills passed by the legislature before they become laws. He can veto obnoxious bills.",
+          "paragraph": 570,
+          "listLabel": "III.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The president was the commander-in-chief of the Ghana Armed Forces: although a ceremonial function, the president was clothed with the powers to declare war or pronounce with another state, but with parliamentary approval.",
+          "paragraph": 571,
+          "listLabel": "IV.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The president had the power to pardon convicted criminals. This is known as the prerogative of mercy. It is exercised with the consultation of the council of state.",
+          "paragraph": 572,
+          "listLabel": "V.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The president under the 1979 constitution was the font of honor: he bestowed on deserving individuals national awards and citizenship to qualified aliens.",
+          "paragraph": 573,
+          "listLabel": "VI.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The president was empowered under the 1979 constitution to formulate and implement sound policies for the development of Ghana.",
+          "paragraph": 574,
+          "listLabel": "VII.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "It was the function of the president to sign international pacts and treaties. These could be bilateral or agreements with international organizations like the IMF, ECOWAS etc.",
+          "paragraph": 575,
+          "listLabel": "VIII.",
+          "unsupported": []
+        }
+      ],
+      "source": {
+        "startParagraph": 567,
+        "endParagraph": 575
+      }
+    }
+  },
+  {
+    "n": 9,
+    "prompt": "What factors determine the foreign policy of a state?",
+    "suggestedAnswer": {
+      "heading": {
+        "kind": "heading",
+        "text": "The following factors determine the foreign policy of a state:",
+        "paragraph": 577,
+        "listLabel": null,
+        "unsupported": []
+      },
+      "blocks": [
+        {
+          "kind": "list_item",
+          "text": "National interest: the basic factor that determines how a state relates with actors in the international scene is the pursuit of its national interest. This national interest could be for security and survival, economic prosperity, political influence etc.",
+          "paragraph": 578,
+          "listLabel": "I.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Geographical location: where a state is situated could influence and determine its foreign policy. Neighbouring states usually have a cordial relation compared to states far apart.",
+          "paragraph": 579,
+          "listLabel": "II.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The military capability of the state: the military might of the state determines how it conducts its foreign policy. States that are strong militarily (like the USA, China & Russia) portray and act with aggression, while weaker states form pacts and alliances with the stronger states for protection.",
+          "paragraph": 580,
+          "listLabel": "III.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Membership of international associations: the foreign policy of a state is determined by the international organizations the state joins. States usually act friendly with other states from the same organization. For instance, Ghana’s relations with Nigeria are largely cordial due to membership with ECOWAS.",
+          "paragraph": 581,
+          "listLabel": "IV.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Historical ties: the foreign policy of a state is determined by past events in the life of the state. For instance, France has continued to have influence on francophone countries. Also, the Commonwealth of Nations has continued to union Britain and its former colonies.",
+          "paragraph": 582,
+          "listLabel": "V.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Economic considerations: a state’s foreign policy is determined by its economic needs. Countries that are dependent on aid maintain a cordial relationship with developed states so as to benefit from economic packages.",
+          "paragraph": 583,
+          "listLabel": "VI.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Public opinions of domestic interest groups: the views and interest of pressure groups in a state determine how it pursues its foreign policy. Interest and lobby groups influence and pressurize top state officials and diplomats to pursue foreign policy decisions that serve their interest and that of the members.",
+          "paragraph": 584,
+          "listLabel": "VII.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Ideology and personality of the state’s political leaders: the ideas, personality, disposition and worldview of a state’s top diplomats like President, Prime Minister and Foreign minister determines how the state conducts its foreign affairs.",
+          "paragraph": 585,
+          "listLabel": "VIII.",
+          "unsupported": []
+        }
+      ],
+      "source": {
+        "startParagraph": 577,
+        "endParagraph": 585
+      }
+    }
+  },
+  {
+    "n": 10,
+    "prompt": "What factors accounted for nationalism in Senegal?",
+    "suggestedAnswer": {
+      "heading": {
+        "kind": "heading",
+        "text": "Nationalism in Senegal can be attributed to the factors discussed below:",
+        "paragraph": 587,
+        "listLabel": null,
+        "unsupported": []
+      },
+      "blocks": [
+        {
+          "kind": "list_item",
+          "text": "The leadership role played by Leopold Senghor: the respected author and politician advocated for the respect of African identity through poetry and published speeches. He advocated for the rights of Senegalese while in Paris, and continued when he relocated to Dakar. Through his advocacy, Senegal won its independence, and Senghor as President.",
+          "paragraph": 588,
+          "listLabel": "I.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The outcome of the Brazzaville conference of 1944: this meeting took place in French Equatorial Africa to determine the relationship between France and its colonies. Although the conference rejected granting independence to French colonies, it called for abolition of forced labour, equal rights by locals and French citizens, and greater participation of local assemblies in all colonies.",
+          "paragraph": 589,
+          "listLabel": "II.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Formation of mass indigenous organizations: the continued advocacy by local unions especially after the 1946 constitutional reforms opened up the colony for activities of trade unions, political parties and youth movements. These unions increased pressure on the French colonial government for sociopolitical and economic reforms.",
+          "paragraph": 590,
+          "listLabel": "III.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "United Nation’s support for decolonization: the UN advocated through a charter; self-determination for all people. As a signatory, France was compelled to respect and be guided by the charter. This in effect means granting of independence to its colonies and a sweeping reform to its colonial policies.",
+          "paragraph": 591,
+          "listLabel": "IV.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "The impact of the world’s superpowers: after the second world war, the United States and Union of Soviet Socialist Republic (USSR) emerged as the world superpowers, these states were against colonialism. They advocated for self-government for all colonies. Senegal rose to the occasion and demanded its due.",
+          "paragraph": 592,
+          "listLabel": "V.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Nationalism in Senegal was also propelled by the reforms that took place in British West Africa: political and constitutional reforms have already been effected in these areas. Gold Coast was steadily inching toward complete self government. This motivated the French colony to intensify its efforts.",
+          "paragraph": 593,
+          "listLabel": "VI.",
+          "unsupported": []
+        },
+        {
+          "kind": "list_item",
+          "text": "Happenings in other French territories: the development in other French colonies like Algeria, Morocco and Tunisia sent the right signals to Dakar; persistence in the fight against colonial rule will yield positive results.",
+          "paragraph": 594,
+          "listLabel": "VII.",
+          "unsupported": []
+        }
+      ],
+      "source": {
+        "startParagraph": 587,
+        "endParagraph": 594
+      }
+    }
+  }
+]

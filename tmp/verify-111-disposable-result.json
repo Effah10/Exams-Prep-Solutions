@@ -1,0 +1,72 @@
+{
+  "dbName": "eps_111check_1795519601955",
+  "fromCommit": null,
+  "migrationOrder": [
+    "20261115240000_110_unsupported_paragraph_resolution",
+    "20261115250000_111_unsupported_replacement_asset_guards",
+    "20261116120000_112_theory_link_existing_and_import_archive",
+    "20261124120000_113_theory_bank_reuse_full_validation"
+  ],
+  "checks": {
+    "mimeReject": {
+      "rejected": true,
+      "error": "IMPORT_ASSET_MIME",
+      "updatedUnchanged": true,
+      "workingUnchanged": true,
+      "resolvedUnchanged": true,
+      "warningStillPresent": true
+    },
+    "exactMarker": {
+      "removedExact": true,
+      "keptSimilar": true,
+      "hasNew": true,
+      "outMarkers": [
+        "e5608759-07ec-4622-a0bf-67d7a8e15915/assets/a6173d5d-1d7a-4a14-b90c-2b8b9576b066/fig.png-extra.png",
+        "e5608759-07ec-4622-a0bf-67d7a8e15915/assets/a6173d5d-1d7a-4a14-b90c-2b8b9576b066/replace-a.png"
+      ],
+      "out": "Stem\n\n\n![Keep](eps-asset:e5608759-07ec-4622-a0bf-67d7a8e15915/assets/a6173d5d-1d7a-4a14-b90c-2b8b9576b066/fig.png-extra.png)\n\n![New](eps-asset:e5608759-07ec-4622-a0bf-67d7a8e15915/assets/a6173d5d-1d7a-4a14-b90c-2b8b9576b066/replace-a.png)"
+    },
+    "mimePersist": {
+      "assetMime": "image/png",
+      "expected": "image/png",
+      "ok": true,
+      "resolved": [
+        "unsupported_content:9001"
+      ]
+    },
+    "doubleReplace": {
+      "paraAssetCount": 1,
+      "paraPaths": [
+        "e5608759-07ec-4622-a0bf-67d7a8e15915/assets/a6173d5d-1d7a-4a14-b90c-2b8b9576b066/replace-b.png"
+      ],
+      "markers": [
+        "e5608759-07ec-4622-a0bf-67d7a8e15915/assets/a6173d5d-1d7a-4a14-b90c-2b8b9576b066/fig.png-extra.png",
+        "e5608759-07ec-4622-a0bf-67d7a8e15915/assets/a6173d5d-1d7a-4a14-b90c-2b8b9576b066/replace-b.png"
+      ],
+      "hasFirst": false,
+      "hasSecond": true,
+      "hasUnrelated": true,
+      "persistedMime": true
+    },
+    "studentView": {
+      "promptMarkers": [
+        "e5608759-07ec-4622-a0bf-67d7a8e15915/assets/a6173d5d-1d7a-4a14-b90c-2b8b9576b066/fig.png-extra.png",
+        "e5608759-07ec-4622-a0bf-67d7a8e15915/assets/a6173d5d-1d7a-4a14-b90c-2b8b9576b066/replace-b.png"
+      ],
+      "onlyLatestReplacement": true,
+      "unrelatedSurvives": true,
+      "ok": true
+    }
+  },
+  "ok": true,
+  "applied": [
+    "version",
+    "----------------",
+    "20261115240000",
+    "20261115250000",
+    "20261116120000",
+    "20261124120000",
+    "(4",
+    "rows)"
+  ]
+}

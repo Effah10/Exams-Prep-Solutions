@@ -1,0 +1,85 @@
+{
+  "legacy": {
+    "status": "ok",
+    "total": 53,
+    "q4": {
+      "opts": 4,
+      "preview": "Roads, bridges and electricity provided by the government constitute",
+      "answer": {
+        "status": "candidate",
+        "label": "D",
+        "optionIndex": 3,
+        "basis": "explicit",
+        "evidence": "Answer line at paragraph 31"
+      }
+    },
+    "q6": {
+      "opts": [
+        {
+          "l": "A",
+          "t": "infinitely elastic demand."
+        },
+        {
+          "l": "B",
+          "t": "unit elastic demand."
+        },
+        {
+          "l": "C",
+          "t": "inelastic demand."
+        },
+        {
+          "l": "D",
+          "t": "elastic demand."
+        }
+      ],
+      "answer": {
+        "status": "candidate",
+        "label": "C",
+        "optionIndex": 2,
+        "basis": "explicit",
+        "evidence": "Answer line at paragraph 46"
+      }
+    },
+    "q7": {
+      "opts": [
+        {
+          "l": "A",
+          "t": "size of worker's income."
+        },
+        {
+          "l": "B",
+          "t": "interval between pay days."
+        },
+        {
+          "l": "C",
+          "t": "level of interest rate."
+        },
+        {
+          "l": "D",
+          "t": "size of worker's family."
+        }
+      ],
+      "answer": {
+        "status": "candidate",
+        "label": "C",
+        "optionIndex": 2,
+        "basis": "explicit",
+        "evidence": "Answer line at paragraph 54"
+      }
+    }
+  },
+  "paper": {
+    "status": "ok",
+    "contentKind": "mixed",
+    "sections": [
+      {
+        "kind": "objective",
+        "n": 50
+      },
+      {
+        "kind": "theory",
+        "n": 3
+      }
+    ]
+  }
+}

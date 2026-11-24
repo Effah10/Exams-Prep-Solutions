@@ -1,0 +1,570 @@
+{
+  "ok": true,
+  "failures": [],
+  "science": {
+    "fresh": {
+      "total": 50,
+      "q1": {
+        "answer": {
+          "status": "candidate",
+          "label": "B",
+          "optionIndex": 1,
+          "basis": "explicit",
+          "evidence": "Answer line at paragraph 7"
+        },
+        "options": 4,
+        "explanationChars": 115
+      },
+      "q2": {
+        "answer": {
+          "status": "candidate",
+          "label": "C",
+          "optionIndex": 2,
+          "basis": "explicit",
+          "evidence": "Answer line at paragraph 13"
+        },
+        "options": 4,
+        "explanationChars": 162
+      }
+    },
+    "staleBatchId": "ee494aa4-bf9d-4b56-bf7e-806e4a454051",
+    "staleQ1Q2": [
+      {
+        "source_number": 1,
+        "extracted_status": "missing",
+        "working_label": null
+      },
+      {
+        "source_number": 2,
+        "extracted_status": "missing",
+        "working_label": null
+      }
+    ],
+    "reparsePreview": {
+      "canApply": true,
+      "updateWorking": 49,
+      "keepEdits": 1,
+      "fingerprint": true
+    },
+    "reparseApply": {
+      "preview": {
+        "reason": null,
+        "matched": 50,
+        "canApply": true,
+        "ambiguous": false,
+        "keepEdits": 1,
+        "unchanged": 0,
+        "savedLinks": 0,
+        "fingerprint": "2187d20a6c48856a0867cef0d00c0eaf2cdf61777603da3939dfdb06c85b4d46",
+        "newQuestions": 0,
+        "updateWorking": 49,
+        "blockedPublished": 0,
+        "draftNeedsReview": 0,
+        "missingFromSource": 0
+      },
+      "updated": 49,
+      "inserted": 0,
+      "keptEdits": 1,
+      "missingFlagged": 0,
+      "draftNeedsReview": 0,
+      "skippedPublished": 0
+    },
+    "afterReparse": [
+      {
+        "source_number": 1,
+        "extracted_label": "B",
+        "extracted_status": "candidate",
+        "working_label": "B",
+        "candidate_label": "B",
+        "opts": 4,
+        "explanation_chars": 115,
+        "staff_edit_kept": false,
+        "answer_confirmed": false,
+        "review_state": "pending",
+        "warnings": []
+      },
+      {
+        "source_number": 2,
+        "extracted_label": "C",
+        "extracted_status": "candidate",
+        "working_label": "C",
+        "candidate_label": "C",
+        "opts": 4,
+        "explanation_chars": 162,
+        "staff_edit_kept": false,
+        "answer_confirmed": false,
+        "review_state": "pending",
+        "warnings": []
+      },
+      {
+        "source_number": 4,
+        "extracted_label": "C",
+        "extracted_status": "candidate",
+        "working_label": "C",
+        "candidate_label": "C",
+        "opts": 4,
+        "explanation_chars": 146,
+        "staff_edit_kept": false,
+        "answer_confirmed": false,
+        "review_state": "pending",
+        "warnings": []
+      },
+      {
+        "source_number": 5,
+        "extracted_label": "A",
+        "extracted_status": "candidate",
+        "working_label": null,
+        "candidate_label": "A",
+        "opts": 4,
+        "explanation_chars": 116,
+        "staff_edit_kept": true,
+        "answer_confirmed": false,
+        "review_state": "pending",
+        "warnings": [
+          {
+            "code": "manual_numbering",
+            "message": "The question number is typed text rather than Word numbering.",
+            "severity": "info"
+          }
+        ]
+      },
+      {
+        "source_number": 9,
+        "extracted_label": "A",
+        "extracted_status": "candidate",
+        "working_label": "A",
+        "candidate_label": "A",
+        "opts": 4,
+        "explanation_chars": 57,
+        "staff_edit_kept": false,
+        "answer_confirmed": false,
+        "review_state": "pending",
+        "warnings": [
+          {
+            "code": "unsupported_content",
+            "message": "Paragraph 75 contains a equation that cannot be imported.",
+            "severity": "error",
+            "paragraphs": [
+              75
+            ]
+          },
+          {
+            "code": "explanation_low_overlap",
+            "message": "The explanation shares no key words with the question or its answer. Confirm it is relevant.",
+            "severity": "info"
+          }
+        ]
+      }
+    ]
+  },
+  "complete": {
+    "sections": [
+      {
+        "kind": "objective",
+        "count": 50
+      },
+      {
+        "kind": "theory",
+        "count": 3
+      }
+    ],
+    "contentKind": "mixed",
+    "paperConflict": {
+      "objectivePaper": "objective_vs_mixed",
+      "mixedPaper": "none"
+    },
+    "wrongTypeBatchId": "8ed76ed5-7dc0-4d53-b621-270c85f24224",
+    "planSummary": {
+      "objectiveQuestions": 50,
+      "theoryQuestions": 3
+    },
+    "stagedCounts": [
+      {
+        "item_kind": "objective",
+        "n": 50
+      },
+      {
+        "item_kind": "theory",
+        "n": 3
+      }
+    ],
+    "sectionCounts": [
+      {
+        "kind": "objective",
+        "n": 1
+      },
+      {
+        "kind": "theory",
+        "n": 1
+      }
+    ],
+    "correctionPath": {
+      "from": "objective",
+      "to": "mixed",
+      "conflictAfter": "none",
+      "mixedPaperId": "e230078b-4c3d-473a-a5e6-a1cb448f90ec"
+    },
+    "theoryItems": [
+      {
+        "source_number": 4,
+        "item_kind": "theory",
+        "has_section": true,
+        "working_type": "object",
+        "opts": 0
+      },
+      {
+        "source_number": 6,
+        "item_kind": "theory",
+        "has_section": true,
+        "working_type": "object",
+        "opts": 0
+      },
+      {
+        "source_number": 7,
+        "item_kind": "theory",
+        "has_section": true,
+        "working_type": "object",
+        "opts": 0
+      }
+    ],
+    "theoryAsOptions": []
+  },
+  "bulk": {
+    "confirmAll": {
+      "count": 44,
+      "data": {
+        "count": 44,
+        "items": [
+          {
+            "id": "88f61c3f-2224-40f5-aba1-45276de467e9",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "e286195e-99fd-4b0a-a5e2-89f71ed95f34",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "591e6a40-ebef-4e33-bf8d-fa1873a594ff",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "c7406a06-40f7-4605-951f-5767e3efa32c",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "d6aa6206-0840-4508-912b-84535a0ddc54",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "15e4b7ef-51f7-437a-a6a1-be491265e896",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "9e5ec05c-7a67-4cd4-880f-4fd3342dd238",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "33e21330-a026-42c9-9874-ad1a48f5b992",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "959818ad-a80b-4bcb-bf3e-bc4499f85d64",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "8ea07056-3f59-4db4-98f1-8bd898ccff87",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "b8cd06bc-a57e-4a99-85b3-60ce9b4fb888",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "5abe8c9a-aacb-4152-9a4f-8cf5b77249f9",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "1e09d620-9c82-4dc1-a16a-f3288fa3946c",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "89d4de35-950d-4f60-9fc4-cd1edd79a593",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "fd58fbca-0168-4e5e-8e31-02a863a9bade",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "d4c26788-05d3-4a0b-8d96-a0666bef757d",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "9e431a6f-a284-4c13-8061-7edace703d14",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "78d1702b-b285-49da-bfc7-7c7037759b9a",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "3eb00ade-016c-4ff3-be72-8db797d3bd98",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "c868da51-1a5e-47d5-a8aa-ce485cea431f",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "c59f95a3-476f-4a87-8091-c39599974227",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "bb7d178d-44d5-4186-931a-051fcb293c4f",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "3d4b45ff-1b90-4a00-9a98-e303b0089da0",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "3c79a543-8685-4b56-9f7f-a279ee8352ab",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "5678e58d-fa6a-46c6-ba17-841116eeb58c",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "4e5b8bc1-2523-4737-a3fc-6bba06828e39",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "a5131754-c4e5-4eef-b2be-e1d2b9aa366f",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "3339b40e-841c-4b8c-82fb-837ec5d3033c",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "9d7022b8-b38e-4cf1-8ac9-816cadb0a4be",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "c015914d-b4f6-4b1b-b764-43028b53e7ff",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "118cd72a-437e-42ec-b14b-fd258e03447b",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "354a3876-d403-4eb7-b660-05bec3b0fd7a",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "6ac1dc74-2959-44c5-8509-2a7da739d8a6",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "1ccd29b5-d7a6-4d70-ab4a-8da7ea7651e5",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "27d9b76c-fa85-4b3a-b696-e663f727dc08",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "d14546ea-065a-4b4f-919a-5c4e406633d1",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "e2f38133-d233-4cf7-ab65-0a90ab303d7a",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "9f4d4676-3581-461b-9256-81c8e524f792",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "7264acb7-d93d-4b50-a394-46ce9c919da0",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "d3a73196-7595-45bf-a51e-3cbe3c1f4eab",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "34e43585-1f66-4d67-b4ed-42b60df800cb",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "e3332800-2d1e-4cf3-a670-7e59ba5acaaf",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "2bf630e1-5584-4e36-98a8-8753f2cb56ae",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          },
+          {
+            "id": "69c8ef78-dea0-40f8-877b-ea9e1765b4f5",
+            "updatedAt": "2026-11-13T16:55:45.77277+00:00"
+          }
+        ]
+      }
+    },
+    "confirmSelectedAlready": {
+      "count": 0,
+      "error": null
+    },
+    "firstSave": {
+      "attempted": 8,
+      "saved": 8,
+      "results": [
+        {
+          "source_number": 1,
+          "error": null,
+          "reviewState": "saved",
+          "savedQuestionId": "5341f889-6c60-4439-a750-d928f9232092"
+        },
+        {
+          "source_number": 2,
+          "error": null,
+          "reviewState": "saved",
+          "savedQuestionId": "320ccaac-7494-4395-a0ff-407080495968"
+        },
+        {
+          "source_number": 6,
+          "error": null,
+          "reviewState": "saved",
+          "savedQuestionId": "56f3eacf-6005-4ada-8e26-38405e0dd32a"
+        },
+        {
+          "source_number": 7,
+          "error": null,
+          "reviewState": "saved",
+          "savedQuestionId": "1cb35d42-e1c9-430b-92e4-bd642541a512"
+        },
+        {
+          "source_number": 8,
+          "error": null,
+          "reviewState": "saved",
+          "savedQuestionId": "27cedbc9-6bdc-4f94-b22d-74b2f032c0ed"
+        },
+        {
+          "source_number": 10,
+          "error": null,
+          "reviewState": "saved",
+          "savedQuestionId": "de39e9fc-15c7-4f4f-958d-5635d4c29f93"
+        },
+        {
+          "source_number": 11,
+          "error": null,
+          "reviewState": "saved",
+          "savedQuestionId": "fa72525c-5db8-4492-b59d-45c10fe02ea9"
+        },
+        {
+          "source_number": 13,
+          "error": null,
+          "reviewState": "saved",
+          "savedQuestionId": "db5d9934-bf97-4784-8677-102678257164"
+        }
+      ]
+    },
+    "retry": {
+      "results": [
+        {
+          "source_number": 1,
+          "error": null,
+          "reviewState": "saved",
+          "savedQuestionId": "5341f889-6c60-4439-a750-d928f9232092",
+          "sameId": true
+        },
+        {
+          "source_number": 2,
+          "error": null,
+          "reviewState": "saved",
+          "savedQuestionId": "320ccaac-7494-4395-a0ff-407080495968",
+          "sameId": true
+        },
+        {
+          "source_number": 6,
+          "error": null,
+          "reviewState": "saved",
+          "savedQuestionId": "56f3eacf-6005-4ada-8e26-38405e0dd32a",
+          "sameId": true
+        },
+        {
+          "source_number": 7,
+          "error": null,
+          "reviewState": "saved",
+          "savedQuestionId": "1cb35d42-e1c9-430b-92e4-bd642541a512",
+          "sameId": true
+        },
+        {
+          "source_number": 8,
+          "error": null,
+          "reviewState": "saved",
+          "savedQuestionId": "27cedbc9-6bdc-4f94-b22d-74b2f032c0ed",
+          "sameId": true
+        },
+        {
+          "source_number": 10,
+          "error": null,
+          "reviewState": "saved",
+          "savedQuestionId": "de39e9fc-15c7-4f4f-958d-5635d4c29f93",
+          "sameId": true
+        },
+        {
+          "source_number": 11,
+          "error": null,
+          "reviewState": "saved",
+          "savedQuestionId": "fa72525c-5db8-4492-b59d-45c10fe02ea9",
+          "sameId": true
+        },
+        {
+          "source_number": 13,
+          "error": null,
+          "reviewState": "saved",
+          "savedQuestionId": "db5d9934-bf97-4784-8677-102678257164",
+          "sameId": true
+        }
+      ],
+      "bankCount": 8
+    },
+    "counts": {
+      "saved": 8,
+      "blocked_flagged": 1,
+      "confirmed_unsaved": 37,
+      "manual_kept": 1
+    }
+  },
+  "mig100": {
+    "signatures": [
+      "admin_bulk_confirm_import_answers(uuid,uuid[])"
+    ],
+    "oneArgCall": {
+      "error": null,
+      "data": {
+        "count": 0,
+        "items": []
+      }
+    },
+    "twoArgNull": {
+      "error": null,
+      "data": {
+        "count": 0,
+        "items": []
+      }
+    },
+    "twoArgEmpty": {
+      "error": null,
+      "data": {
+        "count": 0,
+        "items": []
+      }
+    },
+    "rollout": "Apply migration 100 before activating app code that sends p_item_ids. Confirm-all omits p_item_ids and remains compatible with the pre-100 one-arg RPC."
+  }
+}

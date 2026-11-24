@@ -1,0 +1,295 @@
+{
+  "questionCount": 50,
+  "optionTotal": 200,
+  "withAnswer": 50,
+  "withExplanation": 50,
+  "byStatus": {
+    "undefined": 50
+  },
+  "warningCounts": {
+    "unsupported_content": 6,
+    "explanation_low_overlap": 2,
+    "manual_numbering": 2,
+    "statement_labels_irregular": 2,
+    "explanation_repeats_question": 5
+  },
+  "unresolved": [
+    {
+      "opts": 4,
+      "answer": "B",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "C",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "B",
+      "warnings": [
+        "unsupported_content",
+        "unsupported_content",
+        "unsupported_content",
+        "unsupported_content",
+        "unsupported_content",
+        "explanation_low_overlap"
+      ]
+    },
+    {
+      "opts": 4,
+      "answer": "C",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "A",
+      "warnings": [
+        "manual_numbering"
+      ]
+    },
+    {
+      "opts": 4,
+      "answer": "B",
+      "warnings": [
+        "manual_numbering"
+      ]
+    },
+    {
+      "opts": 4,
+      "answer": "C",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "B",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "A",
+      "warnings": [
+        "unsupported_content",
+        "explanation_low_overlap"
+      ]
+    },
+    {
+      "opts": 4,
+      "answer": "A",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "D",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "D",
+      "warnings": [
+        "statement_labels_irregular"
+      ]
+    },
+    {
+      "opts": 4,
+      "answer": "D",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "C",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "B",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "C",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "B",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "B",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "B",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "B",
+      "warnings": [
+        "statement_labels_irregular",
+        "explanation_repeats_question"
+      ]
+    },
+    {
+      "opts": 4,
+      "answer": "A",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "D",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "B",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "D",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "B",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "C",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "B",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "D",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "A",
+      "warnings": [
+        "explanation_repeats_question"
+      ]
+    },
+    {
+      "opts": 4,
+      "answer": "B",
+      "warnings": [
+        "explanation_repeats_question"
+      ]
+    },
+    {
+      "opts": 4,
+      "answer": "B",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "A",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "D",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "D",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "A",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "A",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "B",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "A",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "D",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "B",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "D",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "B",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "C",
+      "warnings": [
+        "explanation_repeats_question"
+      ]
+    },
+    {
+      "opts": 4,
+      "answer": "D",
+      "warnings": [
+        "explanation_repeats_question"
+      ]
+    },
+    {
+      "opts": 4,
+      "answer": "B",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "B",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "C",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "A",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "D",
+      "warnings": []
+    },
+    {
+      "opts": 4,
+      "answer": "A",
+      "warnings": []
+    }
+  ]
+}

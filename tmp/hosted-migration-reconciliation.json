@@ -1,0 +1,37 @@
+{
+  "checkedAt": "2026-11-15T12:24:00Z",
+  "method": "read-only supabase db query --linked",
+  "linkedProject": {
+    "ref": "poykjcgbbjgbvzacyemm",
+    "name": "TabtechSystem Project's",
+    "matchesEnvLocal": true,
+    "envUrl": "https://poykjcgbbjgbvzacyemm.supabase.co"
+  },
+  "schemaMigrationsRecorded": {
+    "latest": "20261013145922",
+    "count": 45,
+    "note": "CLI remote history stops mid-October; later SQL Editor applies were not recorded."
+  },
+  "appliedButUnrecordedEvidence": {
+    "096_import_group_pairing": "has import_group_id column",
+    "097_to_099_reparse": "admin_apply_import_reparse(uuid,jsonb,text) with IMPORT_REPARSE_STALE + v_seen; import_reparse_item_fingerprint(uuid) present; import_batch_sections present; item_kind/section_id present",
+    "100_bulk_confirm_selected": "admin_bulk_confirm_import_answers(uuid,uuid[]) present with working-match guard; single-arg overload absent"
+  },
+  "genuinelyMissing": {
+    "101_bulk_confirm_theory_and_labels": "no import_option_labels_unique; bulk confirm body lacks theory exclude and option uniqueness",
+    "102_patch_revision_and_options": "no admin_patch_import_item_working; no admin_restage_mixed_import_batch; save lacks IMPORT_OPTIONS_AMBIGUOUS",
+    "103_recovery_payload_and_locks": "not on hosted (local-only forward fix)"
+  },
+  "doNot": [
+    "supabase db push of all pending migrations",
+    "migration repair/marking without owner approval",
+    "replay 096-100 SQL that is already evidenced on hosted"
+  ],
+  "deploymentPlan": [
+    "1. Keep app deploys blocked until hosted SQL is caught up for 101→103 only.",
+    "2. On hosted SQL Editor (or targeted db query apply), run in order: 101, then 102, then 103. Do not re-run 096-100.",
+    "3. Optionally record 096-100 (+101-103) into schema_migrations afterward via an explicit owner-approved repair so CLI history matches reality.",
+    "4. Deploy app commits from 8886af1 through this 103 commit only after 101-103 functions exist.",
+    "5. For COMPLETE batch 0d375f82 on hosted: Reparse from source after migrations (requires no saved links, or use supported reparse path)."
+  ]
+}

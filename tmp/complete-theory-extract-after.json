@@ -1,0 +1,21 @@
+{
+  "summary": {
+    "objectiveQuestions": 50,
+    "theoryQuestions": 8,
+    "sectionKinds": [
+      "objective",
+      "theory"
+    ]
+  },
+  "theoryCount": 8,
+  "numbers": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+  ]
+}

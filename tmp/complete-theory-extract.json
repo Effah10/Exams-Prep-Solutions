@@ -1,0 +1,75 @@
+{
+  "contentKind": "mixed",
+  "summary": {
+    "objectiveQuestions": 50,
+    "theoryQuestions": 3,
+    "sectionKinds": [
+      "objective",
+      "theory"
+    ]
+  },
+  "theoryQuestions": [
+    {
+      "sourceNumber": 4,
+      "sourceLabel": "4",
+      "section": null,
+      "prompt": "(a) Define the following agents in the chain of distribution:",
+      "parts": 2,
+      "warnings": [
+        "ambiguous_boundary",
+        "ambiguous_boundary",
+        "ambiguous_boundary"
+      ]
+    },
+    {
+      "sourceNumber": 6,
+      "sourceLabel": "6",
+      "section": null,
+      "prompt": "(a) Define price elasticity of supply.",
+      "parts": 2,
+      "warnings": [
+        "ambiguous_boundary",
+        "ambiguous_boundary",
+        "ambiguous_boundary"
+      ]
+    },
+    {
+      "sourceNumber": 7,
+      "sourceLabel": "7",
+      "section": null,
+      "prompt": "(a) Define subsistence farming.",
+      "parts": 2,
+      "warnings": [
+        "ambiguous_boundary",
+        "ambiguous_boundary",
+        "ambiguous_boundary"
+      ]
+    }
+  ],
+  "theorySharedPromptCount": 66,
+  "theorySharedPromptPreview": [
+    "2025 THEORY",
+    "SECTION A: DATA RESPONSE QUESTIONS",
+    "The diagram below represent the tax revenues for a country from 2010 to 2015. Study it and answer the questions that fol",
+    "Calculate the total",
+    "Direct tax;",
+    "Indirect tax;",
+    "Which year recorded the **highest** amount of direct tax? Explain your anser.",
+    "Express the total amount of direct tax collected as a percentage of total tax revenue for the entire period.",
+    "Differentiate between a direct tax and an indirect tax.",
+    "SUGGESTED SOLUTION",
+    "(i) Total direct tax = $(42 + 44 + 16 + 38 + 46 + 34)m",
+    "= $220m"
+  ],
+  "theorySections": [],
+  "theoryDocumentWarnings": [
+    {
+      "code": "numbering_gap",
+      "severity": "warning",
+      "message": "Main theory numbering jumps from 4 to 6.",
+      "paragraphs": [
+        578
+      ]
+    }
+  ]
+}

@@ -1,0 +1,208 @@
+{
+  "batchId": "cd3a7254-aaed-49ef-a7a5-a6921fe1e40d",
+  "paperId": "67f3bcae-0024-44c5-9ec9-8a466b6aea51",
+  "steps": [
+    {
+      "step": "reparse_ambiguous_payload",
+      "ambiguous": true,
+      "reason": "ambiguous_payload",
+      "canApply": false
+    },
+    {
+      "step": "reparse_preview_clean",
+      "matched": 50,
+      "canApply": true,
+      "fingerprint": true
+    },
+    {
+      "step": "reparse_stale",
+      "rejected": true,
+      "message": "IMPORT_REPARSE_STALE"
+    },
+    {
+      "step": "save_q1",
+      "data": {
+        "held": false,
+        "updatedAt": "2026-11-13T14:26:19.213756+00:00",
+        "explanation": "Weight = mass × gravity = 70 × 10 = **700 N**.\nThe force due to the earth (weight) acting on the body is **700 N**.",
+        "reviewState": "saved",
+        "answerConfirmed": true,
+        "savedQuestionId": "6cdbcb72-b432-4bc5-9621-5c16346d64bd",
+        "resolvedWarnings": []
+      },
+      "error": null
+    },
+    {
+      "step": "save_q2",
+      "data": {
+        "held": false,
+        "updatedAt": "2026-11-13T14:26:19.259873+00:00",
+        "explanation": "Hardening-off is done just before transplanting to help seedlings adjust to field conditions.\nIt reduces shock and prepares them for survival outside the nursery.",
+        "reviewState": "saved",
+        "answerConfirmed": true,
+        "savedQuestionId": "ded46111-e7cd-41d3-a9a7-f840a406e679",
+        "resolvedWarnings": []
+      },
+      "error": null
+    },
+    {
+      "step": "reparse_preview_mutated",
+      "draftNeedsReview": 1,
+      "keepEdits": 0,
+      "updateWorking": 1,
+      "canApply": true
+    },
+    {
+      "step": "reparse_apply",
+      "ok": true,
+      "applied": {
+        "preview": {
+          "reason": null,
+          "matched": 50,
+          "canApply": true,
+          "ambiguous": false,
+          "keepEdits": 0,
+          "unchanged": 49,
+          "savedLinks": 1,
+          "fingerprint": "962b9261cd50dc00cf937026d12895a8e373f31bb3c437dffe97347d315a09bb",
+          "newQuestions": 0,
+          "updateWorking": 1,
+          "blockedPublished": 0,
+          "draftNeedsReview": 1,
+          "missingFromSource": 0
+        },
+        "updated": 1,
+        "inserted": 0,
+        "keptEdits": 0,
+        "missingFlagged": 0,
+        "draftNeedsReview": 1,
+        "skippedPublished": 0
+      }
+    },
+    {
+      "step": "reparse_effects",
+      "rows": [
+        {
+          "source_number": 1,
+          "review_state": "pending",
+          "answer_confirmed": false,
+          "linked": true,
+          "kept_staff_edit": false,
+          "extracted_updated": true,
+          "bank_status": "draft",
+          "bank_got_reparse": false
+        },
+        {
+          "source_number": 2,
+          "review_state": "saved",
+          "answer_confirmed": true,
+          "linked": true,
+          "kept_staff_edit": false,
+          "extracted_updated": false,
+          "bank_status": "draft",
+          "bank_got_reparse": false
+        },
+        {
+          "source_number": 4,
+          "review_state": "pending",
+          "answer_confirmed": true,
+          "linked": false,
+          "kept_staff_edit": true,
+          "extracted_updated": false,
+          "bank_status": null,
+          "bank_got_reparse": false
+        }
+      ]
+    },
+    {
+      "step": "reparse_stale_after_edit",
+      "rejected": true,
+      "message": "IMPORT_REPARSE_STALE"
+    },
+    {
+      "step": "explicit_draft_update_q1",
+      "data": {
+        "held": false,
+        "updatedAt": "2026-11-13T14:26:19.583156+00:00",
+        "explanation": "Weight = mass × gravity = 70 × 10 = **700 N**.\nThe force due to the earth (weight) acting on the body is **700 N**.\n(reparse revision note)",
+        "reviewState": "saved",
+        "answerConfirmed": true,
+        "savedQuestionId": "6cdbcb72-b432-4bc5-9621-5c16346d64bd",
+        "resolvedWarnings": []
+      },
+      "error": null
+    },
+    {
+      "step": "q1_bank_after_update",
+      "status": "draft",
+      "has_note": true
+    },
+    {
+      "step": "exclude_unsupported",
+      "numbers": [
+        3,
+        9
+      ]
+    },
+    {
+      "step": "save_summary",
+      "saved": 46,
+      "saveErrors": 0,
+      "pending": 46
+    },
+    {
+      "0": {
+        "review_state": "excluded",
+        "n": 2
+      },
+      "1": {
+        "review_state": "saved",
+        "n": 48
+      },
+      "step": "review_states"
+    },
+    {
+      "step": "publish_exam_paper",
+      "result": {
+        "ok": true,
+        "check": {
+          "status": "published",
+          "paperId": "67f3bcae-0024-44c5-9ec9-8a466b6aea51",
+          "problems": [],
+          "memberCount": 48,
+          "paperIssues": [],
+          "publishable": true,
+          "missingDetails": [],
+          "draftQuestionIds": [],
+          "questionsConfirmed": true,
+          "expectedQuestionCount": 48
+        },
+        "paperId": "67f3bcae-0024-44c5-9ec9-8a466b6aea51",
+        "publishedQuestions": []
+      },
+      "draftsPromoted": 48
+    },
+    {
+      "step": "paper_after_publish",
+      "paper": {
+        "status": "published",
+        "questions_confirmed": true
+      },
+      "members": {
+        "n": 48,
+        "published": 48
+      }
+    },
+    {
+      "step": "student_import_blocked",
+      "rows": 0,
+      "error": null
+    },
+    {
+      "step": "student_published_visibility",
+      "requested": 5,
+      "visible": 0,
+      "explanationsVisible": 0
+    }
+  ]
+}

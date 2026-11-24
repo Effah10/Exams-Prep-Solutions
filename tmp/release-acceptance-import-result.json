@@ -1,0 +1,17 @@
+{
+  "ok": true,
+  "api": "http://127.0.0.1:55430",
+  "databaseUrl": "postgresql://postgres:postgres@127.0.0.1:55431/postgres",
+  "failures": [],
+  "steps": {
+    "create_paper": "87945150-a461-43ab-ab95-743569a73317",
+    "reuse_negative_marks": true,
+    "renamed_identical_upload": true,
+    "archive_restore": true,
+    "gov_theory_aligned": "10/10",
+    "bank_preserved_check": "1c2f1ec7-bb35-42e1-bbd8-18fb30f898ac",
+    "safe_delete_empty_draft": true,
+    "published_objective_available": "9682fb26-2faf-454f-a8c0-3d37932f3fb5",
+    "mixed_extract": "objective,theory"
+  }
+}

@@ -1,0 +1,105 @@
+{
+  "ok": true,
+  "meta": {
+    "batchId": "cd3a7254-aaed-49ef-a7a5-a6921fe1e40d",
+    "paperId": "67f3bcae-0024-44c5-9ec9-8a466b6aea51",
+    "reviewUrl": "http://127.0.0.1:3000/admin/questions/import/cd3a7254-aaed-49ef-a7a5-a6921fe1e40d"
+  },
+  "partialSummary": {
+    "paperCompleteness": "partial",
+    "originalSourceTotal": 50,
+    "publishedQuestionCount": 48,
+    "excludedSourceNumbers": [
+      3,
+      9
+    ],
+    "excludedReason": "unsupported_content",
+    "staffRestoreHint": "Before publishing the complete paper, restore Q3 and Q9 by replacing unsupported diagrams/equations with supported image/equation assets (or redraw as text-safe figures), clear the unsupported_content warning, re-confirm answers, save to the bank, link to the paper, then republish with expected_question_count=50."
+  },
+  "report": {
+    "steps": [
+      {
+        "step": "partial_paper_marked",
+        "expected_question_count": 48,
+        "originalSourceTotal": 50,
+        "published": 48,
+        "excluded": [
+          3,
+          9
+        ]
+      },
+      {
+        "step": "leakage",
+        "importItems": 0,
+        "importError": null,
+        "draftRows": 0
+      },
+      {
+        "step": "past_paper_start",
+        "attemptId": "1667f58a-23e2-49e1-aaf3-cbdb2e65acb2",
+        "questionCount": 48
+      },
+      {
+        "step": "past_paper_answered",
+        "answered": 48
+      },
+      {
+        "step": "past_paper_resume",
+        "selected": 48,
+        "status": "in_progress"
+      },
+      {
+        "step": "past_paper_submit",
+        "score": 48,
+        "max": 48,
+        "reviewCount": 48,
+        "explanations": 48,
+        "submittedAt": "2026-11-13T15:01:39.159041+00:00",
+        "keys": [
+          "mode",
+          "paper",
+          "counts",
+          "review",
+          "status",
+          "attemptId",
+          "expiresAt",
+          "questions",
+          "serverNow",
+          "startedAt",
+          "subjectId",
+          "percentage",
+          "submittedAt",
+          "learningMode",
+          "maximumScore",
+          "practiceSetup",
+          "objectiveScore"
+        ]
+      },
+      {
+        "step": "mock_start",
+        "attemptId": "d087a599-ff60-4c51-a700-01593eb9b659",
+        "questionCount": 5,
+        "difficulty": "mixed"
+      },
+      {
+        "step": "mock_includes_imported",
+        "count": 5
+      },
+      {
+        "step": "mock_resume",
+        "selected": 5
+      },
+      {
+        "step": "mock_submit",
+        "reviewCount": 5,
+        "score": null,
+        "submittedAt": "2026-11-13T15:01:39.348509+00:00"
+      },
+      {
+        "step": "mock_null_difficulty_rejected",
+        "rejected": true,
+        "message": "PRACTICE_CAPTURE_MISMATCH"
+      }
+    ]
+  }
+}

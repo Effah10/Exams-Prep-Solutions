@@ -1,0 +1,55 @@
+﻿{
+  "summary": {
+    "paragraphs": 345,
+    "questions": 50,
+    "options": 200,
+    "answerCandidates": 50,
+    "missingExplanations": 0,
+    "byStatus": {
+      "needs_confirmation": 46,
+      "needs_attention": 2,
+      "blocked": 2
+    },
+    "warningCounts": {
+      "unsupported_content": 6,
+      "explanation_low_overlap": 2,
+      "manual_numbering": 2,
+      "statement_labels_irregular": 2,
+      "explanation_repeats_question": 5
+    }
+  },
+  "q1": {
+    "opts": [
+      "3500 N",
+      "700 N",
+      "70 N",
+      "7000 N"
+    ],
+    "answer": {
+      "status": "candidate",
+      "label": "B",
+      "optionIndex": 1,
+      "basis": "explicit",
+      "evidence": "Answer line at paragraph 7"
+    },
+    "expl": "Weight = mass × gravity = 70 × 10 = **700 N**.\nThe force due to the earth (weigh"
+  },
+  "q2": {
+    "opts": [
+      "Shading",
+      "Pricking-out",
+      "Hardening-off",
+      "Thinning"
+    ],
+    "answer": {
+      "status": "candidate",
+      "label": "C",
+      "optionIndex": 2,
+      "basis": "explicit",
+      "evidence": "Answer line at paragraph 13"
+    },
+    "expl": "Hardening-off is done just before transplanting to help seedlings adjust to fiel"
+  },
+  "problemCount": 0,
+  "problems": []
+}
