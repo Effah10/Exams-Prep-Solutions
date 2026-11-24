@@ -1,21 +1,25 @@
 -- Tighten admin_attach_import_unsupported_replacement:
 -- 1) Validate the storage object before resolving the warning.
 -- 2) Replace prior prompt markers for the same paragraph when attaching a new figure.
+-- MIME comes from storage.objects metadata (not caller trust). Conflicting caller mime is rejected.
 -- Depends on migration 110 (already applied locally; not yet on hosted).
+
+DROP FUNCTION IF EXISTS public.import_validate_unsupported_replacement_asset(uuid, uuid, jsonb);
 
 CREATE OR REPLACE FUNCTION public.import_validate_unsupported_replacement_asset(
   p_batch_id uuid,
   p_item_id uuid,
   p_asset jsonb
 )
-RETURNS void
+RETURNS text
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path TO ''
 AS $function$
 declare
   v_path text;
-  v_mime text;
+  v_stored_mime text;
+  v_caller_mime text;
   v_prefix text;
   v_object record;
 begin
@@ -44,21 +48,34 @@ begin
     raise exception 'IMPORT_ASSET_MISSING' using errcode = 'P0002';
   end if;
 
-  v_mime := lower(nullif(trim(coalesce(
-    p_asset ->> 'mime',
+  -- Storage metadata is authoritative; caller mime must match when provided.
+  v_stored_mime := lower(nullif(trim(coalesce(
     v_object.metadata ->> 'mimetype',
     v_object.metadata ->> 'contentType',
     ''
   )), ''));
+  if v_stored_mime = 'image/jpg' then
+    v_stored_mime := 'image/jpeg';
+  end if;
 
-  if v_mime is null
-     or v_mime not in ('image/png', 'image/jpeg', 'image/jpg', 'image/gif', 'image/bmp', 'image/webp') then
+  if v_stored_mime is null
+     or v_stored_mime not in ('image/png', 'image/jpeg', 'image/gif', 'image/bmp', 'image/webp') then
+    raise exception 'IMPORT_ASSET_MIME' using errcode = '22023';
+  end if;
+
+  v_caller_mime := lower(nullif(trim(coalesce(p_asset ->> 'mime', '')), ''));
+  if v_caller_mime = 'image/jpg' then
+    v_caller_mime := 'image/jpeg';
+  end if;
+  if v_caller_mime is not null and v_caller_mime is distinct from v_stored_mime then
     raise exception 'IMPORT_ASSET_MIME' using errcode = '22023';
   end if;
 
   if v_path !~* '\.(png|jpe?g|gif|bmp|webp)$' then
     raise exception 'IMPORT_ASSET_MIME' using errcode = '22023';
   end if;
+
+  return v_stored_mime;
 end;
 $function$;
 
@@ -79,6 +96,7 @@ declare
   v_line text;
   v_kept text[] := '{}'::text[];
   v_path text;
+  v_line_path text;
   v_drop boolean;
   v_out text;
 begin
@@ -90,8 +108,10 @@ begin
   foreach v_line in array v_lines loop
     v_drop := false;
     if v_line ~ '^!\[[^\]]*\]\(eps-asset:[^)]+\)$' then
+      v_line_path := substring(v_line from '\(eps-asset:([^)]+)\)$');
       foreach v_path in array coalesce(p_remove_paths, '{}'::text[]) loop
-        if position('eps-asset:' || v_path in v_line) > 0 then
+        -- Exact path only so a similar prefix (e.g. fig.png vs fig.png2) is left alone.
+        if v_line_path is not null and v_line_path = v_path then
           v_drop := true;
           exit;
         end if;
@@ -144,6 +164,7 @@ declare
   v_updated timestamptz;
   v_found boolean := false;
   v_storage_path text;
+  v_mime text;
 begin
   if not public.admin_has_permission('content.edit') then
     raise exception 'ADMIN_PERMISSION_DENIED' using errcode = '42501';
@@ -168,8 +189,8 @@ begin
     raise exception 'IMPORT_CONFLICT' using errcode = 'P0001';
   end if;
 
-  -- Validate before any warning resolution or working mutation.
-  perform public.import_validate_unsupported_replacement_asset(v_item.batch_id, v_item.id, p_asset);
+  -- Validate before any warning resolution or working mutation; keep storage MIME.
+  v_mime := public.import_validate_unsupported_replacement_asset(v_item.batch_id, v_item.id, p_asset);
 
   select exists (
     select 1
@@ -208,7 +229,8 @@ begin
     'paragraph', p_paragraph,
     'staffReplacement', true,
     'recovered', coalesce((p_asset ->> 'recovered')::boolean, false),
-    'storagePath', v_storage_path
+    'storagePath', v_storage_path,
+    'mime', v_mime
   ));
   v_working := jsonb_set(v_working, '{assets}', v_assets, true);
 
@@ -260,7 +282,7 @@ begin
     'import_unsupported_replaced',
     'import_batch_items',
     p_item_id,
-    jsonb_build_object('paragraph', p_paragraph, 'storagePath', v_storage_path)
+    jsonb_build_object('paragraph', p_paragraph, 'storagePath', v_storage_path, 'mime', v_mime)
   );
 
   return v_updated;
