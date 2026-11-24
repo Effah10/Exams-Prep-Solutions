@@ -83,18 +83,23 @@ export async function inviteAdminAction(_previous: InviteFormState, formData: Fo
   if (invited.error) return { status: "error", error: teamErrorCode(invited.error) };
 
   // The token travels in the URL fragment so it never reaches server logs or Referer headers.
-  const acceptUrl = `${getPublicEnv().NEXT_PUBLIC_APP_URL}${adminRoutes.invite}#token=${token}`;
-  const delivered = await deliverInvitation({
+  const appUrl = getPublicEnv().NEXT_PUBLIC_APP_URL.replace(/\/$/, "");
+  const acceptUrl = `${appUrl}${adminRoutes.invite}#token=${token}`;
+  const delivery = await deliverInvitation({
     email: input.email,
     fullName: input.fullName,
     acceptUrl,
     expiresAt: new Date(Date.now() + INVITATION_HOURS * 3_600_000).toISOString(),
     invitedBy: gate.auth.profile.fullName,
-  }).catch(() => false);
+  }).catch(() => "failed" as const);
 
-  if (!delivered) {
+  if (delivery !== "sent") {
+    // Revoke so a later Send invite creates a fresh pending invitation instead of hitting invitation_pending.
     await supabase.rpc("admin_revoke_invitation", { p_invitation_id: invited.data as string });
-    return { status: "error", error: "delivery_unavailable" };
+    return {
+      status: "error",
+      error: delivery === "unconfigured" ? "delivery_unavailable" : "delivery_failed",
+    };
   }
 
   revalidatePath(adminRoutes.team);

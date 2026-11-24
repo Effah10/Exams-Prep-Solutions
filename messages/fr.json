@@ -4640,6 +4640,7 @@
         "inviter_not_authorized": "La personne qui vous a invité(e) n'a plus le droit d'accorder cet accès. Demandez une nouvelle invitation.",
         "not_found": "Cet élément n'existe plus.",
         "delivery_unavailable": "L'envoi des e-mails d'invitation n'est pas configuré sur cet environnement ; aucune invitation n'a été créée.",
+        "delivery_failed": "L'e-mail d'invitation n'a pas pu être envoyé. Aucune invitation n'est restée en attente — réessayez dans un instant.",
         "unknown": "Une erreur s'est produite. Veuillez réessayer."
       }
     },

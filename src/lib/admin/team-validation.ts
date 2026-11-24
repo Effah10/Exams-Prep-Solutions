@@ -36,7 +36,11 @@ export const TEAM_ERROR_CODES = [
   "inviter_not_authorized",
   "not_found",
 ] as const;
-export type TeamErrorCode = (typeof TEAM_ERROR_CODES)[number] | "delivery_unavailable" | "unknown";
+export type TeamErrorCode =
+  | (typeof TEAM_ERROR_CODES)[number]
+  | "delivery_unavailable"
+  | "delivery_failed"
+  | "unknown";
 
 /** Maps a Postgres/PostgREST error message to a known code; never echoes raw database text. */
 export function teamErrorCode(error: { message?: string | null } | null | undefined): TeamErrorCode {

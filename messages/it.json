@@ -4640,6 +4640,7 @@
         "inviter_not_authorized": "Chi ti ha invitato non può più concedere questo accesso. Chiedi un nuovo invito.",
         "not_found": "Questo elemento non esiste più.",
         "delivery_unavailable": "L'invio delle email di invito non è configurato in questo ambiente, quindi non è stato creato alcun invito.",
+        "delivery_failed": "Non è stato possibile inviare l'email di invito. Nessun invito è rimasto in sospeso: riprova tra poco.",
         "unknown": "Si è verificato un errore. Riprova."
       }
     },

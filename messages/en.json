@@ -4640,6 +4640,7 @@
         "inviter_not_authorized": "The person who invited you no longer has permission to grant this access. Ask for a new invitation.",
         "not_found": "That record no longer exists.",
         "delivery_unavailable": "Invitation email delivery isn't configured on this environment, so no invitation was created.",
+        "delivery_failed": "The invitation email could not be sent. No invitation was left pending — try again in a moment.",
         "unknown": "Something went wrong. Please try again."
       }
     },
