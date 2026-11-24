@@ -7,6 +7,7 @@ import { ImportWorkspaceView } from "@/components/admin/import/import-views";
 import { adminScopeLabel } from "@/lib/admin/labels";
 import { adminNavGroups } from "@/lib/admin/navigation";
 import { isImportHarnessActive, loadHarnessDb } from "@/lib/import/harness-loader";
+import { importPrimaryPaperId } from "@/lib/import/mixed-destination";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +34,14 @@ export default async function ImportSaveHarnessBatchPage({
   const access = adminFixtureAccess(persona);
   const t = await getTranslations("admin.levels");
   const [papers, subjects] = await Promise.all([loadHarnessDraftPapers(), loadHarnessSubjects()]);
+  const destinationPaperId = importPrimaryPaperId({
+    examPaperId: batch.examPaperId,
+    sections: batch.sections.map((section) => ({
+      kind: section.kind,
+      examPaperId: section.examPaperId,
+      paperType: section.linkedPaper?.paperType ?? null,
+    })),
+  });
 
   return (
     <AdminShell
@@ -48,7 +57,7 @@ export default async function ImportSaveHarnessBatchPage({
         subjects={subjects.map((subject) => ({ id: subject.id, name: subject.name }))}
         topics={[]}
         listHref="/dev/import-save-harness"
-        paperHref={batch.examPaperId ? `/dev/import-save-harness/paper/${batch.examPaperId}` : undefined}
+        paperHref={destinationPaperId ? `/dev/import-save-harness/paper/${destinationPaperId}` : undefined}
         resume={resume === "1"}
       />
     </AdminShell>

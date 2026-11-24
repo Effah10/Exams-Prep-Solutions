@@ -23,6 +23,7 @@ test("save failures name the recoverable cause", () => {
   assert.equal(importSaveError({ message: "IMPORT_ITEM_LOCKED" }), "locked");
   assert.equal(importSaveError({ code: "P0001", message: "IMPORT_CONFLICT" }), "conflict");
   assert.equal(importSaveError({ code: "23505", message: "IMPORT_PAPER_LINK_CONFLICT" }), "paperLink");
+  assert.equal(importSaveError({ message: "IMPORT_MIXED_CAPACITY" }), "mixedCapacity");
   assert.equal(importSaveError({ message: "THEORY_ITEM_NOT_APPROVED" }), "notApproved");
   assert.equal(importSaveError({ message: "THEORY_SCOPE_UNRESOLVED" }), "scope");
   assert.equal(importSaveError({ message: "THEORY_SCOPE_STILL_PRESENT" }), "scope");

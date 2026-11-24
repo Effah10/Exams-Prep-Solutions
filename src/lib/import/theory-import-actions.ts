@@ -153,6 +153,84 @@ export async function linkImportSectionPaperAction(sectionId: string, paperId: s
   return { ok: true, updatedAt: new Date().toISOString() };
 }
 
+/** Link both Mixed import sections to one Mixed draft. Does not move saved section links. */
+export async function linkImportMixedPaperAction(batchId: string, paperId: string): Promise<TheoryActionResult> {
+  const session = await editor();
+  if (!session || !batchId || !paperId) return { error: "permission" };
+  const { error } = await session.supabase.rpc("admin_link_import_mixed_paper", {
+    p_batch_id: batchId,
+    p_paper_id: paperId,
+  });
+  if (error) return { error: importSaveError(error) };
+  revalidatePath(batchPath(batchId));
+  return { ok: true, updatedAt: new Date().toISOString() };
+}
+
+/** Staff choice between one Mixed paper and separate Objective/Theory papers. */
+export async function setImportDestinationModeAction(
+  batchId: string,
+  mode: "mixed" | "split",
+): Promise<TheoryActionResult> {
+  const session = await editor();
+  if (!session || !batchId || (mode !== "mixed" && mode !== "split")) return { error: "permission" };
+  const { data: batch } = await session.supabase.from("import_batches").select("id, summary").eq("id", batchId).maybeSingle();
+  if (!batch) return { error: "invalid" };
+  const summary =
+    batch.summary && typeof batch.summary === "object" && !Array.isArray(batch.summary)
+      ? { ...(batch.summary as Record<string, unknown>), destinationMode: mode }
+      : { destinationMode: mode };
+  const { error } = await session.supabase.from("import_batches").update({ summary }).eq("id", batchId);
+  if (error) return { error: importSaveError(error) };
+  revalidatePath(batchPath(batchId));
+  return { ok: true, updatedAt: new Date().toISOString() };
+}
+
+export async function createImportMixedPaperAction(input: {
+  batchId: string;
+  subjectId: string;
+  year: string;
+  paperNumber: string;
+  examBody: string;
+  expectedQuestionCount?: string;
+}): Promise<TheoryActionResult & { paperId?: string }> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  const year = input.year.trim();
+  if (!input.batchId || !input.subjectId || !/^\d{4}$/.test(year)) return { error: "invalid" };
+  const paperNumber = input.paperNumber.trim();
+  const expectedRaw = String(input.expectedQuestionCount ?? "").trim();
+  const expectedQuestionCount = expectedRaw ? Number(expectedRaw) : null;
+  if (expectedRaw && (!Number.isInteger(expectedQuestionCount) || expectedQuestionCount! < 1 || expectedQuestionCount! > 500)) {
+    return { error: "invalid" };
+  }
+  const { data: existing } = await session.supabase
+    .from("exam_papers")
+    .select("id, paper_number")
+    .eq("subject_id", input.subjectId)
+    .eq("paper_type", "mixed")
+    .eq("year", Number(year));
+  const duplicate = (existing ?? []).find((paper) => String(paper.paper_number ?? "") === paperNumber);
+  if (duplicate) return { error: "duplicatePaper", paperId: String(duplicate.id) };
+  const { data: created, error } = await session.supabase.rpc("admin_save_exam_paper", {
+    payload: {
+      subject_id: input.subjectId,
+      year: Number(year),
+      paper_number: paperNumber || null,
+      paper_type: "mixed",
+      exam_body: input.examBody.trim() || null,
+      duration_minutes: null,
+      instructions: null,
+      expected_question_count: expectedQuestionCount,
+      country_code: null,
+      session: null,
+    },
+  });
+  if (error || !created) return { error: error ? importSaveError(error) : "saveFailed" };
+  const linked = await linkImportMixedPaperAction(input.batchId, String(created));
+  if ("error" in linked) return linked;
+  return { ok: true, updatedAt: linked.updatedAt, paperId: String(created) };
+}
+
 export async function createImportSectionPaperAction(input: {
   sectionId: string;
   subjectId: string;

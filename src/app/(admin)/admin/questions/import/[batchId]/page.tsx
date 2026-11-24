@@ -6,6 +6,7 @@ import { ImportWorkspaceView } from "@/components/admin/import/import-views";
 import { AdminPermissionGate } from "@/components/admin/admin-permission-gate";
 import { adminRoutes } from "@/lib/constants/routes";
 import { attachDuplicateMatches, loadImportBatch } from "@/lib/import/import-batch-supabase";
+import { importPrimaryPaperId } from "@/lib/import/mixed-destination";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -26,14 +27,23 @@ export default async function AdminImportWorkspacePage({
   const batch = await loadImportBatch(supabase, batchId);
   if (!batch) notFound();
 
+  const destinationPaperId = importPrimaryPaperId({
+    examPaperId: batch.examPaperId,
+    sections: batch.sections.map((section) => ({
+      kind: section.kind,
+      examPaperId: section.examPaperId,
+      paperType: section.linkedPaper?.paperType ?? null,
+    })),
+  });
+
   const [{ data: papers }, { data: subjects }, { data: topics }] = await Promise.all([
     supabase.from("exam_papers").select("id, title, paper_type, subject_id, year, paper_number, exam_body, session, status, updated_at, subjects(name)").eq("status", "draft").order("updated_at", { ascending: false }).limit(100),
     supabase.from("subjects").select("id, name").eq("is_active", true).order("name"),
-    batch.examPaperId
+    destinationPaperId
       ? supabase
           .from("exam_papers")
           .select("subject_id")
-          .eq("id", batch.examPaperId)
+          .eq("id", destinationPaperId)
           .maybeSingle()
           .then(async ({ data: paper }) =>
             paper?.subject_id
@@ -43,13 +53,13 @@ export default async function AdminImportWorkspacePage({
       : Promise.resolve({ data: [] }),
   ]);
 
-  if (batch.examPaperId) {
-    const { data: paper } = await supabase.from("exam_papers").select("subject_id, title").eq("id", batch.examPaperId).maybeSingle();
-    if (paper?.title && !batch.paperTitle) batch.paperTitle = String(paper.title);
+  if (destinationPaperId) {
+    const { data: paper } = await supabase.from("exam_papers").select("subject_id, title").eq("id", destinationPaperId).maybeSingle();
+    if (paper?.title) batch.paperTitle = String(paper.title);
     if (paper?.subject_id) await attachDuplicateMatches(supabase, batch);
   }
 
-  const paperHref = batch.examPaperId ? `${adminRoutes.examPapers}/${batch.examPaperId}` : undefined;
+  const paperHref = destinationPaperId ? `${adminRoutes.examPapers}/${destinationPaperId}` : undefined;
 
   return (
     <AdminPermissionGate permission="content.draftWrite">

@@ -758,7 +758,9 @@ export function ImportWorkspace({
   };
 
   const membership = batch.paperMembership ?? null;
+  const sectionMemberships = batch.sectionMemberships ?? [];
   const missingFromPaper = membership ? Math.max(0, membership.savedTotal - membership.savedOnPaper) : 0;
+  const missingBySection = sectionMemberships.filter((row) => row.missing > 0);
   const busy = pendingKind !== null;
   const hasTheory = allItems.some((entry) => entry.item.itemKind === "theory");
   const hasObjective = allItems.some((entry) => entry.item.itemKind !== "theory");
@@ -1055,31 +1057,28 @@ export function ImportWorkspace({
               notes={tutorialNotes}
             />
           </div>
-          <ul className={styles.statusSummary} aria-label={t("batchProgressLabel")}>
-            <li>{t("progressNeeds", { count: batchCounts.needs })}</li>
-            <li>{t("progressReady", { count: batchCounts.ready })}</li>
-            <li data-testid="import-saved-from-batch">{t("progressSavedFromImport", { count: batchCounts.saved })}</li>
-            {membership ? <li data-testid="import-paper-total">{t("progressPaperTotal", { count: membership.paperTotal })}</li> : null}
-          </ul>
-          <p className={styles.batchMetaLine}>
-            <span data-testid="import-document-kind">
-              {documentKind === "mixed"
-                ? t("documentKindMixed", {
+          <p className={styles.batchMetaLine} data-testid="import-destination-line">
+            <span data-testid="import-paper-name">{paperName ?? t("noPaper")}</span>
+            {documentKind === "mixed" ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <span data-testid="import-document-kind">
+                  {t("documentKindMixed", {
                     objective: scopeTotals.objective,
                     theory: scopeTotals.theory,
-                  })
-                : documentKind
-                  ? paperTypesT(documentKind as "objective")
-                  : t("notSet")}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span data-testid="import-paper-name">{paperName ?? t("noPaper")}</span>
-            <span aria-hidden="true">·</span>
-            <span data-testid="import-progress">
-              {t("reviewSummary", { total: batchCounts.total, ready: batchCounts.ready, needs: batchCounts.needs })}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span data-testid="import-stage-status">{t(`stageStatus.${stageStatus}`)}</span>
+                  })}
+                </span>
+              </>
+            ) : null}
+          </p>
+          <p className={styles.progressPrimary} data-testid="import-progress">
+            {batchCounts.saved > 0 || batchCounts.ready === 0
+              ? t("progressSavedOfTotal", { saved: batchCounts.saved, total: batchCounts.total })
+              : t("reviewSummary", { total: batchCounts.total, ready: batchCounts.ready, needs: batchCounts.needs })}
+            {batchCounts.ready > 0 && batchCounts.saved > 0 ? (
+              <span> · {t("progressReady", { count: batchCounts.ready })}</span>
+            ) : null}
+            {batchCounts.needs > 0 ? <span> · {t("progressNeeds", { count: batchCounts.needs })}</span> : null}
           </p>
           {documentKind === "mixed" && batch.sections.length ? (
             <ul className={styles.sectionProgress} data-testid="import-section-progress" aria-label={t("sectionProgressLabel")}>
@@ -1088,15 +1087,26 @@ export function ImportWorkspace({
                 const saved = sectionItems.filter((entry) => entry.status === "saved").length;
                 const needs = sectionItems.filter((entry) => entry.status === "needs_review" || entry.status === "blocked").length;
                 const ready = sectionItems.filter((entry) => entry.status === "ready").length;
+                const destination = section.linkedPaper?.title || section.paperTitle || t("noPaper");
                 return (
-                  <li key={section.id}>
-                    {t("sectionProgressLine", {
-                      kind: paperTypesT(section.kind as "objective"),
-                      total: sectionItems.length,
-                      saved,
-                      ready,
-                      needs,
-                    })}
+                  <li key={section.id} data-testid={`import-section-progress-${section.kind}`}>
+                    <span>
+                      {t("sectionProgressShort", {
+                        kind: paperTypesT(section.kind as "objective"),
+                        saved,
+                        total: sectionItems.length,
+                      })}
+                    </span>
+                    {ready > 0 || needs > 0 ? (
+                      <span className={styles.sectionProgressMeta}>
+                        {ready > 0 ? t("progressReady", { count: ready }) : null}
+                        {ready > 0 && needs > 0 ? " · " : null}
+                        {needs > 0 ? t("progressNeeds", { count: needs }) : null}
+                      </span>
+                    ) : null}
+                    <span className={styles.sectionProgressMeta} data-testid={`import-section-destination-${section.kind}`}>
+                      {destination}
+                    </span>
                   </li>
                 );
               })}
@@ -1114,11 +1124,22 @@ export function ImportWorkspace({
               </li>
             ))}
           </ol>
-          {membership && missingFromPaper > 0 ? (
-            <p className={styles.membershipWarning} role="status" data-testid="import-membership-warning">
-              <AlertCircle aria-hidden="true" size={14} /> {t("savedNotOnPaper", { count: missingFromPaper })}
-            </p>
-          ) : null}
+          {missingBySection.length
+            ? missingBySection.map((row) => (
+                <p key={row.sectionId} className={styles.membershipWarning} role="status" data-testid={`import-membership-warning-${row.kind}`}>
+                  <AlertCircle aria-hidden="true" size={14} />{" "}
+                  {t("savedNotOnSectionPaper", {
+                    count: row.missing,
+                    kind: paperTypesT(row.kind),
+                    paper: row.paperTitle ?? t("noPaper"),
+                  })}
+                </p>
+              ))
+            : membership && missingFromPaper > 0 && !sectionMemberships.length ? (
+                <p className={styles.membershipWarning} role="status" data-testid="import-membership-warning">
+                  <AlertCircle aria-hidden="true" size={14} /> {t("savedNotOnPaper", { count: missingFromPaper })}
+                </p>
+              ) : null}
         </div>
         <div className={styles.batchActions} role="toolbar" aria-label={t("batchActionsTitle")}>
           {hasObjective ? (
@@ -1298,6 +1319,9 @@ export function ImportWorkspace({
         <div className={styles.paperBar} data-testid="import-paper-bar">
           {batch.sections.length ? (
             <ImportSections
+              batchId={batch.id}
+              documentKind={documentKind}
+              destinationPreference={batch.destinationModePreference}
               sections={batch.sections}
               items={batch.items}
               papers={papers}

@@ -10,6 +10,7 @@ import type { AdminSubjectRow } from "@/lib/content/manage-rules";
 import { plainPreview } from "@/lib/content/rich-text";
 import { overlayCanonicalPaperMarks, theoryItemCanSave } from "@/lib/import/theory-stage";
 import { applyTheoryReadiness, mapImportItemRow, type ImportBatchListItem, type ImportBatchRecord, type ImportSectionRecord } from "@/lib/import/import-batch-supabase";
+import { missingMembershipsByDestination } from "@/lib/import/mixed-destination";
 import {
   batchProgress,
   importDocumentKind,
@@ -595,15 +596,70 @@ export async function loadHarnessBatch(batchId?: string): Promise<ImportBatchRec
       }
     }
     let paperMembership: ImportBatchRecord["paperMembership"] = null;
-    if (row.exam_paper_id) {
-      const members = await db.query(`select question_id::text as question_id from public.exam_paper_questions where paper_id = $1`, [row.exam_paper_id]);
-      const ids = new Set(members.rows.map((member) => String(member.question_id)));
-      const saved = mapped.filter((item) => item.reviewState === "saved" && item.savedQuestionId);
-      paperMembership = {
-        paperTotal: ids.size,
-        savedOnPaper: saved.filter((item) => ids.has(item.savedQuestionId!)).length,
-        savedTotal: saved.length,
-      };
+    let sectionMemberships: ImportBatchRecord["sectionMemberships"];
+    let destinationModePreference: ImportBatchRecord["destinationModePreference"] = null;
+    const summaryObj = (row.summary ?? {}) as Record<string, unknown>;
+    if (summaryObj.destinationMode === "mixed" || summaryObj.destinationMode === "split") {
+      destinationModePreference = summaryObj.destinationMode;
+    }
+    const membershipPaperIds = [...new Set([...(row.exam_paper_id ? [String(row.exam_paper_id)] : []), ...paperIds])];
+    if (membershipPaperIds.length) {
+      const members = await db.query(
+        `select paper_id::text as paper_id, question_id::text as question_id from public.exam_paper_questions where paper_id = any($1::uuid[])`,
+        [membershipPaperIds],
+      );
+      const membersByPaper = new Map<string, Set<string>>();
+      for (const member of members.rows) {
+        const paperId = String(member.paper_id);
+        const set = membersByPaper.get(paperId) ?? new Set<string>();
+        set.add(String(member.question_id));
+        membersByPaper.set(paperId, set);
+      }
+      if (sections.length) {
+        const summary = missingMembershipsByDestination({
+          sections: sections.map((section) => ({
+            id: section.id,
+            kind: section.kind,
+            examPaperId: section.examPaperId,
+            paperTitle: section.paperTitle,
+            paperType: section.linkedPaper?.paperType ?? null,
+            questionCount: section.linkedPaper?.questionCount ?? null,
+          })),
+          items: mapped.map((item) => ({
+            sectionId: item.sectionId,
+            reviewState: item.reviewState,
+            savedQuestionId: item.savedQuestionId,
+          })),
+          membersByPaper,
+        });
+        paperMembership = {
+          paperTotal: [...membersByPaper.values()].reduce((sum, set) => sum + set.size, 0),
+          savedOnPaper: summary.overallOnPaper,
+          savedTotal: summary.overallSaved,
+        };
+        sectionMemberships = sections.map((section, index) => {
+          const rowMembership = summary.bySection[index];
+          return {
+            sectionId: section.id,
+            kind: section.kind,
+            paperId: rowMembership?.paperId ?? section.examPaperId,
+            paperTitle: rowMembership?.paperTitle ?? section.paperTitle,
+            paperType: rowMembership?.paperType ?? null,
+            savedTotal: rowMembership?.savedTotal ?? 0,
+            savedOnPaper: rowMembership?.savedOnPaper ?? 0,
+            missing: rowMembership?.missing ?? 0,
+            paperTotal: rowMembership?.paperTotal ?? 0,
+          };
+        });
+      } else if (row.exam_paper_id) {
+        const ids = membersByPaper.get(String(row.exam_paper_id)) ?? new Set<string>();
+        const saved = mapped.filter((item) => item.reviewState === "saved" && item.savedQuestionId);
+        paperMembership = {
+          paperTotal: ids.size,
+          savedOnPaper: saved.filter((item) => ids.has(item.savedQuestionId!)).length,
+          savedTotal: saved.length,
+        };
+      }
     }
     const markPaperIds = [...new Set([...(row.exam_paper_id ? [String(row.exam_paper_id)] : []), ...paperIds])];
     if (markPaperIds.length) {
@@ -616,6 +672,8 @@ export async function loadHarnessBatch(batchId?: string): Promise<ImportBatchRec
     }
     return {
       paperMembership,
+      sectionMemberships,
+      destinationModePreference,
       id: String(row.id),
       status: String(row.status) as ImportBatchStatus,
       sourceFilename: String(row.source_filename),
@@ -631,7 +689,7 @@ export async function loadHarnessBatch(batchId?: string): Promise<ImportBatchRec
       answerKey: null,
       answerMatchSummary: null,
       progress: batchProgress(mapped),
-      summary: (row.summary ?? {}) as Record<string, unknown>,
+      summary: summaryObj,
       paperSuggestions: [],
       rejectionCode: row.rejection_code ? String(row.rejection_code) : null,
       rejectionMessage: row.rejection_message ? String(row.rejection_message) : null,

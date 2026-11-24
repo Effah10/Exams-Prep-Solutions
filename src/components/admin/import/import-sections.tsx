@@ -9,16 +9,29 @@ import common from "@/components/admin/content/admin-content.module.css";
 import styles from "@/components/admin/import/import.module.css";
 import { adminRoutes } from "@/lib/constants/routes";
 import type { ImportBatchItemRecord, ImportPaperOption, ImportSectionRecord, ImportSubjectOption } from "@/lib/import/import-batch-supabase";
-import { createImportSectionPaperAction, linkImportSectionPaperAction } from "@/lib/import/theory-import-actions";
+import { importDestinationMode, importSharesMixedPaper } from "@/lib/import/mixed-destination";
+import {
+  createImportMixedPaperAction,
+  createImportSectionPaperAction,
+  linkImportMixedPaperAction,
+  linkImportSectionPaperAction,
+  setImportDestinationModeAction,
+} from "@/lib/import/theory-import-actions";
 import type { ImportSaveError } from "@/lib/import/rpc-errors";
 
 export function ImportSections({
+  batchId,
+  documentKind,
+  destinationPreference,
   sections,
   items,
   papers,
   subjects,
   onChanged,
 }: {
+  batchId: string;
+  documentKind: "objective" | "theory" | "mixed" | null;
+  destinationPreference?: "mixed" | "split" | null;
   sections: ImportSectionRecord[];
   items: ImportBatchItemRecord[];
   papers: ImportPaperOption[];
@@ -26,13 +39,240 @@ export function ImportSections({
   onChanged: (error?: ImportSaveError) => void;
 }) {
   const t = useTranslations("admin.import");
+  const [pending, startTransition] = useTransition();
   if (!sections.length) return null;
+
+  const mode = importDestinationMode({
+    documentKind,
+    preference: destinationPreference ?? null,
+    sections: sections.map((section) => ({
+      kind: section.kind,
+      examPaperId: section.examPaperId,
+      paperType: section.linkedPaper?.paperType ?? null,
+    })),
+  });
+  const lockedSplit = sections.some((section) => {
+    const sectionItems = items.filter((item) => item.sectionId === section.id);
+    return sectionItems.some((item) => item.reviewState === "saved" || item.savedQuestionId);
+  }) && !importSharesMixedPaper(
+    sections.map((section) => ({ kind: section.kind, examPaperId: section.examPaperId })),
+  );
+  const canSwitchToMixed = documentKind === "mixed" && !lockedSplit;
+
+  const setMode = (next: "mixed" | "split") => {
+    if (pending || next === mode) return;
+    if (next === "mixed" && lockedSplit) return;
+    startTransition(async () => {
+      const result = await setImportDestinationModeAction(batchId, next);
+      onChanged("error" in result ? result.error : undefined);
+    });
+  };
+
   return (
     <section id="import-sections" className={styles.sectionList} aria-label={t("sectionsTitle")}>
-      {sections.map((section) => (
-        <SectionCard key={section.id} section={section} items={items} papers={papers} subjects={subjects} onChanged={onChanged} />
-      ))}
+      {documentKind === "mixed" ? (
+        <div className={styles.destinationModeBar} data-testid="import-destination-mode">
+          <p className={styles.hint}>{t("destinationModeHint")}</p>
+          <div className={styles.destinationModeActions}>
+            <button
+              type="button"
+              className={mode === "mixed" ? common.button : common.buttonSecondary}
+              disabled={pending || !canSwitchToMixed}
+              data-testid="import-destination-mixed"
+              onClick={() => setMode("mixed")}
+            >
+              {t("useMixedPaper")}
+            </button>
+            <button
+              type="button"
+              className={mode === "split" ? common.button : common.buttonSecondary}
+              disabled={pending}
+              data-testid="import-destination-split"
+              onClick={() => setMode("split")}
+            >
+              {t("useSeparatePapers")}
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {mode === "mixed" && documentKind === "mixed" ? (
+        <MixedDestinationCard
+          batchId={batchId}
+          sections={sections}
+          items={items}
+          papers={papers}
+          subjects={subjects}
+          onChanged={onChanged}
+        />
+      ) : (
+        sections.map((section) => (
+          <SectionCard key={section.id} section={section} items={items} papers={papers} subjects={subjects} onChanged={onChanged} />
+        ))
+      )}
     </section>
+  );
+}
+
+function MixedDestinationCard({
+  batchId,
+  sections,
+  items,
+  papers,
+  subjects,
+  onChanged,
+}: {
+  batchId: string;
+  sections: ImportSectionRecord[];
+  items: ImportBatchItemRecord[];
+  papers: ImportPaperOption[];
+  subjects: ImportSubjectOption[];
+  onChanged: (error?: ImportSaveError) => void;
+}) {
+  const t = useTranslations("admin.import");
+  const papersT = useTranslations("admin.examPapers");
+  const [paperId, setPaperId] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [changing, setChanging] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const shared = importSharesMixedPaper(sections.map((section) => ({ kind: section.kind, examPaperId: section.examPaperId })));
+  const linked = sections.find((section) => section.examPaperId)?.linkedPaper ?? null;
+  const locked = items.some((item) => item.reviewState === "saved" || item.savedQuestionId);
+  const savedFromImport = items.filter((item) => item.reviewState === "saved" && item.savedQuestionId).length;
+  const mixedPapers = papers.filter((paper) => paper.paperType === "mixed");
+  const detected = sections.find((section) => section.kind === "objective")?.detected
+    ?? sections.find((section) => section.kind === "theory")?.detected
+    ?? {
+      subject: null,
+      year: null,
+      paperNumber: null,
+      examBody: null,
+      paperType: null,
+      durationMinutes: null,
+      marks: null,
+      selectionRule: null,
+      sharedPrompts: [] as string[],
+    };
+  const showLinkControls = (!shared || changing) && !locked;
+
+  const options = useMemo(
+    () => [
+      { value: "", label: t("chooseMixedPaperPlaceholder") },
+      ...mixedPapers.map((paper) => ({
+        value: paper.id,
+        label: paperLabel(paper, subjects, papersT),
+        aliases: [paper.subjectName, paper.examBody, paper.year != null ? String(paper.year) : "", paper.title].filter(Boolean) as string[],
+      })),
+    ],
+    [mixedPapers, papersT, subjects, t],
+  );
+
+  const link = () => {
+    if (!paperId || locked || pending) return;
+    startTransition(async () => {
+      const result = await linkImportMixedPaperAction(batchId, paperId);
+      if (!("error" in result)) setChanging(false);
+      onChanged("error" in result ? result.error : undefined);
+    });
+  };
+
+  const linkedLabel = linked
+    ? [linked.subject, linked.year, linked.examBody, paperTypeName(papersT, linked.paperType, papersT("types.mixed")), linked.paperNumber ? `#${linked.paperNumber}` : null]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
+
+  return (
+    <article className={styles.sectionCard} data-testid="import-mixed-destination">
+      <header className={styles.sectionCardHead}>
+        <div className={styles.sectionHeadMain}>
+          <strong>{linked?.title || t("mixedDestinationTitle")}</strong>
+          <span className={styles.statusTag}>{papersT("types.mixed")}</span>
+          <span className={styles.sectionMeta}>{t("sectionQuestionCount", { count: items.length })}</span>
+          <span className={styles.sectionMeta} data-testid="import-mixed-saved">
+            {t("sectionSavedFromImport", { count: savedFromImport })}
+          </span>
+          <span className={styles.statusTag} data-status={shared ? "ready" : "needs_review"} data-testid="import-mixed-link-status">
+            {shared ? t("sectionLinkedShort") : t("sectionUnlinkedShort")}
+          </span>
+        </div>
+      </header>
+      {shared && linked ? (
+        <div className={styles.linkedSummary} data-testid="import-mixed-paper">
+          <p className={styles.hint}>
+            {t("linkedTo", { label: linkedLabel })}
+            {linked.questionCount != null ? ` · ${t("sectionPaperTotal", { count: linked.questionCount })}` : null}
+          </p>
+          <div className={styles.linkedActions}>
+            <Link href={`${adminRoutes.examPapers}/${linked.id}`} className={styles.metaLink} data-testid="import-open-mixed-paper">
+              {t("openPaper")}
+            </Link>
+            {locked ? (
+              <p className={styles.hint}>{t("sectionLocked")}</p>
+            ) : (
+              <button
+                type="button"
+                className={common.buttonQuiet}
+                disabled={pending}
+                aria-expanded={changing}
+                onClick={() => {
+                  setChanging((open) => !open);
+                  setCreating(false);
+                }}
+                data-testid="import-change-mixed-paper"
+              >
+                {t("changePaper")}
+              </button>
+            )}
+          </div>
+        </div>
+      ) : (
+        <p className={styles.hint} data-testid="import-mixed-unlinked-hint">{t("mixedDestinationHint")}</p>
+      )}
+      {showLinkControls ? (
+        <div className={styles.sectionActions} data-testid="import-mixed-actions">
+          <div className={styles.sectionLink}>
+            <span id="import-mixed-paper-label" className="sr-only">{t("linkExistingPaper")}</span>
+            <AdminSelect
+              id="import-mixed-link-select"
+              labelId="import-mixed-paper-label"
+              value={paperId}
+              onChange={setPaperId}
+              options={options}
+              disabled={pending}
+              search={{ label: t("searchPapersPlaceholder"), noMatches: t("noMatchingPapers"), searchFrom: 0 }}
+            />
+          </div>
+          <button type="button" className={common.buttonSecondary} disabled={pending || !paperId} onClick={link} data-testid="import-link-mixed-paper">
+            {t("attachMixedPaper")}
+          </button>
+          <button
+            type="button"
+            className={common.buttonSecondary}
+            aria-expanded={creating}
+            disabled={pending}
+            onClick={() => setCreating((open) => !open)}
+            data-testid="import-create-mixed-toggle"
+          >
+            {t("createMixedPaper")}
+          </button>
+        </div>
+      ) : null}
+      {creating && showLinkControls ? (
+        <CreateMixedPaper
+          batchId={batchId}
+          subjects={subjects}
+          detected={detected}
+          detectedItemCount={items.length}
+          pending={pending}
+          startTransition={startTransition}
+          onClose={() => setCreating(false)}
+          onChanged={(error) => {
+            if (!error) setChanging(false);
+            onChanged(error);
+          }}
+        />
+      ) : null}
+    </article>
   );
 }
 
@@ -58,8 +298,8 @@ function SectionCard({
   const sectionItems = items.filter((item) => item.sectionId === section.id);
   const savedFromSection = sectionItems.filter((item) => item.reviewState === "saved" && item.savedQuestionId).length;
   const locked = sectionItems.some((item) => item.reviewState === "saved" || item.savedQuestionId);
-  const compatible = papers.filter((paper) => paper.paperType === section.kind);
-  const mismatched = papers.filter((paper) => paper.paperType && paper.paperType !== section.kind);
+  const compatible = papers.filter((paper) => paper.paperType === section.kind || paper.paperType === "mixed");
+  const mismatched = papers.filter((paper) => paper.paperType && paper.paperType !== section.kind && paper.paperType !== "mixed");
   const detected = section.detected;
   const linked = section.linkedPaper;
   const isLinked = Boolean(linked?.id || section.examPaperId);
@@ -274,6 +514,13 @@ function paperLabel(
   return parts.length ? parts.join(" · ") : paper.title;
 }
 
+function subjectOptions(subjects: ImportSubjectOption[], chooseLabel: string) {
+  return [
+    { value: "", label: chooseLabel },
+    ...subjects.map((subject) => ({ value: subject.id, label: subject.name, aliases: [subject.name] })),
+  ];
+}
+
 function CreatePaper({
   section,
   subjects,
@@ -295,7 +542,9 @@ function CreatePaper({
 }) {
   const t = useTranslations("admin.import");
   const papersT = useTranslations("admin.examPapers");
-  const matchedSubject = subjects.find((subject) => subject.name.toLowerCase() === (section.detected.subject ?? "").toLowerCase());
+  const matchedSubject = subjects.find(
+    (subject) => subject.name.toLowerCase() === (section.detected.subject ?? section.linkedPaper?.subject ?? "").trim().toLowerCase(),
+  );
   const [subjectId, setSubjectId] = useState(matchedSubject?.id ?? "");
   const [year, setYear] = useState(section.detected.year ?? "");
   const [paperNumber, setPaperNumber] = useState(section.detected.paperNumber ?? "");
@@ -347,19 +596,18 @@ function CreatePaper({
           </label>
         </div>
       ) : null}
-      <label>
-        <span className={common.label}>{t("detectedSubject")}</span>
-        <select
-          className={common.input}
-          required
+      <div>
+        <span className={common.label} id={`import-create-subject-label-${section.ordinal}`}>{t("detectedSubject")}</span>
+        <AdminSelect
+          id={`import-create-subject-${section.ordinal}`}
+          labelId={`import-create-subject-label-${section.ordinal}`}
           value={subjectId}
-          onChange={(event) => setSubjectId(event.target.value)}
-          data-testid={`import-create-subject-${section.ordinal}`}
-        >
-          <option value="">{t("chooseSubject")}</option>
-          {subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
-        </select>
-      </label>
+          onChange={setSubjectId}
+          options={subjectOptions(subjects, t("chooseSubject"))}
+          disabled={busy}
+          search={{ label: papersT("searchSubjects"), noMatches: t("noMatchingSubjects"), searchFrom: 0 }}
+        />
+      </div>
       <label>
         <span className={common.label}>{t("detectedYear")}</span>
         <input
@@ -403,6 +651,116 @@ function CreatePaper({
       <div className={styles.createPaperActions}>
         <button type="button" className={common.buttonSecondary} disabled={busy} onClick={onClose}>{t("createPaperCancel")}</button>
         <button type="submit" className={common.button} disabled={busy || !subjectId || needsConfirm} data-testid={`import-create-submit-${section.ordinal}`}>
+          {t("createAndLink")}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function CreateMixedPaper({
+  batchId,
+  subjects,
+  detected,
+  detectedItemCount,
+  pending,
+  startTransition,
+  onClose,
+  onChanged,
+}: {
+  batchId: string;
+  subjects: ImportSubjectOption[];
+  detected: ImportSectionRecord["detected"];
+  detectedItemCount: number;
+  pending: boolean;
+  startTransition: (action: () => Promise<void>) => void;
+  onClose: () => void;
+  onChanged: (error?: ImportSaveError) => void;
+}) {
+  const t = useTranslations("admin.import");
+  const papersT = useTranslations("admin.examPapers");
+  const matchedSubject = subjects.find((subject) => subject.name.toLowerCase() === (detected.subject ?? "").trim().toLowerCase());
+  const [subjectId, setSubjectId] = useState(matchedSubject?.id ?? "");
+  const [year, setYear] = useState(detected.year ?? "");
+  const [paperNumber, setPaperNumber] = useState(detected.paperNumber ?? "");
+  const [examBody, setExamBody] = useState(detected.examBody ?? "");
+  const [expectedCount, setExpectedCount] = useState(detectedItemCount ? String(detectedItemCount) : "");
+  const [submitting, setSubmitting] = useState(false);
+  const busy = pending || submitting;
+
+  return (
+    <form
+      className={styles.createPaper}
+      data-testid="import-create-mixed-paper"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (busy || !subjectId) return;
+        setSubmitting(true);
+        startTransition(async () => {
+          try {
+            const result = await createImportMixedPaperAction({
+              batchId,
+              subjectId,
+              year,
+              paperNumber,
+              examBody,
+              expectedQuestionCount: expectedCount,
+            });
+            if ("error" in result) {
+              onChanged(result.error);
+              return;
+            }
+            onClose();
+            onChanged(undefined);
+          } finally {
+            setSubmitting(false);
+          }
+        });
+      }}
+    >
+      <p className={styles.hint}>{t("createMixedPaperHint")}</p>
+      <div>
+        <span className={common.label} id="import-create-mixed-subject-label">{t("detectedSubject")}</span>
+        <AdminSelect
+          id="import-create-mixed-subject"
+          labelId="import-create-mixed-subject-label"
+          value={subjectId}
+          onChange={setSubjectId}
+          options={subjectOptions(subjects, t("chooseSubject"))}
+          disabled={busy}
+          search={{ label: papersT("searchSubjects"), noMatches: t("noMatchingSubjects"), searchFrom: 0 }}
+        />
+      </div>
+      <label>
+        <span className={common.label}>{t("detectedYear")}</span>
+        <input className={common.input} required inputMode="numeric" value={year} onChange={(event) => setYear(event.target.value)} />
+      </label>
+      <label>
+        <span className={common.label}>{t("detectedPaperType")}</span>
+        <input className={common.input} value={papersT("types.mixed")} readOnly />
+      </label>
+      <label>
+        <span className={common.label}>{t("detectedPaperNumber")}</span>
+        <input className={common.input} value={paperNumber} onChange={(event) => setPaperNumber(event.target.value)} />
+      </label>
+      <label>
+        <span className={common.label}>{t("examBody")}</span>
+        <input className={common.input} value={examBody} onChange={(event) => setExamBody(event.target.value)} />
+      </label>
+      <label>
+        <span className={common.label}>{papersT("fields.expectedQuestionCount")}</span>
+        <input
+          className={common.input}
+          inputMode="numeric"
+          min={1}
+          max={500}
+          value={expectedCount}
+          onChange={(event) => setExpectedCount(event.target.value)}
+        />
+      </label>
+      <div className={styles.createPaperActions}>
+        <button type="button" className={common.buttonSecondary} disabled={busy} onClick={onClose}>{t("createPaperCancel")}</button>
+        <button type="submit" className={common.button} disabled={busy || !subjectId} data-testid="import-create-mixed-submit">
           {t("createAndLink")}
         </button>
       </div>

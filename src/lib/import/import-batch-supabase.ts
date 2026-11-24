@@ -24,6 +24,7 @@ import {
   normalizeTheoryPrompt,
   type PaperNumberOccupancy,
 } from "@/lib/import/exact-reuse";
+import { missingMembershipsByDestination } from "@/lib/import/mixed-destination";
 import {
   buildPaperImportPlan,
   overlayCanonicalPaperMarks,
@@ -139,11 +140,25 @@ export type ImportPaperMembership = {
   savedTotal: number;
 };
 
+export type ImportSectionMembership = {
+  sectionId: string;
+  kind: "objective" | "theory";
+  paperId: string | null;
+  paperTitle: string | null;
+  paperType: string | null;
+  savedTotal: number;
+  savedOnPaper: number;
+  missing: number;
+  paperTotal: number;
+};
+
 export type ImportBatchRecord = ImportBatchListItem & {
   sourceSha256: string;
   answerKey: AnswerKeyParseResult | null;
   answerMatchSummary: AnswerMatchSummary | null;
   paperMembership?: ImportPaperMembership | null;
+  sectionMemberships?: ImportSectionMembership[];
+  destinationModePreference?: "mixed" | "split" | null;
   paperSuggestions: ExtractionResult["paperSuggestions"];
   rejectionCode: string | null;
   rejectionMessage: string | null;
@@ -369,6 +384,26 @@ export async function loadImportPaperMembership(
   };
 }
 
+/** Membership sets for every section destination (split or shared Mixed). */
+export async function loadImportSectionMemberships(
+  supabase: Pick<Client, "from">,
+  paperIds: string[],
+): Promise<Map<string, Set<string>>> {
+  const unique = [...new Set(paperIds.filter(Boolean))];
+  const map = new Map<string, Set<string>>();
+  if (!unique.length) return map;
+  const { data, error } = await supabase.from("exam_paper_questions").select("paper_id, question_id").in("paper_id", unique);
+  if (error || !data) return map;
+  for (const row of data) {
+    const paperId = String((row as { paper_id: unknown }).paper_id);
+    const questionId = String((row as { question_id: unknown }).question_id);
+    const set = map.get(paperId) ?? new Set<string>();
+    set.add(questionId);
+    map.set(paperId, set);
+  }
+  return map;
+}
+
 export async function listImportBatches(
   supabase: Client,
   options?: { includeArchived?: boolean; archivedOnly?: boolean },
@@ -571,16 +606,64 @@ export async function loadImportBatch(supabase: Client, batchId: string): Promis
     await loadCanonicalPaperMarks(supabase, paperIds),
   );
   const withOccupancy = await attachTheoryPaperOccupancy(supabase, mapped, sections);
-  const [paperMembership, reviewerNames] = await Promise.all([
-    loadImportPaperMembership(supabase, batch.exam_paper_id, withOccupancy),
-    loadReviewerNames(supabase, reviewerIds(withOccupancy)),
+  const sectionPaperIds = sections.map((section) => section.examPaperId).filter((id): id is string => Boolean(id));
+  const membersByPaper = await loadImportSectionMemberships(supabase, [
+    ...sectionPaperIds,
+    ...(batch.exam_paper_id ? [String(batch.exam_paper_id)] : []),
   ]);
+  const membershipSummary = sections.length
+    ? missingMembershipsByDestination({
+        sections: sections.map((section) => ({
+          id: section.id,
+          kind: section.kind,
+          examPaperId: section.examPaperId,
+          paperTitle: section.linkedPaper?.title ?? section.paperTitle,
+          paperType: section.linkedPaper?.paperType ?? null,
+          questionCount: section.linkedPaper?.questionCount ?? null,
+        })),
+        items: withOccupancy.map((item) => ({
+          sectionId: item.sectionId,
+          reviewState: item.reviewState,
+          savedQuestionId: item.savedQuestionId,
+        })),
+        membersByPaper,
+      })
+    : null;
+  const paperMembership = membershipSummary
+    ? {
+        paperTotal: [...membersByPaper.values()].reduce((sum, set) => sum + set.size, 0),
+        savedOnPaper: membershipSummary.overallOnPaper,
+        savedTotal: membershipSummary.overallSaved,
+      }
+    : await loadImportPaperMembership(supabase, batch.exam_paper_id, withOccupancy);
+  const sectionMemberships: ImportSectionMembership[] | undefined = membershipSummary
+    ? sections.map((section, index) => {
+        const row = membershipSummary.bySection[index];
+        return {
+          sectionId: section.id,
+          kind: section.kind,
+          paperId: row?.paperId ?? section.examPaperId,
+          paperTitle: row?.paperTitle ?? section.paperTitle,
+          paperType: row?.paperType ?? section.linkedPaper?.paperType ?? null,
+          savedTotal: row?.savedTotal ?? 0,
+          savedOnPaper: row?.savedOnPaper ?? 0,
+          missing: row?.missing ?? 0,
+          paperTotal: row?.paperTotal ?? 0,
+        };
+      })
+    : undefined;
+  const reviewerNames = await loadReviewerNames(supabase, reviewerIds(withOccupancy));
   const paper = batch.exam_paper_id ? facts.get(batch.exam_paper_id) : undefined;
   const documentRole = parseDocumentRole(batch.document_role);
   const answerKey = parseAnswerKey(batch.answer_key);
   const answerMatchSummary = parseAnswerMatchSummary(batch.answer_match_summary);
+  const summary = (batch.summary as Record<string, unknown>) ?? {};
+  const destinationModePreference =
+    summary.destinationMode === "mixed" || summary.destinationMode === "split" ? summary.destinationMode : null;
   return {
     paperMembership,
+    sectionMemberships,
+    destinationModePreference,
     id: batch.id,
     status: batch.status as ImportBatchStatus,
     sourceFilename: batch.source_filename,
@@ -597,7 +680,7 @@ export async function loadImportBatch(supabase: Client, batchId: string): Promis
     answerKey,
     answerMatchSummary,
     progress: batchProgress(withOccupancy),
-    summary: (batch.summary as Record<string, unknown>) ?? {},
+    summary,
     paperSuggestions: (batch.paper_suggestions as ExtractionResult["paperSuggestions"]) ?? [],
     rejectionCode: batch.rejection_code,
     rejectionMessage: batch.rejection_message,

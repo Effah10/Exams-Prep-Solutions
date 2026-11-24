@@ -25,6 +25,7 @@ export type ImportSaveError =
   | "scope"
   | "marks"
   | "duplicatePaper"
+  | "mixedCapacity"
   | "notFound"
   | "storageFailed";
 
@@ -44,6 +45,7 @@ export function importSaveError(error: RpcErrorLike | null | undefined): ImportS
   }
   if (message.includes("IMPORT_PAPER_REQUIRED")) return "paperRequired";
   if (message.includes("IMPORT_PAPER_LINK_CONFLICT")) return "paperLink";
+  if (message.includes("IMPORT_MIXED_CAPACITY")) return "mixedCapacity";
   if (message.includes("IMPORT_ITEM_LOCKED")) return "locked";
   if (message.includes("IMPORT_QUESTION_PROTECTED")) return "protected";
   if (message.includes("ADMIN_PERMISSION_DENIED")) return "permission";

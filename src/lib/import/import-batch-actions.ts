@@ -52,6 +52,7 @@ import {
   snapshotImportItemForRecovery,
   type PreservedImportSnapshot,
 } from "@/lib/import/mixed-recovery";
+import { mixedImportCapacityViolation } from "@/lib/import/mixed-destination";
 import { classifyImportUploadFailure } from "@/lib/import/upload-errors";
 import { isImportHarnessActive, loadHarnessDb } from "@/lib/import/harness-loader";
 import {
@@ -91,6 +92,22 @@ async function linkCompatibleSectionPaper(
   const { data: paper } = await supabase.from("exam_papers").select("paper_type").eq("id", paperId).maybeSingle();
   const paperType = paper?.paper_type ? String(paper.paper_type) : null;
   if (!paperType || paperType === "practical") return;
+  // Starting from a Mixed draft links both sections to that one paper.
+  if (paperType === "mixed") {
+    const unlinked = batch.sections.filter(
+      (entry) =>
+        !entry.examPaperId &&
+        (entry.kind === "objective" || entry.kind === "theory") &&
+        importSectionPaperCompatible(entry.kind, paperType),
+    );
+    if (unlinked.length >= 2) {
+      await supabase.rpc("admin_link_import_mixed_paper", {
+        p_batch_id: batch.id,
+        p_paper_id: paperId,
+      });
+      return;
+    }
+  }
   const section = batch.sections.find(
     (entry) =>
       !entry.examPaperId &&
@@ -1097,7 +1114,7 @@ export type BulkSaveItemResult = {
 };
 
 export type BulkSaveResult =
-  | { error: "permission" | "notFound" | "paperRequired" | "invalid" | "paperTypeConflict" }
+  | { error: "permission" | "notFound" | "paperRequired" | "invalid" | "paperTypeConflict" | "mixedCapacity" }
   | { ok: true; results: BulkSaveItemResult[] };
 
 /** A few items per call keeps progress visible without one request per question. */
@@ -1160,6 +1177,22 @@ export async function saveReadyImportItemsAction(batchId: string, entries: BulkS
       return Boolean(batchRow.exam_paper_id);
     });
     return { error: anyPaper ? "paperTypeConflict" : "paperRequired" };
+  }
+
+  const savingOntoMixed = entries.some((entry) => {
+    const item = batch.items.find((row) => row.id === entry.itemId);
+    if (!item) return false;
+    const section = item.sectionId ? batch.sections.find((row) => row.id === item.sectionId) : null;
+    return (section?.linkedPaper?.paperType ?? batch.paperType) === "mixed";
+  });
+  if (savingOntoMixed) {
+    const capacity = mixedImportCapacityViolation(
+      entries.map((entry) => {
+        const item = batch.items.find((row) => row.id === entry.itemId);
+        return { itemKind: item?.itemKind, sourceNumber: item?.sourceNumber ?? null };
+      }),
+    );
+    if (capacity) return { error: "mixedCapacity" };
   }
 
   const { data: rows, error: rowsError } = await session.supabase
