@@ -5,7 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { adminQuestionRoutes } from "@/components/admin/content/content-routes";
 import { QuestionDetailView, QuestionLoadError } from "@/components/admin/content/question-views";
 import { getAdminContext } from "@/lib/admin/access";
-import { hasAdminPermission } from "@/lib/admin/permissions";
+import { hasAdminPermission, hasContentDraftWrite } from "@/lib/admin/permissions";
 import { loadTheoryAutoGuideAction } from "@/lib/admin/theory-auto-guide-actions";
 import { theoryAutoProcessingStatus } from "@/lib/admin/theory-auto-processing";
 import { questionStatusAction, saveQuestionAction } from "@/lib/content/question-actions";
@@ -44,7 +44,7 @@ export default async function AdminQuestionPage({
       autoGuideUnavailable={Boolean(guide && !guide.ok)}
       autoProcessing={canMark ? theoryAutoProcessingStatus() : null}
       autoSetupHref={canMark ? `${adminRoutes.theoryMarking}?tab=setup` : null}
-      permissions={{ edit: hasAdminPermission(context.access, "content.edit"), publish: hasAdminPermission(context.access, "content.publish") }}
+      permissions={{ edit: hasContentDraftWrite(context.access), publish: hasAdminPermission(context.access, "content.publish") }}
       notice={parseQuestionNotice(query.notice)}
       from={from}
       routes={adminQuestionRoutes}

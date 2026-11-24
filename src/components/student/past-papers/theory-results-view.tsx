@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 
+import { RichContent } from "@/components/content/rich-content";
 import { StudentExamWatermark, studentExamWatermarkHost } from "@/components/student/exam/student-exam-watermark";
 import { TheoryAutoStatus } from "@/components/student/past-papers/theory-auto-status";
 import { CompletionCelebration } from "@/components/student/results/completion-celebration";
 import { StudentBreadcrumb } from "@/components/student/student-breadcrumb";
 import { useStudentResultsUnread } from "@/components/student/results/results-unread-provider";
+import { buildResolveAssetUrl } from "@/lib/content/eps-assets";
 import type { TheoryAutoStudentState } from "@/lib/student/past-papers/auto-state";
 import {
   theoryPastPaperCounts,
@@ -65,6 +67,10 @@ export function TheoryResultsView({
   const submittedQuestions = useMemo(
     () => session.questions.filter((question) => theoryQuestionIncluded(question)),
     [session.questions],
+  );
+  const resolveAssetUrl = useMemo(
+    () => (session.assetUrls ? buildResolveAssetUrl(session.assetUrls) : undefined),
+    [session.assetUrls],
   );
   const counts = theoryPastPaperCounts(session.questions);
   const { refresh: refreshUnread } = useStudentResultsUnread();
@@ -192,13 +198,15 @@ export function TheoryResultsView({
 
                 <div className={styles.questionBlock}>
                   <p className={styles.theoryLabel}>{t("questionPrompt")}</p>
-                  <p className={styles.questionPrompt}>{question.question.questionText}</p>
+                  <RichContent source={question.question.questionText} className={styles.questionPrompt} resolveAssetUrl={resolveAssetUrl} />
                 </div>
 
                 {lines.map((line) => (
                   <div key={line.key} className={styles.answerBlock}>
                     <p className={styles.theoryLabel}>{line.label ? t("answerLabel", { part: line.label }) : t("yourAnswer")}</p>
-                    {line.prompt && line.prompt !== question.question.questionText ? <p className={styles.partPrompt}>{line.prompt}</p> : null}
+                    {line.prompt && line.prompt !== question.question.questionText ? (
+                      <RichContent source={line.prompt} className={styles.partPrompt} resolveAssetUrl={resolveAssetUrl} />
+                    ) : null}
                     <p className={styles.responseText}>{line.text || t("noResponse")}</p>
                     {result && line.awarded !== null && line.maximum !== null ? (
                       <p className={styles.partResult}>{t("assessed.partMarks", { awarded: format.number(line.awarded), maximum: format.number(line.maximum) })}</p>

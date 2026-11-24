@@ -7,6 +7,7 @@ import type { AuthenticatedUser } from "@/lib/auth/require-user";
 import {
   canManageTeam,
   hasAdminPermission,
+  hasContentDraftWrite,
   parseAdminAccess,
   type AdminAccess,
   type AdminPermission,
@@ -62,14 +63,20 @@ export type PermissionGate =
   | { ok: true; auth: AuthenticatedUser; access: AdminAccess }
   | { ok: false; reason: "denied" | "forbidden" };
 
-export async function requireAdminPermission(permission: AdminPermission | "team"): Promise<PermissionGate> {
+export type AdminGatePermission = AdminPermission | "team" | "content.draftWrite";
+
+export async function requireAdminPermission(permission: AdminGatePermission): Promise<PermissionGate> {
   const context = await getAdminContext();
   if (context.state !== "ok") {
     return { ok: false, reason: context.state === "denied" ? "denied" : "forbidden" };
   }
 
   const allowed =
-    permission === "team" ? canManageTeam(context.access) : hasAdminPermission(context.access, permission);
+    permission === "team"
+      ? canManageTeam(context.access)
+      : permission === "content.draftWrite"
+        ? hasContentDraftWrite(context.access)
+        : hasAdminPermission(context.access, permission);
 
   return allowed ? { ok: true, auth: context.auth, access: context.access } : { ok: false, reason: "forbidden" };
 }

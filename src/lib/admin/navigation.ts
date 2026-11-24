@@ -1,26 +1,34 @@
 import { adminRoutes } from "../constants/routes.ts";
-import { canManageTeam, hasAdminPermission, type AdminAccess, type AdminPermission } from "./permissions.ts";
+import {
+  canManageTeam,
+  hasAdminPermission,
+  hasContentDraftWrite,
+  type AdminAccess,
+  type AdminPermission,
+} from "./permissions.ts";
 
 export const ADMIN_NAV_GROUPS = ["overview", "learning", "people", "operations", "system"] as const;
 export type AdminNavGroup = (typeof ADMIN_NAV_GROUPS)[number];
 
 export type AdminNavItemId = "dashboard" | "subjects" | "questions" | "examPapers" | "tutorSources" | "tutorAnswer" | "students" | "theoryMarking" | "rankings" | "team" | "support" | "audit";
 
+export type AdminRouteRequirement = AdminPermission | "team" | "content.draftWrite" | null;
+
 export type AdminNavItem = {
   id: AdminNavItemId;
   href: string;
   group: AdminNavGroup;
-  /** null = any configured admin; "team" = team managers only. */
-  requires: AdminPermission | "team" | null;
+  /** null = any configured admin; "team" = team managers only; "content.draftWrite" = edit or contribute. */
+  requires: AdminRouteRequirement;
 };
 
 /** Only destinations that exist. Planned pages are added when they ship. */
 export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
   { id: "dashboard", href: adminRoutes.dashboard, group: "overview", requires: null },
-  { id: "subjects", href: adminRoutes.subjects, group: "learning", requires: "content.view" },
+  { id: "subjects", href: adminRoutes.subjects, group: "learning", requires: "content.edit" },
   { id: "questions", href: adminRoutes.questions, group: "learning", requires: "content.view" },
   { id: "examPapers", href: adminRoutes.examPapers, group: "learning", requires: "content.view" },
-  { id: "tutorSources", href: adminRoutes.tutorSources, group: "learning", requires: "content.view" },
+  { id: "tutorSources", href: adminRoutes.tutorSources, group: "learning", requires: "content.edit" },
   { id: "tutorAnswer", href: adminRoutes.tutorAnswer, group: "learning", requires: "content.edit" },
   { id: "students", href: adminRoutes.students, group: "people", requires: "students.view" },
   { id: "theoryMarking", href: adminRoutes.theoryMarking, group: "people", requires: "assessments.mark" },
@@ -30,11 +38,16 @@ export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
   { id: "audit", href: adminRoutes.audit, group: "system", requires: "audit.view" },
 ];
 
+function meetsRequirement(access: AdminAccess, requires: Exclude<AdminRouteRequirement, null>) {
+  if (requires === "team") return canManageTeam(access);
+  if (requires === "content.draftWrite") return hasContentDraftWrite(access);
+  return hasAdminPermission(access, requires);
+}
+
 export function canSeeNavItem(item: AdminNavItem, access: AdminAccess | null) {
   if (!access || access.status !== "active") return item.id === "dashboard";
   if (item.requires === null) return true;
-  if (item.requires === "team") return canManageTeam(access);
-  return hasAdminPermission(access, item.requires);
+  return meetsRequirement(access, item.requires);
 }
 
 export function adminNavGroups(access: AdminAccess | null) {
@@ -44,23 +57,23 @@ export function adminNavGroups(access: AdminAccess | null) {
   })).filter((entry) => entry.items.length > 0);
 }
 
-type AdminRouteRequirement = AdminNavItem["requires"];
-
 const ROUTE_ID = "[A-Za-z0-9-]{1,64}";
 
 /** Every real admin page and the permission its server gate enforces. Order matters: `/new` before `[id]`. */
 const ADMIN_ROUTE_RULES: readonly { pattern: RegExp; requires: AdminRouteRequirement }[] = [
   { pattern: /^\/admin\/dashboard$/, requires: null },
-  { pattern: /^\/admin\/(subjects|topics|questions)\/new$/, requires: "content.edit" },
-  { pattern: /^\/admin\/questions\/batch$/, requires: "content.edit" },
-  { pattern: /^\/admin\/questions\/import(\/[A-Za-z0-9-]+)?$/, requires: "content.edit" },
-  { pattern: /^\/admin\/exam-papers\/new$/, requires: "content.edit" },
+  { pattern: /^\/admin\/(subjects|topics)\/new$/, requires: "content.edit" },
+  { pattern: /^\/admin\/questions\/new$/, requires: "content.draftWrite" },
+  { pattern: /^\/admin\/questions\/batch$/, requires: "content.draftWrite" },
+  { pattern: /^\/admin\/questions\/import(\/[A-Za-z0-9-]+)?$/, requires: "content.draftWrite" },
+  { pattern: /^\/admin\/exam-papers\/new$/, requires: "content.draftWrite" },
   { pattern: /^\/admin\/tutor-sources\/new$/, requires: "content.edit" },
-  { pattern: /^\/admin\/tutor-sources\/original\/[A-Za-z0-9-]+$/, requires: "content.view" },
-  { pattern: /^\/admin\/tutor-sources(\/[A-Za-z0-9-]+)?$/, requires: "content.view" },
+  { pattern: /^\/admin\/tutor-sources\/original\/[A-Za-z0-9-]+$/, requires: "content.edit" },
+  { pattern: /^\/admin\/tutor-sources(\/[A-Za-z0-9-]+)?$/, requires: "content.edit" },
   { pattern: /^\/admin\/tutor-answer$/, requires: "content.edit" },
   { pattern: new RegExp(`^/admin/exam-papers(/${ROUTE_ID})?$`), requires: "content.view" },
-  { pattern: new RegExp(`^/admin/(subjects|topics|questions)(/${ROUTE_ID})?$`), requires: "content.view" },
+  { pattern: new RegExp(`^/admin/(subjects|topics)(/${ROUTE_ID})?$`), requires: "content.edit" },
+  { pattern: new RegExp(`^/admin/questions(/${ROUTE_ID})?$`), requires: "content.view" },
   { pattern: new RegExp(`^/admin/students(/${ROUTE_ID})?$`), requires: "students.view" },
   { pattern: new RegExp(`^/admin/theory-marking(/${ROUTE_ID})?$`), requires: "assessments.mark" },
   { pattern: /^\/admin\/rankings$/, requires: "rankings.moderate" },
@@ -87,8 +100,7 @@ export function canOpenAdminRoute(pathname: string, access: AdminAccess | null) 
   const requires = adminRouteRequirement(pathname);
   if (requires === undefined || !access || access.status !== "active") return false;
   if (requires === null) return true;
-  if (requires === "team") return canManageTeam(access);
-  return hasAdminPermission(access, requires);
+  return meetsRequirement(access, requires);
 }
 
 export function isAdminNavActive(pathname: string, href: string) {

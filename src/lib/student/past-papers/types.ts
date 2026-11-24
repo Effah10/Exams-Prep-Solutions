@@ -97,6 +97,8 @@ export type TheoryPastPaperSession = {
   questions: TheoryPastPaperQuestion[];
   counts: { answered: number; unanswered: number };
   assessment?: TheoryAssessmentResult | null;
+  /** Signed URLs for `eps-asset:…` figures in this session (server-built; not refetched client-side). */
+  assetUrls?: Record<string, string>;
 };
 
 export type AnyPastPaperSession = PastPaperSession | TheoryPastPaperSession;

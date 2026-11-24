@@ -3,7 +3,7 @@ import { getTranslations } from "next-intl/server";
 
 import { ImportListView } from "@/components/admin/import/import-views";
 import { getAdminContext } from "@/lib/admin/access";
-import { hasAdminPermission } from "@/lib/admin/permissions";
+import { hasAdminPermission, hasContentDraftWrite } from "@/lib/admin/permissions";
 import { getExamPaper } from "@/lib/content/exam-paper-supabase";
 import { listQuestionChoices } from "@/lib/content/question-supabase";
 import { listImportBatches } from "@/lib/import/import-batch-supabase";
@@ -34,7 +34,8 @@ export default async function AdminImportListPage({
   return (
     <ImportListView
       batches={batches}
-      canEdit={hasAdminPermission(context.access, "content.edit")}
+      canEdit={hasContentDraftWrite(context.access)}
+      canPermanentlyDelete={hasAdminPermission(context.access, "content.edit")}
       examPaperId={paper?.id ?? query.paper}
       subjects={subjects}
       archivedOnly={archivedOnly}

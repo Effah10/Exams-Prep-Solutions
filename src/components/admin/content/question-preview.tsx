@@ -1,3 +1,5 @@
+"use client";
+
 import { useTranslations } from "next-intl";
 
 import { RichContent, RichInline } from "@/components/content/rich-content";
@@ -20,11 +22,13 @@ export function QuestionPreview({
   subjectName,
   topicName,
   showAnswers,
+  resolveAssetUrl,
 }: {
   question: PreviewQuestion;
   subjectName: string;
   topicName: string;
   showAnswers: boolean;
+  resolveAssetUrl?: (src: string) => string | null;
 }) {
   const t = useTranslations("admin.questionBank.preview");
   const objective = question.questionType === "objective";
@@ -38,7 +42,7 @@ export function QuestionPreview({
       </div>
 
       {question.questionText.trim() ? (
-        <RichContent source={question.questionText} className={styles.studentQuestion} />
+        <RichContent source={question.questionText} className={styles.studentQuestion} resolveAssetUrl={resolveAssetUrl} />
       ) : (
         <p className={styles.placeholder}>{t("noQuestion")}</p>
       )}
@@ -71,13 +75,13 @@ export function QuestionPreview({
         objective ? (
           <div className={styles.reveal}>
             <p className={styles.revealTitle}>{t("explanation")}</p>
-            {question.explanation.trim() ? <RichContent source={question.explanation} /> : <p className={styles.placeholder}>{t("noExplanation")}</p>}
+            {question.explanation.trim() ? <RichContent source={question.explanation} resolveAssetUrl={resolveAssetUrl} /> : <p className={styles.placeholder}>{t("noExplanation")}</p>}
           </div>
         ) : (
           <>
             <div className={styles.reveal}>
               <p className={styles.revealTitle}>{t("modelAnswer")}</p>
-              {question.modelAnswer.trim() ? <RichContent source={question.modelAnswer} /> : <p className={styles.placeholder}>{t("noModelAnswer")}</p>}
+              {question.modelAnswer.trim() ? <RichContent source={question.modelAnswer} resolveAssetUrl={resolveAssetUrl} /> : <p className={styles.placeholder}>{t("noModelAnswer")}</p>}
             </div>
             <div className={styles.reveal}>
               <p className={styles.revealTitle}>{t("markingScheme")}</p>

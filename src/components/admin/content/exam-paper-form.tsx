@@ -453,6 +453,7 @@ export function ExamPaperHeader({
   paper,
   publishPermission,
   canEdit,
+  canDeletePaper = canEdit,
   returnQuery,
   tab,
   editing,
@@ -465,6 +466,7 @@ export function ExamPaperHeader({
   paper: ExamPaperRecord;
   publishPermission: boolean;
   canEdit: boolean;
+  canDeletePaper?: boolean;
   returnQuery?: string;
   tab: "questions" | "details";
   editing: boolean;
@@ -528,7 +530,7 @@ export function ExamPaperHeader({
   const draftCount = publication.draftQuestionIds.length;
   const needsConfirm = !theoryPaper && checks.length === 0 && publication.paperIssues.includes("confirm_questions");
   const history = Boolean(paper.firstPublishedAt || paper.lastPublishedAt);
-  const canDelete = canEdit && paper.status === "draft" && readiness.deleteBlocker === null && (!history || publishPermission);
+  const canDelete = Boolean(canDeletePaper) && paper.status === "draft" && readiness.deleteBlocker === null && (!history || publishPermission);
   const deleteHint =
     readiness.deleteBlocker === "published" ? t("deleteWithdrawFirst")
     : readiness.deleteBlocker === "referenced" ? t("deleteReferenced")
@@ -537,7 +539,7 @@ export function ExamPaperHeader({
     : t("deleteMenuHint");
 
   const menuItems: ActionMenuItem[] = [];
-  if (paper.status !== "archived") {
+  if (canDeletePaper && paper.status !== "archived") {
     menuItems.push({
       key: "archive",
       label: t("archive"),
@@ -546,15 +548,17 @@ export function ExamPaperHeader({
       submit: { form: formId, name: "status", value: "archived" },
     });
   }
-  menuItems.push({
-    key: "delete",
-    label: t("deletePaper"),
-    hint: deleteHint,
-    icon: <Trash2 aria-hidden="true" size={16} />,
-    tone: "danger",
-    disabled: !canDelete,
-    onSelect: () => setDeleteOpen(true),
-  });
+  if (canDeletePaper) {
+    menuItems.push({
+      key: "delete",
+      label: t("deletePaper"),
+      hint: deleteHint,
+      icon: <Trash2 aria-hidden="true" size={16} />,
+      tone: "danger",
+      disabled: !canDelete,
+      onSelect: () => setDeleteOpen(true),
+    });
+  }
 
   const publishButton = (
     <button
@@ -592,12 +596,14 @@ export function ExamPaperHeader({
                 <Undo2 aria-hidden="true" size={16} /> {t("withdraw")}
               </button>
             ) : null}
-            {paper.status === "archived" ? (
+            {canDeletePaper && paper.status === "archived" ? (
               <button type="submit" form={formId} name="status" value="draft" className={cn(styles.btn, styles.btnSecondary)} disabled={statusPending}>
                 <RotateCcw aria-hidden="true" size={16} /> {t("restoreDraft")}
               </button>
             ) : null}
-            <ActionMenu label={t("moreActions")} trigger={<><MoreHorizontal aria-hidden="true" size={16} /> {t("moreActions")}</>} items={menuItems} />
+            {menuItems.length ? (
+              <ActionMenu label={t("moreActions")} trigger={<><MoreHorizontal aria-hidden="true" size={16} /> {t("moreActions")}</>} items={menuItems} />
+            ) : null}
           </div>
         ) : null}
       </div>

@@ -109,6 +109,17 @@ async function editor(): Promise<{ supabase: Awaited<ReturnType<typeof createSup
     const { harnessEditor } = await loadHarnessDb();
     return harnessEditor() as unknown as { supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>; adminId: string };
   }
+  const gate = await requireAdminPermission("content.draftWrite");
+  if (!gate.ok) return null;
+  const supabase = await createSupabaseServerClient();
+  return { supabase, adminId: gate.auth.profile.id };
+}
+
+async function catalogueEditor(): Promise<{ supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>; adminId: string } | null> {
+  if (isImportHarnessActive()) {
+    const { harnessEditor } = await loadHarnessDb();
+    return harnessEditor() as unknown as { supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>; adminId: string };
+  }
   const gate = await requireAdminPermission("content.edit");
   if (!gate.ok) return null;
   const supabase = await createSupabaseServerClient();
@@ -538,7 +549,7 @@ async function stageAnswerDocument(input: {
 
 /**
  * Begin a private signed PDF upload. File bytes never enter the server-action body.
- * Only content.edit admins may call this.
+ * Only content.edit (catalogue) admins may permanently delete abandoned imports.
  */
 export async function beginImportPdfSignedUploadAction(input: {
   filename: string;
@@ -2001,7 +2012,13 @@ export type ImportRemovalPreview = {
 export type PublishIssue = { code: string; number?: number; expected?: number; actual?: number };
 
 export async function publishImportPaperAction(batchId: string): Promise<{ ok: true; paperId: string } | { error: "permission" | "blocked" | "saveFailed"; issues?: PublishIssue[] }> {
-  const session = await editor();
+  const session = await (async () => {
+    if (isImportHarnessActive()) return editor();
+    const gate = await requireAdminPermission("content.publish");
+    if (!gate.ok) return null;
+    const supabase = await createSupabaseServerClient();
+    return { supabase, adminId: gate.auth.profile.id };
+  })();
   if (!session) return { error: "permission" };
   const { data, error } = await session.supabase.rpc("admin_publish_import_paper", { p_batch_id: batchId });
   if (error) {
@@ -2031,7 +2048,7 @@ export async function publishImportPaperAction(batchId: string): Promise<{ ok: t
 }
 
 export async function deleteAbandonedImportAction(batchId: string, deleteDrafts: boolean): Promise<{ ok: true } | { error: "permission" | "storage" | "cleanup" }> {
-  const session = await editor();
+  const session = await catalogueEditor();
   if (!session) return { error: "permission" };
   const { data: batch } = await session.supabase.from("import_batches").select("storage_path, status").eq("id", batchId).maybeSingle();
   if (!batch || batch.status !== "abandoned") return { error: "cleanup" };
@@ -2080,7 +2097,7 @@ async function retireEmptyFailedImport(supabase: Awaited<ReturnType<typeof creat
 }
 
 export async function removeFailedImportAction(batchId: string): Promise<{ ok: true } | { error: "permission" | "storage" | "cleanup" }> {
-  const session = await editor();
+  const session = await catalogueEditor();
   if (!session) return { error: "permission" };
   const { data: batch } = await session.supabase.from("import_batches").select("status, storage_path").eq("id", batchId).maybeSingle();
   if (!batch || batch.status !== "failed") return { error: "cleanup" };
@@ -2121,7 +2138,7 @@ export async function previewImportRemovalAction(batchId: string): Promise<{ err
 }
 
 export async function removeImportItemAction(itemId: string, deleteDraft: boolean) {
-  const session = await editor();
+  const session = await catalogueEditor();
   if (!session) return { error: "permission" as const };
   const { data: row } = await session.supabase.from("import_batch_items").select("item_kind").eq("id", itemId).maybeSingle();
   const { error } = row?.item_kind === "theory"
@@ -2141,7 +2158,7 @@ export async function removeImportItemAction(itemId: string, deleteDraft: boolea
 }
 
 export async function removeImportBatchAction(batchId: string, deleteDrafts: boolean) {
-  const session = await editor();
+  const session = await catalogueEditor();
   if (!session) return { error: "permission" as const };
   const { data, error } = await session.supabase.rpc("admin_remove_import_batch", {
     p_batch_id: batchId,

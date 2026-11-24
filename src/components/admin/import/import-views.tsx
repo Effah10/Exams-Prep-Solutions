@@ -59,6 +59,7 @@ export async function paperTypeLabel(paperType: string | null) {
 export async function ImportListView({
   batches,
   canEdit,
+  canPermanentlyDelete = canEdit,
   examPaperId,
   importHref = `${adminRoutes.questions}/import`,
   backHref = adminRoutes.questions,
@@ -70,6 +71,7 @@ export async function ImportListView({
 }: {
   batches: ImportBatchListItem[] | null;
   canEdit: boolean;
+  canPermanentlyDelete?: boolean;
   examPaperId?: string;
   papers?: ImportPaperOption[];
   subjects?: ImportSubjectOption[];
@@ -193,6 +195,7 @@ export async function ImportListView({
                     batchId={batch.id}
                     removed={status === "abandoned"}
                     canEdit={canEdit}
+                    canPermanentlyDelete={canPermanentlyDelete}
                     staticPreview={removalPreviews?.[batch.id] ?? null}
                     allowCommit={allowRemovalCommit !== false}
                   />

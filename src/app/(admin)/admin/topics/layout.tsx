@@ -3,5 +3,5 @@ import type { ReactNode } from "react";
 import { AdminPermissionGate } from "@/components/admin/admin-permission-gate";
 
 export default function AdminTopicsLayout({ children }: { children: ReactNode }) {
-  return <AdminPermissionGate permission="content.view">{children}</AdminPermissionGate>;
+  return <AdminPermissionGate permission="content.edit">{children}</AdminPermissionGate>;
 }

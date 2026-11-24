@@ -203,7 +203,8 @@ export function TheoryReview({
   };
   const partChoices = flattenParts(stored.parts);
   const unresolved = item.warnings.filter((warning) => !isImportWarningResolved(warning, resolvedWarnings));
-  const unsupported = unresolved.filter((warning) => warning.code === "unsupported_content" && warning.severity === "error");
+  const unsupportedAll = item.warnings.filter((warning) => warning.code === "unsupported_content" && warning.severity === "error");
+  const unsupportedOpenList = unsupportedAll.filter((warning) => !isImportWarningResolved(warning, resolvedWarnings));
   const blocking = unresolved.filter(
     (warning) =>
       warning.code !== "unsupported_content" &&
@@ -218,7 +219,9 @@ export function TheoryReview({
   const scopeConflict = theoryScopeMismatch(tree);
   const scopeChanged = extracted ? theoryScopeText(tree) !== theoryScopeText(extracted) : false;
   const savedToBank = item.reviewState === "saved" || Boolean(item.savedQuestionId);
-  const unsupportedOpen = unsupported.length > 0;
+  // Keep resolved figure cards visible with Replace until the item is saved to the bank.
+  const unsupportedPanelWarnings = savedToBank ? unsupportedOpenList : unsupportedAll;
+  const unsupportedOpen = unsupportedOpenList.length > 0;
   const saveDisabled = pending || scopeBlocked || !sectionLinked || invalidMarks || unsupportedOpen;
   const suggestionsOpen = pendingSuggestionKeys(extracted, reviewedWorking()).length > 0;
   const saveReason = invalidMarks
@@ -282,10 +285,10 @@ export function TheoryReview({
           <p key={key} className={styles.error} role="alert" data-testid={`theory-warning-${warning.code}`} data-warning-key={key}>{warning.message || warning.code}</p>
         );
       })}
-      {unsupported.length ? (
+      {unsupportedPanelWarnings.length ? (
         <UnsupportedContentPanel
           itemId={item.id}
-          warnings={unsupported}
+          warnings={unsupportedPanelWarnings}
           resolvedWarnings={resolvedWarnings}
           assets={attachedAssets}
           locked={savedToBank || pending}
@@ -867,9 +870,27 @@ function UnsupportedContentPanel({
           const resolved = isImportWarningResolved(warning, resolvedWarnings);
           const preview = paragraph != null ? previews[paragraph] : null;
           const attached = paragraph != null ? assets.find((asset) => asset.paragraph === paragraph) : null;
+          const uploadReplacement = (file: File) => {
+            if (paragraph == null) return;
+            const fd = new FormData();
+            fd.set("file", file);
+            startTransition(async () => {
+              const result = await attachTheoryUnsupportedReplacementAction(itemId, getUpdatedAt(), paragraph, fd);
+              if ("error" in result) onError(result.error);
+              else {
+                if (result.previewUrl) setPreviews((current) => ({ ...current, [paragraph]: result.previewUrl! }));
+                onResolved(result);
+              }
+            });
+          };
           return (
             <li key={key} className={styles.assetCard} data-testid={`theory-unsupported-${paragraph ?? index}`} data-warning-key={key}>
-              <p className={styles.error} role="alert">{warning.message || warning.code}</p>
+              {paragraph != null ? (
+                <h4 className={styles.theoryMeta} data-testid={`theory-unsupported-label-${paragraph}`}>
+                  {t("unsupportedParagraphLabel", { paragraph })}
+                </h4>
+              ) : null}
+              {!resolved ? <p className={styles.error} role="alert">{warning.message || warning.code}</p> : null}
               {resolved ? (
                 <p className={styles.theoryNote}>
                   <span className={styles.statusTag} data-status="saved">{t("unsupportedResolved")}</span>
@@ -890,65 +911,74 @@ function UnsupportedContentPanel({
               ) : (
                 <p className={styles.hint}>{t("unsupportedPreviewPending")}</p>
               )}
-              {!resolved && paragraph != null ? (
+              {paragraph != null && !locked ? (
                 <div className={styles.sectionActions}>
-                  <label className={styles.confirmCheck}>
-                    <span>{t("unsupportedUploadLabel")}</span>
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/gif,image/bmp,image/webp,.png,.jpg,.jpeg,.gif,.bmp,.webp"
-                      disabled={locked || pending}
-                      data-testid={`theory-unsupported-upload-${paragraph}`}
-                      onChange={(event) => {
-                        const file = event.currentTarget.files?.[0];
-                        event.currentTarget.value = "";
-                        if (!file) return;
-                        const fd = new FormData();
-                        fd.set("file", file);
-                        startTransition(async () => {
-                          const result = await attachTheoryUnsupportedReplacementAction(itemId, getUpdatedAt(), paragraph, fd);
-                          if ("error" in result) onError(result.error);
-                          else {
-                            if (result.previewUrl) setPreviews((current) => ({ ...current, [paragraph]: result.previewUrl! }));
-                            onResolved(result);
-                          }
-                        });
-                      }}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    className={common.buttonSecondary}
-                    disabled={locked || pending}
-                    data-testid={`theory-unsupported-adopt-${paragraph}`}
-                    onClick={() => {
-                      startTransition(async () => {
-                        const result = await adoptTheoryRecoveredUnsupportedAction(itemId, getUpdatedAt(), paragraph);
-                        if ("error" in result) onError(result.error);
-                        else {
-                          if (result.previewUrl) setPreviews((current) => ({ ...current, [paragraph]: result.previewUrl! }));
-                          onResolved(result);
-                        }
-                      });
-                    }}
-                  >
-                    {t("unsupportedAdoptRecovered")}
-                  </button>
-                  <button
-                    type="button"
-                    className={common.buttonSecondary}
-                    disabled={locked || pending}
-                    data-testid={`theory-unsupported-blank-${paragraph}`}
-                    onClick={() => {
-                      startTransition(async () => {
-                        const result = await resolveTheoryUnsupportedBlankAction(itemId, getUpdatedAt(), paragraph);
-                        if ("error" in result) onError(result.error);
-                        else onResolved(result);
-                      });
-                    }}
-                  >
-                    {t("unsupportedBlankSheet")}
-                  </button>
+                  {resolved ? (
+                    <label className={styles.confirmCheck}>
+                      <span>{t("unsupportedReplaceAgain")}</span>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/gif,image/bmp,image/webp,.png,.jpg,.jpeg,.gif,.bmp,.webp"
+                        disabled={pending}
+                        data-testid={`theory-unsupported-replace-${paragraph}`}
+                        onChange={(event) => {
+                          const file = event.currentTarget.files?.[0];
+                          event.currentTarget.value = "";
+                          if (file) uploadReplacement(file);
+                        }}
+                      />
+                    </label>
+                  ) : (
+                    <>
+                      <label className={styles.confirmCheck}>
+                        <span>{t("unsupportedUploadLabel")}</span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/gif,image/bmp,image/webp,.png,.jpg,.jpeg,.gif,.bmp,.webp"
+                          disabled={pending}
+                          data-testid={`theory-unsupported-upload-${paragraph}`}
+                          onChange={(event) => {
+                            const file = event.currentTarget.files?.[0];
+                            event.currentTarget.value = "";
+                            if (file) uploadReplacement(file);
+                          }}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className={common.buttonSecondary}
+                        disabled={pending}
+                        data-testid={`theory-unsupported-adopt-${paragraph}`}
+                        onClick={() => {
+                          startTransition(async () => {
+                            const result = await adoptTheoryRecoveredUnsupportedAction(itemId, getUpdatedAt(), paragraph);
+                            if ("error" in result) onError(result.error);
+                            else {
+                              if (result.previewUrl) setPreviews((current) => ({ ...current, [paragraph]: result.previewUrl! }));
+                              onResolved(result);
+                            }
+                          });
+                        }}
+                      >
+                        {t("unsupportedAdoptRecovered")}
+                      </button>
+                      <button
+                        type="button"
+                        className={common.buttonSecondary}
+                        disabled={pending}
+                        data-testid={`theory-unsupported-blank-${paragraph}`}
+                        onClick={() => {
+                          startTransition(async () => {
+                            const result = await resolveTheoryUnsupportedBlankAction(itemId, getUpdatedAt(), paragraph);
+                            if ("error" in result) onError(result.error);
+                            else onResolved(result);
+                          });
+                        }}
+                      >
+                        {t("unsupportedBlankSheet")}
+                      </button>
+                    </>
+                  )}
                 </div>
               ) : null}
               {paragraph != null ? (

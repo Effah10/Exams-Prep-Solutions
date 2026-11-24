@@ -4512,6 +4512,7 @@
       },
       "presets": {
         "supportAgent": "Operatore assistenza",
+        "contentContributor": "Collaboratore contenuti",
         "contentEditor": "Redattore contenuti",
         "contentPublisher": "Editore contenuti",
         "none": "Cancella tutto"
@@ -4575,9 +4576,13 @@
             "label": "Vedere i contenuti",
             "hint": "Consultare materie, argomenti e domande, comprese le bozze."
           },
+          "contribute": {
+            "label": "Contribuire ai contenuti",
+            "hint": "Caricare documenti di import, revisionare gli import, modificare le bozze della banca domande e creare o modificare prove in bozza. Niente pubblicazione, cancellazione definitiva, né gestione di materie, argomenti o fonti tutor."
+          },
           "edit": {
             "label": "Modificare i contenuti",
-            "hint": "Creare e modificare materie, argomenti e domande in bozza."
+            "hint": "Creare e modificare materie, argomenti e domande in bozza, e gestire le prove in bozza inclusa la cancellazione."
           },
           "publish": {
             "label": "Pubblicare domande",
@@ -5675,7 +5680,9 @@
       "unsupportedReplaceTitle": "Figure non supportate",
       "unsupportedReplaceHelp": "Allega un’immagine sostitutiva per ogni paragrafo bloccato, oppure segnala lo spazio di disegno vuoto quando la fonte fornisce solo un foglio risposta.",
       "unsupportedReplaceRequired": "Risolvi ogni figura non supportata prima di salvare.",
+      "unsupportedParagraphLabel": "Paragrafo {paragraph}",
       "unsupportedUploadLabel": "Carica immagine sostitutiva",
+      "unsupportedReplaceAgain": "Sostituisci immagine",
       "unsupportedAdoptRecovered": "Usa incorporamento recuperato",
       "unsupportedBlankSheet": "Spazio di disegno vuoto — nessuna figura richiesta",
       "unsupportedPreviewPending": "Anteprima non disponibile finché non viene recuperata o caricata una figura.",

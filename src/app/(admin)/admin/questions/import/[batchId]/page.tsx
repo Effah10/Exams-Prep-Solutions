@@ -52,7 +52,7 @@ export default async function AdminImportWorkspacePage({
   const paperHref = batch.examPaperId ? `${adminRoutes.examPapers}/${batch.examPaperId}` : undefined;
 
   return (
-    <AdminPermissionGate permission="content.edit">
+    <AdminPermissionGate permission="content.draftWrite">
       <ImportWorkspaceView
         batch={batch}
         papers={(papers ?? []).map((row) => {

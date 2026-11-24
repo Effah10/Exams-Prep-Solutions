@@ -31,6 +31,7 @@ export const ADMIN_PERMISSIONS = [
   "assessments.mark",
   "rankings.moderate",
   "content.view",
+  "content.contribute",
   "content.edit",
   "content.publish",
   "payments.view",
@@ -50,6 +51,7 @@ export const ADMIN_PERMISSION_REGISTRY: Record<AdminPermission, PermissionDefini
   "assessments.mark": { group: "students", requires: ["students.view"], delegable: true },
   "rankings.moderate": { group: "students", requires: ["students.view"], delegable: true },
   "content.view": { group: "content", requires: [], delegable: true },
+  "content.contribute": { group: "content", requires: ["content.view"], delegable: true },
   "content.edit": { group: "content", requires: ["content.view"], delegable: true },
   "content.publish": { group: "content", requires: ["content.edit"], delegable: true },
   "payments.view": { group: "payments", requires: [], delegable: true },
@@ -59,10 +61,16 @@ export const ADMIN_PERMISSION_REGISTRY: Record<AdminPermission, PermissionDefini
 
 export const ADMIN_PERMISSION_PRESETS = {
   supportAgent: ["support.view", "support.reply", "support.notes", "support.close"],
+  contentContributor: ["content.view", "content.contribute"],
   contentEditor: ["content.view", "content.edit"],
   contentPublisher: ["content.view", "content.edit", "content.publish"],
 } as const satisfies Record<string, readonly AdminPermission[]>;
 export type AdminPermissionPreset = keyof typeof ADMIN_PERMISSION_PRESETS;
+
+/** Import review, Question Bank drafts, and draft exam-paper writes. */
+export function hasContentDraftWrite(access: Pick<AdminAccess, "permissions" | "status"> | null | undefined) {
+  return hasAdminPermission(access, "content.edit") || hasAdminPermission(access, "content.contribute");
+}
 
 export function isAdminPermission(value: unknown): value is AdminPermission {
   return typeof value === "string" && (ADMIN_PERMISSIONS as readonly string[]).includes(value);

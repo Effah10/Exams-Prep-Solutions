@@ -12,6 +12,8 @@ import { QuestionBatchWorkspace } from "@/components/admin/content/question-batc
 import { QuestionEditor } from "@/components/admin/content/question-editor";
 import { TheoryAutoGuideForm } from "@/components/admin/theory-marking/theory-auto-guide-form";
 import { QuestionPreview } from "@/components/admin/content/question-preview";
+import { buildResolveAssetUrl, collectEpsAssetPaths, previewQuestionAssetTexts } from "@/lib/content/eps-assets";
+import { signEpsAssetPaths } from "@/lib/content/sign-eps-assets";
 import { QuestionStatusControls } from "@/components/admin/content/question-status-controls";
 import { Button } from "@/components/ui/button";
 import type { TheoryAutoGuideView } from "@/lib/admin/theory-auto-guide";
@@ -520,6 +522,10 @@ export async function QuestionDetailView({
     value ? format.dateTime(new Date(value), { dateStyle: "medium", timeStyle: "short" }) : missing;
   const firstPublished = publishedDate(publication.firstPublishedAt, publication.historyKnown ? t("publication.never") : t("publication.notRecorded"));
   const lastPublished = publishedDate(publication.lastPublishedAt, publication.historyKnown ? t("publication.never") : t("publication.notRecorded"));
+  const previewPaths = collectEpsAssetPaths(...previewQuestionAssetTexts(draft));
+  const resolveAssetUrl = previewPaths.length
+    ? buildResolveAssetUrl(await signEpsAssetPaths(previewPaths))
+    : undefined;
 
   const lockedReason = !permissions.edit
     ? t("viewOnly")
@@ -584,7 +590,7 @@ export async function QuestionDetailView({
             <h2 id="q-view-preview" className={dash.sectionTitle}>
               {t("editor.previewTitle")}
             </h2>
-            <QuestionPreview question={draft} subjectName={record.subjectName} topicName={topicLabel(t, record.topicName)} showAnswers />
+            <QuestionPreview question={draft} subjectName={record.subjectName} topicName={topicLabel(t, record.topicName)} showAnswers resolveAssetUrl={resolveAssetUrl} />
           </section>
           <section className={cn(dash.card, dash.panel)} aria-labelledby="q-view-details">
             <h2 id="q-view-details" className={cn(dash.sectionTitle, dash.panelTitleSpaced)}>

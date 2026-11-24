@@ -5,7 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { ExamPaperDetailView } from "@/components/admin/content/exam-paper-views";
 import { Banner, PageHead } from "@/components/admin/content/content-parts";
 import { getAdminContext } from "@/lib/admin/access";
-import { hasAdminPermission } from "@/lib/admin/permissions";
+import { hasAdminPermission, hasContentDraftWrite } from "@/lib/admin/permissions";
 import { adminRoutes } from "@/lib/constants/routes";
 import { parseExamPaperNotice, sanitizeExamPaperReturnQuery } from "@/lib/content/exam-paper-rules";
 import {
@@ -63,7 +63,8 @@ export default async function ExamPaperDetailPage({
       listHref={listHref}
       returnQuery={from}
       questionQuery={questionQuery}
-      canEdit={hasAdminPermission(context.access, "content.edit")}
+      canEdit={hasContentDraftWrite(context.access)}
+      canDeletePaper={hasAdminPermission(context.access, "content.edit")}
       canPublish={hasAdminPermission(context.access, "content.publish")}
       saveAction={saveExamPaperAction}
       statusAction={setExamPaperStatusAction}

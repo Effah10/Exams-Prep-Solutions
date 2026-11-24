@@ -398,12 +398,14 @@ export function ImportListMenu({
   batchId,
   removed,
   canEdit,
+  canPermanentlyDelete = canEdit,
   staticPreview = null,
   allowCommit = true,
 }: {
   batchId: string;
   removed: boolean;
   canEdit: boolean;
+  canPermanentlyDelete?: boolean;
   staticPreview?: ImportRemovalPreview | null;
   allowCommit?: boolean;
 }) {
@@ -430,16 +432,18 @@ export function ImportListMenu({
                 label: t("archiveImport"),
                 onSelect: () => setArchiveOpen(true),
               },
-          {
-            key: "delete",
-            label: t("deleteImport"),
-            hint: removed ? t("deleteKeepsBank") : t("deleteChoicesBody"),
-            tone: "danger",
-            onSelect: () => {
-              if (removed) setPermanent(true);
-              else setOpen(true);
-            },
-          },
+          ...(canPermanentlyDelete
+            ? [{
+                key: "delete",
+                label: t("deleteImport"),
+                hint: removed ? t("deleteKeepsBank") : t("deleteChoicesBody"),
+                tone: "danger" as const,
+                onSelect: () => {
+                  if (removed) setPermanent(true);
+                  else setOpen(true);
+                },
+              }]
+            : []),
         ]}
       />
       <ImportRemovalDialog batchId={batchId} open={open} onClose={() => setOpen(false)} staticPreview={staticPreview} allowCommit={allowCommit} />

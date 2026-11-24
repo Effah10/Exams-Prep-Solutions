@@ -1,5 +1,7 @@
 import "server-only";
+import { signTheorySessionAssets } from "@/lib/content/sign-eps-assets";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { isTheoryMockSession } from "./parse";
 import { mockAttemptHref } from "./links";
 import { parseAnyMockSession, type AnyMockSession } from "./parse";
 import type { MockCatalogue } from "./types";
@@ -81,7 +83,9 @@ export async function loadMockSession(
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.rpc("student_open_learning_attempt", { p_attempt_id: attemptId });
     if (error) return { status: error.message.includes("NOT_FOUND") ? "not_found" : "error" };
-    return { status: "ok", data: parseAnyMockSession(data) };
+    let parsed = parseAnyMockSession(data);
+    if (isTheoryMockSession(parsed)) parsed = await signTheorySessionAssets(parsed);
+    return { status: "ok", data: parsed };
   } catch {
     return { status: "error" };
   }

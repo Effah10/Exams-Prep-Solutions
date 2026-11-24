@@ -4512,6 +4512,7 @@
       },
       "presets": {
         "supportAgent": "Agent d'assistance",
+        "contentContributor": "Contributeur de contenu",
         "contentEditor": "Rédacteur de contenu",
         "contentPublisher": "Éditeur de contenu",
         "none": "Tout effacer"
@@ -4575,9 +4576,13 @@
             "label": "Voir le contenu",
             "hint": "Parcourir matières, thèmes et questions, y compris les brouillons."
           },
+          "contribute": {
+            "label": "Contribuer au contenu",
+            "hint": "Importer des documents, réviser les imports, modifier les brouillons de la banque et créer ou modifier des épreuves en brouillon. Pas de publication, de suppression définitive, ni de gestion des matières, thèmes ou sources tuteur."
+          },
           "edit": {
             "label": "Modifier le contenu",
-            "hint": "Créer et modifier matières, thèmes et questions en brouillon."
+            "hint": "Créer et modifier matières, thèmes et questions en brouillon, et gérer les épreuves en brouillon y compris la suppression."
           },
           "publish": {
             "label": "Publier des questions",
@@ -5675,7 +5680,9 @@
       "unsupportedReplaceTitle": "Figures non prises en charge",
       "unsupportedReplaceHelp": "Joignez une image de remplacement pour chaque paragraphe bloqué, ou marquez un espace de dessin vide lorsque la source ne fournit qu’une feuille-réponse.",
       "unsupportedReplaceRequired": "Résolvez chaque figure non prise en charge avant d’enregistrer.",
+      "unsupportedParagraphLabel": "Paragraphe {paragraph}",
       "unsupportedUploadLabel": "Téléverser une image de remplacement",
+      "unsupportedReplaceAgain": "Remplacer l’image",
       "unsupportedAdoptRecovered": "Utiliser l’élément récupéré",
       "unsupportedBlankSheet": "Espace de dessin vide — aucune figure requise",
       "unsupportedPreviewPending": "Aperçu indisponible tant qu’aucune figure n’est récupérée ou téléversée.",

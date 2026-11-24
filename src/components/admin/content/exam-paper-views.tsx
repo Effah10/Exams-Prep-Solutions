@@ -55,6 +55,7 @@ export async function ExamPaperListView({
   subjects,
   filters,
   canEdit,
+  canChangeStatus = canEdit,
   notice,
   paperHref,
   newHref = `${adminRoutes.examPapers}/new`,
@@ -64,6 +65,7 @@ export async function ExamPaperListView({
   subjects: AdminSubjectRow[] | null;
   filters: ExamPaperFilters;
   canEdit: boolean;
+  canChangeStatus?: boolean;
   notice?: ExamPaperNotice;
   paperHref?: (id: string) => string;
   newHref?: string;
@@ -137,7 +139,7 @@ export async function ExamPaperListView({
                 <span className={styles.chip}>{t(`statuses.${paper.status}`)}</span>
                 <div className={styles.paperActions}>
                   <Button href={href} variant="secondary">{t("view")}</Button>
-                  <ExamPaperListActions paperId={paper.id} status={paper.status} href={href} canEdit={canEdit} statusAction={statusAction} />
+                  <ExamPaperListActions paperId={paper.id} status={paper.status} href={href} canEdit={canChangeStatus} statusAction={statusAction} />
                 </div>
               </article>
             );
@@ -205,6 +207,7 @@ export async function ExamPaperDetailView({
   candidates,
   notice,
   canEdit,
+  canDeletePaper = canEdit,
   canPublish,
   saveAction,
   statusAction,
@@ -228,6 +231,7 @@ export async function ExamPaperDetailView({
   candidates: ExamPaperQuestionCandidate[];
   notice?: ExamPaperNotice;
   canEdit: boolean;
+  canDeletePaper?: boolean;
   canPublish: boolean;
   saveAction: SaveAction;
   statusAction: StatusAction;
@@ -262,6 +266,7 @@ export async function ExamPaperDetailView({
         paper={paper}
         publishPermission={canPublish}
         canEdit={canEdit}
+        canDeletePaper={canDeletePaper}
         returnQuery={returnQuery}
         tab={tab}
         editing={editing}

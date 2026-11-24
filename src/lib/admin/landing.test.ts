@@ -74,14 +74,17 @@ test("rejects external, student, auth and unknown destinations", () => {
 test("route table mirrors each page's server gate", () => {
   assert.equal(adminRouteRequirement("/admin/dashboard"), null);
   assert.equal(adminRouteRequirement("/admin/topics/new"), "content.edit");
-  assert.equal(adminRouteRequirement("/admin/topics/abc"), "content.view");
-  assert.equal(adminRouteRequirement("/admin/questions/batch"), "content.edit");
+  assert.equal(adminRouteRequirement("/admin/topics/abc"), "content.edit");
+  assert.equal(adminRouteRequirement("/admin/questions/new"), "content.draftWrite");
+  assert.equal(adminRouteRequirement("/admin/questions/batch"), "content.draftWrite");
+  assert.equal(adminRouteRequirement("/admin/questions/import"), "content.draftWrite");
+  assert.equal(adminRouteRequirement("/admin/exam-papers/new"), "content.draftWrite");
   assert.equal(adminRouteRequirement("/admin/support/tickets/abc"), "support.view");
   assert.equal(adminRouteRequirement("/admin/team"), "team");
   assert.equal(adminRouteRequirement("/admin/audit"), "audit.view");
-  assert.equal(adminRouteRequirement("/admin/tutor-sources"), "content.view");
+  assert.equal(adminRouteRequirement("/admin/tutor-sources"), "content.edit");
   assert.equal(adminRouteRequirement("/admin/tutor-sources/new"), "content.edit");
-  assert.equal(adminRouteRequirement("/admin/tutor-sources/original/abc"), "content.view");
+  assert.equal(adminRouteRequirement("/admin/tutor-sources/original/abc"), "content.edit");
   assert.equal(adminRouteRequirement("/admin/tutor-answer"), "content.edit");
   assert.equal(isKnownAdminRoute("/admin"), false);
   assert.equal(isKnownAdminRoute("/admin/support/tickets"), false);

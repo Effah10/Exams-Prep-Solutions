@@ -4,7 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { adminQuestionRoutes } from "@/components/admin/content/content-routes";
 import { QuestionBankView } from "@/components/admin/content/question-views";
 import { getAdminContext } from "@/lib/admin/access";
-import { hasAdminPermission } from "@/lib/admin/permissions";
+import { hasAdminPermission, hasContentDraftWrite } from "@/lib/admin/permissions";
 import { parseQuestionFilters } from "@/lib/content/question-rules";
 import {
   listQuestionBank,
@@ -36,7 +36,7 @@ export default async function AdminQuestionsPage({
   if (context.state !== "ok") return null;
 
   const filters = parseQuestionFilters(await searchParams);
-  const canEdit = hasAdminPermission(context.access, "content.edit");
+  const canEdit = hasContentDraftWrite(context.access);
   const canMark = hasAdminPermission(context.access, "assessments.mark");
 
   const [page, choices, papers, summary] = await Promise.all([

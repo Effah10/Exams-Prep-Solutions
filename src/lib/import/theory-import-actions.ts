@@ -18,7 +18,7 @@ async function editor() {
     const { harnessEditor } = await loadHarnessDb();
     return harnessEditor() as unknown as { supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>; adminId: string };
   }
-  const gate = await requireAdminPermission("content.edit");
+  const gate = await requireAdminPermission("content.draftWrite");
   if (!gate.ok) return null;
   const supabase = await createSupabaseServerClient();
   return { supabase, adminId: gate.auth.profile.id };

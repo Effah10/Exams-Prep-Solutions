@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { RichContent } from "@/components/content/rich-content";
+import { buildResolveAssetUrl } from "@/lib/content/eps-assets";
 import { StudentExamWatermark, studentExamWatermarkHost } from "@/components/student/exam/student-exam-watermark";
 import { Dialog } from "@/components/ui/dialog";
 import { flagPastPaperQuestionAction, saveTheoryResponseAction, setTheorySelectionAction, submitPastPaperAction } from "@/lib/student/past-papers/actions";
@@ -154,6 +155,10 @@ function TheoryPastPaperSessionBody({
   const persistRef = useRef<(questionId: string, nodeKey: string, text: string, revision: number) => Promise<void>>(async () => {});
   const [remaining, setRemaining] = useState(() => remainingPastPaperMs(session.expiresAt, session.serverNow, 0));
   const counts = useMemo(() => theoryPastPaperCounts(session.questions), [session.questions]);
+  const resolveAssetUrl = useMemo(
+    () => (initialSession.assetUrls ? buildResolveAssetUrl(initialSession.assetUrls) : undefined),
+    [initialSession.assetUrls],
+  );
   const current = session.questions[index];
   const selectionTarget = theorySelectionTarget(session.paper, session.questions.length);
   const choosesQuestions = session.paper.questionSelectionRule === "answer_any" || session.paper.questionSelectionRule === "required_plus_any";
@@ -387,7 +392,7 @@ function TheoryPastPaperSessionBody({
     return (
       <div key={node.key || "question"} className={styles.theoryPart} data-depth={node.depth > 1 ? node.depth : undefined}>
         {label ? <p className={styles.theoryLabel}>{label}</p> : null}
-        {node.prompt && node.key ? <RichContent source={node.prompt} className={styles.theoryPrompt} /> : null}
+        {node.prompt && node.key ? <RichContent source={node.prompt} className={styles.theoryPrompt} resolveAssetUrl={resolveAssetUrl} /> : null}
         {node.answerable ? (
           <textarea
             className={styles.theoryInput}
@@ -431,7 +436,7 @@ function TheoryPastPaperSessionBody({
               </button>
             </div>
             <div className={styles.reading}>
-              <RichContent source={current.question.questionText} className={styles.questionText} />
+              <RichContent source={current.question.questionText} className={styles.questionText} resolveAssetUrl={resolveAssetUrl} />
               {current.question.marks != null ? <p className={styles.hint}>{t("marksMeta", { marks: current.question.marks })}</p> : null}
               {choosesQuestions ? (
                 <p className={styles.theorySelection}>

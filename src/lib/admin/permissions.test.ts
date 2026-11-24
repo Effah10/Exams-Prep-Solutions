@@ -21,7 +21,15 @@ import {
   type AdminAccess,
 } from "./permissions.ts";
 
-const migration = ["20260927140000_018_admin_team_permissions.sql", "20261009100000_035_admin_student_access.sql", "20261009200000_039_admin_student_management.sql", "20261013145922_theory_assessment_marking.sql", "20261017120000_050_academic_rankings.sql", "20261017140000_051_ranking_overview.sql"]
+const migration = [
+  "20260927140000_018_admin_team_permissions.sql",
+  "20261009100000_035_admin_student_access.sql",
+  "20261009200000_039_admin_student_management.sql",
+  "20261013145922_theory_assessment_marking.sql",
+  "20261017120000_050_academic_rankings.sql",
+  "20261017140000_051_ranking_overview.sql",
+  "20261124140000_114_content_contribute_permission.sql",
+]
   .map((file) => fs.readFileSync(path.join(process.cwd(), "supabase", "migrations", file), "utf8"))
   .join("\n");
 
@@ -40,13 +48,24 @@ function access(overrides: Partial<AdminAccess>): AdminAccess {
 }
 
 test("TypeScript registry matches the migration registry exactly", () => {
-  const rows = [...migration.matchAll(/\('([a-z]+\.[a-z_]+)',\s*'\{([^}]*)\}',\s*(true|false),\s*(\d+)\)/g)];
-  const sql = rows.map(([, key, requires, delegable, sortOrder]) => ({
-    key,
-    requires: requires ? requires.split(",").map((value) => value.trim()) : [],
-    delegable: delegable === "true",
-    sortOrder: Number(sortOrder),
-  })).sort((a,b)=>a.sortOrder-b.sortOrder);
+  const byKey = new Map<string, { key: string; requires: string[]; delegable: boolean; sortOrder: number }>();
+  for (const [, key, requires, delegable, sortOrder] of migration.matchAll(
+    /\('([a-z]+\.[a-z_]+)',\s*'\{([^}]*)\}',\s*(true|false),\s*(\d+)\)/g,
+  )) {
+    byKey.set(key, {
+      key,
+      requires: requires ? requires.split(",").map((value) => value.trim()) : [],
+      delegable: delegable === "true",
+      sortOrder: Number(sortOrder),
+    });
+  }
+  for (const [, sortOrder, key] of migration.matchAll(
+    /update\s+public\.admin_permission_registry\s+set\s+sort_order\s*=\s*(\d+)\s+where\s+key\s*=\s*'([a-z]+\.[a-z_]+)'/gi,
+  )) {
+    const row = byKey.get(key);
+    if (row) row.sortOrder = Number(sortOrder);
+  }
+  const sql = [...byKey.values()].sort((a, b) => a.sortOrder - b.sortOrder);
 
   assert.deepEqual(sql.map((row) => row.key), [...ADMIN_PERMISSIONS]);
   for (const row of sql) {
@@ -93,6 +112,15 @@ test("grant validation mirrors the database rules", () => {
 test("support agent preset is minimal", () => {
   const preset = ADMIN_PERMISSION_PRESETS.supportAgent;
   for (const forbidden of ["payments.view", "content.publish", "content.edit", "team.manage", "students.view", "audit.view"]) {
+    assert.equal((preset as readonly string[]).includes(forbidden), false, forbidden);
+  }
+  assert.equal(validateGrant({ level: "sub_admin", permissions: [...preset] }), null);
+});
+
+test("content contributor preset is draft-only and excludes catalogue or publish", () => {
+  const preset = ADMIN_PERMISSION_PRESETS.contentContributor;
+  assert.deepEqual([...preset], ["content.view", "content.contribute"]);
+  for (const forbidden of ["content.edit", "content.publish", "students.view", "payments.view", "team.manage", "audit.view"]) {
     assert.equal((preset as readonly string[]).includes(forbidden), false, forbidden);
   }
   assert.equal(validateGrant({ level: "sub_admin", permissions: [...preset] }), null);

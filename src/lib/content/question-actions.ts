@@ -21,15 +21,18 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 /**
  * Early, friendly permission check from the live membership. The database enforces the same rules
- * again: `admin_save_question` and the questions policies require content.edit, and content.publish
- * to publish or to change a question that is already published.
+ * again: draft saves allow content.edit or content.contribute; content.publish is required to
+ * publish or to change a question that is already published.
  */
 async function editor(): Promise<{ store: QuestionStore; permissions: QuestionPermissions } | null> {
-  const gate = await requireAdminPermission("content.edit");
+  const gate = await requireAdminPermission("content.draftWrite");
   if (!gate.ok) return null;
   return {
     store: supabaseQuestionStore(await createSupabaseServerClient(), gate.auth.profile.id),
-    permissions: { edit: true, publish: hasAdminPermission(gate.access, "content.publish") },
+    permissions: {
+      edit: true,
+      publish: hasAdminPermission(gate.access, "content.publish"),
+    },
   };
 }
 
@@ -81,4 +84,18 @@ export async function questionStatusAction(previous: QuestionStatusState, formDa
 
   revalidateQuestions(result.id);
   redirect(questionPath(adminRoutes.questions, result.id, { notice: result.notice, from: sanitizeReturnQuery(String(formData.get("from") ?? "")) }));
+}
+
+/** Signs import-bucket figure paths for the question editor student preview (content admins only). */
+export async function signEpsAssetsAction(
+  paths: string[],
+): Promise<{ ok: true; urls: Record<string, string> } | { error: string }> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  try {
+    const { signEpsAssetPaths } = await import("@/lib/content/sign-eps-assets");
+    return { ok: true, urls: await signEpsAssetPaths(paths) };
+  } catch {
+    return { error: "storageFailed" };
+  }
 }

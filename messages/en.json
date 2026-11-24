@@ -4512,6 +4512,7 @@
       },
       "presets": {
         "supportAgent": "Support agent",
+        "contentContributor": "Content contributor",
         "contentEditor": "Content editor",
         "contentPublisher": "Content publisher",
         "none": "Clear all"
@@ -4575,9 +4576,13 @@
             "label": "View content",
             "hint": "Browse subjects, topics and questions, including drafts."
           },
+          "contribute": {
+            "label": "Contribute content",
+            "hint": "Upload import documents, review imports, edit Question Bank drafts, and create or edit draft exam papers. Cannot publish, permanently delete, or manage subjects, topics or tutor sources."
+          },
           "edit": {
             "label": "Edit content",
-            "hint": "Create and edit subjects, topics and draft questions."
+            "hint": "Create and edit subjects, topics and draft questions, and manage draft papers including deletion."
           },
           "publish": {
             "label": "Publish questions",
@@ -5675,7 +5680,9 @@
       "unsupportedReplaceTitle": "Unsupported figures",
       "unsupportedReplaceHelp": "Attach a replacement image for each blocked paragraph, or mark blank drawing space when the source only provides an answer sheet.",
       "unsupportedReplaceRequired": "Resolve each unsupported figure before saving.",
+      "unsupportedParagraphLabel": "Paragraph {paragraph}",
       "unsupportedUploadLabel": "Upload replacement image",
+      "unsupportedReplaceAgain": "Replace image",
       "unsupportedAdoptRecovered": "Use recovered embed",
       "unsupportedBlankSheet": "Blank drawing space — no figure required",
       "unsupportedPreviewPending": "Preview unavailable until a figure is recovered or uploaded.",

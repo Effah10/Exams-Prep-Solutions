@@ -7,6 +7,8 @@ import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction }
 import { RichContent, RichInline } from "@/components/content/rich-content";
 import { AdminSelect } from "@/components/admin/content/admin-select";
 import { QuestionPreview } from "@/components/admin/content/question-preview";
+import { useEpsAssetUrls } from "@/components/admin/content/use-eps-asset-urls";
+import { previewQuestionAssetTexts } from "@/lib/content/eps-assets";
 import {
   QUESTION_LIMITS,
   optionLetter,
@@ -505,6 +507,7 @@ export function QuestionPreviewPanel({ draft, subjects, topics }: { draft: Quest
   const [showAnswers, setShowAnswers] = useState(true);
   const subjectName = subjects.find((subject) => subject.id === draft.subjectId)?.name ?? "";
   const topicName = draft.subjectId && !draft.topicId ? t("noTopic") : (topics.find((topic) => topic.id === draft.topicId)?.name ?? "");
+  const resolveAssetUrl = useEpsAssetUrls(...previewQuestionAssetTexts(draft));
   return (
     <aside className={styles.previewPane} aria-labelledby="q-preview">
       <section className={cn(dash.card, dash.panel, styles.sectionCard)}>
@@ -517,7 +520,7 @@ export function QuestionPreviewPanel({ draft, subjects, topics }: { draft: Quest
             {t("showAnswers")}
           </label>
         </div>
-        <QuestionPreview question={draft} subjectName={subjectName} topicName={topicName} showAnswers={showAnswers} />
+        <QuestionPreview question={draft} subjectName={subjectName} topicName={topicName} showAnswers={showAnswers} resolveAssetUrl={resolveAssetUrl} />
         <p className={styles.previewNote}>{t("previewNote")}</p>
       </section>
     </aside>

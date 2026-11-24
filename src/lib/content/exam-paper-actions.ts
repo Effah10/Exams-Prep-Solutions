@@ -31,7 +31,9 @@ function papersHome() {
 type Client = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 
 /** The real client, or the isolated database the harness runs the same RPCs against. */
-async function client(permission: "content.edit" | "content.publish"): Promise<Client | null> {
+async function client(
+  permission: "content.edit" | "content.publish" | "content.draftWrite",
+): Promise<Client | null> {
   if (harness()) {
     const { harnessEditor } = await loadHarnessDb();
     return harnessEditor().supabase as unknown as Client;
@@ -69,7 +71,7 @@ export async function saveExamPaperAction(previous: ExamPaperFormState, formData
   if (draft.id && !isUuid(draft.id)) return { error: "notFound", attempt };
   const checked = validateExamPaper(draft);
   if (!checked.ok) return { error: "invalid", fieldErrors: checked.errors, attempt };
-  const supabase = await client("content.edit");
+  const supabase = await client("content.draftWrite");
   if (!supabase) return { error: "permission", attempt };
   const { data, error } = await supabase.rpc("admin_save_exam_paper", { payload: examPaperPayload(draft) });
   if (error?.message?.includes("THEORY_SELECTION_INVALID") || error?.message?.includes("THEORY_SELECTION_RULE_UNSUPPORTED")) {
@@ -143,7 +145,7 @@ export async function saveExamPaperQuestionAction(
   if (!isUuid(paperId) || !isUuid(questionId) || (sourceNumber !== "" && !inRange(sourceNumber)) || (displayOrder !== "" && !inRange(displayOrder))) {
     return { error: "invalid", attempt };
   }
-  const supabase = await client("content.edit");
+  const supabase = await client("content.draftWrite");
   if (!supabase) return { error: "permission", attempt };
   const payload: Record<string, unknown> = {
     paper_id: paperId,
@@ -180,7 +182,7 @@ export async function setExamPaperMarksAction(
   const marks = Number(marksText);
   if (!(marks > 0) || marks > 9999.99) return { error: "marksInvalid", attempt };
   if (!all && questionIds.length === 0) return { error: "invalid", attempt };
-  const supabase = await client("content.edit");
+  const supabase = await client("content.draftWrite");
   if (!supabase) return { error: "permission", attempt };
   const { data, error } = await supabase.rpc("admin_set_exam_paper_question_marks", {
     p_paper_id: paperId,
@@ -208,7 +210,7 @@ export async function removeExamPaperQuestionAction(
   const paperId = formData.get("paperId");
   const questionId = formData.get("questionId");
   if (!isUuid(paperId) || !isUuid(questionId)) return { error: "invalid", attempt };
-  const supabase = await client("content.edit");
+  const supabase = await client("content.draftWrite");
   if (!supabase) return { error: "permission", attempt };
   const { error } = await supabase.rpc("admin_remove_exam_paper_question", { p_paper_id: paperId, p_question_id: questionId });
   if (error) return { error: membershipError(error), attempt };
@@ -234,7 +236,7 @@ export async function addExamPaperQuestionsAction(
   const paperId = formData.get("paperId");
   const questionIds = formData.getAll("questionId").filter(isUuid);
   if (!isUuid(paperId) || questionIds.length === 0) return { error: "invalid", attempt };
-  const supabase = await client("content.edit");
+  const supabase = await client("content.draftWrite");
   if (!supabase) return { error: "permission", attempt };
   const { error } = await supabase.rpc("admin_add_exam_paper_questions", { p_paper_id: paperId, p_question_ids: questionIds });
   if (error) return { error: membershipError(error), attempt };
@@ -251,7 +253,7 @@ export async function moveExamPaperQuestionAction(
   const questionId = formData.get("questionId");
   const direction = formData.get("direction");
   if (!isUuid(paperId) || !isUuid(questionId) || (direction !== "up" && direction !== "down")) return { error: "invalid", attempt };
-  const supabase = await client("content.edit");
+  const supabase = await client("content.draftWrite");
   if (!supabase) return { error: "permission", attempt };
   const { error } = await supabase.rpc("admin_move_exam_paper_question", {
     p_paper_id: paperId,
