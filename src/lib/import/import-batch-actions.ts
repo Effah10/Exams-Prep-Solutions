@@ -42,7 +42,7 @@ import { matchAnswerKeyToQuestions } from "@/lib/import/answer-match";
 import { detectImportFileKind } from "@/lib/import/import-queue";
 import { blocksFromPlainText } from "@/lib/import/pdf/blocks";
 import { extractImportPdf } from "@/lib/import/pdf/extract";
-import { buildPaperImportPlan, paperHasTheorySection, theoryPartSignature } from "@/lib/import/theory-stage";
+import { buildPaperImportPlan, paperHasTheorySection, theoryPartSignature, theoryReuseScan } from "@/lib/import/theory-stage";
 import {
   batchNeedsMixedPaperRecovery,
   mixedRecoveryBlockedByLinkedItems,
@@ -55,10 +55,12 @@ import {
 import { classifyImportUploadFailure } from "@/lib/import/upload-errors";
 import { isImportHarnessActive, loadHarnessDb } from "@/lib/import/harness-loader";
 import {
+  theoryReuseDetailsFromParts,
   verifiedExactBankReuse,
   type BankReuseCandidate,
   type ExactReusePreviewRow,
   type ExactReuseRejectReason,
+  type TheoryReuseDetails,
 } from "@/lib/import/exact-reuse";
 import { writeAuditLog } from "@/lib/security/audit";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -332,6 +334,15 @@ export async function uploadImportDocxAction(_previous: ImportUploadState, formD
       document_role: documentRole,
     });
   if (createError) {
+    if (!forceNew && isImportResumeShaConflict(createError)) {
+      const raced = await findOpenImportBatchByHash(session.supabase, sha256);
+      if (raced) {
+        await removeImportSource(storagePath);
+        const duplicateExisting = await duplicateExistingPayload(session.supabase, raced);
+        if (queueMode) return { batchId: raced.id, resume: true, role: documentRole, duplicateExisting };
+        redirect(importPath(raced.id, { resume: "1" }));
+      }
+    }
     logImportUploadFailure("batch", createError);
     await removeImportSource(storagePath);
     return { error: "uploadFailed" };
@@ -595,6 +606,22 @@ export async function beginImportPdfSignedUploadAction(input: {
     document_role: documentRole,
   });
   if (createError) {
+    if (!input.forceNew && isImportResumeShaConflict(createError)) {
+      const raced = await findOpenImportBatchByHash(session.supabase, sha256);
+      if (raced) {
+        await removeImportPdfObject(signed.storagePath);
+        const duplicateExisting = await duplicateExistingPayload(session.supabase, raced);
+        return {
+          status: "ok",
+          batchId: raced.id,
+          storagePath: "",
+          token: "",
+          bucket: IMPORT_BUCKET,
+          resume: true,
+          duplicateExisting,
+        };
+      }
+    }
     logImportUploadFailure("batch", createError);
     await removeImportPdfObject(signed.storagePath);
     return { status: "error", error: "uploadFailed" };
@@ -1210,6 +1237,24 @@ export type ExactReuseConfirmResult =
       results: BulkSaveItemResult[];
     };
 
+function theoryReuseFromImportItem(theory: Parameters<typeof theoryReuseScan>[0], rubric: { partKey: string; pointText: string; marks: number }[] = [], assetPaths: string[] = []): TheoryReuseDetails {
+  const scan = theoryReuseScan(theory);
+  return theoryReuseDetailsFromParts({
+    parts: scan.parts,
+    solutions: scan.solutions,
+    rubric,
+    assetTexts: scan.assetTexts,
+    assetPaths,
+  });
+}
+
+function isImportResumeShaConflict(error: { code?: string | null; message?: string | null } | null | undefined) {
+  if (!error) return false;
+  if (error.code === "23505") return true;
+  const message = error.message ?? "";
+  return /import_batches_resume_sha_idx|source_sha256/i.test(message);
+}
+
 async function loadBankReuseCandidates(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
   questionIds: string[],
@@ -1228,7 +1273,16 @@ async function loadBankReuseCandidates(
     .order("display_order", { ascending: true });
   const { data: parts } = await supabase
     .from("theory_question_parts")
-    .select("question_id, stable_key, prompt, display_order")
+    .select("question_id, stable_key, prompt, marks, display_order, source_label")
+    .in("question_id", unique)
+    .order("display_order", { ascending: true });
+  const { data: solutions } = await supabase
+    .from("theory_suggested_solutions")
+    .select("question_id, stable_key, working_content")
+    .in("question_id", unique);
+  const { data: markingPoints } = await supabase
+    .from("theory_marking_points")
+    .select("question_id, point_text, marks, display_order, part_id, theory_question_parts(stable_key)")
     .in("question_id", unique)
     .order("display_order", { ascending: true });
   const optionsByQuestion = new Map<string, { label: string; text: string; isCorrect: boolean }[]>();
@@ -1243,11 +1297,56 @@ async function loadBankReuseCandidates(
     optionsByQuestion.set(questionId, list);
   }
   const partsByQuestion = new Map<string, string>();
+  const reuseParts = new Map<string, { stableKey: string; prompt: string; marks: number | null; label: string }[]>();
+  const assetTexts = new Map<string, string[]>();
   for (const row of parts ?? []) {
     const questionId = String((row as { question_id: unknown }).question_id);
-    const piece = `${String((row as { stable_key: unknown }).stable_key ?? "")}|${String((row as { prompt: unknown }).prompt ?? "").replace(/\s+/g, " ").trim()}`;
+    const prompt = String((row as { prompt: unknown }).prompt ?? "");
+    const stableKey = String((row as { stable_key: unknown }).stable_key ?? "");
+    const piece = `${stableKey}|${prompt.replace(/\s+/g, " ").trim()}`;
     const previous = partsByQuestion.get(questionId);
     partsByQuestion.set(questionId, previous ? `${previous}::${piece}` : piece);
+    const list = reuseParts.get(questionId) ?? [];
+    const marksRaw = (row as { marks: unknown }).marks;
+    list.push({
+      stableKey,
+      prompt,
+      marks: marksRaw == null || marksRaw === "" ? null : Number(marksRaw),
+      label: String((row as { source_label: unknown }).source_label ?? ""),
+    });
+    reuseParts.set(questionId, list);
+    const texts = assetTexts.get(questionId) ?? [];
+    texts.push(prompt);
+    assetTexts.set(questionId, texts);
+  }
+  const solutionsByQuestion = new Map<string, { key: string; text: string }[]>();
+  for (const row of solutions ?? []) {
+    const questionId = String((row as { question_id: unknown }).question_id);
+    const key = String((row as { stable_key: unknown }).stable_key ?? "");
+    const content = (row as { working_content: unknown }).working_content;
+    const blocks = content && typeof content === "object" && Array.isArray((content as { blocks?: unknown }).blocks)
+      ? ((content as { blocks: { text?: string }[] }).blocks ?? [])
+      : [];
+    const text = blocks.map((block) => String(block?.text ?? "")).join("\n");
+    const list = solutionsByQuestion.get(questionId) ?? [];
+    list.push({ key, text });
+    solutionsByQuestion.set(questionId, list);
+    const texts = assetTexts.get(questionId) ?? [];
+    texts.push(text);
+    assetTexts.set(questionId, texts);
+  }
+  const rubricByQuestion = new Map<string, { partKey: string; pointText: string; marks: number | string }[]>();
+  for (const row of markingPoints ?? []) {
+    const questionId = String((row as { question_id: unknown }).question_id);
+    const part = (row as { theory_question_parts?: { stable_key?: string } | { stable_key?: string }[] | null }).theory_question_parts;
+    const partKey = Array.isArray(part) ? String(part[0]?.stable_key ?? "") : String(part?.stable_key ?? "");
+    const list = rubricByQuestion.get(questionId) ?? [];
+    list.push({
+      partKey,
+      pointText: String((row as { point_text: unknown }).point_text ?? ""),
+      marks: (row as { marks: unknown }).marks as number | string,
+    });
+    rubricByQuestion.set(questionId, list);
   }
   for (const row of questions ?? []) {
     const id = String((row as { id: unknown }).id);
@@ -1255,6 +1354,7 @@ async function loadBankReuseCandidates(
     const correct = opts.find((option) => option.isCorrect)?.label ?? null;
     const questionText = String((row as { question_text: unknown }).question_text ?? "");
     const questionType = String((row as { question_type: unknown }).question_type ?? "");
+    const texts = [...(assetTexts.get(id) ?? []), questionText];
     map.set(id, {
       id,
       subjectId: String((row as { subject_id: unknown }).subject_id ?? ""),
@@ -1264,6 +1364,15 @@ async function loadBankReuseCandidates(
       correctOptionLabel: correct,
       preview: questionText.slice(0, 160),
       theoryPartSignature: questionType === "theory" ? partsByQuestion.get(id) ?? "" : null,
+      theoryReuse:
+        questionType === "theory"
+          ? theoryReuseDetailsFromParts({
+              parts: reuseParts.get(id) ?? [],
+              solutions: solutionsByQuestion.get(id) ?? [],
+              rubric: rubricByQuestion.get(id) ?? [],
+              assetTexts: texts,
+            })
+          : null,
     });
   }
   return map;
@@ -1323,6 +1432,14 @@ export async function previewBulkLinkExactMatchesAction(batchId: string): Promis
       matches: item.duplicateMatches,
       bankById,
       theoryPartSignature: item.itemKind === "theory" ? theoryPartSignature(item.theory) : null,
+      theoryReuse:
+        item.itemKind === "theory"
+          ? theoryReuseFromImportItem(
+              item.theory,
+              item.theory?.rubric ?? [],
+              (item.theory?.assets ?? []).map((asset) => asset.storagePath).filter((path): path is string => Boolean(path)),
+            )
+          : null,
     });
     if (!verified.ok) {
       rejected.push({ itemId: item.id, sourceNumber: item.sourceNumber, reason: verified.reason });
@@ -1405,6 +1522,14 @@ export async function confirmBulkLinkExactMatchesAction(
       matches: item.duplicateMatches,
       bankById,
       theoryPartSignature: item.itemKind === "theory" ? theoryPartSignature(item.theory) : null,
+      theoryReuse:
+        item.itemKind === "theory"
+          ? theoryReuseFromImportItem(
+              item.theory,
+              item.theory?.rubric ?? [],
+              (item.theory?.assets ?? []).map((asset) => asset.storagePath).filter((path): path is string => Boolean(path)),
+            )
+          : null,
     });
     if (!verified.ok) {
       failed.push({ itemId: item.id, sourceNumber: item.sourceNumber, reason: verified.reason });

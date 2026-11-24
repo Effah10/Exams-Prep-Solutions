@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useActionState, useId, useState } from "react";
 
-import { ActionMenu, AdminDialog } from "@/components/admin/content/exam-paper-ui";
+import { ActionMenu, AdminDialog, ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
 import { theoryActionableReasons, type ExamPaperMember, type ExamPaperMembershipState, type ExamPaperQuestionProblem } from "@/lib/content/exam-paper-rules";
 import type { ExamPaperQuestionCandidate } from "@/lib/content/exam-paper-supabase";
 import { cn } from "@/utils/cn";
@@ -66,6 +66,7 @@ function QuestionRow({
   const t = useTranslations("admin.examPapers");
   const [sourceOpen, setSourceOpen] = useState(false);
   const [numberOpen, setNumberOpen] = useState(false);
+  const [removeOpen, setRemoveOpen] = useState(false);
   const [saveState, save, saving] = useActionState(async (previous: ExamPaperMembershipState, formData: FormData) => {
     const result = await saveAction(previous, formData);
     if (!result.error) {
@@ -85,10 +86,12 @@ function QuestionRow({
   const [moveState, move, moving] = useActionState(moveAction, {});
   const [removeState, remove, removing] = useActionState(async (previous: ExamPaperMembershipState, formData: FormData) => {
     const result = await removeAction(previous, formData);
-    if (!result.error) onNotice(t("removedNotice"));
+    if (!result.error) {
+      setRemoveOpen(false);
+      onNotice(t("removedNotice"));
+    }
     return result;
   }, {});
-  const removeFormId = useId();
   const sourceId = useId();
   const numberId = useId();
   const number = position;
@@ -196,9 +199,6 @@ function QuestionRow({
               <ArrowDown aria-hidden="true" size={16} />
             </button>
           </form>
-          <form id={removeFormId} action={remove} hidden>
-            <IdentityFields paperId={paperId} questionId={member.questionId} />
-          </form>
           <ActionMenu
             iconOnly
             label={t("questionActions", { number })}
@@ -214,12 +214,33 @@ function QuestionRow({
                 icon: <X aria-hidden="true" size={16} />,
                 tone: "danger",
                 disabled: removing,
-                submit: { form: removeFormId },
+                onSelect: () => setRemoveOpen(true),
               },
             ]}
           />
         </div>
       ) : null}
+      <ConfirmDialog
+        open={removeOpen}
+        title={t("removeTitle")}
+        description={t("removeBody")}
+        cancelLabel={t("cancel")}
+        confirmLabel={t("removeConfirm")}
+        pendingLabel={t("saving")}
+        tone="danger"
+        pending={removing}
+        error={removeState.error ? t(`memberErrors.${removeState.error}`) : null}
+        testId="exam-paper-remove-question-dialog"
+        onCancel={() => {
+          if (!removing) setRemoveOpen(false);
+        }}
+        onConfirm={() => {
+          const data = new FormData();
+          data.set("paperId", paperId);
+          data.set("questionId", member.questionId);
+          remove(data);
+        }}
+      />
       <AdminDialog open={sourceOpen} title={t("sourceLabelTitle", { number })} description={t("sourceLabelHint")} onClose={() => setSourceOpen(false)}>
         <form action={save} className={styles.dialogStack} aria-busy={saving || undefined}>
           <IdentityFields paperId={paperId} questionId={member.questionId} />

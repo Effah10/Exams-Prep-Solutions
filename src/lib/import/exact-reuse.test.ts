@@ -21,6 +21,13 @@ const bank: BankReuseCandidate = {
   preview: "Capital of Ghana is",
 };
 
+const theoryReuse = {
+  parts: "a|define separation|2::b|give two examples|3",
+  solutions: "|model answer text",
+  rubric: "|names a duty|2",
+  assets: "",
+};
+
 const theoryBank: BankReuseCandidate = {
   id: "t1",
   subjectId: "sub1",
@@ -30,6 +37,7 @@ const theoryBank: BankReuseCandidate = {
   correctOptionLabel: null,
   preview: "Explain the separation of powers",
   theoryPartSignature: "a|Define separation::b|Give two examples",
+  theoryReuse,
 };
 
 test("verifiedExactBankReuse accepts exact stem options and answer", () => {
@@ -108,6 +116,7 @@ test("verifiedExactBankReuse accepts matching theory prompts", () => {
     matches: [{ targetType: "bank_question", questionId: "t1", preview: "Explain", kind: "exact" }],
     bankById: new Map([["t1", theoryBank]]),
     theoryPartSignature: "a|Define separation::b|Give two examples",
+    theoryReuse,
   });
   assert.equal(result.ok, true);
 });
@@ -123,6 +132,7 @@ test("verifiedExactBankReuse rejects theory stem or parts mismatch", () => {
     },
     matches: [{ targetType: "bank_question", questionId: "t1", preview: "Explain", kind: "exact" }],
     bankById: new Map([["t1", theoryBank]]),
+    theoryReuse,
   });
   assert.deepEqual(stem, { ok: false, reason: "stem_mismatch" });
 
@@ -137,8 +147,56 @@ test("verifiedExactBankReuse rejects theory stem or parts mismatch", () => {
     matches: [{ targetType: "bank_question", questionId: "t1", preview: "Explain", kind: "exact" }],
     bankById: new Map([["t1", theoryBank]]),
     theoryPartSignature: "a|Other part",
+    theoryReuse: { ...theoryReuse, parts: "a|other part|2" },
   });
   assert.deepEqual(parts, { ok: false, reason: "parts_mismatch" });
+});
+
+test("verifiedExactBankReuse rejects theory answer marks and figure mismatches", () => {
+  const answer = verifiedExactBankReuse({
+    subjectId: "sub1",
+    itemKind: "theory",
+    working: {
+      questionText: "Explain the separation of powers",
+      options: [],
+      correctOptionLabel: null,
+    },
+    matches: [{ targetType: "bank_question", questionId: "t1", preview: "Explain", kind: "exact" }],
+    bankById: new Map([["t1", theoryBank]]),
+    theoryPartSignature: "a|Define separation::b|Give two examples",
+    theoryReuse: { ...theoryReuse, solutions: "|different answer" },
+  });
+  assert.deepEqual(answer, { ok: false, reason: "answer_mismatch" });
+
+  const marks = verifiedExactBankReuse({
+    subjectId: "sub1",
+    itemKind: "theory",
+    working: {
+      questionText: "Explain the separation of powers",
+      options: [],
+      correctOptionLabel: null,
+    },
+    matches: [{ targetType: "bank_question", questionId: "t1", preview: "Explain", kind: "exact" }],
+    bankById: new Map([["t1", theoryBank]]),
+    theoryPartSignature: "a|Define separation::b|Give two examples",
+    theoryReuse: { ...theoryReuse, rubric: "|names a duty|5" },
+  });
+  assert.deepEqual(marks, { ok: false, reason: "marks_mismatch" });
+
+  const figure = verifiedExactBankReuse({
+    subjectId: "sub1",
+    itemKind: "theory",
+    working: {
+      questionText: "Explain the separation of powers",
+      options: [],
+      correctOptionLabel: null,
+    },
+    matches: [{ targetType: "bank_question", questionId: "t1", preview: "Explain", kind: "exact" }],
+    bankById: new Map([["t1", theoryBank]]),
+    theoryPartSignature: "a|Define separation::b|Give two examples",
+    theoryReuse: { ...theoryReuse, assets: "batch/assets/fig-a.png" },
+  });
+  assert.deepEqual(figure, { ok: false, reason: "figure_mismatch" });
 });
 
 test("reuseStateLabel distinguishes saved reuse and new save", () => {

@@ -18,6 +18,8 @@ test("save failures name the recoverable cause", () => {
   assert.equal(importSaveError({ message: "IMPORT_INVALID_PAYLOAD" }), "invalid");
   assert.equal(importSaveError({ message: "IMPORT_WARNINGS_UNACKNOWLEDGED" }), "warnings");
   assert.equal(importSaveError({ message: "IMPORT_DUPLICATE_DECISION_REQUIRED" }), "duplicate");
+  assert.equal(importSaveError({ message: "IMPORT_LINK_CONTENT_MISMATCH" }), "duplicate");
+  assert.equal(importSaveError({ message: "IMPORT_LINK_TARGET_REQUIRED" }), "duplicate");
   assert.equal(importSaveError({ message: "IMPORT_ITEM_LOCKED" }), "locked");
   assert.equal(importSaveError({ code: "P0001", message: "IMPORT_CONFLICT" }), "conflict");
   assert.equal(importSaveError({ code: "23505", message: "IMPORT_PAPER_LINK_CONFLICT" }), "paperLink");

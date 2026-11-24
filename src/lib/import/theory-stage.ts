@@ -329,6 +329,35 @@ export function theoryPartSignature(tree: TheoryContentTree | null | undefined):
   return parts.join("::");
 }
 
+/** Collect ordered part / solution / asset text for the full bank-reuse fingerprint. */
+export function theoryReuseScan(tree: TheoryContentTree | null | undefined) {
+  const parts: { stableKey: string; prompt: string; marks: number | null; label: string }[] = [];
+  const solutions: { key: string; text: string }[] = [];
+  const assetTexts: string[] = [];
+  const walk = (node: { stableKey?: string; prompt?: string; marks?: number | null; label?: string; suggestion?: TheorySuggestionContent; parts?: TheoryContentPart[] }, key: string) => {
+    if (key) {
+      parts.push({
+        stableKey: key,
+        prompt: node.prompt ?? "",
+        marks: node.marks ?? null,
+        label: node.label ?? "",
+      });
+    }
+    assetTexts.push(node.prompt ?? "");
+    if (node.suggestion?.blocks?.length) {
+      const text = node.suggestion.blocks.map((block) => block.text ?? "").join("\n");
+      solutions.push({ key, text });
+      assetTexts.push(text);
+    }
+    for (const child of node.parts ?? []) walk(child, child.stableKey);
+  };
+  if (tree) {
+    assetTexts.push(tree.prompt ?? "");
+    walk(tree, "");
+  }
+  return { parts: parts.filter((part) => part.stableKey), solutions, assetTexts };
+}
+
 function objectiveStageItem(question: Parameters<typeof workingFromExtracted>[0], sequence: number, sectionOrdinal: number) {
   return {
     sequence,

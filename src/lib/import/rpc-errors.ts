@@ -35,7 +35,13 @@ export function importSaveError(error: RpcErrorLike | null | undefined): ImportS
   if (message.includes("IMPORT_ANSWER_NOT_CONFIRMED")) return "answer";
   if (message.includes("IMPORT_OPTIONS_AMBIGUOUS") || message.includes("IMPORT_INVALID_PAYLOAD")) return "invalid";
   if (message.includes("IMPORT_WARNINGS_UNACKNOWLEDGED") || message.includes("IMPORT_BLOCKING_WARNINGS")) return "warnings";
-  if (message.includes("IMPORT_DUPLICATE_DECISION_REQUIRED") || message.includes("IMPORT_LINK_TARGET")) return "duplicate";
+  if (
+    message.includes("IMPORT_DUPLICATE_DECISION_REQUIRED")
+    || message.includes("IMPORT_LINK_TARGET")
+    || message.includes("IMPORT_LINK_CONTENT_MISMATCH")
+  ) {
+    return "duplicate";
+  }
   if (message.includes("IMPORT_PAPER_REQUIRED")) return "paperRequired";
   if (message.includes("IMPORT_PAPER_LINK_CONFLICT")) return "paperLink";
   if (message.includes("IMPORT_ITEM_LOCKED")) return "locked";

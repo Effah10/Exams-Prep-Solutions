@@ -1,8 +1,9 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 
+import { ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
 import type { QuestionStatusState } from "@/lib/content/question-rules";
 import { cn } from "@/utils/cn";
 import c from "@/components/admin/content/admin-content.module.css";
@@ -13,7 +14,7 @@ type Change = "unpublish" | "archive" | "restore";
 
 const TARGET: Record<Change, "draft" | "archived"> = { unpublish: "draft", archive: "archived", restore: "draft" };
 
-/** Unpublish, archive and restore, each confirmed inline. There is no permanent deletion. */
+/** Unpublish, archive and restore — each confirmed in a centred dialog. There is no permanent deletion. */
 export function QuestionStatusControls({
   action,
   id,
@@ -39,33 +40,47 @@ export function QuestionStatusControls({
 
   return (
     <div className={styles.statusControls}>
-      {confirming ? (
-        <form action={formAction} className={styles.confirmBox} aria-busy={pending}>
-          <input type="hidden" name="id" value={id} />
-          <input type="hidden" name="status" value={TARGET[confirming]} />
-          {from ? <input type="hidden" name="from" value={from} /> : null}
-          <p role="status">{t(`${confirming}Confirm`)}</p>
-          <div className={styles.statusControls}>
-            <button type="submit" className={cn(c.buttonSecondary, confirming === "archive" && styles.dangerButton)} disabled={pending}>
-              {pending ? t("working") : t(`${confirming}Action`)}
-            </button>
-            <button type="button" className={c.buttonQuiet} onClick={() => setConfirming(null)} disabled={pending}>
-              {t("keep")}
-            </button>
-          </div>
-        </form>
-      ) : (
-        changes.map((change) => (
-          <button key={change} type="button" className={cn(c.buttonQuiet, change === "archive" && styles.dangerButton)} onClick={() => setConfirming(change)}>
-            {t(change)}
-          </button>
-        ))
-      )}
+      {changes.map((change) => (
+        <button
+          key={change}
+          type="button"
+          className={cn(c.buttonQuiet, change === "archive" && styles.dangerButton)}
+          onClick={() => setConfirming(change)}
+        >
+          {t(change)}
+        </button>
+      ))}
       {state.error ? (
         <p className={c.fieldError} role="alert">
           {t(`errors.${state.error}`)}
         </p>
       ) : null}
+      <ConfirmDialog
+        open={confirming !== null}
+        title={confirming ? t(`${confirming}Title`) : ""}
+        description={confirming ? t(`${confirming}Confirm`) : undefined}
+        cancelLabel={t("cancel")}
+        confirmLabel={confirming ? t(`${confirming}Action`) : ""}
+        pendingLabel={t("working")}
+        tone={confirming === "archive" ? "danger" : "primary"}
+        pending={pending}
+        testId={confirming ? `question-${confirming}-dialog` : undefined}
+        onCancel={() => {
+          if (!pending) setConfirming(null);
+        }}
+        onConfirm={() => {
+          if (!confirming) return;
+          const change = confirming;
+          startTransition(() => {
+            const data = new FormData();
+            data.set("id", id);
+            data.set("status", TARGET[change]);
+            if (from) data.set("from", from);
+            formAction(data);
+            setConfirming(null);
+          });
+        }}
+      />
     </div>
   );
 }
