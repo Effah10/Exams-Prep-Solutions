@@ -1,0 +1,107 @@
+[
+  {
+    "n": 1,
+    "prompt": "",
+    "parts": [
+      {
+        "label": "a",
+        "order": 1,
+        "stableKey": "a",
+        "promptLen": 64,
+        "prompt": "Name the three core groups of people which founded the follo",
+        "childParts": 3
+      },
+      {
+        "label": "b",
+        "order": 2,
+        "stableKey": "b",
+        "promptLen": 69,
+        "prompt": "Highlight any four features of the Western Sudanese politica",
+        "childParts": 6
+      }
+    ],
+    "ok": true
+  },
+  {
+    "n": 2,
+    "prompt": "",
+    "parts": [
+      {
+        "label": "a",
+        "order": 1,
+        "stableKey": "a",
+        "promptLen": 50,
+        "prompt": "List any three non-documentary sources of history.",
+        "childParts": 4
+      },
+      {
+        "label": "b",
+        "order": 2,
+        "stableKey": "b",
+        "promptLen": 81,
+        "prompt": "Identify any four reasons for the use of written documents a",
+        "childParts": 0
+      }
+    ],
+    "ok": true
+  },
+  {
+    "n": 3,
+    "prompt": "Identify any five achievements of Pharaoh Menes (Narmer) in Egypt. Achievements ",
+    "parts": [],
+    "ok": true
+  },
+  {
+    "n": 4,
+    "prompt": "In what five ways was salt important to the people of Ghana in pre-colonial time",
+    "parts": [],
+    "ok": true
+  },
+  {
+    "n": 5,
+    "prompt": "Highlight any five features of indigenous medical practices in Ghana before the ",
+    "parts": [],
+    "ok": true
+  },
+  {
+    "n": 6,
+    "prompt": "",
+    "parts": [
+      {
+        "label": "a",
+        "order": 1,
+        "stableKey": "a",
+        "promptLen": 27,
+        "prompt": "List any three Akan groups.",
+        "childParts": 0
+      },
+      {
+        "label": "b",
+        "order": 2,
+        "stableKey": "b",
+        "promptLen": 38,
+        "prompt": "Outline any four features of the Akan.",
+        "childParts": 4
+      }
+    ],
+    "ok": true
+  },
+  {
+    "n": 7,
+    "prompt": "Identify any five socio-economic problems Ghana faced between 1957 and 1991.",
+    "parts": [],
+    "ok": true
+  },
+  {
+    "n": 8,
+    "prompt": "Outline any five methods used by the nationalists to achieve independence for Gh",
+    "parts": [],
+    "ok": true
+  },
+  {
+    "n": 9,
+    "prompt": "Identify any five problems of the Organization of African Unity/African Union (O",
+    "parts": [],
+    "ok": true
+  }
+]

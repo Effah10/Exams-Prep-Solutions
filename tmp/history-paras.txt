@@ -1,0 +1,426 @@
+   1 [                  ] WASSCE 2020
+   2 [                  ] OBJECTIVE TEST
+   4 [                  ] 1. All the following are reasons for studying history except that it on.
+   5 [A./upperLetter/v1/L0] Broadens students' knowledge and understanding.
+   6 [B./upperLetter/v2/L0] Helps students to know and understand their heritage.
+   7 [C./upperLetter/v3/L0] Improves student’s ability to assess issues.
+   8 [D./upperLetter/v4/L0] Narrows students thinking capacity to only past events.
+  10 [                  ] ANS: D
+  14 [                  ] 2. The European view that Africans had no history before their arrival was
+  15 [                  ] A. an understatement.
+  16 [                  ] B. a misconception.
+  17 [                  ] C. an overstatement.
+  18 [                  ] D. a factual conception.
+  20 [                  ] ANS: B
+  22 [                  ] 3. The importance of linguistics as a source of history is that it
+  23 [A./upperLetter/v1/L0] Helps to trace the origin of animals.
+  24 [B./upperLetter/v2/L0] Conforms to tradition.
+  25 [C./upperLetter/v3/L0] Helps historians to classify people into ethnic groups.
+  26 [D./upperLetter/v4/L0] Discusses the influence of other people.
+  28 [                  ] ANS: C
+  31 [                  ] 4. All the following are shortcomings of archaeology except that it A. is prone to distortion. B. gives limited account about the objects. C. cannot give absolu
+  33 [                  ] ANS: D
+  37 [                  ] 5. The rise and development of the trans-Saharan trade could be mostly attributed to the
+  38 [A./upperLetter/v1/L0] Production of different commodities for batter.
+  39 [B./upperLetter/v2/L0] Goldfields of the Western Sudan.
+  40 [C./upperLetter/v3/L0] Copper mines of Takedda.
+  41 [D./upperLetter/v4/L0] Coming of the Europeans.
+  43 [                  ] ANS: B
+  44 [                  ] EXPLANATION: Gold from West Africa (e.g., Wangara) was a major driver of the trans-Saharan trade.
+  46 [                  ] 6. The two dominant ethnic groups in North Africa involved in the trans-Saharan trade were the
+  47 [                  ] A. Arabs and Berbers.
+  48 [                  ] B. Berbers and Almoravids.
+  49 [                  ] C. Almoravids and Tuareg.
+  50 [                  ] D. Berbers and Tuareg.
+  51 [                  ] ANS: A
+  55 [                  ] 7. The Eastern trade route of the trans-Saharan trade started from Egypt to
+  56 [                  ] A. Gao.
+  57 [                  ] B. Hausaland.
+  58 [                  ] C. Sijilmasa.
+  59 [                  ] D. Timbuctu.
+  61 [                  ] ANS: A
+  62 [                  ] EXPLANATION: The eastern route linked Egypt to Gao (in modern Mali), a key trade hub.
+  65 [                  ] 8. The caravan traders experienced all the following difficulties except
+  66 [                  ] A. harassment by the Tuareg.
+  67 [                  ] B. attacks by wild animals.
+  68 [                  ] C. lack of goods in the trading centers.
+  69 [                  ] D. accommodation in the desert.
+  72 [                  ] ANS: C
+  76 [                  ] 9. The two commodities which greatly influenced the trans-Saharan trade were
+  77 [A./upperLetter/v1/L0] Gold and silver.
+  78 [B./upperLetter/v2/L0] Copper and bronze.
+  79 [C./upperLetter/v3/L0] Copper and diamond.
+  80 [D./upperLetter/v4/L0] Salt and gold.
+  82 [                  ] ANS: D
+  83 [                  ] EXPLANATION: Salt (from Sahara) and gold (from West Africa) were the most valuable commodities.
+  85 [                  ] Prior to the introduction of Islam, the people of West Africa were
+  86 [                  ] A. Buddhists.
+  87 [                  ] B. Traditionalists.
+  88 [                  ] C. Hindus.
+  89 [                  ] D. Coptic.
+  91 [                  ] ANS: B
+  92 [                  ] EXPLANATION: Pre-Islam West Africans practiced indigenous religions.
+  94 [                  ] 11. All the following were factors responsible for the spread of Islam in West Africa except
+  95 [                  ] A. Almoravid invasion.
+  96 [                  ] B. intermarriages with North Africans.
+  97 [                  ] C. trade with Europeans.
+  98 [                  ] D. trade with the Berbers.
+ 100 [                  ] ANS: C
+ 103 [                  ] 12. Islam penetrated West Africa through
+ 104 [A./upperLetter/v1/L0] Marriage alliances.
+ 105 [B./upperLetter/v2/L0] Commercial contacts.
+ 106 [C./upperLetter/v3/L0] Traditional rulers.
+ 107 [D./upperLetter/v4/L0] Signing of treaties.
+ 109 [                  ] ANS: B
+ 110 [                  ] EXPLANATION: Islam entered West Africa primarily through trans-Saharan trade networks.
+ 112 [                  ] 13. Which of the following was not an effect of the spread of Islam in West Africa?
+ 113 [A./upperLetter/v1/L0] Adoption of Islamic style of dressing
+ 114 [B./upperLetter/v2/L0] Introduction of Islamic education
+ 115 [C./upperLetter/v3/L0] Adoption of Arabic language in commerce
+ 116 [D./upperLetter/v4/L0] Adoption of West Africa customs and traditions.
+ 118 [                  ] ANS: D
+ 122 [                  ] 14. The introduction of Islam in West Africa enabled many rulers to
+ 123 [A./upperLetter/v1/L0] Improve their system of administration.
+ 124 [B./upperLetter/v2/L0] Improve the standard of living of their subjects.
+ 125 [C./upperLetter/v3/L0] Expand the boundaries of their states.
+ 126 [D./upperLetter/v4/L0] Abolish the worship of idols in their states.
+ 128 [                  ] ANS: A
+ 129 [                  ] EXPLANATION: Muslim rulers adopted Arabic scripts, Sharia law, and centralized governance models.
+ 131 [                  ] 15. Europeans knew about the history of West Africa before the 15th century through
+ 132 [                  ] A. their contacts with Red Indians.
+ 133 [                  ] B. the writings of Arab scholars.
+ 134 [                  ] C. the writings of African historians.
+ 135 [                  ] D. the writings of European explorers and evangelists.
+ 137 [                  ] ANS: B
+ 140 [16./decimal/v16/L0] Europeans' early contact with the people of West Africa was to
+ 142 [                  ] D. establishes trade relations.
+ 144 [                  ] ANS: D
+ 145 [                  ] EXPLANATION: Early European contact focused on gold, ivory, and later enslaved Africans.
+ 148 [                  ] 17. Which of the following European groups did not participate in the civilizing mission in West Africa? The
+ 149 [                  ] A. industrialists. B. explorers. C. traders.
+ 150 [                  ] D. missionaries.
+ 152 [                  ] ANS: A
+ 155 [                  ] 18. The political objective of European contact with the West Africans was to
+ 156 [                  ] A. Abolish mission schools.
+ 157 [                  ] B. establishes colonies and colonizes the people.
+ 158 [                  ] C. open up trading activities with the people.
+ 159 [                  ] D. seeks for employment in the courts of rulers.
+ 161 [                  ] ANS: B
+ 162 [                  ] EXPLANATION: Colonialism was the ultimate political goal, superseding trade or cultural exchange.
+ 165 [                  ] 19. One negative effect of the European contact with West Africa was that it led to
+ 166 [A./upperLetter/v1/L0] Trade contact between Europeans and West Africans.
+ 167 [B./upperLetter/v2/L0] The introduction of the trans-Atlantic slave trade.
+ 168 [C./upperLetter/v3/L0] The spread of Christianity.
+ 169 [D./upperLetter/v4/L0] The introduction of Western architecture.
+ 171 [                  ] ANS: B
+ 175 [                  ] 20. The first stage of the Triangular slave trade witnessed goods being brought to West Africa from
+ 176 [                  ] A. Asia.
+ 177 [                  ] B. the Americas.
+ 178 [                  ] C. the Caribbean.
+ 179 [                  ] D. Europe.
+ 181 [                  ] ANS: D
+ 182 [                  ] EXPLANATION: The Triangular Trade’s first leg: European goods (e.g., guns, cloth) to Africa.
+ 184 [                  ] 21. The rapid growth of the trans-Atlantic slave trade in West Africa was as a result of
+ 185 [A./upperLetter/v1/L0] Its profitability to only the Europeans.
+ 186 [B./upperLetter/v2/L0] The greatest interest developed by the African religious leaders.
+ 187 [C./upperLetter/v3/L0] The availability of able-bodied population in the region.
+ 188 [D./upperLetter/v4/L0] The desire of the Americans to have African neighbors.
+ 190 [                  ] ANS: A
+ 194 [                  ] 22. The abolition of the trans-Atlantic slave trade was successful because of the
+ 195 [                  ] A. availability of slaves.
+ 196 [                  ] B. introduction of legitimate trade.
+ 197 [                  ] C. enforcement of international treaties.
+ 198 [                  ] D. revolts organized by slaves.
+ 200 [                  ] ANS: B
+ 201 [                  ] EXPLANATION: Abolition succeeded as Europe shifted to "legitimate" commodities (palm oil, cocoa).
+ 203 [                  ] 23. The judgement which mainly impacted the abolition of the trans-Atlantic slave trade was the
+ 204 [                  ] A. Assiento of 1713.
+ 205 [                  ] B. Equipment Treaty.
+ 206 [                  ] C. Reciprocal Search Treaty.
+ 207 [                  ] D. Lord Mansfield decision of 1772.
+ 209 [                  ] ANS: D
+ 212 [                  ] 24. Which of the following factors supported the opposition to the suppression of the trans-Atlantic slave trade?
+ 213 [                  ] A. Source of wealth for many people
+ 214 [                  ] B. Parliamentary Act passed in Britain
+ 215 [                  ] C. Supported by all European powers and merchants
+ 216 [                  ] D. All local chiefs had become rich from it.
+ 218 [                  ] ANS: A
+ 219 [                  ] EXPLANATION:
+ 221 [                  ] 25. Missionary activities in West Africa had the following impact on the people except
+ 222 [A./upperLetter/v1/L0] Playing crucial role in the rise of nationalism.
+ 223 [B./upperLetter/v2/L0] Showing interest in the development of agriculture.
+ 224 [C./upperLetter/v3/L0] Promoting traditional marriage of more than one wife.
+ 225 [D./upperLetter/v4/L0] Bringing several regions under European rule.
+ 227 [                  ] ANS: C
+ 228 [                  ] EXPLANATION:
+ 230 [                  ] 26. The initial objective of missionary activities in West Africa was to
+ 231 [A./upperLetter/v1/L0] Promote indigenous education.
+ 232 [B./upperLetter/v2/L0] Convert the people to Christianity.
+ 233 [C./upperLetter/v3/L0] Promote West African culture.
+ 234 [D./upperLetter/v4/L0] Improve the standard of living of the people.
+ 236 [                  ] ANS: C
+ 237 [                  ] EXPLANATION:
+ 239 [                  ] 27. The introduction of Western education in West Africa by the Christian Missions paved the way for the
+ 240 [                  ] A. eradication of indigenous education.
+ 241 [                  ] B. training of West African leaders overseas.
+ 242 [                  ] C. promotion of indigenous education.
+ 243 [                  ] D. learning of new ideas.
+ 245 [                  ] ANS: D
+ 248 [                  ] 28. One main objective of Christian missionaries' support for European colonization of West Africa was to
+ 249 [                  ] A. protects them from hostile ethnic groups.
+ 250 [                  ] B. promotes the development of Western education.
+ 251 [                  ] C. encourages the growth of local products.
+ 252 [                  ] D. supplants West African customs.
+ 254 [                  ] ANS: A
+ 255 [                  ] EXPLANATION: Missionaries supported colonization for security and to suppress local resistance.
+ 258 [                  ] 29. One social impact of the Christian missionary activities on West Africa was
+ 259 [A./upperLetter/v1/L0] Promotion of agriculture.
+ 260 [B./upperLetter/v2/L0] Deposition of traditional rulers.
+ 261 [C./upperLetter/v3/L0] Discouragement of polygamy.
+ 262 [D./upperLetter/v4/L0] Coronation of African chiefs.
+ 264 [                  ] ANS: C
+ 265 [                  ] EXPLANATION: A social impact: missionaries condemned polygamy, altering marital norms.
+ 267 [                  ] 30. Which of the following reasons was the main cause of the Scramble for and Partition of West Africa? The
+ 268 [                  ] A. desire to establish industries in the region.
+ 269 [                  ] B. desire for raw materials and trade.
+ 270 [                  ] C. needs to train West Africans to manage their resources better.
+ 271 [                  ] D. needs to build schools and churches.
+ 273 [                  ] ANS: B
+ 274 [                  ] EXPLANATION: Industrial Europe needed West African resources (e.g., rubber, minerals).
+ 276 [                  ] 31. Which of the following could not be regarded as a positive effect of the Scramble for and Partition of West Africa?
+ 277 [                  ] A. Establishment of towns and urban centers
+ 278 [                  ] B. Reduction in ethnic wars and rivalries
+ 279 [                  ] C. Development of transport and communication
+ 280 [                  ] D. Killing or deportation of African leaders
+ 282 [                  ] ANS: D
+ 283 [                  ] EXPLANATION: Negative effect: colonial violence disrupted traditional governance.
+ 286 [                  ] 32. The greatest effect of the Scramble for and Partition of West Africa was the
+ 287 [                  ] A. establishment of industries.
+ 288 [                  ] B. construction of roads.
+ 289 [                  ] C. exploitation of resources.
+ 290 [                  ] D. establishment of churches.
+ 292 [                  ] ANS: C
+ 293 [                  ] EXPLANATION: The core outcome: extraction of African wealth for European benefit.
+ 296 [                  ] 33. The high demand for raw materials in West Africa by the Europeans was due to
+ 297 [A./upperLetter/v1/L0] Industrial Revolution.
+ 298 [B./upperLetter/v2/L0] High prices of goods.
+ 299 [C./upperLetter/v3/L0] Durability of the materials.
+ 300 [D./upperLetter/v4/L0] Abundant production of goods.
+ 302 [                  ] ANS: A
+ 303 [                  ] EXPLANATION: Europe’s factories demanded West African raw materials (e.g., palm oil, cotton).
+ 305 [                  ] 34. The last European nation to join the race for territories in West Africa was
+ 306 [                  ] A. Italy.
+ 307 [                  ] B. Spain.
+ 308 [                  ] C. France.
+ 309 [                  ] D. Germany.
+ 311 [                  ] ANS: D
+ 312 [                  ] EXPLANATION: Germany joined late (1880s), acquiring Togo and Cameroon.
+ 314 [                  ] 35. One achievement of the National Congress of British West Africa (NCBWẠ) during the colonial period was that it
+ 315 [A./upperLetter/v1/L0] Enhanced the breakaway of the Africans from churches.
+ 316 [B./upperLetter/v2/L0] Stimulated a reform in the colonial administration.
+ 317 [C./upperLetter/v3/L0] Brought about changes in the recruitment of Africans.
+ 318 [D./upperLetter/v4/L0] Forced many Europeans to resign from the civil service.
+ 320 [                  ] ANS: B
+ 321 [                  ] EXPLANATION: NCBWA (1920s) pushed for African representation in governance.
+ 323 [                  ] 36. In which of the following areas were the colonial masters accused of selective development?
+ 324 [                  ] A. Building of churches
+ 325 [                  ] B. Provision of infrastructure
+ 326 [                  ] C. Building of markets
+ 327 [                  ] D. Training of soldiers
+ 329 [                  ] ANS: B
+ 330 [                  ] EXPLANATION: Colonial infrastructure (roads, railways) served extraction, not balanced development.
+ 332 [                  ] 37. The colonial masters used divide and rule tactics in order to
+ 333 [A./upperLetter/v1/L0] Win the confidence of the educated class.
+ 334 [B./upperLetter/v2/L0] Share the people's lands among themselves.
+ 335 [C./upperLetter/v3/L0] Allow more Europeans to assist in building industries.
+ 336 [D./upperLetter/v4/L0] Satisfy their desire to subdue the people.
+ 338 [                  ] ANS: D
+ 339 [                  ] EXPLANATION: satisfy their desire to subdue the people.
+ 341 [                  ] 38. Mistrust among the people of West Africa at independence could be traced to their
+ 342 [                  ] A. linguistic differences.
+ 343 [                  ] B. colonial experience.
+ 344 [                  ] C. settlement pattern.
+ 345 [                  ] D. ethnic differences.
+ 347 [                  ] ANS: B
+ 350 [                  ] 39. The two West African countries which were arbitrarily divided between France and Britain after the defeat of Germany in the First World War were
+ 351 [                  ] A. Dahomey and Togo.
+ 352 [                  ] B. Cameroon and Dahomey.
+ 353 [                  ] C. Togo and Cameroon.
+ 354 [                  ] D. Dahomey and Ghana.
+ 356 [                  ] ANS: C
+ 357 [                  ] EXPLANATION: Germany lost these territories post-WWI; Britain/France split them.
+ 359 [                  ] 40. Some African kings peacefully accepted colonialism because they
+ 360 [                  ] A. had the support of their people.
+ 361 [                  ] B. liked the Europeans.
+ 362 [                  ] C. wanted European support against hostile neighbors
+ 363 [                  ] D. lacked popularity among their kinsmen.
+ 365 [                  ] ANS: C
+ 366 [                  ] EXPLANATION: Some kings allied with Europeans to consolidate power.
+ 368 [                  ] 41. One expectation of nationalists at independence was that
+ 369 [A./upperLetter/v1/L0] More roads and railway lines would be built.
+ 370 [B./upperLetter/v2/L0] All West Africans would be given European citizenship.
+ 371 [C./upperLetter/v3/L0] Former colonial masters would train their army.
+ 372 [D./upperLetter/v4/L0] All Africans would be given opportunity to study in Europe.
+ 374 [                  ] ANS: A
+ 375 [                  ] EXPLANATION: Nationalists expected infrastructure development post-independence.
+ 376 [                  ] 42. Once independence was achieved West African states expected that
+ 377 [A./upperLetter/v1/L0] Only the chiefs would be in government.
+ 378 [B./upperLetter/v2/L0] Traditional institutions would be dismantled
+ 379 [C./upperLetter/v3/L0] All Europeans would surrender their trading firms.
+ 380 [D./upperLetter/v4/L0] Boundary disputes would no longer be a problem.
+ 382 [                  ] ANS: D
+ 385 [                  ] 43. one way neo-colonialism was entrenched in West Africa was by
+ 386 [A./upperLetter/v1/L0] Sending military aid to West African states.
+ 387 [B./upperLetter/v2/L0] Exporting European finished goods to West African states.
+ 388 [C./upperLetter/v3/L0] Holding constitutional conferences in Europe.
+ 389 [D./upperLetter/v4/L0] Denying the nationalists the chance to study in Europe.
+ 391 [                  ] ANS: A
+ 392 [                  ] EXPLANATION:
+ 394 [                  ] 44. Which of the following factors was a threat to neo-colonialism in West Africa?
+ 395 [                  ] A. Population growth
+ 396 [                  ] B. Pan-Africanism
+ 397 [                  ] C. Military strength
+ 398 [                  ] D. Local industries
+ 400 [                  ] ANS: B
+ 401 [                  ] EXPLANATION: Movements like Nkrumah’s sought unity to resist neo-colonial exploitation.
+ 403 [                  ] 45. The Europeans' attempt to control the new leadership in independent West African states
+ 404 [A./upperLetter/v1/L0] Self-reliance.
+ 405 [B./upperLetter/v2/L0] Regional integration.
+ 406 [C./upperLetter/v3/L0] Industrial growth.
+ 407 [D./upperLetter/v4/L0] Neo-colonialism.
+ 409 [                  ] ANS: D
+ 410 [                  ] EXPLANATION: Europe maintained influence via economic/political manipulation.
+ 411 [                  ] 46. One problem common to West African states at independence was
+ 412 [                  ] A. decline in fertility rate.
+ 413 [                  ] B. rise in infant mortality:
+ 414 [                  ] C. mistrust among ethnic groups.
+ 415 [                  ] D. increase of foreign merchants.
+ 416 [                  ] ANS: C
+ 417 [                  ] EXPLANATION: Colonial "divide-and-rule" left legacies of inter-ethnic tension.
+ 419 [                  ] 47. The Organization of African Unity failed in some of its activities because it,
+ 420 [A./upperLetter/v1/L0] Lacked effective administrative machinery to enforce its decisions
+ 421 [B./upperLetter/v2/L0] Achieved prospect through the establishment of the African Development Bank.
+ 422 [C./upperLetter/v3/L0] Had been vested with power only to help states achieve independence
+ 423 [D./upperLetter/v4/L0] Dealt with border disputes with the help of liberation movements.
+ 425 [                  ] ANS: A
+ 426 [                  ] EXPLANATION: OAU’s weakness: no power to implement resolutions (e.g., on conflicts).
+ 427 [                  ] 48. One major achievement of the Economic Community of West African States (ECOWAS) was that it
+ 428 [                  ] A. ended colonial rule.
+ 429 [                  ] B: encouraged freedom of expression.
+ 430 [                  ] C. promoted Neo-colonialism.
+ 431 [                  ] D. maintained peace in West Africa.
+ 432 [                  ] ANS: D
+ 433 [                  ] EXPLANATION: ECOWAS mediated conflicts (e.g., Liberia, Sierra Leone).
+ 434 [                  ] 49. The body responsible for ensuring peace and cooperation among world nations is the
+ 435 [                  ] A. North Atlantic Treaty Organization.
+ 436 [                  ] B. Commonwealth of Nations.
+ 437 [                  ] C. United Nations Organization.
+ 438 [                  ] D. Organization of Islamic Cooperation.
+ 440 [                  ] ANS: C
+ 441 [                  ] EXPLANATION: The UN promotes global peace and cooperation.
+ 443 [                  ] 50. In what way did West African states benefit from the United Nations Organization?
+ 444 [A./upperLetter/v1/L0] Assistance given to freedom fighters
+ 445 [B./upperLetter/v2/L0] Participation of West African states in world meetings
+ 446 [C./upperLetter/v3/L0] Cultivation of farms to feed its members
+ 447 [D./upperLetter/v4/L0] Opening businesses in all member states.
+ 448 [                  ] ANS: A
+ 449 [                  ] EXPLANATION: The UN supported decolonization (e.g., resolutions against apartheid).
+ 452 [                  ] ESSAY
+ 453 [                  ] Q1. (a) Name the three core groups of people which founded the following
+ 454 [                  ] Western Sudanese states:
+ 455 [i./lowerRoman/v1/L0] Ghana.--------Soninke
+ 456 [ii./lowerRoman/v2/L0] Mali.----------Mande/Mandingo
+ 457 [iii./lowerRoman/v3/L0] Songhai.----Songhai
+ 458 [                  ] (b)Highlight any four features of the Western Sudanese political system.
+ 459 [                  ] (i) They practiced monarchical system of government (Kingship).
+ 461 [                  ] (ii) Divine kingship.
+ 463 [                  ] (iii) The Western Sudanese states were divided into two main administrative units
+ 465 [                  ] (iv) Centralized system of administration
+ 467 [                  ] (v) The kings/rulers were assisted by ministers appointed by the kings
+ 469 [                  ] (vi) Provincial government
+ 473 [                  ] Q2. (a) List any three non-documentary sources of history.
+ 474 [i./lowerRoman/v1/L0] Oral tradition. v. Ethnobotany
+ 475 [ii./lowerRoman/v2/L0] Archaeology. Vi. Serology
+ 476 [iii./lowerRoman/v3/L0] Art forms vii. Ethno-Zoology
+ 477 [iv./lowerRoman/v4/L0] Linguistics. Viii. Ethnography
+ 478 [                  ] (b) Identify any four reasons for the use of written documents as sources of history.
+ 479 [                  ] 1).Detailed information
+ 481 [                  ] 2. Easy to handle
+ 482 [                  ] A written document is handy. A book or a document like a newspaper, minutes of a meeting, a magazine etc. is portable and light to carry and can be transported 
+ 483 [                  ] 3. Promotion of further research
+ 485 [                  ] 4. Verification of other sources
+ 487 [                  ] 5. A source of reference
+ 489 [                  ] 6. Chronological presentation of historical accounts
+ 491 [                  ] 7. High degree of credibility
+ 494 [                  ] Q3. Identify any five achievements of Pharaoh Menes (Narmer) in Egypt.
+ 495 [                  ] Achievements of Pharaoh Menes (Narmer) in Egypt
+ 496 [                  ] (i) Unification of Lower and Upper Egypt
+ 498 [                  ] (ii) He inaugurated the first dynasty of Egypt
+ 500 [                  ] (iii) He made Memphis the capital of Egypt
+ 502 [                  ] (iv) Using the symbols of the Lower and Upper Egypt together.
+ 504 [                  ] (V) He promoted customs
+ 506 [                  ] (vi) He appointed the vizier
+ 508 [                  ] (vii) Pharaoh Narmer designed a provincial government
+ 510 [                  ] (ix) He maintained internal security
+ 512 [                  ] (x) He constructed canals to promote agriculture
+ 515 [                  ] Q4. In what five ways was salt important to the people of Ghana in pre-colonial times.
+ 516 [                  ] Benefits of salt in pre-colonial Ghana
+ 517 [                  ] (i) Salt was used for the preservation of food items
+ 519 [                  ] (il) It provided employment
+ 521 [                  ] (iïi) Salt became an item of trade
+ 523 [                  ] (iv) It generated income for the chiefs who engaged in the salt production
+ 525 [                  ] (v) Salt production and sale became sources of income for the people
+ 527 [                  ] (vi) Salt was used for medicinal purposes
+ 532 [                  ] Q5. Highlight any five features of indigenous medical practices in Ghana before the advent of modern medical practices:
+ 533 [                  ] Traditional medicine practices of the people of Ghana
+ 534 [1./decimal/v1/L0  ] Treatment of diseases was mainly through the use of herbal medicine
+ 536 [                  ] 2. The practitioners, the herbalist got their knowledge about the efficiency of herbs from their Elders.
+ 538 [                  ] 3 Both men and women practiced as herbalists
+ 540 [                  ] 4. The use of psychological and spiritual means in addition to herbal treatment was common
+ 542 [                  ] 5. Because of the psychological and more importantly spiritual means of treating diseases, many herbalists were also priests and priestesses of the traditional 
+ 550 [                  ] Q6. (a) List any three Akan groups.
+ 551 [a)/lowerLetter/v1/L0] Bono f) Ahanta. k)Aowin
+ 552 [b)/lowerLetter/v2/L0] Akyem g) Wassa l) Denkyira
+ 553 [c)/lowerLetter/v3/L0] Fante h) Sefwi m) Nzima
+ 554 [d)/lowerLetter/v4/L0] Assin i) Akwau
+ 555 [e)/lowerLetter/v5/L0] Banda j) Adanse
+ 557 [                  ] (b) Outline any four features of the Akan.
+ 559 [                  ] (ii) They have a clean system
+ 561 [                  ] (iii) The Akan society was generally matrilineal
+ 563 [                  ] (iv) There were seven main matrilineal clans
+ 565 [                  ] (v) Members of clans saw themselves as brothers and sisters and thus were forbidden to marry Intra-clan marriage was a taboo among the Akan. People from the sam
+ 567 [                  ] Q7. Identify any five socio-economic problems Ghana faced between 1957 and 1991.
+ 569 [                  ] (i)Ghana faced the problem of unemployment
+ 571 [                  ] (ii) There was poor infrastructural development
+ 573 [                  ] (iii) There was widespread bribery and corruption
+ 575 [                  ] (iv) Inadequate educational facilities
+ 577 [                  ] Some students were schooled under trees.
+ 578 [                  ] (v) Poor agricultural facilities
+ 580 [                  ] There were no welfare houses to store the products.
+ 581 [                  ] (vi) Inadequate power supply
+ 583 [                  ] (vii) Low salaries and wages
+ 585 [                  ] (vill) General inflation in goods and services
+ 588 [                  ] Q8. Outline any five methods used by the nationalists to achieve independence for Ghana.
+ 589 [                  ] Activities of the early nationalist organizations from 1900-1945
+ 590 [                  ] (i) They used publications to criticize the colonial government
+ 591 [                  ] The nationalists criticized the shortcomings, inconsistencies and injustices of the colonial government through the newspapers. For instance, the Aborigines Rig
+ 592 [                  ] (ii) The nationalists formed movements
+ 594 [                  ] (iii) They organized conferences and meetings
+ 596 [                  ] (iv) They demanded changes in the colonial systems which would suit the Ghanaians
+ 598 [                  ] (V) They asked for representation in the Government
+ 599 [                  ] The early nationalists agitated for representation in the Legislative and Executive Councils.
+ 601 [                  ] (vi) They protested against the various Constitutions
+ 603 [                  ] (vii) They protested against the Land Bills
+ 606 [                  ] Q9. Identify any five problems of the Organization of African Unity/African Union (OAU/AU).
+ 607 [                  ] Problems of the Organization of African Unity/African Union (O.A.U/AU)
+ 608 [                  ] (i) Lack of a standing army
+ 610 [                  ] i Non-payment of dues
+ 611 [                  ] Most members of the OAU/AU have not been paying their dues regularly to the organization. The dues are the main source of funds of the organization and the refu
+ 612 [                  ] (iii) Failure of some member countries to attend meetings regularly
+ 614 [                  ] (iv) Unresolved border disputes among some member states
+ 616 [                  ] (v) Language barrier
+ 618 [                  ] (vi) Political instability in many member states
+ 620 [                  ] (vii) Problem of refugees
+ 622 [                  ] (viii) Lack of common currency
+ 625 [                  ] (ix) Dependence of some member states on their colonial masters
+ 626 [                  ] The main objective of the OAU at the time of formation was to end all forms of colonialism and external interference in the internal affairs of Africans. Howeve

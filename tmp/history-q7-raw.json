@@ -1,0 +1,742 @@
+{
+  "sequence": 7,
+  "sourceNumber": 7,
+  "sourceLabel": "7",
+  "numbering": "typed",
+  "section": null,
+  "prompt": "High degree of credibility\nWritten sources are believed to be factually credible because authors resort to a scientific approach in producing a historical record. This method includes a multi-disciplinary approach which involves soliciting historical information from scholars of diverse disciplines like archaeology, linguistics, ethnography etc.\nQ3. Identify any five achievements of Pharaoh Menes (Narmer) in Egypt.\nAchievements of Pharaoh Menes (Narmer) in Egypt",
+  "promptParagraphs": [
+    491,
+    492,
+    494,
+    495
+  ],
+  "parts": [
+    {
+      "label": "a",
+      "prompt": "Bono f) Ahanta. k)Aowin",
+      "promptParagraphs": [
+        551
+      ],
+      "parts": [],
+      "suggestedAnswer": null,
+      "warnings": [],
+      "source": {
+        "startParagraph": 551,
+        "endParagraph": 551
+      }
+    },
+    {
+      "label": "b",
+      "prompt": "Akyem g) Wassa l) Denkyira",
+      "promptParagraphs": [
+        552
+      ],
+      "parts": [],
+      "suggestedAnswer": null,
+      "warnings": [],
+      "source": {
+        "startParagraph": 552,
+        "endParagraph": 552
+      }
+    },
+    {
+      "label": "c",
+      "prompt": "Fante h) Sefwi m) Nzima",
+      "promptParagraphs": [
+        553
+      ],
+      "parts": [],
+      "suggestedAnswer": null,
+      "warnings": [],
+      "source": {
+        "startParagraph": 553,
+        "endParagraph": 553
+      }
+    },
+    {
+      "label": "d",
+      "prompt": "Assin i) Akwau",
+      "promptParagraphs": [
+        554
+      ],
+      "parts": [],
+      "suggestedAnswer": null,
+      "warnings": [],
+      "source": {
+        "startParagraph": 554,
+        "endParagraph": 554
+      }
+    },
+    {
+      "label": "e",
+      "prompt": "Banda j) Adanse",
+      "promptParagraphs": [
+        555
+      ],
+      "parts": [],
+      "suggestedAnswer": null,
+      "warnings": [],
+      "source": {
+        "startParagraph": 555,
+        "endParagraph": 555
+      }
+    },
+    {
+      "label": "b",
+      "prompt": "Outline any four features of the Akan.",
+      "promptParagraphs": [
+        557
+      ],
+      "parts": [
+        {
+          "label": "ii",
+          "prompt": "They have a clean system",
+          "promptParagraphs": [
+            559
+          ],
+          "parts": [],
+          "suggestedAnswer": {
+            "heading": {
+              "kind": "heading",
+              "text": "There was poor infrastructural development",
+              "paragraph": 571,
+              "listLabel": null,
+              "unsupported": []
+            },
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "The Akan society was organised into clans with each individual belonging to a clan. The clan was a group of families who traced their origin from a common ancestor. The members of a clan are bonded by blood. The clans were initially seven and later eight. The clans also had a head to lead affairs. He was responsible for the welfare of members in the clan.",
+                "paragraph": 560,
+                "listLabel": null,
+                "unsupported": []
+              },
+              {
+                "kind": "paragraph",
+                "text": "The country did not have adequate infrastructure and the few available were poor. The people did not have adequate and fitting hospitals, schools, roads, courts, etc. Governments of the period could not provide the needed infrastructure for the welfare of the people. Some infrastructure was provided but they were inadequate and of poor quality. Roads were bad and people were schooled in church buildings and under trees.",
+                "paragraph": 572,
+                "listLabel": null,
+                "unsupported": []
+              }
+            ],
+            "source": {
+              "startParagraph": 571,
+              "endParagraph": 572
+            }
+          },
+          "warnings": [],
+          "source": {
+            "startParagraph": 559,
+            "endParagraph": 572
+          }
+        },
+        {
+          "label": "iii",
+          "prompt": "The Akan society was generally matrilineal",
+          "promptParagraphs": [
+            561
+          ],
+          "parts": [],
+          "suggestedAnswer": {
+            "heading": {
+              "kind": "heading",
+              "text": "There was widespread bribery and corruption",
+              "paragraph": 573,
+              "listLabel": null,
+              "unsupported": []
+            },
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "Persons in the Akan society belonged to their mother's family. They inherited office and property through the maternal (female) line. This means that when a woman dies, she is succeeded by her sister or daughter. A deceased who was a man was succeeded by his brother or nephew. Again, all men and women belonged to the clans of their mothers. Chiefs were chosen from the maternal family of the royals who qualified for office.",
+                "paragraph": 562,
+                "listLabel": null,
+                "unsupported": []
+              },
+              {
+                "kind": "paragraph",
+                "text": "The governments of this period were corrupt. Instead of using the resources of the country and the revenue which they had to work and develop the country for the welfare of the people, they rather spent it on themselves and their families. Corruption and bribery spread and became a feature of the households and governments. All, governments within this period had corruption as one of the reasons for their failures. For example, the CPP government was accused of corruption among ministers and leaders. While the CPP government told the people \"tighten-your-belt\", the ministers and their families led a flamboyant and luxurious lifestyle. For example, the wife of Krobo Edusei ordered a golden bed that cost £3,000 from a shop in London. Okutwer Bekoe and Krobo Edusei were cited as having taken a bribe of £1 million from an Italian businessman, Mr. Chiavelli during the reign of Limann's government.",
+                "paragraph": 574,
+                "listLabel": null,
+                "unsupported": []
+              }
+            ],
+            "source": {
+              "startParagraph": 573,
+              "endParagraph": 574
+            }
+          },
+          "warnings": [],
+          "source": {
+            "startParagraph": 561,
+            "endParagraph": 574
+          }
+        },
+        {
+          "label": "iv",
+          "prompt": "There were seven main matrilineal clans",
+          "promptParagraphs": [
+            563
+          ],
+          "parts": [],
+          "suggestedAnswer": {
+            "heading": {
+              "kind": "heading",
+              "text": "Inadequate educational facilities",
+              "paragraph": 575,
+              "listLabel": null,
+              "unsupported": []
+            },
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "The seven clans which are distinct from each other were Aduana, Oyoko, Bretuo, Agona, Asona, Asene and Ekuona. Members of each family saw themselves as brothers and sisters. Later, the last and eighth clan called Asakyiri emerged. It is believed that the Asakyiri are members of other clans who came together after the others had migrated. The names of the clans differ from state to state. For example, Oyoko in Asante is Anona in Fante, Aduana, Abrade and Atwea are the same in Asante, Akwamu and Fante respectively.",
+                "paragraph": 564,
+                "listLabel": null,
+                "unsupported": []
+              },
+              {
+                "kind": "paragraph",
+                "text": "There were not enough schools and classrooms, textbooks, furniture, research centers, etc. These facilities were needed to promote education in the country but they were not available for the education of the people. The ones available were not enough such so church buildings were used as classrooms.",
+                "paragraph": 576,
+                "listLabel": null,
+                "unsupported": []
+              },
+              {
+                "kind": "paragraph",
+                "text": "Some students were schooled under trees.",
+                "paragraph": 577,
+                "listLabel": null,
+                "unsupported": []
+              }
+            ],
+            "source": {
+              "startParagraph": 575,
+              "endParagraph": 577
+            }
+          },
+          "warnings": [],
+          "source": {
+            "startParagraph": 563,
+            "endParagraph": 577
+          }
+        },
+        {
+          "label": "v",
+          "prompt": "Members of clans saw themselves as brothers and sisters and thus were forbidden to marry Intra-clan marriage was a taboo among the Akan. People from the same clan who had a sexual relationship were stopped and rituals were performed on them.",
+          "promptParagraphs": [
+            565
+          ],
+          "parts": [],
+          "suggestedAnswer": {
+            "heading": {
+              "kind": "heading",
+              "text": "Q7. Identify any five socio-economic problems Ghana faced between 1957 and 1991.",
+              "paragraph": 567,
+              "listLabel": null,
+              "unsupported": []
+            },
+            "blocks": [
+              {
+                "kind": "heading",
+                "text": "Poor agricultural facilities",
+                "paragraph": 578,
+                "listLabel": null,
+                "unsupported": []
+              },
+              {
+                "kind": "paragraph",
+                "text": "Agriculture was the backbone of the Ghanaian economy but there were no good facilities to support agriculture. The farmers used simple tools like cutlasses and hoes. There were no machines like tractors, combine harvesters, ploughs, etc. to facilitate farming. Because of the poor facilities, many Ghanaians remained peasant farmers instead of becoming commercial farmers. The agricultural products were perishing because there were no agro-machines and factories to transform them into finished goods.",
+                "paragraph": 579,
+                "listLabel": null,
+                "unsupported": []
+              },
+              {
+                "kind": "paragraph",
+                "text": "There were no welfare houses to store the products.",
+                "paragraph": 580,
+                "listLabel": null,
+                "unsupported": []
+              }
+            ],
+            "source": {
+              "startParagraph": 567,
+              "endParagraph": 580
+            }
+          },
+          "warnings": [],
+          "source": {
+            "startParagraph": 565,
+            "endParagraph": 580
+          }
+        },
+        {
+          "label": "i",
+          "prompt": "Ghana faced the problem of unemployment",
+          "promptParagraphs": [
+            569
+          ],
+          "parts": [],
+          "suggestedAnswer": {
+            "heading": null,
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "Many Ghanaians particularly the youth were unemployed. They hoped to get employment but the economy of the country at the time could not help them. Although governments between 1957 and 1991 tried to deal with it but unemployment persisted. For example, Dr. Kwame Nkrumah set up factories and industries to solve unemployment but the factories and industries collapsed and unemployment increased.",
+                "paragraph": 570,
+                "listLabel": null,
+                "unsupported": []
+              }
+            ],
+            "source": {
+              "startParagraph": 570,
+              "endParagraph": 570
+            }
+          },
+          "warnings": [],
+          "source": {
+            "startParagraph": 569,
+            "endParagraph": 570
+          }
+        },
+        {
+          "label": "vi",
+          "prompt": "Inadequate power supply",
+          "promptParagraphs": [
+            581
+          ],
+          "parts": [],
+          "suggestedAnswer": {
+            "heading": null,
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "The country did not have the electric power it needed to facilitate industrialization in the country and to make the live comfortably at home. Despite the construction of the Akosombo Dam to produce and supply hydroelectric power to Ghanaians, there were power outages which affected businesses and the domestic life of the Ghanaians. Because of inadequate power supply, many businesses ran at a loss and collapsed. This heightened unemployment in the country.",
+                "paragraph": 582,
+                "listLabel": null,
+                "unsupported": []
+              }
+            ],
+            "source": {
+              "startParagraph": 582,
+              "endParagraph": 582
+            }
+          },
+          "warnings": [],
+          "source": {
+            "startParagraph": 581,
+            "endParagraph": 582
+          }
+        },
+        {
+          "label": "vii",
+          "prompt": "Low salaries and wages",
+          "promptParagraphs": [
+            583
+          ],
+          "parts": [],
+          "suggestedAnswer": {
+            "heading": {
+              "kind": "heading",
+              "text": "(vill) General inflation in goods and services",
+              "paragraph": 585,
+              "listLabel": null,
+              "unsupported": []
+            },
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "The workers in Ghana were not paid well. Due to the low salaries and wages of workers, their standard of living has not been the best. Labor Unions embarked on several industrial actions. Strikes and demonstrations have been embarked on by workers were meant to demand an increase in salaries from the government but the salaries and wages remained low as the economic conditions worsened.",
+                "paragraph": 584,
+                "listLabel": null,
+                "unsupported": []
+              },
+              {
+                "kind": "paragraph",
+                "text": "Between 1957 and 1991, the prices of goods and services kept increasing. The inflation made the lives of the people worse. The living standard of the Ghanaians fell as the prices of goods and services increased frequently. Under the National Redemption Council (NRC), the economy worsened such that there were conditional sales and hoarding of goods which led to hikes in prices of goods which were named as \"kalabule\". Under some governments, it was even difficult to get basic goods such as rice, sugar, flour, etc.",
+                "paragraph": 586,
+                "listLabel": null,
+                "unsupported": []
+              }
+            ],
+            "source": {
+              "startParagraph": 585,
+              "endParagraph": 586
+            }
+          },
+          "warnings": [],
+          "source": {
+            "startParagraph": 583,
+            "endParagraph": 586
+          }
+        }
+      ],
+      "suggestedAnswer": {
+        "heading": null,
+        "blocks": [
+          {
+            "kind": "paragraph",
+            "text": "They spoke Twi and Fante as their language with some variations. It was the language that identified them. The Akan languages came from the \"Kwa\" stock and for that reason were very similar. Asante, Akuapem, Bono and others formed the Twi. These languages have variations but are very similar.",
+            "paragraph": 558,
+            "listLabel": null,
+            "unsupported": []
+          }
+        ],
+        "source": {
+          "startParagraph": 558,
+          "endParagraph": 558
+        }
+      },
+      "warnings": [],
+      "source": {
+        "startParagraph": 557,
+        "endParagraph": 558
+      }
+    }
+  ],
+  "suggestedAnswer": {
+    "heading": {
+      "kind": "heading",
+      "text": "(i) Unification of Lower and Upper Egypt",
+      "paragraph": 496,
+      "listLabel": null,
+      "unsupported": []
+    },
+    "blocks": [
+      {
+        "kind": "paragraph",
+        "text": "Pharaoh Narmer (Menes) brought the Lower and Upper Egypt together around 3100 BC. Before the coming of Menes, there was conflict between the city states of Upper and Lower Egypt resulting in chaos; the great king brought order and from that order unity and prosperity. His unification of Egypt is considered a symbolic representation of the duality of Egypt. Memphis was made the capital of the unified Egypt.",
+        "paragraph": 497,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "heading",
+        "text": "(ii) He inaugurated the first dynasty of Egypt",
+        "paragraph": 498,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "paragraph",
+        "text": "He inaugurated the dynasty by conquering and annexing the Delta area. Annexing the Delta area brought the entire region under his control hence his establishing and inaugurating the first dynasty.",
+        "paragraph": 499,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "heading",
+        "text": "(iii) He made Memphis the capital of Egypt",
+        "paragraph": 500,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "paragraph",
+        "text": "He established the seat of government in the capital city of Memphis which was conveniently built between Upper and Lower Egypt. After the unification of the two city-states, he built Memphis between them after constructing a dam on the Nile to divert water away from the chosen site of his city. He created his great palace and administrative buildings on land which had been under water in the years before.",
+        "paragraph": 501,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "heading",
+        "text": "(iv) Using the symbols of the Lower and Upper Egypt together.",
+        "paragraph": 502,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "paragraph",
+        "text": "Pharaoh Narmer combined the symbols of the Red and White lands. The king of Lower Egypt wore a Red crown while the king of Upper Egypt wore a White crown. After unification Narmer wore the double symbols showing his rule over the two lands and to establish unity. He wore a Red and White crown. The combined colored crown was symbolic of the unification and showed him triumphant over his enemies.",
+        "paragraph": 503,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "heading",
+        "text": "(V) He promoted customs",
+        "paragraph": 504,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "paragraph",
+        "text": "Pharaoh Narmer adopted and promoted the customs of the lands and maintained the two places-grenaries and the tombs, of the two lands. He also instituted the practice of sacrificing to the gods and ensured harmony and obedience to the gods.",
+        "paragraph": 505,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "heading",
+        "text": "(vi) He appointed the vizier",
+        "paragraph": 506,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "paragraph",
+        "text": "To ensure the effective and efficient use of the land, Pharaoh Narmer appointed a vizier, the Prime Minister who was next in command of the political ladder. The vizier was in charge of secular matters. The appointment of the vizier and other ministers helped to administer the vast Egypt.",
+        "paragraph": 507,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "heading",
+        "text": "(vii) Pharaoh Narmer designed a provincial government",
+        "paragraph": 508,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "paragraph",
+        "text": "As part of the political system, Menes designed a provincial government to administer the large kingdom. The vast kingdom was divided into 38 and later 42 districts or nomes. Each district or nome was under a governor who was appointed by the Pharaoh.",
+        "paragraph": 509,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "heading",
+        "text": "(ix) He maintained internal security",
+        "paragraph": 510,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "paragraph",
+        "text": "He established armies to maintain internal security, peace and order as well as security on her borders. According to Manetho, the Egyptian priest and historian, Pharaoh Menes expanded the borders of his kingdom by marching across the frontiers, bringing order out of chaos. He was a great warrior who led the Egyptian army to secure Egypt on both defensive and offensive purposes.",
+        "paragraph": 511,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "heading",
+        "text": "(x) He constructed canals to promote agriculture",
+        "paragraph": 512,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "paragraph",
+        "text": "Spurred by the drying of lands along the Nile, Pharaoh Narmer constructed dikes and irrigation canals. These canals supplied water to the farms of the Egyptian farmers and they helped boost agriculture in Egypt.",
+        "paragraph": 513,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "heading",
+        "text": "Q4. In what five ways was salt important to the people of Ghana in pre-colonial times.",
+        "paragraph": 515,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "paragraph",
+        "text": "Benefits of salt in pre-colonial Ghana",
+        "paragraph": 516,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "heading",
+        "text": "(i) Salt was used for the preservation of food items",
+        "paragraph": 517,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "paragraph",
+        "text": "To keep food for a longer time to prevent it from spoiling, salt was added. Fish and meat were kept or preserved by adding salt to them. The salted fish (Koobi) is an example.",
+        "paragraph": 518,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "heading",
+        "text": "(il) It provided employment",
+        "paragraph": 519,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "paragraph",
+        "text": "Salt production was a means of employment for those engaged in its production or sale. The people on the coast became gainfully employed in the production. Women in towns and villages such as Ada, Elmina, Saltpond, Winneba, Daboya, etc were also involved in the sale of salt. The people could fend for their families because of their involvement in salt making.",
+        "paragraph": 520,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "heading",
+        "text": "(iïi) Salt became an item of trade",
+        "paragraph": 521,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "paragraph",
+        "text": "It was sold in the markets and that was done by the women. They were transported from Daboya and coastal states to the inland states and sold to the people.",
+        "paragraph": 522,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "heading",
+        "text": "(iv) It generated income for the chiefs who engaged in the salt production",
+        "paragraph": 523,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "paragraph",
+        "text": "The chiefs also got revenue through the payment of tolls by traders and the renting of salt fields. The revenue was used for the development of the state.",
+        "paragraph": 524,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "heading",
+        "text": "(v) Salt production and sale became sources of income for the people",
+        "paragraph": 525,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "paragraph",
+        "text": "The people had money by producing and selling salt. They were able to fend for themselves and their families.",
+        "paragraph": 526,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "heading",
+        "text": "(vi) Salt was used for medicinal purposes",
+        "paragraph": 527,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "paragraph",
+        "text": "It was used as an antiseptic for washing fruits and vegetables to prevent bacterial infection. It was also added to herbs to treat toothache, boils and other diseases.",
+        "paragraph": 528,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "paragraph",
+        "text": "(vii) Salt was used for the payment of the bride price or dowry During the performance of a marriage rite, the bridegroom presented salt as a bride price to the bride's family. Salt was also distributed at marriage ceremonies to witnesses of the marriage.",
+        "paragraph": 529,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "heading",
+        "text": "Q5. Highlight any five features of indigenous medical practices in Ghana before the advent of modern medical practices:",
+        "paragraph": 532,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "paragraph",
+        "text": "Traditional medicine practices of the people of Ghana",
+        "paragraph": 533,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "list_item",
+        "text": "Treatment of diseases was mainly through the use of herbal medicine",
+        "paragraph": 534,
+        "listLabel": "1.",
+        "unsupported": []
+      },
+      {
+        "kind": "paragraph",
+        "text": "The herbal medicine was in the form of leaves, roots, and barks of trees, seeds and fruits of plants, snail shells and charcoal. The herbalist prepared the medicine from these materials and they were efficacious for the treatment of diseases. For example, the leaves of the nim tree were used for treating diseases. Shells of snails were also burnt and used for treating burns.",
+        "paragraph": 535,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "paragraph",
+        "text": "2. The practitioners, the herbalist got their knowledge about the efficiency of herbs from their Elders.",
+        "paragraph": 536,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "paragraph",
+        "text": "The older members of the families who knew herbs passed on such knowledge to their children or the younger family members including nephews, nieces and grandchildren. Some families became known for treating certain diseases. For instance, some households were famous for the treatment of broken or fractured bones. Some even had herbs for treating barrenness and impotency.",
+        "paragraph": 537,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "paragraph",
+        "text": "3 Both men and women practiced as herbalists",
+        "paragraph": 538,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "paragraph",
+        "text": "Because it was hereditary or inherited the practice was for no particular gender. They were often old men and women. Men learnt from women and women from men. In some households, almost everybody there had some knowledge of herbal treatment.",
+        "paragraph": 539,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "paragraph",
+        "text": "4. The use of psychological and spiritual means in addition to herbal treatment was common",
+        "paragraph": 540,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "paragraph",
+        "text": "The people believed that diseases were either punishment from the gods or evil attacks. For this reason, they were made to offer sacrifices to the gods to appease them before they would be healed or cured. Cock, hen, sheep, goat and sometimes dogs were offered as sacrifices. The herbalist and priest made the people believe that their diseases would be healed only when the gods had accepted their sacrifices.",
+        "paragraph": 541,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "paragraph",
+        "text": "5. Because of the psychological and more importantly spiritual means of treating diseases, many herbalists were also priests and priestesses of the traditional religion",
+        "paragraph": 542,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "paragraph",
+        "text": "They consulted their gods before treating or administering herbs to the patients. Some believed that what particular herb can cure a patient can only be determined by the gods and that after sacrifices are made to them by the patients or their families.",
+        "paragraph": 543,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "paragraph",
+        "text": "(vi) In pre-colonial Ghana or the traditional Ghanaian society, contagious diseases were treated at the Outskirts of the towns or villages to prevent them from spreading such diseases included chicken pox, smallpox pox and leprosy. The patients were sent to the outskirts and herbs were applied to them. The patients were to return only after they were healed.",
+        "paragraph": 544,
+        "listLabel": null,
+        "unsupported": []
+      },
+      {
+        "kind": "heading",
+        "text": "Q6. (a) List any three Akan groups.",
+        "paragraph": 550,
+        "listLabel": null,
+        "unsupported": []
+      }
+    ],
+    "source": {
+      "startParagraph": 496,
+      "endParagraph": 550
+    }
+  },
+  "warnings": [],
+  "unsupported": [],
+  "source": {
+    "startParagraph": 491,
+    "endParagraph": 587
+  },
+  "reviewStatus": "needs_confirmation"
+}

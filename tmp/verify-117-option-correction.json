@@ -1,0 +1,222 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "step": "helper_q17_split",
+      "parts": [
+        {
+          "label": "A",
+          "text": "industrialists"
+        },
+        {
+          "label": "B",
+          "text": "explorers"
+        },
+        {
+          "label": "C",
+          "text": "traders"
+        }
+      ]
+    },
+    {
+      "step": "helper_q41_peel",
+      "option": {
+        "label": "C",
+        "text": "individuals changing jobs"
+      },
+      "remaining": "Frictional unemployment happens when people are temporarily "
+    },
+    {
+      "step": "econ_bank_snapshot",
+      "rows": [
+        {
+          "n": 19,
+          "status": "published",
+          "qAsset": false,
+          "eAsset": true,
+          "hasC": false,
+          "updated_at": "2026-11-15 18:38:58.645414+00"
+        },
+        {
+          "n": 32,
+          "status": "published",
+          "qAsset": true,
+          "eAsset": false,
+          "hasC": false,
+          "updated_at": "2026-11-15 18:38:58.645414+00"
+        },
+        {
+          "n": 41,
+          "status": "published",
+          "qAsset": false,
+          "eAsset": false,
+          "hasC": false,
+          "updated_at": "2026-11-15 18:38:58.645414+00"
+        }
+      ]
+    },
+    {
+      "step": "signed_in_history_owner",
+      "historyUserId": "b42545a7-93b1-4d0c-8326-1b17d68fcc26"
+    },
+    {
+      "step": "signed_in_contributor",
+      "contribId": "e63524b6-2bc9-4829-b011-3a2b4965bd5a"
+    },
+    {
+      "step": "q17_already_saved",
+      "savedQuestionId": "1c408bb1-3b60-4198-bd01-687ce2a13110"
+    },
+    {
+      "step": "q17_bank_options",
+      "options": [
+        {
+          "option_label": "A",
+          "option_text": "industrialists",
+          "is_correct": true,
+          "display_order": 1
+        },
+        {
+          "option_label": "B",
+          "option_text": "explorers",
+          "is_correct": false,
+          "display_order": 2
+        },
+        {
+          "option_label": "C",
+          "option_text": "traders",
+          "is_correct": false,
+          "display_order": 3
+        },
+        {
+          "option_label": "D",
+          "option_text": "missionaries.",
+          "is_correct": false,
+          "display_order": 4
+        }
+      ]
+    },
+    {
+      "step": "q17_paper_membership",
+      "count": 1
+    },
+    {
+      "step": "q41_fixture_created",
+      "batchId": "f5800bc2-c887-44cf-9fa8-553891484fbb",
+      "itemId": "15a70405-6881-4553-b879-174d8b67d431"
+    },
+    {
+      "step": "q41_prepared",
+      "options": [
+        {
+          "label": "A",
+          "text": "physical disability."
+        },
+        {
+          "label": "B",
+          "text": "economic depression."
+        },
+        {
+          "label": "C",
+          "text": "individuals changing jobs."
+        },
+        {
+          "label": "D",
+          "text": "change in taste and fashion."
+        }
+      ],
+      "resolutions": [
+        "too_few_options",
+        "option_labels_irregular",
+        "explicit_answer_not_an_option"
+      ],
+      "explanation": "Frictional unemployment happens when people are temporarily unemployed while tra"
+    },
+    {
+      "step": "q41_saved",
+      "reviewState": "saved",
+      "savedQuestionId": "533680a5-22d1-4ca9-87a5-74a5981f91cb",
+      "resolvedWarnings": [
+        "too_few_options",
+        "option_labels_irregular",
+        "explicit_answer_not_an_option"
+      ]
+    },
+    {
+      "step": "q41_bank_options",
+      "options": [
+        {
+          "option_label": "A",
+          "option_text": "physical disability.",
+          "is_correct": false,
+          "display_order": 1
+        },
+        {
+          "option_label": "B",
+          "option_text": "economic depression.",
+          "is_correct": false,
+          "display_order": 2
+        },
+        {
+          "option_label": "C",
+          "option_text": "individuals changing jobs.",
+          "is_correct": true,
+          "display_order": 3
+        },
+        {
+          "option_label": "D",
+          "option_text": "change in taste and fashion.",
+          "is_correct": false,
+          "display_order": 4
+        }
+      ]
+    },
+    {
+      "step": "q41_scoring",
+      "correct": {
+        "option_label": "C",
+        "is_correct": true
+      }
+    },
+    {
+      "step": "econ_bank_unchanged",
+      "ok": true
+    },
+    {
+      "step": "q19_q32_intact",
+      "q19Asset": true,
+      "q32Asset": true
+    },
+    {
+      "step": "published_q41_preview",
+      "options": [
+        {
+          "option_label": "A",
+          "is_correct": false
+        },
+        {
+          "option_label": "B",
+          "is_correct": false
+        },
+        {
+          "option_label": "C",
+          "is_correct": true
+        },
+        {
+          "option_label": "D",
+          "is_correct": false
+        }
+      ]
+    },
+    {
+      "step": "fixture_cleaned",
+      "batchId": "f5800bc2-c887-44cf-9fa8-553891484fbb",
+      "paperId": "f1f47f63-f6c5-49af-85b9-fd9309280526"
+    },
+    {
+      "step": "done",
+      "ok": true
+    }
+  ],
+  "errors": []
+}

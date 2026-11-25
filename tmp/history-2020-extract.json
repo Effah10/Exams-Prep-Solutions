@@ -1,0 +1,24 @@
+{
+  "summary": {
+    "objectiveQuestions": 49,
+    "theoryQuestions": 9,
+    "sectionKinds": [
+      "objective",
+      "theory"
+    ]
+  },
+  "sections": [
+    {
+      "kind": "objective",
+      "questions": 49,
+      "first": 1,
+      "last": 50
+    },
+    {
+      "kind": "theory",
+      "questions": 9,
+      "first": 1,
+      "last": 9
+    }
+  ]
+}

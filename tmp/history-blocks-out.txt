@@ -1,0 +1,12 @@
+﻿
+file:///C:/Users/Effah/EXAMS%20PREP%20SOLUTIONS/src/lib/import/docx/wordml.ts:348
+  const styles = readStyles(parts.styles);
+                                  ^
+System.Management.Automation.RemoteException
+TypeError: Cannot read properties of undefined (reading 'styles')
+    at readBlocks (file:///C:/Users/Effah/EXAMS%20PREP%20SOLUTIONS/src/lib/import/docx/wordml.ts:348:35)
+    at file:///C:/Users/Effah/EXAMS%20PREP%20SOLUTIONS/[eval1]:10:35
+System.Management.Automation.RemoteException
+Node.js v24.19.0
+
+

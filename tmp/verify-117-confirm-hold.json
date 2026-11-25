@@ -1,0 +1,155 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "step": "signed_in",
+      "contribId": "e63524b6-2bc9-4829-b011-3a2b4965bd5a"
+    },
+    {
+      "step": "fixture_created",
+      "batchId": "34d7f2bb-58a1-48da-9b89-f1617051b3a5",
+      "itemId": "e96e02c9-6b8c-470a-bc81-b5839d86218d",
+      "paperId": "4c92886b-0bcb-40a5-a3f9-916a3a7bc9ab"
+    },
+    {
+      "step": "prepared_with_c",
+      "options": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "ack": [
+        "manual_numbering",
+        "explanation_style_differs",
+        "unexpected_option_count",
+        "option_labels_irregular",
+        "explicit_answer_not_an_option"
+      ]
+    },
+    {
+      "step": "hold_save",
+      "held": true,
+      "updatedAt": "2026-11-25T15:01:47.86504+00:00",
+      "explanation": "Frictional unemployment happens when people are temporarily unemployed while transitioning between jobs.",
+      "reviewState": "pending",
+      "answerConfirmed": false,
+      "savedQuestionId": null,
+      "resolvedWarnings": [
+        "manual_numbering",
+        "explanation_style_differs",
+        "unexpected_option_count",
+        "option_labels_irregular",
+        "explicit_answer_not_an_option"
+      ]
+    },
+    {
+      "step": "reload_after_hold",
+      "review_state": "pending",
+      "answer_confirmed": false,
+      "qid": null,
+      "ans": "C",
+      "opts": 4,
+      "resolved_warnings": [
+        "manual_numbering",
+        "explanation_style_differs",
+        "unexpected_option_count",
+        "option_labels_irregular",
+        "explicit_answer_not_an_option"
+      ]
+    },
+    {
+      "step": "bulk_like_hold",
+      "held": true,
+      "updatedAt": "2026-11-25T15:01:47.897488+00:00",
+      "explanation": "Frictional unemployment happens when people are temporarily unemployed while transitioning between jobs.",
+      "reviewState": "pending",
+      "answerConfirmed": false,
+      "savedQuestionId": null,
+      "resolvedWarnings": [
+        "manual_numbering",
+        "explanation_style_differs",
+        "unexpected_option_count",
+        "option_labels_irregular",
+        "explicit_answer_not_an_option"
+      ]
+    },
+    {
+      "step": "ack_without_c",
+      "ack": [
+        "manual_numbering",
+        "explanation_style_differs"
+      ]
+    },
+    {
+      "step": "after_remove_c",
+      "resolvedWarnings": [
+        "manual_numbering",
+        "explanation_style_differs"
+      ],
+      "held": true,
+      "savedQuestionId": null
+    },
+    {
+      "step": "select_without_extract_confirm",
+      "held": true,
+      "updatedAt": "2026-11-25T15:01:47.985926+00:00",
+      "explanation": null,
+      "reviewState": "pending",
+      "answerConfirmed": false,
+      "savedQuestionId": null,
+      "resolvedWarnings": []
+    },
+    {
+      "step": "confirm_save",
+      "held": false,
+      "updatedAt": "2026-11-25T15:01:48.033732+00:00",
+      "explanation": "Frictional unemployment happens when people are temporarily unemployed while transitioning between jobs.",
+      "reviewState": "saved",
+      "answerConfirmed": true,
+      "savedQuestionId": "23471501-e931-4db9-85be-fc8c32cd31e0",
+      "resolvedWarnings": [
+        "manual_numbering",
+        "explanation_style_differs",
+        "unexpected_option_count",
+        "option_labels_irregular",
+        "explicit_answer_not_an_option"
+      ]
+    },
+    {
+      "step": "bank_options",
+      "options": [
+        {
+          "option_label": "A",
+          "is_correct": false
+        },
+        {
+          "option_label": "B",
+          "is_correct": false
+        },
+        {
+          "option_label": "C",
+          "is_correct": true
+        },
+        {
+          "option_label": "D",
+          "is_correct": false
+        }
+      ]
+    },
+    {
+      "step": "membership",
+      "questions": 1,
+      "paperEntries": 1
+    },
+    {
+      "step": "cleaned",
+      "batchId": "34d7f2bb-58a1-48da-9b89-f1617051b3a5"
+    },
+    {
+      "step": "done",
+      "ok": true
+    }
+  ],
+  "errors": []
+}

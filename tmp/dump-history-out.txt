@@ -1,0 +1,112 @@
+﻿
+{
+  "format": "paper-sections-prototype-v1",
+  "objectiveCount": 50,
+  "theoryCount": 9,
+  "theoryNums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "theoryRanges": [
+    {
+      "n": 1,
+      "start": 453,
+      "end": 472,
+      "prompt": "",
+      "parts": [
+        "a:Name the three core groups of people whi",
+        "b:Highlight any four features of the Weste"
+      ]
+    },
+    {
+      "n": 2,
+      "start": 473,
+      "end": 482,
+      "prompt": "",
+      "parts": [
+        "a:List any three non-documentary sources o",
+        "b:Identify any four reasons for the use of"
+      ]
+    },
+    {
+      "n": 3,
+      "start": 483,
+      "end": 484,
+      "prompt": "Promotion of further research\nIt promotes further research. A reader of a historical record becomes 
+",
+      "parts": []
+    },
+    {
+      "n": 4,
+      "start": 485,
+      "end": 486,
+      "prompt": "Verification of other sources\nWritten records are the most useful means of cross-checking data or 
+in",
+      "parts": []
+    },
+    {
+      "n": 5,
+      "start": 487,
+      "end": 488,
+      "prompt": "A source of reference\nDocumentary accounts help to prevent the omission of facts because of human 
+fo",
+      "parts": []
+    },
+    {
+      "n": 6,
+      "start": 489,
+      "end": 490,
+      "prompt": "Chronological presentation of historical accounts\nWritten accounts present and maintain historical 
+r",
+      "parts": []
+    },
+    {
+      "n": 7,
+      "start": 491,
+      "end": 587,
+      "prompt": "High degree of credibility\nWritten sources are believed to be factually credible because authors 
+res",
+      "parts": [
+        "a:Bono f) Ahanta. k)Aowin",
+        "b:Akyem g) Wassa l) Denkyira",
+        "c:Fante h) Sefwi m) Nzima",
+        "d:Assin i) Akwau",
+        "e:Banda j) Adanse",
+        "b:Outline any four features of the Akan."
+      ]
+    },
+    {
+      "n": 8,
+      "start": 588,
+      "end": 605,
+      "prompt": "Outline any five methods used by the nationalists to achieve independence for Ghana.\nActivities of 
+t",
+      "parts": []
+    },
+    {
+      "n": 9,
+      "start": 606,
+      "end": 627,
+      "prompt": "Identify any five problems of the Organization of African Unity/African Union (OAU/AU).\nProblems of 
+",
+      "parts": []
+    }
+  ]
+}
+file:///C:/Users/Effah/EXAMS%20PREP%20SOLUTIONS/tmp/dump-history-paras.mjs:44
+for (const b of blocks) {
+                ^
+System.Management.Automation.RemoteException
+TypeError: blocks is not iterable
+    at file:///C:/Users/Effah/EXAMS%20PREP%20SOLUTIONS/tmp/dump-history-paras.mjs:44:17
+System.Management.Automation.RemoteException
+Node.js v24.19.0
+
+

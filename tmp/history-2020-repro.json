@@ -1,0 +1,25 @@
+{
+  "ok": true,
+  "stage": "staged",
+  "batchId": "67a01f21-e898-413a-a34b-b14ca180446e",
+  "paperId": "06e27273-1a45-47a3-bdb6-590c2a8abfb4",
+  "plan": {
+    "objectiveQuestions": 50,
+    "theoryQuestions": 9
+  },
+  "batchStatus": "in_review",
+  "itemCounts": [
+    { "item_kind": "objective", "n": 50 },
+    { "item_kind": "theory", "n": 9 }
+  ],
+  "sections": [
+    { "ordinal": 1, "kind": "objective", "exam_paper_id": "06e27273-1a45-47a3-bdb6-590c2a8abfb4" },
+    { "ordinal": 2, "kind": "theory", "exam_paper_id": "06e27273-1a45-47a3-bdb6-590c2a8abfb4" }
+  ],
+  "resumeSameBatch": true,
+  "sameMixedDraftAfterReload": true,
+  "failingStep": "admin_stage_theory_import",
+  "exactCause": "Bare numbered marking-scheme points (e.g. '3. Promotion of further research') matched TYPED_MAIN and stole question numbers 3–7 from later Q-prefixed stems. Essay item built from '7. High degree of credibility' absorbed Q6's Akan list as parts a–e plus real part (b), producing duplicate part label/stableKey 'b'. admin_stage_theory_import then raised THEORY_INVALID_TREE.",
+  "readyBannerCause": "Slot Ready means local file accept only. After a failed Continue the slot goes failed; Retry restored Ready without clearing the error banner (fixed by setError(null) on Retry/assignFile).",
+  "reviewUrl": "http://127.0.0.1:3000/admin/questions/import/67a01f21-e898-413a-a34b-b14ca180446e"
+}

@@ -1,0 +1,197 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "step": "bank_snapshot",
+      "rows": [
+        {
+          "n": 19,
+          "status": "published",
+          "qAsset": false,
+          "eAsset": true,
+          "explHas500": true
+        },
+        {
+          "n": 31,
+          "status": "draft",
+          "qAsset": false,
+          "eAsset": false,
+          "explHas500": false
+        },
+        {
+          "n": 32,
+          "status": "published",
+          "qAsset": true,
+          "eAsset": false,
+          "explHas500": false
+        }
+      ]
+    },
+    {
+      "step": "signed_in_contributor",
+      "contribId": "e63524b6-2bc9-4829-b011-3a2b4965bd5a"
+    },
+    {
+      "step": "fixture_ready",
+      "batchId": "44c2ae11-f12f-46b6-8df4-16be99456e15",
+      "item19": "f70debec-9027-4d48-ad72-9a057c9872db",
+      "item31": "9e2d978e-6a5f-489b-a763-fa5b360a80f7",
+      "item32": "d1092435-f99c-462a-8739-79760f9fd8a9",
+      "graphPath": "44c2ae11-f12f-46b6-8df4-16be99456e15/assets/9e2d978e-6a5f-489b-a763-fa5b360a80f7/258_graph.png"
+    },
+    {
+      "step": "blank_q19",
+      "data": "2026-11-25T12:00:48.68304+00:00"
+    },
+    {
+      "step": "reassign_q31_to_q32",
+      "data": {
+        "targetField": "question",
+        "targetItemId": "d1092435-f99c-462a-8739-79760f9fd8a9",
+        "sourceUpdatedAt": "2026-11-25T12:00:48.714398+00:00",
+        "targetUpdatedAt": "2026-11-25T12:00:48.714398+00:00",
+        "targetSourceNumber": 32,
+        "sourceResolvedWarnings": [],
+        "targetResolvedWarnings": [
+          "unsupported_content:258"
+        ]
+      }
+    },
+    {
+      "step": "reload",
+      "items": [
+        {
+          "n": 19,
+          "review_state": "pending",
+          "resolved": [
+            "unsupported_content:160"
+          ],
+          "warningCodes": [
+            "unsupported_content"
+          ],
+          "qHasBridge": false,
+          "eHasBridge": false,
+          "qHasAsset": false,
+          "eHasAsset": false,
+          "assetParas": []
+        },
+        {
+          "n": 31,
+          "review_state": "pending",
+          "resolved": [],
+          "warningCodes": [],
+          "qHasBridge": false,
+          "eHasBridge": false,
+          "qHasAsset": false,
+          "eHasAsset": false,
+          "assetParas": []
+        },
+        {
+          "n": 32,
+          "review_state": "pending",
+          "resolved": [
+            "unsupported_content:258"
+          ],
+          "warningCodes": [],
+          "qHasBridge": true,
+          "eHasBridge": false,
+          "qHasAsset": true,
+          "eHasAsset": false,
+          "assetParas": [
+            258
+          ]
+        }
+      ]
+    },
+    {
+      "step": "saved",
+      "id": "f70debec-9027-4d48-ad72-9a057c9872db",
+      "data": {
+        "held": false,
+        "updatedAt": "2026-11-25T12:00:48.730167+00:00",
+        "explanation": "The total export value = $500 million.\n\nThe full circle = 360°.\n\nValue of cocoa exports = $83.33 million",
+        "reviewState": "saved",
+        "answerConfirmed": true,
+        "savedQuestionId": "b7350250-a5ee-4b7c-add6-a32a521a13d6",
+        "resolvedWarnings": [
+          "unsupported_content:160"
+        ]
+      }
+    },
+    {
+      "step": "saved",
+      "id": "9e2d978e-6a5f-489b-a763-fa5b360a80f7",
+      "data": {
+        "held": false,
+        "updatedAt": "2026-11-25T12:00:48.779813+00:00",
+        "explanation": "\n\nEntrepreneurial ability and profit matches correctly.",
+        "reviewState": "saved",
+        "answerConfirmed": true,
+        "savedQuestionId": "7cdab5a9-85fe-47ee-b368-fa1a6cf7a1a3",
+        "resolvedWarnings": []
+      }
+    },
+    {
+      "step": "saved",
+      "id": "d1092435-f99c-462a-8739-79760f9fd8a9",
+      "data": {
+        "held": false,
+        "updatedAt": "2026-11-25T12:00:48.798095+00:00",
+        "explanation": "The shape represents the total product (TP) curve.",
+        "reviewState": "saved",
+        "answerConfirmed": true,
+        "savedQuestionId": "4332c35a-3744-4d5f-a93d-94552e0aa2c4",
+        "resolvedWarnings": [
+          "unsupported_content:258"
+        ]
+      }
+    },
+    {
+      "step": "saved_bank",
+      "rows": [
+        {
+          "n": 19,
+          "status": "draft",
+          "review_state": "saved",
+          "qid": "b7350250-a5ee-4b7c-add6-a32a521a13d6",
+          "qAsset": false,
+          "eAsset": false,
+          "explHas500": true,
+          "qHasBridge": false
+        },
+        {
+          "n": 31,
+          "status": "draft",
+          "review_state": "saved",
+          "qid": "7cdab5a9-85fe-47ee-b368-fa1a6cf7a1a3",
+          "qAsset": false,
+          "eAsset": false,
+          "explHas500": false,
+          "qHasBridge": false
+        },
+        {
+          "n": 32,
+          "status": "draft",
+          "review_state": "saved",
+          "qid": "4332c35a-3744-4d5f-a93d-94552e0aa2c4",
+          "qAsset": true,
+          "eAsset": false,
+          "explHas500": false,
+          "qHasBridge": true
+        }
+      ]
+    },
+    {
+      "step": "student_signing",
+      "q32StemAssetPath": "44c2ae11-f12f-46b6-8df4-16be99456e15/assets/9e2d978e-6a5f-489b-a763-fa5b360a80f7/258_graph.png",
+      "q32StemSignsDuringTest": true,
+      "q19ExplanationNotInStem": true,
+      "q19ExplanationFeedbackOnly": true
+    },
+    {
+      "step": "published_economics_unchanged",
+      "unchanged": true
+    }
+  ],
+  "errors": []
+}
