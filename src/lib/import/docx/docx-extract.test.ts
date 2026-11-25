@@ -714,7 +714,7 @@ test("Q-prefixed essay stems beat bare numbered marking points and keep lettered
   assert.match(theory.extraction.questions.find((question) => question.sourceNumber === 7)?.prompt ?? "", /socio-economic problems/i);
 });
 
-test("theory extraction flags missing answer boundaries and unsupported content without dropping it", () => {
+test("theory extraction flags missing answers and embeds stimulus tables in the prompt", () => {
   const numbering = numberingXml([{ id: 8, levels: [["decimal", "%1."]] }], [{ id: 80, abstract: 8 }]);
   const body = [
     p({ t: "THEORY", b: true }),
@@ -729,9 +729,8 @@ test("theory extraction flags missing answer boundaries and unsupported content 
     assert.equal(section.kind, "theory");
     if (section.kind === "theory") {
       assert.ok(section.extraction.questions[0].warnings.some((warning) => warning.code === "missing_suggested_answer"));
-      assert.ok(section.extraction.questions[1].warnings.some((warning) => warning.code === "unsupported_content"));
-      assert.equal(section.extraction.questions[1].suggestedAnswer?.heading?.text, "Marking content in a table");
-      assert.equal(section.extraction.questions[1].reviewStatus, "blocked");
+      assert.match(section.extraction.questions[1].prompt ?? "", /Marking content in a table/i);
+      assert.ok(!section.extraction.questions[1].warnings.some((warning) => warning.code === "unsupported_content"));
     }
   }
 });

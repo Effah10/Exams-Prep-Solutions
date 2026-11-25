@@ -6,13 +6,42 @@ import { useTranslations } from "next-intl";
 import { useActionState, useId, useState } from "react";
 
 import { ActionMenu, AdminDialog, ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
-import { theoryActionableReasons, type ExamPaperMember, type ExamPaperMembershipState, type ExamPaperQuestionProblem } from "@/lib/content/exam-paper-rules";
+import { adminRoutes } from "@/lib/constants/routes";
+import {
+  buildPaperWorkspaceReturn,
+  filterExamPaperMembers,
+  theoryActionableReasons,
+  type ExamPaperMember,
+  type ExamPaperMemberFilter,
+  type ExamPaperMembershipState,
+  type ExamPaperQuestionProblem,
+  type ExamPaperType,
+} from "@/lib/content/exam-paper-rules";
 import type { ExamPaperQuestionCandidate } from "@/lib/content/exam-paper-supabase";
 import { cn } from "@/utils/cn";
 import common from "@/components/admin/content/admin-content.module.css";
 import styles from "@/components/admin/content/exam-paper.module.css";
 
 type Action = (state: ExamPaperMembershipState, formData: FormData) => Promise<ExamPaperMembershipState>;
+
+function withQuery(href: string, updates: Record<string, string | null>) {
+  const [path, query = ""] = href.split("#")[0].split("?");
+  const params = new URLSearchParams(query);
+  for (const [key, value] of Object.entries(updates)) {
+    if (value === null) params.delete(key);
+    else params.set(key, value);
+  }
+  const next = params.toString();
+  return next ? `${path}?${next}` : path;
+}
+
+function questionEditHref(questionId: string, paperReturn: string, paperQueue: string) {
+  const params = new URLSearchParams();
+  if (paperReturn) params.set("paperReturn", paperReturn);
+  if (paperQueue) params.set("paperQueue", paperQueue);
+  const query = params.toString();
+  return `${adminRoutes.questions}/${questionId}${query ? `?${query}` : ""}`;
+}
 
 function ErrorText({ state }: { state: ExamPaperMembershipState }) {
   const t = useTranslations("admin.examPapers");
@@ -45,6 +74,7 @@ function QuestionRow({
   onToggle,
   onSetMarks,
   onNotice,
+  editHref,
 }: {
   paperId: string;
   member: ExamPaperMember;
@@ -62,6 +92,7 @@ function QuestionRow({
   onToggle: (questionId: string, checked: boolean) => void;
   onSetMarks: (questionId: string) => void;
   onNotice: (message: string) => void;
+  editHref: string;
 }) {
   const t = useTranslations("admin.examPapers");
   const [sourceOpen, setSourceOpen] = useState(false);
@@ -172,8 +203,8 @@ function QuestionRow({
         <ErrorText state={moveState} />
         <ErrorText state={removeState} />
       </div>
-      {!readOnly ? (
-        <div className={styles.memberActions}>
+      <div className={styles.memberActions}>
+        {!readOnly ? (
           <form action={move} className={styles.moveGroup} aria-busy={moving || undefined}>
             <IdentityFields paperId={paperId} questionId={member.questionId} />
             <button
@@ -199,27 +230,39 @@ function QuestionRow({
               <ArrowDown aria-hidden="true" size={16} />
             </button>
           </form>
-          <ActionMenu
-            iconOnly
-            label={t("questionActions", { number })}
-            trigger={<MoreHorizontal aria-hidden="true" size={16} />}
-            items={[
-              ...(theoryQuestion ? [{ key: "marks", label: t("setMarks"), onSelect: () => onSetMarks(member.questionId) }] : []),
-              { key: "number", label: t("editOriginalNumber"), icon: <Hash aria-hidden="true" size={16} />, onSelect: () => setNumberOpen(true) },
-              { key: "source", label: t("editSourceLabel"), icon: <PencilLine aria-hidden="true" size={16} />, onSelect: () => setSourceOpen(true) },
-              {
-                key: "remove",
-                label: t("removeFromPaper"),
-                hint: t("removeHint"),
-                icon: <X aria-hidden="true" size={16} />,
-                tone: "danger",
-                disabled: removing,
-                onSelect: () => setRemoveOpen(true),
+        ) : null}
+        <ActionMenu
+          iconOnly
+          label={t("questionActions", { number })}
+          trigger={<MoreHorizontal aria-hidden="true" size={16} />}
+          items={[
+            {
+              key: "edit",
+              label: t("editQuestion"),
+              icon: <PencilLine aria-hidden="true" size={16} />,
+              onSelect: () => {
+                window.location.assign(editHref);
               },
-            ]}
-          />
-        </div>
-      ) : null}
+            },
+            ...(!readOnly && theoryQuestion ? [{ key: "marks", label: t("setMarks"), onSelect: () => onSetMarks(member.questionId) }] : []),
+            ...(!readOnly
+              ? [
+                  { key: "number", label: t("editOriginalNumber"), icon: <Hash aria-hidden="true" size={16} />, onSelect: () => setNumberOpen(true) },
+                  { key: "source", label: t("editSourceLabel"), icon: <PencilLine aria-hidden="true" size={16} />, onSelect: () => setSourceOpen(true) },
+                  {
+                    key: "remove",
+                    label: t("removeFromPaper"),
+                    hint: t("removeHint"),
+                    icon: <X aria-hidden="true" size={16} />,
+                    tone: "danger" as const,
+                    disabled: removing,
+                    onSelect: () => setRemoveOpen(true),
+                  },
+                ]
+              : []),
+          ]}
+        />
+      </div>
       <ConfirmDialog
         open={removeOpen}
         title={t("removeTitle")}
@@ -264,7 +307,7 @@ function QuestionRow({
 function searchTarget(pageHref: string) {
   const [path, query = ""] = pageHref.split("#")[0].split("?");
   const params = new URLSearchParams(query);
-  for (const key of ["questionQ", "add", "tab", "edit"]) params.delete(key);
+  for (const key of ["questionQ", "add", "tab", "edit", "show"]) params.delete(key);
   return { path, params: [...params.entries()] };
 }
 
@@ -273,8 +316,8 @@ export function ExamPaperMembers({
   members,
   candidates,
   problems,
-  showProblemsOnly,
-  allQuestionsHref,
+  memberFilter,
+  listReturnQuery,
   addAction,
   saveAction,
   moveAction,
@@ -285,14 +328,14 @@ export function ExamPaperMembers({
   pageHref,
   importHref,
   startAdding,
-  theoryPaper = false,
+  paperType = "mixed",
 }: {
   paperId: string;
   members: ExamPaperMember[];
   candidates: ExamPaperQuestionCandidate[];
   problems: ExamPaperQuestionProblem[];
-  showProblemsOnly: boolean;
-  allQuestionsHref: string;
+  memberFilter: ExamPaperMemberFilter;
+  listReturnQuery?: string;
   addAction: Action;
   saveAction: Action;
   moveAction: Action;
@@ -303,9 +346,10 @@ export function ExamPaperMembers({
   pageHref: string;
   importHref?: string;
   startAdding?: boolean;
-  theoryPaper?: boolean;
+  paperType?: ExamPaperType | null;
 }) {
   const t = useTranslations("admin.examPapers");
+  const theoryPaper = paperType === "theory";
   const [pickerOpen, setPickerOpen] = useState(Boolean(startAdding) && !readOnly);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [chosen, setChosen] = useState<Set<string>>(() => new Set());
@@ -338,13 +382,16 @@ export function ExamPaperMembers({
   const linked = new Set(members.map((member) => member.questionId));
   const available = candidates.filter((candidate) => !linked.has(candidate.id));
   const target = searchTarget(pageHref);
-  const visibleProblems = theoryPaper
-    ? problems.filter((problem) => theoryActionableReasons(problem.reasons).length > 0)
-    : problems;
   const problemsById = new Map(problems.map((problem) => [problem.questionId, problem]));
-  const filtering = showProblemsOnly && visibleProblems.length > 0;
-  const visibleIds = new Set(visibleProblems.map((problem) => problem.questionId));
-  const shown = filtering ? members.filter((member) => visibleIds.has(member.questionId)) : members;
+  const shown = filterExamPaperMembers(members, memberFilter, problemsById);
+  const paperReturn = buildPaperWorkspaceReturn(paperId, { tab: "questions", memberFilter, from: listReturnQuery });
+  const paperQueue = shown.map((member) => member.questionId).join(",");
+  const filterChips: { key: ExamPaperMemberFilter; label: string }[] = [
+    { key: "all", label: t("memberFilters.all") },
+    ...(paperType !== "theory" ? [{ key: "objective" as const, label: t("memberFilters.objective") }] : []),
+    ...(paperType !== "objective" ? [{ key: "theory" as const, label: t("memberFilters.theory") }] : []),
+    { key: "attention", label: t("memberFilters.attention") },
+  ];
 
   const toggle = (id: string, checked: boolean) =>
     setSelected((current) => {
@@ -404,11 +451,20 @@ export function ExamPaperMembers({
           <CheckCircle2 aria-hidden="true" size={16} /> {notice}
         </p>
       ) : null}
-      {filtering ? (
-        <p className={styles.filterNotice}>
-          <span>{t("showingProblems", { count: shown.length })}</span>
-          <Link href={allQuestionsHref}>{t("showAllQuestions")}</Link>
-        </p>
+      {members.length ? (
+        <nav className={styles.ruleChips} aria-label={t("memberFilters.label")}>
+          {filterChips.map((chip) => (
+            <Link
+              key={chip.key}
+              href={withQuery(pageHref, { tab: "questions", memberFilter: chip.key === "all" ? null : chip.key, show: null, edit: null, add: null })}
+              className={styles.ruleChip}
+              data-selected={memberFilter === chip.key ? "true" : undefined}
+              aria-current={memberFilter === chip.key ? "true" : undefined}
+            >
+              {chip.label}
+            </Link>
+          ))}
+        </nav>
       ) : null}
       {theoryPaper && !readOnly && members.length ? (
         <div className={styles.bulkBar}>
@@ -452,6 +508,7 @@ export function ExamPaperMembers({
                 onToggle={toggleChosen}
                 onSetMarks={(questionId) => openMarks([questionId])}
                 onNotice={setNotice}
+                editHref={questionEditHref(member.questionId, paperReturn, paperQueue)}
               />
             );
           })}

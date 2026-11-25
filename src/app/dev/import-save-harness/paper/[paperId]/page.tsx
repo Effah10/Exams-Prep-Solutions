@@ -16,6 +16,7 @@ import {
   setExamPaperMarksAction,
   setExamPaperStatusAction,
 } from "@/lib/content/exam-paper-actions";
+import { parseExamPaperMemberFilter } from "@/lib/content/exam-paper-rules";
 import { isImportHarnessActive, loadHarnessDb } from "@/lib/import/harness-loader";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +26,7 @@ export default async function ImportHarnessPaperPage({
   searchParams,
 }: {
   params: Promise<{ paperId: string }>;
-  searchParams: Promise<{ tab?: string; theme?: string; edit?: string; show?: string }>;
+  searchParams: Promise<{ tab?: string; theme?: string; edit?: string; show?: string; memberFilter?: string }>;
 }) {
   if (process.env.NODE_ENV === "production" || !allowDevFixtures() || !isImportHarnessActive()) notFound();
   const { loadHarnessExamPaper, loadHarnessSubjects } = await loadHarnessDb();
@@ -63,7 +64,7 @@ export default async function ImportHarnessPaperPage({
         pageHref={pageHref}
         tab={query.tab === "details" ? "details" : "questions"}
         editing={query.edit === "1"}
-        show={query.show === "problems" ? "problems" : undefined}
+        memberFilter={parseExamPaperMemberFilter(query.memberFilter, query.show === "problems")}
       />
     </AdminShell>
   );

@@ -2026,6 +2026,197 @@ export async function reextractImportBatchAction(formData: FormData) {
   return applyImportReparseAction(batchId, preview.preview.fingerprint);
 }
 
+export type { TheoryReprocessPreview } from "@/lib/import/theory-reprocess";
+
+async function loadTheoryReprocessPlan(session: NonNullable<Awaited<ReturnType<typeof editor>>>, batchId: string) {
+  const { data: batch } = await session.supabase
+    .from("import_batches")
+    .select("storage_path, summary, format, paper_suggestions, extractor_version")
+    .eq("id", batchId)
+    .maybeSingle();
+  if (!batch?.storage_path) return { error: "notFound" as const };
+  const bytes = await downloadImportSource(String(batch.storage_path));
+  const paper = extractPaperDocx(bytes);
+  if (paper.status === "rejected") return { error: (paper.code ?? "rejected") as string };
+  if (!paperHasTheorySection(paper.result)) return { error: "invalid" as const };
+  const plan = buildPaperImportPlan(paper.result);
+  const { recoverDocxAssets } = await import("@/lib/import/docx");
+  const recovered = recoverDocxAssets(bytes);
+  const bytesByKey = recovered.status === "ok" ? new Map(recovered.assets.map((asset) => [asset.key, asset])) : new Map();
+
+  type TheoryQuestion = Extract<
+    (typeof paper.result.sections)[number],
+    { kind: "theory" }
+  >["extraction"]["questions"][number];
+  const theoryQuestions = new Map<number, TheoryQuestion>();
+  for (const section of paper.result.sections) {
+    if (section.kind !== "theory") continue;
+    for (const question of section.extraction.questions) {
+      if (question.sourceNumber != null) theoryQuestions.set(question.sourceNumber, question);
+    }
+  }
+
+  // Preview/apply fingerprint uses extracted trees; asset materialisation runs after apply.
+  return {
+    plan,
+    batchPatch: {
+      status: "in_review",
+      extractor_version: EXTRACTOR_VERSION,
+      format: plan.format,
+      paper_suggestions: plan.paperSuggestions,
+      summary: {
+        ...(typeof batch.summary === "object" && batch.summary ? (batch.summary as object) : {}),
+        questions: plan.summary.objectiveQuestions + plan.summary.theoryQuestions,
+        objectiveQuestions: plan.summary.objectiveQuestions,
+        theoryQuestions: plan.summary.theoryQuestions,
+        extractorVersion: EXTRACTOR_VERSION,
+        contentKind: paper.result.contentKind,
+      },
+    },
+    storagePath: String(batch.storage_path),
+    paper: paper.result,
+    bytes,
+    bytesByKey,
+    theoryQuestions,
+  };
+}
+
+/** Preview theory-only reprocess (upsert by source_number; objectives untouched). */
+export async function previewReprocessTheoryAction(
+  batchId: string,
+): Promise<{ ok: true; preview: import("@/lib/import/theory-reprocess").TheoryReprocessPreview } | { error: string }> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  const loaded = await loadTheoryReprocessPlan(session, batchId);
+  if ("error" in loaded) return { error: loaded.error || "notFound" };
+  const { mapTheoryReprocessPreview } = await import("@/lib/import/theory-reprocess");
+  const { data, error } = await session.supabase.rpc("admin_preview_reprocess_theory", {
+    p_batch_id: batchId,
+    p_sections: loaded.plan.sections,
+    p_theory_items: loaded.plan.theoryItems,
+    p_batch_patch: loaded.batchPatch,
+  });
+  if (error) return { error: error.message.includes("ADMIN_PERMISSION") ? "permission" : "saveFailed" };
+  return { ok: true, preview: mapTheoryReprocessPreview((data ?? {}) as Record<string, unknown>) };
+}
+
+/**
+ * Apply theory-only upsert. Never deletes objective items or rewrites saved objective bank rows / Q32 assets.
+ * Materialises recoverable theory figures into working prompts after insert/update.
+ */
+export async function applyReprocessTheoryAction(
+  batchId: string,
+  previewFingerprint: string,
+): Promise<
+  | {
+      ok: true;
+      add: number;
+      updateWorking: number;
+      keepEdits: number;
+      skipSavedProtected: number;
+      unchanged: number;
+    }
+  | { error: string }
+> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  if (!previewFingerprint) return { error: "reparseStale" };
+
+  const loaded = await loadTheoryReprocessPlan(session, batchId);
+  if ("error" in loaded) return { error: loaded.error || "notFound" };
+
+  const applied = await session.supabase.rpc("admin_apply_reprocess_theory", {
+    p_batch_id: batchId,
+    p_preview_fingerprint: previewFingerprint,
+    p_sections: loaded.plan.sections,
+    p_theory_items: loaded.plan.theoryItems,
+    p_batch_patch: loaded.batchPatch,
+  });
+  if (applied.error) {
+    if (applied.error.message.includes("IMPORT_REPARSE_STALE")) return { error: "reparseStale" };
+    if (applied.error.message.includes("IMPORT_REPARSE_AMBIGUOUS")) return { error: "reparseAmbiguous" };
+    if (applied.error.message.includes("ADMIN_PERMISSION")) return { error: "permission" };
+    return { error: "saveFailed" };
+  }
+
+  // Second pass: materialise recoverable assets now that new item ids exist.
+  const { data: theoryRows } = await session.supabase
+    .from("import_batch_items")
+    .select("id, source_number, working, warnings, extracted, updated_at, review_state, saved_question_id")
+    .eq("batch_id", batchId)
+    .eq("item_kind", "theory");
+  const { importAssetObjectPath, uploadImportAsset } = await import("@/lib/import/import-storage");
+  const { enrichTheoryStageItem } = await import("@/lib/import/theory-reprocess");
+  const { theoryTreeFromQuestion } = await import("@/lib/import/theory-stage");
+  type AssetRow = NonNullable<ImportWorking["assets"]>[number];
+
+  for (const row of theoryRows ?? []) {
+    if (row.saved_question_id || row.review_state === "saved") continue;
+    const sourceNumber = row.source_number == null ? null : Number(row.source_number);
+    if (sourceNumber == null) continue;
+    const question = loaded.theoryQuestions.get(sourceNumber);
+    if (!question?.assets?.length) continue;
+    const assets: AssetRow[] = [];
+    for (const asset of question.assets.filter((entry) => entry.recoverable)) {
+      const blob = loaded.bytesByKey.get(asset.key);
+      if (!blob) continue;
+      const objectPath = importAssetObjectPath(batchId, String(row.id), asset.key, asset.mime);
+      try {
+        await uploadImportAsset(objectPath, blob.bytes, asset.mime);
+      } catch {
+        continue;
+      }
+      assets.push({
+        id: asset.key,
+        paragraph: asset.paragraph,
+        role: asset.role,
+        alt: asset.alt,
+        mime: asset.mime,
+        sourcePath: asset.path,
+        storagePath: objectPath,
+        recovered: true,
+      });
+    }
+    if (!assets.length) continue;
+    const staged = enrichTheoryStageItem(
+      {
+        sequence: 0,
+        sourceNumber,
+        sectionOrdinal: 1,
+        extracted: theoryTreeFromQuestion(question),
+        warnings: question.warnings.map((warning) => ({
+          code: warning.code,
+          severity: warning.severity,
+          message: warning.message,
+        })),
+      },
+      question,
+      assets,
+    );
+    await session.supabase
+      .from("import_batch_items")
+      .update({
+        working: staged.working,
+        extracted: staged.extracted,
+        warnings: staged.warnings,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", row.id)
+      .eq("batch_id", batchId);
+  }
+
+  const result = (applied.data ?? {}) as Record<string, unknown>;
+  revalidatePath(importPath(batchId));
+  return {
+    ok: true,
+    add: Number(result.add) || 0,
+    updateWorking: Number(result.updateWorking) || 0,
+    keepEdits: Number(result.keepEdits) || 0,
+    skipSavedProtected: Number(result.skipSavedProtected) || 0,
+    unchanged: Number(result.unchanged) || 0,
+  };
+}
+
 export type ImportRemovalItem = {
   itemId: string;
   sourceNumber: number | null;

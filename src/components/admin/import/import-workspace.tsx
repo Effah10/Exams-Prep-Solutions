@@ -61,8 +61,10 @@ import {
   confirmBulkLinkExactMatchesAction,
   loadImportItemVersionAction,
   applyImportReparseAction,
+  applyReprocessTheoryAction,
   previewBulkLinkExactMatchesAction,
   previewImportReparseAction,
+  previewReprocessTheoryAction,
   publishImportPaperAction,
   recordBulkImportSaveAction,
   saveImportItemAction,
@@ -73,6 +75,7 @@ import {
   type ExactReusePreviewResult,
   type ImportReparsePreview,
   type PublishIssue,
+  type TheoryReprocessPreview,
   type UpdateImportItemResult,
 } from "@/lib/import/import-batch-actions";
 import { reuseStateLabel } from "@/lib/import/exact-reuse";
@@ -191,6 +194,8 @@ export function ImportWorkspace({
   const [removeOpen, setRemoveOpen] = useState(false);
   const [reparsePreview, setReparsePreview] = useState<ImportReparsePreview | null>(null);
   const [reparseBusy, setReparseBusy] = useState(false);
+  const [theoryReprocessPreview, setTheoryReprocessPreview] = useState<TheoryReprocessPreview | null>(null);
+  const [theoryReprocessBusy, setTheoryReprocessBusy] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [editorDirty, setEditorDirty] = useState(false);
   const [approvalPatches, setApprovalPatches] = useState<Record<string, Record<string, TheoryApproval>>>({});
@@ -1032,7 +1037,7 @@ export function ImportWorkspace({
     {
       key: "reparse",
       label: t("reparse.action"),
-      disabled: busy || reparseBusy || !hasObjective,
+      disabled: busy || reparseBusy || theoryReprocessBusy || !hasObjective,
       onSelect: () => {
         setReparseBusy(true);
         void previewImportReparseAction(batch.id).then((result) => {
@@ -1045,6 +1050,26 @@ export function ImportWorkspace({
         });
       },
     },
+    ...(hasTheory
+      ? [
+          {
+            key: "reprocess-theory",
+            label: t("reprocessTheory.action"),
+            disabled: busy || reparseBusy || theoryReprocessBusy,
+            onSelect: () => {
+              setTheoryReprocessBusy(true);
+              void previewReprocessTheoryAction(batch.id).then((result) => {
+                setTheoryReprocessBusy(false);
+                if ("error" in result) {
+                  setNotice(t(`errors.${result.error}` as "errors.saveFailed"));
+                  return;
+                }
+                setTheoryReprocessPreview(result.preview);
+              });
+            },
+          },
+        ]
+      : []),
     { key: "remove", label: t("removeImport"), icon: <Trash2 size={16} />, tone: "danger" as const, disabled: busy, onSelect: () => setRemoveOpen(true) },
   ];
 
@@ -1331,6 +1356,59 @@ export function ImportWorkspace({
           </details>
         ) : null}
       </ConfirmDialog>
+      <ConfirmDialog
+        open={theoryReprocessPreview !== null}
+        title={t("reprocessTheory.title")}
+        description={
+          theoryReprocessPreview
+            ? theoryReprocessPreview.ambiguous
+              ? t("reprocessTheory.ambiguous")
+              : [
+                  t("reprocessTheory.summary", {
+                    add: theoryReprocessPreview.add,
+                    updateWorking: theoryReprocessPreview.updateWorking,
+                    keepEdits: theoryReprocessPreview.keepEdits,
+                    skipSavedProtected: theoryReprocessPreview.skipSavedProtected,
+                    unchanged: theoryReprocessPreview.unchanged,
+                  }),
+                  t("reprocessTheory.note"),
+                ].join("\n\n")
+            : ""
+        }
+        cancelLabel={t("reprocessTheory.cancel")}
+        confirmLabel={t("reprocessTheory.confirm")}
+        pending={theoryReprocessBusy}
+        testId="import-reprocess-theory-guard"
+        confirmTestId="import-reprocess-theory-confirm"
+        onCancel={() => setTheoryReprocessPreview(null)}
+        onConfirm={() => {
+          if (!theoryReprocessPreview?.canApply || !theoryReprocessPreview.fingerprint) {
+            setNotice(t(theoryReprocessPreview?.ambiguous ? "errors.reparseAmbiguous" : "errors.reparseStale"));
+            setTheoryReprocessPreview(null);
+            return;
+          }
+          const fingerprint = theoryReprocessPreview.fingerprint;
+          setTheoryReprocessBusy(true);
+          void applyReprocessTheoryAction(batch.id, fingerprint).then((result) => {
+            setTheoryReprocessBusy(false);
+            setTheoryReprocessPreview(null);
+            if ("error" in result) {
+              setNotice(t(`errors.${result.error}` as "errors.saveFailed"));
+              return;
+            }
+            setNotice(
+              t("reprocessTheory.done", {
+                add: result.add,
+                updateWorking: result.updateWorking,
+                keepEdits: result.keepEdits,
+                skipSavedProtected: result.skipSavedProtected,
+                unchanged: result.unchanged,
+              }),
+            );
+            router.refresh();
+          });
+        }}
+      />
       {showPaperBar ? (
         <div className={styles.paperBar} data-testid="import-paper-bar">
           {batch.sections.length ? (
@@ -1738,6 +1816,7 @@ export function ImportWorkspace({
               onContinue={() => { if (nextId) requestNavigate(nextId); }}
               onDirtyChange={(dirty) => { dirtyRef.current = dirty; setEditorDirty(dirty); }}
               registerSave={(fn) => { saveCurrentRef.current = fn; }}
+              siblings={batch.items}
             />
           ) : current ? (
             <ReviewPanel

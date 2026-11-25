@@ -47,6 +47,7 @@ export function TheoryReview({
   batchId,
   item,
   sections = [],
+  siblings = [],
   reviewerNames,
   sectionLinked,
   registerSave,
@@ -60,6 +61,7 @@ export function TheoryReview({
   batchId: string;
   item: ImportBatchItemRecord;
   sections?: ImportSectionRecord[];
+  siblings?: ImportBatchItemRecord[];
   reviewerNames: Record<string, string>;
   sectionLinked: boolean;
   getUpdatedAt: () => string;
@@ -288,6 +290,7 @@ export function TheoryReview({
           warnings={unsupportedPanelWarnings}
           resolvedWarnings={resolvedWarnings}
           assets={attachedAssets}
+          siblings={siblings}
           locked={savedToBank || pending}
           getUpdatedAt={getUpdatedAt}
           onError={(code) => fail(code)}

@@ -2,23 +2,42 @@
 
 import { ChevronDown, Search } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 
 import { AdminSelect, type AdminSelectOption } from "@/components/admin/content/admin-select";
-import { NO_TOPIC_FILTER, type QuestionFilters, type QuestionSubjectOption, type QuestionTopicOption } from "@/lib/content/question-rules";
+import {
+  NO_TOPIC_FILTER,
+  questionFilterQuery,
+  type QuestionFilters,
+  type QuestionKind,
+  type QuestionState,
+  type QuestionSubjectOption,
+  type QuestionTopicOption,
+} from "@/lib/content/question-rules";
 import { cn } from "@/utils/cn";
 import c from "@/components/admin/content/admin-content.module.css";
 import dash from "@/components/admin/admin-dashboard.module.css";
 import styles from "@/components/admin/content/question-bank.module.css";
 
-/** GET form: filters live in the URL so they survive paging and the round trip through the editor. */
+export type QuestionBankFilterPaper = { id: string; title: string };
+
+function bankListHref(base: string, persist: Record<string, string>, next: QuestionFilters, page = 1) {
+  const search = new URLSearchParams(questionFilterQuery(next, page));
+  for (const [key, value] of Object.entries(persist)) search.set(key, value);
+  const query = search.toString();
+  return query ? `${base}?${query}` : base;
+}
+
+/** Filters live in the URL; dropdowns navigate immediately and search is debounced. */
 export function QuestionBankFilters({
   filters,
   subjects,
   topics,
   yearOptions,
-  action,
+  papers,
+  bankBase,
   persist,
   clearHref,
 }: {
@@ -26,18 +45,39 @@ export function QuestionBankFilters({
   subjects: QuestionSubjectOption[];
   topics: QuestionTopicOption[];
   yearOptions: number[];
-  action: string;
+  papers: QuestionBankFilterPaper[] | null;
+  bankBase: string;
   persist: Record<string, string>;
   clearHref: string | null;
 }) {
   const t = useTranslations("admin.questionBank.filters");
-  const [subjectId, setSubjectId] = useState(filters.subjectId);
-  const [topicId, setTopicId] = useState(filters.topicId);
-  const [year, setYear] = useState(filters.year);
-  const [type, setType] = useState<string>(filters.type);
-  const [status, setStatus] = useState<string>(filters.status);
-  const [moreOpen, setMoreOpen] = useState(Boolean(filters.topicId || filters.examPaperId));
+  const router = useRouter();
+  const [, startTransition] = useTransition();
+  const [query, setQuery] = useState(filters.q);
+  const [querySource, setQuerySource] = useState(filters.q);
+  const [moreOpen, setMoreOpen] = useState(Boolean(filters.topicId));
   const inactiveTag = t("inactiveTag");
+
+  if (filters.q !== querySource) {
+    setQuerySource(filters.q);
+    setQuery(filters.q);
+  }
+
+  function push(next: QuestionFilters) {
+    startTransition(() => {
+      router.push(bankListHref(bankBase, persist, { ...next, page: 1 }));
+    });
+  }
+
+  useEffect(() => {
+    if (query === filters.q) return;
+    const timer = window.setTimeout(() => {
+      startTransition(() => {
+        router.push(bankListHref(bankBase, persist, { ...filters, q: query, page: 1 }));
+      });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [query, filters, router, bankBase, persist, startTransition]);
 
   const subjectOptions: AdminSelectOption[] = useMemo(
     () => [
@@ -55,10 +95,10 @@ export function QuestionBankFilters({
       { value: "", label: t("allTopics") },
       { value: NO_TOPIC_FILTER, label: t("unassigned") },
       ...topics
-        .filter((topic) => topic.subjectId === subjectId)
+        .filter((topic) => topic.subjectId === filters.subjectId)
         .map((topic) => ({ value: topic.id, label: topic.name, tag: topic.isActive ? undefined : inactiveTag })),
     ],
-    [topics, subjectId, t, inactiveTag],
+    [topics, filters.subjectId, t, inactiveTag],
   );
   const yearSelectOptions: AdminSelectOption[] = useMemo(
     () => [
@@ -66,6 +106,13 @@ export function QuestionBankFilters({
       ...yearOptions.map((value) => ({ value: String(value), label: String(value) })),
     ],
     [yearOptions, t],
+  );
+  const paperSelectOptions: AdminSelectOption[] = useMemo(
+    () => [
+      { value: "", label: t("allPapers") },
+      ...(papers ?? []).map((paper) => ({ value: paper.id, label: paper.title })),
+    ],
+    [papers, t],
   );
   const typeOptions: AdminSelectOption[] = [
     { value: "", label: t("allTypes") },
@@ -80,11 +127,12 @@ export function QuestionBankFilters({
   ];
 
   return (
-    <form method="get" action={action} className={cn(dash.card, styles.bankFilters)} role="search" aria-label={t("label")}>
-      {Object.entries(persist).map(([name, value]) => (
-        <input key={name} type="hidden" name={name} value={value} />
-      ))}
-      {filters.examPaperId ? <input type="hidden" name="paper" value={filters.examPaperId} /> : null}
+    <form
+      onSubmit={(event) => event.preventDefault()}
+      className={cn(dash.card, styles.bankFilters)}
+      role="search"
+      aria-label={t("label")}
+    >
       <div className={styles.bankSearch}>
         <label htmlFor="bank-q" className={c.label}>
           {t("search")}
@@ -93,10 +141,10 @@ export function QuestionBankFilters({
           <Search aria-hidden="true" size={16} className={c.searchIcon} />
           <input
             id="bank-q"
-            name="q"
             type="search"
             className={c.input}
-            defaultValue={filters.q}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
             placeholder={t("searchPlaceholder")}
             maxLength={100}
           />
@@ -109,16 +157,35 @@ export function QuestionBankFilters({
         <AdminSelect
           id="bank-subject"
           labelId="bank-subject-label"
-          name="subject"
-          value={subjectId}
+          value={filters.subjectId}
           options={subjectOptions}
           search={{ label: t("searchSubjects"), noMatches: t("noSubjectMatches"), searchFrom: 6 }}
           onChange={(value) => {
-            setSubjectId(value);
-            setTopicId((current) => (current === NO_TOPIC_FILTER ? current : ""));
+            push({
+              ...filters,
+              subjectId: value,
+              topicId:
+                value === filters.subjectId ? filters.topicId : filters.topicId === NO_TOPIC_FILTER ? NO_TOPIC_FILTER : "",
+              examPaperId: value === filters.subjectId ? filters.examPaperId : "",
+            });
           }}
         />
       </div>
+      {papers && papers.length ? (
+        <div>
+          <label id="bank-paper-label" htmlFor="bank-paper" className={c.label}>
+            {t("paper")}
+          </label>
+          <AdminSelect
+            id="bank-paper"
+            labelId="bank-paper-label"
+            value={filters.examPaperId}
+            options={paperSelectOptions}
+            search={{ label: t("searchPapers"), noMatches: t("noPaperMatches"), searchFrom: 6 }}
+            onChange={(examPaperId) => push({ ...filters, examPaperId })}
+          />
+        </div>
+      ) : null}
       <div>
         <label id="bank-year-label" htmlFor="bank-year" className={c.label}>
           {t("year")}
@@ -126,18 +193,23 @@ export function QuestionBankFilters({
         <AdminSelect
           id="bank-year"
           labelId="bank-year-label"
-          name="year"
-          value={year}
+          value={filters.year}
           options={yearSelectOptions}
           search={{ label: t("searchYears"), noMatches: t("noYearMatches"), searchFrom: 8 }}
-          onChange={setYear}
+          onChange={(year) => push({ ...filters, year })}
         />
       </div>
       <div>
         <label id="bank-type-label" htmlFor="bank-type" className={c.label}>
           {t("type")}
         </label>
-        <AdminSelect id="bank-type" labelId="bank-type-label" name="type" value={type} options={typeOptions} onChange={setType} />
+        <AdminSelect
+          id="bank-type"
+          labelId="bank-type-label"
+          value={filters.type}
+          options={typeOptions}
+          onChange={(type) => push({ ...filters, type: type as QuestionKind | "" })}
+        />
       </div>
       <div>
         <label id="bank-status-label" htmlFor="bank-status" className={c.label}>
@@ -146,10 +218,9 @@ export function QuestionBankFilters({
         <AdminSelect
           id="bank-status"
           labelId="bank-status-label"
-          name="status"
-          value={status}
+          value={filters.status}
           options={statusOptions}
-          onChange={setStatus}
+          onChange={(status) => push({ ...filters, status: status as QuestionState | "" })}
         />
       </div>
       <div className={styles.bankMoreFilters}>
@@ -171,28 +242,22 @@ export function QuestionBankFilters({
               <AdminSelect
                 id="bank-topic"
                 labelId="bank-topic-label"
-                name="topic"
-                value={topicId}
+                value={filters.topicId}
                 options={topicOptions}
                 search={{ label: t("searchTopics"), noMatches: t("noTopicMatches"), searchFrom: 6 }}
-                onChange={setTopicId}
+                onChange={(topicId) => push({ ...filters, topicId })}
               />
             </div>
           </div>
-        ) : topicId ? (
-          <input type="hidden" name="topic" value={topicId} />
         ) : null}
       </div>
-      <div className={styles.bankFilterButtons}>
-        <button type="submit" className={c.buttonSecondary}>
-          {t("apply")}
-        </button>
-        {clearHref ? (
+      {clearHref ? (
+        <div className={styles.bankFilterButtons}>
           <Link href={clearHref} className={c.buttonQuiet}>
             {t("clear")}
           </Link>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
     </form>
   );
 }

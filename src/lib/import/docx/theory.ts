@@ -49,7 +49,7 @@ export type ExtractedTheoryAsset = {
   embedId: string;
   path: string;
   mime: string;
-  role: "question" | "shared";
+  role: "question" | "explanation" | "shared";
   alt: string;
   recoverable: boolean;
 };
@@ -455,12 +455,32 @@ function parseQuestion(
   for (const block of range.slice(1)) {
     rootLast = block.index;
     if (block.kind === "table") {
-      unsupported.push(...block.unsupported);
-      // Tables in the suggested-answer area are marking content, not student stimulus.
-      if (!answerMode) {
-        questionWarnings.push({ code: "unsupported_content", severity: "error", message: `A table at paragraph ${block.index} requires manual review.`, paragraphs: [block.index] });
+      const tableBody = contentBlock(block);
+      const tableText = String(block.text ?? "").trim();
+      if (answerMode) {
+        // Marking-key tables stay with the suggested solution.
+        unsupported.push(...block.unsupported);
+        addAnswer(active ?? { answer: rootAnswer, lastParagraph: rootLast }, tableBody);
+      } else if (tableText) {
+        // Student stimulus: keep a readable table in the question prompt.
+        const tableBlock = `\n\n${tableText}\n`;
+        if (active) {
+          active.prompt = `${active.prompt || ""}${tableBlock}`.trim();
+          active.promptParagraphs.push(block.index);
+          active.lastParagraph = block.index;
+        } else {
+          rootPrompt = `${rootPrompt || ""}${tableBlock}`.trim();
+          rootPromptParagraphs.push(block.index);
+        }
+      } else {
+        unsupported.push(...block.unsupported);
+        questionWarnings.push({
+          code: "unsupported_content",
+          severity: "error",
+          message: `A table at paragraph ${block.index} requires manual review.`,
+          paragraphs: [block.index],
+        });
       }
-      addAnswer(active ?? { answer: rootAnswer, lastParagraph: rootLast }, contentBlock(block));
       continue;
     }
     if (!plain(block)) {
@@ -638,19 +658,37 @@ function parseQuestion(
   return question;
 }
 
-/** Attach recoverable prompt figures and drop matching unsupported_content errors. */
+/** Collect paragraph indexes covered by a suggested-answer span. */
+function answerParagraphs(answer: SuggestedAnswer | null, into: Set<number>) {
+  if (!answer) return;
+  for (let index = answer.source.startParagraph; index <= answer.source.endParagraph; index += 1) {
+    into.add(index);
+  }
+}
+
+/** Attach recoverable prompt figures and suggested-solution diagrams. */
 function attachTheoryRecoverableAssets(question: ExtractedTheoryQuestion, blocks: Block[]) {
   const assets: ExtractedTheoryAsset[] = [];
-  const recoveredParagraphs = new Set<number>();
   const flagged = new Set(
     question.warnings
       .filter((warning) => warning.code === "unsupported_content")
       .flatMap((warning) => warning.paragraphs ?? []),
   );
+  const answerParas = new Set<number>();
+  answerParagraphs(question.suggestedAnswer, answerParas);
+  const walkParts = (parts: TheoryPart[]) => {
+    for (const part of parts) {
+      answerParagraphs(part.suggestedAnswer, answerParas);
+      walkParts(part.parts);
+    }
+  };
+  walkParts(question.parts);
+
   for (const block of blocks) {
     if (block.kind !== "paragraph" || !block.mediaRefs.length) continue;
-    // Answer-sheet blanks never raise unsupported_content now; only stimulus paragraphs remain flagged.
-    if (!flagged.has(block.index)) continue;
+    const isAnswer = answerParas.has(block.index);
+    // Stimulus figures raise unsupported_content; solution diagrams sit in answer spans.
+    if (!isAnswer && !flagged.has(block.index)) continue;
     for (const ref of block.mediaRefs) {
       const path = ref.target ? (ref.target.startsWith("word/") ? ref.target : `word/${ref.target}`) : "";
       const mime = path ? mimeForMediaPath(path) : "application/octet-stream";
@@ -661,17 +699,16 @@ function attachTheoryRecoverableAssets(question: ExtractedTheoryQuestion, blocks
         embedId: ref.embedId,
         path: path || ref.embedId,
         mime,
-        role: "question",
-        alt: `Diagram for Q${question.sourceNumber ?? question.sequence}`,
+        role: isAnswer ? "explanation" : "question",
+        alt: isAnswer
+          ? `Solution figure for Q${question.sourceNumber ?? question.sequence}`
+          : `Diagram for Q${question.sourceNumber ?? question.sequence}`,
         recoverable,
       });
-      if (recoverable) recoveredParagraphs.add(block.index);
     }
   }
-  // Keep unsupported_content until staff attach or confirm a figure for that paragraph.
-  // Recoverable embeds are exposed so the review UI can preview or adopt them.
+  // Keep unsupported_content until staff attach/adopt or reprocess materialises the figure.
   if (assets.length) question.assets = assets;
-  void recoveredParagraphs;
 }
 
 export function extractTheory(blocks: Block[], metadataBlocks: Block[] = blocks): TheoryExtractionResult {

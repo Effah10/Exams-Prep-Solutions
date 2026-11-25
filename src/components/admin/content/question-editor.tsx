@@ -51,6 +51,9 @@ export function QuestionEditor({
   topics,
   cancelHref,
   from,
+  paperReturn = "",
+  paperQueue = "",
+  saveAndNext = false,
   unreviewedDifficulty,
 }: {
   action: SaveAction;
@@ -66,6 +69,9 @@ export function QuestionEditor({
   topics: QuestionTopicOption[];
   cancelHref: string;
   from: string;
+  paperReturn?: string;
+  paperQueue?: string;
+  saveAndNext?: boolean;
   /** The saved classification when it has not been reviewed yet. */
   unreviewedDifficulty?: QuestionDifficultyChoice;
 }) {
@@ -84,6 +90,7 @@ export function QuestionEditor({
   const [focusKey, setFocusKey] = useState(0);
   const [seenAttempt, setSeenAttempt] = useState(0);
   const [addAnother, setAddAnother] = useState(false);
+  const [saveNextSubmit, setSaveNextSubmit] = useState(false);
   const [savedNote, setSavedNote] = useState<SavedNote | null>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
   const savedRef = useRef<HTMLDivElement>(null);
@@ -140,6 +147,7 @@ export function QuestionEditor({
     const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
     const intent: QuestionIntent = submitter?.value === "publish" ? "publish" : "draft";
     setSubmitIntent(intent);
+    setSaveNextSubmit(submitter?.name === "saveNext");
 
     const checked = validateQuestion(draft, intent);
     const found: QuestionFieldErrors = checked.ok ? {} : { ...checked.fieldErrors };
@@ -177,6 +185,8 @@ export function QuestionEditor({
     <form action={formAction} onSubmit={onSubmit} onKeyDown={onKeyDown} noValidate aria-busy={pending} className={dash.dashboard}>
       {draft.id ? <input type="hidden" name="id" value={draft.id} /> : null}
       {from ? <input type="hidden" name="from" value={from} /> : null}
+      {paperReturn ? <input type="hidden" name="paperReturn" value={paperReturn} /> : null}
+      {paperQueue ? <input type="hidden" name="paperQueue" value={paperQueue} /> : null}
       <input type="hidden" name="optionCount" value={draft.questionType === "objective" ? draft.options.length : 0} />
       <input type="hidden" name="pointCount" value={draft.questionType === "objective" ? 0 : draft.points.length} />
       {creating ? null : <input type="hidden" name="questionType" value={draft.questionType} />}
@@ -257,9 +267,14 @@ export function QuestionEditor({
           </Button>
           {live ? null : (
             <Button type="submit" name="intent" value="draft" variant={canPublish ? "secondary" : "primary"} disabled={pending}>
-              {pending && submitIntent === "draft" ? t("saving") : another ? t("addAnother.saveDraft") : t("saveDraft")}
+              {pending && submitIntent === "draft" && !saveNextSubmit ? t("saving") : another ? t("addAnother.saveDraft") : t("saveDraft")}
             </Button>
           )}
+          {saveAndNext && !live ? (
+            <Button type="submit" name="saveNext" value="1" variant={canPublish ? "secondary" : "primary"} disabled={pending}>
+              {pending && saveNextSubmit ? t("savingAndNext") : t("saveAndNext")}
+            </Button>
+          ) : null}
           {canPublish ? (
             <Button type="submit" name="intent" value="publish" disabled={pending}>
               {pending && submitIntent === "publish" ? t("publishing") : live ? t("saveLive") : another ? t("addAnother.publish") : t("publish")}

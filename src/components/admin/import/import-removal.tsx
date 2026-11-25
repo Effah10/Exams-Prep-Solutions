@@ -132,6 +132,7 @@ export function DeleteAbandonedImportButton({ batchId }: { batchId: string }) {
               ))}
             </ul>
             <p className={styles.hint}>{t("deleteKeepsBank")}</p>
+            <p className={styles.hint}>{t("deleteReimportNote")}</p>
             {deletable.length ? (
               <label className={styles.hint}>
                 <input type="checkbox" checked={deleteDrafts} disabled={pending} onChange={(event) => setDeleteDrafts(event.currentTarget.checked)} /> {t("deleteDraftsToo", { count: deletable.length })}
@@ -265,6 +266,7 @@ export function ImportRemovalDialog({
     <AdminDialog open={open} title={t("deleteChoicesTitle")} description={t("deleteChoicesBody")} onClose={onClose}>
       <div className={styles.dialogBody} data-testid="import-remove-dialog">
         <RemovalImpact removal={shown} choices />
+        <p className={styles.hint}>{t("deleteReimportNote")}</p>
         <div className={styles.choiceStack}>
           <button
             type="button"
@@ -463,7 +465,7 @@ function PermanentImportDelete({ batchId, onClose }: { batchId: string; onClose:
     <ConfirmDialog
       open
       title={t("deleteImportTitle")}
-      description={t("deleteKeepsBank")}
+      description={`${t("deleteKeepsBank")} ${t("deleteReimportNote")}`}
       cancelLabel={t("removeCancel")}
       confirmLabel={t("deleteConfirm")}
       pendingLabel={t("deleteWorking")}

@@ -230,6 +230,96 @@ export function sanitizeExamPaperReturnQuery(value?: string) {
   }));
 }
 
+const PAPER_WORKSPACE_PREFIX = "/admin/exam-papers";
+
+export const EXAM_PAPER_MEMBER_FILTERS = ["all", "objective", "theory", "attention"] as const;
+export type ExamPaperMemberFilter = (typeof EXAM_PAPER_MEMBER_FILTERS)[number];
+
+export function parseExamPaperMemberFilter(value?: string | null, legacyShowProblems?: boolean): ExamPaperMemberFilter {
+  if (value && (EXAM_PAPER_MEMBER_FILTERS as readonly string[]).includes(value)) return value as ExamPaperMemberFilter;
+  if (legacyShowProblems) return "attention";
+  return "all";
+}
+
+export function memberNeedsAttention(
+  member: Pick<ExamPaperMember, "questionType" | "hasModelAnswer" | "hasMarkingGuide">,
+  problem?: ExamPaperQuestionProblem,
+): boolean {
+  if (member.questionType === "theory") {
+    const softSetup = member.hasModelAnswer === false || member.hasMarkingGuide === false;
+    const actionable = problem ? theoryActionableReasons(problem.reasons).length > 0 : false;
+    return softSetup || actionable;
+  }
+  return Boolean(problem?.reasons.length);
+}
+
+export function filterExamPaperMembers(
+  members: ExamPaperMember[],
+  filter: ExamPaperMemberFilter,
+  problemsById: ReadonlyMap<string, ExamPaperQuestionProblem>,
+): ExamPaperMember[] {
+  if (filter === "all") return members;
+  if (filter === "objective") return members.filter((member) => member.questionType === "objective");
+  if (filter === "theory") return members.filter((member) => member.questionType === "theory");
+  return members.filter((member) => memberNeedsAttention(member, problemsById.get(member.questionId)));
+}
+
+export function buildPaperWorkspaceReturn(
+  paperId: string,
+  query: { tab?: "questions" | "details"; memberFilter?: ExamPaperMemberFilter; from?: string } = {},
+): string {
+  if (!isUuid(paperId)) return "";
+  const path = `${PAPER_WORKSPACE_PREFIX}/${paperId}`;
+  const params = new URLSearchParams();
+  params.set("tab", query.tab === "details" ? "details" : "questions");
+  const filter = query.memberFilter ?? "all";
+  if (filter !== "all") params.set("memberFilter", filter);
+  const from = query.from ? sanitizeExamPaperReturnQuery(query.from) : "";
+  if (from) params.set("from", from);
+  const search = params.toString();
+  return search ? `${path}?${search}` : path;
+}
+
+/** Relative path to a paper workspace only — blocks open redirects. */
+export function sanitizePaperReturnPath(value?: string | null, paperId?: string): string {
+  const raw = (value ?? "").trim();
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//") || /:\/\/+/.test(raw)) return "";
+  const split = raw.split("?", 2);
+  const pathname = split[0] ?? "";
+  const query = split[1] ?? "";
+  const match = new RegExp(`^${PAPER_WORKSPACE_PREFIX}/([^/]+)$`).exec(pathname);
+  if (!match || !isUuid(match[1])) return "";
+  if (paperId && match[1] !== paperId) return "";
+  const params = new URLSearchParams(query);
+  const allowed = new URLSearchParams();
+  const tab = params.get("tab");
+  if (tab === "questions" || tab === "details") allowed.set("tab", tab);
+  else allowed.set("tab", "questions");
+  const memberFilter = parseExamPaperMemberFilter(params.get("memberFilter"), params.get("show") === "problems");
+  if (memberFilter !== "all") allowed.set("memberFilter", memberFilter);
+  const from = sanitizeExamPaperReturnQuery(params.get("from") ?? undefined);
+  if (from) allowed.set("from", from);
+  const search = allowed.toString();
+  return search ? `${pathname}?${search}` : pathname;
+}
+
+export function sanitizePaperQueue(value?: string | null): string {
+  if (!value) return "";
+  return value
+    .split(",")
+    .map((part) => part.trim())
+    .filter(isUuid)
+    .join(",");
+}
+
+export function nextPaperQueueQuestionId(queue: string, currentId: string): string | null {
+  if (!isUuid(currentId)) return null;
+  const ids = sanitizePaperQueue(queue).split(",").filter(Boolean);
+  const index = ids.indexOf(currentId);
+  if (index === -1) return ids[0] ?? null;
+  return ids[index + 1] ?? null;
+}
+
 export function emptyExamPaperDraft(subjectId = ""): ExamPaperDraft {
   return {
     subjectId,

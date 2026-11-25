@@ -10,6 +10,7 @@ import { QuestionBankFilters } from "@/components/admin/content/question-bank-fi
 import { QuestionBankRowActions } from "@/components/admin/content/question-bank-row-actions";
 import { QuestionBatchWorkspace } from "@/components/admin/content/question-batch";
 import { QuestionEditor } from "@/components/admin/content/question-editor";
+import { nextPaperQueueQuestionId } from "@/lib/content/exam-paper-rules";
 import { TheoryAutoGuideForm } from "@/components/admin/theory-marking/theory-auto-guide-form";
 import { QuestionPreview } from "@/components/admin/content/question-preview";
 import { buildResolveAssetUrl, collectEpsAssetPaths, previewQuestionAssetTexts } from "@/lib/content/eps-assets";
@@ -184,7 +185,15 @@ export async function QuestionBankView({
           subjects={choices.subjects}
           topics={choices.topics}
           yearOptions={bankYearOptions()}
-          action={routes.bankForm}
+          papers={
+            filters.subjectId && papers && papers.length
+              ? papers.map((paper) => ({
+                  id: paper.id,
+                  title: bankPaperTitle(paper, paperTypes, t("untitledPaper")),
+                }))
+              : null
+          }
+          bankBase={routes.bankForm}
           persist={routes.persist}
           clearHref={filtered ? routes.bank() : null}
         />
@@ -488,6 +497,8 @@ export async function QuestionDetailView({
   permissions,
   notice,
   from,
+  paperReturn = "",
+  paperQueue = "",
   routes,
   saveAction,
   statusAction,
@@ -501,6 +512,8 @@ export async function QuestionDetailView({
   permissions: Permissions;
   notice: QuestionNotice | null;
   from: string;
+  paperReturn?: string;
+  paperQueue?: string;
   routes: QuestionRoutes;
   saveAction: SaveAction;
   statusAction: StatusAction;
@@ -527,6 +540,8 @@ export async function QuestionDetailView({
     ? buildResolveAssetUrl(await signEpsAssetPaths(previewPaths))
     : undefined;
 
+  const paperWorkflow = Boolean(paperReturn);
+  const hasSaveNext = paperWorkflow && Boolean(nextPaperQueueQuestionId(paperQueue, record.id));
   const lockedReason = !permissions.edit
     ? t("viewOnly")
     : record.status === "archived"
@@ -538,7 +553,7 @@ export async function QuestionDetailView({
   return (
     <div className={dash.dashboard}>
       <PageHead
-        back={{ href: routes.bank(from), label: t("backToBank") }}
+        back={{ href: paperReturn || routes.bank(from), label: paperWorkflow ? t("backToPaper") : t("backToBank") }}
         title={editing ? t("editTitle") : t("viewTitle")}
         subtitle={`${record.subjectName} · ${topicLabel(t, record.topicName)}`}
         actions={
@@ -575,8 +590,11 @@ export async function QuestionDetailView({
           canPublish={can.canPublish}
           subjects={choices.subjects}
           topics={choices.topics}
-          cancelHref={routes.bank(from)}
+          cancelHref={paperReturn || routes.bank(from)}
           from={from}
+          paperReturn={paperReturn}
+          paperQueue={paperQueue}
+          saveAndNext={hasSaveNext}
           unreviewedDifficulty={record.difficulty && !record.difficultyReviewed ? record.difficulty : ""}
         />
       ) : null}

@@ -4,6 +4,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 
 import { AdminSelectField } from "@/components/admin/content/admin-select";
 import { BackToPapers, ExamPaperForm, ExamPaperHeader } from "@/components/admin/content/exam-paper-form";
+import { ExamPaperAnswersReview } from "@/components/admin/content/exam-paper-answers-review";
 import { ExamPaperMembers } from "@/components/admin/content/exam-paper-members";
 import { Banner, EmptyPanel, PageHead } from "@/components/admin/content/content-parts";
 import { ExamPaperListActions } from "@/components/admin/content/exam-paper-list-actions";
@@ -21,6 +22,7 @@ import {
   type ExamPaperListItem,
   type ExamPaperNotice,
   type ExamPaperMembershipState,
+  type ExamPaperMemberFilter,
   type ExamPaperRecord,
   type ExamPaperStatusState,
 } from "@/lib/content/exam-paper-rules";
@@ -284,7 +286,7 @@ export async function ExamPaperDetailView({
   tab = "questions",
   editing = false,
   adding = false,
-  show,
+  memberFilter = "all",
 }: {
   paper: ExamPaperRecord;
   subjects: AdminSubjectRow[];
@@ -308,7 +310,7 @@ export async function ExamPaperDetailView({
   tab?: "questions" | "details";
   editing?: boolean;
   adding?: boolean;
-  show?: "problems";
+  memberFilter?: ExamPaperMemberFilter;
 }) {
   const t = await getTranslations("admin.examPapers");
   const locale = await getLocale();
@@ -338,10 +340,10 @@ export async function ExamPaperDetailView({
       {!canEdit ? <Banner tone="info">{t("readOnly")}</Banner> : null}
       {canEdit && !canModify ? <Banner tone="info">{t(paper.status === "archived" ? "archivedReadOnly" : "publishedReadOnly")}</Banner> : null}
       <nav className={styles.tabs} aria-label={t("sectionsLabel")}>
-        <Link href={withQuery(currentHref, { tab: "questions", edit: null, add: null, show: null })} aria-current={tab === "questions" ? "page" : undefined}>
+        <Link href={withQuery(currentHref, { tab: "questions", edit: null, add: null, memberFilter: null, show: null })} aria-current={tab === "questions" ? "page" : undefined}>
           {t("questionsTab")} <span className={styles.tabCount}>{paper.readiness.memberCount}</span>
         </Link>
-        <Link href={withQuery(currentHref, { tab: "details", edit: null, add: null, show: null })} aria-current={tab === "details" ? "page" : undefined}>{t("detailsTab")}</Link>
+        <Link href={withQuery(currentHref, { tab: "details", edit: null, add: null, memberFilter: null, show: null })} aria-current={tab === "details" ? "page" : undefined}>{t("detailsTab")}</Link>
       </nav>
       {tab === "details" ? (
         editing && canModify ? (
@@ -382,25 +384,30 @@ export async function ExamPaperDetailView({
           </section>
         )
       ) : (
-        <ExamPaperMembers
-          paperId={paper.id}
-          members={paper.members}
-          candidates={candidates}
-          problems={paper.publication.problems}
-          showProblemsOnly={show === "problems"}
-          allQuestionsHref={withQuery(currentHref, { tab: "questions", show: null, edit: null, add: null })}
-          addAction={addQuestionsAction}
-          saveAction={saveMemberAction}
-          moveAction={moveMemberAction}
-          removeAction={removeMemberAction}
-          marksAction={marksAction}
-          readOnly={!canModify}
-          questionQuery={questionQuery}
-          pageHref={currentHref}
-          importHref={canModify ? `${adminRoutes.questionImport}?paper=${paper.id}` : undefined}
-          startAdding={adding}
-          theoryPaper={paper.paperType === "theory"}
-        />
+        <>
+          <ExamPaperMembers
+            paperId={paper.id}
+            members={paper.members}
+            candidates={candidates}
+            problems={paper.publication.problems}
+            memberFilter={memberFilter}
+            listReturnQuery={returnQuery}
+            addAction={addQuestionsAction}
+            saveAction={saveMemberAction}
+            moveAction={moveMemberAction}
+            removeAction={removeMemberAction}
+            marksAction={marksAction}
+            readOnly={!canModify}
+            questionQuery={questionQuery}
+            pageHref={currentHref}
+            importHref={canModify ? `${adminRoutes.questionImport}?paper=${paper.id}` : undefined}
+            startAdding={adding}
+            paperType={paper.paperType ?? "mixed"}
+          />
+          {paper.paperType === "theory" || paper.paperType === "mixed" || paper.members.some((member) => member.questionType === "theory") ? (
+            <ExamPaperAnswersReview paperId={paper.id} readOnly={!canModify} />
+          ) : null}
+        </>
       )}
     </div>
   );

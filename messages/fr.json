@@ -5018,7 +5018,42 @@
       "saveAndImport": "Save and import questions",
       "updatedAt": "Updated {date}",
       "expectedQuestionCountHintDetailed": "Total questions in the source paper. Currently {members} on this paper. Separate from how many the student must answer.",
-      "theoryCountDistinction": "Total questions in the source paper: {source}. Questions the student must answer: {answer}."
+      "theoryCountDistinction": "Total questions in the source paper: {source}. Questions the student must answer: {answer}.",
+      "editQuestion": "Edit question",
+      "memberFilters": {
+        "label": "Filter questions in this paper",
+        "all": "All",
+        "objective": "Objective",
+        "theory": "Theory",
+        "attention": "Needs attention"
+      },
+      "answersReview": {
+        "title": "Review answers and marks",
+        "lede": "Approve model answers and marking points for theory questions. Nothing is applied until you approve.",
+        "loading": "Loading theory answers…",
+        "empty": "No theory questions on this paper yet.",
+        "modelAnswer": "Model answer",
+        "markingPoints": "Marking points",
+        "pointText": "Marking point",
+        "pointMarks": "Marks for this point",
+        "addPoint": "Add marking point",
+        "approve": "Approve answer and marks",
+        "approved": "Approved",
+        "sources": {
+          "printed": "Printed marks",
+          "extracted": "Extracted marks",
+          "ai": "AI suggestion",
+          "manual": "Manual"
+        },
+        "errors": {
+          "permission": "You do not have permission to approve answers.",
+          "invalid": "Enter a model answer and at least one marking point.",
+          "conflict": "This question changed elsewhere. Refresh and try again.",
+          "saveFailed": "Could not save the approved answer.",
+          "protected": "This question cannot be changed.",
+          "loadFailed": "Could not load answers for this paper."
+        }
+      }
     },
     "manage": {
       "common": {
@@ -6021,7 +6056,18 @@
       "savedReuseResult": "Reuse result: linked existing bank question — {preview}",
       "savedNewBankQuestion": "Saved as a new Question Bank draft from this import.",
       "savedBankQuestion": "Saved bank question",
-      "openSavedBankQuestion": "Open saved question"
+      "openSavedBankQuestion": "Open saved question",
+      "deleteReimportNote": "The same DOCX file can be imported again after this—the upload fingerprint is cleared so a fresh import can start.",
+      "reprocessTheory": {
+        "action": "Reprocess theory",
+        "title": "Reprocess theory from source?",
+        "summary": "Add {add} · update {updateWorking} working copies · keep {keepEdits} staff edits · skip {skipSavedProtected} saved · {unchanged} unchanged.",
+        "note": "Only theory items are upserted. Objective items, saved objective bank rows, and Q32 assets stay untouched.",
+        "ambiguous": "Theory reprocess cannot continue because source numbers are missing or duplicated. Resolve those first.",
+        "confirm": "Apply theory reprocess",
+        "cancel": "Cancel",
+        "done": "Theory reprocess applied. Added {add}, updated {updateWorking}, kept {keepEdits} edits, skipped {skipSavedProtected} saved, unchanged {unchanged}."
+      }
     },
     "questionBank": {
       "untitledPaper": "Épreuve sans titre",
@@ -6147,7 +6193,11 @@
         "allYears": "All years",
         "searchYears": "Search years",
         "noYearMatches": "No years match",
-        "moreFilters": "More filters"
+        "moreFilters": "More filters",
+        "paper": "Exam paper",
+        "allPapers": "All papers",
+        "searchPapers": "Search papers",
+        "noPaperMatches": "No papers match"
       },
       "preview": {
         "objectiveBadge": "À choix",
@@ -6279,7 +6329,9 @@
         "difficultyUnclassifiedHint": "Laissez non classée tant que personne n’a évalué la difficulté.",
         "difficultyUnreviewedHint": "Ce classement a été enregistré avant la vérification des difficultés. Confirmez-le ou choisissez un autre niveau.",
         "difficultyConfirmedHint": "L’enregistrement marquera ce classement comme vérifié.",
-        "difficultyConfirm": "Marquer ce classement comme vérifié"
+        "difficultyConfirm": "Marquer ce classement comme vérifié",
+        "saveAndNext": "Save and next",
+        "savingAndNext": "Saving…"
       },
       "fieldErrors": {
         "subjectRequired": "Sélectionnez une matière.",
@@ -6395,7 +6447,8 @@
       },
       "incompletePreview": "Contenu incomplet",
       "moreActions": "Plus d’actions",
-      "yearMissing": "—"
+      "yearMissing": "—",
+      "backToPaper": "Back to exam paper"
     },
     "tutorAnswer": {
       "title": "Réponse du tuteur (pilote)",

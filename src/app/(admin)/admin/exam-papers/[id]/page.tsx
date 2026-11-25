@@ -7,7 +7,7 @@ import { Banner, PageHead } from "@/components/admin/content/content-parts";
 import { getAdminContext } from "@/lib/admin/access";
 import { hasAdminPermission, hasContentDraftWrite } from "@/lib/admin/permissions";
 import { adminRoutes } from "@/lib/constants/routes";
-import { parseExamPaperNotice, sanitizeExamPaperReturnQuery } from "@/lib/content/exam-paper-rules";
+import { parseExamPaperMemberFilter, parseExamPaperNotice, sanitizeExamPaperReturnQuery } from "@/lib/content/exam-paper-rules";
 import {
   addExamPaperQuestionsAction,
   deleteExamPaperAction,
@@ -32,7 +32,7 @@ export default async function ExamPaperDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ notice?: string; from?: string; questionQ?: string; tab?: string; edit?: string; add?: string; show?: string }>;
+  searchParams: Promise<{ notice?: string; from?: string; questionQ?: string; tab?: string; edit?: string; add?: string; show?: string; memberFilter?: string }>;
 }) {
   const context = await getAdminContext();
   if (context.state !== "ok") return null;
@@ -78,7 +78,7 @@ export default async function ExamPaperDetailPage({
       tab={query.tab === "details" ? "details" : "questions"}
       editing={query.edit === "1"}
       adding={query.add === "1"}
-      show={query.show === "problems" ? "problems" : undefined}
+      memberFilter={parseExamPaperMemberFilter(query.memberFilter, query.show === "problems")}
     />
   );
 }

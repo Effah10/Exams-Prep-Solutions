@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { requireAdminPermission } from "@/lib/admin/access";
 import { hasAdminPermission } from "@/lib/admin/permissions";
 import { adminRoutes } from "@/lib/constants/routes";
+import { nextPaperQueueQuestionId, sanitizePaperQueue, sanitizePaperReturnPath } from "@/lib/content/exam-paper-rules";
 import { questionStatusFlow, saveQuestionDraftFlow, saveQuestionFlow, type QuestionPermissions, type QuestionStore } from "@/lib/content/question-flows";
 import {
   draftToFormData,
@@ -53,7 +54,18 @@ export async function saveQuestionAction(previous: QuestionFormState, formData: 
   if (!result.ok) return { ...result.state, attempt };
 
   revalidateQuestions(result.id);
-  redirect(questionPath(adminRoutes.questions, result.id, { notice: result.notice, from: sanitizeReturnQuery(String(formData.get("from") ?? "")) }));
+  const from = sanitizeReturnQuery(String(formData.get("from") ?? ""));
+  const paperReturn = sanitizePaperReturnPath(String(formData.get("paperReturn") ?? ""));
+  const paperQueue = sanitizePaperQueue(String(formData.get("paperQueue") ?? ""));
+  const extra: Record<string, string> = {};
+  if (paperReturn) extra.paperReturn = paperReturn;
+  if (paperQueue) extra.paperQueue = paperQueue;
+  const saveNext = formData.get("saveNext") === "1";
+  const nextId = saveNext && paperReturn ? nextPaperQueueQuestionId(paperQueue, result.id) : null;
+  if (nextId) {
+    redirect(questionPath(adminRoutes.questions, nextId, { from, extra }));
+  }
+  redirect(questionPath(adminRoutes.questions, result.id, { notice: result.notice, from, extra }));
 }
 
 /**

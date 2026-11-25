@@ -425,13 +425,14 @@ function detailHref(base: string, item: string) {
   return `${path}?${params.toString()}#${DETAIL_FIELDS[item] ?? "subjectId"}`;
 }
 
-function questionsHref(base: string, show?: "problems") {
+function questionsHref(base: string, memberFilter?: "attention") {
   const [path, query = ""] = base.split("?");
   const params = new URLSearchParams(query);
   params.set("tab", "questions");
   params.delete("edit");
-  if (show) params.set("show", show);
-  else params.delete("show");
+  params.delete("show");
+  if (memberFilter) params.set("memberFilter", memberFilter);
+  else params.delete("memberFilter");
   return `${path}?${params.toString()}#paper-questions`;
 }
 
@@ -522,7 +523,7 @@ export function ExamPaperHeader({
       checks.push({
         key: "question_problems",
         message: t("questionsNeedCorrections", { count: actionable.length }),
-        href: questionsHref(pageHref, "problems"),
+        href: questionsHref(pageHref, "attention"),
         action: t("reviewQuestions"),
       });
     }

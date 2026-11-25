@@ -2,17 +2,27 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  buildPaperWorkspaceReturn,
   emptyExamPaperDraft,
   examPaperFilterQuery,
   examPaperPayload,
+  memberNeedsAttention,
+  nextPaperQueueQuestionId,
   paperDisplayName,
   paperTypeChoices,
   parseExamPaperFilters,
+  parseExamPaperMemberFilter,
+  sanitizePaperQueue,
+  sanitizePaperReturnPath,
   theoryActionableReasons,
   validateExamPaper,
 } from "./exam-paper-rules.ts";
 
 const SUBJECT = "21000000-0000-4000-8000-000000000010";
+const PAPER = "21000000-0000-4000-8000-000000000020";
+const Q1 = "21000000-0000-4000-8000-000000000031";
+const Q2 = "21000000-0000-4000-8000-000000000032";
+const Q3 = "21000000-0000-4000-8000-000000000033";
 
 test("exam paper drafts only require a subject to be saved", () => {
   const draft = emptyExamPaperDraft(SUBJECT);
@@ -125,6 +135,28 @@ test("selection rules stay structured and reject impossible counts", () => {
     paperQuestionIds: ids,
   });
   assert.deepEqual(required.question_selection_config, { requiredQuestionIds: [ids[0]], additionalCount: 1 });
+});
+
+test("paper workspace filters and return paths are constrained", () => {
+  assert.equal(parseExamPaperMemberFilter("theory"), "theory");
+  assert.equal(parseExamPaperMemberFilter(undefined, true), "attention");
+  assert.equal(parseExamPaperMemberFilter("bogus"), "all");
+  const path = buildPaperWorkspaceReturn(PAPER, { memberFilter: "attention" });
+  assert.equal(path, `/admin/exam-papers/${PAPER}?tab=questions&memberFilter=attention`);
+  assert.equal(sanitizePaperReturnPath("https://evil.example/steal"), "");
+  assert.equal(sanitizePaperReturnPath("/admin/other/123"), "");
+  assert.equal(sanitizePaperReturnPath(`//evil/${PAPER}`), "");
+  assert.equal(
+    sanitizePaperReturnPath(`/admin/exam-papers/${PAPER}?tab=questions&memberFilter=attention&from=status%3Ddraft`),
+    `/admin/exam-papers/${PAPER}?tab=questions&memberFilter=attention&from=status%3Ddraft`,
+  );
+  assert.equal(sanitizePaperReturnPath(`/admin/exam-papers/${PAPER}?show=problems`), `/admin/exam-papers/${PAPER}?tab=questions&memberFilter=attention`);
+  assert.equal(memberNeedsAttention({ questionType: "theory", hasModelAnswer: false, hasMarkingGuide: true }), true);
+  assert.equal(memberNeedsAttention({ questionType: "objective" }, { questionId: Q1, displayOrder: 1, sourceNumber: 1, reasons: ["missing_explanation"] }), true);
+  const queue = sanitizePaperQueue(`${Q1},bad,${Q2}, ${Q3}`);
+  assert.equal(queue, `${Q1},${Q2},${Q3}`);
+  assert.equal(nextPaperQueueQuestionId(queue, Q1), Q2);
+  assert.equal(nextPaperQueueQuestionId(queue, Q3), null);
 });
 
 test("paper display names use subject, year and paper type", () => {
