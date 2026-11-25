@@ -95,17 +95,35 @@ export async function ExamPaperListView({
       <PageHead
         title={t("title")}
         subtitle={t("subtitle")}
-        actions={canEdit ? <Button href={newHref}><Plus aria-hidden="true" size={16} /> {t("newPaper")}</Button> : undefined}
+        actions={
+          <div className={styles.headControls} data-testid="exam-paper-list-views">
+            <nav className={styles.viewToggle} aria-label={t("listViews")}>
+              <Link
+                href={activeHref}
+                className={styles.viewToggleBtn}
+                data-active={archivedView ? undefined : true}
+                aria-current={archivedView ? undefined : "page"}
+              >
+                {t("showActivePapers")}
+              </Link>
+              <Link
+                href={archivedHref}
+                className={styles.viewToggleBtn}
+                data-active={archivedView ? true : undefined}
+                aria-current={archivedView ? "page" : undefined}
+              >
+                {t("showArchivedPapers")}
+              </Link>
+            </nav>
+            {canEdit ? (
+              <Button href={newHref}>
+                <Plus aria-hidden="true" size={16} /> {t("newPaper")}
+              </Button>
+            ) : null}
+          </div>
+        }
       />
       {notice === "deleted" ? <Banner tone="success">{t("notices.deleted")}</Banner> : null}
-      <nav className={styles.filters} aria-label={t("listViews")} data-testid="exam-paper-list-views">
-        <Link href={activeHref} className={styles.chip} data-active={archivedView ? undefined : true} aria-current={archivedView ? undefined : "page"}>
-          {t("showActivePapers")}
-        </Link>
-        <Link href={archivedHref} className={styles.chip} data-active={archivedView ? true : undefined} aria-current={archivedView ? "page" : undefined}>
-          {t("showArchivedPapers")}
-        </Link>
-      </nav>
       <form className={styles.filters} role="search">
         {archivedView ? <input type="hidden" name="view" value="archived" /> : null}
         <label>

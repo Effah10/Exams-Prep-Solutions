@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, ChevronLeft, ChevronRight, MoreHorizontal, Save, Trash2, X } from "lucide-react";
+import { AlertCircle, ChevronLeft, ChevronRight, MoreHorizontal, Plus, Save, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -41,7 +41,15 @@ import {
   type ImportReviewScope,
 } from "@/lib/import/item-identity";
 import { UnsupportedContentPanel } from "@/components/admin/import/unsupported-content-panel";
+import {
+  nextMissingOptionLabel,
+  proposeExplanationOptionPeel,
+  proposeJoinedOptionSplit,
+  proposeStemOptionSplit,
+  resolvedOptionStructureWarnings,
+} from "@/lib/import/option-correction";
 import { isImportWarningResolved, warningInstanceKey } from "@/lib/import/warning-identity";
+import { importSharesMixedPaper } from "@/lib/import/mixed-destination";
 
 function linkedPaperId(batch: ImportBatchRecord, item: ImportBatchItemRecord) {
   if (item.sectionId) return batch.sections.find((section) => section.id === item.sectionId)?.examPaperId ?? null;
@@ -1073,13 +1081,12 @@ export function ImportWorkspace({
             ) : null}
           </p>
           <p className={styles.progressPrimary} data-testid="import-progress">
-            {batchCounts.saved > 0 || batchCounts.ready === 0
-              ? t("progressSavedOfTotal", { saved: batchCounts.saved, total: batchCounts.total })
-              : t("reviewSummary", { total: batchCounts.total, ready: batchCounts.ready, needs: batchCounts.needs })}
-            {batchCounts.ready > 0 && batchCounts.saved > 0 ? (
-              <span> · {t("progressReady", { count: batchCounts.ready })}</span>
-            ) : null}
-            {batchCounts.needs > 0 ? <span> · {t("progressNeeds", { count: batchCounts.needs })}</span> : null}
+            {t("progressCompact", {
+              total: batchCounts.total,
+              saved: batchCounts.saved,
+              ready: batchCounts.ready,
+              needs: batchCounts.needs,
+            })}
           </p>
           {documentKind === "mixed" && batch.sections.length ? (
             <ul className={styles.sectionProgress} data-testid="import-section-progress" aria-label={t("sectionProgressLabel")}>
@@ -1088,7 +1095,15 @@ export function ImportWorkspace({
                 const saved = sectionItems.filter((entry) => entry.status === "saved").length;
                 const needs = sectionItems.filter((entry) => entry.status === "needs_review" || entry.status === "blocked").length;
                 const ready = sectionItems.filter((entry) => entry.status === "ready").length;
-                const destination = section.linkedPaper?.title || section.paperTitle || t("noPaper");
+                const mixedLinked = importSharesMixedPaper(batch.sections);
+                const sharedTitle =
+                  mixedLinked
+                    ? batch.sections.find((entry) => entry.linkedPaper?.title)?.linkedPaper?.title
+                      || batch.sections.find((entry) => entry.paperTitle)?.paperTitle
+                      || paperName
+                    : null;
+                const destination =
+                  section.linkedPaper?.title || section.paperTitle || sharedTitle || t("noPaper");
                 return (
                   <li key={section.id} data-testid={`import-section-progress-${section.kind}`}>
                     <span>
@@ -1592,7 +1607,19 @@ export function ImportWorkspace({
             {selectedIds.length ? (
               <button type="button" className={styles.selectionAction} onClick={() => setSelectedIds([])}>{t("clearSelection")}</button>
             ) : null}
-            <span className={styles.selectionCount}>{t("selectedCount", { count: selectedIds.length })}</span>
+            <span className={styles.selectionCount}>
+              {t("selectedCount", { count: selectedIds.length })}
+              {(() => {
+                const visibleIds = new Set(items.map((entry) => entry.item.id));
+                const hidden = selectedIds.filter((id) => !visibleIds.has(id)).length;
+                return hidden > 0 ? (
+                  <span className={styles.selectionHidden} data-testid="import-selection-hidden">
+                    {" "}
+                    · {t("selectedHiddenByFilter", { count: hidden })}
+                  </span>
+                ) : null;
+              })()}
+            </span>
           </div>
           {selectedTheory.length ? (
             <div className={styles.theoryBulk}>
@@ -2175,12 +2202,33 @@ function ReviewPanel({
     fd.set("duplicateDecision", patch.duplicateDecision ?? duplicateDecision ?? "");
     fd.set("linkedQuestionId", patch.linkedQuestionId ?? linkedQuestionId ?? "");
     fd.set("answerConfirmed", String(patch.answerConfirmed ?? false));
-    fd.set("acknowledgeWarnings", JSON.stringify(patch.acknowledgeOverride ?? acknowledged));
+    const optionResolutions = resolvedOptionStructureWarnings({
+      options: nextWorking.options,
+      correctOptionLabel: nextWorking.correctOptionLabel,
+      warningCodes: item.warnings.map((warning) => warning.code),
+    });
+    fd.set(
+      "acknowledgeWarnings",
+      JSON.stringify([...new Set([...(patch.acknowledgeOverride ?? acknowledged), ...optionResolutions])]),
+    );
     if (patch.reviewEvent) {
       fd.set("reviewEvent", patch.reviewEvent);
       if (patch.eventRef) fd.set("eventRef", patch.eventRef);
     }
     return fd;
+  };
+
+  const applyWorking = (next: ImportWorking, opts?: { clearConfirm?: boolean }) => {
+    setWorking(next);
+    if (opts?.clearConfirm !== false) setConfirmChecked(false);
+    const resolved = resolvedOptionStructureWarnings({
+      options: next.options,
+      correctOptionLabel: next.correctOptionLabel,
+      warningCodes: item.warnings.map((warning) => warning.code),
+    });
+    if (resolved.length) {
+      setAcknowledged((current) => [...new Set([...current, ...resolved])]);
+    }
   };
 
   const savedHooks = (source: ImportWorking): SaveHooks => ({
@@ -2291,8 +2339,13 @@ function ReviewPanel({
               value={working.questionText}
               onChange={(event) => {
                 const questionText = event.currentTarget.value;
-                setWorking({ ...working, questionText });
-                if (confirmationText(questionText) !== confirmationText(item.working.questionText)) setConfirmChecked(false);
+                applyWorking(
+                  { ...working, questionText },
+                  {
+                    clearConfirm:
+                      confirmationText(questionText) !== confirmationText(item.working.questionText),
+                  },
+                );
               }}
             />
           </label>
@@ -2317,9 +2370,10 @@ function ReviewPanel({
                 !ambiguousLabel &&
                 Boolean(working.correctOptionLabel) &&
                 working.correctOptionLabel!.trim().toUpperCase() === option.label.trim().toUpperCase();
+              const splitPreview = proposeJoinedOptionSplit(option.text, option.label);
               return (
                 <div
-                  key={`${item.id}-opt-${optionIndex}`}
+                  key={`${item.id}-opt-${optionIndex}-${option.label}`}
                   className={styles.optionRow}
                   data-correct={isCorrect || undefined}
                   data-ambiguous={ambiguousLabel || undefined}
@@ -2333,11 +2387,10 @@ function ReviewPanel({
                     data-testid={`import-option-${optionIndex}`}
                     onChange={(event) => {
                       const text = event.currentTarget.value;
-                      setWorking({
+                      applyWorking({
                         ...working,
                         options: working.options.map((row, index) => (index === optionIndex ? { ...row, text } : row)),
                       });
-                      setConfirmChecked(false);
                     }}
                   />
                   <label className={styles.optionCorrect}>
@@ -2349,16 +2402,131 @@ function ReviewPanel({
                       disabled={ambiguousLabel}
                       onChange={() => {
                         if (ambiguousLabel) return;
-                        setWorking({ ...working, correctOptionLabel: option.label });
-                        if (option.label.toUpperCase() !== extractedLabel) setConfirmChecked(false);
+                        applyWorking({ ...working, correctOptionLabel: option.label });
                       }}
                     />
                     <span>{t("correctOption")}</span>
                   </label>
+                  {working.options.length > 2 ? (
+                    <button
+                      type="button"
+                      className={styles.optionRemove}
+                      data-testid={`import-remove-option-${optionIndex}`}
+                      aria-label={t("removeOption", { label: option.label || String(optionIndex + 1) })}
+                      disabled={busy || locked}
+                      onClick={() => {
+                        const removed = option.label.trim().toUpperCase();
+                        const options = working.options.filter((_, index) => index !== optionIndex);
+                        applyWorking({
+                          ...working,
+                          options,
+                          correctOptionLabel:
+                            (working.correctOptionLabel ?? "").trim().toUpperCase() === removed
+                              ? null
+                              : working.correctOptionLabel,
+                        });
+                      }}
+                    >
+                      <Trash2 aria-hidden="true" size={14} />
+                    </button>
+                  ) : null}
+                  {splitPreview ? (
+                    <div className={styles.splitPreview} data-testid={`import-split-preview-${optionIndex}`}>
+                      <p className={styles.hint}>{t("splitOptionsHint", { count: splitPreview.length })}</p>
+                      <ul>
+                        {splitPreview.map((part) => (
+                          <li key={`${optionIndex}-${part.label}`}>
+                            <strong>{part.label}.</strong> {part.text}
+                          </li>
+                        ))}
+                      </ul>
+                      <button
+                        type="button"
+                        className={cn(common.buttonSecondary, styles.splitApply)}
+                        data-testid={`import-split-apply-${optionIndex}`}
+                        disabled={busy || locked}
+                        onClick={() => {
+                          const others = working.options.filter((_, index) => index !== optionIndex);
+                          const used = new Set(splitPreview.map((part) => part.label.toUpperCase()));
+                          const merged = [
+                            ...splitPreview,
+                            ...others.filter((row) => !used.has(row.label.trim().toUpperCase())),
+                          ].sort((a, b) => a.label.localeCompare(b.label));
+                          applyWorking({ ...working, options: merged, correctOptionLabel: null });
+                        }}
+                      >
+                        {t("splitOptionsApply")}
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
               );
             })}
           </div>
+          {(() => {
+            const missing = nextMissingOptionLabel(working.options.map((option) => option.label));
+            const peel = proposeExplanationOptionPeel(working.explanation ?? "");
+            const stemSplit = working.options.length < 2 ? proposeStemOptionSplit(working.questionText) : null;
+            return (
+              <div className={styles.optionTools}>
+                {missing && working.options.length < 8 ? (
+                  <button
+                    type="button"
+                    className={common.buttonSecondary}
+                    data-testid="import-add-option"
+                    disabled={busy || locked}
+                    onClick={() => {
+                      applyWorking({
+                        ...working,
+                        options: [...working.options, { label: missing, text: "" }].sort((a, b) =>
+                          a.label.localeCompare(b.label),
+                        ),
+                      });
+                    }}
+                  >
+                    <Plus aria-hidden="true" size={14} /> {t("addOptionLetter", { label: missing })}
+                  </button>
+                ) : null}
+                {peel &&
+                !working.options.some((option) => option.label.trim().toUpperCase() === peel.option.label) ? (
+                  <button
+                    type="button"
+                    className={common.buttonSecondary}
+                    data-testid="import-peel-explanation-option"
+                    disabled={busy || locked}
+                    onClick={() => {
+                      applyWorking({
+                        ...working,
+                        explanation: peel.remainingExplanation,
+                        options: [...working.options, peel.option].sort((a, b) => a.label.localeCompare(b.label)),
+                        correctOptionLabel: peel.option.label,
+                      });
+                    }}
+                  >
+                    {t("peelExplanationOption", { label: peel.option.label, text: peel.option.text.slice(0, 48) })}
+                  </button>
+                ) : null}
+                {stemSplit ? (
+                  <button
+                    type="button"
+                    className={common.buttonSecondary}
+                    data-testid="import-peel-stem-options"
+                    disabled={busy || locked}
+                    onClick={() => {
+                      applyWorking({
+                        ...working,
+                        questionText: stemSplit.questionText,
+                        options: stemSplit.options,
+                        correctOptionLabel: null,
+                      });
+                    }}
+                  >
+                    {t("peelStemOptions", { count: stemSplit.options.length })}
+                  </button>
+                ) : null}
+              </div>
+            );
+          })()}
           {working.options.some(
             (option, index, all) =>
               all.filter((row) => row.label.trim().toUpperCase() === option.label.trim().toUpperCase()).length !== 1,
@@ -2398,7 +2566,7 @@ function ReviewPanel({
                 rows={explanationExpanded ? 12 : Math.min(6, Math.max(3, (working.explanation ?? "").split("\n").length || 3))}
                 value={working.explanation ?? ""}
                 data-testid="import-explanation"
-                onChange={(event) => setWorking({ ...working, explanation: event.currentTarget.value })}
+                onChange={(event) => applyWorking({ ...working, explanation: event.currentTarget.value }, { clearConfirm: false })}
               />
             </label>
             <button type="button" className={styles.textButton} onClick={() => setExplanationExpanded((value) => !value)}>
@@ -2570,10 +2738,21 @@ function ReviewPanel({
         <details className={styles.source}>
           <summary>{t("sourceExtract")}</summary>
           <pre>{item.extracted.questionText}</pre>
-          {item.extracted.statements.length ? (
+          {item.extracted.statements?.length ? (
             <pre>{item.extracted.statements.map((statement) => `${statement.label}. ${statement.text}`).join("\n")}</pre>
           ) : null}
-          {item.extracted.warnings.length ? (
+          {item.extracted.options?.length ? (
+            <pre data-testid="import-extracted-options">
+              {item.extracted.options.map((option) => `${option.label}. ${option.text}`).join("\n")}
+              {item.extracted.answer?.label
+                ? `\n${t("extractedAnswer", { label: item.extracted.answer.label })}`
+                : ""}
+            </pre>
+          ) : null}
+          {(item.extracted.explanation ?? "").trim() ? (
+            <pre data-testid="import-extracted-explanation">{item.extracted.explanation}</pre>
+          ) : null}
+          {item.extracted.warnings?.length ? (
             <WarningList warnings={item.extracted.warnings} resolvedWarnings={[]} extractedOnly t={t} />
           ) : null}
         </details>

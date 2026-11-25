@@ -760,13 +760,64 @@ a.chip {
 
 .optionRow {
   display: grid;
-  grid-template-columns: 1.6rem minmax(0, 1fr) auto;
+  grid-template-columns: 1.6rem minmax(0, 1fr) auto auto;
   gap: 0.45rem;
   align-items: center;
   border: 1px solid var(--admin-border);
   border-radius: 0.55rem;
   padding: 0.35rem 0.5rem;
   min-width: 0;
+}
+
+.optionRow .splitPreview {
+  grid-column: 1 / -1;
+}
+
+.optionRemove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--admin-muted);
+  cursor: pointer;
+  padding: 0.2rem;
+}
+
+.optionRemove:hover {
+  color: var(--admin-danger, #b42318);
+}
+
+.optionTools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.45rem;
+}
+
+.splitPreview {
+  display: grid;
+  gap: 0.35rem;
+  border: 1px dashed var(--admin-border);
+  border-radius: 0.55rem;
+  background: var(--admin-soft);
+  padding: 0.45rem 0.6rem;
+}
+
+.splitPreview ul {
+  margin: 0;
+  padding-left: 1.1rem;
+  color: var(--admin-ink);
+  font-size: 0.84rem;
+}
+
+.splitApply {
+  justify-self: start;
+}
+
+.selectionHidden {
+  color: var(--admin-muted);
+  font-weight: 550;
 }
 
 .optionRow[data-correct] {
@@ -915,24 +966,22 @@ a.chip {
 }
 
 .batchHeader {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.55rem 0.85rem;
+  display: grid;
+  gap: 0.65rem;
   min-width: 0;
+  width: 100%;
 }
 
 .batchTitle {
   display: grid;
   gap: 0.3rem;
-  flex: 1 1 16rem;
   min-width: 0;
+  width: 100%;
 }
 
 .titleWithHelp {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.45rem;
   min-width: 0;
@@ -1215,9 +1264,10 @@ a.chip {
 .batchActions {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: flex-start;
   gap: 0.4rem;
+  width: 100%;
   max-width: 100%;
 }
 
