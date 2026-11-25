@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { PracticeSessionPayload } from "@/lib/student/practice/types";
 import { plainPreview } from "@/lib/content/rich-text";
+import { buildResolveAssetUrl } from "@/lib/content/eps-assets";
 import { studentRoutes } from "@/lib/constants/routes";
 import { formatNumber } from "@/i18n/display";
 import { RichContent, RichInline } from "@/components/content/rich-content";
@@ -77,6 +78,10 @@ export function PracticeResultsView({
   const tNav = useTranslations("student.nav");
   const locale = useLocale();
   const review = useMemo(() => session.review ?? [], [session.review]);
+  const resolveAssetUrl = useMemo(
+    () => (session.assetUrls ? buildResolveAssetUrl(session.assetUrls) : undefined),
+    [session.assetUrls],
+  );
   const correct = session.counts?.correct ?? review.filter((item) => item.isCorrect === true).length;
   const incorrect = session.counts?.incorrect ?? review.filter((item) => item.isCorrect === false).length;
   const unanswered = session.counts?.unanswered ?? review.filter((item) => item.selection == null).length;
@@ -305,7 +310,7 @@ export function PracticeResultsView({
                     >
                       {watermarkName ? <StudentExamWatermark name={watermarkName} /> : null}
                       <div className={styles.reviewReading}>
-                        <RichContent source={item.question.questionText} className={styles.questionText} />
+                        <RichContent source={item.question.questionText} className={styles.questionText} resolveAssetUrl={resolveAssetUrl} />
                         <dl className={styles.answerList}>
                           {tone === "correct" && item.selection ? (
                             <div className={styles.answerRow} data-tone="correct">
@@ -353,7 +358,7 @@ export function PracticeResultsView({
                         <div>
                           <p className={styles.feedbackLabel}>{t("explanation")}</p>
                           {item.explanation && item.explanation.trim().length > 0 ? (
-                            <RichContent source={item.explanation} className={styles.explanation} />
+                            <RichContent source={item.explanation} className={styles.explanation} resolveAssetUrl={resolveAssetUrl} />
                           ) : (
                             <p className={styles.hint}>{t("explanationMissing")}</p>
                           )}

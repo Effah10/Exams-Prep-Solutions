@@ -127,7 +127,13 @@ export async function listExamPapers(filters: ExamPaperFilters): Promise<{ ok: t
     query = query.or(`title.ilike.%${escaped}%,exam_body.ilike.%${escaped}%,examination.ilike.%${escaped}%,paper_number.ilike.%${escaped}%${year}`);
   }
   if (filters.subjectId) query = query.eq("subject_id", filters.subjectId);
-  if (filters.status) query = query.eq("status", filters.status);
+  if (filters.view === "archived" || filters.status === "archived") {
+    query = query.eq("status", "archived");
+  } else if (filters.status) {
+    query = query.eq("status", filters.status);
+  } else {
+    query = query.in("status", ["draft", "published"]);
+  }
   if (filters.type) query = query.eq("paper_type", filters.type);
   const { data, error } = await query;
   if (error) return { ok: false };

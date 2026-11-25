@@ -1,3 +1,4 @@
+import { looksLikeTheoryPrompt } from "./content-kinds.ts";
 import { runsToRich, type PaperSuggestion, type Severity } from "./extract.ts";
 import { isRecoverableImageMime, mimeForMediaPath } from "./media.ts";
 import type { Block, Paragraph, Run, Unsupported } from "./wordml.ts";
@@ -273,25 +274,50 @@ type MainQuestion = {
   promptRuns: Run[];
 };
 
+/**
+ * Ranking so real stems beat marking-scheme point numbers.
+ * "QUESTION 3" / "Q3. …" outrank bare "3. Promotion of further research".
+ * Bare numbers that do not look like theory prompts are ignored (rank 0).
+ */
+function typedMainRank(remainder: string, kind: "question_heading" | "q_prefix" | "bare"): number {
+  if (kind === "question_heading") return 3;
+  if (kind === "q_prefix") return 2;
+  const stripped = remainder
+    .replace(/^\s*(?:\(([a-h])\)|([a-h])\.)\s*/i, "")
+    .replace(/^\s*(?:\((i{1,3}|iv|v|vi{0,3}|ix|x)\)|((?:i{1,3}|iv|v|vi{0,3}|ix|x))\.)\s*/i, "")
+    .trim();
+  if (COMMAND.test(stripped) || looksLikeTheoryPrompt(remainder) || looksLikeTheoryPrompt(stripped)) return 1;
+  return 0;
+}
+
 function findMainQuestions(blocks: Block[]): MainQuestion[] {
   const family = questionFamily(blocks);
   const byNumber = new Map<number, MainQuestion>();
-  const take = (entry: MainQuestion) => {
+  const ranks = new Map<number, number>();
+  const take = (entry: MainQuestion, rank: number) => {
+    if (rank <= 0) return;
     const existing = byNumber.get(entry.number);
-    // Earliest wins so "QUESTION 6" owns the range; a following "6. (a)…" is parsed in-range.
-    if (!existing || entry.block.index < existing.block.index) byNumber.set(entry.number, entry);
+    const existingRank = ranks.get(entry.number) ?? 0;
+    // Higher-quality markers win; same rank keeps earliest so "QUESTION 6" owns the range.
+    if (!existing || rank > existingRank || (rank === existingRank && entry.block.index < existing.block.index)) {
+      byNumber.set(entry.number, entry);
+      ranks.set(entry.number, rank);
+    }
   };
 
   if (family) {
     for (const block of blocks) {
       if (block.kind !== "paragraph" || !family.paragraphs.has(block.index) || !block.list) continue;
-      take({
-        block,
-        number: block.list.value,
-        label: block.list.label,
-        typed: false,
-        promptRuns: block.runs,
-      });
+      take(
+        {
+          block,
+          number: block.list.value,
+          label: block.list.label,
+          typed: false,
+          promptRuns: block.runs,
+        },
+        2,
+      );
     }
   }
 
@@ -299,25 +325,32 @@ function findMainQuestions(blocks: Block[]): MainQuestion[] {
     if (block.kind !== "paragraph") continue;
     const heading = QUESTION_HEADING.exec(block.text);
     if (heading) {
-      take({
-        block,
-        number: Number(heading[1]),
-        label: heading[1],
-        typed: true,
-        promptRuns: dropChars(block.runs, heading[0].length),
-      });
+      take(
+        {
+          block,
+          number: Number(heading[1]),
+          label: heading[1],
+          typed: true,
+          promptRuns: dropChars(block.runs, heading[0].length),
+        },
+        typedMainRank(plain(block).slice(heading[0].length), "question_heading"),
+      );
       continue;
     }
     if (block.list) continue;
     const typed = TYPED_MAIN.exec(block.text);
     if (!typed) continue;
-    take({
-      block,
-      number: Number(typed[1]),
-      label: String(typed[1]),
-      typed: true,
-      promptRuns: dropChars(block.runs, typed[0].length - typed[2].length),
-    });
+    const hasQPrefix = /^\s*Q(?:uestion)?\s*\d/i.test(block.text);
+    take(
+      {
+        block,
+        number: Number(typed[1]),
+        label: String(typed[1]),
+        typed: true,
+        promptRuns: dropChars(block.runs, typed[0].length - typed[2].length),
+      },
+      typedMainRank(typed[2], hasQPrefix ? "q_prefix" : "bare"),
+    );
   }
 
   let mains = [...byNumber.values()].sort((a, b) => a.block.index - b.block.index);
@@ -390,6 +423,8 @@ function parseQuestion(
   let activeLetter: MutablePart | null = null;
   let active: MutablePart | null = null;
   let answerMode = false;
+  /** True after an explicit SUGGESTED SOLUTION heading; later command-led letters stay as answers. */
+  let explicitAnswerSection = false;
   let rootPrompt = "";
   const rootPromptParagraphs: number[] = [];
   let rootLast = entry.block.index;
@@ -457,6 +492,7 @@ function parseQuestion(
 
     if (/^SUGGESTED\s+SOLUTION\b/i.test(plain(block))) {
       answerMode = true;
+      explicitAnswerSection = true;
       addAnswer(active ?? { answer: rootAnswer, lastParagraph: rootLast }, contentBlock(block, "heading"));
       continue;
     }
@@ -476,7 +512,14 @@ function parseQuestion(
     if (marker?.level === "letter" && !answerMode) {
       const fromList = Boolean(listMarker(block));
       const looksLikeAnswerHeading = !COMMAND.test(markerText) && allFormatted(block);
-      if (!fromList && looksLikeAnswerHeading) {
+      const duplicateLabel = parts.some((part) => part.label === marker.label);
+      // Word-list letters after a real part (e.g. Akan group names) are marking points, not new parts.
+      const listAnswerAfterPart =
+        fromList &&
+        !COMMAND.test(markerText) &&
+        !looksLikeTheoryPrompt(markerText) &&
+        (parts.length > 0 || Boolean(rootPrompt.trim() && COMMAND.test(rootPrompt)));
+      if ((!fromList && looksLikeAnswerHeading) || listAnswerAfterPart || (duplicateLabel && !COMMAND.test(markerText))) {
         answerMode = true;
       } else {
         activeLetter = newPart(marker.label, markerText, block.index);
@@ -509,6 +552,21 @@ function parseQuestion(
     }
 
     if (marker?.level === "letter" && answerMode) {
+      // After inferred marking points (not SUGGESTED SOLUTION), a command-led letter resumes parts.
+      if (!explicitAnswerSection && (COMMAND.test(markerText) || looksLikeTheoryPrompt(markerText))) {
+        answerMode = false;
+        activeLetter = newPart(marker.label, markerText, block.index);
+        parts.push(activeLetter);
+        active = activeLetter;
+        const nested = markers.find((candidate) => candidate.level === "roman");
+        if (nested) {
+          activeLetter.prompt = "";
+          const child = newPart(nested.label, markerText, block.index);
+          activeLetter.parts.push(child);
+          active = child;
+        }
+        continue;
+      }
       const answerHeading = contentBlock(block, "heading", consumed ? dropChars(workingRuns, consumed) : workingRuns);
       addAnswer(active ?? { answer: rootAnswer, lastParagraph: rootLast }, answerHeading);
       if (!COMMAND.test(markerText)) {

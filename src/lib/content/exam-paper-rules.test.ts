@@ -69,14 +69,29 @@ test("exam paper filters are constrained and round-trip to a query", () => {
     status: "published",
     type: "objective",
   });
-  assert.deepEqual(filters, { q: "WASSCE social", subjectId: SUBJECT, status: "published", type: "objective" });
+  assert.deepEqual(filters, {
+    q: "WASSCE social",
+    subjectId: SUBJECT,
+    status: "published",
+    type: "objective",
+    view: "active",
+  });
   assert.equal(examPaperFilterQuery(filters).toString(), `q=WASSCE+social&subject=${SUBJECT}&status=published&type=objective`);
   assert.deepEqual(parseExamPaperFilters({ subject: "bad", status: "withdrawn", type: "essay" }), {
     q: "",
     subjectId: "",
     status: "",
     type: "",
+    view: "active",
   });
+  assert.deepEqual(parseExamPaperFilters({ view: "archived" }), {
+    q: "",
+    subjectId: "",
+    status: "archived",
+    type: "",
+    view: "archived",
+  });
+  assert.equal(examPaperFilterQuery(parseExamPaperFilters({ view: "archived" })), "view=archived");
 });
 
 test("theory publication setup is separate from a question that still needs review", () => {

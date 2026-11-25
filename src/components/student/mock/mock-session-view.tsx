@@ -18,6 +18,7 @@ import {
   useQuestionPaging,
   type QuestionCardOption,
 } from "@/components/student/objective/objective-session";
+import { buildResolveAssetUrl } from "@/lib/content/eps-assets";
 import { submitMockAction } from "@/lib/student/mock/actions";
 import { mockResultsHref } from "@/lib/student/mock/links";
 import type { MockSession } from "@/lib/student/mock/types";
@@ -37,6 +38,10 @@ export function MockSessionView({ initialSession, subjectName, watermarkName }: 
   const router = useRouter();
   const instant = initialSession.practiceSetup?.feedbackMode === "instant";
   const [session, setSession] = useState(initialSession);
+  const resolveAssetUrl = useMemo(
+    () => (initialSession.assetUrls ? buildResolveAssetUrl(initialSession.assetUrls) : undefined),
+    [initialSession.assetUrls],
+  );
   const total = session.questions.length;
   const paging = useQuestionPaging(total, initialSession.questions.findIndex((q) => (instant ? !q.feedback : !q.selection)));
   /** Instant mode: the option being checked, shown as selected until the server returns the marked answer. */
@@ -181,9 +186,10 @@ export function MockSessionView({ initialSession, subjectName, watermarkName }: 
             disabled={expired || (instant && (Boolean(feedback) || checkState?.status === "checking"))}
             onSelect={(option) => choose(question, option)}
             onActivate={() => paging.setIndex(questionIndex)}
+            resolveAssetUrl={resolveAssetUrl}
           >
             {instant ? <AnswerCheckStatus state={checkState} onRetry={pendingChecks[id] ? () => check(question, pendingChecks[id]) : undefined} /> : <AnswerSaveStatus state={saves.states[id]} onRetry={() => saves.queue.retry(id)} />}
-            {feedback ? <div className={styles.feedback} data-tone={feedback.isCorrect ? "correct" : "incorrect"} tabIndex={-1}><p className={styles.feedbackTitle}>{feedback.isCorrect ? t("correct") : t("incorrect")}</p><p className={styles.feedbackLabel}>{t("explanation")}</p>{feedback.explanation ? <RichContent source={feedback.explanation}/> : <p className={styles.hint}>{t("noExplanation")}</p>}</div> : instant && !checkState ? <p className={styles.hint}>{t("instantHint")}</p> : null}
+            {feedback ? <div className={styles.feedback} data-tone={feedback.isCorrect ? "correct" : "incorrect"} tabIndex={-1}><p className={styles.feedbackTitle}>{feedback.isCorrect ? t("correct") : t("incorrect")}</p><p className={styles.feedbackLabel}>{t("explanation")}</p>{feedback.explanation ? <RichContent source={feedback.explanation} resolveAssetUrl={resolveAssetUrl}/> : <p className={styles.hint}>{t("noExplanation")}</p>}</div> : instant && !checkState ? <p className={styles.hint}>{t("instantHint")}</p> : null}
           </ObjectiveQuestionCard>;
         })}
         <ObjectiveSessionPager canPrevious={paging.canStep(-1)} canNext={paging.canStep(1)} onPrevious={() => paging.step(-1)} onNext={() => paging.step(1)} previousLabel={t("previous")} nextLabel={t("next")}>

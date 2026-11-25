@@ -256,18 +256,22 @@ export function GuidedImportWizard({
 
   const assignFile = (kind: SlotKind, file: File | null) => {
     if (!file) {
+      setError(null);
       setSlot(kind, emptySlot());
       return;
     }
     const detected = detectImportFileKind(file.name, file.type);
     if (detected === "unsupported") {
+      setError(null);
       setSlot(kind, { file, status: "failed", errorCode: "unsupportedFormat", batchId: null });
       return;
     }
     if (!importFileWithinLimit(detected, file.size)) {
+      setError(null);
       setSlot(kind, { file, status: "failed", errorCode: "file_too_large", batchId: null });
       return;
     }
+    setError(null);
     const suggestion = suggestFromFilename(file.name);
     updateActive({
       ...(suggestion.year && !active.year ? { year: suggestion.year } : {}),
@@ -682,7 +686,10 @@ export function GuidedImportWizard({
                         type="button"
                         className={common.buttonQuiet}
                         disabled={interactionLocked}
-                        onClick={() => setSlot(kind, { ...slot, status: "ready", errorCode: null })}
+                        onClick={() => {
+                          setError(null);
+                          setSlot(kind, { ...slot, status: "ready", errorCode: null });
+                        }}
                       >
                         {t("retry")}
                       </button>

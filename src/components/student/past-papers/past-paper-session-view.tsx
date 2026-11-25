@@ -22,6 +22,7 @@ import { remainingPastPaperMs } from "@/lib/student/past-papers/parse";
 import { requestObjectiveSave } from "@/lib/student/practice/objective-answer-client";
 import type { ObjectiveAnswerClosed } from "@/lib/student/practice/objective-answer-request";
 import { markResultsCelebration } from "@/lib/student/results-celebration";
+import { buildResolveAssetUrl } from "@/lib/content/eps-assets";
 import styles from "@/components/student/practice/practice.module.css";
 import { cn } from "@/utils/cn";
 
@@ -32,6 +33,10 @@ export function PastPaperSessionView({initialSession,subjectName,subjectHref,wat
   const tSession = useTranslations("student.objectiveSession");
   const router = useRouter();
   const [session, setSession] = useState(initialSession);
+  const resolveAssetUrl = useMemo(
+    () => (initialSession.assetUrls ? buildResolveAssetUrl(initialSession.assetUrls) : undefined),
+    [initialSession.assetUrls],
+  );
   const total = session.questions.length;
   const paging = useQuestionPaging(total, initialSession.questions.findIndex((q) => !q.selection));
   const [confirm, setConfirm] = useState(false);
@@ -152,6 +157,7 @@ export function PastPaperSessionView({initialSession,subjectName,subjectHref,wat
             disabled={expired}
             onSelect={(option) => select(question, option)}
             onActivate={() => paging.setIndex(questionIndex)}
+            resolveAssetUrl={resolveAssetUrl}
           >
             <AnswerSaveStatus state={saves.states[question.attemptQuestionId]} onRetry={() => saves.queue.retry(question.attemptQuestionId)} />
             {flagError === question.attemptQuestionId ? <p className={styles.error} role="alert">{t("errors.flag")}</p> : null}

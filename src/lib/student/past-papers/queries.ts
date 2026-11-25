@@ -38,13 +38,16 @@ export async function loadPastPaperSession(attemptId:string): Promise<{status:"o
     const {data,error}=await supabase.rpc("student_open_learning_attempt",{p_attempt_id:attemptId});
     if(error) return {status:error.message.includes("NOT_FOUND")?"not_found":"error"};
     let parsed = parsePastPaperSession(data);
-    if (isTheoryPastPaper(parsed)) {
-      try {
+    try {
+      if (isTheoryPastPaper(parsed)) {
         const { signTheorySessionAssets } = await import("@/lib/content/sign-eps-assets");
         parsed = await signTheorySessionAssets(parsed);
-      } catch {
-        /* keep session usable even if figure signing fails */
+      } else {
+        const { signObjectiveSessionAssets } = await import("@/lib/content/sign-eps-assets");
+        parsed = await signObjectiveSessionAssets(parsed);
       }
+    } catch {
+      /* keep session usable even if figure signing fails */
     }
     return {status:"ok",data:parsed};
   } catch { return {status:"error"}; }

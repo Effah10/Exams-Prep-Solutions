@@ -40,7 +40,8 @@ import {
   theorySectionKey,
   type ImportReviewScope,
 } from "@/lib/import/item-identity";
-import { warningInstanceKey } from "@/lib/import/warning-identity";
+import { UnsupportedContentPanel } from "@/components/admin/import/unsupported-content-panel";
+import { isImportWarningResolved, warningInstanceKey } from "@/lib/import/warning-identity";
 
 function linkedPaperId(batch: ImportBatchRecord, item: ImportBatchItemRecord) {
   if (item.sectionId) return batch.sections.find((section) => section.id === item.sectionId)?.examPaperId ?? null;
@@ -1716,6 +1717,7 @@ export function ImportWorkspace({
               key={current.id}
               batchId={batch.id}
               item={current}
+              siblings={batch.items}
               sections={batch.sections}
               sectionLinked={Boolean(linkedPaperId(batch, current))}
               itemUpdatedAt={itemTimestamps[current.id] ?? current.updatedAt}
@@ -1735,6 +1737,19 @@ export function ImportWorkspace({
               }}
               registerSave={(fn) => {
                 saveCurrentRef.current = fn;
+              }}
+              onUnsupportedResolved={(result) => {
+                mergeStamp(current.id, result.updatedAt);
+                setOverrides((previous) => ({
+                  ...previous,
+                  [current.id]: {
+                    updatedAt: result.updatedAt,
+                    reviewState: previous[current.id]?.reviewState ?? current.reviewState,
+                    savedQuestionId: previous[current.id]?.savedQuestionId ?? current.savedQuestionId,
+                    resolvedWarnings: result.resolvedWarnings,
+                  },
+                }));
+                if (result.reassignedToItemId) router.refresh();
               }}
               t={t}
             />
@@ -1997,6 +2012,7 @@ function PaperAttach({
 function ReviewPanel({
   batchId,
   item,
+  siblings = [],
   sections,
   sectionLinked,
   itemUpdatedAt,
@@ -2012,10 +2028,12 @@ function ReviewPanel({
   onNext,
   onDirtyChange,
   registerSave,
+  onUnsupportedResolved,
   t,
 }: {
   batchId: string;
   item: ImportBatchItemRecord;
+  siblings?: ImportBatchItemRecord[];
   sections: ImportBatchRecord["sections"];
   sectionLinked: boolean;
   itemUpdatedAt: string;
@@ -2032,6 +2050,11 @@ function ReviewPanel({
   onNext: () => void;
   onDirtyChange: (dirty: boolean) => void;
   registerSave: (fn: (() => void) | null) => void;
+  onUnsupportedResolved?: (result: {
+    updatedAt: string;
+    resolvedWarnings: string[];
+    reassignedToItemId?: string;
+  }) => void;
   t: ReturnType<typeof useTranslations<"admin.import">>;
 }) {
   const [working, setWorking] = useState(item.working);
@@ -2116,13 +2139,14 @@ function ReviewPanel({
       !acknowledged.includes(warning.code) &&
       !item.resolvedWarnings.includes(warning.code),
   );
-  const hardContentErrors = item.warnings.filter(
-    (warning) =>
-      warning.severity === "error" &&
-      !acknowledged.includes(warning.code) &&
-      !item.resolvedWarnings.includes(warning.code) &&
-      warning.code === "unsupported_content",
+  const unsupportedAll = item.warnings.filter(
+    (warning) => warning.severity === "error" && warning.code === "unsupported_content",
   );
+  const hardContentErrors = unsupportedAll.filter(
+    (warning) => !isImportWarningResolved(warning, acknowledged) && !isImportWarningResolved(warning, item.resolvedWarnings),
+  );
+  const savedToBank = item.reviewState === "saved" || Boolean(item.savedQuestionId);
+  const unsupportedPanelWarnings = savedToBank ? hardContentErrors : unsupportedAll;
 
   const buildForm = (patch: {
     reviewState?: string;
@@ -2389,6 +2413,51 @@ function ReviewPanel({
             </details>
           ) : null}
           <ImportAssetGallery assets={working.assets ?? item.working.assets ?? []} t={t} />
+          {unsupportedPanelWarnings.length ? (
+            <UnsupportedContentPanel
+              item={item}
+              warnings={unsupportedPanelWarnings}
+              resolvedWarnings={acknowledged}
+              assets={working.assets ?? item.working.assets ?? []}
+              siblings={siblings}
+              locked={busy || locked || savedToBank}
+              getUpdatedAt={getUpdatedAt}
+              onError={(code) => {
+                setFieldError("warning");
+                setLocalError(t(`errors.${code}` as "errors.permission"));
+              }}
+              onResolved={(result) => {
+                adoptVersion(result.updatedAt);
+                setAcknowledged(result.resolvedWarnings);
+                const attached = result.asset;
+                if (attached) {
+                  setWorking((current) => {
+                    const assets = [...(current.assets ?? []).filter((asset) => asset.paragraph !== attached.paragraph), attached];
+                    const marker = attached.storagePath
+                      ? `![${attached.alt || "Figure"}](eps-asset:${attached.storagePath})`
+                      : null;
+                    if (!marker) return { ...current, assets };
+                    if (attached.role === "explanation") {
+                      const explanation = (current.explanation ?? "").includes(marker)
+                        ? current.explanation
+                        : [(current.explanation ?? "").trim(), marker].filter(Boolean).join("\n\n");
+                      return { ...current, assets, explanation };
+                    }
+                    const questionText = current.questionText.includes(marker)
+                      ? current.questionText
+                      : [current.questionText.trim(), marker].filter(Boolean).join("\n\n");
+                    return { ...current, assets, questionText };
+                  });
+                }
+                onUnsupportedResolved?.({
+                  updatedAt: result.updatedAt,
+                  resolvedWarnings: result.resolvedWarnings,
+                  reassignedToItemId: result.reassignedToItemId,
+                });
+              }}
+              t={t}
+            />
+          ) : null}
           {fieldError === "warning" && localError ? <p className={styles.error} role="alert">{localError}</p> : null}
           <ExplanationReview
             warnings={explanationWarnings}
@@ -2852,8 +2921,16 @@ function SaveReviewReasons({
   if (item.duplicateMatches.length && !item.duplicateDecision) {
     reasons.push({ id: "duplicate", label: t("saveReasonDuplicate") });
   }
-  if (item.warnings.some((warning) => warning.severity === "error" && warning.code === "unsupported_content" && !acknowledged.includes(warning.code))) {
-    reasons.push({ id: "unsupported", label: t("saveReasonUnsupported") });
+  if (
+    item.warnings.some(
+      (warning) =>
+        warning.severity === "error" &&
+        warning.code === "unsupported_content" &&
+        !isImportWarningResolved(warning, acknowledged) &&
+        !isImportWarningResolved(warning, item.resolvedWarnings),
+    )
+  ) {
+    reasons.push({ id: "unsupported", label: t("saveReasonUnsupported"), href: "#import-unsupported-panel" });
   }
   if (!reasons.length) reasons.push({ id: "generic", label: t("saveReasonGeneric") });
   return (
@@ -2889,7 +2966,7 @@ function WarningList({
   return (
     <ul className={styles.warnings} data-scope={extractedOnly ? "extracted" : undefined}>
       {warnings.map((warning, index) => {
-        const resolved = resolvedWarnings.includes(warning.code);
+        const resolved = isImportWarningResolved(warning, resolvedWarnings);
         const key = warningInstanceKey(warning, index, extractedOnly ? "extracted" : "working");
         return (
           <li

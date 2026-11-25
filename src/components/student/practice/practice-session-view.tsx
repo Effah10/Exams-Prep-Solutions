@@ -29,6 +29,7 @@ import {
   useQuestionPaging,
 } from "@/components/student/objective/objective-session";
 import { StudentBreadcrumb } from "@/components/student/student-breadcrumb";
+import { buildResolveAssetUrl } from "@/lib/content/eps-assets";
 import { cn } from "@/utils/cn";
 import styles from "@/components/student/practice/practice.module.css";
 
@@ -63,6 +64,10 @@ export function PracticeSessionView({
   const tSession = useTranslations("student.objectiveSession");
   const router = useRouter();
   const [session, setSession] = useState(initialSession);
+  const resolveAssetUrl = useMemo(
+    () => (initialSession.assetUrls ? buildResolveAssetUrl(initialSession.assetUrls) : undefined),
+    [initialSession.assetUrls],
+  );
   const total = session.questions.length;
   const paging = useQuestionPaging(total, resumeIndex(initialSession.questions));
   const [picks, setPicks] = useState<Record<string, string>>({});
@@ -305,6 +310,7 @@ export function PracticeSessionView({
                   checks.clearError(id);
                 }}
                 onActivate={() => paging.setIndex(rowIndex)}
+                resolveAssetUrl={resolveAssetUrl}
               >
                 {feedback ? (
                   <div
@@ -322,7 +328,7 @@ export function PracticeSessionView({
                     </p>
                     <p className={styles.feedbackLabel}>{t("explanation")}</p>
                     {feedback.explanation && feedback.explanation.trim() ? (
-                      <RichContent source={feedback.explanation} className={styles.explanation} />
+                      <RichContent source={feedback.explanation} className={styles.explanation} resolveAssetUrl={resolveAssetUrl} />
                     ) : (
                       <p className={styles.hint}>{t("explanationMissing")}</p>
                     )}

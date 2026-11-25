@@ -173,19 +173,39 @@ export type ExamPaperRecord = ExamPaperListItem & {
   publication: ExamPaperPublication;
 };
 
+export type ExamPaperListView = "active" | "archived";
+
 export type ExamPaperFilters = {
   q: string;
   subjectId: string;
+  /** Within Active view: draft | published. Archived view forces archived. */
   status: QuestionState | "";
   type: ExamPaperType | "";
+  /** Default Active excludes archived papers. */
+  view: ExamPaperListView;
 };
 
-export function parseExamPaperFilters(input: { q?: string; subject?: string; status?: string; type?: string }): ExamPaperFilters {
+export function parseExamPaperFilters(input: {
+  q?: string;
+  subject?: string;
+  status?: string;
+  type?: string;
+  view?: string;
+}): ExamPaperFilters {
+  const view: ExamPaperListView = input.view === "archived" || input.status === "archived" ? "archived" : "active";
+  const statusRaw = input.status ?? "";
+  const status =
+    view === "archived"
+      ? ("archived" as QuestionState)
+      : statusRaw === "draft" || statusRaw === "published"
+        ? statusRaw
+        : "";
   return {
     q: (input.q ?? "").replace(/\s+/g, " ").trim().slice(0, 100),
     subjectId: isUuid(input.subject) ? input.subject : "",
-    status: ["draft", "published", "archived"].includes(input.status ?? "") ? (input.status as QuestionState) : "",
+    status,
     type: (EXAM_PAPER_TYPES as readonly string[]).includes(input.type ?? "") ? (input.type as ExamPaperType) : "",
+    view,
   };
 }
 
@@ -193,7 +213,8 @@ export function examPaperFilterQuery(filters: ExamPaperFilters) {
   const params = new URLSearchParams();
   if (filters.q) params.set("q", filters.q);
   if (filters.subjectId) params.set("subject", filters.subjectId);
-  if (filters.status) params.set("status", filters.status);
+  if (filters.view === "archived") params.set("view", "archived");
+  else if (filters.status) params.set("status", filters.status);
   if (filters.type) params.set("type", filters.type);
   return params.toString();
 }
@@ -205,6 +226,7 @@ export function sanitizeExamPaperReturnQuery(value?: string) {
     subject: params.get("subject") ?? undefined,
     status: params.get("status") ?? undefined,
     type: params.get("type") ?? undefined,
+    view: params.get("view") ?? undefined,
   }));
 }
 

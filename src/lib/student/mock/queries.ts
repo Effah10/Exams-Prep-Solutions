@@ -1,5 +1,5 @@
 import "server-only";
-import { signTheorySessionAssets } from "@/lib/content/sign-eps-assets";
+import { signObjectiveSessionAssets, signTheorySessionAssets } from "@/lib/content/sign-eps-assets";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isTheoryMockSession } from "./parse";
 import { mockAttemptHref } from "./links";
@@ -85,6 +85,7 @@ export async function loadMockSession(
     if (error) return { status: error.message.includes("NOT_FOUND") ? "not_found" : "error" };
     let parsed = parseAnyMockSession(data);
     if (isTheoryMockSession(parsed)) parsed = await signTheorySessionAssets(parsed);
+    else parsed = await signObjectiveSessionAssets(parsed);
     return { status: "ok", data: parsed };
   } catch {
     return { status: "error" };

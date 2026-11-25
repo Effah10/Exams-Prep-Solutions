@@ -630,6 +630,7 @@ export async function attachTheoryUnsupportedReplacementAction(
   expectedUpdatedAt: string,
   paragraph: number,
   formData: FormData,
+  targetField?: "question" | "explanation" | "prompt" | null,
 ): Promise<TheoryUnsupportedResult> {
   const session = await editor();
   if (!session) return { error: "permission" };
@@ -652,10 +653,17 @@ export async function attachTheoryUnsupportedReplacementAction(
   } catch {
     return { error: "storageFailed" };
   }
+  const field =
+    targetField === "explanation" || targetField === "prompt" || targetField === "question"
+      ? targetField
+      : owned.item.item_kind === "theory"
+        ? "prompt"
+        : "question";
+  const role = field === "explanation" ? ("explanation" as const) : ("question" as const);
   const asset = {
     id: assetId,
     paragraph,
-    role: "question" as const,
+    role,
     alt: `Replacement figure for paragraph ${paragraph}`,
     mime: mime.startsWith("image/") ? mime : "image/png",
     sourcePath: file.name || objectPath,
@@ -668,7 +676,8 @@ export async function attachTheoryUnsupportedReplacementAction(
     p_expected_updated_at: expectedUpdatedAt,
     p_paragraph: paragraph,
     p_asset: asset,
-    p_inject_prompt: owned.item.item_kind === "theory",
+    p_inject_prompt: true,
+    p_target_field: field,
   });
   if (error) return { error: importSaveError(error) };
   const stamp = await itemStamp(session.supabase, itemId);
@@ -719,6 +728,7 @@ export async function adoptTheoryRecoveredUnsupportedAction(
   } catch {
     return { error: "storageFailed" };
   }
+  const field = owned.item.item_kind === "theory" ? "prompt" : "question";
   const asset = {
     id: assetId,
     paragraph,
@@ -735,7 +745,8 @@ export async function adoptTheoryRecoveredUnsupportedAction(
     p_expected_updated_at: expectedUpdatedAt,
     p_paragraph: paragraph,
     p_asset: asset,
-    p_inject_prompt: owned.item.item_kind === "theory",
+    p_inject_prompt: true,
+    p_target_field: field,
   });
   if (error) return { error: importSaveError(error) };
   const stamp = await itemStamp(session.supabase, itemId);
@@ -779,6 +790,57 @@ export async function resolveTheoryUnsupportedBlankAction(
     updatedAt: data ? String(data) : stamp.updatedAt,
     reviewState: stamp.reviewState,
     resolvedWarnings: resolvedWarningList(refreshed?.resolved_warnings),
+  };
+}
+
+export type ReassignUnsupportedResult =
+  | {
+      ok: true;
+      updatedAt: string;
+      reviewState?: string;
+      resolvedWarnings: string[];
+      targetItemId: string;
+      targetUpdatedAt: string;
+      targetResolvedWarnings: string[];
+      targetSourceNumber: number | null;
+      targetField: "question" | "explanation";
+    }
+  | { error: ImportSaveError };
+
+/** Move an unsupported diagram paragraph (and bridge instruction) onto another objective item. */
+export async function reassignImportUnsupportedParagraphAction(
+  sourceItemId: string,
+  expectedUpdatedAt: string,
+  paragraph: number,
+  targetItemId: string,
+  targetField: "question" | "explanation" = "question",
+): Promise<ReassignUnsupportedResult> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  if (!sourceItemId || !targetItemId || !expectedUpdatedAt || !Number.isFinite(paragraph) || paragraph < 0) {
+    return { error: "invalid" };
+  }
+  const { data, error } = await session.supabase.rpc("admin_reassign_import_unsupported_paragraph", {
+    p_source_item_id: sourceItemId,
+    p_expected_updated_at: expectedUpdatedAt,
+    p_paragraph: paragraph,
+    p_target_item_id: targetItemId,
+    p_target_field: targetField,
+  });
+  if (error) return { error: importSaveError(error) };
+  const row = (data ?? {}) as Record<string, unknown>;
+  const stamp = await itemStamp(session.supabase, sourceItemId);
+  revalidatePath(importRoot, "layout");
+  return {
+    ok: true,
+    updatedAt: row.sourceUpdatedAt ? String(row.sourceUpdatedAt) : stamp.updatedAt,
+    reviewState: stamp.reviewState,
+    resolvedWarnings: resolvedWarningList(row.sourceResolvedWarnings),
+    targetItemId: String(row.targetItemId ?? targetItemId),
+    targetUpdatedAt: row.targetUpdatedAt ? String(row.targetUpdatedAt) : "",
+    targetResolvedWarnings: resolvedWarningList(row.targetResolvedWarnings),
+    targetSourceNumber: row.targetSourceNumber == null ? null : Number(row.targetSourceNumber),
+    targetField: targetField,
   };
 }
 

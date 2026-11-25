@@ -146,11 +146,11 @@ const TYPED_OPTION = /^\s*\(?([A-Ha-h])[.)]\s+/;
 /** Source sometimes drops the dot: "C individuals changing jobs." — only used once options have started. */
 const LOOSE_TYPED_OPTION = /^\s*([A-Ha-h])\s+(?=[a-z])/;
 const TYPED_STATEMENT = /^\s*\(?(i{1,3}|iv|vi{0,3}|ix|x|I{1,3}|IV|VI{0,3}|IX|X)[.)]\s+/;
-/** "Answer: C", "ANSWER C", or "correct answer - B". */
-const ANSWER_LINE = /^\s*(?:correct\s+)?answer\s*[:\-–]?\s*\(?([A-Ha-h])\)?\s*\.?\s*$/i;
+/** "Answer: C", "ANS: D", "ANSWER C", or "correct answer - B". */
+const ANSWER_LINE = /^\s*(?:correct\s+)?(?:ans(?:wer)?)\s*[:\-–]?\s*\(?([A-Ha-h])\)?\s*\.?\s*$/i;
 const ANSWER_WITH_EXPLANATION = /^\s*([A-Ha-h])\s*=\s*(.+?)\s*$/;
 /** Option text that continues into "ANSWER: B EXPLANATION: …" on the same paragraph. */
-const INLINE_ANSWER_TAIL = /\s+(?:\*\*)?(?:correct\s+)?answer\s*[:\-–]\s*\(?([A-Ha-h])\)?/i;
+const INLINE_ANSWER_TAIL = /\s+(?:\*\*)?(?:correct\s+)?(?:ans(?:wer)?)\s*[:\-–]\s*\(?([A-Ha-h])\)?/i;
 /** Bare answer letter after choices (e.g. "D." alone when the option text is a drawing/equation). */
 const BARE_ANSWER_LETTER = /^\s*\(?([A-Ha-h])\)?\s*[.)]?\s*$/;
 const EXPLANATION_LABEL = /^\s*explanation\s*[:\-–]\s*/i;
@@ -435,6 +435,71 @@ function answerRestatement(
   return { kind: "match", explanationRuns: trimmed };
 }
 
+function looksLikeUnnumberedQuestionStem(text: string) {
+  if (!hasContent(text.trim())) return false;
+  if (TYPED_QUESTION.exec(text)) return false;
+  if (ANSWER_LINE.exec(text)) return false;
+  if (EXPLANATION_LABEL.exec(text)) return false;
+  if (TYPED_OPTION.exec(text)) return false;
+  if (BARE_ANSWER_LETTER.exec(text.trim())) return false;
+  return true;
+}
+
+/** Distinguish a dropped question number stem from a short explanation sentence. */
+function readsLikeObjectiveStem(text: string) {
+  if (!looksLikeUnnumberedQuestionStem(text)) return false;
+  const trimmed = text.trim();
+  if (/\?\s*$/.test(trimmed)) return true;
+  if (/\b(except|were|was|is|are|following|below|which|what|how|why|when|where|who)\b/i.test(trimmed)) return true;
+  return trimmed.split(/\s+/).filter(Boolean).length >= 8;
+}
+
+function peelTrailingStemFromExplanation(draft: Draft): { runs: Run[]; paragraph: number } | null {
+  const last = draft.explanation[draft.explanation.length - 1];
+  if (!last) return null;
+  const text = plain(last.runs);
+  if (!readsLikeObjectiveStem(text)) return null;
+  return { runs: last.runs, paragraph: last.paragraph };
+}
+
+function beginInferredQuestion(
+  drafts: Draft[],
+  prior: Draft,
+  runs: Run[],
+  paragraph: number,
+  unsupported: Unsupported[],
+): Draft {
+  const inferred = prior.role.number != null ? prior.role.number + 1 : null;
+  const role: Extract<Role, { kind: "question" }> = {
+    kind: "question",
+    number: inferred,
+    label: inferred != null ? String(inferred) : null,
+    runs,
+    typed: false,
+  };
+  const draft: Draft = {
+    sequence: drafts.length + 1,
+    role,
+    paragraph,
+    stemRuns: [runs],
+    statements: [],
+    options: [],
+    explanation: [],
+    explicitAnswer: null,
+    metadata: {},
+    all: [paragraph],
+    unsupported: [...unsupported],
+    warnings: [],
+    phase: "stem",
+  };
+  if (inferred == null) {
+    warn(draft, "manual_numbering", "info", "A new question started without a typed number after the previous item.");
+  } else {
+    warn(draft, "manual_numbering", "info", `Question number ${inferred} was inferred because the source omitted the typed prefix.`);
+  }
+  return draft;
+}
+
 export function extractQuestions(blocks: Block[], options: ExtractOptions = {}): ExtractionResult {
   const expectedOptions = options.expectedOptions ?? 4;
   const drafts: Draft[] = [];
@@ -509,6 +574,22 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
     current.all.push(block.index);
     switch (role.kind) {
       case "option": {
+        if (
+          current.phase === "after" &&
+          normaliseLabel(role.label) === "A" &&
+          current.options.length >= expectedOptions
+        ) {
+          const prelude = answerRestatement(current, role, expectedOptions);
+          if (prelude?.kind === "ambiguous" || prelude === null) {
+            const peeled = peelTrailingStemFromExplanation(current);
+            if (peeled) {
+              const prior = current;
+              prior.explanation = prior.explanation.filter((entry) => entry.paragraph !== peeled.paragraph);
+              current = beginInferredQuestion(drafts, prior, peeled.runs, peeled.paragraph, []);
+              drafts.push(current);
+            }
+          }
+        }
         const restatement = answerRestatement(current, role, expectedOptions);
         if (restatement?.kind === "match") {
           current.explicitAnswer = { label: normaliseLabel(role.label), paragraph: block.index };

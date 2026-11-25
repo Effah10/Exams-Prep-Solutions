@@ -59,7 +59,13 @@ export async function loadPracticeSession(
       }
       return { status: "error", code: "session_failed" };
     }
-    return { status: "ok", data: parsePracticeSession(data) };
+    const parsed = parsePracticeSession(data);
+    try {
+      const { signObjectiveSessionAssets } = await import("@/lib/content/sign-eps-assets");
+      return { status: "ok", data: await signObjectiveSessionAssets(parsed) };
+    } catch {
+      return { status: "ok", data: parsed };
+    }
   } catch {
     return { status: "error", code: "session_failed" };
   }

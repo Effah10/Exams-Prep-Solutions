@@ -659,7 +659,7 @@ export function ExamPaperHeader({
           <input type="hidden" name="id" value={paper.id} />
           {returnQuery ? <input type="hidden" name="from" value={returnQuery} /> : null}
           {deleteState.error ? <p className={cn(common.banner, common.bannerError)} role="alert">{t(`deleteErrors.${deleteState.error}`)}</p> : null}
-          <div className={styles.dialogFoot}>
+          <div className={cn(styles.dialogFoot, styles.dialogFootCenter)}>
             <button type="button" className={cn(styles.btn, styles.btnSecondary)} onClick={() => setDeleteOpen(false)}>{t("cancel")}</button>
             <button type="submit" className={cn(styles.btn, styles.btnDanger)} disabled={deletePending} aria-busy={deletePending || undefined}>
               <Trash2 aria-hidden="true" size={16} /> {t("deletePaper")}

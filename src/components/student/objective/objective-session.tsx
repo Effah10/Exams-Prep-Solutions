@@ -170,6 +170,7 @@ export function ObjectiveQuestionCard({
   disabled,
   onSelect,
   onActivate,
+  resolveAssetUrl,
   children,
 }: {
   headingId: string;
@@ -188,6 +189,7 @@ export function ObjectiveQuestionCard({
   disabled: boolean;
   onSelect: (option: QuestionCardOption) => void;
   onActivate: () => void;
+  resolveAssetUrl?: (src: string) => string | null;
   children?: ReactNode;
 }) {
   return (
@@ -208,7 +210,7 @@ export function ObjectiveQuestionCard({
           {headExtra}
         </div>
         <div className={styles.reading}>
-          <RichContent source={questionText} className={styles.questionText} />
+          <RichContent source={questionText} className={styles.questionText} resolveAssetUrl={resolveAssetUrl} />
           <div className={styles.options} role="radiogroup" aria-label={groupLabel}>
             {options.map((option) => (
               <button

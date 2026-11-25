@@ -60,6 +60,7 @@ export async function ExamPaperListView({
   paperHref,
   newHref = `${adminRoutes.examPapers}/new`,
   statusAction,
+  deleteAction,
 }: {
   papers: ExamPaperListItem[] | null;
   subjects: AdminSubjectRow[] | null;
@@ -70,9 +71,25 @@ export async function ExamPaperListView({
   paperHref?: (id: string) => string;
   newHref?: string;
   statusAction?: StatusAction;
+  deleteAction?: DeleteAction;
 }) {
   const t = await getTranslations("admin.examPapers");
   const moreFiltersOpen = Boolean(filters.type);
+  const archivedView = filters.view === "archived";
+  const activeHref = withQuery(adminRoutes.examPapers, {
+    q: filters.q || null,
+    subject: filters.subjectId || null,
+    type: filters.type || null,
+    status: filters.status === "draft" || filters.status === "published" ? filters.status : null,
+    view: null,
+  });
+  const archivedHref = withQuery(adminRoutes.examPapers, {
+    q: filters.q || null,
+    subject: filters.subjectId || null,
+    type: filters.type || null,
+    status: null,
+    view: "archived",
+  });
   return (
     <div className={`${dash.dashboard} ${styles.page}`}>
       <PageHead
@@ -81,7 +98,16 @@ export async function ExamPaperListView({
         actions={canEdit ? <Button href={newHref}><Plus aria-hidden="true" size={16} /> {t("newPaper")}</Button> : undefined}
       />
       {notice === "deleted" ? <Banner tone="success">{t("notices.deleted")}</Banner> : null}
+      <nav className={styles.filters} aria-label={t("listViews")} data-testid="exam-paper-list-views">
+        <Link href={activeHref} className={styles.chip} data-active={archivedView ? undefined : true} aria-current={archivedView ? undefined : "page"}>
+          {t("showActivePapers")}
+        </Link>
+        <Link href={archivedHref} className={styles.chip} data-active={archivedView ? true : undefined} aria-current={archivedView ? "page" : undefined}>
+          {t("showArchivedPapers")}
+        </Link>
+      </nav>
       <form className={styles.filters} role="search">
+        {archivedView ? <input type="hidden" name="view" value="archived" /> : null}
         <label>
           <span className={common.label}>{t("search")}</span>
           <input name="q" className={common.input} defaultValue={filters.q} placeholder={t("searchPlaceholder")} />
@@ -93,13 +119,15 @@ export async function ExamPaperListView({
             ...(subjects ?? []).map((subject) => ({ value: subject.id, label: subject.name })),
           ]} />
         </label>
-        <label>
-          <span id="paper-status-label" className={common.label}>{t("status")}</span>
-          <AdminSelectField id="paper-status" labelId="paper-status-label" name="status" defaultValue={filters.status} options={[
-            { value: "", label: t("allStatuses") },
-            ...(["draft", "published", "archived"] as const).map((value) => ({ value, label: t(`statuses.${value}`) })),
-          ]} />
-        </label>
+        {!archivedView ? (
+          <label>
+            <span id="paper-status-label" className={common.label}>{t("status")}</span>
+            <AdminSelectField id="paper-status" labelId="paper-status-label" name="status" defaultValue={filters.status === "archived" ? "" : filters.status} options={[
+              { value: "", label: t("allStatuses") },
+              ...(["draft", "published"] as const).map((value) => ({ value, label: t(`statuses.${value}`) })),
+            ]} />
+          </label>
+        ) : null}
         <Button type="submit" variant="secondary">{t("filter")}</Button>
         <details className={styles.moreFilters} {...(moreFiltersOpen ? { open: true } : {})}>
           <summary>{t("moreFilters")} <ChevronDown aria-hidden="true" size={15} /></summary>
@@ -130,6 +158,11 @@ export async function ExamPaperListView({
               t("questionCount", { count: paper.readiness.memberCount }),
               t("updatedAt", { date: updatedAt }),
             ].filter(Boolean);
+            const canDeleteEmptyDraft =
+              canChangeStatus &&
+              paper.status === "draft" &&
+              paper.readiness.deleteBlocker === null &&
+              paper.readiness.memberCount === 0;
             return (
               <article key={paper.id} className={styles.paper} data-testid="exam-paper-list-row">
                 <div className={styles.paperMain}>
@@ -139,7 +172,16 @@ export async function ExamPaperListView({
                 <span className={styles.chip}>{t(`statuses.${paper.status}`)}</span>
                 <div className={styles.paperActions}>
                   <Button href={href} variant="secondary">{t("view")}</Button>
-                  <ExamPaperListActions paperId={paper.id} status={paper.status} href={href} canEdit={canChangeStatus} statusAction={statusAction} />
+                  <ExamPaperListActions
+                    paperId={paper.id}
+                    status={paper.status}
+                    href={href}
+                    canEdit={canChangeStatus}
+                    canDelete={canDeleteEmptyDraft}
+                    filterQuery={from}
+                    statusAction={statusAction}
+                    deleteAction={deleteAction}
+                  />
                 </div>
               </article>
             );
@@ -148,9 +190,9 @@ export async function ExamPaperListView({
       ) : (
         <EmptyPanel
           icon={FileText}
-          title={t("emptyTitle")}
-          body={t("emptyBody")}
-          action={canEdit ? <Button href={newHref}><Plus aria-hidden="true" size={16} /> {t("newPaper")}</Button> : undefined}
+          title={archivedView ? t("emptyArchivedTitle") : t("emptyTitle")}
+          body={archivedView ? t("emptyArchivedBody") : t("emptyBody")}
+          action={!archivedView && canEdit ? <Button href={newHref}><Plus aria-hidden="true" size={16} /> {t("newPaper")}</Button> : undefined}
         />
       )}
     </div>

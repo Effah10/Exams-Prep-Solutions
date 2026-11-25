@@ -73,6 +73,8 @@ export type PracticeSessionPayload = {
   percentage: number | null;
   questions: PracticeQuestionItem[];
   review?: PracticeReviewItem[];
+  /** Signed import-bucket URLs for eps-asset figures in stems/explanations. */
+  assetUrls?: Record<string, string>;
   counts?: {
     correct: number;
     incorrect: number;

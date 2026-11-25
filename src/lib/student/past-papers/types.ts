@@ -23,6 +23,7 @@ export type PastPaperSession = {
   objectiveScore: number | null; maximumScore: number | null; percentage: number | null;
   questions: Array<PracticeQuestionItem & { flagged: boolean }>;
   review?: PracticeReviewItem[]; counts?: { correct: number; incorrect: number; unanswered: number };
+  assetUrls?: Record<string, string>;
 };
 
 export type TheoryAnswerNode = {

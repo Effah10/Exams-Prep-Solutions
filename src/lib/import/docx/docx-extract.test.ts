@@ -676,6 +676,44 @@ test("Government-style answer lead-ins stay out of the student theory prompt", (
   }
 });
 
+test("Q-prefixed essay stems beat bare numbered marking points and keep lettered parts unique", () => {
+  const numbering = numberingXml([{ id: 11, levels: [["lowerLetter", "%1)"]] }], [{ id: 110, abstract: 11 }]);
+  const body = [
+    p({ t: "ESSAY", b: true }),
+    p("Q2. (a) List any three non-documentary sources of history."),
+    p("(b) Identify any four reasons for the use of written documents as sources of history."),
+    p("1). Detailed information"),
+    p("2. Easy to handle"),
+    p("3. Promotion of further research"),
+    p("4. Verification of other sources"),
+    p("Q3. Identify any five achievements of Pharaoh Menes (Narmer) in Egypt."),
+    p({ t: "Achievements of Pharaoh Menes", b: true }),
+    p("(i) Unification of Lower and Upper Egypt"),
+    p("Q6. (a) List any three Akan groups."),
+    p("Bono f) Ahanta", [110, 0]),
+    p("Akyem g) Wassa", [110, 0]),
+    p("(b) Outline any four features of the Akan."),
+    p("Q7. Identify any five socio-economic problems Ghana faced between 1957 and 1991."),
+  ].join("");
+  const out = extractPaperDocx(docx(body, numbering));
+  assert.equal(out.status, "ok");
+  if (out.status !== "ok") return;
+  const theory = out.result.sections.find((section) => section.kind === "theory");
+  assert.ok(theory && theory.kind === "theory");
+  if (!theory || theory.kind !== "theory") return;
+  assert.deepEqual(
+    theory.extraction.questions.map((question) => question.sourceNumber),
+    [2, 3, 6, 7],
+  );
+  assert.match(theory.extraction.questions[0]?.parts[1]?.prompt ?? "", /written documents/i);
+  assert.doesNotMatch(theory.extraction.questions[0]?.parts[1]?.prompt ?? "", /Promotion of further research/i);
+  assert.match(theory.extraction.questions[1]?.prompt ?? "", /Pharaoh Menes/i);
+  const q6 = theory.extraction.questions.find((question) => question.sourceNumber === 6);
+  assert.deepEqual(q6?.parts.map((part) => part.label), ["a", "b"]);
+  assert.match(q6?.parts[1]?.prompt ?? "", /features of the Akan/i);
+  assert.match(theory.extraction.questions.find((question) => question.sourceNumber === 7)?.prompt ?? "", /socio-economic problems/i);
+});
+
 test("theory extraction flags missing answer boundaries and unsupported content without dropping it", () => {
   const numbering = numberingXml([{ id: 8, levels: [["decimal", "%1."]] }], [{ id: 80, abstract: 8 }]);
   const body = [
@@ -711,6 +749,41 @@ test("ANSWER C without a colon is still an explicit answer line", () => {
   assert.equal(q.answer.status, "candidate");
   assert.equal(q.answer.label, "C");
   assert.equal(q.answer.basis, "explicit");
+});
+
+test("ANS: D shorthand and a missing typed question number still split items", () => {
+  const body = [
+    p("9. The two commodities which greatly influenced trade were"),
+    p("A. Gold and silver."),
+    p("B. Copper and bronze."),
+    p("C. Copper and diamond."),
+    p("D. Salt and gold."),
+    p("ANS: D"),
+    p("EXPLANATION: Salt and gold were the most valuable commodities."),
+    p("Prior to the introduction of Islam, the people of West Africa were"),
+    p("A. Buddhists."),
+    p("B. Traditionalists."),
+    p("C. Hindus."),
+    p("D. Coptic."),
+    p("ANS: B"),
+    p("EXPLANATION: Pre-Islam West Africans practiced indigenous religions."),
+    p("11. All the following were factors responsible for the spread of Islam except"),
+    p("A. Almoravid invasion."),
+    p("B. intermarriages with North Africans."),
+    p("C. trade with Europeans."),
+    p("D. trade with the Berbers."),
+    p("ANS: C"),
+  ].join("");
+  const result = extract(docx(body));
+  assert.equal(result.questions.length, 3);
+  const [q9, q10, q11] = result.questions;
+  assert.equal(q9.sourceNumber, 9);
+  assert.equal(q9.answer.label, "D");
+  assert.equal(q10.sourceNumber, 10);
+  assert.equal(q10.stem, "Prior to the introduction of Islam, the people of West Africa were");
+  assert.equal(q10.answer.label, "B");
+  assert.equal(q11.sourceNumber, 11);
+  assert.ok(codes(q10).includes("manual_numbering"));
 });
 
 test("a missing-dot option is recovered after A./B. options have started", () => {

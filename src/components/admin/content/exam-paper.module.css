@@ -76,12 +76,21 @@
 }
 
 .chip {
+  display: inline-flex;
+  align-items: center;
   border-radius: 99rem;
+  border: 1px solid transparent;
   background: var(--admin-soft);
   color: var(--admin-ink);
   padding: 0.28rem 0.6rem;
   font-size: 0.75rem;
   font-weight: 650;
+  text-decoration: none;
+}
+
+a.chip[data-active] {
+  border-color: color-mix(in srgb, var(--sea-blue) 45%, var(--admin-border));
+  background: color-mix(in srgb, var(--admin-soft) 70%, white);
 }
 
 .formGrid {
@@ -766,6 +775,10 @@
   align-items: center;
   justify-content: flex-end;
   gap: 0.5rem;
+}
+
+.dialogFootCenter {
+  justify-content: center;
 }
 
 .selectedCount {
