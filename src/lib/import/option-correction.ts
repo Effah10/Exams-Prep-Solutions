@@ -169,3 +169,23 @@ export function resolvedOptionStructureWarnings(input: {
   }
   return [...new Set(cleared)];
 }
+
+/**
+ * Merge staff acknowledgements with structure resolutions for the current options.
+ * Drops option-structure codes that no longer clear (e.g. after removing C).
+ */
+export function mergeOptionStructureAcknowledgements(
+  acknowledged: readonly string[],
+  input: {
+    options: WorkingOption[];
+    correctOptionLabel?: string | null;
+    expectedOptionCount?: number;
+    warningCodes: string[];
+  },
+): string[] {
+  const stillCleared = new Set(resolvedOptionStructureWarnings(input));
+  const kept = acknowledged.filter(
+    (code) => !isOptionStructureWarningCode(code) || stillCleared.has(code),
+  );
+  return [...new Set([...kept, ...stillCleared])];
+}

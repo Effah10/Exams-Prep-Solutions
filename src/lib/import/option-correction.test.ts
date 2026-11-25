@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  mergeOptionStructureAcknowledgements,
   nextMissingOptionLabel,
   proposeExplanationOptionPeel,
   proposeJoinedOptionSplit,
@@ -87,4 +88,41 @@ test("resolvedOptionStructureWarnings clears Q41-style errors when C is restored
     "too_few_options",
     "unexpected_option_count",
   ]);
+});
+
+test("removing C restores irregular / unexpected structure acknowledgements", () => {
+  const warningCodes = [
+    "unexpected_option_count",
+    "option_labels_irregular",
+    "explicit_answer_not_an_option",
+    "manual_numbering",
+  ];
+  const withC = mergeOptionStructureAcknowledgements(
+    ["manual_numbering", "unexpected_option_count", "option_labels_irregular", "explicit_answer_not_an_option"],
+    {
+      options: [
+        { label: "A", text: "physical disability." },
+        { label: "B", text: "economic depression." },
+        { label: "C", text: "individuals changing jobs." },
+        { label: "D", text: "change in taste and fashion." },
+      ],
+      correctOptionLabel: "C",
+      warningCodes,
+    },
+  );
+  assert.ok(withC.includes("unexpected_option_count"));
+  assert.ok(withC.includes("option_labels_irregular"));
+  assert.ok(withC.includes("explicit_answer_not_an_option"));
+  assert.ok(withC.includes("manual_numbering"));
+
+  const withoutC = mergeOptionStructureAcknowledgements(withC, {
+    options: [
+      { label: "A", text: "physical disability." },
+      { label: "B", text: "economic depression." },
+      { label: "D", text: "change in taste and fashion." },
+    ],
+    correctOptionLabel: null,
+    warningCodes,
+  });
+  assert.deepEqual(withoutC.sort(), ["manual_numbering"]);
 });

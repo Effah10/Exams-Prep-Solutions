@@ -5543,7 +5543,7 @@
       "saving": "Salvataggio…",
       "savedToBank": "Salvata in banca come bozza.",
       "savedReviewRequired": "Modifiche salvate. Questa domanda va ancora verificata.",
-      "explicitAnswerHint": "{label} è la risposta che hai scelto e verrà salvata con la domanda.",
+      "explicitAnswerHint": "{label} è selezionata. Spunta conferma dopo averla controllata.",
       "optionText": "Testo dell'opzione {label}",
       "publishPaper": "Pubblica la prova",
       "publishingPaper": "Pubblicazione…",

@@ -5543,7 +5543,7 @@
       "saving": "Saving…",
       "savedToBank": "Saved to the question bank as a draft.",
       "savedReviewRequired": "Changes saved. This question still needs review.",
-      "explicitAnswerHint": "{label} is your selected answer and will be saved with this question.",
+      "explicitAnswerHint": "{label} is selected. Tick confirm after you have checked it.",
       "optionText": "Option {label} text",
       "publishPaper": "Publish paper",
       "publishingPaper": "Publishing…",

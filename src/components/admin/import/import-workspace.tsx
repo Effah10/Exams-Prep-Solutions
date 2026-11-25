@@ -42,11 +42,11 @@ import {
 } from "@/lib/import/item-identity";
 import { UnsupportedContentPanel } from "@/components/admin/import/unsupported-content-panel";
 import {
+  mergeOptionStructureAcknowledgements,
   nextMissingOptionLabel,
   proposeExplanationOptionPeel,
   proposeJoinedOptionSplit,
   proposeStemOptionSplit,
-  resolvedOptionStructureWarnings,
 } from "@/lib/import/option-correction";
 import { isImportWarningResolved, warningInstanceKey } from "@/lib/import/warning-identity";
 import { importSharesMixedPaper } from "@/lib/import/mixed-destination";
@@ -2107,7 +2107,8 @@ function ReviewPanel({
   const busy = pendingKind !== null;
   const extractedLabel = (item.extracted.answer.label ?? "").trim().toUpperCase();
   const selectedLabel = (working.correctOptionLabel ?? "").trim().toUpperCase();
-  const explicitSelection = selectedLabel !== "" && selectedLabel !== extractedLabel;
+  /** Selection differs from extraction — still requires an explicit confirm tick. */
+  const selectionDiffersFromExtracted = selectedLabel !== "" && selectedLabel !== extractedLabel;
   const dirty = workingSnapshot(working) !== baseline;
   const selectedMatches = working.options.filter(
     (option) => option.label.trim().toUpperCase() === (working.correctOptionLabel ?? "").trim().toUpperCase(),
@@ -2202,14 +2203,15 @@ function ReviewPanel({
     fd.set("duplicateDecision", patch.duplicateDecision ?? duplicateDecision ?? "");
     fd.set("linkedQuestionId", patch.linkedQuestionId ?? linkedQuestionId ?? "");
     fd.set("answerConfirmed", String(patch.answerConfirmed ?? false));
-    const optionResolutions = resolvedOptionStructureWarnings({
-      options: nextWorking.options,
-      correctOptionLabel: nextWorking.correctOptionLabel,
-      warningCodes: item.warnings.map((warning) => warning.code),
-    });
     fd.set(
       "acknowledgeWarnings",
-      JSON.stringify([...new Set([...(patch.acknowledgeOverride ?? acknowledged), ...optionResolutions])]),
+      JSON.stringify(
+        mergeOptionStructureAcknowledgements(patch.acknowledgeOverride ?? acknowledged, {
+          options: nextWorking.options,
+          correctOptionLabel: nextWorking.correctOptionLabel,
+          warningCodes: item.warnings.map((warning) => warning.code),
+        }),
+      ),
     );
     if (patch.reviewEvent) {
       fd.set("reviewEvent", patch.reviewEvent);
@@ -2221,14 +2223,13 @@ function ReviewPanel({
   const applyWorking = (next: ImportWorking, opts?: { clearConfirm?: boolean }) => {
     setWorking(next);
     if (opts?.clearConfirm !== false) setConfirmChecked(false);
-    const resolved = resolvedOptionStructureWarnings({
-      options: next.options,
-      correctOptionLabel: next.correctOptionLabel,
-      warningCodes: item.warnings.map((warning) => warning.code),
-    });
-    if (resolved.length) {
-      setAcknowledged((current) => [...new Set([...current, ...resolved])]);
-    }
+    setAcknowledged((current) =>
+      mergeOptionStructureAcknowledgements(current, {
+        options: next.options,
+        correctOptionLabel: next.correctOptionLabel,
+        warningCodes: item.warnings.map((warning) => warning.code),
+      }),
+    );
   };
 
   const savedHooks = (source: ImportWorking): SaveHooks => ({
@@ -2249,7 +2250,7 @@ function ReviewPanel({
   });
 
   const identity = formatItemIdentity(item, t, sections);
-  const answerConfirmedNow = explicitSelection || confirmChecked;
+  const answerConfirmedNow = confirmChecked;
 
   const saveChanges = () => {
     setLocalError(null);
@@ -2315,7 +2316,7 @@ function ReviewPanel({
     registerSave(saveChanges);
     return () => registerSave(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- expose latest save handler to navigation guard
-  }, [registerSave, working, item, itemUpdatedAt, confirmChecked, acknowledged, explicitSelection, duplicateDecision, linkedQuestionId]);
+  }, [registerSave, working, item, itemUpdatedAt, confirmChecked, acknowledged, duplicateDecision, linkedQuestionId]);
 
   return (
     <section className={styles.review} aria-labelledby="import-review-title">
@@ -2535,7 +2536,7 @@ function ReviewPanel({
               {t("ambiguousOptionLabels")}
             </p>
           ) : null}
-          {selected && !explicitSelection && !ambiguousOptions ? (
+          {selected && !ambiguousOptions ? (
             <label className={styles.confirmCheck}>
               <input
                 type="checkbox"
@@ -2548,10 +2549,10 @@ function ReviewPanel({
             </label>
           ) : null}
           <p className={styles.hint}>
-            {explicitSelection
-              ? t("explicitAnswerHint", { label: selected?.label ?? "" })
-              : confirmChecked
-                ? t("answerConfirmedState", { label: selected?.label ?? "" })
+            {confirmChecked
+              ? t("answerConfirmedState", { label: selected?.label ?? "" })
+              : selectionDiffersFromExtracted
+                ? t("explicitAnswerHint", { label: selected?.label ?? "" })
                 : t("answerCandidateHint")}
           </p>
           {fieldError === "answer" && localError ? <p className={styles.error} role="alert">{localError}</p> : null}

@@ -5543,7 +5543,7 @@
       "saving": "Enregistrement…",
       "savedToBank": "Enregistrée dans la banque comme brouillon.",
       "savedReviewRequired": "Modifications enregistrées. Cette question doit encore être vérifiée.",
-      "explicitAnswerHint": "{label} est la réponse que vous avez choisie et sera enregistrée avec la question.",
+      "explicitAnswerHint": "{label} est sélectionné. Cochez confirmer après vérification.",
       "optionText": "Texte de l'option {label}",
       "publishPaper": "Publier l'épreuve",
       "publishingPaper": "Publication…",

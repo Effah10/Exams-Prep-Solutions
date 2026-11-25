@@ -100,8 +100,6 @@ declare
   v_batch public.import_batches%rowtype;
   v_paper_id uuid;
   v_status public.question_status;
-  v_extracted text;
-  v_selected text;
   v_confirmed boolean;
   v_event text;
   v_ready boolean;
@@ -167,20 +165,39 @@ begin
     end if;
   end if;
 
-  v_auto := public.import_working_option_structure_resolutions(p_working, v_item.warnings);
-  if v_auto is not null and array_length(v_auto, 1) is not null then
-    v_ack := v_ack || v_auto;
-  end if;
+  -- Keep only structure codes that the current working options still clear.
+  v_auto := coalesce(
+    public.import_working_option_structure_resolutions(p_working, v_item.warnings),
+    '{}'::text[]
+  );
+  select coalesce(array_agg(x order by ord), '{}'::text[])
+    into v_ack
+  from (
+    select x, min(ord) as ord
+    from (
+      select u.x, u.ord
+      from unnest(v_ack) with ordinality as u(x, ord)
+      where not (
+          u.x = any (array[
+            'too_few_options',
+            'unexpected_option_count',
+            'option_labels_irregular',
+            'explicit_answer_not_an_option',
+            'text_between_options'
+          ]::text[])
+        )
+         or u.x = any (v_auto)
+      union all
+      select a.x, 100000 + a.ord
+      from unnest(v_auto) with ordinality as a(x, ord)
+    ) merged
+    group by x
+  ) d;
 
-  v_extracted := upper(coalesce(v_item.extracted #>> '{answer,label}', ''));
-  v_selected := upper(coalesce(nullif(trim(p_working ->> 'correctOptionLabel'), ''), ''));
-  if v_selected <> '' and v_selected is distinct from v_extracted then
-    v_confirmed := true;
-    v_event := 'answer_confirmed';
-  else
-    v_confirmed := coalesce(p_answer_confirmed, false);
-    v_event := case when v_confirmed then 'answer_confirmed' else 'correction' end;
-  end if;
+  -- Selection alone is never confirmation — staff must pass p_answer_confirmed
+  -- (covers a different answer from extraction, or a selection when none was extracted).
+  v_confirmed := coalesce(p_answer_confirmed, false);
+  v_event := case when v_confirmed then 'answer_confirmed' else 'correction' end;
 
   if public.import_working_answer_content_changed(v_item.working, p_working)
      and not v_confirmed then
@@ -205,6 +222,31 @@ begin
     null,
     v_ack
   );
+
+  -- admin_update_import_batch_item only appends acknowledgements; drop structure
+  -- codes that the current working options no longer clear (e.g. after removing C).
+  perform set_config('eps.import_item_internal', '1', true);
+  update public.import_batch_items
+  set resolved_warnings = coalesce((
+        select jsonb_agg(to_jsonb(x) order by ord)
+        from (
+          select x, min(ord) as ord
+          from jsonb_array_elements_text(coalesce(resolved_warnings, '[]'::jsonb))
+               with ordinality as t(x, ord)
+          where not (
+              x = any (array[
+                'too_few_options',
+                'unexpected_option_count',
+                'option_labels_irregular',
+                'explicit_answer_not_an_option',
+                'text_between_options'
+              ]::text[])
+            )
+             or x = any (v_auto)
+          group by x
+        ) d
+      ), '[]'::jsonb)
+  where id = p_item_id;
 
   select * into v_item from public.import_batch_items where id = p_item_id;
 
@@ -321,4 +363,4 @@ end;
 $function$;
 
 COMMENT ON FUNCTION public.admin_save_import_item(uuid, timestamptz, jsonb, boolean, text[], text, uuid) IS
-  'Save objective import working copy; auto-resolves option-structure warnings fixed by staff edits.';
+  'Save objective import working copy; auto-resolves option-structure warnings fixed by staff edits. Answer selection alone never confirms — p_answer_confirmed is required.';
