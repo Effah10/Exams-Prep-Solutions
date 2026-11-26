@@ -1,0 +1,206 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  computeAttainableMaximum,
+  detectCreditCapFromStem,
+  emptyMarkingSchemeRules,
+  resolveSchemeSource,
+  scorePaperAttempt,
+  validateMarkingPoints,
+  validateMarkingSchemeRules,
+  type PaperMarkingSchemeRules,
+  type SchemeQuestion,
+} from "./marking-scheme.ts";
+
+function q(id: string, marks: number, awarded: number, selected = true, kind: "objective" | "theory" = "theory"): SchemeQuestion {
+  return { questionId: id, kind, marks, awarded, selected };
+}
+
+test("unweighted paper out of 120 shows earned/attainable percentage", () => {
+  const rules = emptyMarkingSchemeRules();
+  rules.selection.mode = "answer_all";
+  const questions = Array.from({ length: 6 }, (_, i) => q(`00000000-0000-4000-8000-00000000000${i}`, 20, i < 5 ? 15 : 15));
+  // 6 × 20 = 120; earned 6 × 15 = 90 → 75%
+  const score = scorePaperAttempt(questions, { rules, verified: true, source: "printed" });
+  assert.equal(score.weightingMode, "unweighted");
+  assert.equal(score.attainable, 120);
+  assert.equal(score.earned, 90);
+  assert.equal(score.percentage, 75);
+  assert.equal(score.resultLabelKey, "practicePaperPercentage");
+});
+
+test("mixed paper with unequal component weights totals 100 and scores contributions", () => {
+  const rules: PaperMarkingSchemeRules = {
+    ...emptyMarkingSchemeRules(),
+    weighting: {
+      mode: "components",
+      components: [
+        {
+          key: "objective",
+          label: "Objective",
+          weightPercent: 40,
+          questionKinds: ["objective"],
+        },
+        {
+          key: "theory",
+          label: "Theory",
+          weightPercent: 60,
+          questionKinds: ["theory"],
+        },
+      ],
+    },
+  };
+  assert.deepEqual(validateMarkingSchemeRules(rules, ["a", "b"]), []);
+
+  const questions: SchemeQuestion[] = [
+    ...Array.from({ length: 40 }, (_, i) =>
+      q(`10000000-0000-4000-8000-${String(i).padStart(12, "0")}`, 1, i < 30 ? 1 : 0, true, "objective"),
+    ),
+    ...Array.from({ length: 4 }, (_, i) =>
+      q(`20000000-0000-4000-8000-${String(i).padStart(12, "0")}`, 20, 10, true, "theory"),
+    ),
+  ];
+  // Objective: 30/40 = 0.75 → 30 contribution; Theory: 40/80 = 0.5 → 30 contribution; total 60%
+  const score = scorePaperAttempt(questions, { rules, verified: false, source: "practice" });
+  assert.equal(score.weightingMode, "components");
+  assert.equal(score.components.length, 2);
+  assert.equal(score.components[0]!.earned, 30);
+  assert.equal(score.components[0]!.attainable, 40);
+  assert.equal(score.components[0]!.contribution, 30);
+  assert.equal(score.components[1]!.earned, 40);
+  assert.equal(score.components[1]!.attainable, 80);
+  assert.equal(score.components[1]!.contribution, 30);
+  assert.equal(score.percentage, 60);
+  assert.ok(score.issues.includes("practice_scheme_in_use"));
+});
+
+test("weights must total 100%", () => {
+  const rules = emptyMarkingSchemeRules();
+  rules.weighting = {
+    mode: "components",
+    components: [
+      { key: "a", label: "A", weightPercent: 40, questionKinds: ["objective"] },
+      { key: "b", label: "B", weightPercent: 50, questionKinds: ["theory"] },
+    ],
+  };
+  assert.ok(validateMarkingSchemeRules(rules, []).includes("weights_must_total_100"));
+});
+
+test("compulsory + optional sections: unused optionals excluded; unanswered required stay in denominator", () => {
+  const a1 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
+  const a2 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2";
+  const b1 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1";
+  const b2 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2";
+  const b3 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb3";
+  const b4 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb4";
+  const rules: PaperMarkingSchemeRules = {
+    ...emptyMarkingSchemeRules(),
+    selection: {
+      mode: "sections",
+      sections: [
+        { key: "A", label: "Section A", questionIds: [a1, a2], pick: 1 },
+        { key: "B", label: "Section B", questionIds: [b1, b2, b3, b4], pick: 3 },
+      ],
+    },
+  };
+  const { attainable } = computeAttainableMaximum(
+    [q(a1, 20, 0), q(a2, 20, 0), q(b1, 20, 0), q(b2, 20, 0), q(b3, 20, 0), q(b4, 20, 0)],
+    rules,
+  );
+  // 1 from A + 3 from B = 4 × 20 = 80
+  assert.equal(attainable, 80);
+
+  const questions: SchemeQuestion[] = [
+    q(a1, 20, 18, true), // answered A
+    q(a2, 20, 0, false), // unused optional in A — excluded
+    q(b1, 20, 10, true),
+    q(b2, 20, 12, true),
+    q(b3, 20, 0, false), // required pick left unanswered → 0 in numerator, still in denom
+    q(b4, 20, 0, false),
+  ];
+  // Only 2 of 3 section B picks selected → third slot awards 0
+  const score = scorePaperAttempt(questions, { rules, verified: true, source: "printed" });
+  assert.equal(score.attainable, 80);
+  assert.equal(score.earned, 18 + 10 + 12 + 0); // 40
+  assert.equal(score.percentage, 50);
+});
+
+test("required_plus_any keeps unanswered required in denominator", () => {
+  const r1 = "cccccccc-cccc-4ccc-8ccc-ccccccccccc1";
+  const o1 = "dddddddd-dddd-4ddd-8ddd-ddddddddddd1";
+  const o2 = "dddddddd-dddd-4ddd-8ddd-ddddddddddd2";
+  const rules: PaperMarkingSchemeRules = {
+    ...emptyMarkingSchemeRules(),
+    selection: {
+      mode: "required_plus_any",
+      requiredQuestionIds: [r1],
+      additionalCount: 1,
+    },
+  };
+  const questions = [
+    q(r1, 20, 0, false), // required unanswered
+    q(o1, 20, 16, true),
+    q(o2, 20, 18, true), // better optional; only 1 additional counts
+  ];
+  const score = scorePaperAttempt(questions, { rules, verified: true, source: "staff" });
+  assert.equal(score.attainable, 40);
+  assert.equal(score.earned, 18); // 0 required + best optional 18
+  assert.equal(score.percentage, 45);
+});
+
+test("validateMarkingPoints flags mismatch instead of silent rescale", () => {
+  const result = validateMarkingPoints({
+    points: [
+      { text: "A", marks: 4 },
+      { text: "B", marks: 4 },
+      { text: "C", marks: 4 },
+    ],
+    maximum: 6,
+  });
+  assert.equal(result.mismatch, true);
+  assert.equal(result.total, 12);
+  assert.ok(result.issues.includes("marks_mismatch"));
+  assert.equal(result.ok, false);
+});
+
+test("state any two credit cap from stem", () => {
+  assert.equal(detectCreditCapFromStem("State any two roles of the IMF.", 1, 2), 2);
+  assert.equal(detectCreditCapFromStem("State any two roles of the IMF.", 1, 2), 2);
+  const points = validateMarkingPoints({
+    points: [
+      { text: "A", marks: 1 },
+      { text: "B", marks: 1 },
+      { text: "C", marks: 1 },
+      { text: "D", marks: 1 },
+      { text: "E", marks: 1 },
+      { text: "F", marks: 1 },
+    ],
+    maximum: 2,
+    creditCap: 2,
+  });
+  assert.equal(points.mismatch, true);
+  assert.equal(points.creditCap, 2);
+});
+
+test("resolveSchemeSource never treats missing verification as official WAEC", () => {
+  const practice = resolveSchemeSource({
+    printedInstructions: null,
+    printedMarksFound: false,
+    extractedMarksFound: false,
+    staffEdited: false,
+    verified: false,
+  });
+  assert.equal(practice.source, "practice");
+  assert.equal(practice.practiceFallback, true);
+
+  const printed = resolveSchemeSource({
+    printedInstructions: "Answer four questions. Each question carries 20 marks.",
+    printedMarksFound: true,
+    extractedMarksFound: false,
+    staffEdited: false,
+    verified: true,
+  });
+  assert.equal(printed.source, "printed");
+  assert.equal(printed.practiceFallback, false);
+});

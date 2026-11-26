@@ -138,10 +138,31 @@ export function TheoryResultsView({
       {assessment ? (
         <section className={styles.assessed} data-testid="theory-assessed">
           <h2>{tProgress("resultReadyTitle")}</h2>
-          <p className={styles.assessedScore}>
-            {t("assessed.score", { awarded: format.number(assessment.awarded), maximum: format.number(assessment.maximum) })}
-            <span>{t("assessed.percentage", { percentage: format.number(assessment.percentage) })}</span>
+          <p className={styles.assessedScore} data-testid="theory-raw-score">
+            {t("assessed.score", {
+              awarded: format.number(assessment.awarded),
+              maximum: format.number(assessment.maximum),
+              percentage: format.number(assessment.percentage),
+            })}
           </p>
+          <p data-testid="practice-paper-percentage">
+            {t("assessed.practicePaperPercentage", { percentage: format.number(assessment.percentage) })}
+          </p>
+          {assessment.weightingMode === "components" && assessment.components.length ? (
+            <ul data-testid="theory-weighted-components">
+              {assessment.components.map((component) => (
+                <li key={component.key}>
+                  {t("assessed.componentLine", {
+                    label: component.label,
+                    earned: format.number(component.earned),
+                    attainable: format.number(component.attainable),
+                    contribution: format.number(component.contribution),
+                    weight: format.number(component.weightPercent),
+                  })}
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {markedOn ? <p>{t("assessed.markedOn", { when: markedOn })}</p> : null}
           {submitted ? <p>{t("submittedOn", { when: submitted })}</p> : null}
           <p>{t("theoryCounts", counts)}</p>

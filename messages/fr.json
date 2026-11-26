@@ -2360,14 +2360,16 @@
       "subjectFallback": "Matière",
       "backToPapers": "Retour aux anciens sujets",
       "assessed": {
-        "title": "Corrigé",
-        "score": "{awarded} points sur {maximum}",
-        "percentage": "{percentage} %",
-        "markedOn": "Corrigé le {when}",
-        "questionMarks": "{awarded} / {maximum} points",
-        "partMarks": "Points : {awarded} / {maximum}",
-        "comment": "Commentaire du correcteur",
-        "noComment": "Aucun commentaire n’a été enregistré pour cette réponse."
+        "title": "Assessed",
+        "score": "{awarded} / {maximum} ({percentage}%)",
+        "percentage": "{percentage}%",
+        "markedOn": "Marked {when}",
+        "questionMarks": "{awarded} / {maximum} marks",
+        "partMarks": "Marks: {awarded} / {maximum}",
+        "comment": "Marker's comment",
+        "noComment": "No feedback was saved for this answer.",
+        "practicePaperPercentage": "Practice paper percentage: {percentage}%",
+        "componentLine": "{label}: {earned} / {attainable} → {contribution}% (weight {weight}%)"
       },
       "errors": {
         "start": "Impossible de démarrer ce sujet. Réessayez.",
@@ -2419,7 +2421,7 @@
       "navUnanswered": "Question {number}, sans réponse",
       "resultsTitle": "Résultats · {subject}",
       "scoreLine": "{correct} correctes sur {total}",
-      "percentageLine": "{percent} %",
+      "percentageLine": "{score} / {maximum} ({percent}%)",
       "countCorrect": "{count} correctes",
       "countIncorrect": "{count} incorrectes",
       "countUnanswered": "{count} sans réponse",
@@ -2555,7 +2557,8 @@
         "sessionMeta": "{subject} • {mode}",
         "modePractice": "Pratique rapide",
         "viewResults": "Voir mes résultats"
-      }
+      },
+      "practicePaperPercentage": "Practice paper percentage: {percent}%"
     },
     "help": {
       "howCanWeHelp": "Comment pouvons-nous vous aider ?",
@@ -5057,6 +5060,10 @@
         "pointMarks": "Marks for this point",
         "marksLabel": "Marks",
         "totalMarks": "Total marks: {marks}",
+        "studentMaximum": "(student maximum {marks})",
+        "creditCap": "Credit cap: {cap}",
+        "marksMismatch": "Marking points total {total} but the scheme maximum is {maximum}. Adjust the points — they are not rescaled automatically.",
+        "diagramUnreadable": "Required diagram unreadable — flagged for review",
         "addPoint": "Add marking point",
         "approve": "Approve answer and marks",
         "approved": "Approved",
@@ -5064,11 +5071,15 @@
         "openNext": "Open next",
         "answerWithoutMarks": "An answer is available, but no marking points were supplied.",
         "suggestPoints": "Suggest marking points",
+        "suggestAnswerAndMarks": "Suggest answer and marks",
+        "prepareMissing": "Prepare missing answers and marks",
+        "prepareResult": "Prepared drafts for {prepared} questions. {flagged} flagged for unreadable diagrams. Approve each before use.",
         "enterManually": "Enter manually",
         "answerSource": "Answer: {source}",
         "answerSources": {
           "staff": "staff edit",
           "imported": "imported suggestion",
+          "ai": "AI draft",
           "none": "none yet"
         },
         "suggestionStatus": "Suggestion: {status}",
@@ -5088,7 +5099,81 @@
           "conflict": "This question changed elsewhere. Refresh and try again.",
           "saveFailed": "Could not save the approved answer.",
           "protected": "This question cannot be changed.",
-          "loadFailed": "Could not load answers for this paper."
+          "loadFailed": "Could not load answers for this paper.",
+          "marksMismatch": "Marking points do not match the scheme maximum.",
+          "unreadableDiagram": "A required diagram is unreadable. Fix the figure before drafting an answer."
+        }
+      },
+      "markingScheme": {
+        "title": "Paper marking scheme",
+        "lede": "Set selection rules, question marks and optional component weights once for this paper. Reuse a template by subject, syllabus version and paper type. Printed instructions are preferred; AI guesses are never official WAEC rules.",
+        "version": "Version {version}",
+        "status": {
+          "draft": "Draft",
+          "approved": "Approved"
+        },
+        "sources": {
+          "printed": "Printed instructions",
+          "extracted": "Extracted marks",
+          "staff": "Staff scheme",
+          "practice": "Practice scheme"
+        },
+        "verified": "Verified",
+        "unverified": "Not verified",
+        "practiceBanner": "Practice scheme — not an official WAEC weighting. Results will show Practice paper percentage.",
+        "conflicts": "Conflicts for review: {list}",
+        "fields": {
+          "label": "Scheme label",
+          "source": "Source",
+          "verified": "Staff verified against printed rules",
+          "selectionMode": "Question selection",
+          "count": "Number of questions to answer",
+          "additional": "Additional optional questions",
+          "defaultMarks": "Default marks per whole question",
+          "weights": "Component weights (optional)",
+          "componentLabel": "Component name",
+          "weightPercent": "Weight %",
+          "sectionLabel": "Section name",
+          "sectionPick": "Answer how many",
+          "reuseTemplate": "Reuse a template",
+          "templateName": "Template name",
+          "syllabusVersion": "Syllabus version"
+        },
+        "verifiedHint": "Only tick when printed or official weighting has been checked. Practice schemes cannot be verified.",
+        "requiredHint": "Tick the compulsory questions. Students must answer these plus the additional optional count.",
+        "sectionsHint": "Add sections such as “answer one from A and three from B”. Assign question IDs when editing sections in a later pass; pick counts apply now.",
+        "weightsHint": "Leave empty for an unweighted paper (earned / attainable). Weighted papers must total 100%.",
+        "modes": {
+          "answer_all": "Answer all",
+          "answer_any": "Answer any N",
+          "required_plus_any": "Compulsory + optional",
+          "sections": "Section rules"
+        },
+        "kinds": {
+          "all": "All kinds",
+          "objective": "Objective",
+          "theory": "Theory"
+        },
+        "addSection": "Add section",
+        "addComponent": "Add component",
+        "weightTotal": "Weight total: {total}%",
+        "weightMust100": "Weights must total 100%.",
+        "chooseTemplate": "Choose a template…",
+        "saveTemplate": "Save as template",
+        "saveDraft": "Save draft scheme",
+        "approve": "Approve scheme",
+        "saving": "Saving…",
+        "savedNotice": "Draft scheme saved. Approve to freeze it for new attempts.",
+        "approvedNotice": "Scheme approved. New attempts will freeze this version.",
+        "templateApplied": "Template applied. Review and approve before use.",
+        "templateSaved": "Template saved for reuse.",
+        "errors": {
+          "loadFailed": "Could not load the marking scheme.",
+          "saveFailed": "Could not save the marking scheme.",
+          "permission": "You do not have permission to edit schemes.",
+          "invalid": "The scheme is incomplete.",
+          "validation": "Fix scheme issues: {issues}",
+          "templateName": "Enter a template name."
         }
       }
     },

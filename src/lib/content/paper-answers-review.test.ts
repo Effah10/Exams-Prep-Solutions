@@ -47,7 +47,7 @@ test("suggestMarkingPointsFromAnswer splits an answer into points", () => {
   assert.equal(totalMarks(points), 4);
 });
 
-test("capPointsToMaximum scales points to the question maximum", () => {
+test("capPointsToMaximum no longer silently rescales — mismatch stays visible", () => {
   const capped = capPointsToMaximum(
     [
       { text: "A", marks: 4 },
@@ -56,5 +56,33 @@ test("capPointsToMaximum scales points to the question maximum", () => {
     ],
     6,
   );
-  assert.equal(capped.reduce((sum, point) => sum + point.marks, 0), 6);
+  assert.equal(capped.reduce((sum, point) => sum + point.marks, 0), 12);
+});
+
+test("draftAnswerAndMarks fills a blank theory card from stem parts", async () => {
+  const { draftAnswerAndMarks } = await import("./paper-answers-review.ts");
+  const draft = draftAnswerAndMarks({
+    questionText: "(a) Define subsistence farming.\n(b) State two advantages.",
+    importedSuggestion: "",
+    existingAnswer: "",
+    existingPoints: [],
+    maximum: 4,
+  });
+  assert.ok(draft.modelAnswer.length > 0);
+  assert.ok(draft.points.length >= 2);
+  assert.equal(draft.answerSource, "ai");
+});
+
+test("unreadable diagram is flagged instead of inventing an answer", async () => {
+  const { draftAnswerAndMarks, detectDiagramFlag } = await import("./paper-answers-review.ts");
+  assert.equal(detectDiagramFlag("Study ![Recovered figure unreadable](eps-asset:x.png)"), "unreadable");
+  const draft = draftAnswerAndMarks({
+    questionText: "The diagram below. ![Recovered figure unreadable](#)",
+    importedSuggestion: "",
+    existingAnswer: "",
+    existingPoints: [],
+    maximum: 8,
+  });
+  assert.equal(draft.diagramFlag, "unreadable");
+  assert.equal(draft.modelAnswer, "");
 });

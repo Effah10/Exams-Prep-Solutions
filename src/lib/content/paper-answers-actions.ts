@@ -5,15 +5,18 @@ import { revalidatePath } from "next/cache";
 import { requireAdminPermission } from "@/lib/admin/access";
 import { adminRoutes } from "@/lib/constants/routes";
 import {
-  capPointsToMaximum,
+  detectDiagramFlag,
+  draftAnswerAndMarks,
   extractPrintedMarks,
   meaningfulPoints,
   resolveMarksSource,
   suggestionBlocksToText,
+  validatePointsAgainstScheme,
   type AnswerSource,
   type PaperAnswerReviewRow,
   type SuggestionApproval,
 } from "@/lib/content/paper-answers-review";
+import { detectCreditCapFromStem } from "@/lib/content/marking-scheme";
 import { isUuid } from "@/lib/content/question-rules";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -92,6 +95,12 @@ export async function listPaperAnswerReviewsAction(
     const modelAnswer = hasStaffModelAnswer ? staffAnswer : importedSuggestion;
     const answerSource: AnswerSource = hasStaffModelAnswer ? "staff" : importedSuggestion ? "imported" : "none";
     const points = staffPoints;
+    const studentMaximum = printedMarks ?? paperMarks;
+    const creditCap = detectCreditCapFromStem(String(question.question_text ?? ""), 1, studentMaximum);
+    const marksValidation =
+      points.length || modelAnswer
+        ? validatePointsAgainstScheme(points, studentMaximum, creditCap)
+        : null;
     rows.push({
       questionId: String(member.question_id),
       sourceNumber: member.source_number == null ? null : Number(member.source_number),
@@ -115,6 +124,10 @@ export async function listPaperAnswerReviewsAction(
       importedSuggestion,
       hasStaffModelAnswer,
       hasStaffPoints,
+      studentMaximum,
+      creditCap,
+      marksValidation,
+      diagramFlag: detectDiagramFlag(String(question.question_text ?? "")),
       updatedAt: String(question.updated_at ?? ""),
     });
   }
@@ -127,7 +140,10 @@ export async function approvePaperTheoryAnswerAction(input: {
   modelAnswer: string;
   points: { text: string; marks: number }[];
   expectedUpdatedAt: string;
-}): Promise<{ ok: true; updatedAt: string } | { error: "permission" | "invalid" | "conflict" | "saveFailed" | "protected" }> {
+}): Promise<
+  | { ok: true; updatedAt: string }
+  | { error: "permission" | "invalid" | "conflict" | "saveFailed" | "protected" | "marksMismatch" }
+> {
   const gate = await requireAdminPermission("content.edit");
   if (!gate.ok) return { error: "permission" };
   if (!isUuid(input.paperId) || !isUuid(input.questionId)) return { error: "invalid" };
@@ -152,11 +168,12 @@ export async function approvePaperTheoryAnswerAction(input: {
   if (String(question.updated_at) !== input.expectedUpdatedAt) return { error: "conflict" };
   if (question.status !== "draft" && question.status !== "published") return { error: "protected" };
 
+  const printed = extractPrintedMarks(String(question.question_text ?? ""));
   const maximum =
-    membership?.marks != null
-      ? Number(membership.marks)
-      : extractPrintedMarks(String(question.question_text ?? ""));
-  const capped = capPointsToMaximum(points, maximum);
+    membership?.marks != null ? Number(membership.marks) : printed;
+  const creditCap = detectCreditCapFromStem(String(question.question_text ?? ""), 1, maximum);
+  const validation = validatePointsAgainstScheme(points, maximum, creditCap);
+  if (validation.mismatch) return { error: "marksMismatch" };
 
   const { data, error } = await supabase.rpc("admin_save_question", {
     payload: {
@@ -171,7 +188,7 @@ export async function approvePaperTheoryAnswerAction(input: {
       explanation: question.explanation,
       model_answer: modelAnswer,
       status: question.status === "published" ? "published" : "draft",
-      marking_points: capped.map((point, index) => ({
+      marking_points: points.map((point, index) => ({
         point_text: point.text,
         marks: point.marks,
         display_order: index + 1,
@@ -191,4 +208,84 @@ export async function approvePaperTheoryAnswerAction(input: {
   revalidatePath(`${adminRoutes.questions}/${input.questionId}`);
   revalidatePath(adminRoutes.questions, "layout");
   return { ok: true, updatedAt: refreshed?.updated_at ? String(refreshed.updated_at) : data ? String(data) : new Date().toISOString() };
+}
+
+/** Suggest editable answer + marks for one incomplete theory question (not approved until staff confirms). */
+export async function suggestPaperAnswerAndMarksAction(input: {
+  paperId: string;
+  questionId: string;
+}): Promise<
+  | {
+      ok: true;
+      modelAnswer: string;
+      points: { text: string; marks: number }[];
+      answerSource: AnswerSource;
+      diagramFlag: "ok" | "unreadable" | null;
+      creditCap: number | null;
+      studentMaximum: number | null;
+    }
+  | { error: "permission" | "invalid" | "loadFailed" | "unreadableDiagram" }
+> {
+  const gate = await requireAdminPermission("content.draftWrite");
+  if (!gate.ok) return { error: "permission" };
+  if (!isUuid(input.paperId) || !isUuid(input.questionId)) return { error: "invalid" };
+
+  const listed = await listPaperAnswerReviewsAction(input.paperId);
+  if ("error" in listed) return { error: listed.error === "permission" ? "permission" : "loadFailed" };
+  const row = listed.rows.find((item) => item.questionId === input.questionId);
+  if (!row) return { error: "invalid" };
+
+  const draft = draftAnswerAndMarks({
+    questionText: row.questionText,
+    importedSuggestion: row.importedSuggestion,
+    existingAnswer: row.hasStaffModelAnswer ? row.modelAnswer : "",
+    existingPoints: row.hasStaffPoints ? row.points : [],
+    maximum: row.studentMaximum,
+  });
+  if (draft.diagramFlag === "unreadable" && !draft.modelAnswer.trim()) {
+    return { error: "unreadableDiagram" };
+  }
+  return {
+    ok: true,
+    modelAnswer: draft.modelAnswer,
+    points: draft.points,
+    answerSource: draft.answerSource,
+    diagramFlag: draft.diagramFlag,
+    creditCap: draft.creditCap,
+    studentMaximum: row.studentMaximum,
+  };
+}
+
+/** Prepare drafts for every incomplete theory question on the paper. Staff must still approve each one. */
+export async function prepareMissingPaperAnswersAction(
+  paperId: string,
+): Promise<
+  | { ok: true; prepared: number; flaggedUnreadable: number; drafts: Array<{ questionId: string; modelAnswer: string; points: { text: string; marks: number }[] }> }
+  | { error: "permission" | "invalid" | "loadFailed" }
+> {
+  const gate = await requireAdminPermission("content.draftWrite");
+  if (!gate.ok) return { error: "permission" };
+  if (!isUuid(paperId)) return { error: "invalid" };
+  const listed = await listPaperAnswerReviewsAction(paperId);
+  if ("error" in listed) return { error: listed.error === "permission" ? "permission" : "loadFailed" };
+
+  const drafts: Array<{ questionId: string; modelAnswer: string; points: { text: string; marks: number }[] }> = [];
+  let flaggedUnreadable = 0;
+  for (const row of listed.rows) {
+    if (row.hasStaffModelAnswer && row.hasStaffPoints) continue;
+    const draft = draftAnswerAndMarks({
+      questionText: row.questionText,
+      importedSuggestion: row.importedSuggestion,
+      existingAnswer: row.hasStaffModelAnswer ? row.modelAnswer : "",
+      existingPoints: row.hasStaffPoints ? row.points : [],
+      maximum: row.studentMaximum,
+    });
+    if (draft.diagramFlag === "unreadable" && !draft.modelAnswer.trim()) {
+      flaggedUnreadable += 1;
+      continue;
+    }
+    if (!draft.modelAnswer.trim() && !draft.points.length) continue;
+    drafts.push({ questionId: row.questionId, modelAnswer: draft.modelAnswer, points: draft.points });
+  }
+  return { ok: true, prepared: drafts.length, flaggedUnreadable, drafts };
 }

@@ -176,8 +176,19 @@ export function PracticeResultsView({
             {t("scoreHeading")}
           </h2>
           <p className={styles.scoreValue} data-testid="score-percent">
-            {empty ? "—" : t("percentageLine", { percent: formatNumber(percentage, locale) })}
+            {empty
+              ? "—"
+              : t("percentageLine", {
+                  percent: formatNumber(percentage, locale),
+                  score: formatNumber(session.objectiveScore ?? correct, locale),
+                  maximum: formatNumber(session.maximumScore ?? total, locale),
+                })}
           </p>
+          {!empty ? (
+            <p className={styles.hint} data-testid="practice-paper-percentage">
+              {t("practicePaperPercentage", { percent: formatNumber(percentage, locale) })}
+            </p>
+          ) : null}
           <p className={styles.hint}>
             {empty
               ? t("scoreEmpty")

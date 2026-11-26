@@ -73,11 +73,46 @@ export function parseTheoryAssessmentResult(raw: unknown): TheoryAssessmentResul
   const row = raw as Record<string, unknown>;
   if (row.status === "awaiting") return { status: "awaiting" };
   if (row.status !== "marked") return null;
-  const awarded = numberOrNull(row.awarded);
-  const maximum = numberOrNull(row.maximum);
+  const awarded = numberOrNull(row.awarded) ?? numberOrNull(row.awardedTotal);
+  const maximum = numberOrNull(row.maximum) ?? numberOrNull(row.maximumTotal);
   const percentage = numberOrNull(row.percentage);
   if (awarded === null || maximum === null || maximum <= 0 || percentage === null) return null;
-  return { status: "marked", awarded, maximum, percentage, assessedAt: row.assessedAt ? String(row.assessedAt) : null };
+  const breakdown = row.scoreBreakdown && typeof row.scoreBreakdown === "object"
+    ? (row.scoreBreakdown as Record<string, unknown>)
+    : row.breakdown && typeof row.breakdown === "object"
+      ? (row.breakdown as Record<string, unknown>)
+      : null;
+  const weightingMode = breakdown?.weightingMode === "components" ? "components" : "unweighted";
+  const componentsRaw = Array.isArray(breakdown?.components) ? breakdown.components : [];
+  const components = componentsRaw
+    .map((item) => {
+      if (!item || typeof item !== "object") return null;
+      const c = item as Record<string, unknown>;
+      const earned = numberOrNull(c.earned);
+      const attainable = numberOrNull(c.attainable);
+      const contribution = numberOrNull(c.contribution);
+      const weightPercent = numberOrNull(c.weightPercent);
+      if (earned == null || attainable == null || contribution == null || weightPercent == null) return null;
+      return {
+        key: String(c.key ?? ""),
+        label: String(c.label ?? c.key ?? ""),
+        weightPercent,
+        earned,
+        attainable,
+        contribution,
+      };
+    })
+    .filter((item): item is NonNullable<typeof item> => Boolean(item));
+  return {
+    status: "marked",
+    awarded,
+    maximum,
+    percentage,
+    assessedAt: row.assessedAt ? String(row.assessedAt) : null,
+    resultLabel: "practicePaperPercentage",
+    weightingMode,
+    components,
+  };
 }
 
 function parseSelectionConfig(value: unknown): TheoryPastPaperSession["paper"]["questionSelectionConfig"] {

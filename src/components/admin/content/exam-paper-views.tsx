@@ -5,6 +5,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { AdminSelectField } from "@/components/admin/content/admin-select";
 import { BackToPapers, ExamPaperForm, ExamPaperHeader } from "@/components/admin/content/exam-paper-form";
 import { ExamPaperAnswersReview } from "@/components/admin/content/exam-paper-answers-review";
+import { ExamPaperMarkingSchemePanel } from "@/components/admin/content/exam-paper-marking-scheme";
 import { ExamPaperMembers } from "@/components/admin/content/exam-paper-members";
 import { Banner, EmptyPanel, PageHead } from "@/components/admin/content/content-parts";
 import { ExamPaperListActions } from "@/components/admin/content/exam-paper-list-actions";
@@ -350,43 +351,60 @@ export async function ExamPaperDetailView({
         <Link href={withQuery(currentHref, { tab: "details", edit: null, add: null, memberFilter: null, show: null })} aria-current={tab === "details" ? "page" : undefined}>{t("detailsTab")}</Link>
       </nav>
       {tab === "details" ? (
-        editing && canModify ? (
-          <section className={styles.panel} aria-labelledby="paper-details-title">
-            <div className={styles.panelHead}>
-              <h2 id="paper-details-title">{t("editDetails")}</h2>
-            </div>
-            <ExamPaperForm action={saveAction} paper={draftFromExamPaper(paper)} questions={paper.members.map((member) => ({ questionId: member.questionId, sourceNumber: member.sourceNumber }))} subjects={subjects} cancelHref={withQuery(currentHref, { tab: "details", edit: null })} returnQuery={returnQuery} editing />
-          </section>
-        ) : (
-          <section className={styles.panel} aria-labelledby="paper-details-title">
-            <div className={styles.panelHead}>
-              <h2 id="paper-details-title">{t("detailsTab")}</h2>
-              {canModify ? (
-                <Link href={withQuery(currentHref, { tab: "details", edit: "1" })} className={`${styles.btn} ${styles.btnSecondary}`}>
-                  <PencilLine aria-hidden="true" size={16} /> {t("editDetails")}
-                </Link>
-              ) : null}
-            </div>
-            <dl className={styles.summaryList}>
-              <SummaryItem label={t("fields.subject")} value={paper.subjectName} />
-              <SummaryItem label={t("fields.year")} value={paper.year ? String(paper.year) : t("unspecified")} />
-              <SummaryItem label={t("fields.paperType")} value={typeLabel ?? t("unspecified")} />
-              <SummaryItem label={t("summaryDuration")} value={paper.durationMinutes ? t("timeMinutes", { count: paper.durationMinutes }) : t("unspecified")} />
-              <SummaryItem label={t("questionsInPaper")} value={t("questionCount", { count: paper.readiness.memberCount })} />
-              <SummaryItem label={t("fields.expectedQuestionCount")} value={paper.expectedQuestionCount ? String(paper.expectedQuestionCount) : t("unspecified")} />
-              {paper.paperType === "theory" ? (
-                <SummaryItem
-                  label={t("fields.questionSelectionRule")}
-                  value={selectionSummary(paper, (key, values) => t(key as "selectionRules.unset", values as never), locale)}
-                />
-              ) : null}
-              {paper.session ? <SummaryItem label={t("fields.session")} value={t(`sessions.${paper.session}`)} /> : null}
-              {country ? <SummaryItem label={t("fields.country")} value={country} /> : null}
-              {paper.paperNumber ? <SummaryItem label={t("fields.paperNumber")} value={paper.paperNumber} /> : null}
-              {paper.instructions ? <SummaryItem label={t("fields.instructions")} value={paper.instructions} wide /> : null}
-            </dl>
-          </section>
-        )
+        <>
+          {editing && canModify ? (
+            <section className={styles.panel} aria-labelledby="paper-details-title">
+              <div className={styles.panelHead}>
+                <h2 id="paper-details-title">{t("editDetails")}</h2>
+              </div>
+              <ExamPaperForm action={saveAction} paper={draftFromExamPaper(paper)} questions={paper.members.map((member) => ({ questionId: member.questionId, sourceNumber: member.sourceNumber }))} subjects={subjects} cancelHref={withQuery(currentHref, { tab: "details", edit: null })} returnQuery={returnQuery} editing />
+            </section>
+          ) : (
+            <section className={styles.panel} aria-labelledby="paper-details-title">
+              <div className={styles.panelHead}>
+                <h2 id="paper-details-title">{t("detailsTab")}</h2>
+                {canModify ? (
+                  <Link href={withQuery(currentHref, { tab: "details", edit: "1" })} className={`${styles.btn} ${styles.btnSecondary}`}>
+                    <PencilLine aria-hidden="true" size={16} /> {t("editDetails")}
+                  </Link>
+                ) : null}
+              </div>
+              <dl className={styles.summaryList}>
+                <SummaryItem label={t("fields.subject")} value={paper.subjectName} />
+                <SummaryItem label={t("fields.year")} value={paper.year ? String(paper.year) : t("unspecified")} />
+                <SummaryItem label={t("fields.paperType")} value={typeLabel ?? t("unspecified")} />
+                <SummaryItem label={t("summaryDuration")} value={paper.durationMinutes ? t("timeMinutes", { count: paper.durationMinutes }) : t("unspecified")} />
+                <SummaryItem label={t("questionsInPaper")} value={t("questionCount", { count: paper.readiness.memberCount })} />
+                <SummaryItem label={t("fields.expectedQuestionCount")} value={paper.expectedQuestionCount ? String(paper.expectedQuestionCount) : t("unspecified")} />
+                {paper.paperType === "theory" ? (
+                  <SummaryItem
+                    label={t("fields.questionSelectionRule")}
+                    value={selectionSummary(paper, (key, values) => t(key as "selectionRules.unset", values as never), locale)}
+                  />
+                ) : null}
+                {paper.session ? <SummaryItem label={t("fields.session")} value={t(`sessions.${paper.session}`)} /> : null}
+                {country ? <SummaryItem label={t("fields.country")} value={country} /> : null}
+                {paper.paperNumber ? <SummaryItem label={t("fields.paperNumber")} value={paper.paperNumber} /> : null}
+                {paper.instructions ? <SummaryItem label={t("fields.instructions")} value={paper.instructions} wide /> : null}
+              </dl>
+            </section>
+          )}
+          <ExamPaperMarkingSchemePanel
+            paperId={paper.id}
+            subjectId={paper.subjectId}
+            paperType={paper.paperType ?? "mixed"}
+            instructions={paper.instructions}
+            questionSelectionRule={paper.questionSelectionRule}
+            questionSelectionConfig={paper.questionSelectionConfig}
+            members={paper.members.map((member) => ({
+              questionId: member.questionId,
+              sourceNumber: member.sourceNumber,
+              marks: member.marks,
+              questionType: member.questionType,
+            }))}
+            readOnly={!canModify}
+          />
+        </>
       ) : (
         <>
           <ExamPaperMembers

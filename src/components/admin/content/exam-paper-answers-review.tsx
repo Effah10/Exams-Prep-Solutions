@@ -10,11 +10,14 @@ import styles from "@/components/admin/content/exam-paper.module.css";
 import {
   approvePaperTheoryAnswerAction,
   listPaperAnswerReviewsAction,
+  prepareMissingPaperAnswersAction,
+  suggestPaperAnswerAndMarksAction,
 } from "@/lib/content/paper-answers-actions";
 import {
   meaningfulPoints,
   suggestMarkingPointsFromAnswer,
   totalMarks,
+  validatePointsAgainstScheme,
   type MarksSource,
   type PaperAnswerReviewPoint,
   type PaperAnswerReviewRow,
@@ -48,11 +51,13 @@ function ReviewCard({
   );
   const [updatedAt, setUpdatedAt] = useState(row.updatedAt);
   const [error, setError] = useState<string | null>(null);
+  const [diagramFlag, setDiagramFlag] = useState(row.diagramFlag);
   const [pending, startTransition] = useTransition();
-  const maximum = row.printedMarks ?? row.paperMarks;
+  const maximum = row.studentMaximum ?? row.printedMarks ?? row.paperMarks;
   const editHref = `${adminRoutes.questions}/${row.questionId}`;
   const marksTotal = totalMarks(points);
   const unresolved = !(row.hasStaffModelAnswer && row.hasStaffPoints);
+  const marksCheck = validatePointsAgainstScheme(points, maximum, row.creditCap);
 
   useEffect(() => {
     if (!focus || !cardRef.current) return;
@@ -84,9 +89,30 @@ function ReviewCard({
   };
 
   const suggestPoints = () => {
-    const suggested = suggestMarkingPointsFromAnswer(modelAnswer, maximum);
+    const suggested = suggestMarkingPointsFromAnswer(modelAnswer, row.creditCap ?? maximum);
     setPoints(suggested.length ? suggested : [{ text: "", marks: maximum ?? 1 }]);
     setMarksEntry(suggested.length ? "ready" : "manual");
+  };
+
+  const suggestAnswerAndMarks = () => {
+    setError(null);
+    startTransition(async () => {
+      const result = await suggestPaperAnswerAndMarksAction({ paperId, questionId: row.questionId });
+      if ("error" in result) {
+        setError(t(`answersReview.errors.${result.error}`));
+        return;
+      }
+      setDiagramFlag(result.diagramFlag);
+      if (result.diagramFlag === "unreadable" && !result.modelAnswer.trim()) return;
+      if (result.modelAnswer.trim()) setModelAnswer(result.modelAnswer);
+      if (result.points.length) {
+        setPoints(result.points);
+        setMarksEntry("ready");
+      } else {
+        setMarksEntry("manual");
+        setPoints([{ text: "", marks: result.studentMaximum ?? 1 }]);
+      }
+    });
   };
 
   return (
@@ -120,6 +146,10 @@ function ReviewCard({
             </span>
           ) : null}
           {maximum != null ? <span>{t("marksMeta", { marks: maximum })}</span> : <span>{t("noMarks")}</span>}
+          {row.creditCap != null && maximum != null && row.creditCap !== maximum ? (
+            <span>{t("answersReview.creditCap", { cap: row.creditCap })}</span>
+          ) : null}
+          {diagramFlag === "unreadable" ? <span>{t("answersReview.diagramUnreadable")}</span> : null}
           {!unresolved ? <span>{t("answersReview.approved")}</span> : null}
         </p>
       </header>
@@ -202,7 +232,18 @@ function ReviewCard({
             ) : null}
             <p className={styles.totalMarks} data-testid="paper-answer-total-marks">
               {t("answersReview.totalMarks", { marks: marksTotal })}
+              {maximum != null ? (
+                <span>
+                  {" "}
+                  {t("answersReview.studentMaximum", { marks: maximum })}
+                </span>
+              ) : null}
             </p>
+            {marksCheck.mismatch ? (
+              <p className={styles.error} role="alert" data-testid="paper-answer-marks-mismatch">
+                {t("answersReview.marksMismatch", { total: marksCheck.total, maximum: marksCheck.maximum ?? 0 })}
+              </p>
+            ) : null}
           </div>
         )}
       </div>
@@ -217,11 +258,22 @@ function ReviewCard({
         <Link href={editHref} className={cn(styles.btn, styles.btnSecondary)}>
           {t("editQuestion")}
         </Link>
+        {!readOnly && unresolved ? (
+          <button
+            type="button"
+            className={cn(styles.btn, styles.btnSecondary)}
+            disabled={pending || diagramFlag === "unreadable"}
+            onClick={suggestAnswerAndMarks}
+            data-testid="paper-answer-suggest"
+          >
+            {t("answersReview.suggestAnswerAndMarks")}
+          </button>
+        ) : null}
         {!readOnly ? (
           <button
             type="button"
             className={cn(styles.btn, styles.btnPrimary)}
-            disabled={pending || !modelAnswer.trim() || !meaningfulPoints(points).length}
+            disabled={pending || !modelAnswer.trim() || !meaningfulPoints(points).length || marksCheck.mismatch}
             onClick={approve}
             data-testid="paper-answer-approve"
           >
@@ -248,10 +300,37 @@ export function ExamPaperAnswersReview({
   const t = useTranslations("admin.examPapers");
   const router = useRouter();
   const [rows, setRows] = useState<PaperAnswerReviewRow[] | null>(initialRows ?? null);
+  const [draftOverrides, setDraftOverrides] = useState<
+    Record<string, { modelAnswer: string; points: PaperAnswerReviewPoint[] }>
+  >({});
   const [error, setError] = useState<string | null>(null);
+  const [prepareNotice, setPrepareNotice] = useState<string | null>(null);
   const [focusId, setFocusId] = useState<string | null>(focusQuestionId ?? null);
   const [nextId, setNextId] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  const prepareMissing = () => {
+    setError(null);
+    setPrepareNotice(null);
+    startTransition(async () => {
+      const result = await prepareMissingPaperAnswersAction(paperId);
+      if ("error" in result) {
+        setError(t(`answersReview.errors.${result.error}`));
+        return;
+      }
+      const next: Record<string, { modelAnswer: string; points: PaperAnswerReviewPoint[] }> = {};
+      for (const draft of result.drafts) {
+        next[draft.questionId] = { modelAnswer: draft.modelAnswer, points: draft.points };
+      }
+      setDraftOverrides(next);
+      setPrepareNotice(
+        t("answersReview.prepareResult", {
+          prepared: result.prepared,
+          flagged: result.flaggedUnreadable,
+        }),
+      );
+    });
+  };
 
   const reload = (preferFocus?: string | null) => {
     if (initialRows) {
@@ -297,8 +376,24 @@ export function ExamPaperAnswersReview({
           <h2 id="paper-answers-title">{t("answersReview.title")}</h2>
           <p className={styles.meta}>{t("answersReview.lede")}</p>
         </div>
+        {!readOnly ? (
+          <button
+            type="button"
+            className={cn(styles.btn, styles.btnSecondary)}
+            disabled={pending}
+            onClick={prepareMissing}
+            data-testid="prepare-missing-answers"
+          >
+            {t("answersReview.prepareMissing")}
+          </button>
+        ) : null}
       </div>
       {pending && !rows ? <p className={styles.meta}>{t("answersReview.loading")}</p> : null}
+      {prepareNotice ? (
+        <p className={styles.filterNotice} role="status">
+          {prepareNotice}
+        </p>
+      ) : null}
       {error ? (
         <p className={styles.error} role="alert">
           {error}
@@ -315,19 +410,35 @@ export function ExamPaperAnswersReview({
       {rows?.length === 0 ? <p className={styles.meta}>{t("answersReview.empty")}</p> : null}
       {rows?.length ? (
         <div className={styles.reviewList}>
-          {rows.map((row) => (
-            <ReviewCard
-              key={row.questionId}
-              paperId={paperId}
-              row={row}
-              readOnly={readOnly}
-              focus={focusId === row.questionId}
-              onApproved={(questionId) => {
-                router.refresh();
-                reload(questionId);
-              }}
-            />
-          ))}
+          {rows.map((row) => {
+            const override = draftOverrides[row.questionId];
+            const seeded = override
+              ? {
+                  ...row,
+                  modelAnswer: row.hasStaffModelAnswer ? row.modelAnswer : override.modelAnswer,
+                  points: row.hasStaffPoints ? row.points : override.points,
+                  answerSource: row.hasStaffModelAnswer ? row.answerSource : ("ai" as const),
+                }
+              : row;
+            return (
+              <ReviewCard
+                key={`${row.questionId}-${override ? "draft" : "base"}`}
+                paperId={paperId}
+                row={seeded}
+                readOnly={readOnly}
+                focus={focusId === row.questionId}
+                onApproved={(questionId) => {
+                  setDraftOverrides((current) => {
+                    const next = { ...current };
+                    delete next[questionId];
+                    return next;
+                  });
+                  router.refresh();
+                  reload(questionId);
+                }}
+              />
+            );
+          })}
         </div>
       ) : null}
     </section>

@@ -47,9 +47,28 @@ export type TheoryQuestionResult = {
   comment: string | null;
 };
 
+export type TheoryScoreComponent = {
+  key: string;
+  label: string;
+  weightPercent: number;
+  earned: number;
+  attainable: number;
+  contribution: number;
+};
+
 export type TheoryAssessmentResult =
   | { status: "awaiting" }
-  | { status: "marked"; awarded: number; maximum: number; percentage: number; assessedAt: string | null };
+  | {
+      status: "marked";
+      awarded: number;
+      maximum: number;
+      percentage: number;
+      assessedAt: string | null;
+      /** Always practice — never an official WASSCE grade. */
+      resultLabel: "practicePaperPercentage";
+      weightingMode: "unweighted" | "components";
+      components: TheoryScoreComponent[];
+    };
 
 export type TheoryPastPaperQuestion = {
   attemptQuestionId: string;
