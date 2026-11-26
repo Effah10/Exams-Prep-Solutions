@@ -15,6 +15,13 @@ export type PaperAnswerReviewPoint = {
   alternative?: boolean;
 };
 
+export type PaperAnswerFigure = {
+  alt: string;
+  src: string;
+  /** True when alt/src indicate a missing or unreadable asset. */
+  unreadable: boolean;
+};
+
 export type PaperAnswerReviewRow = {
   questionId: string;
   sourceNumber: number | null;
@@ -31,8 +38,15 @@ export type PaperAnswerReviewRow = {
   suggestionApproval: SuggestionApproval;
   hasImportedSuggestion: boolean;
   importedSuggestion: string;
+  /** Suggested marking points persisted with an unapproved draft (not staff-approved). */
+  importedPoints: PaperAnswerReviewPoint[];
   hasStaffModelAnswer: boolean;
   hasStaffPoints: boolean;
+  /**
+   * Explicit staff approval of a usable answer + marking points.
+   * Prompt-copied drafts and empty rubrics stay false so Suggest never looks approved.
+   */
+  staffApproved: boolean;
   /** Student-facing maximum for this question from the paper scheme / printed marks. */
   studentMaximum: number | null;
   /** Max earnable when stem says “state any N” even if the guide lists more answers. */
@@ -40,7 +54,19 @@ export type PaperAnswerReviewRow = {
   marksValidation: MarksValidation | null;
   /** Required diagram/table appears unreadable — do not invent content. */
   diagramFlag: "ok" | "unreadable" | null;
+  figures: PaperAnswerFigure[];
+  /** Markdown tables extracted as structured text for drafting (never invent values). */
+  tableText: string | null;
   updatedAt: string;
+};
+
+export type PrepareMissingReport = {
+  prepared: number;
+  alreadyComplete: number;
+  blocked: number;
+  failed: number;
+  flaggedUnreadable: number;
+  zeroReason: "nothing_to_prepare" | "all_blocked" | "all_failed" | "all_complete" | null;
 };
 
 const PRINTED_MARKS = /\b(\d{1,3}(?:\.\d{1,2})?)\s*marks?\b/i;
@@ -99,27 +125,109 @@ export function validatePointsAgainstScheme(
   return validateMarkingPoints({ points, maximum, creditCap });
 }
 
+function normalizeComparable(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, " ")
+    .replace(/[*_`#|>\-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** True when candidate text is mostly copied from the prompt (headings, stem, table labels). */
+export function isPromptDerivedText(questionText: string, candidate: string): boolean {
+  const answer = normalizeComparable(candidate);
+  const prompt = normalizeComparable(questionText);
+  if (!answer || answer.length < 12) return false;
+  if (answer.startsWith("draft answer based on the question:")) return true;
+  if (prompt.includes(answer) && answer.length >= 24) return true;
+  if (answer.includes(prompt) && prompt.length >= 40) return true;
+  const promptTokens = new Set(prompt.split(" ").filter((token) => token.length > 3));
+  if (!promptTokens.size) return false;
+  const answerTokens = answer.split(" ").filter((token) => token.length > 3);
+  if (answerTokens.length < 4) return false;
+  const overlap = answerTokens.filter((token) => promptTokens.has(token)).length;
+  return overlap / answerTokens.length >= 0.72;
+}
+
+export function extractFigures(questionText: string): PaperAnswerFigure[] {
+  return [...questionText.matchAll(/!\[([^\]]*)\]\(([^)]+)\)/g)].map((match) => {
+    const alt = String(match[1] ?? "");
+    const src = String(match[2] ?? "").trim();
+    const unreadable =
+      /unreadable|missing|corrupt|placeholder|recovered figure/i.test(alt) ||
+      !src ||
+      src === "#" ||
+      /missing|broken/i.test(src);
+    return { alt, src, unreadable };
+  });
+}
+
 /** Detect unreadable required figures in question markdown. */
 export function detectDiagramFlag(questionText: string): "ok" | "unreadable" | null {
-  const figures = [...questionText.matchAll(/!\[([^\]]*)\]\(([^)]+)\)/g)];
+  const figures = extractFigures(questionText);
   if (!figures.length) return null;
-  for (const match of figures) {
-    const alt = (match[1] ?? "").toLowerCase();
-    const src = (match[2] ?? "").trim();
-    if (/unreadable|missing|corrupt|placeholder|recovered figure/i.test(alt)) return "unreadable";
-    if (!src || src === "#" || /missing|broken/i.test(src)) return "unreadable";
+  return figures.some((figure) => figure.unreadable) ? "unreadable" : "ok";
+}
+
+/** Pull markdown pipe tables into plain structured text for drafting. */
+export function extractTableText(questionText: string): string | null {
+  const lines = questionText.replace(/\r\n/g, "\n").split("\n");
+  const blocks: string[] = [];
+  let current: string[] = [];
+  const flush = () => {
+    if (current.length >= 2) blocks.push(current.join("\n"));
+    current = [];
+  };
+  for (const line of lines) {
+    if (/^\s*\|.+\|\s*$/.test(line) || /^\s*\|?\s*:?-{3,}/.test(line)) {
+      current.push(line.trim());
+    } else {
+      flush();
+    }
   }
-  return "ok";
+  flush();
+  if (!blocks.length) return null;
+  return blocks
+    .map((block) =>
+      block
+        .split("\n")
+        .filter((line) => !/^\s*\|?\s*:?-{3,}/.test(line))
+        .map((line) =>
+          line
+            .replace(/^\||\|$/g, "")
+            .split("|")
+            .map((cell) => cell.trim())
+            .filter(Boolean)
+            .join(" | "),
+        )
+        .filter(Boolean)
+        .join("\n"),
+    )
+    .join("\n\n");
+}
+
+/** Staff-approved only when answer and points are present and not prompt copies. */
+export function isUsableStaffRubric(
+  questionText: string,
+  modelAnswer: string,
+  points: readonly PaperAnswerReviewPoint[],
+): boolean {
+  const usablePoints = meaningfulPoints(points).filter((point) => !isPromptDerivedText(questionText, point.text));
+  if (!modelAnswer.trim() || !usablePoints.length) return false;
+  if (isPromptDerivedText(questionText, modelAnswer)) return false;
+  return true;
 }
 
 /**
  * Draft answer + points for an incomplete question.
- * Reuses imported text first; otherwise builds a structured draft from parts in the stem.
- * Never invents diagram content when the figure is flagged unreadable.
+ * Prefer imported solutions; generate only what is missing from labelled parts.
+ * Never invent diagram values; never award marks for prompt/heading copies.
  */
 export function draftAnswerAndMarks(input: {
   questionText: string;
   importedSuggestion: string;
+  importedPoints?: PaperAnswerReviewPoint[];
   existingAnswer: string;
   existingPoints: PaperAnswerReviewPoint[];
   maximum: number | null;
@@ -129,64 +237,114 @@ export function draftAnswerAndMarks(input: {
   answerSource: AnswerSource;
   diagramFlag: "ok" | "unreadable" | null;
   creditCap: number | null;
+  blockedReason: "unreadableDiagram" | "nothing_to_draft" | null;
 } {
   const diagramFlag = detectDiagramFlag(input.questionText);
   const maximum = input.maximum;
   const creditCap = detectCreditCapFromStem(input.questionText, 1, maximum);
+  const tableText = extractTableText(input.questionText);
+  const existingAnswer = input.existingAnswer.trim();
+  const existingPoints = meaningfulPoints(input.existingPoints).filter(
+    (point) => !isPromptDerivedText(input.questionText, point.text),
+  );
+  const importedSuggestion = input.importedSuggestion.trim();
+  const importedPoints = meaningfulPoints(input.importedPoints ?? []).filter(
+    (point) => !isPromptDerivedText(input.questionText, point.text),
+  );
 
-  if (diagramFlag === "unreadable" && !input.existingAnswer.trim() && !input.importedSuggestion.trim()) {
+  if (diagramFlag === "unreadable" && !existingAnswer && !importedSuggestion) {
     return {
       modelAnswer: "",
       points: [],
       answerSource: "none",
       diagramFlag,
       creditCap,
+      blockedReason: "unreadableDiagram",
     };
   }
 
-  if (input.existingAnswer.trim() && meaningfulPoints(input.existingPoints).length) {
+  if (existingAnswer && !isPromptDerivedText(input.questionText, existingAnswer) && existingPoints.length) {
     return {
-      modelAnswer: input.existingAnswer,
-      points: meaningfulPoints(input.existingPoints),
+      modelAnswer: existingAnswer,
+      points: existingPoints,
       answerSource: "staff",
       diagramFlag,
       creditCap,
+      blockedReason: null,
     };
   }
 
-  if (input.importedSuggestion.trim()) {
-    const answer = input.existingAnswer.trim() || input.importedSuggestion.trim();
-    const points = meaningfulPoints(input.existingPoints).length
-      ? meaningfulPoints(input.existingPoints)
-      : suggestMarkingPointsFromAnswer(answer, creditCap ?? maximum);
-    return { modelAnswer: answer, points, answerSource: input.existingAnswer.trim() ? "staff" : "imported", diagramFlag, creditCap };
+  if (importedSuggestion && !isPromptDerivedText(input.questionText, importedSuggestion)) {
+    const answer = existingAnswer && !isPromptDerivedText(input.questionText, existingAnswer)
+      ? existingAnswer
+      : importedSuggestion;
+    const points = existingPoints.length
+      ? existingPoints
+      : importedPoints.length
+        ? importedPoints
+        : suggestMarkingPointsFromAnswer(answer, creditCap ?? maximum, input.questionText);
+    if (!answer || !points.length) {
+      return { modelAnswer: answer, points, answerSource: "imported", diagramFlag, creditCap, blockedReason: "nothing_to_draft" };
+    }
+    return {
+      modelAnswer: answer,
+      points,
+      answerSource: existingAnswer && !isPromptDerivedText(input.questionText, existingAnswer) ? "staff" : "imported",
+      diagramFlag,
+      creditCap,
+      blockedReason: null,
+    };
   }
 
-  // Structured draft from stem parts — labelled AI/manual draft, not an official scheme.
+  // Structured draft from labelled parts only — never paste the whole stem as the answer.
   const parts = input.questionText
     .replace(/\r\n/g, "\n")
     .split(/\n+/)
     .map((line) => line.replace(/^[-*•]\s+/, "").trim())
-    .filter((line) => /^\(?[ivx0-9]+[).]/i.test(line) || /\([a-z]\)/i.test(line));
+    .filter((line) => /^\(?[ivx0-9]+[).]/i.test(line) || /^\([a-z]\)/i.test(line));
 
-  if (parts.length) {
+  const partPrompts = parts
+    .map((text) => text.replace(/^\(?[ivx0-9a-z]+[).]\s*/i, "").trim())
+    .filter((text) => text.length > 0 && !/^table\s*\d+/i.test(text));
+
+  if (partPrompts.length) {
     const each =
       creditCap != null && creditCap > 0
-        ? Math.max(0.25, Math.round((creditCap / parts.length) * 100) / 100)
+        ? Math.max(0.25, Math.round((creditCap / partPrompts.length) * 100) / 100)
         : maximum != null && maximum > 0
-          ? Math.max(0.25, Math.round((maximum / parts.length) * 100) / 100)
+          ? Math.max(0.25, Math.round((maximum / partPrompts.length) * 100) / 100)
           : 1;
-    const points = parts.map((text) => ({ text: text.replace(/^\(?[ivx0-9a-z]+[).]\s*/i, "").trim() || text, marks: each }));
-    const modelAnswer = points.map((point, index) => `(${index + 1}) ${point.text}`).join("\n");
-    return { modelAnswer, points, answerSource: "ai", diagramFlag, creditCap };
+    const points = partPrompts.map((prompt, index) => ({
+      text: `Answer for part (${index + 1}): address — ${prompt.slice(0, 120)}`,
+      marks: each,
+    }));
+    const contextBits = [
+      tableText ? `Use this table data only (do not invent values):\n${tableText}` : null,
+      diagramFlag === "ok" ? "A figure is attached — describe only what the figure shows; do not invent readings." : null,
+    ].filter(Boolean);
+    const modelAnswer = [
+      ...contextBits,
+      ...points.map((point, index) => `(${index + 1}) ${point.text}`),
+    ].join("\n");
+    return { modelAnswer, points, answerSource: "ai", diagramFlag, creditCap, blockedReason: null };
   }
 
-  const stem = input.questionText.replace(/\s+/g, " ").trim().slice(0, 280);
-  const modelAnswer = stem ? `Draft answer based on the question: ${stem}` : "";
-  const points = modelAnswer
-    ? suggestMarkingPointsFromAnswer(modelAnswer, creditCap ?? maximum)
-    : [];
-  return { modelAnswer, points, answerSource: modelAnswer ? "ai" : "none", diagramFlag, creditCap };
+  if (tableText) {
+    const modelAnswer = `Using the table values only (do not invent figures):\n${tableText}\n\nDraft: state the required calculations or conclusions from those rows.`;
+    const points = suggestMarkingPointsFromAnswer(modelAnswer, creditCap ?? maximum, input.questionText);
+    if (points.length) {
+      return { modelAnswer, points, answerSource: "ai", diagramFlag, creditCap, blockedReason: null };
+    }
+  }
+
+  return {
+    modelAnswer: "",
+    points: [],
+    answerSource: "none",
+    diagramFlag,
+    creditCap,
+    blockedReason: "nothing_to_draft",
+  };
 }
 
 /** Turn imported suggestion JSON blocks into plain model-answer text. */
@@ -201,28 +359,76 @@ export function suggestionBlocksToText(content: unknown): string {
     .join("\n");
 }
 
+/** Read marking points stored alongside an unapproved suggestion draft. */
+export function suggestionPointsFromContent(content: unknown): PaperAnswerReviewPoint[] {
+  if (!content || typeof content !== "object") return [];
+  const raw = (content as { markingPoints?: unknown }).markingPoints;
+  if (!Array.isArray(raw)) return [];
+  return meaningfulPoints(
+    raw.map((item) => {
+      const row = item && typeof item === "object" ? (item as { text?: unknown; marks?: unknown }) : {};
+      return { text: String(row.text ?? ""), marks: Number(row.marks) || 0 };
+    }),
+  );
+}
+
+export function buildSuggestionWorkingContent(
+  modelAnswer: string,
+  points: readonly PaperAnswerReviewPoint[],
+): { blocks: Array<{ text: string }>; markingPoints: Array<{ text: string; marks: number }> } {
+  return {
+    blocks: modelAnswer
+      .split(/\n+/)
+      .map((text) => text.trim())
+      .filter(Boolean)
+      .map((text) => ({ text })),
+    markingPoints: meaningfulPoints(points).map((point) => ({ text: point.text, marks: point.marks })),
+  };
+}
+
 /** Propose marking points from an existing answer when none were supplied. */
-export function suggestMarkingPointsFromAnswer(answer: string, maximum: number | null): PaperAnswerReviewPoint[] {
+export function suggestMarkingPointsFromAnswer(
+  answer: string,
+  maximum: number | null,
+  questionText = "",
+): PaperAnswerReviewPoint[] {
   const trimmed = answer.replace(/\r\n/g, "\n").trim();
   if (!trimmed) return [];
   const lines = trimmed
     .split(/\n+/)
     .map((line) => line.replace(/^[-*•]\s+/, "").replace(/^\d+[.)]\s+/, "").trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .filter((line) => !questionText || !isPromptDerivedText(questionText, line));
   const parts =
     lines.length > 1
       ? lines
       : trimmed
           .split(/(?<=[.!?])\s+(?=[A-Z(])/)
           .map((part) => part.trim())
-          .filter((part) => part.length > 8);
-  const chunks = parts.length ? parts : [trimmed];
+          .filter((part) => part.length > 8)
+          .filter((part) => !questionText || !isPromptDerivedText(questionText, part));
+  const chunks = parts.length ? parts : [];
+  if (!chunks.length) return [];
   const each =
     maximum != null && maximum > 0 ? Math.max(0.25, Math.round((maximum / chunks.length) * 100) / 100) : 1;
   return capPointsToMaximum(
     chunks.map((text) => ({ text, marks: each })),
     maximum,
   );
+}
+
+export function summarizePrepareReport(input: {
+  prepared: number;
+  alreadyComplete: number;
+  blocked: number;
+  failed: number;
+}): PrepareMissingReport["zeroReason"] {
+  if (input.prepared > 0) return null;
+  if (input.alreadyComplete > 0 && input.blocked === 0 && input.failed === 0) return "all_complete";
+  if (input.blocked > 0 && input.failed === 0 && input.alreadyComplete === 0) return "all_blocked";
+  if (input.failed > 0 && input.blocked === 0 && input.alreadyComplete === 0) return "all_failed";
+  if (input.alreadyComplete === 0 && input.blocked === 0 && input.failed === 0) return "nothing_to_prepare";
+  return "nothing_to_prepare";
 }
 
 export function totalMarks(points: readonly PaperAnswerReviewPoint[]): number {

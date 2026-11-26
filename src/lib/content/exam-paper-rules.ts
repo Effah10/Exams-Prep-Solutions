@@ -160,6 +160,8 @@ export type ExamPaperMember = {
   marks: number | null;
   hasModelAnswer?: boolean;
   hasMarkingGuide?: boolean;
+  /** False when stored answer/points exist but are prompt copies or otherwise not staff-ready. */
+  rubricReady?: boolean;
 };
 
 export type ExamPaperRecord = ExamPaperListItem & {
@@ -242,13 +244,14 @@ export function parseExamPaperMemberFilter(value?: string | null, legacyShowProb
 }
 
 export function memberNeedsAttention(
-  member: Pick<ExamPaperMember, "questionType" | "hasModelAnswer" | "hasMarkingGuide">,
+  member: Pick<ExamPaperMember, "questionType" | "hasModelAnswer" | "hasMarkingGuide" | "rubricReady">,
   problem?: ExamPaperQuestionProblem,
 ): boolean {
   if (member.questionType === "theory") {
     const softSetup = member.hasModelAnswer === false || member.hasMarkingGuide === false;
+    const unusableRubric = member.rubricReady === false;
     const actionable = problem ? theoryActionableReasons(problem.reasons).length > 0 : false;
-    return softSetup || actionable;
+    return softSetup || unusableRubric || actionable;
   }
   return Boolean(problem?.reasons.length);
 }

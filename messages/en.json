@@ -4761,17 +4761,30 @@
         "creditCap": "Credit cap: {cap}",
         "marksMismatch": "Marking points total {total} but the scheme maximum is {maximum}. Adjust the points — they are not rescaled automatically.",
         "diagramUnreadable": "Required diagram unreadable — flagged for review",
+        "diagramRecoveryExplain": "The figure could not be shown for drafting. Retry once the image loads, or replace the figure on the question.",
         "addPoint": "Add marking point",
         "approve": "Approve answer and marks",
         "approved": "Approved",
+        "needsReview": "Needs review",
         "approvedNext": "Approved. Continue with the next unresolved theory question?",
         "openNext": "Open next",
         "answerWithoutMarks": "An answer is available, but no marking points were supplied.",
         "suggestPoints": "Suggest marking points",
         "suggestAnswerAndMarks": "Suggest answer and marks",
+        "suggesting": "Preparing draft…",
+        "draftReady": "Draft ready on this card. Review and approve when it looks right.",
+        "preparing": "Preparing missing drafts…",
         "prepareMissing": "Prepare missing answers and marks",
-        "prepareResult": "Prepared drafts for {prepared} questions. {flagged} flagged for unreadable diagrams. Approve each before use.",
+        "prepareResult": "Prepared {prepared}. Already complete {complete}. Blocked {blocked}. Failed {failed}. Unreadable diagrams {flagged}. Approve each draft before use.",
+        "prepareZero": {
+          "nothing_to_prepare": "No drafts prepared. There was nothing eligible to draft on this paper.",
+          "all_complete": "No drafts prepared. All theory questions already have an approved answer and marks.",
+          "all_blocked": "No drafts prepared. {blocked} question(s) are blocked (usually an unreadable diagram). Fix those figures, then retry.",
+          "all_failed": "No drafts prepared. {failed} question(s) could not produce a usable draft. Open each card and enter an answer manually or retry."
+        },
         "enterManually": "Enter manually",
+        "retry": "Retry",
+        "replaceFigure": "Replace figure",
         "answerSource": "Answer: {source}",
         "answerSources": {
           "staff": "staff edit",
@@ -4798,12 +4811,16 @@
           "protected": "This question cannot be changed.",
           "loadFailed": "Could not load answers for this paper.",
           "marksMismatch": "Marking points do not match the scheme maximum.",
-          "unreadableDiagram": "A required diagram is unreadable. Fix the figure before drafting an answer."
+          "unreadableDiagram": "A required diagram is unreadable. Fix the figure before drafting an answer.",
+          "providerUnavailable": "The drafting service is unavailable. Try again shortly.",
+          "nothingToDraft": "Could not build a draft from the available sources. Enter the answer manually or attach an imported solution.",
+          "promptDerived": "The answer still copies the question text. Write a real model answer and marking points before approving."
         }
       },
       "markingScheme": {
         "title": "Paper marking scheme",
         "lede": "Set selection rules, question marks and optional component weights once for this paper. Reuse a template by subject, syllabus version and paper type. Printed instructions are preferred; AI guesses are never official WAEC rules.",
+        "ledeShort": "Answer three questions: which items students must answer, how marks are counted, and how the percentage is calculated.",
         "version": "Version {version}",
         "status": {
           "draft": "Draft",
@@ -4819,6 +4836,18 @@
         "unverified": "Not verified",
         "practiceBanner": "Practice scheme — not an official WAEC weighting. Results will show Practice paper percentage.",
         "conflicts": "Conflicts for review: {list}",
+        "questions": {
+          "which": "Which questions must students answer?",
+          "marks": "How many marks are available?",
+          "percent": "How is the percentage calculated?"
+        },
+        "percentageModes": {
+          "raw": "Use raw marks",
+          "weighted": "Weight sections"
+        },
+        "rawMarksHint": "Students earn earned ÷ attainable. No component rows are needed.",
+        "marksHint": "Leave blank to keep each question’s own marks. Set a default only when every whole question shares the same total.",
+        "optionalTitle": "Optional: label, source, templates and exceptions",
         "fields": {
           "label": "Scheme label",
           "source": "Source",
@@ -4827,7 +4856,7 @@
           "count": "Number of questions to answer",
           "additional": "Additional optional questions",
           "defaultMarks": "Default marks per whole question",
-          "weights": "Component weights (optional)",
+          "weights": "Component weights",
           "componentLabel": "Component name",
           "weightPercent": "Weight %",
           "sectionLabel": "Section name",
@@ -4839,7 +4868,7 @@
         "verifiedHint": "Only tick when printed or official weighting has been checked. Practice schemes cannot be verified.",
         "requiredHint": "Tick the compulsory questions. Students must answer these plus the additional optional count.",
         "sectionsHint": "Add sections such as “answer one from A and three from B”. Assign question IDs when editing sections in a later pass; pick counts apply now.",
-        "weightsHint": "Leave empty for an unweighted paper (earned / attainable). Weighted papers must total 100%.",
+        "weightsHint": "Weighted papers must total 100%.",
         "modes": {
           "answer_all": "Answer all",
           "answer_any": "Answer any N",
@@ -4854,7 +4883,21 @@
         "addSection": "Add section",
         "addComponent": "Add component",
         "weightTotal": "Weight total: {total}%",
+        "weightRemaining": "{remaining}% left to allocate.",
+        "weightOver": "{over}% over 100%.",
+        "weightComplete": "Weights total 100%.",
         "weightMust100": "Weights must total 100%.",
+        "summary": {
+          "line": "{selection} {marks} {percent}",
+          "answerAll": "Students answer all {count} questions.",
+          "answerAny": "Students answer any {count} of {total}.",
+          "requiredPlus": "Students answer {required} compulsory plus {additional} optional.",
+          "sections": "Students follow {count} section rules.",
+          "defaultMarks": "Default marks per question: {marks}.",
+          "marksPerQuestion": "Marks stay on each question.",
+          "rawMarks": "Percentage uses raw marks.",
+          "weighted": "Percentage uses weighted sections (currently {total}%)."
+        },
         "chooseTemplate": "Choose a template…",
         "saveTemplate": "Save as template",
         "saveDraft": "Save draft scheme",

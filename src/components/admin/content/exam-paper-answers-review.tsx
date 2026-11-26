@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 
 import common from "@/components/admin/content/admin-content.module.css";
 import styles from "@/components/admin/content/exam-paper.module.css";
+import { RichContent } from "@/components/content/rich-content";
 import {
   approvePaperTheoryAnswerAction,
   listPaperAnswerReviewsAction,
@@ -35,12 +36,14 @@ function ReviewCard({
   readOnly,
   focus,
   onApproved,
+  onDraftSaved,
 }: {
   paperId: string;
   row: PaperAnswerReviewRow;
   readOnly: boolean;
   focus: boolean;
   onApproved: (questionId: string) => void;
+  onDraftSaved: (questionId: string, draft: { modelAnswer: string; points: PaperAnswerReviewPoint[] }) => void;
 }) {
   const t = useTranslations("admin.examPapers");
   const cardRef = useRef<HTMLElement | null>(null);
@@ -51,13 +54,24 @@ function ReviewCard({
   );
   const [updatedAt, setUpdatedAt] = useState(row.updatedAt);
   const [error, setError] = useState<string | null>(null);
+  const [statusNote, setStatusNote] = useState<string | null>(null);
   const [diagramFlag, setDiagramFlag] = useState(row.diagramFlag);
   const [pending, startTransition] = useTransition();
+  const [suggesting, setSuggesting] = useState(false);
   const maximum = row.studentMaximum ?? row.printedMarks ?? row.paperMarks;
   const editHref = `${adminRoutes.questions}/${row.questionId}`;
   const marksTotal = totalMarks(points);
-  const unresolved = !(row.hasStaffModelAnswer && row.hasStaffPoints);
+  const staffApproved = row.staffApproved;
   const marksCheck = validatePointsAgainstScheme(points, maximum, row.creditCap);
+  const hasFigure = row.figures.length > 0;
+
+  useEffect(() => {
+    setModelAnswer(row.modelAnswer);
+    setPoints(meaningfulPoints(row.points));
+    setMarksEntry(meaningfulPoints(row.points).length ? "ready" : row.modelAnswer.trim() || row.hasImportedSuggestion ? "none" : "manual");
+    setUpdatedAt(row.updatedAt);
+    setDiagramFlag(row.diagramFlag);
+  }, [row.questionId, row.updatedAt, row.modelAnswer, row.points, row.diagramFlag, row.hasImportedSuggestion]);
 
   useEffect(() => {
     if (!focus || !cardRef.current) return;
@@ -66,6 +80,7 @@ function ReviewCard({
 
   const approve = () => {
     setError(null);
+    setStatusNote(null);
     startTransition(async () => {
       const result = await approvePaperTheoryAnswerAction({
         paperId,
@@ -89,22 +104,25 @@ function ReviewCard({
   };
 
   const suggestPoints = () => {
-    const suggested = suggestMarkingPointsFromAnswer(modelAnswer, row.creditCap ?? maximum);
+    const suggested = suggestMarkingPointsFromAnswer(modelAnswer, row.creditCap ?? maximum, row.questionText);
     setPoints(suggested.length ? suggested : [{ text: "", marks: maximum ?? 1 }]);
     setMarksEntry(suggested.length ? "ready" : "manual");
   };
 
   const suggestAnswerAndMarks = () => {
     setError(null);
+    setStatusNote(t("answersReview.suggesting"));
+    setSuggesting(true);
     startTransition(async () => {
       const result = await suggestPaperAnswerAndMarksAction({ paperId, questionId: row.questionId });
+      setSuggesting(false);
       if ("error" in result) {
+        setStatusNote(null);
         setError(t(`answersReview.errors.${result.error}`));
         return;
       }
       setDiagramFlag(result.diagramFlag);
-      if (result.diagramFlag === "unreadable" && !result.modelAnswer.trim()) return;
-      if (result.modelAnswer.trim()) setModelAnswer(result.modelAnswer);
+      setModelAnswer(result.modelAnswer);
       if (result.points.length) {
         setPoints(result.points);
         setMarksEntry("ready");
@@ -112,6 +130,8 @@ function ReviewCard({
         setMarksEntry("manual");
         setPoints([{ text: "", marks: result.studentMaximum ?? 1 }]);
       }
+      onDraftSaved(row.questionId, { modelAnswer: result.modelAnswer, points: result.points });
+      setStatusNote(t("answersReview.draftReady"));
     });
   };
 
@@ -122,6 +142,7 @@ function ReviewCard({
       className={styles.reviewCard}
       data-testid={`paper-answer-review-${row.questionId}`}
       data-focus={focus || undefined}
+      data-approved={staffApproved || undefined}
     >
       <header className={styles.reviewCardHead}>
         <p className={styles.reviewTitle}>
@@ -130,7 +151,22 @@ function ReviewCard({
             position: row.paperPosition,
           })}
         </p>
-        <p className={styles.preview}>{row.promptSnippet}</p>
+        <div className={styles.reviewPrompt} data-testid="paper-answer-prompt">
+          <RichContent
+            source={row.questionText}
+            resolveAssetUrl={(src) => {
+              const figure = row.figures.find((item) => item.src === src || src.endsWith(item.src) || item.src.endsWith(src.replace(/^eps-asset:/, "")));
+              if (figure && !figure.unreadable && !figure.src.startsWith("eps-asset:")) return figure.src;
+              if (src.startsWith("http")) return src;
+              return null;
+            }}
+          />
+        </div>
+        {row.tableText ? (
+          <pre className={styles.reviewTableText} data-testid="paper-answer-table-text">
+            {row.tableText}
+          </pre>
+        ) : null}
         <p className={styles.memberMeta}>
           <span>{sourceLabel(t, row.marksSource)}</span>
           <span>
@@ -145,14 +181,34 @@ function ReviewCard({
               })}
             </span>
           ) : null}
-          {maximum != null ? <span>{t("marksMeta", { marks: maximum })}</span> : <span>{t("noMarks")}</span>}
+          {marksTotal > 0 ? (
+            <span>{t("marksMeta", { marks: marksTotal })}</span>
+          ) : maximum != null ? (
+            <span>{t("marksMeta", { marks: maximum })}</span>
+          ) : (
+            <span>{t("noMarks")}</span>
+          )}
           {row.creditCap != null && maximum != null && row.creditCap !== maximum ? (
             <span>{t("answersReview.creditCap", { cap: row.creditCap })}</span>
           ) : null}
           {diagramFlag === "unreadable" ? <span>{t("answersReview.diagramUnreadable")}</span> : null}
-          {!unresolved ? <span>{t("answersReview.approved")}</span> : null}
+          {staffApproved ? <span>{t("answersReview.approved")}</span> : <span>{t("answersReview.needsReview")}</span>}
         </p>
       </header>
+
+      {diagramFlag === "unreadable" || (hasFigure && row.figures.some((figure) => figure.unreadable || figure.src.startsWith("eps-asset:"))) ? (
+        <div className={styles.reviewRecovery} role="status" data-testid="paper-answer-diagram-recovery">
+          <p className={styles.error}>{t("answersReview.diagramRecoveryExplain")}</p>
+          <div className={styles.reviewActions}>
+            <button type="button" className={cn(styles.btn, styles.btnSecondary)} disabled={pending || suggesting} onClick={suggestAnswerAndMarks}>
+              {t("answersReview.retry")}
+            </button>
+            <Link href={editHref} className={cn(styles.btn, styles.btnSecondary)}>
+              {t("answersReview.replaceFigure")}
+            </Link>
+          </div>
+        </div>
+      ) : null}
 
       <label className={cn(common.label, styles.reviewField)}>
         {t("answersReview.modelAnswer")}
@@ -162,6 +218,7 @@ function ReviewCard({
           value={modelAnswer}
           disabled={readOnly || pending}
           onChange={(event) => setModelAnswer(event.target.value)}
+          data-testid="paper-answer-model"
         />
       </label>
 
@@ -248,9 +305,22 @@ function ReviewCard({
         )}
       </div>
 
+      {statusNote ? (
+        <p className={styles.filterNotice} role="status">
+          {statusNote}
+        </p>
+      ) : null}
       {error ? (
         <p className={styles.error} role="alert">
           {error}
+          {!readOnly ? (
+            <>
+              {" "}
+              <button type="button" className={styles.linkButton} disabled={pending || suggesting} onClick={suggestAnswerAndMarks}>
+                {t("answersReview.retry")}
+              </button>
+            </>
+          ) : null}
         </p>
       ) : null}
 
@@ -258,15 +328,15 @@ function ReviewCard({
         <Link href={editHref} className={cn(styles.btn, styles.btnSecondary)}>
           {t("editQuestion")}
         </Link>
-        {!readOnly && unresolved ? (
+        {!readOnly && !staffApproved ? (
           <button
             type="button"
             className={cn(styles.btn, styles.btnSecondary)}
-            disabled={pending || diagramFlag === "unreadable"}
+            disabled={pending || suggesting}
             onClick={suggestAnswerAndMarks}
             data-testid="paper-answer-suggest"
           >
-            {t("answersReview.suggestAnswerAndMarks")}
+            {suggesting ? t("answersReview.suggesting") : t("answersReview.suggestAnswerAndMarks")}
           </button>
         ) : null}
         {!readOnly ? (
@@ -311,10 +381,11 @@ export function ExamPaperAnswersReview({
 
   const prepareMissing = () => {
     setError(null);
-    setPrepareNotice(null);
+    setPrepareNotice(t("answersReview.preparing"));
     startTransition(async () => {
       const result = await prepareMissingPaperAnswersAction(paperId);
       if ("error" in result) {
+        setPrepareNotice(null);
         setError(t(`answersReview.errors.${result.error}`));
         return;
       }
@@ -323,12 +394,29 @@ export function ExamPaperAnswersReview({
         next[draft.questionId] = { modelAnswer: draft.modelAnswer, points: draft.points };
       }
       setDraftOverrides(next);
-      setPrepareNotice(
-        t("answersReview.prepareResult", {
+      if (result.prepared === 0 && result.zeroReason) {
+        setPrepareNotice(t(`answersReview.prepareZero.${result.zeroReason}`, {
           prepared: result.prepared,
+          complete: result.alreadyComplete,
+          blocked: result.blocked,
+          failed: result.failed,
           flagged: result.flaggedUnreadable,
-        }),
-      );
+        }));
+      } else {
+        setPrepareNotice(
+          t("answersReview.prepareResult", {
+            prepared: result.prepared,
+            complete: result.alreadyComplete,
+            blocked: result.blocked,
+            failed: result.failed,
+            flagged: result.flaggedUnreadable,
+          }),
+        );
+      }
+      if (!initialRows) {
+        const refreshed = await listPaperAnswerReviewsAction(paperId);
+        if ("ok" in refreshed) setRows(refreshed.rows);
+      }
     });
   };
 
@@ -347,17 +435,13 @@ export function ExamPaperAnswersReview({
       }
       setRows(result.rows);
       if (preferFocus) {
-        const stillOpen = result.rows.find(
-          (row) => row.questionId === preferFocus && !(row.hasStaffModelAnswer && row.hasStaffPoints),
-        );
+        const stillOpen = result.rows.find((row) => row.questionId === preferFocus && !row.staffApproved);
         if (stillOpen) {
           setFocusId(preferFocus);
           setNextId(null);
           return;
         }
-        const following = result.rows.find(
-          (row) => !(row.hasStaffModelAnswer && row.hasStaffPoints) && row.questionId !== preferFocus,
-        );
+        const following = result.rows.find((row) => !row.staffApproved && row.questionId !== preferFocus);
         setNextId(following?.questionId ?? null);
         setFocusId(following?.questionId ?? preferFocus);
       }
@@ -384,7 +468,7 @@ export function ExamPaperAnswersReview({
             onClick={prepareMissing}
             data-testid="prepare-missing-answers"
           >
-            {t("answersReview.prepareMissing")}
+            {pending ? t("answersReview.preparing") : t("answersReview.prepareMissing")}
           </button>
         ) : null}
       </div>
@@ -415,18 +499,21 @@ export function ExamPaperAnswersReview({
             const seeded = override
               ? {
                   ...row,
-                  modelAnswer: row.hasStaffModelAnswer ? row.modelAnswer : override.modelAnswer,
-                  points: row.hasStaffPoints ? row.points : override.points,
-                  answerSource: row.hasStaffModelAnswer ? row.answerSource : ("ai" as const),
+                  modelAnswer: row.staffApproved ? row.modelAnswer : override.modelAnswer || row.modelAnswer,
+                  points: row.staffApproved ? row.points : override.points.length ? override.points : row.points,
+                  answerSource: row.staffApproved ? row.answerSource : ("ai" as const),
                 }
               : row;
             return (
               <ReviewCard
-                key={`${row.questionId}-${override ? "draft" : "base"}`}
+                key={`${row.questionId}-${override ? "draft" : "base"}-${row.updatedAt}`}
                 paperId={paperId}
                 row={seeded}
                 readOnly={readOnly}
                 focus={focusId === row.questionId}
+                onDraftSaved={(questionId, draft) => {
+                  setDraftOverrides((current) => ({ ...current, [questionId]: draft }));
+                }}
                 onApproved={(questionId) => {
                   setDraftOverrides((current) => {
                     const next = { ...current };

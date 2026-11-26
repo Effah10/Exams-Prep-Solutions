@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 
 import common from "@/components/admin/content/admin-content.module.css";
@@ -23,6 +23,10 @@ import {
 import { cn } from "@/utils/cn";
 
 type Member = { questionId: string; sourceNumber: number | null; marks: number | null; questionType: string };
+
+function displayConflicts(conflicts: string[]) {
+  return conflicts.filter((item) => item !== "no_verified_weighting");
+}
 
 export function ExamPaperMarkingSchemePanel({
   paperId,
@@ -57,12 +61,38 @@ export function ExamPaperMarkingSchemePanel({
   const [templates, setTemplates] = useState<MarkingSchemeTemplateRow[]>([]);
   const [templateName, setTemplateName] = useState("");
   const [syllabusVersion, setSyllabusVersion] = useState("");
+  const [showOptional, setShowOptional] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   const paperQuestionIds = members.map((m) => m.questionId);
+  const weighted = rules.weighting.mode === "components";
   const weightTotal = rules.weighting.components.reduce((sum, row) => sum + (Number(row.weightPercent) || 0), 0);
+  const remaining = Math.round((100 - weightTotal) * 100) / 100;
+  const visibleConflicts = displayConflicts(conflicts);
+
+  const summary = useMemo(() => {
+    const selection =
+      rules.selection.mode === "answer_all"
+        ? t("summary.answerAll", { count: members.length })
+        : rules.selection.mode === "answer_any"
+          ? t("summary.answerAny", { count: rules.selection.count ?? 0, total: members.length })
+          : rules.selection.mode === "required_plus_any"
+            ? t("summary.requiredPlus", {
+                required: (rules.selection.requiredQuestionIds ?? []).length,
+                additional: rules.selection.additionalCount ?? 0,
+              })
+            : t("summary.sections", { count: (rules.selection.sections ?? []).length });
+    const marks =
+      rules.defaultMarksPerQuestion != null
+        ? t("summary.defaultMarks", { marks: rules.defaultMarksPerQuestion })
+        : t("summary.marksPerQuestion");
+    const percent = weighted
+      ? t("summary.weighted", { total: weightTotal })
+      : t("summary.rawMarks");
+    return t("summary.line", { selection, marks, percent });
+  }, [members.length, rules, t, weightTotal, weighted]);
 
   useEffect(() => {
     startTransition(async () => {
@@ -80,17 +110,20 @@ export function ExamPaperMarkingSchemePanel({
         setSource(current.scheme.source);
         setVerified(current.scheme.verified);
         setLabel(current.scheme.label);
-        setConflicts(current.scheme.conflicts);
+        setConflicts(displayConflicts(current.scheme.conflicts));
       } else {
         const seeded = legacySchemeDraft({
           questionSelectionRule,
           questionSelectionConfig,
           instructions,
         });
-        setRules(seeded.rules);
+        setRules({
+          ...seeded.rules,
+          weighting: { mode: "unweighted", components: [] },
+        });
         setSource(seeded.source);
         setVerified(false);
-        setConflicts(seeded.conflicts);
+        setConflicts(displayConflicts(seeded.conflicts));
       }
       if ("ok" in templateList) setTemplates(templateList.templates);
     });
@@ -107,7 +140,7 @@ export function ExamPaperMarkingSchemePanel({
         source,
         label,
         verified: source === "practice" ? false : verified,
-        conflicts,
+        conflicts: displayConflicts(conflicts),
         approve,
         paperQuestionIds,
       });
@@ -126,7 +159,7 @@ export function ExamPaperMarkingSchemePanel({
         source: source as PaperMarkingScheme["source"],
         verified: source === "practice" ? false : verified,
         label,
-        conflicts,
+        conflicts: displayConflicts(conflicts),
         rules,
         templateId: null,
         approvedAt: approve ? new Date().toISOString() : null,
@@ -142,7 +175,7 @@ export function ExamPaperMarkingSchemePanel({
     setSource(template.source);
     setVerified(template.verified);
     setLabel(template.name);
-    setConflicts(template.conflicts);
+    setConflicts(displayConflicts(template.conflicts));
     setNotice(t("templateApplied"));
   };
 
@@ -161,7 +194,7 @@ export function ExamPaperMarkingSchemePanel({
         source: source === "practice" ? "practice" : source,
         syllabusVersion: syllabusVersion.trim() || null,
         verified: source === "practice" ? false : verified,
-        conflicts,
+        conflicts: displayConflicts(conflicts),
       });
       if ("error" in result) {
         setError(t(`errors.${result.error}`));
@@ -180,6 +213,28 @@ export function ExamPaperMarkingSchemePanel({
     }));
   };
 
+  const setPercentageMode = (mode: "unweighted" | "components") => {
+    setRules((current) => {
+      if (mode === "unweighted") {
+        return {
+          ...current,
+          weighting: { mode: "unweighted", components: [] },
+        };
+      }
+      const components =
+        current.weighting.components.length > 0
+          ? current.weighting.components
+          : [
+              { key: "objective", label: "Objective", weightPercent: 0, questionKinds: ["objective" as const] },
+              { key: "theory", label: "Theory", weightPercent: 0, questionKinds: ["theory" as const] },
+            ];
+      return {
+        ...current,
+        weighting: { mode: "components", components },
+      };
+    });
+  };
+
   const setComponents = (components: SchemeComponent[]) => {
     setRules((current) => ({
       ...current,
@@ -195,7 +250,7 @@ export function ExamPaperMarkingSchemePanel({
       <div className={styles.panelHead}>
         <div>
           <h2 id="marking-scheme-title">{t("title")}</h2>
-          <p className={styles.meta}>{t("lede")}</p>
+          <p className={styles.meta}>{t("ledeShort")}</p>
         </div>
       </div>
 
@@ -214,42 +269,18 @@ export function ExamPaperMarkingSchemePanel({
         </p>
       ) : null}
 
-      {conflicts.length ? (
+      {visibleConflicts.length ? (
         <p className={styles.error} role="alert">
-          {t("conflicts", { list: conflicts.join(", ") })}
+          {t("conflicts", { list: visibleConflicts.join(", ") })}
         </p>
       ) : null}
 
-      <div className={styles.formGrid}>
-        <label className={common.label}>
-          {t("fields.label")}
-          <input className={common.input} value={label} disabled={readOnly || pending} onChange={(e) => setLabel(e.target.value)} />
-        </label>
-        <label className={common.label}>
-          {t("fields.source")}
-          <select className={common.input} value={source} disabled={readOnly || pending} onChange={(e) => setSource(e.target.value)}>
-            <option value="printed">{t("sources.printed")}</option>
-            <option value="extracted">{t("sources.extracted")}</option>
-            <option value="staff">{t("sources.staff")}</option>
-            <option value="practice">{t("sources.practice")}</option>
-          </select>
-        </label>
-        <label className={cn(common.label, styles.wide)}>
-          <span>{t("fields.verified")}</span>
-          <input
-            type="checkbox"
-            checked={verified && source !== "practice"}
-            disabled={readOnly || pending || source === "practice"}
-            onChange={(e) => setVerified(e.target.checked)}
-          />
-          <span className={styles.hint}>{t("verifiedHint")}</span>
-        </label>
-
-        <fieldset className={styles.wide}>
-          <legend className={common.label}>{t("fields.selectionMode")}</legend>
-          <div className={styles.reviewActions}>
+      <div className={styles.schemeSections}>
+        <fieldset className={styles.schemeBlock}>
+          <legend className={styles.schemeQuestion}>{t("questions.which")}</legend>
+          <div className={styles.schemeRadios}>
             {(["answer_all", "answer_any", "required_plus_any", "sections"] as SelectionMode[]).map((mode) => (
-              <label key={mode} className={styles.memberMeta}>
+              <label key={mode} className={styles.schemeRadio}>
                 <input
                   type="radio"
                   name="selection-mode"
@@ -257,7 +288,7 @@ export function ExamPaperMarkingSchemePanel({
                   disabled={readOnly || pending}
                   onChange={() => setMode(mode)}
                 />
-                {t(`modes.${mode}`)}
+                <span>{t(`modes.${mode}`)}</span>
               </label>
             ))}
           </div>
@@ -386,141 +417,211 @@ export function ExamPaperMarkingSchemePanel({
           ) : null}
         </fieldset>
 
-        <label className={common.label}>
-          {t("fields.defaultMarks")}
-          <input
-            className={common.input}
-            type="number"
-            min={0}
-            step={0.25}
-            value={rules.defaultMarksPerQuestion ?? ""}
-            disabled={readOnly || pending}
-            onChange={(e) =>
-              setRules((current) => ({
-                ...current,
-                defaultMarksPerQuestion: e.target.value === "" ? null : Number(e.target.value) || null,
-              }))
-            }
-          />
-        </label>
-
-        <fieldset className={styles.wide}>
-          <legend className={common.label}>{t("fields.weights")}</legend>
-          <p className={styles.hint}>{t("weightsHint")}</p>
-          {rules.weighting.components.map((component, index) => (
-            <div key={component.key || index} className={styles.markingPointRow}>
-              <input
-                className={common.input}
-                value={component.label}
-                disabled={readOnly || pending}
-                placeholder={t("fields.componentLabel")}
-                onChange={(e) => {
-                  const next = [...rules.weighting.components];
-                  next[index] = { ...component, label: e.target.value, key: component.key || `c${index + 1}` };
-                  setComponents(next);
-                }}
-              />
-              <input
-                className={common.input}
-                type="number"
-                min={0}
-                max={100}
-                value={component.weightPercent}
-                disabled={readOnly || pending}
-                aria-label={t("fields.weightPercent")}
-                onChange={(e) => {
-                  const next = [...rules.weighting.components];
-                  next[index] = { ...component, weightPercent: Number(e.target.value) || 0 };
-                  setComponents(next);
-                }}
-              />
-              <select
-                className={common.input}
-                value={component.questionKinds?.[0] ?? "all"}
-                disabled={readOnly || pending}
-                onChange={(e) => {
-                  const next = [...rules.weighting.components];
-                  const value = e.target.value;
-                  next[index] = {
-                    ...component,
-                    questionKinds: value === "all" ? undefined : [value as "objective" | "theory"],
-                  };
-                  setComponents(next);
-                }}
-              >
-                <option value="all">{t("kinds.all")}</option>
-                <option value="objective">{t("kinds.objective")}</option>
-                <option value="theory">{t("kinds.theory")}</option>
-              </select>
-            </div>
-          ))}
-          <p className={styles.totalMarks} data-testid="marking-scheme-weight-total">
-            {t("weightTotal", { total: weightTotal })}
-            {rules.weighting.mode === "components" && Math.abs(weightTotal - 100) > 0.01 ? (
-              <span className={styles.error}> {t("weightMust100")}</span>
-            ) : null}
-          </p>
-          {!readOnly ? (
-            <button
-              type="button"
-              className={cn(styles.btn, styles.btnSecondary)}
-              disabled={pending}
-              onClick={() =>
-                setComponents([
-                  ...rules.weighting.components,
-                  { key: `c${rules.weighting.components.length + 1}`, label: "", weightPercent: 0, questionKinds: ["theory"] },
-                ])
+        <fieldset className={styles.schemeBlock}>
+          <legend className={styles.schemeQuestion}>{t("questions.marks")}</legend>
+          <label className={common.label}>
+            {t("fields.defaultMarks")}
+            <input
+              className={common.input}
+              type="number"
+              min={0}
+              step={0.25}
+              value={rules.defaultMarksPerQuestion ?? ""}
+              disabled={readOnly || pending}
+              onChange={(e) =>
+                setRules((current) => ({
+                  ...current,
+                  defaultMarksPerQuestion: e.target.value === "" ? null : Number(e.target.value) || null,
+                }))
               }
-            >
-              {t("addComponent")}
-            </button>
+            />
+          </label>
+          <p className={styles.hint}>{t("marksHint")}</p>
+        </fieldset>
+
+        <fieldset className={styles.schemeBlock}>
+          <legend className={styles.schemeQuestion}>{t("questions.percent")}</legend>
+          <div className={styles.schemeRadios}>
+            <label className={styles.schemeRadio}>
+              <input
+                type="radio"
+                name="percentage-mode"
+                checked={!weighted}
+                disabled={readOnly || pending}
+                onChange={() => setPercentageMode("unweighted")}
+              />
+              <span>{t("percentageModes.raw")}</span>
+            </label>
+            <label className={styles.schemeRadio}>
+              <input
+                type="radio"
+                name="percentage-mode"
+                checked={weighted}
+                disabled={readOnly || pending}
+                onChange={() => setPercentageMode("components")}
+              />
+              <span>{t("percentageModes.weighted")}</span>
+            </label>
+          </div>
+          {!weighted ? <p className={styles.hint}>{t("rawMarksHint")}</p> : null}
+          {weighted ? (
+            <>
+              <p className={styles.hint}>{t("weightsHint")}</p>
+              {rules.weighting.components.map((component, index) => (
+                <div key={component.key || index} className={styles.markingPointRow}>
+                  <input
+                    className={common.input}
+                    value={component.label}
+                    disabled={readOnly || pending}
+                    placeholder={t("fields.componentLabel")}
+                    onChange={(e) => {
+                      const next = [...rules.weighting.components];
+                      next[index] = { ...component, label: e.target.value, key: component.key || `c${index + 1}` };
+                      setComponents(next);
+                    }}
+                  />
+                  <input
+                    className={common.input}
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={component.weightPercent}
+                    disabled={readOnly || pending}
+                    aria-label={t("fields.weightPercent")}
+                    onChange={(e) => {
+                      const next = [...rules.weighting.components];
+                      next[index] = { ...component, weightPercent: Number(e.target.value) || 0 };
+                      setComponents(next);
+                    }}
+                  />
+                  <select
+                    className={common.input}
+                    value={component.questionKinds?.[0] ?? "all"}
+                    disabled={readOnly || pending}
+                    onChange={(e) => {
+                      const next = [...rules.weighting.components];
+                      const value = e.target.value;
+                      next[index] = {
+                        ...component,
+                        questionKinds: value === "all" ? undefined : [value as "objective" | "theory"],
+                      };
+                      setComponents(next);
+                    }}
+                  >
+                    <option value="all">{t("kinds.all")}</option>
+                    <option value="objective">{t("kinds.objective")}</option>
+                    <option value="theory">{t("kinds.theory")}</option>
+                  </select>
+                </div>
+              ))}
+              <p className={styles.totalMarks} data-testid="marking-scheme-weight-total">
+                {t("weightTotal", { total: weightTotal })}
+                {Math.abs(weightTotal - 100) > 0.01 ? (
+                  <span className={remaining > 0 ? styles.hint : styles.error}>
+                    {" "}
+                    {remaining > 0
+                      ? t("weightRemaining", { remaining })
+                      : remaining < 0
+                        ? t("weightOver", { over: Math.abs(remaining) })
+                        : t("weightMust100")}
+                  </span>
+                ) : (
+                  <span className={styles.hint}> {t("weightComplete")}</span>
+                )}
+              </p>
+              {!readOnly ? (
+                <button
+                  type="button"
+                  className={cn(styles.btn, styles.btnSecondary)}
+                  disabled={pending}
+                  onClick={() =>
+                    setComponents([
+                      ...rules.weighting.components,
+                      { key: `c${rules.weighting.components.length + 1}`, label: "", weightPercent: 0, questionKinds: ["theory"] },
+                    ])
+                  }
+                >
+                  {t("addComponent")}
+                </button>
+              ) : null}
+            </>
           ) : null}
         </fieldset>
 
-        <div className={styles.wide}>
-          <label className={common.label}>
-            {t("fields.reuseTemplate")}
-            <select
-              className={common.input}
-              disabled={readOnly || pending || !templates.length}
-              defaultValue=""
-              onChange={(e) => {
-                if (e.target.value) applyTemplate(e.target.value);
-              }}
-            >
-              <option value="">{t("chooseTemplate")}</option>
-              {templates.map((template) => (
-                <option key={template.id} value={template.id}>
-                  {template.name}
-                  {template.syllabusVersion ? ` (${template.syllabusVersion})` : ""}
-                  {template.verified ? "" : ` — ${t("unverified")}`}
-                </option>
-              ))}
-            </select>
-          </label>
-          {!readOnly ? (
-            <div className={styles.reviewActions}>
+        <details className={styles.schemeOptional} open={showOptional} onToggle={(e) => setShowOptional((e.target as HTMLDetailsElement).open)}>
+          <summary>{t("optionalTitle")}</summary>
+          <div className={styles.formGrid}>
+            <label className={common.label}>
+              {t("fields.label")}
+              <input className={common.input} value={label} disabled={readOnly || pending} onChange={(e) => setLabel(e.target.value)} />
+            </label>
+            <label className={common.label}>
+              {t("fields.source")}
+              <select className={common.input} value={source} disabled={readOnly || pending} onChange={(e) => setSource(e.target.value)}>
+                <option value="printed">{t("sources.printed")}</option>
+                <option value="extracted">{t("sources.extracted")}</option>
+                <option value="staff">{t("sources.staff")}</option>
+                <option value="practice">{t("sources.practice")}</option>
+              </select>
+            </label>
+            <label className={cn(common.label, styles.wide)}>
+              <span>{t("fields.verified")}</span>
               <input
-                className={common.input}
-                value={templateName}
-                placeholder={t("fields.templateName")}
-                disabled={pending}
-                onChange={(e) => setTemplateName(e.target.value)}
+                type="checkbox"
+                checked={verified && source !== "practice"}
+                disabled={readOnly || pending || source === "practice"}
+                onChange={(e) => setVerified(e.target.checked)}
               />
-              <input
+              <span className={styles.hint}>{t("verifiedHint")}</span>
+            </label>
+            <label className={common.label}>
+              {t("fields.reuseTemplate")}
+              <select
                 className={common.input}
-                value={syllabusVersion}
-                placeholder={t("fields.syllabusVersion")}
-                disabled={pending}
-                onChange={(e) => setSyllabusVersion(e.target.value)}
-              />
-              <button type="button" className={cn(styles.btn, styles.btnSecondary)} disabled={pending} onClick={saveAsTemplate}>
-                {t("saveTemplate")}
-              </button>
-            </div>
-          ) : null}
-        </div>
+                disabled={readOnly || pending || !templates.length}
+                defaultValue=""
+                onChange={(e) => {
+                  if (e.target.value) applyTemplate(e.target.value);
+                }}
+              >
+                <option value="">{t("chooseTemplate")}</option>
+                {templates.map((template) => (
+                  <option key={template.id} value={template.id}>
+                    {template.name}
+                    {template.syllabusVersion ? ` (${template.syllabusVersion})` : ""}
+                    {template.verified ? "" : ` — ${t("unverified")}`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {!readOnly ? (
+              <div className={styles.reviewActions}>
+                <input
+                  className={common.input}
+                  value={templateName}
+                  placeholder={t("fields.templateName")}
+                  disabled={pending}
+                  onChange={(e) => setTemplateName(e.target.value)}
+                />
+                <input
+                  className={common.input}
+                  value={syllabusVersion}
+                  placeholder={t("fields.syllabusVersion")}
+                  disabled={pending}
+                  onChange={(e) => setSyllabusVersion(e.target.value)}
+                />
+                <button type="button" className={cn(styles.btn, styles.btnSecondary)} disabled={pending} onClick={saveAsTemplate}>
+                  {t("saveTemplate")}
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </details>
       </div>
+
+      <p className={styles.schemeSummary} data-testid="marking-scheme-summary">
+        {summary}
+      </p>
 
       {error ? (
         <p className={styles.error} role="alert">

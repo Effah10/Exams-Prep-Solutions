@@ -71,10 +71,34 @@ test("draftAnswerAndMarks fills a blank theory card from stem parts", async () =
   assert.ok(draft.modelAnswer.length > 0);
   assert.ok(draft.points.length >= 2);
   assert.equal(draft.answerSource, "ai");
+  assert.equal(draft.blockedReason, null);
+  assert.ok(!draft.modelAnswer.toLowerCase().startsWith("draft answer based on the question:"));
+});
+
+test("draftAnswerAndMarks prefers imported solutions and never awards prompt copies", async () => {
+  const { draftAnswerAndMarks, isPromptDerivedText, isUsableStaffRubric } = await import("./paper-answers-review.ts");
+  const question =
+    "State any two roles of the International Monetary Fund (IMF). The International Monetary Fund supports exchange stability.";
+  assert.equal(isPromptDerivedText(question, "State any two roles of the International Monetary Fund (IMF)."), true);
+  const draft = draftAnswerAndMarks({
+    questionText: question,
+    importedSuggestion: "Provides short-term balance of payments support.\nPromotes exchange-rate stability.",
+    existingAnswer: "",
+    existingPoints: [],
+    maximum: 2,
+  });
+  assert.match(draft.modelAnswer, /balance of payments/i);
+  assert.ok(draft.points.length >= 1);
+  assert.equal(
+    isUsableStaffRubric(question, "Draft answer based on the question: " + question, [
+      { text: question, marks: 1 },
+    ]),
+    false,
+  );
 });
 
 test("unreadable diagram is flagged instead of inventing an answer", async () => {
-  const { draftAnswerAndMarks, detectDiagramFlag } = await import("./paper-answers-review.ts");
+  const { draftAnswerAndMarks, detectDiagramFlag, extractTableText } = await import("./paper-answers-review.ts");
   assert.equal(detectDiagramFlag("Study ![Recovered figure unreadable](eps-asset:x.png)"), "unreadable");
   const draft = draftAnswerAndMarks({
     questionText: "The diagram below. ![Recovered figure unreadable](#)",
@@ -85,4 +109,7 @@ test("unreadable diagram is flagged instead of inventing an answer", async () =>
   });
   assert.equal(draft.diagramFlag, "unreadable");
   assert.equal(draft.modelAnswer, "");
+  assert.equal(draft.blockedReason, "unreadableDiagram");
+  const table = extractTableText("| AGE | % |\n| --- | --- |\n| 0-14 | 40 |\n| 15-64 | 55 |");
+  assert.ok(table && table.includes("0-14 | 40"));
 });

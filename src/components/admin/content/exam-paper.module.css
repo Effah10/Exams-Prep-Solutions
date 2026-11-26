@@ -784,6 +784,106 @@ a.chip[data-active] {
   min-width: 0;
 }
 
+.reviewPrompt {
+  min-width: 0;
+  color: var(--admin-ink);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.reviewPrompt img {
+  display: block;
+  max-width: min(100%, 36rem);
+  height: auto;
+  margin: 0.5rem 0;
+  border: 1px solid var(--admin-border);
+  border-radius: 0.5rem;
+  background: #fff;
+}
+
+.reviewTableText {
+  margin: 0;
+  padding: 0.65rem 0.75rem;
+  overflow-x: auto;
+  border: 1px solid var(--admin-border);
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--admin-surface) 92%, var(--admin-navy) 8%);
+  color: var(--admin-ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+}
+
+.reviewRecovery {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid color-mix(in srgb, #b42318 35%, var(--admin-border));
+  border-radius: 0.65rem;
+  background: color-mix(in srgb, #b42318 6%, var(--admin-surface));
+}
+
+.schemeSections {
+  display: grid;
+  gap: 1.15rem;
+}
+
+.schemeBlock {
+  margin: 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--admin-border);
+  border-radius: 0.75rem;
+  min-width: 0;
+}
+
+.schemeQuestion {
+  padding: 0 0.25rem;
+  color: var(--admin-ink);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.schemeRadios {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0.75rem 0 0.35rem;
+}
+
+.schemeRadio {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  color: var(--admin-ink);
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+
+.schemeRadio input {
+  margin-top: 0.2rem;
+}
+
+.schemeOptional {
+  border: 1px solid var(--admin-border);
+  border-radius: 0.75rem;
+  padding: 0.75rem 1rem 1rem;
+}
+
+.schemeOptional summary {
+  cursor: pointer;
+  color: var(--admin-ink);
+  font-weight: 650;
+}
+
+.schemeSummary {
+  margin: 0.35rem 0 0;
+  padding: 0.85rem 1rem;
+  border-left: 3px solid var(--admin-navy);
+  background: color-mix(in srgb, var(--admin-surface) 90%, var(--admin-navy) 10%);
+  color: var(--admin-ink);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
 .reviewTitle {
   margin: 0;
   color: var(--admin-ink);

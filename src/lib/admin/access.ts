@@ -3,7 +3,8 @@ import "server-only";
 import { cache } from "react";
 
 import { isAdminAuth, requireAdmin } from "@/lib/auth/require-admin";
-import type { AuthenticatedUser } from "@/lib/auth/require-user";
+import { evaluateAdminAccess } from "@/lib/auth/portal-policy";
+import { getOptionalAuth, type AuthenticatedUser } from "@/lib/auth/require-user";
 import {
   canManageTeam,
   hasAdminPermission,
@@ -65,18 +66,31 @@ export type PermissionGate =
 
 export type AdminGatePermission = AdminPermission | "team" | "content.draftWrite";
 
+/**
+ * Gate for server actions. Returns denied/forbidden instead of redirecting so
+ * fixture pages and in-card actions stay put when the caller is unsigned-in.
+ */
 export async function requireAdminPermission(permission: AdminGatePermission): Promise<PermissionGate> {
-  const context = await getAdminContext();
-  if (context.state !== "ok") {
-    return { ok: false, reason: context.state === "denied" ? "denied" : "forbidden" };
+  const auth = await getOptionalAuth();
+  if (!auth || evaluateAdminAccess(auth) !== "ok") {
+    return { ok: false, reason: "denied" };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc("admin_current_access");
+  if (error) return { ok: false, reason: "forbidden" };
+
+  const access = parseAdminAccess(data);
+  if (!access.configured || access.status !== "active") {
+    return { ok: false, reason: "forbidden" };
   }
 
   const allowed =
     permission === "team"
-      ? canManageTeam(context.access)
+      ? canManageTeam(access)
       : permission === "content.draftWrite"
-        ? hasContentDraftWrite(context.access)
-        : hasAdminPermission(context.access, permission);
+        ? hasContentDraftWrite(access)
+        : hasAdminPermission(access, permission);
 
-  return allowed ? { ok: true, auth: context.auth, access: context.access } : { ok: false, reason: "forbidden" };
+  return allowed ? { ok: true, auth, access } : { ok: false, reason: "forbidden" };
 }

@@ -12,6 +12,7 @@ import {
   type ExamPaperRecord,
   type ExamPaperType,
 } from "@/lib/content/exam-paper-rules";
+import { isUsableStaffRubric } from "@/lib/content/paper-answers-review";
 import type { QuestionKind, QuestionState } from "@/lib/content/question-rules";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -158,7 +159,7 @@ type MemberRow = {
         status: QuestionState;
         topic_id: string | null;
         topics: Named;
-        theory_marking_points: { id: string }[] | null;
+        theory_marking_points: { id: string; point_text?: string | null; marks?: number | string | null }[] | null;
       }
     | {
         question_type: QuestionKind;
@@ -167,7 +168,7 @@ type MemberRow = {
         status: QuestionState;
         topic_id: string | null;
         topics: Named;
-        theory_marking_points: { id: string }[] | null;
+        theory_marking_points: { id: string; point_text?: string | null; marks?: number | string | null }[] | null;
       }[]
     | null;
 };
@@ -182,7 +183,7 @@ export async function getExamPaper(id: string): Promise<{ ok: true; data: ExamPa
     supabase.from("exam_papers").select(PAPER_SELECT).eq("id", id).maybeSingle(),
     supabase
       .from("exam_paper_questions")
-      .select("question_id, source_number, source_label, display_order, section, marks, questions(question_type, question_text, model_answer, status, topic_id, topics(name), theory_marking_points(id))")
+      .select("question_id, source_number, source_label, display_order, section, marks, questions(question_type, question_text, model_answer, status, topic_id, topics(name), theory_marking_points(id, point_text, marks))")
       .eq("paper_id", id)
       .order("display_order"),
     readiness(supabase, id),
@@ -194,6 +195,18 @@ export async function getExamPaper(id: string): Promise<{ ok: true; data: ExamPa
   const row = paper.data as PaperRow;
   const mapped: ExamPaperMember[] = ((members.data ?? []) as MemberRow[]).map((member) => {
     const question = memberQuestion(member)!;
+    const modelAnswer = String(question.model_answer ?? "").trim();
+    const guidePoints = (question.theory_marking_points ?? []).map((point) => ({
+      text: String(point.point_text ?? ""),
+      marks: Number(point.marks) || 0,
+    }));
+    const hasModelAnswer = Boolean(modelAnswer);
+    const hasMarkingGuide =
+      guidePoints.some((point) => point.text.trim() && point.marks > 0) || (question.theory_marking_points?.length ?? 0) > 0;
+    const rubricReady =
+      question.question_type === "theory"
+        ? isUsableStaffRubric(String(question.question_text ?? ""), modelAnswer, guidePoints)
+        : true;
     return {
       questionId: member.question_id,
       questionType: question.question_type,
@@ -205,8 +218,9 @@ export async function getExamPaper(id: string): Promise<{ ok: true; data: ExamPa
       displayOrder: member.display_order,
       section: member.section,
       marks: member.marks === null ? null : Number(member.marks),
-      hasModelAnswer: Boolean(question.model_answer?.trim()),
-      hasMarkingGuide: (question.theory_marking_points?.length ?? 0) > 0,
+      hasModelAnswer,
+      hasMarkingGuide,
+      rubricReady,
     };
   });
   return {

@@ -531,7 +531,8 @@ export function resolveSchemeSource(input: {
   if (input.extractedMarksFound) {
     return { source: "extracted", conflicts, practiceFallback: !input.verified };
   }
-  return { source: "practice", conflicts: [...conflicts, "no_verified_weighting"], practiceFallback: true };
+  // Practice schemes use the banner, not a red conflict code.
+  return { source: "practice", conflicts, practiceFallback: true };
 }
 
 export function parseMarkingScheme(raw: unknown): PaperMarkingScheme | null {

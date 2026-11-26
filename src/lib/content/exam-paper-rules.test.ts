@@ -152,6 +152,14 @@ test("paper workspace filters and return paths are constrained", () => {
   );
   assert.equal(sanitizePaperReturnPath(`/admin/exam-papers/${PAPER}?show=problems`), `/admin/exam-papers/${PAPER}?tab=questions&memberFilter=attention`);
   assert.equal(memberNeedsAttention({ questionType: "theory", hasModelAnswer: false, hasMarkingGuide: true }), true);
+  assert.equal(
+    memberNeedsAttention({ questionType: "theory", hasModelAnswer: true, hasMarkingGuide: true, rubricReady: false }),
+    true,
+  );
+  assert.equal(
+    memberNeedsAttention({ questionType: "theory", hasModelAnswer: true, hasMarkingGuide: true, rubricReady: true }),
+    false,
+  );
   assert.equal(memberNeedsAttention({ questionType: "objective" }, { questionId: Q1, displayOrder: 1, sourceNumber: 1, reasons: ["missing_explanation"] }), true);
   const queue = sanitizePaperQueue(`${Q1},bad,${Q2}, ${Q3}`);
   assert.equal(queue, `${Q1},${Q2},${Q3}`);
