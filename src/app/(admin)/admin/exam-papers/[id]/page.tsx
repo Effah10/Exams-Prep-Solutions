@@ -32,7 +32,7 @@ export default async function ExamPaperDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ notice?: string; from?: string; questionQ?: string; tab?: string; edit?: string; add?: string; show?: string; memberFilter?: string }>;
+  searchParams: Promise<{ notice?: string; from?: string; questionQ?: string; tab?: string; edit?: string; add?: string; show?: string; memberFilter?: string; review?: string }>;
 }) {
   const context = await getAdminContext();
   if (context.state !== "ok") return null;
@@ -79,6 +79,7 @@ export default async function ExamPaperDetailPage({
       editing={query.edit === "1"}
       adding={query.add === "1"}
       memberFilter={parseExamPaperMemberFilter(query.memberFilter, query.show === "problems")}
+      reviewQuestionId={query.review && /^[0-9a-f-]{36}$/i.test(query.review) ? query.review : null}
     />
   );
 }

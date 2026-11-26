@@ -1,4 +1,6 @@
 export type MarksSource = "printed" | "extracted" | "ai" | "manual";
+export type AnswerSource = "staff" | "imported" | "none";
+export type SuggestionApproval = "unapproved" | "approved" | null;
 
 export type PaperAnswerReviewPoint = {
   text: string;
@@ -8,6 +10,8 @@ export type PaperAnswerReviewPoint = {
 export type PaperAnswerReviewRow = {
   questionId: string;
   sourceNumber: number | null;
+  displayOrder: number;
+  paperPosition: number;
   promptSnippet: string;
   questionText: string;
   modelAnswer: string;
@@ -15,6 +19,10 @@ export type PaperAnswerReviewRow = {
   paperMarks: number | null;
   printedMarks: number | null;
   marksSource: MarksSource;
+  answerSource: AnswerSource;
+  suggestionApproval: SuggestionApproval;
+  hasImportedSuggestion: boolean;
+  importedSuggestion: string;
   hasStaffModelAnswer: boolean;
   hasStaffPoints: boolean;
   updatedAt: string;
@@ -30,16 +38,28 @@ export function extractPrintedMarks(text: string): number | null {
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 
+/** A blank row with a default 1 must not count as a suggestion. */
+export function isBlankDefaultPoint(point: PaperAnswerReviewPoint): boolean {
+  return !point.text.trim();
+}
+
+export function meaningfulPoints(points: readonly PaperAnswerReviewPoint[]): PaperAnswerReviewPoint[] {
+  return points
+    .map((point) => ({ text: point.text.trim(), marks: Number(point.marks) || 0 }))
+    .filter((point) => point.text.length > 0 && point.marks > 0);
+}
+
 export function resolveMarksSource(input: {
   paperMarks: number | null;
   printedMarks: number | null;
   points: PaperAnswerReviewPoint[];
   staffEditedPoints: boolean;
 }): MarksSource {
+  const points = meaningfulPoints(input.points);
   if (input.staffEditedPoints) return "manual";
   if (input.printedMarks != null) return "printed";
   if (input.paperMarks != null) return "extracted";
-  if (input.points.length) return "ai";
+  if (points.length) return "ai";
   return "manual";
 }
 
@@ -59,4 +79,44 @@ export function capPointsToMaximum(points: PaperAnswerReviewPoint[], maximum: nu
     marks: Math.round((maximum - used) * 100) / 100,
   };
   return scaled;
+}
+
+/** Turn imported suggestion JSON blocks into plain model-answer text. */
+export function suggestionBlocksToText(content: unknown): string {
+  if (!content || typeof content !== "object") return "";
+  const blocks = (content as { blocks?: unknown }).blocks;
+  if (!Array.isArray(blocks)) return "";
+  return blocks
+    .map((block) => (block && typeof block === "object" && "text" in block ? String((block as { text?: unknown }).text ?? "") : ""))
+    .map((text) => text.trim())
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** Propose marking points from an existing answer when none were supplied. */
+export function suggestMarkingPointsFromAnswer(answer: string, maximum: number | null): PaperAnswerReviewPoint[] {
+  const trimmed = answer.replace(/\r\n/g, "\n").trim();
+  if (!trimmed) return [];
+  const lines = trimmed
+    .split(/\n+/)
+    .map((line) => line.replace(/^[-*•]\s+/, "").replace(/^\d+[.)]\s+/, "").trim())
+    .filter(Boolean);
+  const parts =
+    lines.length > 1
+      ? lines
+      : trimmed
+          .split(/(?<=[.!?])\s+(?=[A-Z(])/)
+          .map((part) => part.trim())
+          .filter((part) => part.length > 8);
+  const chunks = parts.length ? parts : [trimmed];
+  const each =
+    maximum != null && maximum > 0 ? Math.max(0.25, Math.round((maximum / chunks.length) * 100) / 100) : 1;
+  return capPointsToMaximum(
+    chunks.map((text) => ({ text, marks: each })),
+    maximum,
+  );
+}
+
+export function totalMarks(points: readonly PaperAnswerReviewPoint[]): number {
+  return meaningfulPoints(points).reduce((sum, point) => sum + point.marks, 0);
 }

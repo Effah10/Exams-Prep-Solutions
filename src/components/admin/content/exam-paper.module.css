@@ -751,6 +751,148 @@ a.chip[data-active] {
   margin: 0;
 }
 
+/* Review answers and marks — full-width cards (do not reuse .member grid) */
+
+.reviewList {
+  display: grid;
+  gap: 1rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.reviewCard {
+  display: grid;
+  gap: 0.9rem;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--admin-border);
+  border-radius: 0.75rem;
+  background: var(--admin-surface);
+  padding: 1rem 1.1rem;
+  scroll-margin-top: 5rem;
+}
+
+.reviewCard[data-focus="true"] {
+  border-color: var(--admin-focus, var(--admin-navy));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--admin-focus, var(--admin-navy)) 25%, transparent);
+}
+
+.reviewCardHead {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.reviewTitle {
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.reviewField {
+  display: grid;
+  gap: 0.45rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.reviewTextarea {
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+}
+
+.markingPointList {
+  display: grid;
+  gap: 0.55rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.markingPointRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6.5rem;
+  gap: 0.65rem;
+  align-items: end;
+  width: 100%;
+  min-width: 0;
+}
+
+.markingPointText {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.markingPointText input {
+  width: 100%;
+  min-width: 0;
+}
+
+.markingPointMarks {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.markingPointMarks span {
+  color: var(--admin-muted);
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.markingPointMarks input {
+  width: 100%;
+}
+
+.totalMarks {
+  margin: 0.15rem 0 0;
+  color: var(--admin-ink);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.reviewChoiceRow {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.reviewActions,
+.reviewCardActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.reviewCardActions {
+  justify-content: flex-start;
+  padding-top: 0.15rem;
+  border-top: 1px solid var(--admin-border);
+}
+
+.memberFilters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0 0 1rem;
+}
+
+.memberFilters .ruleChip[data-selected="true"] {
+  border-color: var(--admin-navy, var(--admin-accent));
+  background: color-mix(in srgb, var(--admin-navy, #0b3a5b) 12%, var(--admin-soft));
+  color: var(--admin-navy, var(--admin-ink));
+  font-weight: 700;
+}
+
+.memberReviewAction {
+  display: inline-flex;
+  margin-top: 0.45rem;
+}
+
 .filterNotice {
   display: flex;
   flex-wrap: wrap;
@@ -963,6 +1105,14 @@ a.chip[data-active] {
 
   .inlineForm input {
     width: 100%;
+  }
+
+  .markingPointRow {
+    grid-template-columns: 1fr;
+  }
+
+  .reviewCardActions .btn {
+    flex: 1 1 auto;
   }
 
   .dialogFoot .btn {

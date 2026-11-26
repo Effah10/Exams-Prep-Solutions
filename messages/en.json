@@ -4723,6 +4723,25 @@
         "theory": "Theory",
         "attention": "Needs attention"
       },
+      "theoryPaperLabel": "Theory Q{theory} · Paper position {position}",
+      "reviewAnswerAndMarks": "Review answer and marks",
+      "reviewOrder": "Review order",
+      "orderRepair": {
+        "title": "Repair question order?",
+        "lede": "Preview keeps original question numbers and section boundaries. Nothing changes until you apply.",
+        "loading": "Checking order…",
+        "notNeeded": "Order already looks valid. No repair is needed.",
+        "change": "{kind} · original {source}: position {from} → {to}",
+        "more": "+{count} more",
+        "apply": "Apply repair",
+        "errors": {
+          "permission": "You do not have permission to repair order.",
+          "invalid": "This paper could not be repaired.",
+          "loadFailed": "Could not load the order preview.",
+          "saveFailed": "Could not apply the order repair.",
+          "protected": "This paper cannot be changed."
+        }
+      },
       "answersReview": {
         "title": "Review answers and marks",
         "lede": "Approve model answers and marking points for theory questions. Nothing is applied until you approve.",
@@ -4732,9 +4751,27 @@
         "markingPoints": "Marking points",
         "pointText": "Marking point",
         "pointMarks": "Marks for this point",
+        "marksLabel": "Marks",
+        "totalMarks": "Total marks: {marks}",
         "addPoint": "Add marking point",
         "approve": "Approve answer and marks",
         "approved": "Approved",
+        "approvedNext": "Approved. Continue with the next unresolved theory question?",
+        "openNext": "Open next",
+        "answerWithoutMarks": "An answer is available, but no marking points were supplied.",
+        "suggestPoints": "Suggest marking points",
+        "enterManually": "Enter manually",
+        "answerSource": "Answer: {source}",
+        "answerSources": {
+          "staff": "staff edit",
+          "imported": "imported suggestion",
+          "none": "none yet"
+        },
+        "suggestionStatus": "Suggestion: {status}",
+        "suggestionStatuses": {
+          "unapproved": "awaiting approval",
+          "approved": "reviewed"
+        },
         "sources": {
           "printed": "Printed marks",
           "extracted": "Extracted marks",

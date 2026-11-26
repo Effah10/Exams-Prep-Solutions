@@ -17,7 +17,14 @@ import { ExamPaperDetailView, ExamPaperListView, ExamPaperNewView } from "@/comp
 import { adminScopeLabel } from "@/lib/admin/labels";
 import { adminNavGroups } from "@/lib/admin/navigation";
 import { hasAdminPermission } from "@/lib/admin/permissions";
-import { parseExamPaperFilters, type ExamPaperMember, type ExamPaperQuestionProblem, type ExamPaperRecord } from "@/lib/content/exam-paper-rules";
+import {
+  parseExamPaperFilters,
+  parseExamPaperMemberFilter,
+  type ExamPaperMember,
+  type ExamPaperQuestionProblem,
+  type ExamPaperRecord,
+} from "@/lib/content/exam-paper-rules";
+import type { PaperAnswerReviewRow } from "@/lib/content/paper-answers-review";
 import type { ExamPaperQuestionCandidate } from "@/lib/content/exam-paper-supabase";
 import type { AdminSubjectRow } from "@/lib/content/manage-rules";
 
@@ -197,6 +204,54 @@ function fixturePaper(variant: string | undefined): ExamPaperRecord {
       publication: publication(members, [], { expectedQuestionCount: 10, paperIssues: ["question_count_mismatch"], missingDetails: ["question_selection_rule"] }),
     };
   }
+  if (variant === "mixed") {
+    const objective = fixtureMembers(50, "all").map((member) => ({ ...member, questionStatus: "draft" as const }));
+    const theory: ExamPaperMember[] = [1, 2, 3, 4, 5, 6, 7, 8].map((number) => ({
+      questionId: `21000000-0000-4000-8000-${String(4000 + number).padStart(12, "0")}`,
+      questionType: "theory" as const,
+      questionText:
+        number === 1
+          ? "The diagram below represent the tax revenues for a country from 2010 to 2015. Study it and answer the questions that follow."
+          : number === 2
+            ? "The percentage population distribution of a hypothetical country in 2020 is given in table 1 below."
+            : number === 3
+              ? "Define production possibility curve."
+              : `Theory question ${number} for mixed Economics fixture.`,
+      questionStatus: "draft" as const,
+      topicName: null,
+      sourceNumber: number,
+      sourceLabel: `${number}.`,
+      displayOrder: 250 + number,
+      section: "theory",
+      hasModelAnswer: number === 3,
+      hasMarkingGuide: number === 3,
+      marks: number === 3 ? 2 : null,
+    }));
+    const members = [...objective, ...theory];
+    return {
+      ...base,
+      title: "Economics · 2025 · Mixed",
+      subjectName: "Economics",
+      paperType: "mixed" as const,
+      year: 2025,
+      durationMinutes: 150,
+      expectedQuestionCount: 58,
+      members,
+      readiness: {
+        ...base.readiness,
+        missingDetails: [],
+        issues: [],
+        memberCount: 58,
+        ineligibleCount: 0,
+        expectedQuestionCount: 58,
+      },
+      publication: publication(members, [], {
+        expectedQuestionCount: 58,
+        paperIssues: ["confirm_questions"],
+        draftQuestionIds: members.map((member) => member.questionId),
+      }),
+    };
+  }
   if (variant === "empty") {
     return {
       ...base,
@@ -262,10 +317,36 @@ const candidates: ExamPaperQuestionCandidate[] = CANDIDATE_TEXT.map(([preview, t
   year: index % 3 === 0 ? 2023 : null,
 }));
 
+const MIXED_REVIEW_ROWS: PaperAnswerReviewRow[] = [
+  {
+    questionId: "21000000-0000-4000-8000-000000004003",
+    sourceNumber: 3,
+    displayOrder: 253,
+    paperPosition: 53,
+    promptSnippet: "Define production possibility curve.",
+    questionText: "Define production possibility curve.",
+    modelAnswer: "A curve that shows the maximum combinations of two goods that can be produced with available resources.",
+    points: [
+      { text: "Shows maximum combinations of two goods", marks: 1 },
+      { text: "Assumes fixed resources and technology", marks: 1 },
+    ],
+    paperMarks: 2,
+    printedMarks: null,
+    marksSource: "extracted",
+    answerSource: "imported",
+    suggestionApproval: "unapproved",
+    hasImportedSuggestion: true,
+    importedSuggestion: "A curve that shows the maximum combinations of two goods that can be produced with available resources.",
+    hasStaffModelAnswer: false,
+    hasStaffPoints: false,
+    updatedAt: "2026-11-26T08:00:00.000Z",
+  },
+];
+
 export default async function AdminExamPapersFixture({
   searchParams,
 }: {
-  searchParams: Promise<{ as?: string; theme?: string; state?: string; view?: string; q?: string; subject?: string; status?: string; type?: string; tab?: string; edit?: string; add?: string; paper?: string; candidates?: string; questionQ?: string }>;
+  searchParams: Promise<{ as?: string; theme?: string; state?: string; view?: string; q?: string; subject?: string; status?: string; type?: string; tab?: string; edit?: string; add?: string; paper?: string; candidates?: string; questionQ?: string; memberFilter?: string; review?: string }>;
 }) {
   if (!allowDevFixtures()) notFound();
   const query = await searchParams;
@@ -284,6 +365,7 @@ export default async function AdminExamPapersFixture({
   detailParams.set("view", "detail");
   if (query.paper) detailParams.set("paper", query.paper);
   if (query.candidates) detailParams.set("candidates", query.candidates);
+  if (query.memberFilter) detailParams.set("memberFilter", query.memberFilter);
   const paper = fixturePaper(query.paper);
   const needle = query.questionQ?.trim().toLowerCase();
   const shownCandidates = query.candidates === "none" ? [] : candidates.filter((item) => !needle || item.preview.toLowerCase().includes(needle));
@@ -313,6 +395,9 @@ export default async function AdminExamPapersFixture({
       tab={query.tab === "details" ? "details" : "questions"}
       editing={query.edit === "1"}
       adding={query.add === "1"}
+      memberFilter={parseExamPaperMemberFilter(query.memberFilter)}
+      reviewQuestionId={query.review ?? null}
+      answerReviewRows={query.paper === "mixed" ? MIXED_REVIEW_ROWS : null}
     />
   ) : (
     <ExamPaperListView

@@ -3,12 +3,18 @@
 import { AlertCircle, Archive, ArrowLeft, Check, ChevronDown, FileCheck2, MoreHorizontal, RotateCcw, Save, Trash2, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import { useActionState, useId, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useActionState, useEffect, useId, useState, useTransition, type ReactNode } from "react";
 
 import { AdminSelect, AdminSelectField } from "@/components/admin/content/admin-select";
 import { ActionMenu, AdminDialog, DetailsToggle, type ActionMenuItem } from "@/components/admin/content/exam-paper-ui";
 import { displayCountryName } from "@/i18n/display";
 import { COUNTRIES } from "@/lib/constants/countries";
+import {
+  applyExamPaperOrderRepairAction,
+  previewExamPaperOrderRepairAction,
+  type OrderRepairChange,
+} from "@/lib/content/exam-paper-order-actions";
 import {
   EXAM_PAPER_SESSIONS,
   paperTypeChoices,
@@ -476,9 +482,14 @@ export function ExamPaperHeader({
   deleteAction: DeleteAction;
 }) {
   const t = useTranslations("admin.examPapers");
+  const router = useRouter();
   const [issuesOpen, setIssuesOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [orderOpen, setOrderOpen] = useState(false);
+  const [orderChanges, setOrderChanges] = useState<OrderRepairChange[] | null>(null);
+  const [orderError, setOrderError] = useState<string | null>(null);
+  const [orderPending, startOrder] = useTransition();
   const [statusState, statusForm, statusPending] = useActionState(async (previous: ExamPaperStatusState, formData: FormData) => {
     const result = await statusAction(previous, formData);
     if (result.error === "notReady" || result.error === "notPublishable") setIssuesOpen(true);
@@ -510,10 +521,26 @@ export function ExamPaperHeader({
       });
     } else if (issue === "no_questions") {
       checks.push({ key: issue, message: t("readiness.no_questions"), href: questionsHref(pageHref), action: t("addQuestions") });
+    } else if (issue === "display_order_gaps") {
+      checks.push({ key: issue, message: t("readiness.display_order_gaps"), action: t("reviewOrder") });
     } else {
       checks.push({ key: issue, message: t(`readiness.${issue}` as "readiness.year") });
     }
   }
+
+  useEffect(() => {
+    if (!orderOpen) return;
+    setOrderError(null);
+    startOrder(async () => {
+      const result = await previewExamPaperOrderRepairAction(paper.id);
+      if ("error" in result) {
+        setOrderError(t(`orderRepair.errors.${result.error}`));
+        setOrderChanges([]);
+        return;
+      }
+      setOrderChanges(result.changes);
+    });
+  }, [orderOpen, paper.id, t]);
   const theoryPaper = paper.paperType === "theory";
   if (publication.problems.length) {
     const actionable = theoryPaper
@@ -635,7 +662,13 @@ export function ExamPaperHeader({
               {checks.map((check) => (
                 <li key={check.key}>
                   <span>{check.message}</span>
-                  {check.href ? <a href={check.href}>{check.action}</a> : null}
+                  {check.key === "display_order_gaps" && check.action ? (
+                    <button type="button" className={styles.linkButton} onClick={() => setOrderOpen(true)}>
+                      {check.action}
+                    </button>
+                  ) : check.href ? (
+                    <a href={check.href}>{check.action}</a>
+                  ) : null}
                 </li>
               ))}
               {draftCount ? <li><span>{t("draftsAwaitingPublication", { count: draftCount })}</span></li> : null}
@@ -643,6 +676,65 @@ export function ExamPaperHeader({
           ) : null}
         </div>
       ) : null}
+
+      <AdminDialog
+        open={orderOpen}
+        title={t("orderRepair.title")}
+        description={t("orderRepair.lede")}
+        onClose={() => {
+          if (!orderPending) setOrderOpen(false);
+        }}
+      >
+        <div className={styles.dialogStack}>
+          {orderPending && !orderChanges ? <p className={styles.meta}>{t("orderRepair.loading")}</p> : null}
+          {orderError ? (
+            <p className={styles.error} role="alert">
+              {orderError}
+            </p>
+          ) : null}
+          {orderChanges?.length === 0 ? <p className={styles.meta}>{t("orderRepair.notNeeded")}</p> : null}
+          {orderChanges && orderChanges.length > 0 ? (
+            <ul className={styles.memberReasons} data-testid="order-repair-preview">
+              {orderChanges.slice(0, 12).map((change) => (
+                <li key={change.questionId}>
+                  {t("orderRepair.change", {
+                    kind: change.kind,
+                    source: change.sourceNumber ?? "?",
+                    from: change.from,
+                    to: change.to,
+                  })}
+                </li>
+              ))}
+              {orderChanges.length > 12 ? <li>{t("orderRepair.more", { count: orderChanges.length - 12 })}</li> : null}
+            </ul>
+          ) : null}
+          <div className={styles.dialogFoot}>
+            <button type="button" className={cn(styles.btn, styles.btnSecondary)} disabled={orderPending} onClick={() => setOrderOpen(false)}>
+              {t("cancel")}
+            </button>
+            <button
+              type="button"
+              className={cn(styles.btn, styles.btnPrimary)}
+              disabled={orderPending || !orderChanges?.length}
+              data-testid="order-repair-apply"
+              onClick={() => {
+                setOrderError(null);
+                startOrder(async () => {
+                  const result = await applyExamPaperOrderRepairAction(paper.id);
+                  if ("error" in result) {
+                    setOrderError(t(`orderRepair.errors.${result.error}`));
+                    return;
+                  }
+                  setOrderOpen(false);
+                  router.refresh();
+                });
+              }}
+            >
+              {orderPending ? t("saving") : t("orderRepair.apply")}
+            </button>
+          </div>
+        </div>
+      </AdminDialog>
 
       <AdminDialog open={confirmOpen} title={t("publishConfirmTitle")} description={t("publishConfirmBody")} onClose={() => setConfirmOpen(false)}>
         <form action={statusForm} className={styles.dialogFoot}>

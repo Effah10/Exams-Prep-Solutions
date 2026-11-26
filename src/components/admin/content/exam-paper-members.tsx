@@ -64,7 +64,6 @@ function QuestionRow({
   position,
   total,
   problem,
-  theoryPaper,
   saveAction,
   moveAction,
   removeAction,
@@ -75,6 +74,7 @@ function QuestionRow({
   onSetMarks,
   onNotice,
   editHref,
+  reviewHref,
 }: {
   paperId: string;
   member: ExamPaperMember;
@@ -82,7 +82,6 @@ function QuestionRow({
   position: number;
   total: number;
   problem?: ExamPaperQuestionProblem;
-  theoryPaper: boolean;
   saveAction: Action;
   moveAction: Action;
   removeAction: Action;
@@ -93,6 +92,7 @@ function QuestionRow({
   onSetMarks: (questionId: string) => void;
   onNotice: (message: string) => void;
   editHref: string;
+  reviewHref: string;
 }) {
   const t = useTranslations("admin.examPapers");
   const [sourceOpen, setSourceOpen] = useState(false);
@@ -127,13 +127,15 @@ function QuestionRow({
   const numberId = useId();
   const number = position;
   const original = member.sourceNumber ? t("originalNumber", { number: member.sourceNumber }) : t("noOriginalNumber");
-  const theoryQuestion = theoryPaper && member.questionType === "theory";
-  const questionCode = t("questionCode", { number: member.sourceNumber ?? number });
-  const actionableReasons = theoryQuestion && problem ? theoryActionableReasons(problem.reasons) : problem?.reasons ?? [];
-  const attention = actionableReasons.length > 0;
-  const missingModel = theoryQuestion && member.hasModelAnswer === false;
-  const missingRubric = theoryQuestion && member.hasMarkingGuide === false;
-  const showSetup = theoryQuestion && (missingModel || missingRubric);
+  const isTheory = member.questionType === "theory";
+  const theoryQuestion = isTheory;
+  const actionableReasons = isTheory && problem ? theoryActionableReasons(problem.reasons) : problem?.reasons ?? [];
+  const missingModel = isTheory && member.hasModelAnswer === false;
+  const missingRubric = isTheory && member.hasMarkingGuide === false;
+  const softAttention = missingModel || missingRubric;
+  const attention = softAttention || actionableReasons.length > 0;
+  const showSetup = softAttention;
+  const showReview = isTheory && attention;
 
   return (
     <li id={`question-${member.questionId}`} className={styles.member} data-attention={attention || undefined} data-selectable={selectable || undefined}>
@@ -154,12 +156,15 @@ function QuestionRow({
           {attention ? <span className={styles.attentionTag}>{t("needsAttention")}</span> : null}
           {!attention && member.questionStatus === "draft" ? <span className={styles.draftTag}>{t("statuses.draft")}</span> : null}
           <span>{t(`types.${member.questionType}`)}</span>
-          {theoryQuestion ? <span>{questionCode}</span> : null}
-          {theoryQuestion ? <span>{member.marks != null ? t("marksMeta", { marks: member.marks }) : t("noMarks")}</span> : null}
+          {isTheory ? (
+            <span>{t("theoryPaperLabel", { theory: member.sourceNumber ?? "?", position: number })}</span>
+          ) : (
+            <span>{original}</span>
+          )}
+          {isTheory ? <span>{member.marks != null ? t("marksMeta", { marks: member.marks }) : t("noMarks")}</span> : null}
           {member.topicName ? <span>{member.topicName}</span> : null}
-          {theoryQuestion ? null : <span>{original}</span>}
         </p>
-        {attention ? (
+        {actionableReasons.length ? (
           <ul className={styles.memberReasons}>
             {actionableReasons.map((reason) => (
               <li key={reason}>{t(`questionReasons.${reason}` as "questionReasons.needs_review")}</li>
@@ -171,6 +176,13 @@ function QuestionRow({
             {missingModel ? <li>{t("noModelAnswer")}</li> : null}
             {missingRubric ? <li>{t("noMarkingGuide")}</li> : null}
           </ul>
+        ) : null}
+        {showReview ? (
+          <div className={styles.memberReviewAction}>
+            <Link href={reviewHref} className={cn(styles.btn, styles.btnSecondary)} data-testid={`review-answer-${member.questionId}`}>
+              {t("reviewAnswerAndMarks")}
+            </Link>
+          </div>
         ) : null}
         {numberOpen && !readOnly ? (
           <form action={saveNumber} className={styles.inlineForm} aria-busy={savingNumber || undefined}>
@@ -452,11 +464,11 @@ export function ExamPaperMembers({
         </p>
       ) : null}
       {members.length ? (
-        <nav className={styles.ruleChips} aria-label={t("memberFilters.label")}>
+        <nav className={cn(styles.ruleChips, styles.memberFilters)} aria-label={t("memberFilters.label")} data-testid="paper-member-filters">
           {filterChips.map((chip) => (
             <Link
               key={chip.key}
-              href={withQuery(pageHref, { tab: "questions", memberFilter: chip.key === "all" ? null : chip.key, show: null, edit: null, add: null })}
+              href={withQuery(pageHref, { tab: "questions", memberFilter: chip.key === "all" ? null : chip.key, show: null, edit: null, add: null, review: null })}
               className={styles.ruleChip}
               data-selected={memberFilter === chip.key ? "true" : undefined}
               aria-current={memberFilter === chip.key ? "true" : undefined}
@@ -498,7 +510,6 @@ export function ExamPaperMembers({
                 position={index + 1}
                 total={members.length}
                 problem={problemsById.get(member.questionId)}
-                theoryPaper={theoryPaper}
                 saveAction={saveAction}
                 moveAction={moveAction}
                 removeAction={removeAction}
@@ -509,6 +520,7 @@ export function ExamPaperMembers({
                 onSetMarks={(questionId) => openMarks([questionId])}
                 onNotice={setNotice}
                 editHref={questionEditHref(member.questionId, paperReturn, paperQueue)}
+                reviewHref={`${withQuery(pageHref, { tab: "questions", memberFilter: "attention", review: member.questionId })}#paper-answer-${member.questionId}`}
               />
             );
           })}

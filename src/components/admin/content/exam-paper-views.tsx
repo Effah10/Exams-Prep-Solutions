@@ -287,6 +287,8 @@ export async function ExamPaperDetailView({
   editing = false,
   adding = false,
   memberFilter = "all",
+  reviewQuestionId = null,
+  answerReviewRows = null,
 }: {
   paper: ExamPaperRecord;
   subjects: AdminSubjectRow[];
@@ -311,6 +313,8 @@ export async function ExamPaperDetailView({
   editing?: boolean;
   adding?: boolean;
   memberFilter?: ExamPaperMemberFilter;
+  reviewQuestionId?: string | null;
+  answerReviewRows?: import("@/lib/content/paper-answers-review").PaperAnswerReviewRow[] | null;
 }) {
   const t = await getTranslations("admin.examPapers");
   const locale = await getLocale();
@@ -405,7 +409,12 @@ export async function ExamPaperDetailView({
             paperType={paper.paperType ?? "mixed"}
           />
           {paper.paperType === "theory" || paper.paperType === "mixed" || paper.members.some((member) => member.questionType === "theory") ? (
-            <ExamPaperAnswersReview paperId={paper.id} readOnly={!canModify} />
+            <ExamPaperAnswersReview
+              paperId={paper.id}
+              readOnly={!canModify}
+              focusQuestionId={reviewQuestionId}
+              initialRows={answerReviewRows}
+            />
           ) : null}
         </>
       )}
