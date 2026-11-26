@@ -138,20 +138,13 @@ export function TheoryResultsView({
       {assessment ? (
         <section className={styles.assessed} data-testid="theory-assessed">
           <h2>{tProgress("resultReadyTitle")}</h2>
-          <p className={styles.assessedScore} data-testid="theory-raw-score">
-            {t("assessed.score", {
-              awarded: format.number(assessment.awarded),
-              maximum: format.number(assessment.maximum),
-              percentage: format.number(assessment.percentage),
-            })}
-          </p>
           <p data-testid="practice-paper-percentage">
             {t("assessed.practicePaperPercentage", { percentage: format.number(assessment.percentage) })}
           </p>
           {assessment.weightingMode === "components" && assessment.components.length ? (
             <ul data-testid="theory-weighted-components">
               {assessment.components.map((component) => (
-                <li key={component.key}>
+                <li key={component.key} data-testid={`theory-component-${component.key}`}>
                   {t("assessed.componentLine", {
                     label: component.label,
                     earned: format.number(component.earned),
@@ -162,6 +155,30 @@ export function TheoryResultsView({
                 </li>
               ))}
             </ul>
+          ) : (
+            <p className={styles.assessedScore} data-testid="theory-raw-score">
+              {t("assessed.score", {
+                awarded: format.number(assessment.awarded),
+                maximum: format.number(assessment.maximum),
+                percentage: format.number(assessment.percentage),
+              })}
+            </p>
+          )}
+          {assessment.weightingMode === "components" &&
+          assessment.rawEarned != null &&
+          assessment.rawAttainable != null ? (
+            <p className={styles.hint} data-testid="theory-raw-marks">
+              {t("assessed.rawMarks", {
+                awarded: format.number(assessment.rawEarned),
+                maximum: format.number(assessment.rawAttainable),
+                percentage: format.number(
+                  assessment.rawPercentage ??
+                    (assessment.rawAttainable > 0
+                      ? Math.round((10000 * assessment.rawEarned) / assessment.rawAttainable) / 100
+                      : 0),
+                ),
+              })}
+            </p>
           ) : null}
           {markedOn ? <p>{t("assessed.markedOn", { when: markedOn })}</p> : null}
           {submitted ? <p>{t("submittedOn", { when: submitted })}</p> : null}

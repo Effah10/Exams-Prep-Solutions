@@ -132,7 +132,19 @@ test("students only receive a result once it is marked", () => {
   assert.equal(parseTheoryAssessmentResult({ status: "in_progress", awarded: 5 }), null);
   assert.deepEqual(
     parseTheoryAssessmentResult({ status: "marked", awarded: 42, maximum: 60, percentage: 70, assessedAt: "2026-10-13T10:00:00Z" }),
-    { status: "marked", awarded: 42, maximum: 60, percentage: 70, assessedAt: "2026-10-13T10:00:00Z" },
+    {
+      status: "marked",
+      awarded: 42,
+      maximum: 60,
+      percentage: 70,
+      assessedAt: "2026-10-13T10:00:00Z",
+      resultLabel: "practicePaperPercentage",
+      weightingMode: "unweighted",
+      components: [],
+      rawEarned: null,
+      rawAttainable: null,
+      rawPercentage: null,
+    },
   );
   const session = parsePastPaperSession({
     attemptId: ID, subjectId: "s", learningMode: "past_paper", status: "submitted", startedAt: "2026-10-13T09:00:00Z",

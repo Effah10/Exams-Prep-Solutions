@@ -8,7 +8,6 @@ import {
   emptyMarkingSchemeRules,
   parseMarkingScheme,
   resolveSchemeSource,
-  rulesFromLegacySelection,
   validateMarkingSchemeRules,
   type PaperMarkingScheme,
   type PaperMarkingSchemeRules,
@@ -162,31 +161,4 @@ export async function saveMarkingSchemeTemplateAction(input: {
   const id = data && typeof data === "object" && "id" in data ? String((data as { id: unknown }).id) : "";
   if (!id) return { error: "saveFailed" };
   return { ok: true, id };
-}
-
-/** Seed editor draft from legacy selection when no scheme exists yet. */
-export function legacySchemeDraft(input: {
-  questionSelectionRule: string | null;
-  questionSelectionConfig: {
-    count?: number | null;
-    requiredQuestionIds?: string[];
-    additionalCount?: number | null;
-  } | null;
-  instructions: string | null;
-}): { rules: PaperMarkingSchemeRules; source: string; verified: boolean; practiceFallback: boolean; conflicts: string[] } {
-  const rules = rulesFromLegacySelection(input);
-  const meta = resolveSchemeSource({
-    printedInstructions: input.instructions,
-    printedMarksFound: Boolean(input.instructions && /\bmarks?\b/i.test(input.instructions)),
-    extractedMarksFound: false,
-    staffEdited: false,
-    verified: false,
-  });
-  return {
-    rules,
-    source: meta.source,
-    verified: false,
-    practiceFallback: meta.practiceFallback,
-    conflicts: meta.conflicts,
-  };
 }

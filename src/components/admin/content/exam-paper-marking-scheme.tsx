@@ -6,7 +6,6 @@ import { useTranslations } from "next-intl";
 import common from "@/components/admin/content/admin-content.module.css";
 import styles from "@/components/admin/content/exam-paper.module.css";
 import {
-  legacySchemeDraft,
   listMarkingSchemeTemplatesAction,
   readPaperMarkingSchemeAction,
   saveMarkingSchemeTemplateAction,
@@ -15,6 +14,7 @@ import {
 } from "@/lib/content/marking-scheme-actions";
 import {
   emptyMarkingSchemeRules,
+  legacySchemeDraft,
   type PaperMarkingScheme,
   type PaperMarkingSchemeRules,
   type SchemeComponent,

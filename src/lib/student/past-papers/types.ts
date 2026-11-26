@@ -68,6 +68,10 @@ export type TheoryAssessmentResult =
       resultLabel: "practicePaperPercentage";
       weightingMode: "unweighted" | "components";
       components: TheoryScoreComponent[];
+      /** Raw mark sum; must not replace weighted percentage when components are set. */
+      rawEarned: number | null;
+      rawAttainable: number | null;
+      rawPercentage: number | null;
     };
 
 export type TheoryPastPaperQuestion = {

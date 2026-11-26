@@ -1,6 +1,6 @@
 import "server-only";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { parsePastPaperSession } from "./parse";
+import { applyScoreBreakdown, parsePastPaperSession } from "./parse";
 import { isTheoryPastPaper, type AnyPastPaperSession, type StudentExamPaper, type StudentPaper } from "./types";
 export type SubjectPapersResult = {status:"ok"; entitled:boolean; papers:StudentPaper[]}|{status:"unavailable"|"error"};
 
@@ -38,6 +38,17 @@ export async function loadPastPaperSession(attemptId:string): Promise<{status:"o
     const {data,error}=await supabase.rpc("student_open_learning_attempt",{p_attempt_id:attemptId});
     if(error) return {status:error.message.includes("NOT_FOUND")?"not_found":"error"};
     let parsed = parsePastPaperSession(data);
+    if (isTheoryPastPaper(parsed) && parsed.assessment?.status === "marked") {
+      const { data: breakdown } = await supabase.rpc("student_attempt_score_breakdown", {
+        p_attempt_id: attemptId,
+      });
+      if (breakdown) {
+        parsed = {
+          ...parsed,
+          assessment: applyScoreBreakdown(parsed.assessment, breakdown),
+        };
+      }
+    }
     try {
       if (isTheoryPastPaper(parsed)) {
         const { signTheorySessionAssets } = await import("@/lib/content/sign-eps-assets");

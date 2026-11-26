@@ -2544,6 +2544,7 @@
         "percentage": "{percentage}%",
         "practicePaperPercentage": "Practice paper percentage: {percentage}%",
         "componentLine": "{label}: {earned} / {attainable} → {contribution}% (weight {weight}%)",
+        "rawMarks": "Raw marks: {awarded} / {maximum} ({percentage}%) — not the practice result when weights apply",
         "markedOn": "Marked {when}",
         "questionMarks": "{awarded} / {maximum} marks",
         "partMarks": "Marks: {awarded} / {maximum}",

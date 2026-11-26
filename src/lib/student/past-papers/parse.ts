@@ -103,16 +103,39 @@ export function parseTheoryAssessmentResult(raw: unknown): TheoryAssessmentResul
       };
     })
     .filter((item): item is NonNullable<typeof item> => Boolean(item));
+  const breakdownPercentage = numberOrNull(breakdown?.percentage);
+  const resolvedPercentage =
+    weightingMode === "components" && breakdownPercentage != null ? breakdownPercentage : percentage;
   return {
     status: "marked",
     awarded,
     maximum,
-    percentage,
+    percentage: resolvedPercentage,
     assessedAt: row.assessedAt ? String(row.assessedAt) : null,
     resultLabel: "practicePaperPercentage",
     weightingMode,
     components,
+    rawEarned: numberOrNull(breakdown?.rawEarned) ?? (weightingMode === "components" ? awarded : null),
+    rawAttainable: numberOrNull(breakdown?.rawAttainable) ?? (weightingMode === "components" ? maximum : null),
+    rawPercentage: numberOrNull(breakdown?.rawPercentage),
   };
+}
+
+/** Merge a saved / RPC score breakdown onto a marked assessment (weighted wins). */
+export function applyScoreBreakdown(
+  assessment: TheoryAssessmentResult,
+  breakdown: unknown,
+): TheoryAssessmentResult {
+  if (assessment.status !== "marked" || !breakdown || typeof breakdown !== "object") return assessment;
+  const enriched = parseTheoryAssessmentResult({
+    status: "marked",
+    awarded: assessment.awarded,
+    maximum: assessment.maximum,
+    percentage: assessment.percentage,
+    assessedAt: assessment.assessedAt,
+    scoreBreakdown: breakdown,
+  });
+  return enriched ?? assessment;
 }
 
 function parseSelectionConfig(value: unknown): TheoryPastPaperSession["paper"]["questionSelectionConfig"] {

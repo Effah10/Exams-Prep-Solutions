@@ -62,7 +62,19 @@ function ResultsInner() {
     percentage: null,
     counts: { answered, unanswered },
     assessment: marked
-      ? { status: "marked", awarded: 14, maximum: 20, percentage: 70, assessedAt: "2026-10-13T09:15:00.000Z" }
+      ? {
+          status: "marked",
+          awarded: 14,
+          maximum: 20,
+          percentage: 70,
+          assessedAt: "2026-10-13T09:15:00.000Z",
+          resultLabel: "practicePaperPercentage",
+          weightingMode: "unweighted",
+          components: [],
+          rawEarned: null,
+          rawAttainable: null,
+          rawPercentage: null,
+        }
       : { status: "awaiting" },
     questions: [
       {

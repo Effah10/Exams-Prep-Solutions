@@ -67,7 +67,19 @@ test("marked theory results keep authoritative scores and never invent missing m
     }],
   });
   if(session.delivery!=="theory") throw new Error("expected theory");
-  assert.deepEqual(session.assessment,{status:"marked",awarded:10,maximum:10,percentage:100,assessedAt:"2026-10-27T20:01:00Z"});
+  assert.deepEqual(session.assessment,{
+    status:"marked",
+    awarded:10,
+    maximum:10,
+    percentage:100,
+    assessedAt:"2026-10-27T20:01:00Z",
+    resultLabel:"practicePaperPercentage",
+    weightingMode:"unweighted",
+    components:[],
+    rawEarned:null,
+    rawAttainable:null,
+    rawPercentage:null,
+  });
   assert.equal(session.questions[0].result?.awarded,10);
   assert.equal(session.questions[0].result?.comment,"Clear explanations.");
   const zero=parsePastPaperSession({

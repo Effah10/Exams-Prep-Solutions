@@ -287,7 +287,7 @@ export function attainableQuestionIds(
   const allIds = questions.map((q) => q.questionId);
   const issues: string[] = [];
 
-  if (mode === "answer_all" || mode === "") {
+  if (mode === "answer_all") {
     return { requiredIds: allIds, optionalSlots: 0, issues };
   }
 
@@ -588,11 +588,11 @@ export function parseMarkingScheme(raw: unknown): PaperMarkingScheme | null {
       .filter((item): item is QuestionMarkException => Boolean(item)),
     weighting: {
       mode: text(weightingRaw.mode) === "components" ? "components" : "unweighted",
-      components: componentsRaw
-        .map((item) => {
-          const c = record(item);
-          if (!c) return null;
-          return {
+      components: componentsRaw.flatMap((item): SchemeComponent[] => {
+        const c = record(item);
+        if (!c) return [];
+        return [
+          {
             key: text(c.key),
             label: text(c.label),
             weightPercent: numberOrNull(c.weightPercent) ?? 0,
@@ -602,9 +602,9 @@ export function parseMarkingScheme(raw: unknown): PaperMarkingScheme | null {
             questionKinds: Array.isArray(c.questionKinds)
               ? c.questionKinds.filter((k): k is "objective" | "theory" => k === "objective" || k === "theory")
               : undefined,
-          };
-        })
-        .filter((item): item is SchemeComponent => Boolean(item)),
+          },
+        ];
+      }),
     },
   };
 
@@ -665,4 +665,31 @@ export function rulesFromLegacySelection(input: {
     rules.selection.additionalCount = input.questionSelectionConfig?.additionalCount ?? null;
   }
   return rules;
+}
+
+/** Seed editor draft from legacy selection when no scheme row exists yet. */
+export function legacySchemeDraft(input: {
+  questionSelectionRule: string | null;
+  questionSelectionConfig: {
+    count?: number | null;
+    requiredQuestionIds?: string[];
+    additionalCount?: number | null;
+  } | null;
+  instructions: string | null;
+}): { rules: PaperMarkingSchemeRules; source: string; verified: boolean; practiceFallback: boolean; conflicts: string[] } {
+  const rules = rulesFromLegacySelection(input);
+  const meta = resolveSchemeSource({
+    printedInstructions: input.instructions,
+    printedMarksFound: Boolean(input.instructions && /\bmarks?\b/i.test(input.instructions)),
+    extractedMarksFound: false,
+    staffEdited: false,
+    verified: false,
+  });
+  return {
+    rules,
+    source: meta.source,
+    verified: false,
+    practiceFallback: meta.practiceFallback,
+    conflicts: meta.conflicts,
+  };
 }

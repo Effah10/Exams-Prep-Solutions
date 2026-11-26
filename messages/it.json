@@ -2369,7 +2369,8 @@
         "comment": "Marker's comment",
         "noComment": "No feedback was saved for this answer.",
         "practicePaperPercentage": "Practice paper percentage: {percentage}%",
-        "componentLine": "{label}: {earned} / {attainable} → {contribution}% (weight {weight}%)"
+        "componentLine": "{label}: {earned} / {attainable} → {contribution}% (weight {weight}%)",
+        "rawMarks": "Raw marks: {awarded} / {maximum} ({percentage}%) — not the practice result when weights apply"
       },
       "errors": {
         "start": "Impossibile avviare questa prova. Riprova.",

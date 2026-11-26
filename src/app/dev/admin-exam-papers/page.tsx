@@ -339,6 +339,10 @@ const MIXED_REVIEW_ROWS: PaperAnswerReviewRow[] = [
     importedSuggestion: "A curve that shows the maximum combinations of two goods that can be produced with available resources.",
     hasStaffModelAnswer: false,
     hasStaffPoints: false,
+    studentMaximum: 2,
+    creditCap: 2,
+    marksValidation: null,
+    diagramFlag: null,
     updatedAt: "2026-11-26T08:00:00.000Z",
   },
 ];
