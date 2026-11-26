@@ -156,8 +156,9 @@ begin
 end;
 $$;
 
-revoke all on function public.attempt_marking_score_breakdown(uuid, numeric, numeric) from public, anon;
-grant execute on function public.attempt_marking_score_breakdown(uuid, numeric, numeric) to authenticated, service_role;
+-- Direct client execute revoked in 123; keep service_role for trusted callers.
+revoke all on function public.attempt_marking_score_breakdown(uuid, numeric, numeric) from public, anon, authenticated;
+grant execute on function public.attempt_marking_score_breakdown(uuid, numeric, numeric) to service_role;
 
 create or replace function public.theory_assessment_score_breakdown(
   p_awarded numeric,
