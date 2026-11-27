@@ -16,6 +16,7 @@ import {
   meaningfulPoints,
   resolveMarksSource,
   suggestionBlocksToText,
+  suggestionDraftSource,
   suggestionPointsFromContent,
   summarizePrepareReport,
   validatePointsAgainstScheme,
@@ -44,8 +45,9 @@ async function persistReviewDraft(
   questionId: string,
   modelAnswer: string,
   points: { text: string; marks: number }[],
+  draftSource: AnswerSource,
 ): Promise<{ ok: true } | { error: "saveFailed" }> {
-  const working = buildSuggestionWorkingContent(modelAnswer, points);
+  const working = buildSuggestionWorkingContent(modelAnswer, points, draftSource);
   const { data, error } = await supabase.rpc("admin_upsert_paper_review_draft", {
     p_question_id: questionId,
     p_working: working,
@@ -78,7 +80,14 @@ export async function listPaperAnswerReviewsAction(
 
   const suggestionByQuestion = new Map<
     string,
-    { text: string; points: { text: string; marks: number }[]; approval: SuggestionApproval; provenance: string }
+    {
+      text: string;
+      points: { text: string; marks: number }[];
+      approval: SuggestionApproval;
+      provenance: string;
+      draftSource: AnswerSource | null;
+      isReviewDraft: boolean;
+    }
   >();
   if (theoryIds.length) {
     const { data: suggestions } = await supabase
@@ -91,14 +100,17 @@ export async function listPaperAnswerReviewsAction(
       const points = suggestionPointsFromContent(row.working_content);
       if (!text && !points.length) continue;
       const questionId = String(row.question_id);
-      const preferred = row.stable_key === REVIEW_DRAFT_KEY;
+      const isReviewDraft = row.stable_key === REVIEW_DRAFT_KEY;
       const existing = suggestionByQuestion.get(questionId);
-      if (existing && !preferred) continue;
+      // Prefer the paper_review_draft when present so Suggest reload keeps the editable draft.
+      if (existing && !isReviewDraft) continue;
       suggestionByQuestion.set(questionId, {
         text,
         points,
         approval: row.approval_status === "approved" ? "approved" : "unapproved",
         provenance: String(row.provenance ?? "extracted_suggestion"),
+        draftSource: isReviewDraft ? suggestionDraftSource(row.working_content) : null,
+        isReviewDraft,
       });
     }
   }
@@ -142,11 +154,13 @@ export async function listPaperAnswerReviewsAction(
           : staffPoints;
     const answerSource: AnswerSource = staffApproved
       ? "staff"
-      : importedSuggestion
-        ? "imported"
-        : hasStaffModelAnswer
-          ? "staff"
-          : "none";
+      : imported?.isReviewDraft && imported.draftSource
+        ? imported.draftSource
+        : importedSuggestion
+          ? "imported"
+          : hasStaffModelAnswer
+            ? "staff"
+            : "none";
     const studentMaximum = printedMarks ?? paperMarks;
     const creditCap = detectCreditCapFromStem(questionText, 1, studentMaximum);
     const marksValidation =
@@ -328,6 +342,22 @@ export async function suggestPaperAnswerAndMarksAction(input: {
     ? figures.every((figure) => !figure.unreadable && Boolean(figure.src))
     : null;
 
+  // Approved paper_review_draft rows stay as-is — return stored content, do not refresh.
+  if (row.suggestionApproval === "approved" && (row.modelAnswer.trim() || row.points.length)) {
+    return {
+      ok: true,
+      modelAnswer: row.modelAnswer,
+      points: row.points,
+      answerSource: row.answerSource,
+      diagramFlag: row.diagramFlag,
+      creditCap: row.creditCap,
+      studentMaximum: row.studentMaximum,
+      figureReadableForAdmin,
+      figureReadyForGeneration,
+      failureStep: null,
+    };
+  }
+
   if (row.diagramFlag === "unreadable") {
     return { error: "unreadableDiagram" };
   }
@@ -349,7 +379,13 @@ export async function suggestPaperAnswerAndMarksAction(input: {
   }
 
   const supabase = await createSupabaseServerClient();
-  const saved = await persistReviewDraft(supabase, row.questionId, draft.modelAnswer, draft.points);
+  const saved = await persistReviewDraft(
+    supabase,
+    row.questionId,
+    draft.modelAnswer,
+    draft.points,
+    draft.answerSource,
+  );
   if ("error" in saved) return { error: "saveFailed" };
 
   return {
@@ -378,7 +414,12 @@ export async function prepareMissingPaperAnswersAction(
       failed: number;
       flaggedUnreadable: number;
       zeroReason: "nothing_to_prepare" | "all_blocked" | "all_failed" | "all_complete" | null;
-      drafts: Array<{ questionId: string; modelAnswer: string; points: { text: string; marks: number }[] }>;
+      drafts: Array<{
+        questionId: string;
+        modelAnswer: string;
+        points: { text: string; marks: number }[];
+        answerSource: AnswerSource;
+      }>;
     }
   | { error: "permission" | "invalid" | "loadFailed" }
 > {
@@ -389,14 +430,19 @@ export async function prepareMissingPaperAnswersAction(
   if ("error" in listed) return { error: listed.error === "permission" ? "permission" : "loadFailed" };
 
   const supabase = await createSupabaseServerClient();
-  const drafts: Array<{ questionId: string; modelAnswer: string; points: { text: string; marks: number }[] }> = [];
+  const drafts: Array<{
+    questionId: string;
+    modelAnswer: string;
+    points: { text: string; marks: number }[];
+    answerSource: AnswerSource;
+  }> = [];
   let alreadyComplete = 0;
   let blocked = 0;
   let failed = 0;
   let flaggedUnreadable = 0;
 
   for (const row of listed.rows) {
-    if (row.staffApproved) {
+    if (row.staffApproved || row.suggestionApproval === "approved") {
       alreadyComplete += 1;
       continue;
     }
@@ -417,12 +463,23 @@ export async function prepareMissingPaperAnswersAction(
       failed += 1;
       continue;
     }
-    const saved = await persistReviewDraft(supabase, row.questionId, draft.modelAnswer, draft.points);
+    const saved = await persistReviewDraft(
+      supabase,
+      row.questionId,
+      draft.modelAnswer,
+      draft.points,
+      draft.answerSource,
+    );
     if ("error" in saved) {
       failed += 1;
       continue;
     }
-    drafts.push({ questionId: row.questionId, modelAnswer: draft.modelAnswer, points: draft.points });
+    drafts.push({
+      questionId: row.questionId,
+      modelAnswer: draft.modelAnswer,
+      points: draft.points,
+      answerSource: draft.answerSource,
+    });
   }
 
   const prepared = drafts.length;

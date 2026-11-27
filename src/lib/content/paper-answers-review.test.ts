@@ -87,7 +87,7 @@ test("draftAnswerAndMarks fills a known Define stem with a real definition, not 
   });
   assert.match(draft.modelAnswer, /next best alternative forgone/i);
   assert.ok(draft.points.length >= 2);
-  assert.equal(draft.answerSource, "ai");
+  assert.equal(draft.answerSource, "local");
   assert.equal(draft.blockedReason, null);
   assert.equal(isPromptDerivedText(questionText, draft.modelAnswer), false);
   for (const point of draft.points) {
@@ -109,6 +109,24 @@ test("draftAnswerAndMarks refuses an unknown Define stem instead of inventing ge
   assert.equal(draft.modelAnswer, "");
   assert.equal(draft.points.length, 0);
   assert.equal(draft.blockedReason, "nothing_to_draft");
+});
+
+test("review draft working content preserves draftSource across reload payloads", async () => {
+  const { buildSuggestionWorkingContent, suggestionDraftSource, suggestionBlocksToText, suggestionPointsFromContent } =
+    await import("./paper-answers-review.ts");
+  const working = buildSuggestionWorkingContent(
+    "Opportunity cost is the value of the next best alternative forgone when a choice is made.",
+    [
+      { text: "Defines opportunity cost as the next best alternative forgone", marks: 1 },
+      { text: "Links the idea to a choice between alternatives", marks: 1 },
+    ],
+    "local",
+  );
+  assert.equal(working.draftSource, "local");
+  assert.equal(suggestionDraftSource(working), "local");
+  assert.match(suggestionBlocksToText(working), /opportunity cost/i);
+  assert.equal(suggestionPointsFromContent(working).length, 2);
+  assert.equal(suggestionDraftSource({ blocks: [{ text: "x" }], markingPoints: [] }), null);
 });
 
 test("draftAnswerAndMarks prefers imported solutions and never awards prompt copies", async () => {

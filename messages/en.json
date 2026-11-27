@@ -4790,6 +4790,7 @@
           "staff": "staff edit",
           "imported": "imported suggestion",
           "ai": "AI draft",
+          "local": "local draft",
           "none": "none yet"
         },
         "suggestionStatus": "Suggestion: {status}",

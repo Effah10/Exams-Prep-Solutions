@@ -5,7 +5,7 @@ import {
 } from "./marking-scheme.ts";
 
 export type MarksSource = "printed" | "extracted" | "ai" | "manual";
-export type AnswerSource = "staff" | "imported" | "ai" | "none";
+export type AnswerSource = "staff" | "imported" | "ai" | "local" | "none";
 export type SuggestionApproval = "unapproved" | "approved" | null;
 
 export type PaperAnswerReviewPoint = {
@@ -343,7 +343,7 @@ export function draftAnswerAndMarks(input: {
     return {
       modelAnswer: stemDraft.modelAnswer,
       points: stemDraft.points,
-      answerSource: "ai",
+      answerSource: "local",
       diagramFlag,
       creditCap,
       blockedReason: null,
@@ -470,7 +470,12 @@ export function suggestionPointsFromContent(content: unknown): PaperAnswerReview
 export function buildSuggestionWorkingContent(
   modelAnswer: string,
   points: readonly PaperAnswerReviewPoint[],
-): { blocks: Array<{ text: string }>; markingPoints: Array<{ text: string; marks: number }> } {
+  draftSource: AnswerSource = "local",
+): {
+  blocks: Array<{ text: string }>;
+  markingPoints: Array<{ text: string; marks: number }>;
+  draftSource: AnswerSource;
+} {
   return {
     blocks: modelAnswer
       .split(/\n+/)
@@ -478,7 +483,16 @@ export function buildSuggestionWorkingContent(
       .filter(Boolean)
       .map((text) => ({ text })),
     markingPoints: meaningfulPoints(points).map((point) => ({ text: point.text, marks: point.marks })),
+    draftSource,
   };
+}
+
+/** Read the persisted Suggest/prepare source from a review-draft working_content payload. */
+export function suggestionDraftSource(content: unknown): AnswerSource | null {
+  if (!content || typeof content !== "object") return null;
+  const raw = (content as { draftSource?: unknown }).draftSource;
+  if (raw === "staff" || raw === "imported" || raw === "ai" || raw === "local" || raw === "none") return raw;
+  return null;
 }
 
 /** Propose marking points from an existing answer when none were supplied. */

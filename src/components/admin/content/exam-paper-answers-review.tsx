@@ -43,7 +43,10 @@ function ReviewCard({
   readOnly: boolean;
   focus: boolean;
   onApproved: (questionId: string) => void;
-  onDraftSaved: (questionId: string, draft: { modelAnswer: string; points: PaperAnswerReviewPoint[] }) => void;
+  onDraftSaved: (
+    questionId: string,
+    draft: { modelAnswer: string; points: PaperAnswerReviewPoint[]; answerSource: PaperAnswerReviewRow["answerSource"] },
+  ) => void;
 }) {
   const t = useTranslations("admin.examPapers");
   const cardRef = useRef<HTMLElement | null>(null);
@@ -130,7 +133,11 @@ function ReviewCard({
         setMarksEntry("manual");
         setPoints([{ text: "", marks: result.studentMaximum ?? 1 }]);
       }
-      onDraftSaved(row.questionId, { modelAnswer: result.modelAnswer, points: result.points });
+      onDraftSaved(row.questionId, {
+        modelAnswer: result.modelAnswer,
+        points: result.points,
+        answerSource: result.answerSource,
+      });
       setStatusNote(t("answersReview.draftReady"));
     });
   };
@@ -371,7 +378,10 @@ export function ExamPaperAnswersReview({
   const router = useRouter();
   const [rows, setRows] = useState<PaperAnswerReviewRow[] | null>(initialRows ?? null);
   const [draftOverrides, setDraftOverrides] = useState<
-    Record<string, { modelAnswer: string; points: PaperAnswerReviewPoint[] }>
+    Record<
+      string,
+      { modelAnswer: string; points: PaperAnswerReviewPoint[]; answerSource: PaperAnswerReviewRow["answerSource"] }
+    >
   >({});
   const [error, setError] = useState<string | null>(null);
   const [prepareNotice, setPrepareNotice] = useState<string | null>(null);
@@ -389,9 +399,16 @@ export function ExamPaperAnswersReview({
         setError(t(`answersReview.errors.${result.error}`));
         return;
       }
-      const next: Record<string, { modelAnswer: string; points: PaperAnswerReviewPoint[] }> = {};
+      const next: Record<
+        string,
+        { modelAnswer: string; points: PaperAnswerReviewPoint[]; answerSource: PaperAnswerReviewRow["answerSource"] }
+      > = {};
       for (const draft of result.drafts) {
-        next[draft.questionId] = { modelAnswer: draft.modelAnswer, points: draft.points };
+        next[draft.questionId] = {
+          modelAnswer: draft.modelAnswer,
+          points: draft.points,
+          answerSource: draft.answerSource,
+        };
       }
       setDraftOverrides(next);
       if (result.prepared === 0 && result.zeroReason) {
@@ -501,7 +518,7 @@ export function ExamPaperAnswersReview({
                   ...row,
                   modelAnswer: row.staffApproved ? row.modelAnswer : override.modelAnswer || row.modelAnswer,
                   points: row.staffApproved ? row.points : override.points.length ? override.points : row.points,
-                  answerSource: row.staffApproved ? row.answerSource : ("ai" as const),
+                  answerSource: row.staffApproved ? row.answerSource : override.answerSource || row.answerSource,
                 }
               : row;
             return (

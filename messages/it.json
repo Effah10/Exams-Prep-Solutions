@@ -5094,6 +5094,7 @@
           "staff": "staff edit",
           "imported": "imported suggestion",
           "ai": "AI draft",
+          "local": "bozza locale",
           "none": "none yet"
         },
         "suggestionStatus": "Suggestion: {status}",
