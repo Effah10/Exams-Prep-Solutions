@@ -87,6 +87,52 @@ test("weights must total 100%", () => {
   assert.ok(validateMarkingSchemeRules(rules, []).includes("weights_must_total_100"));
 });
 
+test("blank weight percent is weight_percent_required, not a generic invalid blob", () => {
+  const rules = emptyMarkingSchemeRules();
+  rules.weighting = {
+    mode: "components",
+    components: [
+      { key: "objective", label: "Objective", weightPercent: 60, questionKinds: ["objective"] },
+      { key: "theory", label: "Theory", weightPercent: 0, questionKinds: ["theory"] },
+    ],
+  };
+  const issues = validateMarkingSchemeRules(rules, []);
+  assert.ok(issues.includes("weight_percent_required"));
+  assert.ok(!issues.includes("weight_component_invalid"));
+});
+
+test("mixed section summary and calculate-from-total practice split", async () => {
+  const { seedMixedSectionSelection, summarizeMixedSelection, calculatePracticeWeightsFromPaperTotal } = await import(
+    "./marking-scheme.ts"
+  );
+  const members = [
+    ...Array.from({ length: 50 }, (_, i) => ({
+      questionId: `10000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+      questionType: "objective",
+      marks: 1,
+    })),
+    ...Array.from({ length: 8 }, (_, i) => ({
+      questionId: `20000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+      questionType: "theory",
+      marks: 20,
+    })),
+  ];
+  const seeded = seedMixedSectionSelection(members, { theoryPick: 4 });
+  assert.equal(seeded.selection.mode, "sections");
+  const summary = summarizeMixedSelection({ ...emptyMarkingSchemeRules(), selection: seeded.selection }, members);
+  assert.match(summary.plain, /Objective: answer all 50/i);
+  assert.match(summary.plain, /Theory: answer 4 of 8/i);
+  const calc = calculatePracticeWeightsFromPaperTotal({
+    members,
+    rules: { ...emptyMarkingSchemeRules(), selection: seeded.selection },
+    paperTotal: 100,
+  });
+  assert.equal(calc.objectiveRaw, 50);
+  assert.equal(calc.theoryRaw, 50);
+  assert.equal(calc.objectivePercent, 50);
+  assert.equal(calc.theoryPercent, 50);
+});
+
 test("compulsory + optional sections: unused optionals excluded; unanswered required stay in denominator", () => {
   const a1 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
   const a2 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2";

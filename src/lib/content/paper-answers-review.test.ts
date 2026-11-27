@@ -111,6 +111,19 @@ test("draftAnswerAndMarks refuses an unknown Define stem instead of inventing ge
   assert.equal(draft.blockedReason, "nothing_to_draft");
 });
 
+test("recovered figure caption with a working eps-asset is readable", async () => {
+  const { extractFigures, detectDiagramFlag, isBareMarkPlaceholder, meaningfulPoints } = await import("./paper-answers-review.ts");
+  const text =
+    "Study the diagram.\n\n![Recovered figure for paragraph 422](eps-asset:batch/assets/tax-graph.png.png)";
+  const figures = extractFigures(text);
+  assert.equal(figures.length, 1);
+  assert.equal(figures[0]!.unreadable, false);
+  assert.equal(detectDiagramFlag(text), "ok");
+  assert.equal(isBareMarkPlaceholder({ text: "1", marks: 1 }), true);
+  assert.equal(meaningfulPoints([{ text: "1", marks: 1 }]).length, 0);
+  assert.equal(meaningfulPoints([{ text: "Defines opportunity cost", marks: 1 }]).length, 1);
+});
+
 test("review draft working content preserves draftSource across reload payloads", async () => {
   const { buildSuggestionWorkingContent, suggestionDraftSource, suggestionBlocksToText, suggestionPointsFromContent } =
     await import("./paper-answers-review.ts");

@@ -27,6 +27,23 @@ export type MarkingSchemeTemplateRow = {
   conflicts: string[];
 };
 
+export async function setExamPaperAiTheoryMarkingAction(input: {
+  paperId: string;
+  enabled: boolean;
+}): Promise<{ ok: true; enabled: boolean } | { error: "permission" | "invalid" | "saveFailed" }> {
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { error: "permission" };
+  if (!isUuid(input.paperId)) return { error: "invalid" };
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc("admin_set_exam_paper_ai_theory_marking", {
+    p_paper_id: input.paperId,
+    p_enabled: input.enabled,
+  });
+  if (error) return { error: "saveFailed" };
+  revalidatePath(`${adminRoutes.examPapers}/${input.paperId}`);
+  return { ok: true, enabled: data === true };
+}
+
 export async function readPaperMarkingSchemeAction(
   paperId: string,
 ): Promise<{ ok: true; scheme: PaperMarkingScheme | null } | { error: "permission" | "invalid" | "loadFailed" }> {

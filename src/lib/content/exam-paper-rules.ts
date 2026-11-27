@@ -122,6 +122,8 @@ export type ExamPaperPublication = {
   memberCount: number;
   expectedQuestionCount: number | null;
   questionsConfirmed: boolean;
+  /** When true, missing manual model answers/points do not block mixed theory publication. */
+  aiTheoryMarking?: boolean;
   missingDetails: string[];
   paperIssues: string[];
   draftQuestionIds: string[];
@@ -171,6 +173,8 @@ export type ExamPaperRecord = ExamPaperListItem & {
   questionSelectionConfig: { count?: number | null; requiredQuestionIds?: string[]; additionalCount?: number | null } | null;
   firstPublishedAt: string | null;
   lastPublishedAt: string | null;
+  /** Paper-level AI theory marking — publish without staff-authored guides when content is deliverable. */
+  aiTheoryMarking: boolean;
   members: ExamPaperMember[];
   publication: ExamPaperPublication;
 };

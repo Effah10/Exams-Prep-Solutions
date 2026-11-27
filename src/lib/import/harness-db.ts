@@ -404,6 +404,7 @@ export async function loadHarnessExamPaper(paperId: string): Promise<ExamPaperRe
       questionSelectionConfig: row.question_selection_config && typeof row.question_selection_config === "object" ? row.question_selection_config as ExamPaperRecord["questionSelectionConfig"] : null,
       firstPublishedAt: row.first_published_at == null ? null : String(row.first_published_at),
       lastPublishedAt: row.last_published_at == null ? null : String(row.last_published_at),
+      aiTheoryMarking: row.ai_theory_marking === true,
       readiness: {
         ready: ready.ready === true,
         missingDetails: Array.isArray(ready.missingDetails) ? ready.missingDetails.map(String) : [],

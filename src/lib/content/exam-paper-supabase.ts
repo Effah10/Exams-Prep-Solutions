@@ -21,7 +21,7 @@ type Named = { name: string } | { name: string }[] | null;
 const nameOf = (value: Named) => (Array.isArray(value) ? value[0]?.name : value?.name) ?? "";
 
 const PAPER_SELECT =
-  "id, subject_id, title, exam_body, examination, year, paper_number, paper_type, session, country_code, duration_minutes, instructions, expected_question_count, question_selection_rule, question_selection_config, status, first_published_at, last_published_at, updated_at, subjects(name)";
+  "id, subject_id, title, exam_body, examination, year, paper_number, paper_type, session, country_code, duration_minutes, instructions, expected_question_count, question_selection_rule, question_selection_config, status, first_published_at, last_published_at, updated_at, ai_theory_marking, subjects(name)";
 
 type PaperRow = {
   id: string;
@@ -43,6 +43,7 @@ type PaperRow = {
   first_published_at: string | null;
   last_published_at: string | null;
   updated_at: string;
+  ai_theory_marking?: boolean | null;
   subjects: Named;
 };
 
@@ -78,6 +79,7 @@ export function parsePublication(value: unknown): ExamPaperPublication {
     memberCount: Number(row.memberCount) || 0,
     expectedQuestionCount: row.expectedQuestionCount == null ? null : Number(row.expectedQuestionCount),
     questionsConfirmed: row.questionsConfirmed === true,
+    aiTheoryMarking: row.aiTheoryMarking === true,
     missingDetails: list("missingDetails"),
     paperIssues: list("paperIssues"),
     draftQuestionIds: list("draftQuestionIds"),
@@ -233,6 +235,7 @@ export async function getExamPaper(id: string): Promise<{ ok: true; data: ExamPa
       questionSelectionConfig: row.question_selection_config,
       firstPublishedAt: row.first_published_at,
       lastPublishedAt: row.last_published_at,
+      aiTheoryMarking: row.ai_theory_marking === true,
       members: mapped,
       publication,
     },

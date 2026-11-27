@@ -4813,10 +4813,14 @@
           "loadFailed": "Could not load answers for this paper.",
           "marksMismatch": "Marking points do not match the scheme maximum.",
           "unreadableDiagram": "A required diagram is unreadable. Fix the figure before drafting an answer.",
+          "diagramUnavailableToAi": "The figure is available for students, but the drafting service could not load it. Retry once the image is reachable.",
+          "diagramMissingForStudents": "The figure is missing for students. Replace or re-link the asset on the question before publishing.",
           "providerUnavailable": "The drafting service is unavailable. Try again shortly.",
           "nothingToDraft": "No usable draft could be built for this question. Enter a model answer and marking points manually, or attach an imported solution, then Retry.",
           "promptDerived": "The answer still copies the question text. Write a real model answer and marking points before approving."
-        }
+        },
+        "diagramUnavailableToAi": "The figure is available for students, but the drafting service could not load it. Retry once the image is reachable.",
+        "diagramMissingForStudents": "The figure is missing for students. Replace or re-link the asset on the question before publishing."
       },
       "markingScheme": {
         "title": "Paper marking scheme",
@@ -4860,6 +4864,7 @@
           "weights": "Component weights",
           "componentLabel": "Component name",
           "weightPercent": "Weight %",
+          "paperTotal": "Paper total (raw marks)",
           "sectionLabel": "Section name",
           "sectionPick": "Answer how many",
           "reuseTemplate": "Reuse a template",
@@ -4869,7 +4874,15 @@
         "verifiedHint": "Only tick when printed or official weighting has been checked. Practice schemes cannot be verified.",
         "requiredHint": "Tick the compulsory questions. Students must answer these plus the additional optional count.",
         "sectionsHint": "Add sections such as “answer one from A and three from B”. Assign question IDs when editing sections in a later pass; pick counts apply now.",
-        "weightsHint": "Weighted papers must total 100%.",
+        "weightsHint": "Weighted papers must total 100%. Printed raw marks stay separate from these percentage contributions.",
+        "mixedSelectionHint": "Objective and Theory are listed separately. Prefer the printed instructions when setting how many theory questions students must answer.",
+        "sections": {
+          "objective": "Objective",
+          "theoryMode": "Theory",
+          "theoryAll": "Answer all theory questions",
+          "theoryChoose": "Choose N theory questions",
+          "answerAll": "Answer all {count}"
+        },
         "modes": {
           "answer_all": "Answer all",
           "answer_any": "Answer any N",
@@ -4888,6 +4901,24 @@
         "weightOver": "{over}% over 100%.",
         "weightComplete": "Weights total 100%.",
         "weightMust100": "Weights must total 100%.",
+        "calculate": {
+          "button": "Calculate from paper total",
+          "notWaec": "This is a suggested practice split — not an official WAEC weighting.",
+          "live": "Objective raw {objectiveRaw} → {objectivePercent}%. Theory remainder {theoryRaw} of {total} → {theoryPercent}%.",
+          "objectiveExceeds": "Objective raw marks ({objective}) exceed the paper total ({total}). Raise the total or lower objective marks.",
+          "totalInvalid": "Enter a paper total greater than zero."
+        },
+        "aiTheory": {
+          "title": "AI theory marking",
+          "enable": "Allow AI theory marking for this paper",
+          "hint": "When enabled, publication does not require staff-authored model answers or points. Missing guides are prepared later. If AI marking fails, the attempt stays Pending marking for staff review — never a zero or final percentage.",
+          "enabledNotice": "AI theory marking is on for this paper.",
+          "disabledNotice": "AI theory marking is off. Mixed theory questions need approved answers and marks to publish."
+        },
+        "conflictCodes": {
+          "legacy_selection_ambiguous_mixed": "Legacy “answer any N” spanned the whole paper — review Objective and Theory separately.",
+          "theory_marks_unequal_estimate": "Theory question marks differ; the remainder estimate used the highest available marks."
+        },
         "summary": {
           "line": "{selection} {marks} {percent}",
           "answerAll": "Students answer all {count} questions.",
@@ -4914,7 +4945,18 @@
           "permission": "You do not have permission to edit schemes.",
           "invalid": "The scheme is incomplete.",
           "validation": "Fix scheme issues: {issues}",
-          "templateName": "Enter a template name."
+          "templateName": "Enter a template name.",
+          "codes": {
+            "weights_must_total_100": "Weights must total 100%.",
+            "weight_label_required": "Enter a component label.",
+            "weight_percent_required": "Enter a weight greater than 0%.",
+            "weight_percent_range": "Weight must be between 0% and 100%.",
+            "weights_missing": "Add Objective and Theory weights.",
+            "selection_count_invalid": "Enter how many questions students must answer.",
+            "selection_sections_missing": "Add Objective and Theory sections.",
+            "selection_section_pick_invalid": "Theory pick must be between 1 and the available theory questions.",
+            "legacy_selection_ambiguous_mixed": "Review the Objective and Theory selection — the legacy rule was ambiguous."
+          }
         }
       },
       "questionActions": "Actions for question {number}",

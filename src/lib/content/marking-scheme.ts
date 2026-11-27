@@ -208,8 +208,9 @@ export function validateMarkingSchemeRules(
       const total = components.reduce((sum, row) => sum + (Number(row.weightPercent) || 0), 0);
       if (Math.abs(total - 100) > 0.01) issues.push("weights_must_total_100");
       for (const row of components) {
-        if (!row.key.trim() || !row.label.trim()) issues.push("weight_component_invalid");
-        if (!(row.weightPercent > 0)) issues.push("weight_component_invalid");
+        if (!row.key.trim() || !row.label.trim()) issues.push("weight_label_required");
+        if (!(row.weightPercent > 0)) issues.push("weight_percent_required");
+        if (row.weightPercent < 0 || row.weightPercent > 100) issues.push("weight_percent_range");
       }
     }
   }
@@ -677,6 +678,7 @@ export function legacySchemeDraft(input: {
     additionalCount?: number | null;
   } | null;
   instructions: string | null;
+  members?: Array<{ questionId: string; questionType: string; marks: number | null }>;
 }): { rules: PaperMarkingSchemeRules; source: string; verified: boolean; practiceFallback: boolean; conflicts: string[] } {
   const rules = rulesFromLegacySelection(input);
   const meta = resolveSchemeSource({
@@ -686,11 +688,283 @@ export function legacySchemeDraft(input: {
     staffEdited: false,
     verified: false,
   });
+  const conflicts = [...meta.conflicts];
+  const members = input.members ?? [];
+  const hasObjective = members.some((m) => m.questionType === "objective");
+  const hasTheory = members.some((m) => m.questionType === "theory");
+  if (hasObjective && hasTheory) {
+    // Prefer labelled Objective/Theory sections over a single paper-wide “any N of all”.
+    const seeded = seedMixedSectionSelection(members, {
+      theoryPick:
+        input.questionSelectionRule === "answer_any" && input.questionSelectionConfig?.count
+          ? input.questionSelectionConfig.count
+          : null,
+      theoryRequiredIds: input.questionSelectionConfig?.requiredQuestionIds ?? [],
+      theoryAdditional: input.questionSelectionConfig?.additionalCount ?? null,
+      legacyMode: input.questionSelectionRule,
+    });
+    rules.selection = seeded.selection;
+    conflicts.push(...seeded.conflicts);
+  }
   return {
     rules,
     source: meta.source,
     verified: false,
     practiceFallback: meta.practiceFallback,
-    conflicts: meta.conflicts,
+    conflicts: [...new Set(conflicts)],
   };
+}
+
+export type MixedSectionMember = {
+  questionId: string;
+  questionType: string;
+  marks: number | null;
+};
+
+/**
+ * Build Objective + Theory selection sections for a mixed paper.
+ * Ambiguous legacy paper-wide “answer any N of all members” is flagged, not silently kept.
+ */
+export function seedMixedSectionSelection(
+  members: MixedSectionMember[],
+  options: {
+    theoryPick?: number | null;
+    theoryRequiredIds?: string[];
+    theoryAdditional?: number | null;
+    legacyMode?: string | null;
+  } = {},
+): { selection: PaperMarkingSchemeRules["selection"]; conflicts: string[] } {
+  const objectiveIds = members.filter((m) => m.questionType === "objective").map((m) => m.questionId);
+  const theoryIds = members.filter((m) => m.questionType === "theory").map((m) => m.questionId);
+  const conflicts: string[] = [];
+  const legacy = options.legacyMode ?? null;
+  if (
+    legacy === "answer_any" &&
+    options.theoryPick != null &&
+    options.theoryPick > 0 &&
+    options.theoryPick <= members.length &&
+    objectiveIds.length > 0 &&
+    theoryIds.length > 0 &&
+    options.theoryPick !== theoryIds.length
+  ) {
+    // Legacy count spans the whole paper — do not invent Objective/Theory splits silently.
+    conflicts.push("legacy_selection_ambiguous_mixed");
+  }
+
+  let theoryPick = theoryIds.length;
+  let theoryRequired: string[] = [];
+  if (options.theoryRequiredIds?.length) {
+    theoryRequired = options.theoryRequiredIds.filter((id) => theoryIds.includes(id));
+    const additional = options.theoryAdditional ?? 0;
+    theoryPick = theoryRequired.length + Math.max(0, additional);
+  } else if (options.theoryPick != null && options.theoryPick > 0 && options.theoryPick <= theoryIds.length) {
+    theoryPick = options.theoryPick;
+  } else if (
+    legacy === "answer_any" &&
+    options.theoryPick != null &&
+    options.theoryPick <= theoryIds.length &&
+    !conflicts.includes("legacy_selection_ambiguous_mixed")
+  ) {
+    theoryPick = options.theoryPick;
+  }
+
+  const sections: SchemeSection[] = [];
+  if (objectiveIds.length) {
+    sections.push({
+      key: "objective",
+      label: "Objective",
+      questionIds: objectiveIds,
+      pick: objectiveIds.length,
+    });
+  }
+  if (theoryIds.length) {
+    sections.push({
+      key: "theory",
+      label: "Theory",
+      questionIds: theoryIds,
+      pick: Math.min(Math.max(1, theoryPick), theoryIds.length),
+    });
+  }
+  return {
+    selection: { mode: "sections", sections },
+    conflicts,
+  };
+}
+
+/** Plain one-line summary, e.g. “Objective: answer all 50. Theory: answer 4 of 8.” */
+export function summarizeMixedSelection(
+  rules: PaperMarkingSchemeRules,
+  members: MixedSectionMember[],
+): { objective: string | null; theory: string | null; plain: string } {
+  const objectiveCount = members.filter((m) => m.questionType === "objective").length;
+  const theoryCount = members.filter((m) => m.questionType === "theory").length;
+  let objective: string | null = null;
+  let theory: string | null = null;
+
+  if (rules.selection.mode === "sections") {
+    for (const section of rules.selection.sections ?? []) {
+      const total = section.questionIds.length;
+      const line =
+        section.pick >= total
+          ? `answer all ${total}`
+          : `answer ${section.pick} of ${total}`;
+      if (section.key === "objective" || /objective/i.test(section.label)) objective = line;
+      if (section.key === "theory" || /theory/i.test(section.label)) theory = line;
+    }
+  } else if (rules.selection.mode === "answer_all") {
+    if (objectiveCount) objective = `answer all ${objectiveCount}`;
+    if (theoryCount) theory = `answer all ${theoryCount}`;
+  } else if (rules.selection.mode === "answer_any") {
+    const count = rules.selection.count ?? 0;
+    if (objectiveCount && !theoryCount) objective = `answer ${count} of ${objectiveCount}`;
+    else if (theoryCount && !objectiveCount) theory = `answer ${count} of ${theoryCount}`;
+    else {
+      objective = objectiveCount ? `answer all ${objectiveCount}` : null;
+      theory = theoryCount ? `answer ${count} of ${theoryCount}` : null;
+    }
+  }
+
+  if (!objective && objectiveCount) objective = `answer all ${objectiveCount}`;
+  if (!theory && theoryCount) theory = `answer all ${theoryCount}`;
+
+  const parts: string[] = [];
+  if (objective) parts.push(`Objective: ${objective}.`);
+  if (theory) parts.push(`Theory: ${theory}.`);
+  return { objective, theory, plain: parts.join(" ").trim() };
+}
+
+/**
+ * Suggest practice component weights from section attainable marks.
+ * Never labelled as official WAEC — caller must keep source=practice / verified=false.
+ */
+export function calculatePracticeWeightsFromPaperTotal(input: {
+  members: MixedSectionMember[];
+  rules: PaperMarkingSchemeRules;
+  /** Staff-editable paper total. When null, uses objective + theory attainable raw marks. */
+  paperTotal?: number | null;
+}): {
+  objectiveRaw: number;
+  theoryRaw: number;
+  paperTotal: number;
+  objectivePercent: number;
+  theoryPercent: number;
+  components: SchemeComponent[];
+  issues: string[];
+} {
+  const issues: string[] = [];
+  const objectiveMembers = input.members.filter((m) => m.questionType === "objective");
+  const theoryMembers = input.members.filter((m) => m.questionType === "theory");
+
+  const objectiveSection = input.rules.selection.sections?.find(
+    (s) => s.key === "objective" || /objective/i.test(s.label),
+  );
+  const theorySection = input.rules.selection.sections?.find(
+    (s) => s.key === "theory" || /theory/i.test(s.label),
+  );
+
+  const objectivePick = objectiveSection?.pick ?? objectiveMembers.length;
+  const objectiveMarksEach =
+    objectiveMembers.length && objectiveMembers.every((m) => (m.marks ?? 0) > 0)
+      ? Math.min(...objectiveMembers.map((m) => Number(m.marks) || 0))
+      : input.rules.defaultMarksPerQuestion && input.rules.defaultMarksPerQuestion > 0
+        ? input.rules.defaultMarksPerQuestion
+        : 1;
+  const objectiveRaw = round2(objectivePick * objectiveMarksEach);
+
+  let theoryRaw = 0;
+  if (theorySection) {
+    const theoryQs = theoryMembers.filter((m) => theorySection.questionIds.includes(m.questionId));
+    const marks = theoryQs.map((m) => Number(m.marks) || 0).filter((v) => v > 0);
+    if (marks.length && marks.every((v) => v === marks[0])) {
+      theoryRaw = round2(theorySection.pick * marks[0]!);
+    } else if (marks.length) {
+      // Unequal theory marks — sum the top `pick` mark values as an estimate.
+      theoryRaw = round2(
+        [...marks].sort((a, b) => b - a).slice(0, theorySection.pick).reduce((sum, v) => sum + v, 0),
+      );
+      issues.push("theory_marks_unequal_estimate");
+    }
+  } else if (theoryMembers.length) {
+    theoryRaw = round2(theoryMembers.reduce((sum, m) => sum + (Number(m.marks) || 0), 0));
+  }
+
+  const derivedTotal = round2(objectiveRaw + theoryRaw);
+  let paperTotal =
+    input.paperTotal != null && input.paperTotal > 0 ? round2(input.paperTotal) : derivedTotal;
+  if (!(paperTotal > 0)) {
+    issues.push("paper_total_invalid");
+    paperTotal = 100;
+  }
+  if (objectiveRaw > paperTotal) {
+    issues.push("objective_exceeds_paper_total");
+  }
+  const remainderTheory = round2(Math.max(0, paperTotal - objectiveRaw));
+  const objectivePercent =
+    paperTotal > 0 ? round2((objectiveRaw / paperTotal) * 100) : 0;
+  const theoryPercent = round2(100 - objectivePercent);
+
+  if (Math.abs(objectiveRaw + remainderTheory - paperTotal) > 0.01) {
+    issues.push("remainder_mismatch");
+  }
+
+  return {
+    objectiveRaw,
+    theoryRaw: remainderTheory,
+    paperTotal,
+    objectivePercent,
+    theoryPercent,
+    components: [
+      {
+        key: "objective",
+        label: "Objective",
+        weightPercent: objectivePercent,
+        questionKinds: ["objective"],
+      },
+      {
+        key: "theory",
+        label: "Theory",
+        weightPercent: theoryPercent,
+        questionKinds: ["theory"],
+      },
+    ],
+    issues: [...new Set(issues)],
+  };
+}
+
+/** Ensure mixed weighted mode uses exactly the two fixed Objective/Theory rows. */
+export function ensureMixedWeightComponents(components: SchemeComponent[]): SchemeComponent[] {
+  const objective = components.find((c) => c.key === "objective" || /objective/i.test(c.label));
+  const theory = components.find((c) => c.key === "theory" || /theory/i.test(c.label));
+  return [
+    {
+      key: "objective",
+      label: "Objective",
+      weightPercent: Number(objective?.weightPercent) || 0,
+      questionKinds: ["objective"],
+    },
+    {
+      key: "theory",
+      label: "Theory",
+      weightPercent: Number(theory?.weightPercent) || 0,
+      questionKinds: ["theory"],
+    },
+  ];
+}
+
+/** Per-field weight issues for inline UI (replaces a single weight_component_invalid blob). */
+export function weightFieldIssues(components: SchemeComponent[]): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const row of components) {
+    const key = row.key || row.label || "component";
+    const issues: string[] = [];
+    if (!row.key.trim() || !row.label.trim()) issues.push("weight_label_required");
+    if (!(row.weightPercent > 0)) issues.push("weight_percent_required");
+    if (row.weightPercent < 0 || row.weightPercent > 100) issues.push("weight_percent_range");
+    if (issues.length) out[key] = issues;
+  }
+  const total = components.reduce((sum, row) => sum + (Number(row.weightPercent) || 0), 0);
+  if (components.length && Math.abs(total - 100) > 0.01) {
+    out._total = ["weights_must_total_100"];
+  }
+  return out;
 }

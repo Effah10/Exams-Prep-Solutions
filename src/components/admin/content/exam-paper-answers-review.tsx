@@ -162,9 +162,15 @@ function ReviewCard({
           <RichContent
             source={row.questionText}
             resolveAssetUrl={(src) => {
-              const figure = row.figures.find((item) => item.src === src || src.endsWith(item.src) || item.src.endsWith(src.replace(/^eps-asset:/, "")));
-              if (figure && !figure.unreadable && !figure.src.startsWith("eps-asset:")) return figure.src;
               if (src.startsWith("http")) return src;
+              const path = src.startsWith("eps-asset:") ? src.slice("eps-asset:".length) : src;
+              const figure = row.figures.find(
+                (item) =>
+                  item.src === src ||
+                  item.src.includes(path) ||
+                  (!item.src.startsWith("eps-asset:") && path && item.src.includes(path)),
+              );
+              if (figure && !figure.unreadable && figure.src.startsWith("http")) return figure.src;
               return null;
             }}
           />
@@ -203,9 +209,13 @@ function ReviewCard({
         </p>
       </header>
 
-      {diagramFlag === "unreadable" || (hasFigure && row.figures.some((figure) => figure.unreadable || figure.src.startsWith("eps-asset:"))) ? (
+      {hasFigure && row.figures.some((figure) => figure.unreadable) ? (
         <div className={styles.reviewRecovery} role="status" data-testid="paper-answer-diagram-recovery">
-          <p className={styles.error}>{t("answersReview.diagramRecoveryExplain")}</p>
+          <p className={styles.error}>
+            {row.figures.some((figure) => figure.src.startsWith("eps-asset:") || figure.src.startsWith("http"))
+              ? t("answersReview.diagramUnavailableToAi")
+              : t("answersReview.diagramMissingForStudents")}
+          </p>
           <div className={styles.reviewActions}>
             <button type="button" className={cn(styles.btn, styles.btnSecondary)} disabled={pending || suggesting} onClick={suggestAnswerAndMarks}>
               {t("answersReview.retry")}

@@ -403,6 +403,7 @@ export async function ExamPaperDetailView({
               questionType: member.questionType,
             }))}
             readOnly={!canModify}
+            aiTheoryMarking={paper.aiTheoryMarking}
           />
         </>
       ) : (

@@ -210,7 +210,10 @@ export async function listPaperAnswerReviewsAction(
         if (!figure.src.startsWith("eps-asset:")) return figure;
         const path = figure.src.slice("eps-asset:".length);
         const url = signed[path];
-        return url ? { ...figure, src: url } : figure;
+        // Signed URL → students/admins can see it. Failed sign → unavailable (not a recovery caption issue).
+        return url
+          ? { ...figure, src: url, unreadable: false }
+          : { ...figure, unreadable: true };
       });
     }
   }

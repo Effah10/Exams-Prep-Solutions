@@ -84,10 +84,18 @@ export function isBlankDefaultPoint(point: PaperAnswerReviewPoint): boolean {
   return !point.text.trim();
 }
 
+/** Bare digit placeholders like "1" are not usable marking criteria. */
+export function isBareMarkPlaceholder(point: PaperAnswerReviewPoint): boolean {
+  const text = point.text.trim();
+  if (!text) return true;
+  if (/^\d+(?:\.\d+)?$/.test(text)) return true;
+  return false;
+}
+
 export function meaningfulPoints(points: readonly PaperAnswerReviewPoint[]): PaperAnswerReviewPoint[] {
   return points
     .map((point) => ({ text: point.text.trim(), marks: Number(point.marks) || 0 }))
-    .filter((point) => point.text.length > 0 && point.marks > 0);
+    .filter((point) => point.text.length > 0 && point.marks > 0 && !isBareMarkPlaceholder(point));
 }
 
 export function resolveMarksSource(input: {
@@ -150,15 +158,19 @@ export function isPromptDerivedText(questionText: string, candidate: string): bo
   return overlap / answerTokens.length >= 0.72;
 }
 
+/**
+ * Parse markdown figures. "Recovered figure for paragraph N" is a recovery caption for a
+ * working eps-asset — not an unreadable image. Mark unreadable only when the asset is
+ * missing/broken or the alt explicitly says the figure cannot be shown.
+ */
 export function extractFigures(questionText: string): PaperAnswerFigure[] {
   return [...questionText.matchAll(/!\[([^\]]*)\]\(([^)]+)\)/g)].map((match) => {
     const alt = String(match[1] ?? "");
     const src = String(match[2] ?? "").trim();
-    const unreadable =
-      /unreadable|missing|corrupt|placeholder|recovered figure/i.test(alt) ||
-      !src ||
-      src === "#" ||
-      /missing|broken/i.test(src);
+    const hasAsset = Boolean(src) && src !== "#" && !/missing|broken/i.test(src);
+    const recoveryCaption = /^recovered figure(?:\s+for\s+paragraph\s+\d+)?$/i.test(alt.trim());
+    const altSaysUnavailable = /unreadable|missing|corrupt|placeholder|unavailable/i.test(alt);
+    const unreadable = !hasAsset || (altSaysUnavailable && !recoveryCaption);
     return { alt, src, unreadable };
   });
 }
