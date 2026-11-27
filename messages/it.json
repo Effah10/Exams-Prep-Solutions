@@ -5117,7 +5117,7 @@
           "marksMismatch": "Marking points do not match the scheme maximum.",
           "unreadableDiagram": "A required diagram is unreadable. Fix the figure before drafting an answer.",
           "providerUnavailable": "The drafting service is unavailable. Try again shortly.",
-          "nothingToDraft": "Could not build a draft from the available sources. Enter the answer manually or attach an imported solution.",
+          "nothingToDraft": "Non è stato possibile creare una bozza utilizzabile per questa domanda. Inserisci manualmente la risposta modello e i punti di valutazione, oppure allega una soluzione importata, poi riprova.",
           "promptDerived": "The answer still copies the question text. Write a real model answer and marking points before approving."
         }
       },

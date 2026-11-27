@@ -75,6 +75,42 @@ test("draftAnswerAndMarks fills a blank theory card from stem parts", async () =
   assert.ok(!draft.modelAnswer.toLowerCase().startsWith("draft answer based on the question:"));
 });
 
+test("draftAnswerAndMarks fills a known Define stem with a real definition, not generic points", async () => {
+  const { draftAnswerAndMarks, isPromptDerivedText } = await import("./paper-answers-review.ts");
+  const questionText = "Define opportunity cost.";
+  const draft = draftAnswerAndMarks({
+    questionText,
+    importedSuggestion: "",
+    existingAnswer: "",
+    existingPoints: [],
+    maximum: 2,
+  });
+  assert.match(draft.modelAnswer, /next best alternative forgone/i);
+  assert.ok(draft.points.length >= 2);
+  assert.equal(draft.answerSource, "ai");
+  assert.equal(draft.blockedReason, null);
+  assert.equal(isPromptDerivedText(questionText, draft.modelAnswer), false);
+  for (const point of draft.points) {
+    assert.equal(isPromptDerivedText(questionText, point.text), false);
+    assert.ok(!/^states the meaning of /i.test(point.text));
+    assert.ok(!/^valid point \d+/i.test(point.text));
+  }
+});
+
+test("draftAnswerAndMarks refuses an unknown Define stem instead of inventing generic points", async () => {
+  const { draftAnswerAndMarks } = await import("./paper-answers-review.ts");
+  const draft = draftAnswerAndMarks({
+    questionText: "Define quasiperiodic lattice entropy.",
+    importedSuggestion: "",
+    existingAnswer: "",
+    existingPoints: [],
+    maximum: 2,
+  });
+  assert.equal(draft.modelAnswer, "");
+  assert.equal(draft.points.length, 0);
+  assert.equal(draft.blockedReason, "nothing_to_draft");
+});
+
 test("draftAnswerAndMarks prefers imported solutions and never awards prompt copies", async () => {
   const { draftAnswerAndMarks, isPromptDerivedText, isUsableStaffRubric } = await import("./paper-answers-review.ts");
   const question =

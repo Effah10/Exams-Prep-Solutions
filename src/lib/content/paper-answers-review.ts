@@ -337,6 +337,19 @@ export function draftAnswerAndMarks(input: {
     }
   }
 
+  // Single-stem Define… prompts: only emit a real definition, never stem copies or generic rubric fillers.
+  const stemDraft = draftFromWholeStem(input.questionText, creditCap ?? maximum);
+  if (stemDraft) {
+    return {
+      modelAnswer: stemDraft.modelAnswer,
+      points: stemDraft.points,
+      answerSource: "ai",
+      diagramFlag,
+      creditCap,
+      blockedReason: null,
+    };
+  }
+
   return {
     modelAnswer: "",
     points: [],
@@ -345,6 +358,88 @@ export function draftAnswerAndMarks(input: {
     creditCap,
     blockedReason: "nothing_to_draft",
   };
+}
+
+/**
+ * Known secondary-school definitions for single-stem "Define…" prompts.
+ * Unknown topics return null so Suggest shows an actionable nothing-to-draft message.
+ */
+const KNOWN_DEFINE_ANSWERS: Array<{ match: RegExp; answer: string; points: string[] }> = [
+  {
+    match: /price\s+elasticity\s+of\s+supply/i,
+    answer:
+      "Price elasticity of supply is the degree of responsiveness of quantity supplied of a commodity to a change in its price.",
+    points: [
+      "Defines price elasticity of supply as responsiveness of quantity supplied to a price change",
+      "Mentions that the response is measured relative to the change in price",
+    ],
+  },
+  {
+    match: /opportunity\s+cost/i,
+    answer:
+      "Opportunity cost is the value of the next best alternative forgone when a choice is made.",
+    points: [
+      "Defines opportunity cost as the next best alternative forgone",
+      "Links the idea to a choice between alternatives",
+    ],
+  },
+  {
+    match: /subsistence\s+farming/i,
+    answer:
+      "Subsistence farming is a system of farming in which the farmer produces mainly for the family's own consumption rather than for sale.",
+    points: [
+      "Defines subsistence farming as production mainly for family consumption",
+      "Contrasts it with farming primarily for the market",
+    ],
+  },
+  {
+    match: /production\s+possibility\s+curve|production\s+possibility\s+frontier/i,
+    answer:
+      "A production possibility curve shows the maximum combinations of two goods that can be produced with available resources and technology.",
+    points: [
+      "States that the curve shows maximum combinations of two goods",
+      "Assumes fixed resources and technology",
+    ],
+  },
+];
+
+/** Editable draft for a whole-question Define stem that has no (a)/(b) parts or table. */
+function draftFromWholeStem(
+  questionText: string,
+  maximum: number | null,
+): { modelAnswer: string; points: PaperAnswerReviewPoint[] } | null {
+  const stem = questionText
+    .replace(/\r\n/g, "\n")
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, "")
+    .replace(/[*_`#]+/g, "")
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+  if (stem.length < 8) return null;
+
+  const defineMatch = stem.match(
+    /^(?:define|what\s+is(?:\s+meant\s+by)?|explain\s+the\s+meaning\s+of)\s+(.+?)[.?!]?$/i,
+  );
+  if (!defineMatch) return null;
+
+  const topic = defineMatch[1].replace(/[.]+$/, "").trim();
+  const known = KNOWN_DEFINE_ANSWERS.find((entry) => entry.match.test(topic));
+  if (!known) return null;
+
+  const modelAnswer = known.answer;
+  if (isPromptDerivedText(questionText, modelAnswer)) return null;
+
+  const marksEach =
+    maximum != null && maximum > 0
+      ? Math.max(0.25, Math.round((maximum / known.points.length) * 100) / 100)
+      : 1;
+  const points = meaningfulPoints(known.points.map((text) => ({ text, marks: marksEach }))).filter(
+    (point) => !isPromptDerivedText(questionText, point.text),
+  );
+  if (!points.length) return null;
+  return { modelAnswer, points: capPointsToMaximum(points, maximum) };
 }
 
 /** Turn imported suggestion JSON blocks into plain model-answer text. */

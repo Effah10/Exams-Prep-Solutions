@@ -44,37 +44,14 @@ async function persistReviewDraft(
   questionId: string,
   modelAnswer: string,
   points: { text: string; marks: number }[],
-) {
+): Promise<{ ok: true } | { error: "saveFailed" }> {
   const working = buildSuggestionWorkingContent(modelAnswer, points);
-  const { data: existing } = await supabase
-    .from("theory_suggested_solutions")
-    .select("id")
-    .eq("question_id", questionId)
-    .eq("stable_key", REVIEW_DRAFT_KEY)
-    .maybeSingle();
-  if (existing?.id) {
-    await supabase
-      .from("theory_suggested_solutions")
-      .update({
-        working_content: working,
-        extracted_content: working,
-        approval_status: "unapproved",
-        approved_by: null,
-        approved_at: null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", existing.id);
-    return;
-  }
-  await supabase.from("theory_suggested_solutions").insert({
-    question_id: questionId,
-    part_id: null,
-    stable_key: REVIEW_DRAFT_KEY,
-    extracted_content: working,
-    working_content: working,
-    provenance: "extracted_suggestion",
-    approval_status: "unapproved",
+  const { data, error } = await supabase.rpc("admin_upsert_paper_review_draft", {
+    p_question_id: questionId,
+    p_working: working,
   });
+  if (error || !data) return { error: "saveFailed" };
+  return { ok: true };
 }
 
 export async function listPaperAnswerReviewsAction(
@@ -323,7 +300,16 @@ export async function suggestPaperAnswerAndMarksAction(input: {
       figureReadyForGeneration: boolean | null;
       failureStep: "admin_figure" | "generation_image" | "draft" | null;
     }
-  | { error: "permission" | "invalid" | "loadFailed" | "unreadableDiagram" | "providerUnavailable" | "nothingToDraft" }
+  | {
+      error:
+        | "permission"
+        | "invalid"
+        | "loadFailed"
+        | "unreadableDiagram"
+        | "providerUnavailable"
+        | "nothingToDraft"
+        | "saveFailed";
+    }
 > {
   const gate = await requireAdminPermission("content.draftWrite");
   if (!gate.ok) return { error: "permission" };
@@ -363,7 +349,8 @@ export async function suggestPaperAnswerAndMarksAction(input: {
   }
 
   const supabase = await createSupabaseServerClient();
-  await persistReviewDraft(supabase, row.questionId, draft.modelAnswer, draft.points);
+  const saved = await persistReviewDraft(supabase, row.questionId, draft.modelAnswer, draft.points);
+  if ("error" in saved) return { error: "saveFailed" };
 
   return {
     ok: true,
@@ -430,7 +417,11 @@ export async function prepareMissingPaperAnswersAction(
       failed += 1;
       continue;
     }
-    await persistReviewDraft(supabase, row.questionId, draft.modelAnswer, draft.points);
+    const saved = await persistReviewDraft(supabase, row.questionId, draft.modelAnswer, draft.points);
+    if ("error" in saved) {
+      failed += 1;
+      continue;
+    }
     drafts.push({ questionId: row.questionId, modelAnswer: draft.modelAnswer, points: draft.points });
   }
 

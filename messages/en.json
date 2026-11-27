@@ -4807,13 +4807,13 @@
           "permission": "You do not have permission to approve answers.",
           "invalid": "Enter a model answer and at least one marking point.",
           "conflict": "This question changed elsewhere. Refresh and try again.",
-          "saveFailed": "Could not save the approved answer.",
+          "saveFailed": "Could not save the draft. Check your connection and Retry.",
           "protected": "This question cannot be changed.",
           "loadFailed": "Could not load answers for this paper.",
           "marksMismatch": "Marking points do not match the scheme maximum.",
           "unreadableDiagram": "A required diagram is unreadable. Fix the figure before drafting an answer.",
           "providerUnavailable": "The drafting service is unavailable. Try again shortly.",
-          "nothingToDraft": "Could not build a draft from the available sources. Enter the answer manually or attach an imported solution.",
+          "nothingToDraft": "No usable draft could be built for this question. Enter a model answer and marking points manually, or attach an imported solution, then Retry.",
           "promptDerived": "The answer still copies the question text. Write a real model answer and marking points before approving."
         }
       },
