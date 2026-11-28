@@ -358,7 +358,7 @@ function ommlText(node: XmlElement): string | null {
   const output = render(node).trim();
   const hasUnknownContent = (() => {
     const supported = new Set(["m:oMath", "m:oMathPara", "m:e", "m:num", "m:den", "m:sup", "m:sub", "m:r", "m:t", "m:f", "m:sSup", "m:sSub", "m:sSubSup", "m:rPr", "m:fPr", "m:ctrlPr"]);
-    const walk = (el: XmlElement): boolean => el.children.some((part) => isElement(part) && ((!supported.has(part.name) && !part.name.endsWith("Pr")) || walk(part)));
+    const walk = (el: XmlElement): boolean => el.children.some((part) => isElement(part) && !part.name.endsWith("Pr") && (!supported.has(part.name) || walk(part)));
     return walk(node);
   })();
   return output && !hasUnknownContent ? output : null;

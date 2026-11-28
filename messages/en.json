@@ -4819,8 +4819,6 @@
           "loadFailed": "Could not load answers for this paper.",
           "marksMismatch": "Marking points do not match the scheme maximum.",
           "unreadableDiagram": "A required diagram is unreadable. Fix the figure before drafting an answer.",
-          "diagramUnavailableToAi": "The figure is available for students, but the drafting service could not load it. Retry once the image is reachable.",
-          "diagramMissingForStudents": "The figure is missing for students. Replace or re-link the asset on the question before publishing.",
           "providerUnavailable": "The drafting service is unavailable. Try again shortly.",
           "nothingToDraft": "No usable draft could be built for this question. Enter a model answer and marking points manually, or attach an imported solution, then Retry.",
           "promptDerived": "The answer still copies the question text. Write a real model answer and marking points before approving."

@@ -5086,6 +5086,8 @@
         "studentMaximum": "(student maximum {marks})",
         "creditCap": "Credit cap: {cap}",
         "marksMismatch": "Marking points total {total} but the scheme maximum is {maximum}. Adjust the points — they are not rescaled automatically.",
+        "diagramUnavailableToAi": "La figure est visible par les élèves, mais le service de rédaction ne peut pas y accéder.",
+        "diagramMissingForStudents": "La figure manque pour les élèves. Remplacez-la ou rétablissez son lien avant de publier.",
         "diagramUnreadable": "Required diagram unreadable — flagged for review",
         "diagramRecoveryExplain": "The figure could not be shown for drafting. Retry once the image loads, or replace the figure on the question.",
         "addPoint": "Add marking point",

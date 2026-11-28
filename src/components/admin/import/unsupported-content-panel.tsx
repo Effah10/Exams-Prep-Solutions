@@ -91,7 +91,7 @@ export function UnsupportedContentPanel({
           if (!cancelled && recovered && "url" in recovered) next[paragraph] = recovered.url;
         }
       }
-      if (!cancelled) setPreviews((previous) => ({ ...previous, ...next }));
+      if (!cancelled) setPreviews(next);
     })();
     return () => {
       cancelled = true;
@@ -253,7 +253,7 @@ export function UnsupportedContentPanel({
                       <button
                         type="button"
                         className={common.buttonSecondary}
-                        disabled={pending}
+                        disabled={pending || !preview || Boolean(attached?.storagePath)}
                         data-testid={`${item.itemKind === "theory" ? "theory" : "import"}-unsupported-adopt-${paragraph}`}
                         onClick={() => {
                           startTransition(async () => {

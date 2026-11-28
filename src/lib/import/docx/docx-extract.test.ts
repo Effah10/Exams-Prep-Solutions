@@ -279,7 +279,7 @@ test("tables and images are flagged while supported native Word equations remain
 });
 
 test("native Word fractions, powers and subscripts preserve order in explanations", () => {
-  const equation = '<m:oMath><m:f><m:num><m:r><m:t>14.6 g</m:t></m:r></m:num><m:den><m:r><m:t>36.5 g </m:t></m:r><m:sSup><m:e><m:r><m:t>mol</m:t></m:r></m:e><m:sup><m:r><m:t>-1</m:t></m:r></m:sup></m:sSup></m:den></m:f></m:oMath>';
+  const equation = '<m:oMath><m:f><m:fPr><m:ctrlPr><w:rPr><w:rFonts w:ascii="Cambria Math"/><w:i/></w:rPr></m:ctrlPr></m:fPr><m:num><m:r><w:rPr><w:rFonts w:ascii="Cambria Math"/></w:rPr><m:t>14.6 g</m:t></m:r></m:num><m:den><m:r><m:t>36.5 g </m:t></m:r><m:sSup><m:e><m:r><m:t>mol</m:t></m:r></m:e><m:sup><m:r><m:t>-1</m:t></m:r></m:sup></m:sSup></m:den></m:f></m:oMath>';
   const subscript = '<m:oMath><m:sSub><m:e><m:r><m:t>H</m:t></m:r></m:e><m:sub><m:r><m:t>2</m:t></m:r></m:sub></m:sSub></m:oMath>';
   const body = [
     p("9. How many moles are contained in the sample?"),
