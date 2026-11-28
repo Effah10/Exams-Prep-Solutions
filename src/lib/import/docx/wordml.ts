@@ -288,9 +288,15 @@ function collectRuns(
         break;
       }
       case "m:oMath":
-      case "m:oMathPara":
-        unsupported.push({ kind: "equation" });
+      case "m:oMathPara": {
+        const equation = ommlText(node);
+        if (equation) {
+          runs.push({ text: equation, bold: false, italic: false, underline: false, highlight: null, color: null });
+        } else {
+          unsupported.push({ kind: "equation", detail: "Unsupported native Word equation structure" });
+        }
         break;
+      }
       case "w:del":
       case "w:moveFrom":
         unsupported.push({ kind: "tracked_change", detail: "deleted text" });
@@ -300,6 +306,62 @@ function collectRuns(
         if (TEXT_CONTAINERS.has(node.name)) collectRuns(node, base, styles, runs, unsupported);
     }
   }
+}
+
+/** Convert the common, lossless subset of native Word OMML into readable linear maths. */
+function ommlText(node: XmlElement): string | null {
+  const renderChildren = (el: XmlElement) => el.children.map((part) => typeof part === "string" ? part : render(part)).join("");
+  const argument = (el: XmlElement, name: string) => {
+    const value = child(el, name);
+    return value ? renderChildren(value) : null;
+  };
+  const render = (el: XmlElement): string => {
+    switch (el.name) {
+      case "m:oMath":
+      case "m:oMathPara":
+      case "m:e":
+      case "m:num":
+      case "m:den":
+      case "m:sup":
+      case "m:sub":
+      case "m:r":
+      case "m:t":
+        return renderChildren(el);
+      case "m:f": {
+        const numerator = argument(el, "m:num");
+        const denominator = argument(el, "m:den");
+        return numerator != null && denominator != null ? `(${numerator})/(${denominator})` : "";
+      }
+      case "m:sSup": {
+        const base = argument(el, "m:e");
+        const sup = argument(el, "m:sup");
+        return base != null && sup != null ? `${base}^(${sup})` : "";
+      }
+      case "m:sSub": {
+        const base = argument(el, "m:e");
+        const sub = argument(el, "m:sub");
+        return base != null && sub != null ? `${base}_(${sub})` : "";
+      }
+      case "m:sSubSup": {
+        const base = argument(el, "m:e");
+        const sub = argument(el, "m:sub");
+        const sup = argument(el, "m:sup");
+        return base != null && sub != null && sup != null ? `${base}_(${sub})^(${sup})` : "";
+      }
+      default:
+        // Properties only affect Word layout. Unknown content-bearing structures must
+        // remain unsupported so the review UI can retain the source location.
+        if (el.name.endsWith("Pr") || el.name === "m:ctrlPr") return "";
+        return "";
+    }
+  };
+  const output = render(node).trim();
+  const hasUnknownContent = (() => {
+    const supported = new Set(["m:oMath", "m:oMathPara", "m:e", "m:num", "m:den", "m:sup", "m:sub", "m:r", "m:t", "m:f", "m:sSup", "m:sSub", "m:sSubSup", "m:rPr", "m:fPr", "m:ctrlPr"]);
+    const walk = (el: XmlElement): boolean => el.children.some((part) => isElement(part) && ((!supported.has(part.name) && !part.name.endsWith("Pr")) || walk(part)));
+    return walk(node);
+  })();
+  return output && !hasUnknownContent ? output : null;
 }
 
 function descendantsNamed(el: XmlElement, name: string): boolean {

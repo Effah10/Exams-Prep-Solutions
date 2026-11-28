@@ -257,7 +257,7 @@ test("continued option lists and numbering gaps are flagged, not corrected", () 
   assert.ok(codes(q2).includes("option_labels_irregular"));
 });
 
-test("tables, images and equations are flagged and block the affected item", () => {
+test("tables and images are flagged while supported native Word equations remain text", () => {
   const drawing = '<w:r><w:drawing><wp:inline xmlns:wp="x"/></w:drawing></w:r>';
   const body = [
     '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Cell text</w:t></w:r></w:p></w:tc></w:tr></w:tbl>',
@@ -274,8 +274,23 @@ test("tables, images and equations are flagged and block the affected item", () 
   const [q1, q2] = result.questions;
   assert.equal(q1.unsupported[0].kind, "image");
   assert.equal(q1.reviewStatus, "blocked");
-  assert.equal(q2.unsupported[0].kind, "equation");
-  assert.equal(q2.reviewStatus, "blocked");
+  assert.equal(q2.unsupported.length, 0);
+  assert.match(q2.questionText, /x/);
+});
+
+test("native Word fractions, powers and subscripts preserve order in explanations", () => {
+  const equation = '<m:oMath><m:f><m:num><m:r><m:t>14.6 g</m:t></m:r></m:num><m:den><m:r><m:t>36.5 g </m:t></m:r><m:sSup><m:e><m:r><m:t>mol</m:t></m:r></m:e><m:sup><m:r><m:t>-1</m:t></m:r></m:sup></m:sSup></m:den></m:f></m:oMath>';
+  const subscript = '<m:oMath><m:sSub><m:e><m:r><m:t>H</m:t></m:r></m:e><m:sub><m:r><m:t>2</m:t></m:r></m:sub></m:sSub></m:oMath>';
+  const body = [
+    p("9. How many moles are contained in the sample?"),
+    p("A. 0.2"), p("B. 0.4"), p("C. 2.5"), p("D. 5.0"),
+    p("Answer: B"),
+    p("Explanation: n = ", undefined, `${equation}<w:r><w:t>; molecule </w:t></w:r>${subscript}`),
+  ].join("");
+  const q9 = extract(docx(body, WORD_LISTS)).questions[0];
+  assert.equal(q9.questionText.includes("14.6"), false, "calculation stays out of the student prompt");
+  assert.equal(q9.explanation, "n = (14.6 g)/(36.5 g mol^(-1)); molecule H_(2)");
+  assert.equal(q9.unsupported.length, 0);
 });
 
 test("optional template lines give an explicit answer, explanation and metadata", () => {

@@ -927,7 +927,7 @@ function numberingChecks(questions: ExtractedQuestion[]) {
   }
 }
 
-const DIAGRAM_BRIDGE = /Use the diagram below to answer question\s+(\d+)\.?/i;
+const DIAGRAM_BRIDGE = /Use the diagram(?: below)? to answer questions?\s+(\d+)(?:\s*(?:to|[-–])\s*(\d+))?\.?/i;
 
 /** Move “Use the diagram below to answer question N” (and following empty image paras) onto question N. */
 function rehomeDiagramBridges(questions: ExtractedQuestion[], drafts: Draft[], blocks: Block[]) {
@@ -938,30 +938,37 @@ function rehomeDiagramBridges(questions: ExtractedQuestion[], drafts: Draft[], b
     if (!q.explanation) continue;
     const lines = q.explanation.split(/\n+/);
     const kept: string[] = [];
-    let movedTo: ExtractedQuestion | null = null;
+    let movedTo: ExtractedQuestion[] = [];
     let bridgeParagraph: number | null = null;
     for (const line of lines) {
       const match = DIAGRAM_BRIDGE.exec(line.trim());
       if (match) {
-        const target = byNumber.get(Number(match[1]));
-        if (target && target !== q) {
-          movedTo = target;
+        const first = Number(match[1]);
+        const last = match[2] ? Number(match[2]) : first;
+        const targets = last >= first && last - first <= 50
+          ? Array.from({ length: last - first + 1 }, (_, offset) => byNumber.get(first + offset)).filter((target): target is ExtractedQuestion => Boolean(target && target !== q))
+          : [];
+        if (targets.length === last - first + 1) {
+          movedTo = targets;
           const prefix = line.trim();
-          target.stem = [prefix, target.stem].filter(Boolean).join("\n\n");
-          target.questionText = [prefix, target.questionText].filter(Boolean).join("\n\n");
+          for (const target of targets) {
+            target.stem = [prefix, target.stem].filter(Boolean).join("\n\n");
+            target.questionText = [prefix, target.questionText].filter(Boolean).join("\n\n");
+          }
           const draft = draftBySeq.get(q.sequence);
           const bridgeLine = draft?.explanation.find((entry) => DIAGRAM_BRIDGE.test(plain(entry.runs)));
           bridgeParagraph = bridgeLine?.paragraph ?? null;
           continue;
         }
+        q.warnings.push({ code: "unsupported_content", severity: "error", message: `Diagram question range ${first} to ${last} is ambiguous or incomplete and needs admin review.` });
       }
       kept.push(line);
     }
-    if (!movedTo) continue;
+    if (!movedTo.length) continue;
     q.explanation = kept.map((line) => line.trim()).filter(Boolean).join("\n\n") || null;
 
     // Empty image paragraphs between the bridge and the target question belong to the target.
-    const targetStart = movedTo.paragraphs.question;
+    const targetStart = movedTo[0].paragraphs.question;
     const sourceParas = q.paragraphs.all.filter((index) => {
       if (bridgeParagraph != null && index < bridgeParagraph) return false;
       if (index >= targetStart) return false;
@@ -972,16 +979,20 @@ function rehomeDiagramBridges(questions: ExtractedQuestion[], drafts: Draft[], b
     });
     for (const index of sourceParas) {
       q.paragraphs.all = q.paragraphs.all.filter((value) => value !== index);
-      if (!movedTo.paragraphs.all.includes(index)) movedTo.paragraphs.all.push(index);
-      movedTo.paragraphs.all.sort((a, b) => a - b);
+      for (const target of movedTo) {
+        if (!target.paragraphs.all.includes(index)) target.paragraphs.all.push(index);
+        target.paragraphs.all.sort((a, b) => a - b);
+      }
       const draftFrom = draftBySeq.get(q.sequence);
-      const draftTo = draftBySeq.get(movedTo.sequence);
-      if (draftFrom && draftTo) {
+      const draftsTo = movedTo.map((target) => draftBySeq.get(target.sequence)).filter((draft): draft is Draft => Boolean(draft));
+      if (draftFrom && draftsTo.length) {
         const block = blocks.find((row) => row.index === index);
         if (block) {
           draftFrom.unsupported = draftFrom.unsupported.filter((item) => !(item.kind === "image" && block.mediaRefs.some((ref) => ref.embedId === item.embedId)));
-          draftTo.unsupported.push(...block.unsupported.filter((item) => item.kind === "image"));
-          draftTo.all = [...new Set([...draftTo.all, index])].sort((a, b) => a - b);
+          for (const draftTo of draftsTo) {
+            draftTo.unsupported.push(...block.unsupported.filter((item) => item.kind === "image"));
+            draftTo.all = [...new Set([...draftTo.all, index])].sort((a, b) => a - b);
+          }
           draftFrom.all = draftFrom.all.filter((value) => value !== index);
         }
       }
@@ -991,9 +1002,9 @@ function rehomeDiagramBridges(questions: ExtractedQuestion[], drafts: Draft[], b
         return !(block && item.kind === "image" && block.mediaRefs.some((ref) => ref.embedId === item.embedId));
       });
       const block = blocks.find((row) => row.index === index);
-      if (block) movedTo.unsupported.push(...block.unsupported.filter((item) => item.kind === "image"));
-      if (!movedTo.warnings.some((warning) => warning.code === "unsupported_content" && warning.paragraphs?.includes(index))) {
-        movedTo.warnings.push({
+      for (const target of movedTo) {
+        if (block) target.unsupported.push(...block.unsupported.filter((item) => item.kind === "image"));
+        if (!target.warnings.some((warning) => warning.code === "unsupported_content" && warning.paragraphs?.includes(index))) target.warnings.push({
           code: "unsupported_content",
           severity: "error",
           message: `Paragraph ${index} contains a image with no text.`,
