@@ -488,11 +488,13 @@ export async function listImportBatches(
   });
 }
 
-export async function findOpenImportBatchByHash(supabase: Client, sha256: string) {
+export async function findOpenImportBatchByHash(supabase: Client, sha256: string, adminId: string) {
   const { data } = await supabase
     .from("import_batches")
     .select("id, status, source_filename, created_at, summary")
     .eq("source_sha256", sha256)
+    .eq("created_by", adminId)
+    .eq("separate_import", false)
     .not("status", "eq", "abandoned")
     .order("created_at", { ascending: false })
     .limit(1)

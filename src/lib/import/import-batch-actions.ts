@@ -275,10 +275,10 @@ export async function uploadImportDocxAction(_previous: ImportUploadState, formD
   if (bytes.byteLength > limit) return { error: "file_too_large" };
   const sha256 = sha256Hex(bytes);
   const forceNew = String(formData.get("forceNew") ?? "") === "1";
-  const existing = forceNew ? null : await findOpenImportBatchByHash(session.supabase, sha256);
+  const existing = forceNew ? null : await findOpenImportBatchByHash(session.supabase, sha256, session.adminId);
   if (existing?.status === "failed") {
     await retireEmptyFailedImport(session.supabase, existing.id);
-    const stillOpen = await findOpenImportBatchByHash(session.supabase, sha256);
+    const stillOpen = await findOpenImportBatchByHash(session.supabase, sha256, session.adminId);
     if (stillOpen) {
       const duplicateExisting = await duplicateExistingPayload(session.supabase, stillOpen);
       if (queueMode) return { batchId: stillOpen.id, resume: true, role: documentRole, duplicateExisting };
@@ -309,6 +309,7 @@ export async function uploadImportDocxAction(_previous: ImportUploadState, formD
       bytes,
       kind,
       matchBatchId,
+      separateImport: forceNew,
     });
     if (answerResult.error) return { error: answerResult.error };
     revalidatePath(importRoot);
@@ -356,6 +357,7 @@ export async function uploadImportDocxAction(_previous: ImportUploadState, formD
       source_filename: filename,
       source_bytes: bytes.byteLength,
       source_sha256: sha256,
+      separate_import: forceNew,
       exam_paper_id: linkedPaperId,
       storage_path: storagePath,
       source_kind: "docx",
@@ -363,7 +365,7 @@ export async function uploadImportDocxAction(_previous: ImportUploadState, formD
     });
   if (createError) {
     if (!forceNew && isImportResumeShaConflict(createError)) {
-      const raced = await findOpenImportBatchByHash(session.supabase, sha256);
+      const raced = await findOpenImportBatchByHash(session.supabase, sha256, session.adminId);
       if (raced) {
         await removeImportSource(storagePath);
         const duplicateExisting = await duplicateExistingPayload(session.supabase, raced);
@@ -440,6 +442,7 @@ async function stageAnswerDocument(input: {
   matchBatchId: string | null;
   /** When true, the batch row already exists (signed PDF upload). */
   skipInsert?: boolean;
+  separateImport?: boolean;
 }): Promise<{ error?: string; matchSummary?: ImportUploadState["matchSummary"] }> {
   let chunks: string[] = [];
   if (input.kind === "docx") {
@@ -530,6 +533,7 @@ async function stageAnswerDocument(input: {
   } else {
     const { error: createError } = await input.session.supabase.from("import_batches").insert({
       id: input.batchId,
+      separate_import: input.separateImport ?? false,
       created_by: input.session.adminId,
       status: "in_review",
       source_filename: input.filename,
@@ -592,11 +596,11 @@ export async function beginImportPdfSignedUploadAction(input: {
 
   const sha256 = input.contentSha256.toLowerCase();
   if (!input.forceNew) {
-    const existing = await findOpenImportBatchByHash(session.supabase, sha256);
+    const existing = await findOpenImportBatchByHash(session.supabase, sha256, session.adminId);
     if (existing?.status === "failed") {
       await retireEmptyFailedImport(session.supabase, existing.id);
     }
-    const stillOpen = await findOpenImportBatchByHash(session.supabase, sha256);
+    const stillOpen = await findOpenImportBatchByHash(session.supabase, sha256, session.adminId);
     if (stillOpen) {
       const duplicateExisting = await duplicateExistingPayload(session.supabase, stillOpen);
       return {
@@ -628,6 +632,7 @@ export async function beginImportPdfSignedUploadAction(input: {
     source_filename: filename,
     source_bytes: Math.floor(input.byteSize),
     source_sha256: sha256,
+    separate_import: input.forceNew === true,
     exam_paper_id: linkedPaperId,
     storage_path: signed.storagePath,
     source_kind: "pdf",
@@ -635,7 +640,7 @@ export async function beginImportPdfSignedUploadAction(input: {
   });
   if (createError) {
     if (!input.forceNew && isImportResumeShaConflict(createError)) {
-      const raced = await findOpenImportBatchByHash(session.supabase, sha256);
+      const raced = await findOpenImportBatchByHash(session.supabase, sha256, session.adminId);
       if (raced) {
         await removeImportPdfObject(signed.storagePath);
         const duplicateExisting = await duplicateExistingPayload(session.supabase, raced);
