@@ -37,9 +37,10 @@ const pairedServerSnapshot = () => false;
  * Which question is active and which pair is on screen. Desktop shows the active question's pair; narrower screens
  * show only the active question. Opening a question from the navigator moves focus to its heading.
  */
-export function useQuestionPaging(total: number, initialIndex: number) {
+export function useQuestionPaging(total: number, initialIndex: number, alwaysPair = false) {
   const prefix = useId();
-  const paired = useSyncExternalStore(subscribePaired, pairedSnapshot, pairedServerSnapshot);
+  const wideViewport = useSyncExternalStore(subscribePaired, pairedSnapshot, pairedServerSnapshot);
+  const paired = alwaysPair || wideViewport;
   const [index, setIndex] = useState(() => Math.min(Math.max(0, initialIndex), Math.max(0, total - 1)));
   const [focusRequest, setFocusRequest] = useState<{ index: number } | null>(null);
   const headingId = useCallback((questionIndex: number) => `${prefix}-question-${questionIndex}`, [prefix]);

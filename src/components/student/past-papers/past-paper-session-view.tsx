@@ -23,6 +23,7 @@ import { requestObjectiveSave } from "@/lib/student/practice/objective-answer-cl
 import type { ObjectiveAnswerClosed } from "@/lib/student/practice/objective-answer-request";
 import { markResultsCelebration } from "@/lib/student/results-celebration";
 import { buildResolveAssetUrl } from "@/lib/content/eps-assets";
+import { deduplicatePageFigures } from "@/lib/content/rich-text";
 import styles from "@/components/student/practice/practice.module.css";
 import { cn } from "@/utils/cn";
 
@@ -38,7 +39,7 @@ export function PastPaperSessionView({initialSession,subjectName,subjectHref,wat
     [initialSession.assetUrls],
   );
   const total = session.questions.length;
-  const paging = useQuestionPaging(total, initialSession.questions.findIndex((q) => !q.selection));
+  const paging = useQuestionPaging(total, initialSession.questions.findIndex((q) => !q.selection), true);
   const [confirm, setConfirm] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [flagError, setFlagError] = useState<string | null>(null);
@@ -130,13 +131,14 @@ export function PastPaperSessionView({initialSession,subjectName,subjectHref,wat
 
   const minutes = remaining == null ? "—" : `${Math.floor(remaining / 60000)}:${String(Math.floor((remaining % 60000) / 1000)).padStart(2, "0")}`;
   const navNumber = (question: Question, index: number) => question.question.sourceNumber ?? index + 1;
+  const pagePrompts = deduplicatePageFigures(paging.pair.map((index) => session.questions[index].question.questionText));
 
   return <div className={styles.page}>
     <header className={styles.pageHead}><Link href={subjectHref} className={styles.backLink}><ArrowLeft size={14}/>{t("back",{subject:subjectName})}</Link><h1 className={styles.title}>{session.paper.title??t("fallbackTitle",{year:session.paper.year})}</h1><p className={styles.meta}><span className={styles.badge}>{t("badge")}</span><span aria-live="polite">{t("remaining",{time:minutes})}</span></p></header>
     <div className={styles.layout}>
-      <main className={cn(styles.main, styles.sessionMain)}>
+      <main className={cn(styles.main, styles.sessionMain)} data-show-pair="true">
         {expired ? <p className={styles.notice} data-tone="info" role="status"><Info size={17} aria-hidden="true"/><span>{tSession("timeUp")}</span></p> : null}
-        {paging.pair.map((questionIndex) => {
+        {paging.pair.map((questionIndex, pageIndex) => {
           const question = session.questions[questionIndex];
           const position = questionIndex + 1;
           const original = objectiveOriginalNumber(question.question.sourceNumber, position);
@@ -149,7 +151,7 @@ export function PastPaperSessionView({initialSession,subjectName,subjectHref,wat
             active={questionIndex === paging.index}
             watermarkName={watermarkName}
             headExtra={<button type="button" className={styles.secondary} aria-pressed={question.flagged} onClick={() => toggleFlag(question)}><Flag size={15} fill={question.flagged ? "currentColor" : "none"}/>{question.flagged ? t("flagged") : t("flag")}</button>}
-            questionText={question.question.questionText}
+            questionText={pagePrompts[pageIndex]}
             groupLabel={t("questionLabel", { number: position })}
             options={question.question.options}
             optionState={(optionId) => (selected === optionId ? "selected" : "idle")}

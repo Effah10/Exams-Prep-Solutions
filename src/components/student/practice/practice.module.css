@@ -585,7 +585,7 @@
 }
 
 @media (max-width: 1023px) {
-  .questionCard[data-active="false"] {
+  .sessionMain:not([data-show-pair="true"]) .questionCard[data-active="false"] {
     display: none;
   }
 }

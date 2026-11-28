@@ -395,6 +395,22 @@ const BULLET = /^\s*[-*•]\s+(.*)$/;
 const NUMBERED = /^\s*(\d{1,3})[.)]\s+(.*)$/;
 const FIGURE = /^!\[([^\]]*)\]\((eps-asset:[^)\s]+)\)$/;
 
+/** Keep a repeated asset beside the first question that references it on this page. */
+export function deduplicatePageFigures(prompts: readonly string[]): string[] {
+  const previousQuestions = new Set<string>();
+  return prompts.map((prompt) => {
+    const currentQuestion = new Set<string>();
+    const lines = prompt.split(/\r\n?|\n/).filter((line) => {
+      const source = FIGURE.exec(line.trim())?.[2];
+      if (!source) return true;
+      currentQuestion.add(source);
+      return !previousQuestions.has(source);
+    });
+    for (const source of currentQuestion) previousQuestions.add(source);
+    return lines.join("\n");
+  });
+}
+
 export function parseRichText(source: string): Block[] {
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
   const blocks: Block[] = [];

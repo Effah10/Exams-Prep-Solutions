@@ -2,7 +2,21 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { MATH_SAMPLES } from "./math-samples.ts";
-import { isSupportedMath, parseInline, parseMath, parseRichText, plainPreview, richTextToPlain } from "./rich-text.ts";
+import { deduplicatePageFigures, isSupportedMath, parseInline, parseMath, parseRichText, plainPreview, richTextToPlain } from "./rich-text.ts";
+
+test("shared figures stay beside the first linked question on each pair", () => {
+  const figure = "![Shared diagram](eps-asset:shared.png)";
+  const unique = "![Individual figure](eps-asset:individual.png)";
+  const prompts = Array.from({ length: 12 }, (_, index) => {
+    const number = index + 27;
+    return [`Q${number}`, number >= 30 && number <= 35 ? figure : "", number === 32 ? unique : ""].filter(Boolean).join("\n\n");
+  });
+  for (const [offset, expectedCard] of [-1, 1, 0, 0, 0, -1].entries()) {
+    const page = deduplicatePageFigures(prompts.slice(offset * 2, offset * 2 + 2));
+    assert.deepEqual(page.map((prompt) => prompt.includes(figure)), page.map((_, index) => index === expectedCard));
+    assert.equal(page.some((prompt) => prompt.includes(unique)), offset === 2);
+  }
+});
 
 const hasRawMath = (source: string) =>
   parseRichText(source).some((block) =>
