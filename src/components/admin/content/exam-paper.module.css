@@ -1325,3 +1325,17 @@ a.chip[data-active] {
 .memberOrder input {
   margin-right: 0.35rem;
 }
+
+.bulkBar {
+  justify-content: flex-end;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--admin-border);
+  border-radius: 0.75rem;
+  background: var(--admin-surface);
+}
+.bulkCheck, .paperCheckbox { display: inline-flex; align-items: center; gap: 0.45rem; }
+.bulkLink { border: 0; background: transparent; color: var(--admin-navy); text-decoration: underline; }
+.bulkButton { border: 0; border-radius: 0.55rem; padding: 0.55rem 0.8rem; background: var(--admin-navy); color: white; font-weight: 700; }
+.bulkLink:disabled, .bulkButton:disabled { opacity: 0.5; cursor: not-allowed; }
+.paperCheckbox { padding-left: 0.25rem; }
+.bulkResults { border: 1px solid var(--admin-border); border-radius: 0.75rem; padding: 0.75rem 1rem; }

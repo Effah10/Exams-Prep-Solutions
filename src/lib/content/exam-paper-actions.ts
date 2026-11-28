@@ -132,6 +132,65 @@ export async function setExamPaperStatusAction(previous: ExamPaperStatusState, f
   redirect(`${papersHome()}/${id}?${paperQuery(formData, notice)}`);
 }
 
+export type BulkExamPaperStatusResult = {
+  id: string;
+  title: string;
+  status: "draft" | "published" | "archived";
+  outcome: "ok" | "skipped" | "failed";
+  error?: "permission" | "notFound" | "notReady" | "statusFailed" | "invalid";
+};
+
+/** Bulk archive / restore using the same RPC, permissions and audit path as the single-paper action. */
+export async function bulkSetExamPaperStatusAction(input: {
+  paperIds: string[];
+  status: "archived" | "draft";
+  titles?: Record<string, string>;
+  fromStatuses?: Record<string, "draft" | "published" | "archived">;
+}): Promise<{ ok: true; results: BulkExamPaperStatusResult[] } | { ok: false; error: "permission" | "invalid" }> {
+  if (!Array.isArray(input.paperIds) || input.paperIds.length === 0) return { ok: false, error: "invalid" };
+  if (input.status !== "archived" && input.status !== "draft") return { ok: false, error: "invalid" };
+  const ids = [...new Set(input.paperIds.filter((id) => isUuid(id)))];
+  if (!ids.length) return { ok: false, error: "invalid" };
+
+  const supabase = await client("content.edit");
+  if (!supabase) return { ok: false, error: "permission" };
+
+  const results: BulkExamPaperStatusResult[] = [];
+  for (const id of ids) {
+    const title = input.titles?.[id] ?? id;
+    const fromStatus = input.fromStatuses?.[id] ?? "draft";
+    if (input.status === "archived" && fromStatus === "archived") {
+      results.push({ id, title, status: fromStatus, outcome: "skipped" });
+      continue;
+    }
+    if (input.status === "draft" && fromStatus !== "archived") {
+      results.push({ id, title, status: fromStatus, outcome: "skipped" });
+      continue;
+    }
+    const { error } = await supabase.rpc("admin_set_exam_paper_status", {
+      p_paper_id: id,
+      p_status: input.status,
+      p_confirm_questions: false,
+    });
+    if (error) {
+      const mapped =
+        error.code === "42501"
+          ? "permission"
+          : error.code === "P0002"
+            ? "notFound"
+            : error.message.includes("PAPER_NOT_READY") || error.code === "23514"
+              ? "notReady"
+              : "statusFailed";
+      results.push({ id, title, status: fromStatus, outcome: "failed", error: mapped });
+      continue;
+    }
+    results.push({ id, title, status: input.status, outcome: "ok" });
+    refresh(id);
+  }
+  refresh();
+  return { ok: true, results };
+}
+
 export async function saveExamPaperQuestionAction(
   previous: ExamPaperMembershipState,
   formData: FormData,

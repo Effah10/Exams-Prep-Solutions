@@ -8,7 +8,7 @@ import { ExamPaperAnswersReview } from "@/components/admin/content/exam-paper-an
 import { ExamPaperMarkingSchemePanel } from "@/components/admin/content/exam-paper-marking-scheme";
 import { ExamPaperMembers } from "@/components/admin/content/exam-paper-members";
 import { Banner, EmptyPanel, PageHead } from "@/components/admin/content/content-parts";
-import { ExamPaperListActions } from "@/components/admin/content/exam-paper-list-actions";
+import { ExamPaperBulkList, type BulkPaperRow } from "@/components/admin/content/exam-paper-bulk-list";
 import { Button } from "@/components/ui/button";
 import { displayCountryName } from "@/i18n/display";
 import { adminRoutes } from "@/lib/constants/routes";
@@ -165,8 +165,7 @@ export async function ExamPaperListView({
       {!papers || !subjects ? (
         <Banner tone="error">{t("loadError")}</Banner>
       ) : papers.length ? (
-        <div className={styles.list}>
-          {papers.map((paper) => {
+        <ExamPaperBulkList canChangeStatus={canChangeStatus} rows={papers.map((paper) => {
             const name = paperName(paper, paper.paperType ? t(`types.${paper.paperType}`) : null);
             const from = examPaperFilterQuery(filters);
             const href = paperHref ? paperHref(paper.id) : `${adminRoutes.examPapers}/${paper.id}${from ? `?from=${encodeURIComponent(from)}` : ""}`;
@@ -184,30 +183,8 @@ export async function ExamPaperListView({
               paper.status === "draft" &&
               paper.readiness.deleteBlocker === null &&
               paper.readiness.memberCount === 0;
-            return (
-              <article key={paper.id} className={styles.paper} data-testid="exam-paper-list-row">
-                <div className={styles.paperMain}>
-                  <Link className={styles.paperTitle} href={href}>{name}</Link>
-                  <p className={styles.meta}>{detailBits.join(" · ")}</p>
-                </div>
-                <span className={styles.chip}>{t(`statuses.${paper.status}`)}</span>
-                <div className={styles.paperActions}>
-                  <Button href={href} variant="secondary">{t("view")}</Button>
-                  <ExamPaperListActions
-                    paperId={paper.id}
-                    status={paper.status}
-                    href={href}
-                    canEdit={canChangeStatus}
-                    canDelete={canDeleteEmptyDraft}
-                    filterQuery={from}
-                    statusAction={statusAction}
-                    deleteAction={deleteAction}
-                  />
-                </div>
-              </article>
-            );
-          })}
-        </div>
+            return { id: paper.id, name, status: paper.status, href, meta: detailBits.join(" · "), canDelete: canDeleteEmptyDraft, filterQuery: from } satisfies BulkPaperRow;
+          })} />
       ) : (
         <EmptyPanel
           icon={FileText}
