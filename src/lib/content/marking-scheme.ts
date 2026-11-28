@@ -444,6 +444,42 @@ function questionsForComponent(questions: SchemeQuestion[], component: SchemeCom
   return questions;
 }
 
+/** Restrict a selection rule to the questions that belong to one weighting component. */
+export function narrowSelectionToQuestions(
+  selection: PaperMarkingSchemeRules["selection"],
+  questionIds: string[],
+): PaperMarkingSchemeRules["selection"] {
+  const set = new Set(questionIds);
+  if (selection.mode === "sections") {
+    const sections = (selection.sections ?? [])
+      .map((section) => {
+        const ids = section.questionIds.filter((id) => set.has(id));
+        if (!ids.length) return null;
+        return {
+          ...section,
+          questionIds: ids,
+          pick: Math.min(section.pick, ids.length),
+        };
+      })
+      .filter((section): section is SchemeSection => section != null);
+    return { mode: "sections", sections };
+  }
+  if (selection.mode === "answer_any") {
+    return {
+      mode: "answer_any",
+      count: Math.min(selection.count ?? 0, questionIds.length),
+    };
+  }
+  if (selection.mode === "required_plus_any") {
+    return {
+      mode: "required_plus_any",
+      requiredQuestionIds: (selection.requiredQuestionIds ?? []).filter((id) => set.has(id)),
+      additionalCount: selection.additionalCount ?? 0,
+    };
+  }
+  return { mode: "answer_all" };
+}
+
 /** Score a paper attempt against a frozen scheme. */
 export function scorePaperAttempt(questions: SchemeQuestion[], scheme: Pick<PaperMarkingScheme, "rules" | "verified" | "source">): PaperScoreBreakdown {
   const rules = scheme.rules;
@@ -476,9 +512,14 @@ export function scorePaperAttempt(questions: SchemeQuestion[], scheme: Pick<Pape
   let percentage = 0;
   for (const component of rules.weighting.components) {
     const subset = questionsForComponent(questions, component);
+    // Keep the parent selection (e.g. theory pick-4) instead of answer_all, so
+    // unselected section questions stay out of the component denominator.
     const subsetRules: PaperMarkingSchemeRules = {
       ...rules,
-      selection: { mode: "answer_all" },
+      selection: narrowSelectionToQuestions(
+        rules.selection,
+        subset.map((q) => q.questionId),
+      ),
       weighting: { mode: "unweighted", components: [] },
     };
     const { attainable: compMax } = computeAttainableMaximum(subset, subsetRules);
@@ -795,42 +836,69 @@ export function seedMixedSectionSelection(
 export function summarizeMixedSelection(
   rules: PaperMarkingSchemeRules,
   members: MixedSectionMember[],
-): { objective: string | null; theory: string | null; plain: string } {
+): { objective: string | null; theory: string | null; plain: string; studentInstructions: string | null } {
   const objectiveCount = members.filter((m) => m.questionType === "objective").length;
   const theoryCount = members.filter((m) => m.questionType === "theory").length;
-  let objective: string | null = null;
-  let theory: string | null = null;
+  let objectivePick: number | null = null;
+  let theoryPick: number | null = null;
 
   if (rules.selection.mode === "sections") {
     for (const section of rules.selection.sections ?? []) {
-      const total = section.questionIds.length;
-      const line =
-        section.pick >= total
-          ? `answer all ${total}`
-          : `answer ${section.pick} of ${total}`;
-      if (section.key === "objective" || /objective/i.test(section.label)) objective = line;
-      if (section.key === "theory" || /theory/i.test(section.label)) theory = line;
+      if (section.key === "objective" || /objective/i.test(section.label)) objectivePick = section.pick;
+      if (section.key === "theory" || /theory/i.test(section.label)) theoryPick = section.pick;
     }
   } else if (rules.selection.mode === "answer_all") {
-    if (objectiveCount) objective = `answer all ${objectiveCount}`;
-    if (theoryCount) theory = `answer all ${theoryCount}`;
+    if (objectiveCount) objectivePick = objectiveCount;
+    if (theoryCount) theoryPick = theoryCount;
   } else if (rules.selection.mode === "answer_any") {
     const count = rules.selection.count ?? 0;
-    if (objectiveCount && !theoryCount) objective = `answer ${count} of ${objectiveCount}`;
-    else if (theoryCount && !objectiveCount) theory = `answer ${count} of ${theoryCount}`;
+    if (objectiveCount && !theoryCount) objectivePick = count;
+    else if (theoryCount && !objectiveCount) theoryPick = count;
     else {
-      objective = objectiveCount ? `answer all ${objectiveCount}` : null;
-      theory = theoryCount ? `answer ${count} of ${theoryCount}` : null;
+      if (objectiveCount) objectivePick = objectiveCount;
+      if (theoryCount) theoryPick = count;
     }
   }
 
-  if (!objective && objectiveCount) objective = `answer all ${objectiveCount}`;
-  if (!theory && theoryCount) theory = `answer all ${theoryCount}`;
+  if (objectivePick == null && objectiveCount) objectivePick = objectiveCount;
+  if (theoryPick == null && theoryCount) theoryPick = theoryCount;
+
+  const objective =
+    objectivePick == null
+      ? null
+      : objectivePick >= objectiveCount
+        ? `answer all ${objectiveCount}`
+        : `answer ${objectivePick} of ${objectiveCount}`;
+  const theory =
+    theoryPick == null
+      ? null
+      : theoryPick >= theoryCount
+        ? `answer all ${theoryCount}`
+        : `answer ${theoryPick} of ${theoryCount}`;
 
   const parts: string[] = [];
   if (objective) parts.push(`Objective: ${objective}.`);
   if (theory) parts.push(`Theory: ${theory}.`);
-  return { objective, theory, plain: parts.join(" ").trim() };
+
+  // Student-facing sentence used on start/attempt screens.
+  let studentInstructions: string | null = null;
+  if (objectiveCount && theoryCount && objectivePick != null && theoryPick != null) {
+    const objectiveClause =
+      objectivePick >= objectiveCount
+        ? `Answer all ${objectiveCount} objective questions`
+        : `Answer any ${objectivePick} of ${objectiveCount} objective questions`;
+    const theoryClause =
+      theoryPick >= theoryCount
+        ? `all ${theoryCount} theory questions`
+        : `any ${theoryPick} of ${theoryCount} theory questions`;
+    studentInstructions = `${objectiveClause} and ${theoryClause}.`;
+  } else if (objective && !theory) {
+    studentInstructions = `Answer ${objective.replace(/^answer /, "")} objective questions.`;
+  } else if (theory && !objective) {
+    studentInstructions = `Answer ${theory.replace(/^answer /, "")} theory questions.`;
+  }
+
+  return { objective, theory, plain: parts.join(" ").trim(), studentInstructions };
 }
 
 /**

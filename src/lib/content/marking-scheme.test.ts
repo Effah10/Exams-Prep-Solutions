@@ -122,6 +122,10 @@ test("mixed section summary and calculate-from-total practice split", async () =
   const summary = summarizeMixedSelection({ ...emptyMarkingSchemeRules(), selection: seeded.selection }, members);
   assert.match(summary.plain, /Objective: answer all 50/i);
   assert.match(summary.plain, /Theory: answer 4 of 8/i);
+  assert.equal(
+    summary.studentInstructions,
+    "Answer all 50 objective questions and any 4 of 8 theory questions.",
+  );
   const calc = calculatePracticeWeightsFromPaperTotal({
     members,
     rules: { ...emptyMarkingSchemeRules(), selection: seeded.selection },
@@ -131,6 +135,72 @@ test("mixed section summary and calculate-from-total practice split", async () =
   assert.equal(calc.theoryRaw, 50);
   assert.equal(calc.objectivePercent, 50);
   assert.equal(calc.theoryPercent, 50);
+});
+
+test("130 raw practice total leaves 80 theory marks at 20 each; 40/60 only changes percentage", async () => {
+  const { seedMixedSectionSelection, calculatePracticeWeightsFromPaperTotal } = await import("./marking-scheme.ts");
+  const members = [
+    ...Array.from({ length: 50 }, (_, i) => ({
+      questionId: `10000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+      questionType: "objective",
+      marks: 1,
+    })),
+    ...Array.from({ length: 8 }, (_, i) => ({
+      questionId: `20000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+      questionType: "theory",
+      marks: 20,
+    })),
+  ];
+  const seeded = seedMixedSectionSelection(members, { theoryPick: 4 });
+  const calc = calculatePracticeWeightsFromPaperTotal({
+    members,
+    rules: { ...emptyMarkingSchemeRules(), selection: seeded.selection },
+    paperTotal: 130,
+  });
+  assert.equal(calc.objectiveRaw, 50);
+  assert.equal(calc.theoryRaw, 80);
+  assert.equal(calc.paperTotal, 130);
+  assert.equal(calc.objectivePercent, Math.round((50 / 130) * 10000) / 100);
+  assert.equal(calc.theoryPercent, Math.round((100 - 50 / 130 * 100) * 100) / 100);
+  // Each of four equally valued theory answers is 20 raw marks.
+  assert.equal(80 / 4, 20);
+
+  const questions: SchemeQuestion[] = [
+    ...members.slice(0, 50).map((m, i) => q(m.questionId, 1, i < 40 ? 1 : 0, true, "objective")),
+    ...members.slice(50, 54).map((m) => q(m.questionId, 20, 15, true, "theory")),
+    ...members.slice(54).map((m) => q(m.questionId, 20, 0, false, "theory")),
+  ];
+  const rulesRaw: PaperMarkingSchemeRules = {
+    ...emptyMarkingSchemeRules(),
+    selection: seeded.selection,
+    weighting: { mode: "unweighted", components: [] },
+  };
+  const raw = scorePaperAttempt(questions, { rules: rulesRaw, verified: false, source: "practice" });
+  // Attainable: 50 obj + 4×20 theory = 130; earned: 40 + 4×15 = 100 → ~76.92%
+  assert.equal(raw.attainable, 130);
+  assert.equal(raw.earned, 100);
+  assert.equal(raw.percentage, Math.round((100 / 130) * 10000) / 100);
+
+  const rulesWeighted: PaperMarkingSchemeRules = {
+    ...rulesRaw,
+    weighting: {
+      mode: "components",
+      components: [
+        { key: "objective", label: "Objective", weightPercent: 40, questionKinds: ["objective"] },
+        { key: "theory", label: "Theory", weightPercent: 60, questionKinds: ["theory"] },
+      ],
+    },
+  };
+  const weighted = scorePaperAttempt(questions, { rules: rulesWeighted, verified: false, source: "practice" });
+  // Objective 40/50 → 32 contribution; Theory 60/80 → 45; total 77%
+  assert.equal(weighted.components[0]!.attainable, 50);
+  assert.equal(weighted.components[1]!.attainable, 80);
+  assert.equal(weighted.components[0]!.earned, 40);
+  assert.equal(weighted.components[1]!.earned, 60);
+  assert.equal(weighted.percentage, 77);
+  // Raw marks unchanged by the percentage weighting.
+  assert.equal(weighted.earned, 100);
+  assert.notEqual(weighted.percentage, raw.percentage);
 });
 
 test("compulsory + optional sections: unused optionals excluded; unanswered required stay in denominator", () => {

@@ -39,7 +39,12 @@ export async function setExamPaperAiTheoryMarkingAction(input: {
     p_paper_id: input.paperId,
     p_enabled: input.enabled,
   });
-  if (error) return { error: "saveFailed" };
+  if (error) {
+    const message = String(error.message ?? "");
+    if (message.includes("ADMIN_PUBLISH_PERMISSION_DENIED")) return { error: "permission" };
+    if (message.includes("PAPER_ARCHIVED") || message.includes("PAPER_MISSING")) return { error: "invalid" };
+    return { error: "saveFailed" };
+  }
   revalidatePath(`${adminRoutes.examPapers}/${input.paperId}`);
   return { ok: true, enabled: data === true };
 }
