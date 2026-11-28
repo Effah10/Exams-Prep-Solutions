@@ -901,6 +901,59 @@
   }
 }
 
+.comingSoonDetails {
+  margin-top: 0.35rem;
+  border: 1px solid var(--student-border);
+  border-radius: 0.85rem;
+  background: var(--student-surface);
+  padding: 0.65rem 0.85rem 0.85rem;
+}
+
+.comingSoonSummary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--student-ink);
+  font-weight: 650;
+  font-size: 0.95rem;
+}
+
+.comingSoonSummary::-webkit-details-marker {
+  display: none;
+}
+
+.comingSoonCount {
+  display: inline-flex;
+  min-width: 1.4rem;
+  justify-content: center;
+  padding: 0.1rem 0.4rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--student-muted) 18%, transparent);
+  color: var(--student-muted);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.comingSoonHint {
+  margin: 0.45rem 0 0.75rem;
+  color: var(--student-muted);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.cardSoon {
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.cardSoon .cardTitle,
+.cardSoon .cardFocus,
+.cardSoon .availability {
+  color: var(--student-muted);
+}
+
 /* Desktop keeps the disclosure closed content available via always-visible support lede. */
 .ledeDetails {
   display: none;

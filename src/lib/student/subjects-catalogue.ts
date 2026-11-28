@@ -2,6 +2,7 @@ import {
   mergeGhanaWassceCatalogue,
   type PublicCatalogueSubject,
 } from "../content/ghana-wassce-catalogue.ts";
+import { partitionSubjectsForLaunch } from "./subject-launch.ts";
 
 export type PublicSubjectCard = PublicCatalogueSubject;
 
@@ -29,10 +30,10 @@ export function buildSharedStudentCatalogue(
   };
 }
 
-/** Dashboard preview: core subjects first (same set for every candidate country). */
+/** Dashboard preview: launched core subjects first (shared launch config). */
 export function sharedCatalogueDashboardPreview(
   subjects: PublicSubjectCard[],
   limit = 4,
 ): PublicSubjectCard[] {
-  return subjects.filter((subject) => subject.isCore).slice(0, limit);
+  return partitionSubjectsForLaunch(subjects).launched.slice(0, limit);
 }

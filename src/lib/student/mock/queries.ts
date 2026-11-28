@@ -1,6 +1,7 @@
 import "server-only";
 import { signObjectiveSessionAssets, signTheorySessionAssets } from "@/lib/content/sign-eps-assets";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { filterLaunchedSubjects } from "@/lib/student/subject-launch";
 import { isTheoryMockSession } from "./parse";
 import { mockAttemptHref } from "./links";
 import { parseAnyMockSession, type AnyMockSession } from "./parse";
@@ -47,7 +48,7 @@ export async function loadMockCatalogue(): Promise<{ status: "ok"; data: MockCat
         averageMarks: average == null || average === "" ? null : Number(average) || null,
       };
     };
-    const subjects: MockCatalogue["subjects"] = (Array.isArray(row.subjects) ? row.subjects : []).map((value) => {
+    const subjectsRaw: MockCatalogue["subjects"] = (Array.isArray(row.subjects) ? row.subjects : []).map((value) => {
       const subject = value as Record<string, unknown>;
       const resumeType = subject.resumeQuestionType;
       return {
@@ -61,6 +62,7 @@ export async function loadMockCatalogue(): Promise<{ status: "ok"; data: MockCat
         theoryPools: parsePools(subject.theoryPools),
       };
     });
+    const subjects = filterLaunchedSubjects(subjectsRaw);
     return {
       status: "ok",
       data: {

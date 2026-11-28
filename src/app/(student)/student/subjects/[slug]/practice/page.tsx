@@ -8,6 +8,9 @@ import { studentRoutes } from "@/lib/constants/routes";
 import { requireStudent } from "@/lib/auth/require-student";
 import { loadStudentSubjectDetail } from "@/lib/student/subjects-data";
 import { loadLatestResumablePractice, loadPracticeAvailability } from "@/lib/student/practice/queries";
+import { loadSubjectPapers } from "@/lib/student/past-papers/queries";
+import { canStartSubjectLearning, isSubjectLaunched } from "@/lib/student/subject-launch";
+import { studentSubjectDetailHref } from "@/lib/student/subjects-links";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("meta");
@@ -36,6 +39,24 @@ export default async function StudentPracticeSetupPage({
 
   if (!detail.learningSubjectId) {
     return <p role="status">{tSubjects("practiceUnavailable")}</p>;
+  }
+
+  if (!isSubjectLaunched(detail.subject.slug)) {
+    return (
+      <PracticeErrorState code="availability_failed" backHref={studentRoutes.subjects} />
+    );
+  }
+
+  const papers = await loadSubjectPapers(detail.learningSubjectId);
+  const hasPaper = papers.status === "ok" && papers.papers.length > 0;
+  if (!canStartSubjectLearning(detail.subject.slug, hasPaper)) {
+    return (
+      <div role="status">
+        <h1>{tSubjects("availabilityPapersComingSoon")}</h1>
+        <p>{tSubjects("papersEmpty")}</p>
+        <a href={studentSubjectDetailHref(detail.subject.slug)}>{tSubjects("backToSubjects")}</a>
+      </div>
+    );
   }
 
   const topics = detail.topics.map((topic) => {

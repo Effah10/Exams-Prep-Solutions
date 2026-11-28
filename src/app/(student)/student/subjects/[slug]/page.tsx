@@ -14,6 +14,7 @@ import { parseSubjectGroup } from "@/lib/student/subjects-filter";
 import { loadLatestResumableMock } from "@/lib/student/mock/queries";
 import { loadLatestPastPaper, loadSubjectPapers } from "@/lib/student/past-papers/queries";
 import { loadSubjectRecentResults } from "@/lib/student/results/unread-queries";
+import { isSubjectLaunched, subjectLaunchAccess } from "@/lib/student/subject-launch";
 
 type PageProps = {
   params: Promise<{ slug: string }>;
@@ -52,6 +53,18 @@ export default async function StudentSubjectDetailPage({ params, searchParams }:
     );
   }
 
+  if (!isSubjectLaunched(result.subject.slug)) {
+    return (
+      <div className={styles.detail} role="status">
+        <h1 className={styles.heroTitle}>{t("comingSoonSubjectTitle")}</h1>
+        <p className={styles.practiceNote}>{t("comingSoonSubjectBody")}</p>
+        <Link href={studentRoutes.subjects} className={styles.retry}>
+          {t("backToSubjects")}
+        </Link>
+      </div>
+    );
+  }
+
   let practice: SubjectPracticeState = { state: "unavailable" };
   const [papers, latestPaper, latestMock, recentResultsLoad] = result.learningSubjectId
     ? await Promise.all([
@@ -67,7 +80,9 @@ export default async function StudentSubjectDetailPage({ params, searchParams }:
         { status: "unavailable" as const },
       ];
   const recentResults = recentResultsLoad.status === "ok" ? recentResultsLoad.results : [];
-  if (result.learningSubjectId) {
+  const hasAccessiblePaper = papers.status === "ok" && papers.papers.length > 0;
+  const launch = subjectLaunchAccess(result.subject.slug, hasAccessiblePaper);
+  if (result.learningSubjectId && launch === "ready") {
     const [availability, resume] = await Promise.all([
       loadPracticeAvailability(result.learningSubjectId, null),
       loadLatestResumablePractice(user.id, result.learningSubjectId),
@@ -79,6 +94,8 @@ export default async function StudentSubjectDetailPage({ params, searchParams }:
         : availability.data.availableCount < 1
           ? { state: "empty", resumeHref }
           : { state: "available", available: availability.data.availableCount, access: availability.data.entitled ? "entitled" : "required", resumeHref };
+  } else if (launch === "papers_coming_soon") {
+    practice = { state: "empty", resumeHref: null };
   }
 
   return (

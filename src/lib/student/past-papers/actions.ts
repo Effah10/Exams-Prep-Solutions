@@ -36,6 +36,13 @@ export async function startPastPaperAction(input: { paperId: string; clientReque
   await requireStudent();
   try {
     const s = await createSupabaseServerClient();
+    const { data: paper, error: paperError } = await s.from("exam_papers").select("subject_id, status, subjects!inner(slug)").eq("id", input.paperId).maybeSingle();
+    const subject = Array.isArray(paper?.subjects) ? paper.subjects[0] : paper?.subjects;
+    const slug = subject && typeof subject === "object" && "slug" in subject ? String(subject.slug) : "";
+    const { isSubjectLaunched } = await import("@/lib/student/subject-launch");
+    if (paperError || paper?.status !== "published" || !isSubjectLaunched(slug)) {
+      return { status: "error" as const, code: "forbidden" };
+    }
     const { data, error } = await s.rpc("student_start_past_paper", {
       p_paper_id: input.paperId,
       p_client_request_id: input.clientRequestId,

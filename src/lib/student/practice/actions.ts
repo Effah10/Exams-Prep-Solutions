@@ -24,6 +24,11 @@ export async function startObjectivePracticeAction(input: {
 }): Promise<PracticeActionResult> {
   await requireStudent();
   try {
+    const { subjectAllowsNewAttempt } = await import("@/lib/student/subject-launch-guard");
+    const gate = await subjectAllowsNewAttempt(input.subjectId);
+    if (!gate.ok) {
+      return { status: "error", code: gate.code === "coming_soon" ? "forbidden" : "availability_failed" };
+    }
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.rpc("student_start_objective_practice", {
       p_subject_id: input.subjectId,

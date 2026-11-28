@@ -9,6 +9,8 @@ import { displayCountryName } from "@/i18n/display";
 import { loadStudentSubjectsCatalogue } from "@/lib/student/subjects-data";
 import { loadPinnedSubjectSlugs } from "@/lib/student/subject-pins-queries";
 import { parseSubjectGroup } from "@/lib/student/subjects-filter";
+import { loadExamsCatalogue } from "@/lib/student/past-papers/queries";
+import { subjectSlugsWithAccessiblePapers } from "@/lib/student/subject-launch";
 import { studentRoutes } from "@/lib/constants/routes";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -25,9 +27,10 @@ export default async function StudentSubjectsPage({
   const params = await searchParams;
   const initialQuery = params.q ?? "";
   const initialGroup = parseSubjectGroup(params.group);
-  const [result, pins] = await Promise.all([
+  const [result, pins, exams] = await Promise.all([
     loadStudentSubjectsCatalogue(profile.countryCode),
     loadPinnedSubjectSlugs(),
+    loadExamsCatalogue(),
   ]);
   const t = await getTranslations("student.subjects");
   const locale = await getLocale();
@@ -45,6 +48,9 @@ export default async function StudentSubjectsPage({
     );
   }
 
+  const paperSubjectSlugs =
+    exams.status === "ok" ? [...subjectSlugsWithAccessiblePapers(exams.papers)] : [];
+
   return (
     <StudentSubjectsExplorer
       countryCode={result.countryCode}
@@ -52,6 +58,7 @@ export default async function StudentSubjectsPage({
       catalogueSource={result.catalogueSource}
       subjects={result.subjects}
       counts={result.counts}
+      paperSubjectSlugs={paperSubjectSlugs}
       supportsCoreElectiveFilter={result.supportsCoreElectiveFilter}
       initialQuery={initialQuery}
       initialGroup={initialGroup}

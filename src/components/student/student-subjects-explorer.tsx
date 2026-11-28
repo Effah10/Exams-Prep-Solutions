@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import {
   STUDENT_SUBJECT_ICON_BY_KIND,
   subjectTintClass,
+  type SubjectTintClasses,
 } from "@/lib/student/subject-icons";
 import { STUDENT_PIN_LIMIT } from "@/lib/student/subject-pins";
 import {
@@ -24,6 +25,11 @@ import {
   type SubjectContentCountsResult,
   type StudentCatalogueSource,
 } from "@/lib/student/subjects-links";
+import {
+  isSubjectLaunched,
+  partitionSubjectsForLaunch,
+  subjectLaunchAccess,
+} from "@/lib/student/subject-launch";
 import type { PublicSubjectCard } from "@/lib/content/public-subject-display";
 import { SubjectPinButton } from "@/components/student/subject-pin-button";
 import { cn } from "@/utils/cn";
@@ -35,6 +41,8 @@ type StudentSubjectsExplorerProps = {
   catalogueSource: StudentCatalogueSource;
   subjects: PublicSubjectCard[];
   counts: SubjectContentCountsResult;
+  /** Subject slugs with at least one student-accessible published paper. */
+  paperSubjectSlugs?: string[];
   supportsCoreElectiveFilter: boolean;
   initialQuery: string;
   initialGroup: SubjectGroupFilter;
@@ -43,11 +51,14 @@ type StudentSubjectsExplorerProps = {
   fixturePinNotice?: "unavailable" | "limit";
 };
 
+type LabeledSubject = PublicSubjectCard & { label: string; focus: string };
+
 export function StudentSubjectsExplorer({
   countryCode,
   countryName,
   subjects,
   counts,
+  paperSubjectSlugs = [],
   supportsCoreElectiveFilter,
   initialQuery,
   initialGroup,
@@ -91,6 +102,8 @@ export function StudentSubjectsExplorer({
     setLocalPins(pinnedSlugs);
   }
 
+  const paperSlugSet = useMemo(() => new Set(paperSubjectSlugs), [paperSubjectSlugs]);
+
   const cards = useMemo(() => {
     return subjects.map((subject) => {
       const nameKey = `${subject.copyKey}.name` as `${typeof subject.copyKey}.name`;
@@ -110,6 +123,12 @@ export function StudentSubjectsExplorer({
     () => filterStudentCatalogue(cards, query, group, locale),
     [cards, query, group, locale],
   );
+
+  const { launched: launchedFiltered, comingSoon: comingSoonFiltered } = useMemo(
+    () => partitionSubjectsForLaunch(filtered),
+    [filtered],
+  );
+  const showLaunchLayout = !query.trim() && group === "all";
 
   const syncUrl = (nextQuery: string, nextGroup: SubjectGroupFilter) => {
     const params = new URLSearchParams();
@@ -233,7 +252,9 @@ export function StudentSubjectsExplorer({
         <p id={resultsId} className={styles.resultsCount} aria-live="polite">
           {pending
             ? t("updating")
-            : t("resultsCount", { count: filtered.length })}
+            : t("resultsCount", {
+                count: showLaunchLayout ? launchedFiltered.length : filtered.length,
+              })}
         </p>
         {query || group !== "all" ? (
           <button type="button" className={styles.clearAll} onClick={clearFilters}>
@@ -263,79 +284,191 @@ export function StudentSubjectsExplorer({
             {t("clearFilters")}
           </button>
         </div>
+      ) : showLaunchLayout ? (
+        <>
+          <ul className={styles.grid} aria-describedby={resultsId}>
+            {launchedFiltered.map((subject, index) =>
+              renderSubjectCard({
+                subject,
+                index,
+                clickable: true,
+                paperSlugSet,
+                counts,
+                query,
+                group,
+                t,
+                tintClasses,
+                pinnedSet,
+                pinnedCount,
+                setLocalPins,
+                setPinStatus,
+              }),
+            )}
+          </ul>
+          {comingSoonFiltered.length > 0 ? (
+            <details className={styles.comingSoonDetails}>
+              <summary className={styles.comingSoonSummary}>
+                {t("comingSoonSection")}
+                <span className={styles.comingSoonCount}>{comingSoonFiltered.length}</span>
+              </summary>
+              <p className={styles.comingSoonHint}>{t("comingSoonSectionHint")}</p>
+              <ul className={styles.grid}>
+                {comingSoonFiltered.map((subject, index) =>
+                  renderSubjectCard({
+                    subject,
+                    index: launchedFiltered.length + index,
+                    clickable: false,
+                    paperSlugSet,
+                    counts,
+                    query,
+                    group,
+                    t,
+                    tintClasses,
+                    pinnedSet,
+                    pinnedCount,
+                    setLocalPins,
+                    setPinStatus,
+                  }),
+                )}
+              </ul>
+            </details>
+          ) : null}
+        </>
       ) : (
         <ul className={styles.grid} aria-describedby={resultsId}>
-          {filtered.map((subject, index) => {
-            const Icon = STUDENT_SUBJECT_ICON_BY_KIND[subject.icon] ?? STUDENT_SUBJECT_ICON_BY_KIND.mathematics;
-            const tint = subjectTintClass(subject.slug, subject.icon, tintClasses, index);
-            const count =
-              counts.status === "ok" && subject.hasLearningSubject && !subject.id.startsWith("catalogue:")
-                ? counts.bySubjectId[subject.id]
-                : undefined;
-            const availability = contentAvailability(
-              subject.hasLearningSubject,
-              count,
-              counts.status === "ok" ? "ok" : counts.status === "error" ? "error" : "missing",
-            );
-            const href = studentSubjectDetailHref(subject.slug, {
-              q: query || undefined,
-              group: group === "all" ? undefined : group,
-            });
-            const availabilityText = availabilityLabel(t, availability, count);
-            const groupLabel = subject.isCore ? t("core") : t("elective");
-
-            return (
-              <li key={subject.slug} className={styles.cardItem}>
-                <article className={styles.card}>
-                  <div className={styles.cardTop}>
-                    <span className={cn(styles.icon, tint)} aria-hidden="true">
-                      <Icon size={18} />
-                    </span>
-                    <div className={styles.cardCopy}>
-                      <div className={styles.cardMeta}>
-                        <span className={styles.badge}>{groupLabel}</span>
-                      </div>
-                      <h2 className={styles.cardTitle}>{subject.label}</h2>
-                      <p className={styles.cardFocus}>{subject.focus}</p>
-                      <p className={styles.availability}>{availabilityText}</p>
-                    </div>
-                    <ChevronRight className={styles.cardChevron} size={18} aria-hidden="true" />
-                  </div>
-                  <div className={styles.cardFooter}>
-                    <Button href={href} variant="secondary" className={styles.cardAction}>
-                      {t("viewSubject")}
-                      <ArrowRight size={14} aria-hidden="true" />
-                    </Button>
-                    <div className={styles.cardPinSlot}>
-                      <SubjectPinButton
-                        slug={subject.slug}
-                        subjectLabel={subject.label}
-                        pinned={pinnedSet.has(subject.slug)}
-                        pinnedCount={pinnedCount}
-                        compact
-                        onPinsChange={(slugs) => {
-                          setLocalPins(slugs);
-                          setPinStatus(null);
-                        }}
-                        onError={(message) => setPinStatus({ kind: "error", message })}
-                        onAnnounced={(message) => setPinStatus({ kind: "ok", message })}
-                      />
-                    </div>
-                  </div>
-                  {/* Mobile: whole-row navigation without nesting the pin button. */}
-                  <Link
-                    href={href}
-                    prefetch
-                    className={styles.cardMobileHit}
-                    aria-label={`${subject.label}. ${groupLabel}. ${availabilityText}`}
-                  />
-                </article>
-              </li>
-            );
-          })}
+          {filtered.map((subject, index) =>
+            renderSubjectCard({
+              subject,
+              index,
+              clickable: isSubjectLaunched(subject.slug),
+              paperSlugSet,
+              counts,
+              query,
+              group,
+              t,
+              tintClasses,
+              pinnedSet,
+              pinnedCount,
+              setLocalPins,
+              setPinStatus,
+            }),
+          )}
         </ul>
       )}
     </div>
+  );
+}
+
+function renderSubjectCard({
+  subject,
+  index,
+  clickable,
+  paperSlugSet,
+  counts,
+  query,
+  group,
+  t,
+  tintClasses,
+  pinnedSet,
+  pinnedCount,
+  setLocalPins,
+  setPinStatus,
+}: {
+  subject: LabeledSubject;
+  index: number;
+  clickable: boolean;
+  paperSlugSet: Set<string>;
+  counts: SubjectContentCountsResult;
+  query: string;
+  group: SubjectGroupFilter;
+  t: ReturnType<typeof useTranslations<"student.subjects">>;
+  tintClasses: SubjectTintClasses;
+  pinnedSet: Set<string>;
+  pinnedCount: number;
+  setLocalPins: (slugs: string[]) => void;
+  setPinStatus: (status: { kind: "ok" | "error"; message: string } | null) => void;
+}) {
+  const Icon = STUDENT_SUBJECT_ICON_BY_KIND[subject.icon] ?? STUDENT_SUBJECT_ICON_BY_KIND.mathematics;
+  const tint = subjectTintClass(subject.slug, subject.icon, tintClasses, index);
+  const count =
+    counts.status === "ok" && subject.hasLearningSubject && !subject.id.startsWith("catalogue:")
+      ? counts.bySubjectId[subject.id]
+      : undefined;
+  const contentState = contentAvailability(
+    subject.hasLearningSubject,
+    count,
+    counts.status === "ok" ? "ok" : counts.status === "error" ? "error" : "missing",
+  );
+  const launch = subjectLaunchAccess(subject.slug, paperSlugSet.has(subject.slug));
+  const href = studentSubjectDetailHref(subject.slug, {
+    q: query || undefined,
+    group: group === "all" ? undefined : group,
+  });
+  const availabilityText =
+    launch === "coming_soon"
+      ? t("availabilityComingSoon")
+      : launch === "papers_coming_soon"
+        ? t("availabilityPapersComingSoon")
+        : availabilityLabel(t, contentState, count);
+  const groupLabel = subject.isCore ? t("core") : t("elective");
+
+  return (
+    <li key={subject.slug} className={styles.cardItem}>
+      <article
+        className={cn(styles.card, !clickable && styles.cardSoon)}
+        aria-disabled={clickable ? undefined : true}
+        data-launch={launch}
+      >
+        <div className={styles.cardTop}>
+          <span className={cn(styles.icon, tint)} aria-hidden="true">
+            <Icon size={18} />
+          </span>
+          <div className={styles.cardCopy}>
+            <div className={styles.cardMeta}>
+              <span className={styles.badge}>{groupLabel}</span>
+              {launch === "coming_soon" ? <span className={styles.badge}>{t("availabilityComingSoon")}</span> : null}
+            </div>
+            <h2 className={styles.cardTitle}>{subject.label}</h2>
+            <p className={styles.cardFocus}>{subject.focus}</p>
+            <p className={styles.availability}>{availabilityText}</p>
+          </div>
+          {clickable ? <ChevronRight className={styles.cardChevron} size={18} aria-hidden="true" /> : null}
+        </div>
+        {clickable ? (
+          <div className={styles.cardFooter}>
+            <Button href={href} variant="secondary" className={styles.cardAction}>
+              {t("viewSubject")}
+              <ArrowRight size={14} aria-hidden="true" />
+            </Button>
+            <div className={styles.cardPinSlot}>
+              <SubjectPinButton
+                slug={subject.slug}
+                subjectLabel={subject.label}
+                pinned={pinnedSet.has(subject.slug)}
+                pinnedCount={pinnedCount}
+                compact
+                onPinsChange={(slugs) => {
+                  setLocalPins(slugs);
+                  setPinStatus(null);
+                }}
+                onError={(message) => setPinStatus({ kind: "error", message })}
+                onAnnounced={(message) => setPinStatus({ kind: "ok", message })}
+              />
+            </div>
+          </div>
+        ) : null}
+        {clickable ? (
+          <Link
+            href={href}
+            prefetch
+            className={styles.cardMobileHit}
+            aria-label={`${subject.label}. ${groupLabel}. ${availabilityText}`}
+          />
+        ) : (
+          <span className={styles.cardMobileHit} aria-hidden="true" />
+        )}
+      </article>
+    </li>
   );
 }
 

@@ -21,6 +21,11 @@ export async function startMockAction(input: {
   const untimed = input.timingMode === "untimed";
   const durationMinutes = input.timingMode === "custom" ? input.durationMinutes : null;
   try {
+    const { subjectAllowsNewAttempt } = await import("@/lib/student/subject-launch-guard");
+    const gate = await subjectAllowsNewAttempt(input.subjectId);
+    if (!gate.ok) {
+      return { status: "error" as const, code: gate.code === "coming_soon" ? "forbidden" : "pool_empty" };
+    }
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.rpc("student_start_mock", {
       p_subject_id: input.subjectId,
