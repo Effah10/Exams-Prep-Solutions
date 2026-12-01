@@ -293,6 +293,25 @@ test("native Word fractions, powers and subscripts preserve order in explanation
   assert.equal(q9.unsupported.length, 0);
 });
 
+test("Science-style paired Word fractions keep units in the explanation only", () => {
+  const frac = (num: string, den: string) =>
+    `<m:oMath><m:f><m:fPr><m:ctrlPr><w:rPr><w:rFonts w:ascii="Cambria Math"/></w:rPr></m:ctrlPr></m:fPr><m:num><m:r><m:t>${num}</m:t></m:r></m:num><m:den><m:r><m:t>${den}</m:t></m:r></m:den></m:f></m:oMath>`;
+  const body = [
+    p("9. How many moles of HCl is contained in 14.6 g of HCl?"),
+    p("A. 0.4 mol"),
+    p("B. 0.04 mol"),
+    p("C. 0.004 mol"),
+    p("D. 4.0 mol"),
+    p("Answer: A"),
+    p("Explanation: n = ", undefined, `${frac("m", "M")}<w:r><w:t> </w:t></w:r>${frac("14.6g", "36.5g/mol")}<w:r><w:t> = 0.4 mol</w:t></w:r>`),
+  ].join("");
+  const q9 = extract(docx(body, WORD_LISTS)).questions[0];
+  assert.equal(q9.options[0].text, "0.4 mol");
+  assert.equal(q9.questionText.includes("14.6g"), false);
+  assert.equal(q9.explanation, "n = (m)/(M) (14.6g)/(36.5g/mol) = 0.4 mol");
+  assert.equal(q9.unsupported.length, 0);
+});
+
 test("optional template lines give an explicit answer, explanation and metadata", () => {
   const body = [
     p("1. Template stem"),

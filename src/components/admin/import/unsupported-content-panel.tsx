@@ -18,6 +18,7 @@ import {
 import { resolveUnsupportedDestination, type UnsupportedField } from "@/lib/import/unsupported-destination";
 import { isImportWarningResolved, unsupportedContentResolutionKey, warningInstanceKey, warningParagraphs } from "@/lib/import/warning-identity";
 import { signImportAssetAction } from "@/lib/import/import-batch-actions";
+import { AssetLightbox } from "@/components/admin/import/asset-lightbox";
 
 export type UnsupportedResolveResult = {
   updatedAt: string;
@@ -328,15 +329,7 @@ export function UnsupportedContentPanel({
           );
         })}
       </ul>
-      {enlarged ? (
-        <div className={styles.assetLightbox} role="dialog" aria-modal="true" aria-label={t("assetEnlarge")}>
-          <button type="button" className={common.buttonSecondary} onClick={() => setEnlarged(null)}>
-            {t("assetClose")}
-          </button>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={enlarged} alt="" />
-        </div>
-      ) : null}
+      {enlarged ? <AssetLightbox src={enlarged} closeLabel={t("assetClose")} onClose={() => setEnlarged(null)} /> : null}
     </section>
   );
 }

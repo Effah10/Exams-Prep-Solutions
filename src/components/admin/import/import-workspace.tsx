@@ -11,6 +11,7 @@ import common from "@/components/admin/content/admin-content.module.css";
 import paperStyles from "@/components/admin/content/exam-paper.module.css";
 import { ActionMenu, ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
 import styles from "@/components/admin/import/import.module.css";
+import { AssetLightbox } from "@/components/admin/import/asset-lightbox";
 import { AttachAnswersForm, ImportAnswersReview } from "@/components/admin/import/import-answers-review";
 import { ImportRemovalButton, ImportRemovalDialog } from "@/components/admin/import/import-removal";
 import { ImportSections } from "@/components/admin/import/import-sections";
@@ -3059,15 +3060,7 @@ function ImportAssetGallery({
           );
         })}
       </ul>
-      {enlarged ? (
-        <div className={styles.assetLightbox} role="dialog" aria-modal="true" aria-label={t("assetEnlarge")}>
-          <button type="button" className={common.buttonSecondary} onClick={() => setEnlarged(null)}>
-            {t("assetClose")}
-          </button>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={enlarged} alt="" />
-        </div>
-      ) : null}
+      {enlarged ? <AssetLightbox src={enlarged} closeLabel={t("assetClose")} onClose={() => setEnlarged(null)} /> : null}
     </section>
   );
 }

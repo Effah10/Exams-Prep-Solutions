@@ -5541,7 +5541,7 @@
           "session": "Session"
         },
         "forceSeparateImport": "Start a separate import even if this file was uploaded before",
-        "forceSeparateImportHint": "Leave unchecked to resume an open import of the same document when available."
+        "forceSeparateImportHint": "Use this when Resume still shows old equation or figure failures after a parser fix. The original import and any already-saved questions stay untouched; only the new batch is re-parsed."
       },
       "tutorial": {
         "label": "Tutorial",

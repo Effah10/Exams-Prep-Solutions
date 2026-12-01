@@ -2062,8 +2062,7 @@ a.chip {
   cursor: zoom-in;
 }
 
-.assetThumb img,
-.assetLightbox img {
+.assetThumb img {
   max-width: min(100%, 28rem);
   height: auto;
   border-radius: 0.4rem;
@@ -2074,12 +2073,49 @@ a.chip {
 .assetLightbox {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  z-index: 120;
   display: grid;
-  place-content: center;
-  gap: 0.75rem;
+  place-items: center;
   padding: 1.25rem;
-  background: rgba(11, 31, 58, 0.72);
+  background: rgba(11, 31, 58, 0.78);
+}
+
+.assetLightboxFrame {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  max-width: min(96vw, 56rem);
+  max-height: min(92vh, 56rem);
+}
+
+.assetLightboxClose {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.45rem;
+  z-index: 1;
+  min-width: 4.5rem;
+  border: 0;
+  border-radius: 0.45rem;
+  padding: 0.35rem 0.7rem;
+  background: #fff;
+  color: var(--admin-navy, #0b1f3a);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+
+.assetLightbox img {
+  display: block;
+  max-width: min(96vw, 56rem);
+  max-height: min(88vh, 52rem);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 0.4rem;
+  border: 1px solid var(--admin-border);
+  background: #fff;
 }
 
 .theoryChipRow {
