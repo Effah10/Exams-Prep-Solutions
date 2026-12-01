@@ -6,9 +6,10 @@ import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction }
 
 import { RichContent, RichInline } from "@/components/content/rich-content";
 import { AdminSelect } from "@/components/admin/content/admin-select";
+import { QuestionFiguresField } from "@/components/admin/content/question-figures";
 import { QuestionPreview } from "@/components/admin/content/question-preview";
 import { useEpsAssetUrls } from "@/components/admin/content/use-eps-asset-urls";
-import { previewQuestionAssetTexts } from "@/lib/content/eps-assets";
+import { previewQuestionAssetTexts, stripQuestionFigureLines, withPreservedQuestionFigures } from "@/lib/content/eps-assets";
 import {
   QUESTION_LIMITS,
   optionLetter,
@@ -259,7 +260,14 @@ export function QuestionSetupFields({
 }
 
 /** Question text, then options + explanation (objective) or model answer + marking points (theory). */
-export function QuestionContentFields({ binding }: { binding: DraftBinding }) {
+export function QuestionContentFields({
+  binding,
+  assetNamespace,
+}: {
+  binding: DraftBinding;
+  /** Stable UUID used for editor figure uploads into `question-imports`. */
+  assetNamespace: string;
+}) {
   const t = useTranslations("admin.questionBank.editor");
   const tf = useTranslations("admin.questionBank.fieldErrors");
   const { draft, errors } = binding;
@@ -273,17 +281,23 @@ export function QuestionContentFields({ binding }: { binding: DraftBinding }) {
         <SectionHeading id="q-text" title={t("questionTitle")} description={t("questionHint")} />
         <Field id="questionText" label={t("labels.questionText")} error={fieldError("questionText")} required>
           {(aria) => (
-            <textarea
-              id="questionText"
-              name="questionText"
-              className={cn(c.textarea, styles.textareaTall)}
-              maxLength={QUESTION_LIMITS.text}
-              value={draft.questionText}
-              onChange={(event) => update({ questionText: event.target.value }, "questionText")}
-              {...aria}
-            />
+            <>
+              {/* Visible body omits figure markers; hidden field keeps eps-asset lines for save. */}
+              <input type="hidden" name="questionText" value={draft.questionText} />
+              <textarea
+                id="questionText"
+                className={cn(c.textarea, styles.textareaTall)}
+                maxLength={QUESTION_LIMITS.text}
+                value={stripQuestionFigureLines(draft.questionText)}
+                onChange={(event) =>
+                  update({ questionText: withPreservedQuestionFigures(draft.questionText, event.target.value) }, "questionText")
+                }
+                {...aria}
+              />
+            </>
           )}
         </Field>
+        <QuestionFiguresField draft={draft} assetNamespace={assetNamespace} onChange={(patch) => update(patch, "questionText", "explanation", "modelAnswer")} />
         <details className={styles.guide}>
           <summary>{t("guideTitle")}</summary>
           <div className={styles.guideBody}>
@@ -386,15 +400,19 @@ export function QuestionContentFields({ binding }: { binding: DraftBinding }) {
 
           <Field id="explanation" label={t("labels.explanation")} error={fieldError("explanation")} hint={t("explanationHint")} requiredToPublish>
             {(aria) => (
-              <textarea
-                id="explanation"
-                name="explanation"
-                className={c.textarea}
-                maxLength={QUESTION_LIMITS.explanation}
-                value={draft.explanation}
-                onChange={(event) => update({ explanation: event.target.value }, "explanation")}
-                {...aria}
-              />
+              <>
+                <input type="hidden" name="explanation" value={draft.explanation} />
+                <textarea
+                  id="explanation"
+                  className={c.textarea}
+                  maxLength={QUESTION_LIMITS.explanation}
+                  value={stripQuestionFigureLines(draft.explanation)}
+                  onChange={(event) =>
+                    update({ explanation: withPreservedQuestionFigures(draft.explanation, event.target.value) }, "explanation")
+                  }
+                  {...aria}
+                />
+              </>
             )}
           </Field>
         </section>
@@ -403,15 +421,19 @@ export function QuestionContentFields({ binding }: { binding: DraftBinding }) {
           <SectionHeading id="q-marking" title={t("markingTitle")} description={t("markingHint")} />
           <Field id="modelAnswer" label={t("labels.modelAnswer")} error={fieldError("modelAnswer")} hint={t("modelAnswerHint")} requiredToPublish>
             {(aria) => (
-              <textarea
-                id="modelAnswer"
-                name="modelAnswer"
-                className={cn(c.textarea, styles.textareaTall)}
-                maxLength={QUESTION_LIMITS.modelAnswer}
-                value={draft.modelAnswer}
-                onChange={(event) => update({ modelAnswer: event.target.value }, "modelAnswer")}
-                {...aria}
-              />
+              <>
+                <input type="hidden" name="modelAnswer" value={draft.modelAnswer} />
+                <textarea
+                  id="modelAnswer"
+                  className={cn(c.textarea, styles.textareaTall)}
+                  maxLength={QUESTION_LIMITS.modelAnswer}
+                  value={stripQuestionFigureLines(draft.modelAnswer)}
+                  onChange={(event) =>
+                    update({ modelAnswer: withPreservedQuestionFigures(draft.modelAnswer, event.target.value) }, "modelAnswer")
+                  }
+                  {...aria}
+                />
+              </>
             )}
           </Field>
 
