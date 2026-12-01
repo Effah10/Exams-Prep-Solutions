@@ -111,7 +111,9 @@ export function importAssetObjectPath(batchId: string, itemId: string, assetId: 
           ? "gif"
           : mime === "image/bmp"
             ? "bmp"
-            : "bin";
+            : mime === "image/svg+xml"
+              ? "svg"
+              : "bin";
   const safeId = assetId.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 120);
   return `${batchId}/assets/${itemId}/${safeId}.${ext}`;
 }

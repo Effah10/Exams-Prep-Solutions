@@ -894,6 +894,7 @@ export async function finalizeExtractedBatch(
     p_items: rows,
   });
   if (itemsError) throw new Error("import_items_create_failed");
+  await materializeRecoverableObjectiveAssets(supabase, input.batchId, input.storagePath);
   const { error } = await supabase
     .from("import_batches")
     .update({
@@ -909,6 +910,58 @@ export async function finalizeExtractedBatch(
     })
     .eq("id", input.batchId);
   if (error) throw new Error("import_batch_update_failed");
+}
+
+/** Upload recoverable embeds / synthesised diagrams and inject figure markers into working text. */
+async function materializeRecoverableObjectiveAssets(supabase: Client, batchId: string, storagePath: string) {
+  const hasRecoverable = (working: ImportWorking | null | undefined) =>
+    Boolean(working?.assets?.some((asset) => asset.recovered && !asset.storagePath));
+  const { data: rows, error } = await supabase
+    .from("import_batch_items")
+    .select("id, source_number, sequence, working, warnings, resolved_warnings, item_kind")
+    .eq("batch_id", batchId)
+    .eq("item_kind", "objective");
+  if (error) throw new Error(error.message);
+  const candidates = (rows ?? [])
+    .map((row) => {
+      const working = (row.working ?? {}) as ImportWorking;
+      return {
+        id: String(row.id),
+        sourceNumber: row.source_number == null ? null : Number(row.source_number),
+        sequence: Number(row.sequence ?? 0),
+        working,
+        warnings: Array.isArray(row.warnings) ? (row.warnings as ImportBatchItemRecord["warnings"]) : [],
+        resolvedWarnings: Array.isArray(row.resolved_warnings) ? row.resolved_warnings.map(String) : [],
+        needsMaterialize: hasRecoverable(working),
+      };
+    })
+    .filter((row) => row.needsMaterialize);
+  if (!candidates.length) return;
+
+  const { materializeDocxAssets } = await import("@/lib/import/import-asset-recovery");
+  const { updates } = await materializeDocxAssets({
+    batchId,
+    storagePath,
+    items: candidates.map((row) => ({
+      id: row.id,
+      sourceNumber: row.sourceNumber,
+      sequence: row.sequence,
+      working: row.working,
+      warnings: row.warnings,
+      resolvedWarnings: row.resolvedWarnings,
+    })),
+  });
+  for (const update of updates) {
+    const { error: updateError } = await supabase
+      .from("import_batch_items")
+      .update({
+        working: update.working,
+        warnings: update.warnings,
+        resolved_warnings: update.resolvedWarnings,
+      })
+      .eq("id", update.itemId);
+    if (updateError) throw new Error(updateError.message);
+  }
 }
 
 export async function finalizePaperBatch(
@@ -933,6 +986,7 @@ export async function finalizePaperBatch(
       p_items: plan.objectiveItems,
     });
     if (itemsError) throw new Error("import_items_create_failed");
+    await materializeRecoverableObjectiveAssets(supabase, input.batchId, input.storagePath);
     const bySection = new Map<number, number[]>();
     for (const item of plan.objectiveItems) {
       const ordinal = item.sectionOrdinal;

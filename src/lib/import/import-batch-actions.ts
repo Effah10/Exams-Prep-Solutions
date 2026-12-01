@@ -2165,9 +2165,16 @@ export async function applyReprocessTheoryAction(
     for (const asset of question.assets.filter((entry) => entry.recoverable)) {
       const blob = loaded.bytesByKey.get(asset.key);
       if (!blob) continue;
-      const objectPath = importAssetObjectPath(batchId, String(row.id), asset.key, asset.mime);
+      let mime = asset.mime;
+      let payload = blob.bytes;
+      if (mime === "image/svg+xml") {
+        const { rasterizeSvgToPng } = await import("@/lib/import/docx/rasterize-svg");
+        payload = await rasterizeSvgToPng(payload);
+        mime = "image/png";
+      }
+      const objectPath = importAssetObjectPath(batchId, String(row.id), asset.key, mime);
       try {
-        await uploadImportAsset(objectPath, blob.bytes, asset.mime);
+        await uploadImportAsset(objectPath, payload, mime);
       } catch {
         continue;
       }
@@ -2176,7 +2183,7 @@ export async function applyReprocessTheoryAction(
         paragraph: asset.paragraph,
         role: asset.role,
         alt: asset.alt,
-        mime: asset.mime,
+        mime,
         sourcePath: asset.path,
         storagePath: objectPath,
         recovered: true,

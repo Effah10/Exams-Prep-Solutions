@@ -155,7 +155,9 @@ export function UnsupportedContentPanel({
                   className={styles.theoryMeta}
                   data-testid={`${item.itemKind === "theory" ? "theory" : "import"}-unsupported-label-${paragraph}`}
                 >
-                  {t("unsupportedParagraphLabel", { paragraph })}
+                  {/diagram/i.test(warning.message || "")
+                    ? t("unsupportedDiagramLabel", { paragraph })
+                    : t("unsupportedParagraphLabel", { paragraph })}
                 </h4>
               ) : null}
               {destination ? (

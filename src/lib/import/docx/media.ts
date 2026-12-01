@@ -24,6 +24,7 @@ const MIME: Record<string, string> = {
   ".tiff": "image/tiff",
   ".emf": "image/emf",
   ".wmf": "image/wmf",
+  ".svg": "image/svg+xml",
 };
 
 export function mimeForMediaPath(path: string) {
@@ -33,9 +34,15 @@ export function mimeForMediaPath(path: string) {
   return MIME[lower.slice(dot)] ?? "application/octet-stream";
 }
 
-/** Supported bitmap embeds we can attach without a document renderer. */
+/** Supported bitmap embeds and synthesised SVG diagrams we can attach without a document renderer. */
 export function isRecoverableImageMime(mime: string) {
-  return mime === "image/png" || mime === "image/jpeg" || mime === "image/gif" || mime === "image/bmp";
+  return (
+    mime === "image/png" ||
+    mime === "image/jpeg" ||
+    mime === "image/gif" ||
+    mime === "image/bmp" ||
+    mime === "image/svg+xml"
+  );
 }
 
 export function collectBlockMediaRefs(blocks: Block[]): MediaRef[] {

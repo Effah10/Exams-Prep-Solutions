@@ -337,6 +337,55 @@ test("optional template lines give an explicit answer, explanation and metadata"
   assert.ok(codes(q2).includes("answer_conflict"));
 });
 
+function shapeDrawing(label: string | null, x: number, y: number, cx: number, cy: number) {
+  const text = label
+    ? `<wps:txbx><w:txbxContent><w:p><w:r><w:t>${esc(label)}</w:t></w:r></w:p></w:txbxContent></wps:txbx>`
+    : "";
+  return `<w:r><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="wps"><w:drawing xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wp:anchor><wp:positionH><wp:posOffset>${x}</wp:posOffset></wp:positionH><wp:positionV><wp:posOffset>${y}</wp:posOffset></wp:positionV><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="1" name="Rectangle"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr>${text}<wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice><mc:Fallback><w:pict/></mc:Fallback></mc:AlternateContent></w:r>`;
+}
+
+test("grouped shape diagrams recover into one question SVG without hardcoding the source number", () => {
+  const body = [
+    p("7. The diagram below shows two resistors connected in parallel. Find the effective resistance."),
+    p("", undefined, shapeDrawing("5Ω", 100000, 1000, 1200000, 500000)),
+    p(""),
+    p("", undefined, `${shapeDrawing(null, 900000, 2000, 200000, 100000)}${shapeDrawing("10Ω", 400000, 8000, 900000, 400000)}`),
+    p(""),
+    p("", undefined, shapeDrawing(null, 950000, 3000, 200000, 100000)),
+    p("A. 15.0 Ω"),
+    p("B. 3.3 Ω"),
+    p("C. 2.0 Ω"),
+    p("D. 50.0 Ω"),
+    p("Answer: B"),
+    p("Explanation: (1)/(R)=(1)/(5)+(1)/(10) → R=3.3Ω"),
+    p("9. How many moles are contained in the sample?"),
+    p("A. 0.2"),
+    p("B. 0.4"),
+    p("C. 2.5"),
+    p("D. 5.0"),
+    p("Answer: B"),
+    p("Explanation: n = 0.4 mol"),
+  ].join("");
+  const result = extract(docx(body, WORD_LISTS));
+  const q7 = result.questions.find((question) => question.sourceNumber === 7);
+  const q9 = result.questions.find((question) => question.sourceNumber === 9);
+  assert.ok(q7);
+  assert.ok(q9);
+  assert.equal(q7.reviewStatus, "needs_confirmation");
+  assert.equal(q7.warnings.some((warning) => warning.code === "unsupported_content"), false);
+  assert.equal(q7.assets?.length, 1);
+  assert.equal(q7.assets?.[0]?.mime, "image/svg+xml");
+  assert.equal(q7.assets?.[0]?.role, "question");
+  assert.deepEqual(q7.assets?.[0]?.sourceParagraphs, [2, 4, 6]);
+  const svg = new TextDecoder().decode(q7.assets?.[0]?.bytes ?? new Uint8Array());
+  assert.match(svg, /5Ω/);
+  assert.match(svg, /10Ω/);
+  assert.equal(q7.stem.includes("3.3"), false);
+  assert.match(q7.explanation ?? "", /3\.3Ω/);
+  assert.equal(q9.unsupported.length, 0);
+  assert.equal(q9.explanation, "n = 0.4 mol");
+});
+
 test("explicit letter-equals lines provide both the objective answer and explanation", () => {
   const body = [
     p("1. Explicit answer stem"),
