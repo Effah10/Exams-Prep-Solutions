@@ -721,10 +721,17 @@ export async function adoptTheoryRecoveredUnsupportedAction(
   if (recovered.status === "rejected") return { error: "invalid" };
   const match = recovered.assets.find((asset) => asset.paragraph === paragraph && asset.bytes?.byteLength);
   if (!match) return { error: "invalid" };
+  let mime = match.mime;
+  let payload = match.bytes;
+  if (mime === "image/svg+xml") {
+    const { rasterizeSvgToPng } = await import("@/lib/import/docx/rasterize-svg");
+    payload = await rasterizeSvgToPng(payload);
+    mime = "image/png";
+  }
   const assetId = `recovered-p${paragraph}-${match.key}`.slice(0, 120);
-  const objectPath = importAssetObjectPath(String(owned.batch.id), itemId, assetId, match.mime);
+  const objectPath = importAssetObjectPath(String(owned.batch.id), itemId, assetId, mime);
   try {
-    await uploadImportAsset(objectPath, match.bytes, match.mime);
+    await uploadImportAsset(objectPath, payload, mime);
   } catch {
     return { error: "storageFailed" };
   }
@@ -734,7 +741,7 @@ export async function adoptTheoryRecoveredUnsupportedAction(
     paragraph,
     role: "question" as const,
     alt: `Recovered figure for paragraph ${paragraph}`,
-    mime: match.mime,
+    mime,
     sourcePath: match.path || match.key,
     storagePath: objectPath,
     recovered: true,
@@ -865,11 +872,18 @@ export async function previewTheoryUnsupportedRecoveredAction(
   if (recovered.status === "rejected") return { error: "invalid" };
   const match = recovered.assets.find((asset) => asset.paragraph === paragraph && asset.bytes?.byteLength);
   if (!match) return { error: "invalid" };
+  let mime = match.mime;
+  let payload = match.bytes;
+  if (mime === "image/svg+xml") {
+    const { rasterizeSvgToPng } = await import("@/lib/import/docx/rasterize-svg");
+    payload = await rasterizeSvgToPng(payload);
+    mime = "image/png";
+  }
   const assetId = `preview-p${paragraph}-${match.key}`.slice(0, 120);
-  const objectPath = importAssetObjectPath(String(owned.batch.id), itemId, assetId, match.mime);
+  const objectPath = importAssetObjectPath(String(owned.batch.id), itemId, assetId, mime);
   try {
-    await uploadImportAsset(objectPath, match.bytes, match.mime);
-    return { ok: true, url: await signImportAsset(objectPath), mime: match.mime };
+    await uploadImportAsset(objectPath, payload, mime);
+    return { ok: true, url: await signImportAsset(objectPath), mime };
   } catch {
     return { error: "storageFailed" };
   }

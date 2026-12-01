@@ -1,5 +1,6 @@
 import { looksLikeTheoryPrompt } from "./content-kinds.ts";
 import { isRecoverableImageMime, mimeForMediaPath } from "./media.ts";
+import { placeShapePieces, shapeDiagramIsUsable, synthesizeShapeDiagramSvg } from "./shape-diagram.ts";
 import type { Block, Paragraph, Run, Unsupported } from "./wordml.ts";
 
 /**
@@ -76,6 +77,10 @@ export type ExtractedAsset = {
   role: "question" | "explanation" | "shared";
   alt: string;
   recoverable: boolean;
+  /** In-memory bytes for synthesised diagrams (SVG) that are not zip media parts. */
+  bytes?: Uint8Array;
+  /** All source paragraphs merged into this diagram asset. */
+  sourceParagraphs?: number[];
 };
 
 export type ExtractedQuestion = {
@@ -710,6 +715,7 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
   const questions = drafts.map((d) => finalise(d, expectedOptions));
   rehomeDiagramBridges(questions, drafts, blocks);
   attachRecoverableAssets(questions, blocks);
+  attachShapeDiagrams(questions, blocks);
   crossChecks(questions, drafts);
   numberingChecks(questions);
   for (const q of questions) q.reviewStatus = statusFor(q);
@@ -1011,6 +1017,162 @@ function rehomeDiagramBridges(questions: ExtractedQuestion[], drafts: Draft[], b
           paragraphs: [index],
         });
       }
+    }
+  }
+}
+
+function optionParagraphSet(q: ExtractedQuestion) {
+  return new Set(q.options.map((option) => option.paragraph));
+}
+
+function shapeParagraphGroups(q: ExtractedQuestion, blocks: Block[]) {
+  const optionParas = optionParagraphSet(q);
+  const firstOption = q.options.reduce((min, option) => Math.min(min, option.paragraph), Number.POSITIVE_INFINITY);
+  const explanationParas = new Set(
+    (q.explanation
+      ? q.paragraphs.all.filter((index) => Number.isFinite(firstOption) && index > firstOption)
+      : []) as number[],
+  );
+  const inStemWindow = (index: number) =>
+    index > q.paragraphs.question && (!Number.isFinite(firstOption) || index < firstOption) && !optionParas.has(index);
+
+  const groups: { role: ExtractedAsset["role"]; paragraphs: number[] }[] = [];
+  let current: { role: ExtractedAsset["role"]; paragraphs: number[] } | null = null;
+
+  for (const block of blocks) {
+    if (block.kind !== "paragraph") continue;
+    const pieces = block.shapePieces ?? [];
+    if (!pieces.length) {
+      if (current && block.text.trim()) {
+        groups.push(current);
+        current = null;
+      }
+      continue;
+    }
+    const role: ExtractedAsset["role"] = explanationParas.has(block.index)
+      ? "explanation"
+      : inStemWindow(block.index)
+        ? "question"
+        : optionParas.has(block.index)
+          ? "question"
+          : q.paragraphs.all.includes(block.index)
+            ? "question"
+            : "question";
+    // Only keep shapes that belong to this question's paragraph window or explanation.
+    if (!inStemWindow(block.index) && !explanationParas.has(block.index) && !q.paragraphs.all.includes(block.index)) {
+      continue;
+    }
+    if (current && current.role === role && block.index === (current.paragraphs.at(-1) ?? 0) + 1) {
+      current.paragraphs.push(block.index);
+      continue;
+    }
+    // Allow empty host paragraphs between shape fragments of the same diagram.
+    if (
+      current &&
+      current.role === role &&
+      block.index > (current.paragraphs.at(-1) ?? 0) &&
+      blocks
+        .filter((row) => row.index > (current!.paragraphs.at(-1) ?? 0) && row.index < block.index)
+        .every((row) => row.kind === "paragraph" && !row.text.trim() && !(row.shapePieces?.length) && !row.mediaRefs.length)
+    ) {
+      current.paragraphs.push(block.index);
+      continue;
+    }
+    if (current) groups.push(current);
+    current = { role, paragraphs: [block.index] };
+  }
+  if (current) groups.push(current);
+  return groups;
+}
+
+/** Merge consecutive shape-only diagram fragments into one SVG asset (or one recovery warning). */
+function attachShapeDiagrams(questions: ExtractedQuestion[], blocks: Block[]) {
+  const blockByIndex = new Map(blocks.map((block) => [block.index, block]));
+  for (const q of questions) {
+    const groups = shapeParagraphGroups(q, blocks);
+    if (!groups.length) continue;
+    const assets = [...(q.assets ?? [])];
+    const recovered = new Set<number>();
+    const incomplete: { role: ExtractedAsset["role"]; paragraphs: number[] }[] = [];
+
+    for (const group of groups) {
+      const pieceGroups = group.paragraphs.map((paragraph) => ({
+        paragraph,
+        pieces: (blockByIndex.get(paragraph) as Paragraph | undefined)?.shapePieces ?? [],
+      }));
+      const placed = placeShapePieces(pieceGroups);
+      const svg = shapeDiagramIsUsable(placed) ? synthesizeShapeDiagramSvg(placed) : null;
+      if (!svg) {
+        incomplete.push(group);
+        continue;
+      }
+      const anchor = group.paragraphs[0];
+      const path = `synthetic/shape-diagram-p${anchor}.svg`;
+      const bytes = new TextEncoder().encode(svg);
+      assets.push({
+        key: `${anchor}:shape-diagram:${path}`,
+        paragraph: anchor,
+        embedId: `shape-diagram-p${anchor}`,
+        path,
+        mime: "image/svg+xml",
+        role: group.role,
+        alt:
+          group.role === "explanation"
+            ? `Explanation diagram for Q${q.sourceNumber ?? q.sequence}`
+            : `Diagram for Q${q.sourceNumber ?? q.sequence}`,
+        recoverable: true,
+        bytes,
+        sourceParagraphs: [...group.paragraphs],
+      });
+      for (const paragraph of group.paragraphs) recovered.add(paragraph);
+    }
+
+    q.assets = assets;
+
+    if (recovered.size) {
+      q.warnings = q.warnings.filter((warning) => {
+        if (warning.code !== "unsupported_content") return true;
+        const paras = warning.paragraphs ?? [];
+        if (!paras.length) return true;
+        return !paras.every((paragraph) => recovered.has(paragraph));
+      });
+      q.unsupported = q.unsupported.filter((item) => {
+        if (item.kind !== "image" && item.kind !== "text_box") return true;
+        // Shape fragments recovered into an SVG no longer need per-object flags.
+        return Boolean(item.embedId);
+      });
+      // Drop unsupported flags that came only from recovered shape paragraphs.
+      const stillFlagged = new Set<number>();
+      for (const warning of q.warnings) {
+        if (warning.code === "unsupported_content") {
+          for (const paragraph of warning.paragraphs ?? []) stillFlagged.add(paragraph);
+        }
+      }
+      if (!stillFlagged.size && !q.unsupported.some((item) => item.kind === "image" || item.kind === "text_box")) {
+        q.unsupported = q.unsupported.filter((item) => item.kind !== "image" && item.kind !== "text_box");
+      }
+    }
+
+    // Collapse leftover shape warnings into one recovery action per incomplete diagram.
+    for (const group of incomplete) {
+      const related = new Set(group.paragraphs);
+      q.warnings = q.warnings.filter((warning) => {
+        if (warning.code !== "unsupported_content") return true;
+        const paras = warning.paragraphs ?? [];
+        return !paras.length || !paras.every((paragraph) => related.has(paragraph));
+      });
+      const anchor = group.paragraphs[0];
+      const last = group.paragraphs[group.paragraphs.length - 1];
+      const where = group.role === "explanation" ? "worked explanation" : "question diagram";
+      q.warnings.push({
+        code: "unsupported_content",
+        severity: "error",
+        message:
+          group.paragraphs.length > 1
+            ? `Diagram paragraphs ${anchor}–${last} could not be fully recovered for the ${where}. Paste or upload one cropped screenshot.`
+            : `Paragraph ${anchor} contains a diagram object that could not be recovered for the ${where}. Paste or upload one cropped screenshot.`,
+        paragraphs: [anchor],
+      });
     }
   }
 }

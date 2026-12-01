@@ -43,12 +43,43 @@ function readDocxBlocks(input: Uint8Array, limits?: ZipLimits): { status: "ok"; 
   }
 }
 
-/** Recover embedded media bytes for assets already attached to extracted questions. */
+/** Recover embedded media bytes and synthesised shape-diagram SVGs for extracted assets. */
 export function recoverDocxAssets(input: Uint8Array, limits?: ZipLimits): { status: "ok"; assets: RecoveredDocxAsset[] } | { status: "rejected"; code: string; message: string } {
   const read = readDocxBlocks(input, limits);
   if (read.status === "rejected") return read;
   const refs = collectBlockMediaRefs(read.blocks);
-  return { status: "ok", assets: resolveMediaRefs(read.zip, refs, read.rels) };
+  const embedded = resolveMediaRefs(read.zip, refs, read.rels);
+  const extracted = extractQuestions(read.blocks);
+  const synthetic: RecoveredDocxAsset[] = [];
+  for (const question of extracted.questions) {
+    for (const asset of question.assets ?? []) {
+      if (!asset.bytes?.byteLength || !asset.recoverable) continue;
+      synthetic.push({
+        key: asset.key,
+        paragraph: asset.paragraph,
+        embedId: asset.embedId,
+        path: asset.path,
+        mime: asset.mime,
+        bytes: asset.bytes,
+        role: asset.role,
+        alt: asset.alt,
+      });
+      for (const sourceParagraph of asset.sourceParagraphs ?? [asset.paragraph]) {
+        if (sourceParagraph === asset.paragraph) continue;
+        synthetic.push({
+          key: `${asset.key}#p${sourceParagraph}`,
+          paragraph: sourceParagraph,
+          embedId: asset.embedId,
+          path: asset.path,
+          mime: asset.mime,
+          bytes: asset.bytes,
+          role: asset.role,
+          alt: asset.alt,
+        });
+      }
+    }
+  }
+  return { status: "ok", assets: [...embedded, ...synthetic] };
 }
 
 export type { ExtractionResult, ExtractedQuestion, ExtractionWarning } from "./extract.ts";

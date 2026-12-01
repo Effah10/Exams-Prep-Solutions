@@ -66,15 +66,22 @@ export async function materializeDocxAssets(input: {
     for (const asset of (extracted.assets ?? []).filter((row) => row.recoverable)) {
       const blob = bytesByKey.get(asset.key);
       if (!blob) continue;
-      const objectPath = importAssetObjectPath(input.batchId, item.id, asset.key, asset.mime);
-      await uploadImportAsset(objectPath, blob.bytes, asset.mime);
+      let mime = asset.mime;
+      let payload = blob.bytes;
+      if (mime === "image/svg+xml") {
+        const { rasterizeSvgToPng } = await import("@/lib/import/docx/rasterize-svg");
+        payload = await rasterizeSvgToPng(payload);
+        mime = "image/png";
+      }
+      const objectPath = importAssetObjectPath(input.batchId, item.id, asset.key, mime);
+      await uploadImportAsset(objectPath, payload, mime);
       signed[objectPath] = await signImportAsset(objectPath);
       assets.push({
         id: asset.key,
         paragraph: asset.paragraph,
         role: asset.role,
         alt: asset.alt,
-        mime: asset.mime,
+        mime,
         sourcePath: asset.path,
         storagePath: objectPath,
         recovered: true,
@@ -97,11 +104,17 @@ export async function materializeDocxAssets(input: {
       ) || null,
       assets: mergeAssets(item.working.assets ?? [], assets),
     };
-    const recoveredParas = new Set(assets.map((asset) => asset.paragraph));
+    const recoveredParas = new Set<number>();
+    for (const asset of extracted.assets ?? []) {
+      if (!asset.recoverable) continue;
+      for (const paragraph of asset.sourceParagraphs ?? [asset.paragraph]) recoveredParas.add(paragraph);
+    }
+    for (const asset of assets) recoveredParas.add(asset.paragraph);
     for (const other of byNumber.values()) {
       if (other.sourceNumber === item.sourceNumber) continue;
       for (const asset of other.assets ?? []) {
-        if (asset.recoverable) recoveredParas.add(asset.paragraph);
+        if (!asset.recoverable) continue;
+        for (const paragraph of asset.sourceParagraphs ?? [asset.paragraph]) recoveredParas.add(paragraph);
       }
     }
     const warnings = item.warnings.filter((warning) => {
@@ -114,7 +127,12 @@ export async function materializeDocxAssets(input: {
       itemId: item.id,
       working: nextWorking,
       warnings,
-      resolvedWarnings: [...new Set([...item.resolvedWarnings, ...assets.map((asset) => `unsupported_content:${asset.paragraph}`)])],
+      resolvedWarnings: [
+        ...new Set([
+          ...item.resolvedWarnings,
+          ...[...recoveredParas].map((paragraph) => `unsupported_content:${paragraph}`),
+        ]),
+      ],
     });
   }
 

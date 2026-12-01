@@ -1,4 +1,7 @@
+import { collectShapePieces, type ShapePiece } from "./shape-diagram.ts";
 import { child, children, isElement, parseXml, type XmlElement } from "./xml.ts";
+
+export type { ShapePiece };
 
 export type Run = {
   text: string;
@@ -52,9 +55,11 @@ export type Paragraph = {
   text: string;
   unsupported: Unsupported[];
   mediaRefs: MediaRef[];
+  /** Floating DrawingML/VML shapes without a bitmap embed (diagram fragments). */
+  shapePieces?: ShapePiece[];
 };
 
-export type TableBlock = { kind: "table"; index: number; text: string; unsupported: Unsupported[]; mediaRefs: MediaRef[] };
+export type TableBlock = { kind: "table"; index: number; text: string; unsupported: Unsupported[]; mediaRefs: MediaRef[]; shapePieces?: ShapePiece[] };
 
 export type Block = Paragraph | TableBlock;
 
@@ -264,12 +269,15 @@ function collectRuns(
           else if (part.name === "w:drawing" || part.name === "w:pict") {
             const textBox = descendantsNamed(part, "w:txbxContent");
             const embedId = drawingEmbedId(part);
+            // Prefer a real media embed when Word supplies one; shape recovery runs separately.
             unsupported.push({ kind: textBox ? "text_box" : "image", embedId: embedId ?? undefined });
           }
           else if (part.name === "w:object") unsupported.push({ kind: "embedded_object" });
           else if (part.name === "mc:AlternateContent") {
-            const textBox = descendantsNamed(part, "w:txbxContent");
-            const embedId = drawingEmbedId(part);
+            const choice = part.children.find((c) => isElement(c) && c.name === "mc:Choice");
+            const source = isElement(choice) ? choice : part;
+            const textBox = descendantsNamed(source, "w:txbxContent") || descendantsNamed(part, "w:txbxContent");
+            const embedId = drawingEmbedId(source) ?? drawingEmbedId(part);
             unsupported.push({ kind: textBox ? "text_box" : "image", embedId: embedId ?? undefined });
           }
           else if (part.name === "w:instrText") unsupported.push({ kind: "field", detail: part.children.filter((c) => typeof c === "string").join("").trim().slice(0, 60) });
@@ -424,7 +432,7 @@ export function readBlocks(parts: DocxParts): Block[] {
       }
       if (node.name === "w:tbl") {
         index += 1;
-        blocks.push({ kind: "table", index, text: tableText(node), unsupported: [{ kind: "table" }], mediaRefs: [] });
+        blocks.push({ kind: "table", index, text: tableText(node), unsupported: [{ kind: "table" }], mediaRefs: [], shapePieces: [] });
         continue;
       }
       if (node.name !== "w:p") continue;
@@ -442,6 +450,7 @@ export function readBlocks(parts: DocxParts): Block[] {
       const mediaRefs: MediaRef[] = unsupported
         .filter((item) => item.embedId && (item.kind === "image" || item.kind === "text_box"))
         .map((item) => ({ paragraph: index, embedId: item.embedId! }));
+      const shapePieces = mediaRefs.length ? [] : collectShapePieces(node);
       blocks.push({
         kind: "paragraph",
         index,
@@ -451,6 +460,7 @@ export function readBlocks(parts: DocxParts): Block[] {
         text,
         unsupported,
         mediaRefs,
+        shapePieces,
       });
     }
   };
