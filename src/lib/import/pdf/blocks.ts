@@ -18,6 +18,7 @@ export function blocksFromPlainText(text: string): Block[] {
       text: trimmed,
       unsupported: [],
       mediaRefs: [],
+      shapePieces: [],
     });
   }
   return blocks;

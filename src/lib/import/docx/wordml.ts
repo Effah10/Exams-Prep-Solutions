@@ -56,7 +56,7 @@ export type Paragraph = {
   unsupported: Unsupported[];
   mediaRefs: MediaRef[];
   /** Floating DrawingML/VML shapes without a bitmap embed (diagram fragments). */
-  shapePieces: ShapePiece[];
+  shapePieces?: ShapePiece[];
 };
 
 export type TableBlock = { kind: "table"; index: number; text: string; unsupported: Unsupported[]; mediaRefs: MediaRef[]; shapePieces?: ShapePiece[] };
