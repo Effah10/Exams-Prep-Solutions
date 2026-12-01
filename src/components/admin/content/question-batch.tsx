@@ -65,6 +65,7 @@ export function QuestionBatchWorkspace({
   const t = useTranslations("admin.questionBank.batch");
   const te = useTranslations("admin.questionBank.editor");
   const nextKey = useRef(2);
+  const figureNamespaces = useRef<Record<string, string>>({});
   const [shared, setShared] = useState<BatchShared>(() => sharedFrom(emptyQuestionDraft(initialType, initialSubjectId, initialTopicId)));
   const [sharedErrors, setSharedErrors] = useState<QuestionFieldErrors>({});
   const [entries, setEntries] = useState<BatchEntry[]>(() => [newBatchEntry("e1", initialType)]);
@@ -330,7 +331,15 @@ export function QuestionBatchWorkspace({
             <div className={styles.batchEditor} data-view={selected.savedAs === "published" ? "preview" : view}>
               <fieldset className={cn(styles.plainFieldset, styles.editPane)} disabled={Boolean(running) || selected.savedAs === "published"}>
                 <legend className={styles.sr}>{t("entryHeading", { number: selectedIndex + 1 })}</legend>
-                <QuestionContentFields key={selected.key} binding={entryBinding} />
+                <QuestionContentFields
+                  key={selected.key}
+                  binding={entryBinding}
+                  assetNamespace={
+                    entryBinding.draft.id && /^[0-9a-f-]{36}$/i.test(entryBinding.draft.id)
+                      ? entryBinding.draft.id
+                      : (figureNamespaces.current[selected.key] ??= crypto.randomUUID())
+                  }
+                />
               </fieldset>
               <QuestionPreviewPanel draft={entryBinding.draft} subjects={subjects} topics={topics} />
             </div>

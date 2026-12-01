@@ -111,3 +111,44 @@ export async function signEpsAssetsAction(
     return { error: "storageFailed" };
   }
 }
+
+const FIGURE_MIME = new Set(["image/png", "image/jpeg", "image/gif", "image/bmp", "image/webp"]);
+
+/**
+ * Uploads one figure for the question editor into the existing question-imports bucket.
+ * Returns a storage path suitable for an `eps-asset:` markdown marker (no duplicate when upserting).
+ */
+export async function uploadQuestionFigureAction(
+  formData: FormData,
+): Promise<{ ok: true; path: string; mime: string; url: string } | { error: string }> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+
+  const file = formData.get("file");
+  const namespace = String(formData.get("namespace") ?? "").trim();
+  const assetId = String(formData.get("assetId") ?? "").trim() || crypto.randomUUID();
+  if (!(file instanceof File) || file.size === 0) return { error: "invalid" };
+  if (!/^[0-9a-f-]{36}$/i.test(namespace)) return { error: "invalid" };
+  if (file.size > 8 * 1024 * 1024) return { error: "file_too_large" };
+
+  let mime = file.type || "application/octet-stream";
+  if (mime === "image/jpg") mime = "image/jpeg";
+  if (!FIGURE_MIME.has(mime)) return { error: "unsupportedFormat" };
+
+  try {
+    const { importAssetObjectPath, uploadImportAsset, signImportAsset } = await import("@/lib/import/import-storage");
+    let bytes = new Uint8Array(await file.arrayBuffer());
+    // WebP is accepted from paste/crop tools; convert to PNG for the import bucket allow-list.
+    if (mime === "image/webp") {
+      const sharp = (await import("sharp")).default;
+      bytes = new Uint8Array(await sharp(Buffer.from(bytes)).png().toBuffer());
+      mime = "image/png";
+    }
+    const path = importAssetObjectPath(namespace, "editor", assetId, mime);
+    await uploadImportAsset(path, bytes, mime);
+    const url = await signImportAsset(path);
+    return { ok: true, path, mime, url };
+  } catch {
+    return { error: "storageFailed" };
+  }
+}

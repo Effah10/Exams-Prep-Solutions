@@ -117,6 +117,8 @@ export function QuestionEditor({
   const live = status === "published";
   const canAddAnother = creating && Boolean(entryAction);
   const binding: DraftBinding = { draft, setDraft, errors, setErrors };
+  const [freshAssetNamespace] = useState(() => crypto.randomUUID());
+  const assetNamespace = draft.id && /^[0-9a-f-]{36}$/i.test(draft.id) ? draft.id : freshAssetNamespace;
   const subjectTopics = useMemo(() => topics.filter((topic) => topic.subjectId === draft.subjectId), [topics, draft.subjectId]);
 
   const saveAndAddAnother = (intent: QuestionIntent) => {
@@ -245,7 +247,7 @@ export function QuestionEditor({
       <div className={styles.editorLayout} data-view={view}>
         <div className={styles.editPane}>
           <QuestionSetupFields binding={binding} subjects={subjects} topics={topics} typeLocked={!creating} unreviewedDifficulty={unreviewedDifficulty} />
-          <QuestionContentFields binding={binding} />
+          <QuestionContentFields binding={binding} assetNamespace={assetNamespace} />
         </div>
         <QuestionPreviewPanel draft={draft} subjects={subjects} topics={topics} />
       </div>

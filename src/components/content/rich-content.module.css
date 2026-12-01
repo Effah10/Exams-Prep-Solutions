@@ -40,15 +40,20 @@
 }
 
 .figure {
-  margin: 0;
+  margin: 0.35rem 0;
   display: grid;
   gap: 0.35rem;
-  justify-items: start;
+  justify-items: stretch;
+  width: 100%;
+  max-width: min(100%, 42rem);
 }
 
 .figure img {
-  max-width: min(100%, 36rem);
+  display: block;
+  width: 100%;
+  max-width: 100%;
   height: auto;
+  object-fit: contain;
   border: 1px solid var(--admin-border, #d5dde7);
   border-radius: 0.4rem;
   background: #fff;
@@ -60,10 +65,13 @@
 }
 
 .figureMissing {
-  padding: 0.55rem 0.7rem;
+  margin: 0.35rem 0;
+  padding: 0.7rem 0.85rem;
   border: 1px dashed var(--admin-border, #d5dde7);
   border-radius: 0.4rem;
   color: var(--admin-muted, #5b6b7c);
+  background: color-mix(in srgb, var(--admin-soft, #f3f6f9) 80%, #fff);
+  font-size: 0.9em;
 }
 
 .inline {
