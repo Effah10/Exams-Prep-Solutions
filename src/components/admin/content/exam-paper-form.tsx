@@ -363,6 +363,21 @@ export function ExamPaperForm({
         {paper?.paperType === "theory" ? (
           <SelectionRuleBuilder paper={paper} questions={questions} error={errors.questionSelectionRule} />
         ) : null}
+        <Field id="instructions" label={t("fields.instructions")} error={errors.instructions} wide>
+          {({ invalid, describedBy }) => (
+            <textarea
+              id="instructions"
+              name="instructions"
+              className={common.textarea}
+              defaultValue={paper?.instructions ?? ""}
+              maxLength={4000}
+              rows={3}
+              aria-invalid={invalid || undefined}
+              aria-describedby={describedBy}
+              data-testid="exam-paper-instructions"
+            />
+          )}
+        </Field>
       </div>
       <details className={styles.more} open={moreOpen} onToggle={(event) => setMoreOpen(event.currentTarget.open)}>
         <summary>{t("moreOptions")} <ChevronDown aria-hidden="true" size={16} /></summary>
@@ -416,11 +431,6 @@ export function ExamPaperForm({
               )}
             </Field>
           ) : null}
-          <Field id="instructions" label={t("fields.instructions")} error={errors.instructions} wide>
-            {({ invalid, describedBy }) => (
-              <textarea id="instructions" name="instructions" className={common.textarea} defaultValue={paper?.instructions ?? ""} maxLength={4000} rows={3} aria-invalid={invalid || undefined} aria-describedby={describedBy} />
-            )}
-          </Field>
         </div>
       </details>
       <div className={styles.formFoot}>

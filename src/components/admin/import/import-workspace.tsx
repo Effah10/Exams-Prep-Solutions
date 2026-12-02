@@ -59,6 +59,7 @@ function linkedPaperId(batch: ImportBatchRecord, item: ImportBatchItemRecord) {
 import {
   attachImportPaperAction,
   bulkConfirmImportAnswersAction,
+  confirmAndSaveSelectedImportItemsAction,
   confirmBulkLinkExactMatchesAction,
   loadImportItemVersionAction,
   applyImportReparseAction,
@@ -746,30 +747,62 @@ export function ImportWorkspace({
     });
   };
 
-  const runConfirmAndSaveSelected = () => {
-    if (writeLockRef.current || !selectedIds.length) return;
-    const ids = [...selectedIds];
+  const [confirmScopePrompt, setConfirmScopePrompt] = useState<{
+    visibleIds: string[];
+    allIds: string[];
+    hiddenCount: number;
+  } | null>(null);
+
+  const executeConfirmAndSave = (targetIds: string[]) => {
+    if (writeLockRef.current || !targetIds.length) return;
     writeLockRef.current = true;
     setPendingKind("bulk");
-    const formData = new FormData();
-    formData.set("batchId", batch.id);
-    for (const id of ids) formData.append("itemId", id);
+    setConfirmScopePrompt(null);
     startTransition(async () => {
       try {
-        const result = await bulkConfirmImportAnswersAction(formData, ids);
-        if (result && "items" in result) {
-          for (const item of result.items) mergeStamp(item.id, item.updatedAt);
-        } else if (result && "error" in result) {
+        const result = await confirmAndSaveSelectedImportItemsAction(batch.id, targetIds);
+        if ("error" in result) {
           setNotice(t(`errors.${result.error}` as "errors.permission"));
           return;
         }
+        for (const item of result.updatedVersions) mergeStamp(item.id, item.updatedAt);
+        const doneIds = new Set([...result.saved.map((r) => r.itemId), ...result.alreadySaved.map((r) => r.itemId)]);
+        setSelectedIds((prev) => prev.filter((id) => !doneIds.has(id)));
+        const blockerList = result.needsReview
+          .map((row) => `Q${row.sourceNumber ?? "?"} (${t(`confirmSaveReason.${row.reason}` as "confirmSaveReason.blocking_warning")})`)
+          .join(", ");
+        setNotice(
+          blockerList
+            ? t("confirmAndSaveReportWithBlockers", {
+                saved: result.saved.length,
+                alreadySaved: result.alreadySaved.length,
+                needsReview: result.needsReview.length,
+                blockers: blockerList,
+              })
+            : t("confirmAndSaveReport", {
+                saved: result.saved.length,
+                alreadySaved: result.alreadySaved.length,
+                needsReview: result.needsReview.length,
+              }),
+        );
         router.refresh();
-        setQueuedBulk({ onlyIds: ids });
       } finally {
         writeLockRef.current = false;
         setPendingKind(null);
       }
     });
+  };
+
+  const runConfirmAndSaveSelected = () => {
+    if (writeLockRef.current || !selectedIds.length) return;
+    const visibleIdSet = new Set(items.map((entry) => entry.item.id));
+    const visibleSelected = selectedIds.filter((id) => visibleIdSet.has(id));
+    const hiddenCount = selectedIds.length - visibleSelected.length;
+    if (hiddenCount > 0) {
+      setConfirmScopePrompt({ visibleIds: visibleSelected, allIds: [...selectedIds], hiddenCount });
+      return;
+    }
+    executeConfirmAndSave([...selectedIds]);
   };
 
   const membership = batch.paperMembership ?? null;
@@ -1669,6 +1702,44 @@ export function ImportWorkspace({
         ) : null}
       </ConfirmDialog>
 
+      <ConfirmDialog
+        open={confirmScopePrompt !== null}
+        title={t("confirmScopeTitle")}
+        description={
+          confirmScopePrompt
+            ? t("confirmScopeDescription", {
+                visible: confirmScopePrompt.visibleIds.length,
+                hidden: confirmScopePrompt.hiddenCount,
+                total: confirmScopePrompt.allIds.length,
+              })
+            : ""
+        }
+        confirmLabel={
+          confirmScopePrompt
+            ? t("confirmScopeVisibleOnly", { count: confirmScopePrompt.visibleIds.length })
+            : ""
+        }
+        cancelLabel={t("unsavedCancel")}
+        onCancel={() => setConfirmScopePrompt(null)}
+        onConfirm={() => {
+          if (confirmScopePrompt?.visibleIds.length) executeConfirmAndSave(confirmScopePrompt.visibleIds);
+          else setConfirmScopePrompt(null);
+        }}
+      >
+        {confirmScopePrompt ? (
+          <div className={styles.scopeExtraAction}>
+            <button
+              type="button"
+              className={cn(paperStyles.btn, paperStyles.btnSecondary)}
+              disabled={busy}
+              data-testid="import-confirm-scope-all"
+              onClick={() => executeConfirmAndSave(confirmScopePrompt.allIds)}
+            >
+              {t("confirmScopeAllSelected", { count: confirmScopePrompt.allIds.length })}
+            </button>
+          </div>
+        ) : null}
+      </ConfirmDialog>
       <div className={styles.layout}>
         <aside className={styles.sidebar} data-open={navOpen || undefined}>
           <div className={styles.sidebarTools}>{questionFilters}</div>
@@ -1683,6 +1754,24 @@ export function ImportWorkspace({
             >
               {t("selectAllEligible", { count: eligibleInFilter.length })}
             </button>
+            {filter === "needs_review" ? (
+              <button
+                type="button"
+                className={styles.selectionAction}
+                disabled={!items.length}
+                data-testid="import-select-all-needs"
+                onClick={() => {
+                  const filteredIds = items.map((entry) => entry.item.id);
+                  const allSelected =
+                    filteredIds.length > 0 &&
+                    selectedIds.length === filteredIds.length &&
+                    filteredIds.every((id) => selectedIds.includes(id));
+                  setSelectedIds(allSelected ? [] : filteredIds);
+                }}
+              >
+                {t("selectAllNeedingAttention", { count: items.length })}
+              </button>
+            ) : null}
             {selectedIds.length ? (
               <button type="button" className={styles.selectionAction} onClick={() => setSelectedIds([])}>{t("clearSelection")}</button>
             ) : null}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { MATH_SAMPLES } from "./math-samples.ts";
-import { deduplicatePageFigures, isSupportedMath, parseInline, parseMath, parseRichText, plainPreview, richTextToPlain } from "./rich-text.ts";
+import { deduplicatePageContext, deduplicatePageFigures, isSupportedMath, parseInline, parseMath, parseRichText, plainPreview, richTextToPlain } from "./rich-text.ts";
 
 test("shared figures stay beside the first linked question on each pair", () => {
   const figure = "![Shared diagram](eps-asset:shared.png)";
@@ -130,4 +130,21 @@ test("underline syntax parses to u inline nodes and strips markers in plain text
     },
   ]);
   assert.equal(richTextToPlain("She spoke ++impeccable++ English."), "She spoke impeccable English.");
+});
+
+test("deduplicatePageContext shows shared headings and directions once per section on a page", () => {
+  const q1 = "**PART A: LEXIS**\n\n**SECTION I: Antonyms**\n\nChoose the opposite.\n\nStem 1.";
+  const q2 = "**PART A: LEXIS**\n\n**SECTION I: Antonyms**\n\nChoose the opposite.\n\nStem 2.";
+  const q6 = "**PART A: LEXIS**\n\n**SECTION II: Completion**\n\nChoose the best word.\n\nStem 6.";
+
+  const sameSection = deduplicatePageContext([q1, q2]);
+  assert.equal(sameSection[0], q1);
+  assert.equal(sameSection[1], "Stem 2.");
+
+  const transition = deduplicatePageContext([q2, q6]);
+  assert.equal(transition[0], q2);
+  assert.equal(transition[1], "**SECTION II: Completion**\n\nChoose the best word.\n\nStem 6.");
+
+  const single = deduplicatePageContext([q2]);
+  assert.equal(single[0], q2);
 });

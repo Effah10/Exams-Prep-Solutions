@@ -425,6 +425,11 @@ function TheoryPastPaperSessionBody({
       </header>
       <div className={styles.layout}>
         <main className={styles.main}>
+          {index === 0 && session.paper.instructions?.trim() ? (
+            <section className={styles.notice} data-tone="info" aria-label={t("instructionsLabel")} data-testid="paper-instructions">
+              <RichContent source={session.paper.instructions} />
+            </section>
+          ) : null}
           <section className={cn(styles.panel, styles.questionPanel, watermarkName && studentExamWatermarkHost)}>
             {watermarkName ? <StudentExamWatermark name={watermarkName} /> : null}
             <div className={styles.questionSurface}>

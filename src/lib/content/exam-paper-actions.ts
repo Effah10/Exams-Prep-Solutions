@@ -6,6 +6,11 @@ import { redirect } from "next/navigation";
 import { requireAdminPermission } from "@/lib/admin/access";
 import { adminRoutes } from "@/lib/constants/routes";
 import {
+  buildPaperStructureRecoveryPreview,
+  type StructureRecoveryPreview,
+} from "@/lib/content/exam-paper-structure-recovery";
+import { extractPaperDocx, MAX_DOCX_BYTES } from "@/lib/import/docx";
+import {
   examPaperPayload,
   readExamPaperForm,
   sanitizeExamPaperReturnQuery,
@@ -342,4 +347,77 @@ export async function deleteExamPaperAction(previous: ExamPaperDeleteState, form
   refresh();
   const from = sanitizeExamPaperReturnQuery(typeof formData.get("from") === "string" ? String(formData.get("from")) : undefined);
   redirect(`${adminRoutes.examPapers}?${new URLSearchParams({ notice: "deleted", ...(from ? { from } : {}) })}`);
+}
+
+export type StructureRecoveryActionResult =
+  | { error: "permission" | "invalid" | "fileTooLarge" | "extractFailed" | "saveFailed" }
+  | { ok: true; preview: StructureRecoveryPreview };
+
+export async function previewPaperStructureRecoveryAction(
+  formData: FormData,
+): Promise<StructureRecoveryActionResult> {
+  const paperId = formData.get("paperId");
+  const file = formData.get("file");
+  if (!isUuid(paperId) || !(file instanceof File) || file.size === 0) return { error: "invalid" };
+  if (file.size > MAX_DOCX_BYTES) return { error: "fileTooLarge" };
+  const supabase = await client("content.edit");
+  if (!supabase) return { error: "permission" };
+
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const extracted = extractPaperDocx(bytes);
+  if (extracted.status !== "ok") return { error: "extractFailed" };
+
+  const { data, error } = await supabase
+    .from("exam_paper_questions")
+    .select("question_id, display_order, source_number, questions(id, question_type, question_text)")
+    .eq("exam_paper_id", paperId)
+    .order("display_order", { ascending: true });
+  if (error || !data) return { error: "saveFailed" };
+
+  const existing = data.flatMap((row) => {
+    const q = Array.isArray(row.questions) ? row.questions[0] : row.questions;
+    if (!q || typeof q !== "object") return [];
+    const rec = q as { id?: unknown; question_type?: unknown; question_text?: unknown };
+    return [
+      {
+        questionId: String(rec.id ?? row.question_id),
+        questionType: (rec.question_type === "theory" ? "theory" : "objective") as "objective" | "theory",
+        sourceNumber: row.source_number == null ? null : Number(row.source_number),
+        displayOrder: Number(row.display_order),
+        questionText: String(rec.question_text ?? ""),
+      },
+    ];
+  });
+
+  const preview = buildPaperStructureRecoveryPreview(extracted.result, existing);
+  return { ok: true, preview };
+}
+
+export async function applyPaperStructureRecoveryAction(
+  paperId: string,
+  updates: { questionId: string; proposedText: string }[],
+): Promise<{ error: "permission" | "invalid" | "saveFailed" } | { ok: true; updated: number }> {
+  if (!isUuid(paperId) || !Array.isArray(updates) || updates.length === 0) return { error: "invalid" };
+  const supabase = await client("content.edit");
+  if (!supabase) return { error: "permission" };
+
+  const { data: members, error: memberError } = await supabase
+    .from("exam_paper_questions")
+    .select("question_id")
+    .eq("exam_paper_id", paperId);
+  if (memberError || !members) return { error: "saveFailed" };
+  const allowedIds = new Set(members.map((m) => String(m.question_id)));
+
+  let updated = 0;
+  for (const item of updates) {
+    if (!isUuid(item.questionId) || !allowedIds.has(item.questionId) || !item.proposedText.trim()) continue;
+    const { error } = await supabase
+      .from("questions")
+      .update({ question_text: item.proposedText.trim() })
+      .eq("id", item.questionId);
+    if (!error) updated += 1;
+  }
+
+  refresh(paperId);
+  return { ok: true, updated };
 }

@@ -1062,6 +1062,148 @@ export async function bulkConfirmImportAnswersAction(
   return { ok: true, count, items };
 }
 
+export type ConfirmAndSaveSelectedReport = {
+  saved: { itemId: string; sourceNumber: number | null; questionId: string | null }[];
+  alreadySaved: { itemId: string; sourceNumber: number | null }[];
+  needsReview: { itemId: string; sourceNumber: number | null; reason: string }[];
+  updatedVersions: ImportItemVersion[];
+};
+
+/**
+ * Confirms and saves selected eligible objective items (including answers attached from a
+ * separate answer key) through the same per-item confirmation and draft-save RPCs.
+ * Unselected items are untouched; already-saved items are skipped; blockers are reported by number.
+ */
+export async function confirmAndSaveSelectedImportItemsAction(
+  batchId: string,
+  itemIds: string[],
+): Promise<{ error: "permission" | "notFound" | "invalid" } | ({ ok: true } & ConfirmAndSaveSelectedReport)> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  const uniqueIds = [...new Set(itemIds.filter(Boolean))];
+  if (!batchId || uniqueIds.length === 0) return { error: "invalid" };
+
+  const batch = await loadImportBatch(session.supabase, batchId);
+  if (!batch) return { error: "notFound" };
+
+  const byId = new Map(batch.items.map((item) => [item.id, item]));
+  const saved: ConfirmAndSaveSelectedReport["saved"] = [];
+  const alreadySaved: ConfirmAndSaveSelectedReport["alreadySaved"] = [];
+  const needsReview: ConfirmAndSaveSelectedReport["needsReview"] = [];
+  const updatedVersions: ImportItemVersion[] = [];
+
+  for (const id of uniqueIds) {
+    const item = byId.get(id);
+    if (!item) continue;
+
+    if (item.reviewState === "saved" || item.savedQuestionId) {
+      alreadySaved.push({ itemId: item.id, sourceNumber: item.sourceNumber });
+      continue;
+    }
+    if (item.reviewState === "excluded") {
+      needsReview.push({ itemId: item.id, sourceNumber: item.sourceNumber, reason: "excluded" });
+      continue;
+    }
+    if (item.itemKind === "theory") {
+      needsReview.push({ itemId: item.id, sourceNumber: item.sourceNumber, reason: "theory_separate" });
+      continue;
+    }
+
+    const unresolvedBlocking = item.warnings.filter(
+      (warning) => warning.severity === "error" && !item.resolvedWarnings.includes(warning.code),
+    );
+    if (unresolvedBlocking.length > 0) {
+      const hasFigure = unresolvedBlocking.some((w) => w.code === "unsupported_content");
+      needsReview.push({
+        itemId: item.id,
+        sourceNumber: item.sourceNumber,
+        reason: hasFigure ? "missing_figure" : "blocking_warning",
+      });
+      continue;
+    }
+
+    const options = item.working.options;
+    const labels = options.map((opt) => opt.label.trim().toUpperCase()).filter(Boolean);
+    const uniqueLabels = new Set(labels);
+    const selectedLabel = item.working.correctOptionLabel?.trim().toUpperCase() ?? "";
+    const matchingOptions = options.filter((opt) => opt.label.trim().toUpperCase() === selectedLabel);
+
+    if (options.length < 2 || uniqueLabels.size !== options.length || !selectedLabel || matchingOptions.length !== 1) {
+      needsReview.push({
+        itemId: item.id,
+        sourceNumber: item.sourceNumber,
+        reason: "missing_or_ambiguous_answer",
+      });
+      continue;
+    }
+
+    let currentUpdatedAt = item.updatedAt;
+    if (!item.answerConfirmed) {
+      const { data: confirmedRow, error: confirmError } = await session.supabase.rpc("admin_update_import_batch_item", {
+        p_item_id: item.id,
+        p_expected_updated_at: currentUpdatedAt,
+        p_working: item.working,
+        p_review_state: "approved",
+        p_duplicate_decision: item.duplicateDecision,
+        p_linked_question_id: item.linkedQuestionId,
+        p_answer_confirmed: true,
+        p_review_event: "bulk_confirm",
+      });
+      if (confirmError) {
+        needsReview.push({ itemId: item.id, sourceNumber: item.sourceNumber, reason: "confirm_failed" });
+        continue;
+      }
+      const returnedUpdatedAt =
+        confirmedRow && typeof confirmedRow === "object" && "updated_at" in confirmedRow
+          ? String((confirmedRow as { updated_at?: unknown }).updated_at ?? "")
+          : "";
+      if (returnedUpdatedAt) {
+        currentUpdatedAt = returnedUpdatedAt;
+        updatedVersions.push({ id: item.id, updatedAt: returnedUpdatedAt });
+      }
+    }
+
+    const { data: saveData, error: saveError } = await session.supabase.rpc("admin_save_import_item", {
+      p_item_id: item.id,
+      p_expected_updated_at: currentUpdatedAt,
+      p_force_new: false,
+      p_link_question_id: item.linkedQuestionId,
+    });
+    if (saveError) {
+      const parsed = importSaveError(saveError);
+      needsReview.push({
+        itemId: item.id,
+        sourceNumber: item.sourceNumber,
+        reason: parsed ?? "save_failed",
+      });
+      continue;
+    }
+    const savePayload = (saveData ?? {}) as { question_id?: unknown; updated_at?: unknown };
+    const savedUpdatedAt = savePayload.updated_at ? String(savePayload.updated_at) : currentUpdatedAt;
+    if (savedUpdatedAt) updatedVersions.push({ id: item.id, updatedAt: savedUpdatedAt });
+    saved.push({
+      itemId: item.id,
+      sourceNumber: item.sourceNumber,
+      questionId: savePayload.question_id ? String(savePayload.question_id) : null,
+    });
+  }
+
+  await writeAuditLog({
+    adminId: session.adminId,
+    action: "import_bulk_confirm",
+    entityType: "import_batches",
+    entityId: batchId,
+    metadata: {
+      selected: uniqueIds.length,
+      saved: saved.length,
+      alreadySaved: alreadySaved.length,
+      needsReview: needsReview.length,
+    },
+  });
+  revalidatePath(importPath(batchId));
+  return { ok: true, saved, alreadySaved, needsReview, updatedVersions };
+}
+
 export async function loadImportItemVersionAction(itemId: string): Promise<
   | { error: "permission" | "notFound" }
   | {

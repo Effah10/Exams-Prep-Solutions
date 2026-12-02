@@ -158,7 +158,9 @@ const ANSWER_LINE = /^\s*(?:correct\s+)?(?:ans(?:wer)?)\s*[:\-–]?\s*\(?([A-Ha-
 /** "Correct Answer: C. faulty" or "Correct Answer: A. Literature (Folktales are part of literature.)". */
 const ANSWER_LINE_WITH_TEXT = /^\s*(?:correct\s+)?(?:ans(?:wer)?)\s*[:\-–]\s*\(?([A-Ha-h])\)?[.)]\s+(.+?)\s*$/i;
 const ANSWER_WITH_EXPLANATION = /^\s*([A-Ha-h])\s*=\s*(.+?)\s*$/;
-/** Structural headings that start a new section or shared passage inside an objective paper. */
+/** Structural headings that start a new part, section, or shared passage inside an objective paper. */
+const PART_HEADING = /^\s*PART\s+[A-Z0-9]+\b/i;
+const SECTION_HEADING = /^\s*SECTION\s+[IVX0-9A-Z]+\b/i;
 const SUBSECTION_HEADING = /^\s*(?:SECTION\s+[IVX0-9A-Z]+\b|PART\s+[A-Z0-9]+\b)/i;
 const PASSAGE_HEADING = /^\s*(Passage\s+[A-Z0-9]+(?:\s*\((?:Questions?\s*)?(\d{1,3})\s*[–—-]\s*(\d{1,3})\))?)\s*$/i;
 /** Inline parenthesised pipe options such as "stem (A. foo | B. bar | C. baz | D. qux) — Correct Answer: A. foo." */
@@ -320,8 +322,13 @@ type SharedPassageContext = {
   title: string;
   start: number | null;
   end: number | null;
-  instruction: string | null;
   paragraphs: Run[][];
+};
+
+type SectionContext = {
+  part: string | null;
+  section: string | null;
+  instructions: string[];
 };
 
 type Draft = {
@@ -329,7 +336,8 @@ type Draft = {
   role: Extract<Role, { kind: "question" }>;
   paragraph: number;
   stemRuns: Run[][];
-  sharedPassage?: { title: string; body: string; instruction: string | null } | null;
+  sectionContext?: SectionContext | null;
+  sharedPassage?: { title: string; body: string } | null;
   statements: { label: string; runs: Run[]; paragraph: number }[];
   options: { label: string; runs: Run[]; paragraph: number }[];
   explanation: { runs: Run[]; paragraph: number }[];
@@ -547,8 +555,10 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
   const preamble: { paragraph: number; text: string }[] = [];
   const document = { warnings: [] as ExtractionWarning[] };
   let current: Draft | null = null;
+  let activePart: string | null = null;
+  let activeSection: string | null = null;
+  let sectionInstructions: string[] = [];
   let activePassage: SharedPassageContext | null = null;
-  let sectionInstruction: string | null = null;
 
   for (const block of blocks) {
     if (block.kind === "table") {
@@ -583,7 +593,6 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
           title: passageMatch[1].trim(),
           start: passageMatch[2] ? Number(passageMatch[2]) : null,
           end: passageMatch[3] ? Number(passageMatch[3]) : null,
-          instruction: sectionInstruction,
           paragraphs: [],
         };
         continue;
@@ -591,7 +600,13 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
       if (SUBSECTION_HEADING.test(trimmedText) && (!current || current.phase === "after")) {
         current = null;
         activePassage = null;
-        sectionInstruction = null;
+        sectionInstructions = [];
+        if (PART_HEADING.test(trimmedText)) {
+          activePart = trimmedText;
+          activeSection = null;
+        } else if (SECTION_HEADING.test(trimmedText)) {
+          activeSection = trimmedText;
+        }
         preamble.push({ paragraph: block.index, text: trimmedText });
         continue;
       }
@@ -620,17 +635,22 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
         if (inRange) {
           const body = activePassage.paragraphs.map(runsToRich).filter(Boolean).join("\n\n");
           if (body) {
-            sharedPassage = { title: activePassage.title, body, instruction: activePassage.instruction };
+            sharedPassage = { title: activePassage.title, body };
           }
         } else if (activePassage.end != null && role.number != null && role.number > activePassage.end) {
           activePassage = null;
         }
       }
+      const sectionContext: SectionContext | null =
+        activePart || activeSection || sectionInstructions.length > 0
+          ? { part: activePart, section: activeSection, instructions: [...sectionInstructions] }
+          : null;
       current = {
         sequence: drafts.length + 1,
         role,
         paragraph: block.index,
         stemRuns: role.runs.length ? [role.runs] : [],
+        sectionContext,
         sharedPassage,
         statements: [],
         options: [],
@@ -651,10 +671,11 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
       if (role.kind === "text") {
         if (activePassage) {
           activePassage.paragraphs.push(role.runs);
+        } else if (activePart || activeSection) {
+          const rich = runsToRich(role.runs);
+          if (rich) sectionInstructions.push(rich);
         } else {
-          const text = plain(role.runs);
-          if (drafts.length === 0) preamble.push({ paragraph: block.index, text });
-          else sectionInstruction = sectionInstruction ? `${sectionInstruction}\n${text}` : text;
+          preamble.push({ paragraph: block.index, text: plain(role.runs) });
         }
       } else warn(document, "orphan_content", "warning", `Paragraph ${block.index} looks like part of a question but appears before the first question.`, { paragraphs: [block.index] });
       continue;
@@ -869,16 +890,18 @@ function describe(items: Unsupported[]): string {
 
 function finalise(d: Draft, expectedOptions: number): ExtractedQuestion {
   const rawStem = d.stemRuns.map(runsToRich).filter(Boolean).join("\n\n");
-  const stem = d.sharedPassage
-    ? [
-        `**${d.sharedPassage.title}**`,
-        d.sharedPassage.instruction,
-        d.sharedPassage.body,
-        rawStem || `Choose the word that is most suitable to fill numbered gap ${d.role.number ?? d.sequence}.`,
-      ]
-        .filter(Boolean)
-        .join("\n\n")
-    : rawStem;
+  const contextBlocks: string[] = [];
+  if (d.sectionContext?.part) contextBlocks.push(`**${d.sectionContext.part}**`);
+  if (d.sectionContext?.section) contextBlocks.push(`**${d.sectionContext.section}**`);
+  if (d.sectionContext?.instructions.length) contextBlocks.push(...d.sectionContext.instructions);
+  if (d.sharedPassage) {
+    contextBlocks.push(`**${d.sharedPassage.title}**`);
+    contextBlocks.push(d.sharedPassage.body);
+  }
+  const stemBody =
+    rawStem ||
+    (d.sharedPassage ? `Choose the word that is most suitable to fill numbered gap ${d.role.number ?? d.sequence}.` : "");
+  const stem = [...contextBlocks, stemBody].filter(Boolean).join("\n\n");
   const statements = d.statements.map((s) => ({ label: normaliseLabel(s.label), text: runsToRich(s.runs), paragraph: s.paragraph }));
   const questionText = [stem, statements.map((s) => `${s.label}. ${s.text}`).join("\n")].filter(Boolean).join("\n\n");
 

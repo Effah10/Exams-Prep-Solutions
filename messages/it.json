@@ -2388,7 +2388,8 @@
         "flag": "Impossibile salvare il contrassegno.",
         "submit": "Impossibile consegnare la prova. Riprova.",
         "selection": "Impossibile salvare la selezione. Riprova."
-      }
+      },
+      "instructionsLabel": "Istruzioni della prova"
     },
     "practice": {
       "setupTitle": "Pratica · {subject}",
@@ -4889,7 +4890,7 @@
         "duration": "Tempo concesso",
         "durationHours": "Ore",
         "durationMinutesPart": "Minuti",
-        "instructions": "Istruzioni personalizzate",
+        "instructions": "Istruzioni della prova (facoltativo)",
         "question": "Domanda della banca",
         "sourceLabel": "Etichetta originale",
         "sourceNumber": "Numero originale",
@@ -5283,6 +5284,24 @@
             "selection_section_pick_invalid": "Theory pick must be between 1 and the available theory questions.",
             "legacy_selection_ambiguous_mixed": "Review the Objective and Theory selection — the legacy rule was ambiguous."
           }
+        }
+      },
+      "structureRecovery": {
+        "title": "Recupera titoli e istruzioni dal DOCX",
+        "description": "Carica il DOCX sorgente originale per visualizzare in anteprima e applicare titoli di parte, istruzioni di sezione, brani e interruzioni di paragrafo mancanti senza duplicare le domande o sovrascrivere le modifiche dello staff.",
+        "preview": "Anteprima recupero",
+        "working": "Elaborazione…",
+        "apply": "Applica alle domande pronte ({count})",
+        "applied": "{count} domanda/e aggiornata/e sul posto.",
+        "summary": "{ready} pronte · {unchanged} già aggiornate · {staffEdited} modificate dallo staff (saltate) · {uncertain} incerte (segnalate)",
+        "flaggedStaffEdited": "Domande modificate dallo staff saltate (controllo manuale): {numbers}",
+        "flaggedUncertain": "Corrispondenze incerte (controllo manuale): {numbers}",
+        "errors": {
+          "permission": "Non hai i permessi per modificare questa prova.",
+          "invalid": "Seleziona un file DOCX valido.",
+          "fileTooLarge": "Il file supera il limite di 10 MB.",
+          "extractFailed": "Impossibile estrarre il DOCX.",
+          "saveFailed": "Impossibile salvare i titoli recuperati."
         }
       }
     },
@@ -6300,6 +6319,27 @@
         "confirm": "Apply theory reprocess",
         "cancel": "Cancel",
         "done": "Theory reprocess applied. Added {add}, updated {updateWorking}, kept {keepEdits} edits, skipped {skipSavedProtected} saved, unchanged {unchanged}."
+      },
+      "selectAllNeedingAttention": "Seleziona tutte da verificare ({count})",
+      "confirmScopeTitle": "Conferma ambito della selezione",
+      "confirmScopeDescription": "{visible} elementi selezionati sono visibili in questo filtro e {hidden} sono nascosti dal filtro attivo ({total} in totale). Scegli quali confermare e salvare.",
+      "confirmScopeVisibleOnly": "Conferma e salva solo visibili ({count})",
+      "confirmScopeAllSelected": "Conferma e salva tutti i selezionati ({count})",
+      "confirmAndSaveReport": "Confermate e salvate {saved} bozze. Saltate {alreadySaved} già salvate.",
+      "confirmAndSaveReportWithBlockers": "Confermate e salvate {saved} bozze, {alreadySaved} già salvate, {needsReview} ancora da verificare: {blockers}",
+      "confirmSaveReason": {
+        "missing_figure": "figura mancante",
+        "blocking_warning": "avviso non risolto",
+        "missing_or_ambiguous_answer": "risposta mancante o ambigua",
+        "theory_separate": "domanda teorica",
+        "excluded": "esclusa",
+        "confirm_failed": "conferma non riuscita",
+        "save_failed": "salvataggio non riuscito",
+        "duplicate": "conflitto duplicato",
+        "paperRequired": "prova richiesta",
+        "paperTypeConflict": "conflitto tipo prova",
+        "stale": "modificata altrove",
+        "notReady": "non pronta per il salvataggio"
       }
     },
     "questionBank": {

@@ -416,6 +416,34 @@ export function deduplicatePageFigures(prompts: readonly string[]): string[] {
   });
 }
 
+const STANDALONE_BOLD_HEADING = /^\*\*[^*\n]+\*\*$/;
+
+/**
+ * Show shared leading section headings, directions and passages once per section on a page,
+ * while keeping them available when a student starts on a later page or opens one question alone.
+ */
+export function deduplicatePageContext(prompts: readonly string[]): string[] {
+  let previousBlocks: string[] = [];
+  return prompts.map((prompt) => {
+    const blocks = prompt
+      .replace(/\r\n?/g, "\n")
+      .split(/\n{2,}/)
+      .map((block) => block.trim())
+      .filter(Boolean);
+    if (blocks.length <= 1 || !STANDALONE_BOLD_HEADING.test(blocks[0])) {
+      previousBlocks = blocks;
+      return prompt;
+    }
+    let sharedPrefix = 0;
+    const maxPrefix = Math.min(blocks.length - 1, previousBlocks.length - 1);
+    while (sharedPrefix < maxPrefix && blocks[sharedPrefix] === previousBlocks[sharedPrefix]) {
+      sharedPrefix += 1;
+    }
+    previousBlocks = blocks;
+    return sharedPrefix > 0 ? blocks.slice(sharedPrefix).join("\n\n") : prompt;
+  });
+}
+
 export function parseRichText(source: string): Block[] {
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
   const blocks: Block[] = [];

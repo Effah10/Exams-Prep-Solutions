@@ -1018,7 +1018,7 @@ test("combined English-style mixed paper extracts standalone Question N, underli
   const th = paper.result.sections.find((s) => s.kind === "theory")?.extraction.questions ?? [];
 
   assert.deepEqual(obj.map((q) => q.sourceNumber), [1, 2, 3, 4]);
-  assert.equal(obj[0]?.stem, "Her work was ++impeccable++ while his was ____.");
+  assert.equal(obj[0]?.stem, "**PART A: LEXIS AND STRUCTURE**\n\n**SECTION I: Antonyms**\n\nHer work was ++impeccable++ while his was ____.");
   assert.equal(obj[0]?.answer.label, "C");
   assert.equal(obj[0]?.explanation, "Faulty is the opposite of impeccable.");
   assert.ok(obj[1]?.stem.includes("Passage A (Questions 2–3)"));

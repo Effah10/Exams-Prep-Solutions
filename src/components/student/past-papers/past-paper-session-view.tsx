@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
+import { RichContent } from "@/components/content/rich-content";
 import { Dialog } from "@/components/ui/dialog";
 import {
   AnswerSaveStatus,
@@ -23,7 +24,7 @@ import { requestObjectiveSave } from "@/lib/student/practice/objective-answer-cl
 import type { ObjectiveAnswerClosed } from "@/lib/student/practice/objective-answer-request";
 import { markResultsCelebration } from "@/lib/student/results-celebration";
 import { buildResolveAssetUrl } from "@/lib/content/eps-assets";
-import { deduplicatePageFigures } from "@/lib/content/rich-text";
+import { deduplicatePageContext, deduplicatePageFigures } from "@/lib/content/rich-text";
 import styles from "@/components/student/practice/practice.module.css";
 import { cn } from "@/utils/cn";
 
@@ -131,13 +132,22 @@ export function PastPaperSessionView({initialSession,subjectName,subjectHref,wat
 
   const minutes = remaining == null ? "—" : `${Math.floor(remaining / 60000)}:${String(Math.floor((remaining % 60000) / 1000)).padStart(2, "0")}`;
   const navNumber = (question: Question, index: number) => question.question.sourceNumber ?? index + 1;
-  const pagePrompts = deduplicatePageFigures(paging.pair.map((index) => session.questions[index].question.questionText));
+  const pagePrompts = deduplicatePageContext(
+    deduplicatePageFigures(paging.pair.map((index) => session.questions[index].question.questionText)),
+  );
+  const showPaperInstructions = Boolean(session.paper.instructions?.trim()) && paging.pair.includes(0);
 
   return <div className={styles.page}>
     <header className={styles.pageHead}><Link href={subjectHref} className={styles.backLink}><ArrowLeft size={14}/>{t("back",{subject:subjectName})}</Link><h1 className={styles.title}>{session.paper.title??t("fallbackTitle",{year:session.paper.year})}</h1><p className={styles.meta}><span className={styles.badge}>{t("badge")}</span><span aria-live="polite">{t("remaining",{time:minutes})}</span></p></header>
     <div className={styles.layout}>
       <main className={cn(styles.main, styles.sessionMain)} data-show-pair="true">
         {expired ? <p className={styles.notice} data-tone="info" role="status"><Info size={17} aria-hidden="true"/><span>{tSession("timeUp")}</span></p> : null}
+        {showPaperInstructions ? (
+          <section className={styles.notice} data-tone="info" aria-label={t("instructionsLabel")} data-testid="paper-instructions">
+            <Info size={17} aria-hidden="true" />
+            <RichContent source={session.paper.instructions ?? ""} />
+          </section>
+        ) : null}
         {paging.pair.map((questionIndex, pageIndex) => {
           const question = session.questions[questionIndex];
           const position = questionIndex + 1;

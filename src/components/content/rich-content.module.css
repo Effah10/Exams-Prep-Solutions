@@ -39,6 +39,12 @@
   font-style: italic;
 }
 
+.rich u,
+.inline u {
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+
 .figure {
   margin: 0.35rem 0;
   display: grid;

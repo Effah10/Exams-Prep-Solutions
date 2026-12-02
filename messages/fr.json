@@ -2388,7 +2388,8 @@
         "flag": "Impossible d’enregistrer la marque.",
         "submit": "Impossible de remettre le sujet. Réessayez.",
         "selection": "Impossible d’enregistrer la sélection. Réessayez."
-      }
+      },
+      "instructionsLabel": "Instructions de l'épreuve"
     },
     "practice": {
       "setupTitle": "Entraînement · {subject}",
@@ -4889,7 +4890,7 @@
         "duration": "Temps imparti",
         "durationHours": "Heures",
         "durationMinutesPart": "Minutes",
-        "instructions": "Consignes personnalisées",
+        "instructions": "Instructions de l'épreuve (facultatif)",
         "question": "Question de la banque",
         "sourceLabel": "Libellé d’origine",
         "sourceNumber": "Numéro d’origine",
@@ -5283,6 +5284,24 @@
             "selection_section_pick_invalid": "Theory pick must be between 1 and the available theory questions.",
             "legacy_selection_ambiguous_mixed": "Review the Objective and Theory selection — the legacy rule was ambiguous."
           }
+        }
+      },
+      "structureRecovery": {
+        "title": "Récupérer les titres et consignes depuis le DOCX",
+        "description": "Téléversez le DOCX source d'origine pour prévisualiser et appliquer les titres de partie, consignes de section, passages et sauts de paragraphe manquants sans dupliquer les questions ni écraser les modifications de l'équipe.",
+        "preview": "Prévisualiser la récupération",
+        "working": "Traitement…",
+        "apply": "Appliquer aux questions prêtes ({count})",
+        "applied": "{count} question(s) mise(s) à jour sur place.",
+        "summary": "{ready} prête(s) à mettre à jour · {unchanged} déjà à jour · {staffEdited} modifiée(s) par l'équipe (ignorée(s)) · {uncertain} incertaine(s) (signalée(s))",
+        "flaggedStaffEdited": "Questions modifiées par l'équipe ignorées (vérification manuelle) : {numbers}",
+        "flaggedUncertain": "Correspondances incertaines (vérification manuelle) : {numbers}",
+        "errors": {
+          "permission": "Vous n'avez pas l'autorisation de modifier cette épreuve.",
+          "invalid": "Choisissez un fichier DOCX valide.",
+          "fileTooLarge": "Le fichier dépasse la limite de 10 Mo.",
+          "extractFailed": "Impossible d'extraire le DOCX.",
+          "saveFailed": "Impossible d'enregistrer les titres récupérés."
         }
       }
     },
@@ -6300,6 +6319,27 @@
         "confirm": "Apply theory reprocess",
         "cancel": "Cancel",
         "done": "Theory reprocess applied. Added {add}, updated {updateWorking}, kept {keepEdits} edits, skipped {skipSavedProtected} saved, unchanged {unchanged}."
+      },
+      "selectAllNeedingAttention": "Tout sélectionner à vérifier ({count})",
+      "confirmScopeTitle": "Confirmer la portée de la sélection",
+      "confirmScopeDescription": "{visible} élément(s) sélectionné(s) sont visibles dans ce filtre et {hidden} sont masqués par le filtre actif ({total} au total). Choisissez les éléments à confirmer et enregistrer.",
+      "confirmScopeVisibleOnly": "Confirmer et enregistrer les visibles uniquement ({count})",
+      "confirmScopeAllSelected": "Confirmer et enregistrer toute la sélection ({count})",
+      "confirmAndSaveReport": "{saved} brouillon(s) confirmé(s) et enregistré(s). {alreadySaved} déjà enregistré(s) ignoré(s).",
+      "confirmAndSaveReportWithBlockers": "{saved} brouillon(s) confirmé(s) et enregistré(s), {alreadySaved} déjà enregistré(s), {needsReview} à vérifier : {blockers}",
+      "confirmSaveReason": {
+        "missing_figure": "figure manquante",
+        "blocking_warning": "avertissement non résolu",
+        "missing_or_ambiguous_answer": "réponse manquante ou ambiguë",
+        "theory_separate": "question théorique",
+        "excluded": "exclu",
+        "confirm_failed": "échec de confirmation",
+        "save_failed": "échec d'enregistrement",
+        "duplicate": "conflit de doublon",
+        "paperRequired": "épreuve requise",
+        "paperTypeConflict": "conflit de type d'épreuve",
+        "stale": "modifié ailleurs",
+        "notReady": "non prêt à enregistrer"
       }
     },
     "questionBank": {

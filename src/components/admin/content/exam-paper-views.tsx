@@ -6,6 +6,7 @@ import { AdminSelectField } from "@/components/admin/content/admin-select";
 import { BackToPapers, ExamPaperForm, ExamPaperHeader } from "@/components/admin/content/exam-paper-form";
 import { ExamPaperAnswersReview } from "@/components/admin/content/exam-paper-answers-review";
 import { ExamPaperMarkingSchemePanel } from "@/components/admin/content/exam-paper-marking-scheme";
+import { ExamPaperStructureRecoveryPanel } from "@/components/admin/content/exam-paper-structure-recovery-panel";
 import { ExamPaperMembers } from "@/components/admin/content/exam-paper-members";
 import { Banner, EmptyPanel, PageHead } from "@/components/admin/content/content-parts";
 import { ExamPaperBulkList, type BulkPaperRow } from "@/components/admin/content/exam-paper-bulk-list";
@@ -382,6 +383,7 @@ export async function ExamPaperDetailView({
             readOnly={!canModify}
             aiTheoryMarking={paper.aiTheoryMarking}
           />
+          {canModify && paper.members.length > 0 ? <ExamPaperStructureRecoveryPanel paperId={paper.id} /> : null}
         </>
       ) : (
         <>

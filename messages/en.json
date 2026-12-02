@@ -2567,7 +2567,8 @@
         "flag": "The flag could not be saved.",
         "submit": "The paper could not be submitted. Try again.",
         "selection": "The selection could not be saved. Try again."
-      }
+      },
+      "instructionsLabel": "Paper instructions"
     },
     "practice": {
       "setupTitle": "Practice · {subject}",
@@ -5083,7 +5084,6 @@
       "selectPapers": "Select papers",
       "doneSelecting": "Done",
       "selectAllPage": "Select all on this page",
-      "selectedCount": "{count} selected",
       "archiveSelected": "Archive selected",
       "restoreSelected": "Restore selected",
       "selectPaper": "Select {title}",
@@ -5128,7 +5128,7 @@
         "duration": "Time allowed",
         "durationHours": "Hours",
         "durationMinutesPart": "Minutes",
-        "instructions": "Custom instructions",
+        "instructions": "Paper instructions (optional)",
         "question": "Question Bank question",
         "sourceLabel": "Original label",
         "sourceNumber": "Original number",
@@ -5285,7 +5285,25 @@
       "saveAndImport": "Save and import questions",
       "updatedAt": "Updated {date}",
       "expectedQuestionCountHintDetailed": "Total questions in the source paper. Currently {members} on this paper. Separate from how many the student must answer.",
-      "theoryCountDistinction": "Total questions in the source paper: {source}. Questions the student must answer: {answer}."
+      "theoryCountDistinction": "Total questions in the source paper: {source}. Questions the student must answer: {answer}.",
+      "structureRecovery": {
+        "title": "Recover headings & directions from DOCX",
+        "description": "Upload the original source DOCX to preview and apply missing part headings, section directions, passages, and paragraph breaks to this paper without duplicating questions or overwriting staff edits.",
+        "preview": "Preview recovery",
+        "working": "Working…",
+        "apply": "Apply to ready questions ({count})",
+        "applied": "Updated {count} question(s) in place.",
+        "summary": "{ready} ready to update · {unchanged} already up to date · {staffEdited} staff-edited (skipped) · {uncertain} uncertain (flagged)",
+        "flaggedStaffEdited": "Skipped staff-edited questions (review manually): {numbers}",
+        "flaggedUncertain": "Uncertain matches (review manually): {numbers}",
+        "errors": {
+          "permission": "You do not have permission to edit this paper.",
+          "invalid": "Choose a valid DOCX file.",
+          "fileTooLarge": "The file exceeds the 10 MB limit.",
+          "extractFailed": "The DOCX could not be extracted.",
+          "saveFailed": "Could not save the recovered headings."
+        }
+      }
     },
     "manage": {
       "common": {
@@ -6301,7 +6319,28 @@
       "savedReuseResult": "Reuse result: linked existing bank question — {preview}",
       "savedNewBankQuestion": "Saved as a new Question Bank draft from this import.",
       "savedBankQuestion": "Saved bank question",
-      "openSavedBankQuestion": "Open saved question"
+      "openSavedBankQuestion": "Open saved question",
+      "selectAllNeedingAttention": "Select all needing attention ({count})",
+      "confirmScopeTitle": "Confirm selection scope",
+      "confirmScopeDescription": "{visible} selected item(s) are visible in this filter and {hidden} are hidden by the active filter ({total} total). Choose which items to confirm and save.",
+      "confirmScopeVisibleOnly": "Confirm & save visible only ({count})",
+      "confirmScopeAllSelected": "Confirm & save all selected ({count})",
+      "confirmAndSaveReport": "Confirmed and saved {saved} draft(s). Skipped {alreadySaved} already saved.",
+      "confirmAndSaveReportWithBlockers": "Confirmed and saved {saved} draft(s), {alreadySaved} already saved, {needsReview} still need review: {blockers}",
+      "confirmSaveReason": {
+        "missing_figure": "missing figure",
+        "blocking_warning": "unresolved warning",
+        "missing_or_ambiguous_answer": "missing or ambiguous answer",
+        "theory_separate": "theory item",
+        "excluded": "excluded",
+        "confirm_failed": "confirmation failed",
+        "save_failed": "save failed",
+        "duplicate": "duplicate conflict",
+        "paperRequired": "paper required",
+        "paperTypeConflict": "paper type conflict",
+        "stale": "changed by another edit",
+        "notReady": "not ready to save"
+      }
     },
     "questionBank": {
       "untitledPaper": "Untitled paper",

@@ -427,18 +427,29 @@ function suggestionContent(answer: SuggestedAnswer | null): TheorySuggestionCont
   return blocks.length ? { blocks } : undefined;
 }
 
+/** Preserve intentional paragraph breaks while tidying horizontal whitespace. */
+function cleanMultilinePrompt(value: string) {
+  return value
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+/g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 /**
- * Keep the extracted stem as-is. Part-only questions may have an empty root prompt when
- * the source starts at (a)/(b); do not invent a root sentence from the question number.
- * Part prompts still require real wording (see presentPartPrompt).
+ * Keep the extracted stem as-is, preserving paragraph breaks for headings, directions,
+ * and passages. Part-only questions may have an empty root prompt when the source starts
+ * at (a)/(b); do not invent a root sentence from the question number.
  */
 function presentPrompt(value: string, _fallback: string) {
-  return value.replace(/\s+/g, " ").trim();
+  return cleanMultilinePrompt(value);
 }
 
 /** Nested parts must keep a non-empty prompt for identity; fall back to the part label only. */
 function presentPartPrompt(value: string, fallback: string) {
-  const prompt = value.replace(/\s+/g, " ").trim();
+  const prompt = cleanMultilinePrompt(value);
   if (prompt) return prompt;
   const label = fallback.replace(/\s+/g, " ").trim();
   if (!label) throw new Error("theory_empty_prompt");
