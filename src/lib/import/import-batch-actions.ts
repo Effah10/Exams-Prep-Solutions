@@ -1110,7 +1110,10 @@ export async function confirmAndSaveSelectedImportItemsAction(
     }
 
     const unresolvedBlocking = item.warnings.filter(
-      (warning) => warning.severity === "error" && !item.resolvedWarnings.includes(warning.code),
+      (warning) =>
+        warning.severity === "error" &&
+        warning.code !== "missing_answer_candidate" &&
+        !item.resolvedWarnings.includes(warning.code),
     );
     if (unresolvedBlocking.length > 0) {
       const hasFigure = unresolvedBlocking.some((w) => w.code === "unsupported_content");
@@ -1147,27 +1150,36 @@ export async function confirmAndSaveSelectedImportItemsAction(
         p_duplicate_decision: item.duplicateDecision,
         p_linked_question_id: item.linkedQuestionId,
         p_answer_confirmed: true,
-        p_review_event: "bulk_confirm",
+        p_review_event: "answer_confirmed",
       });
       if (confirmError) {
         needsReview.push({ itemId: item.id, sourceNumber: item.sourceNumber, reason: "confirm_failed" });
         continue;
       }
       const returnedUpdatedAt =
-        confirmedRow && typeof confirmedRow === "object" && "updated_at" in confirmedRow
-          ? String((confirmedRow as { updated_at?: unknown }).updated_at ?? "")
-          : "";
+        typeof confirmedRow === "string"
+          ? confirmedRow
+          : confirmedRow && typeof confirmedRow === "object" && "updated_at" in confirmedRow
+            ? String((confirmedRow as { updated_at?: unknown }).updated_at ?? "")
+            : "";
       if (returnedUpdatedAt) {
         currentUpdatedAt = returnedUpdatedAt;
         updatedVersions.push({ id: item.id, updatedAt: returnedUpdatedAt });
       }
     }
 
+    const acknowledgeWarnings = item.warnings
+      .filter((w) => w.code === "missing_answer_candidate" && !item.resolvedWarnings.includes(w.code))
+      .map((w) => w.code);
+
     const { data: saveData, error: saveError } = await session.supabase.rpc("admin_save_import_item", {
       p_item_id: item.id,
       p_expected_updated_at: currentUpdatedAt,
-      p_force_new: false,
-      p_link_question_id: item.linkedQuestionId,
+      p_working: item.working,
+      p_answer_confirmed: true,
+      p_acknowledge_warnings: acknowledgeWarnings.length > 0 ? acknowledgeWarnings : null,
+      p_duplicate_decision: item.duplicateDecision,
+      p_linked_question_id: item.linkedQuestionId,
     });
     if (saveError) {
       const parsed = importSaveError(saveError);
@@ -1178,13 +1190,25 @@ export async function confirmAndSaveSelectedImportItemsAction(
       });
       continue;
     }
-    const savePayload = (saveData ?? {}) as { question_id?: unknown; updated_at?: unknown };
-    const savedUpdatedAt = savePayload.updated_at ? String(savePayload.updated_at) : currentUpdatedAt;
+    const savePayload = (saveData ?? {}) as {
+      savedQuestionId?: unknown;
+      updatedAt?: unknown;
+      reviewState?: unknown;
+    };
+    const savedUpdatedAt = savePayload.updatedAt ? String(savePayload.updatedAt) : currentUpdatedAt;
     if (savedUpdatedAt) updatedVersions.push({ id: item.id, updatedAt: savedUpdatedAt });
+    if (savePayload.reviewState && savePayload.reviewState !== "saved") {
+      needsReview.push({
+        itemId: item.id,
+        sourceNumber: item.sourceNumber,
+        reason: "save_failed",
+      });
+      continue;
+    }
     saved.push({
       itemId: item.id,
       sourceNumber: item.sourceNumber,
-      questionId: savePayload.question_id ? String(savePayload.question_id) : null,
+      questionId: savePayload.savedQuestionId ? String(savePayload.savedQuestionId) : null,
     });
   }
 
