@@ -28,6 +28,11 @@ import { detectCreditCapFromStem } from "@/lib/content/marking-scheme";
 import { collectEpsAssetPaths } from "@/lib/content/eps-assets";
 import { isUuid } from "@/lib/content/question-rules";
 import { signEpsAssetPaths } from "@/lib/content/sign-eps-assets";
+import { buildProposedTheoryMarkingGuide } from "@/lib/content/theory-ai-guide-draft";
+import {
+  extractTheorySolutionsFromDocx,
+  matchTheorySolutionsToPaperQuestions,
+} from "@/lib/import/theory-solution-import";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const REVIEW_DRAFT_KEY = "paper_review_draft";
@@ -377,25 +382,48 @@ export async function suggestPaperAnswerAndMarksAction(input: {
     maximum: row.studentMaximum,
   });
   if (draft.blockedReason === "unreadableDiagram") return { error: "unreadableDiagram" };
-  if (draft.blockedReason === "nothing_to_draft" || (!draft.modelAnswer.trim() && !draft.points.length)) {
-    return { error: "nothingToDraft" };
+  const supabase = await createSupabaseServerClient();
+  let modelAnswer = draft.modelAnswer;
+  let points = draft.points;
+  let answerSource = draft.answerSource;
+
+  if (draft.blockedReason === "nothing_to_draft" || (!modelAnswer.trim() && !points.length)) {
+    const { data: partRows } = await supabase
+      .from("theory_question_parts")
+      .select("part_key, label, prompt, marks, display_order")
+      .eq("question_id", row.questionId)
+      .order("display_order", { ascending: true });
+    const parts = (partRows ?? []).map((p) => ({
+      key: String(p.part_key ?? p.label ?? ""),
+      label: p.label ? String(p.label) : null,
+      prompt: String(p.prompt ?? ""),
+      marks: p.marks != null ? Number(p.marks) : null,
+    }));
+    const proposed = buildProposedTheoryMarkingGuide({
+      questionText: row.questionText,
+      parts,
+      matchedSolution: row.importedSuggestion?.trim() || null,
+      sourceMaximum: row.studentMaximum ?? row.printedMarks ?? row.paperMarks,
+    });
+    modelAnswer = proposed.modelAnswer;
+    points = proposed.points;
+    answerSource = proposed.answerSource;
   }
 
-  const supabase = await createSupabaseServerClient();
   const saved = await persistReviewDraft(
     supabase,
     row.questionId,
-    draft.modelAnswer,
-    draft.points,
-    draft.answerSource,
+    modelAnswer,
+    points,
+    answerSource,
   );
   if ("error" in saved) return { error: "saveFailed" };
 
   return {
     ok: true,
-    modelAnswer: draft.modelAnswer,
-    points: draft.points,
-    answerSource: draft.answerSource,
+    modelAnswer,
+    points,
+    answerSource,
     diagramFlag: draft.diagramFlag,
     creditCap: draft.creditCap,
     studentMaximum: row.studentMaximum,
@@ -496,4 +524,310 @@ export async function prepareMissingPaperAnswersAction(
     zeroReason: summarizePrepareReport({ prepared, alreadyComplete, blocked, failed }),
     drafts,
   };
+}
+
+/**
+ * Attaches theory solutions (paragraphs after `THEORY`) from an answer DOCX (e.g. `2024 June.docx`)
+ * directly onto an existing paper's theory questions without recreating questions or touching
+ * objective answer keys. Matches strictly by question, part, and subpart.
+ */
+export async function attachPaperTheorySolutionsAction(formData: FormData): Promise<
+  | {
+      ok: true;
+      questionsMatched: number;
+      partsMatched: number;
+      subpartsMatched: number;
+      skippedApproved: number;
+      unmatchedSolutions: number;
+      drafts: {
+        questionId: string;
+        sourceNumber: number;
+        modelAnswer: string;
+        points: { text: string; marks: number }[];
+        proposedMaximum: number;
+        marksAreAiEstimate: boolean;
+        answerSource: AnswerSource;
+      }[];
+    }
+  | { error: "permission" | "invalid" | "extractFailed" | "noTheorySolutions" | "loadFailed" | "saveFailed" }
+> {
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { error: "permission" };
+
+  const paperId = formData.get("paperId");
+  const file = formData.get("file");
+  if (!isUuid(paperId) || !(file instanceof File) || file.size === 0) return { error: "invalid" };
+
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const extracted = extractTheorySolutionsFromDocx(bytes);
+  if (extracted.status !== "ok") return { error: "extractFailed" };
+  if (extracted.solutions.length === 0) return { error: "noTheorySolutions" };
+
+  const listed = await listPaperAnswerReviewsAction(paperId);
+  if ("error" in listed) return { error: listed.error === "permission" ? "permission" : "loadFailed" };
+  if (listed.rows.length === 0) return { error: "invalid" };
+
+  const supabase = await createSupabaseServerClient();
+  const qIds = listed.rows.map((r) => r.questionId);
+  const { data: partRows } = await supabase
+    .from("theory_question_parts")
+    .select("question_id, part_key, label, prompt, marks, display_order")
+    .in("question_id", qIds)
+    .order("display_order", { ascending: true });
+
+  const partsByQuestion = new Map<string, { key: string; label: string | null; prompt: string; marks: number | null }[]>();
+  for (const row of partRows ?? []) {
+    const qid = String(row.question_id);
+    const list = partsByQuestion.get(qid) ?? [];
+    list.push({
+      key: String(row.part_key ?? row.label ?? ""),
+      label: row.label ? String(row.label) : null,
+      prompt: String(row.prompt ?? ""),
+      marks: row.marks != null ? Number(row.marks) : null,
+    });
+    partsByQuestion.set(qid, list);
+  }
+
+  const targets = listed.rows.map((row) => ({
+    questionId: row.questionId,
+    sourceNumber: row.sourceNumber,
+    displayOrder: row.displayOrder,
+    questionText: row.questionText,
+    marks: row.studentMaximum ?? row.printedMarks ?? row.paperMarks,
+    parts: partsByQuestion.get(row.questionId) ?? [],
+  }));
+
+  const report = matchTheorySolutionsToPaperQuestions(extracted.solutions, targets);
+
+  let skippedApproved = 0;
+  const drafts: {
+    questionId: string;
+    sourceNumber: number;
+    modelAnswer: string;
+    points: { text: string; marks: number }[];
+    proposedMaximum: number;
+    marksAreAiEstimate: boolean;
+    answerSource: AnswerSource;
+  }[] = [];
+
+  for (const match of report.matched) {
+    const row = listed.rows.find((r) => r.questionId === match.questionId);
+    if (!row) continue;
+    // Preserve any existing staff-approved scheme and source marks.
+    if (row.staffApproved) {
+      skippedApproved += 1;
+      continue;
+    }
+
+    const parts = partsByQuestion.get(row.questionId) ?? [];
+    const sourceMax = row.studentMaximum ?? row.printedMarks ?? row.paperMarks;
+    const guide = buildProposedTheoryMarkingGuide({
+      questionText: row.questionText,
+      parts,
+      matchedSolution: match.modelAnswer,
+      sourceMaximum: sourceMax,
+    });
+
+    const saved = await persistReviewDraft(
+      supabase,
+      row.questionId,
+      guide.modelAnswer,
+      guide.points,
+      "imported",
+    );
+    if ("error" in saved) return { error: "saveFailed" };
+
+    drafts.push({
+      questionId: row.questionId,
+      sourceNumber: match.sourceNumber,
+      modelAnswer: guide.modelAnswer,
+      points: guide.points,
+      proposedMaximum: guide.proposedMaximum,
+      marksAreAiEstimate: guide.marksAreAiEstimate,
+      answerSource: "imported",
+    });
+  }
+
+  revalidatePath(`${adminRoutes.examPapers}/${paperId}`);
+  return {
+    ok: true,
+    questionsMatched: report.totalQuestionsMatched,
+    partsMatched: report.totalPartsMatched,
+    subpartsMatched: report.totalSubpartsMatched,
+    skippedApproved,
+    unmatchedSolutions: report.unmatchedSolutions.length,
+    drafts,
+  };
+}
+
+/**
+ * "Use AI for theory marking" for one or all selected theory questions on an existing paper.
+ * Preserves any existing approved scheme and source marks; generates a proposed marking guide
+ * from the question, its subparts, and any matched source solution where information is missing.
+ */
+export async function useAiForTheoryMarkingAction(input: {
+  paperId: string;
+  questionIds: string[];
+}): Promise<
+  | {
+      ok: true;
+      prepared: number;
+      preservedApproved: number;
+      failed: number;
+      drafts: {
+        questionId: string;
+        modelAnswer: string;
+        points: { text: string; marks: number }[];
+        proposedMaximum: number;
+        marksSource: "source" | "ai_estimate";
+        marksAreAiEstimate: boolean;
+        answerSource: AnswerSource;
+      }[];
+    }
+  | { error: "permission" | "invalid" | "loadFailed" }
+> {
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { error: "permission" };
+  if (!isUuid(input.paperId) || !Array.isArray(input.questionIds) || input.questionIds.length === 0) {
+    return { error: "invalid" };
+  }
+
+  const listed = await listPaperAnswerReviewsAction(input.paperId);
+  if ("error" in listed) return { error: listed.error === "permission" ? "permission" : "loadFailed" };
+
+  const wantedSet = new Set(input.questionIds.filter((id) => isUuid(id)));
+  const selectedRows = listed.rows.filter((r) => wantedSet.has(r.questionId));
+  if (selectedRows.length === 0) return { error: "invalid" };
+
+  const supabase = await createSupabaseServerClient();
+  const { data: partRows } = await supabase
+    .from("theory_question_parts")
+    .select("question_id, part_key, label, prompt, marks, display_order")
+    .in(
+      "question_id",
+      selectedRows.map((r) => r.questionId),
+    )
+    .order("display_order", { ascending: true });
+
+  const partsByQuestion = new Map<string, { key: string; label: string | null; prompt: string; marks: number | null }[]>();
+  for (const row of partRows ?? []) {
+    const qid = String(row.question_id);
+    const list = partsByQuestion.get(qid) ?? [];
+    list.push({
+      key: String(row.part_key ?? row.label ?? ""),
+      label: row.label ? String(row.label) : null,
+      prompt: String(row.prompt ?? ""),
+      marks: row.marks != null ? Number(row.marks) : null,
+    });
+    partsByQuestion.set(qid, list);
+  }
+
+  let preservedApproved = 0;
+  let failed = 0;
+  const drafts: {
+    questionId: string;
+    modelAnswer: string;
+    points: { text: string; marks: number }[];
+    proposedMaximum: number;
+    marksSource: "source" | "ai_estimate";
+    marksAreAiEstimate: boolean;
+    answerSource: AnswerSource;
+  }[] = [];
+
+  for (const row of selectedRows) {
+    // Preserve any existing approved scheme and source marks
+    if (row.staffApproved) {
+      preservedApproved += 1;
+      continue;
+    }
+
+    const parts = partsByQuestion.get(row.questionId) ?? [];
+    const sourceMax = row.studentMaximum ?? row.printedMarks ?? row.paperMarks;
+    const matchedSolution = row.importedSuggestion?.trim() || (row.hasStaffModelAnswer ? row.modelAnswer.trim() : "");
+
+    const guide = buildProposedTheoryMarkingGuide({
+      questionText: row.questionText,
+      parts,
+      matchedSolution: matchedSolution || null,
+      sourceMaximum: sourceMax,
+    });
+
+    const saved = await persistReviewDraft(
+      supabase,
+      row.questionId,
+      guide.modelAnswer,
+      guide.points,
+      guide.answerSource,
+    );
+    if ("error" in saved) {
+      failed += 1;
+      continue;
+    }
+
+    drafts.push({
+      questionId: row.questionId,
+      modelAnswer: guide.modelAnswer,
+      points: guide.points,
+      proposedMaximum: guide.proposedMaximum,
+      marksSource: guide.marksSource,
+      marksAreAiEstimate: guide.marksAreAiEstimate,
+      answerSource: guide.answerSource,
+    });
+  }
+
+  revalidatePath(`${adminRoutes.examPapers}/${input.paperId}`);
+  return {
+    ok: true,
+    prepared: drafts.length,
+    preservedApproved,
+    failed,
+    drafts,
+  };
+}
+
+/**
+ * Bulk-approves proposed/edited theory marking guides in one action, saving each guide
+ * to `questions.model_answer` + `theory_marking_points` so every student answering the
+ * same question is marked against the exact same approved criteria.
+ */
+export async function bulkApprovePaperTheoryAnswersAction(input: {
+  paperId: string;
+  items: {
+    questionId: string;
+    modelAnswer: string;
+    points: { text: string; marks: number }[];
+    expectedUpdatedAt: string;
+  }[];
+}): Promise<
+  | { ok: true; approved: number; failed: number; errors: { questionId: string; error: string }[] }
+  | { error: "permission" | "invalid" }
+> {
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { error: "permission" };
+  if (!isUuid(input.paperId) || !Array.isArray(input.items) || input.items.length === 0) {
+    return { error: "invalid" };
+  }
+
+  let approved = 0;
+  let failed = 0;
+  const errors: { questionId: string; error: string }[] = [];
+
+  for (const item of input.items) {
+    const res = await approvePaperTheoryAnswerAction({
+      paperId: input.paperId,
+      questionId: item.questionId,
+      modelAnswer: item.modelAnswer,
+      points: item.points,
+      expectedUpdatedAt: item.expectedUpdatedAt,
+    });
+    if ("error" in res) {
+      failed += 1;
+      errors.push({ questionId: item.questionId, error: res.error });
+    } else {
+      approved += 1;
+    }
+  }
+
+  revalidatePath(`${adminRoutes.examPapers}/${input.paperId}`);
+  return { ok: true, approved, failed, errors };
 }

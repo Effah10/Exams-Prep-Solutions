@@ -5102,6 +5102,20 @@
         "answerWithoutMarks": "An answer is available, but no marking points were supplied.",
         "suggestPoints": "Suggest marking points",
         "suggestAnswerAndMarks": "Suggest answer and marks",
+        "useAiForTheoryMarking": "Usa l'IA per la correzione teorica",
+        "useAiSelected": "Usa l'IA per la correzione teorica ({count})",
+        "selectQuestion": "Seleziona la domanda {number}",
+        "attachTheorySolutions": "Allega soluzioni teoriche (.docx)",
+        "attachingSolutions": "Abbinamento soluzioni teoriche per domanda, parte e sottoparte…",
+        "attachedSolutionsSummary": "Abbinate {questions} domande teoriche, {parts} parti e {subparts} sottoparti senza modificare le chiavi oggettive ({skipped} approvate conservate).",
+        "aiEstimateBadge": "Stima proposta dall'IA — non un punteggio ufficiale WAEC",
+        "aiEstimateNotice": "Guida proposta pronta (max {max} punti — stima proposta dall'IA, non un punteggio ufficiale WAEC).",
+        "aiSourceMarksNotice": "Guida proposta pronta (max {max} punti dal documento originale).",
+        "aiBulkEstimateSummary": "Preparate {prepared} guide ({preserved} approvate conservate, {failed} fallite). I punti proposti dall'IA sono stime, non punteggi ufficiali WAEC.",
+        "aiBulkSourceSummary": "Preparate {prepared} guide con i punti originali ({preserved} approvate conservate, {failed} fallite).",
+        "preservedApproved": "Lo schema approvato e i punti originali esistenti sono stati conservati.",
+        "bulkApprove": "Approva tutte le proposte",
+        "bulkApproveSummary": "Approvate {approved} guide di correzione ({failed} fallite).",
         "suggesting": "Preparing draft…",
         "draftReady": "Draft ready on this card. Review and approve when it looks right.",
         "preparing": "Preparing missing drafts…",
@@ -5146,7 +5160,9 @@
           "unreadableDiagram": "A required diagram is unreadable. Fix the figure before drafting an answer.",
           "providerUnavailable": "The drafting service is unavailable. Try again shortly.",
           "nothingToDraft": "Non è stato possibile creare una bozza utilizzabile per questa domanda. Inserisci manualmente la risposta modello e i punti di valutazione, oppure allega una soluzione importata, poi riprova.",
-          "promptDerived": "The answer still copies the question text. Write a real model answer and marking points before approving."
+          "promptDerived": "The answer still copies the question text. Write a real model answer and marking points before approving.",
+          "extractFailed": "Impossibile leggere le soluzioni teoriche da questo file DOCX.",
+          "noTheorySolutions": "Nessuna soluzione teorica trovata dopo l'intestazione THEORY in questo file DOCX."
         }
       },
       "markingScheme": {
@@ -5300,8 +5316,28 @@
           "permission": "Non hai i permessi per modificare questa prova.",
           "invalid": "Seleziona un file DOCX valido.",
           "fileTooLarge": "Il file supera il limite di 10 MB.",
-          "extractFailed": "Impossibile estrarre il DOCX.",
-          "saveFailed": "Impossibile salvare i titoli recuperati."
+          "extractFailed": "Impossibile leggere questo file DOCX. Verifica che sia un documento Word (.docx) valido.",
+          "loadPaperFailed": "Impossibile caricare le domande di questa prova per l'anteprima del recupero.",
+          "saveFailed": "Impossibile aggiornare le bozze corrispondenti in questa prova.",
+          "partialSaveFailed": "Aggiornate {updated} bozze, ma {failed} non sono state salvate."
+        },
+        "fallbackImage": {
+          "toggle": "Allega un'immagine ritagliata di sezione o brano (fallback)",
+          "hint": "Se un titolo, una consegna o un brano non è stato recuperato dal DOCX, carica o incolla (Ctrl+V) un'immagine ritagliata, visualizza l'anteprima e riutilizzala sulle bozze interessate.",
+          "captionLabel": "Didascalia immagine",
+          "captionPlaceholder": "Consegne di sezione o brano",
+          "placementLabel": "Posizione immagine",
+          "placementAbove": "Sopra la domanda",
+          "placementBelow": "Sotto la domanda",
+          "previewLabel": "Anteprima ({placement}):",
+          "rangeLabel": "Numeri o intervalli di domande",
+          "rangePlaceholder": "es. 1-5 o 76-100",
+          "selectRange": "Seleziona intervallo",
+          "attach": "Allega alle selezionate ({count})",
+          "uploadedReady": "Immagine caricata. Seleziona le domande qui sotto e allegala.",
+          "uploadFailed": "Impossibile caricare l'immagine ritagliata. Usa PNG, JPEG o WebP fino a 8 MB.",
+          "selectQuestions": "Seleziona almeno una bozza di domanda.",
+          "attached": "Immagine allegata a {count} bozze."
         }
       }
     },

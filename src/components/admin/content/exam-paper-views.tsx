@@ -383,7 +383,18 @@ export async function ExamPaperDetailView({
             readOnly={!canModify}
             aiTheoryMarking={paper.aiTheoryMarking}
           />
-          {canModify && paper.members.length > 0 ? <ExamPaperStructureRecoveryPanel paperId={paper.id} /> : null}
+          {canModify && paper.members.length > 0 ? (
+            <ExamPaperStructureRecoveryPanel
+              paperId={paper.id}
+              members={paper.members.map((member) => ({
+                questionId: member.questionId,
+                displayOrder: member.displayOrder,
+                sourceNumber: member.sourceNumber,
+                questionType: member.questionType,
+                status: member.questionStatus,
+              }))}
+            />
+          ) : null}
         </>
       ) : (
         <>

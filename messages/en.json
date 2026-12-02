@@ -4778,6 +4778,20 @@
         "answerWithoutMarks": "An answer is available, but no marking points were supplied.",
         "suggestPoints": "Suggest marking points",
         "suggestAnswerAndMarks": "Suggest answer and marks",
+        "useAiForTheoryMarking": "Use AI for theory marking",
+        "useAiSelected": "Use AI for theory marking ({count})",
+        "selectQuestion": "Select question {number} for bulk theory actions",
+        "attachTheorySolutions": "Attach theory solutions (.docx)",
+        "attachingSolutions": "Matching theory solutions by question, part, and subpart…",
+        "attachedSolutionsSummary": "Matched {questions} theory question(s), {parts} part(s), and {subparts} subpart(s) from the file without changing objective keys ({skipped} approved preserved).",
+        "aiEstimateBadge": "AI-proposed estimate — not an official WAEC allocation",
+        "aiEstimateNotice": "Proposed guide ready (max {max} marks — AI-proposed estimate, not an official WAEC allocation). Review and approve to save.",
+        "aiSourceMarksNotice": "Proposed guide ready (max {max} marks from source). Review and approve to save.",
+        "aiBulkEstimateSummary": "Prepared {prepared} proposed marking guide(s) ({preserved} approved preserved, {failed} failed). AI-proposed marks are estimates, not official WAEC allocations.",
+        "aiBulkSourceSummary": "Prepared {prepared} proposed marking guide(s) using source marks ({preserved} approved preserved, {failed} failed).",
+        "preservedApproved": "Existing approved scheme and source marks were preserved.",
+        "bulkApprove": "Approve all proposed",
+        "bulkApproveSummary": "Approved {approved} theory marking guide(s) ({failed} failed). Students answering these questions will be marked against the saved criteria.",
         "suggesting": "Preparing draft…",
         "draftReady": "Draft ready on this card. Review and approve when it looks right.",
         "preparing": "Preparing missing drafts…",
@@ -4822,7 +4836,9 @@
           "unreadableDiagram": "A required diagram is unreadable. Fix the figure before drafting an answer.",
           "providerUnavailable": "The drafting service is unavailable. Try again shortly.",
           "nothingToDraft": "No usable draft could be built for this question. Enter a model answer and marking points manually, or attach an imported solution, then Retry.",
-          "promptDerived": "The answer still copies the question text. Write a real model answer and marking points before approving."
+          "promptDerived": "The answer still copies the question text. Write a real model answer and marking points before approving.",
+          "extractFailed": "Could not read theory solutions from this DOCX file.",
+          "noTheorySolutions": "No theory solutions were found after the THEORY heading in this DOCX file."
         },
         "diagramUnavailableToAi": "The figure is available for students, but the drafting service could not load it. Retry once the image is reachable.",
         "diagramMissingForStudents": "The figure is missing for students. Replace or re-link the asset on the question before publishing."
@@ -5300,8 +5316,28 @@
           "permission": "You do not have permission to edit this paper.",
           "invalid": "Choose a valid DOCX file.",
           "fileTooLarge": "The file exceeds the 10 MB limit.",
-          "extractFailed": "The DOCX could not be extracted.",
-          "saveFailed": "Could not save the recovered headings."
+          "extractFailed": "The DOCX could not be read. Check that it is a valid Word (.docx) file.",
+          "loadPaperFailed": "Could not load the existing questions on this paper to preview recovery.",
+          "saveFailed": "Could not update the matched draft questions on this paper.",
+          "partialSaveFailed": "Updated {updated} draft question(s), but {failed} could not be saved."
+        },
+        "fallbackImage": {
+          "toggle": "Attach a cropped section or passage image (fallback)",
+          "hint": "If an individual heading, direction, or passage could not be recovered from DOCX, upload or paste (Ctrl+V) a cropped image, preview its placement, and reuse it across the relevant draft questions.",
+          "captionLabel": "Image caption",
+          "captionPlaceholder": "Section directions or passage",
+          "placementLabel": "Image placement",
+          "placementAbove": "Above question",
+          "placementBelow": "Below question",
+          "previewLabel": "Preview ({placement}):",
+          "rangeLabel": "Question numbers or ranges",
+          "rangePlaceholder": "e.g. 1-5 or 76-100",
+          "selectRange": "Select range",
+          "attach": "Attach to selected ({count})",
+          "uploadedReady": "Image uploaded. Select questions below and attach.",
+          "uploadFailed": "Could not upload the cropped image. Use PNG, JPEG, or WebP up to 8 MB.",
+          "selectQuestions": "Select at least one draft question to attach the image to.",
+          "attached": "Attached image to {count} draft question(s)."
         }
       }
     },

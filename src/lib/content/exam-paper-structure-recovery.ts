@@ -6,6 +6,8 @@ export type ExistingPaperQuestionForRecovery = {
   sourceNumber: number | null;
   displayOrder: number;
   questionText: string;
+  /** Only `draft` questions may be updated by recovery. Defaults to `draft` when omitted. */
+  status?: string;
 };
 
 export type StructureRecoveryStatus = "ready" | "unchanged" | "staff_edited" | "uncertain";
@@ -45,9 +47,20 @@ function lastBlock(text: string): string {
   return blocks.at(-1) ?? text.trim();
 }
 
+function prependSectionHeadingIfMissing(heading: string | null | undefined, prompt: string): string {
+  const cleanHeading = (heading ?? "").trim();
+  const cleanPrompt = prompt.trim();
+  if (!cleanHeading) return cleanPrompt;
+  const headingNorm = normaliseCompare(cleanHeading);
+  const promptNorm = normaliseCompare(cleanPrompt);
+  if (!headingNorm || promptNorm.startsWith(headingNorm)) return cleanPrompt;
+  return `**${cleanHeading}**\n\n${cleanPrompt}`;
+}
+
 /**
  * Matches extracted DOCX headings, section directions, passages, and paragraph breaks
  * onto an existing saved exam paper's questions without duplicating items or overwriting staff edits.
+ * Only unedited `draft` questions are placed in `ready`.
  */
 export function buildPaperStructureRecoveryPreview(
   extracted: PaperExtractionResult,
@@ -66,11 +79,15 @@ export function buildPaperStructureRecoveryPreview(
   const theoryCandidates = extracted.sections
     .filter((s) => s.kind === "theory")
     .flatMap((s) =>
-      s.extraction.questions.map((q) => ({
-        sourceNumber: q.sourceNumber ?? q.sequence,
-        fullText: q.prompt.trim(),
-        baseStem: q.prompt.trim(),
-      })),
+      s.extraction.questions.map((q, index) => {
+        const rawPrompt = q.prompt.trim();
+        const fullText = index === 0 ? prependSectionHeadingIfMissing(s.heading?.text, rawPrompt) : rawPrompt;
+        return {
+          sourceNumber: q.sourceNumber ?? q.sequence,
+          fullText,
+          baseStem: rawPrompt,
+        };
+      }),
     );
 
   const ready: StructureRecoveryItem[] = [];
@@ -115,13 +132,29 @@ export function buildPaperStructureRecoveryPreview(
       continue;
     }
 
+    if (existing.status && existing.status !== "draft") {
+      staffEdited.push({
+        questionId: existing.questionId,
+        questionType: existing.questionType,
+        sourceNumber: existing.sourceNumber,
+        displayOrder: existing.displayOrder,
+        status: "staff_edited",
+        reason: "not_draft",
+        currentText: existing.questionText,
+        proposedText: proposedTrimmed,
+      });
+      continue;
+    }
+
     const currentNorm = normaliseCompare(currentTrimmed);
     const fullNorm = normaliseCompare(proposedTrimmed);
     const baseNorm = normaliseCompare(match.baseStem);
 
     const safeToUpdate =
       existing.questionType === "theory"
-        ? currentNorm === fullNorm
+        ? currentNorm === fullNorm ||
+          currentNorm === baseNorm ||
+          (currentNorm.length >= 40 && fullNorm.endsWith(currentNorm))
         : currentNorm === fullNorm ||
           currentNorm === baseNorm ||
           (baseNorm.length >= 16 && currentNorm.endsWith(baseNorm) && fullNorm.endsWith(baseNorm));
@@ -152,4 +185,24 @@ export function buildPaperStructureRecoveryPreview(
   }
 
   return { ready, unchanged, staffEdited, uncertain };
+}
+
+/**
+ * Inserts a shared section/passage image marker (`![alt](eps-asset:...)`) into a draft
+ * question's text without duplicating it if already present.
+ */
+export function applySectionImageToQuestionText(
+  questionText: string,
+  imageMarkdown: string,
+  placement: "above" | "below" = "above",
+): string {
+  const cleanText = questionText.trim();
+  const cleanMarker = imageMarkdown.trim();
+  if (!cleanMarker) return cleanText;
+  const assetMatch = cleanMarker.match(/eps-asset:[^)\s]+/i);
+  if (assetMatch && cleanText.includes(assetMatch[0])) {
+    return cleanText;
+  }
+  if (!cleanText) return cleanMarker;
+  return placement === "below" ? `${cleanText}\n\n${cleanMarker}` : `${cleanMarker}\n\n${cleanText}`;
 }

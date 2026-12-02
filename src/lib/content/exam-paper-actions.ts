@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { requireAdminPermission } from "@/lib/admin/access";
 import { adminRoutes } from "@/lib/constants/routes";
 import {
+  applySectionImageToQuestionText,
   buildPaperStructureRecoveryPreview,
   type StructureRecoveryPreview,
 } from "@/lib/content/exam-paper-structure-recovery";
@@ -350,7 +351,15 @@ export async function deleteExamPaperAction(previous: ExamPaperDeleteState, form
 }
 
 export type StructureRecoveryActionResult =
-  | { error: "permission" | "invalid" | "fileTooLarge" | "extractFailed" | "saveFailed" }
+  | {
+      error:
+        | "permission"
+        | "invalid"
+        | "fileTooLarge"
+        | "extractFailed"
+        | "loadPaperFailed";
+      detail?: string;
+    }
   | { ok: true; preview: StructureRecoveryPreview };
 
 export async function previewPaperStructureRecoveryAction(
@@ -365,19 +374,22 @@ export async function previewPaperStructureRecoveryAction(
 
   const bytes = new Uint8Array(await file.arrayBuffer());
   const extracted = extractPaperDocx(bytes);
-  if (extracted.status !== "ok") return { error: "extractFailed" };
+  if (extracted.status !== "ok") return { error: "extractFailed", detail: extracted.message };
 
+  // Read-only preview: never writes to the database.
   const { data, error } = await supabase
     .from("exam_paper_questions")
-    .select("question_id, display_order, source_number, questions(id, question_type, question_text)")
-    .eq("exam_paper_id", paperId)
+    .select("question_id, display_order, source_number, questions(id, question_type, question_text, status)")
+    .eq("paper_id", paperId)
     .order("display_order", { ascending: true });
-  if (error || !data) return { error: "saveFailed" };
+  if (error || !data) {
+    return { error: "loadPaperFailed", detail: error?.message };
+  }
 
   const existing = data.flatMap((row) => {
     const q = Array.isArray(row.questions) ? row.questions[0] : row.questions;
     if (!q || typeof q !== "object") return [];
-    const rec = q as { id?: unknown; question_type?: unknown; question_text?: unknown };
+    const rec = q as { id?: unknown; question_type?: unknown; question_text?: unknown; status?: unknown };
     return [
       {
         questionId: String(rec.id ?? row.question_id),
@@ -385,6 +397,7 @@ export async function previewPaperStructureRecoveryAction(
         sourceNumber: row.source_number == null ? null : Number(row.source_number),
         displayOrder: Number(row.display_order),
         questionText: String(rec.question_text ?? ""),
+        status: typeof rec.status === "string" ? rec.status : "draft",
       },
     ];
   });
@@ -393,31 +406,135 @@ export async function previewPaperStructureRecoveryAction(
   return { ok: true, preview };
 }
 
+export type StructureRecoveryApplyResult =
+  | {
+      error: "permission" | "invalid" | "loadPaperFailed" | "saveFailed" | "partialSaveFailed";
+      detail?: string;
+      updated?: number;
+      failed?: number;
+    }
+  | { ok: true; updated: number; unchanged: number };
+
 export async function applyPaperStructureRecoveryAction(
   paperId: string,
   updates: { questionId: string; proposedText: string }[],
-): Promise<{ error: "permission" | "invalid" | "saveFailed" } | { ok: true; updated: number }> {
+): Promise<StructureRecoveryApplyResult> {
   if (!isUuid(paperId) || !Array.isArray(updates) || updates.length === 0) return { error: "invalid" };
   const supabase = await client("content.edit");
   if (!supabase) return { error: "permission" };
 
   const { data: members, error: memberError } = await supabase
     .from("exam_paper_questions")
-    .select("question_id")
-    .eq("exam_paper_id", paperId);
-  if (memberError || !members) return { error: "saveFailed" };
-  const allowedIds = new Set(members.map((m) => String(m.question_id)));
-
-  let updated = 0;
-  for (const item of updates) {
-    if (!isUuid(item.questionId) || !allowedIds.has(item.questionId) || !item.proposedText.trim()) continue;
-    const { error } = await supabase
-      .from("questions")
-      .update({ question_text: item.proposedText.trim() })
-      .eq("id", item.questionId);
-    if (!error) updated += 1;
+    .select("question_id, questions(id, status, question_text)")
+    .eq("paper_id", paperId);
+  if (memberError || !members) {
+    return { error: "loadPaperFailed", detail: memberError?.message };
   }
 
+  const allowedDrafts = new Map<string, string>();
+  for (const row of members) {
+    const q = Array.isArray(row.questions) ? row.questions[0] : row.questions;
+    if (!q || typeof q !== "object") continue;
+    const rec = q as { id?: unknown; status?: unknown; question_text?: unknown };
+    if (rec.status !== "draft") continue;
+    allowedDrafts.set(String(rec.id ?? row.question_id), String(rec.question_text ?? "").trim());
+  }
+
+  let updated = 0;
+  let unchanged = 0;
+  let failed = 0;
+  let firstError: string | undefined;
+
+  for (const item of updates) {
+    const proposed = item.proposedText?.trim() ?? "";
+    if (!isUuid(item.questionId) || !proposed) continue;
+    const existingText = allowedDrafts.get(item.questionId);
+    if (existingText === undefined) continue;
+    if (existingText === proposed) {
+      unchanged += 1;
+      continue;
+    }
+    const { error } = await supabase
+      .from("questions")
+      .update({ question_text: proposed })
+      .eq("id", item.questionId)
+      .eq("status", "draft");
+    if (error) {
+      failed += 1;
+      if (!firstError) firstError = error.message;
+    } else {
+      updated += 1;
+    }
+  }
+
+  if (failed > 0 && updated === 0) {
+    return { error: "saveFailed", detail: firstError, updated: 0, failed };
+  }
   refresh(paperId);
-  return { ok: true, updated };
+  if (failed > 0) {
+    return { error: "partialSaveFailed", detail: firstError, updated, failed };
+  }
+  return { ok: true, updated, unchanged };
+}
+
+export async function attachSectionImageToPaperQuestionsAction(input: {
+  paperId: string;
+  questionIds: string[];
+  imageMarkdown: string;
+  placement?: "above" | "below";
+}): Promise<
+  | { error: "permission" | "invalid" | "loadPaperFailed" | "saveFailed"; detail?: string }
+  | { ok: true; updated: number; unchanged: number }
+> {
+  if (
+    !isUuid(input.paperId) ||
+    !Array.isArray(input.questionIds) ||
+    input.questionIds.length === 0 ||
+    !/^!\[[^\]]*\]\(eps-asset:[^)\s]+\)$/.test(input.imageMarkdown.trim())
+  ) {
+    return { error: "invalid" };
+  }
+  const supabase = await client("content.edit");
+  if (!supabase) return { error: "permission" };
+
+  const { data: members, error: memberError } = await supabase
+    .from("exam_paper_questions")
+    .select("question_id, questions(id, status, question_text)")
+    .eq("paper_id", input.paperId);
+  if (memberError || !members) {
+    return { error: "loadPaperFailed", detail: memberError?.message };
+  }
+
+  const allowedDrafts = new Map<string, string>();
+  for (const row of members) {
+    const q = Array.isArray(row.questions) ? row.questions[0] : row.questions;
+    if (!q || typeof q !== "object") continue;
+    const rec = q as { id?: unknown; status?: unknown; question_text?: unknown };
+    if (rec.status !== "draft") continue;
+    allowedDrafts.set(String(rec.id ?? row.question_id), String(rec.question_text ?? ""));
+  }
+
+  const placement = input.placement === "below" ? "below" : "above";
+  let updated = 0;
+  let unchanged = 0;
+  for (const questionId of input.questionIds) {
+    if (!isUuid(questionId)) continue;
+    const current = allowedDrafts.get(questionId);
+    if (current === undefined) continue;
+    const next = applySectionImageToQuestionText(current, input.imageMarkdown, placement);
+    if (next === current.trim()) {
+      unchanged += 1;
+      continue;
+    }
+    const { error } = await supabase
+      .from("questions")
+      .update({ question_text: next })
+      .eq("id", questionId)
+      .eq("status", "draft");
+    if (error) return { error: "saveFailed", detail: error.message };
+    updated += 1;
+  }
+
+  refresh(input.paperId);
+  return { ok: true, updated, unchanged };
 }

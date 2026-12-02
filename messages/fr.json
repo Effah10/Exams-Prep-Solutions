@@ -5102,6 +5102,20 @@
         "answerWithoutMarks": "An answer is available, but no marking points were supplied.",
         "suggestPoints": "Suggest marking points",
         "suggestAnswerAndMarks": "Suggest answer and marks",
+        "useAiForTheoryMarking": "Utiliser l'IA pour la correction théorique",
+        "useAiSelected": "Utiliser l'IA pour la correction théorique ({count})",
+        "selectQuestion": "Sélectionner la question {number}",
+        "attachTheorySolutions": "Joindre les solutions théoriques (.docx)",
+        "attachingSolutions": "Correspondance des solutions théoriques par question, partie et sous-partie…",
+        "attachedSolutionsSummary": "{questions} question(s) théorique(s), {parts} partie(s) et {subparts} sous-partie(s) associées sans modifier les réponses objectives ({skipped} approuvées conservées).",
+        "aiEstimateBadge": "Estimation proposée par l'IA — pas un barème officiel WAEC",
+        "aiEstimateNotice": "Guide proposé prêt (max {max} points — estimation proposée par l'IA, pas un barème officiel WAEC).",
+        "aiSourceMarksNotice": "Guide proposé prêt (max {max} points issus du document source).",
+        "aiBulkEstimateSummary": "{prepared} guide(s) préparé(s) ({preserved} approuvés conservés, {failed} échoués). Les points proposés par l'IA sont des estimations, pas des barèmes officiels WAEC.",
+        "aiBulkSourceSummary": "{prepared} guide(s) préparé(s) avec les points sources ({preserved} approuvés conservés, {failed} échoués).",
+        "preservedApproved": "Le barème approuvé et les points sources existants ont été conservés.",
+        "bulkApprove": "Tout approuver",
+        "bulkApproveSummary": "{approved} guide(s) de correction approuvé(s) ({failed} échoué(s)).",
         "suggesting": "Preparing draft…",
         "draftReady": "Draft ready on this card. Review and approve when it looks right.",
         "preparing": "Preparing missing drafts…",
@@ -5146,7 +5160,9 @@
           "unreadableDiagram": "A required diagram is unreadable. Fix the figure before drafting an answer.",
           "providerUnavailable": "The drafting service is unavailable. Try again shortly.",
           "nothingToDraft": "Aucun brouillon utilisable n’a pu être créé pour cette question. Saisissez une réponse modèle et des points de barème manuellement, ou joignez une solution importée, puis réessayez.",
-          "promptDerived": "The answer still copies the question text. Write a real model answer and marking points before approving."
+          "promptDerived": "The answer still copies the question text. Write a real model answer and marking points before approving.",
+          "extractFailed": "Impossible de lire les solutions théoriques de ce fichier DOCX.",
+          "noTheorySolutions": "Aucune solution théorique trouvée après l'en-tête THEORY dans ce fichier DOCX."
         }
       },
       "markingScheme": {
@@ -5300,8 +5316,28 @@
           "permission": "Vous n'avez pas l'autorisation de modifier cette épreuve.",
           "invalid": "Choisissez un fichier DOCX valide.",
           "fileTooLarge": "Le fichier dépasse la limite de 10 Mo.",
-          "extractFailed": "Impossible d'extraire le DOCX.",
-          "saveFailed": "Impossible d'enregistrer les titres récupérés."
+          "extractFailed": "Impossible de lire ce fichier DOCX. Vérifiez qu'il s'agit d'un document Word (.docx) valide.",
+          "loadPaperFailed": "Impossible de charger les questions de cette épreuve pour prévisualiser la récupération.",
+          "saveFailed": "Impossible de mettre à jour les brouillons correspondants sur cette épreuve.",
+          "partialSaveFailed": "{updated} brouillon(s) mis à jour, mais {failed} n'ont pas pu être enregistrés."
+        },
+        "fallbackImage": {
+          "toggle": "Joindre une image rognée de section ou de passage (secours)",
+          "hint": "Si un titre, une consigne ou un passage n'a pas pu être récupéré, importez ou collez (Ctrl+V) une image rognée, prévisualisez son placement et réutilisez-la sur les brouillons concernés.",
+          "captionLabel": "Légende de l'image",
+          "captionPlaceholder": "Consignes de section ou passage",
+          "placementLabel": "Placement de l'image",
+          "placementAbove": "Au-dessus de la question",
+          "placementBelow": "Sous la question",
+          "previewLabel": "Aperçu ({placement}) :",
+          "rangeLabel": "Numéros ou plages de questions",
+          "rangePlaceholder": "ex. 1-5 ou 76-100",
+          "selectRange": "Sélectionner la plage",
+          "attach": "Joindre aux sélectionnées ({count})",
+          "uploadedReady": "Image importée. Sélectionnez les questions ci-dessous puis joignez-la.",
+          "uploadFailed": "Impossible d'importer l'image rognée. Utilisez PNG, JPEG ou WebP jusqu'à 8 Mo.",
+          "selectQuestions": "Sélectionnez au moins un brouillon de question.",
+          "attached": "Image jointe à {count} brouillon(s)."
         }
       }
     },

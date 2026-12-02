@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildPaperStructureRecoveryPreview } from "./exam-paper-structure-recovery.ts";
+import {
+  applySectionImageToQuestionText,
+  buildPaperStructureRecoveryPreview,
+} from "./exam-paper-structure-recovery.ts";
 
 test("paper structure recovery previews missing headings and collapsed paragraphs without overwriting staff edits", () => {
   const extracted = {
@@ -116,4 +119,29 @@ test("paper structure recovery previews missing headings and collapsed paragraph
   assert.deepEqual(preview.ready.map((i) => i.questionId), ["q1", "t1"]);
   assert.deepEqual(preview.staffEdited.map((i) => i.questionId), ["q2"]);
   assert.deepEqual(preview.uncertain.map((i) => i.questionId), ["q99"]);
+
+  // Second pass after applying: idempotent (no duplicate headings, everything unchanged)
+  const second = buildPaperStructureRecoveryPreview(extracted, [
+    { questionId: "q1", questionType: "objective", sourceNumber: 1, displayOrder: 1, questionText: preview.ready[0].proposedText!, status: "draft" },
+    { questionId: "t1", questionType: "theory", sourceNumber: 1, displayOrder: 4, questionText: preview.ready[1].proposedText!, status: "draft" },
+  ]);
+  assert.equal(second.ready.length, 0);
+  assert.deepEqual(second.unchanged.map((i) => i.questionId), ["q1", "t1"]);
+
+  // Published questions are never placed in ready
+  const pubCheck = buildPaperStructureRecoveryPreview(extracted, [
+    { questionId: "q1", questionType: "objective", sourceNumber: 1, displayOrder: 1, questionText: "Stem one ++word++.", status: "published" },
+  ]);
+  assert.equal(pubCheck.ready.length, 0);
+  assert.equal(pubCheck.staffEdited[0]?.reason, "not_draft");
+});
+
+test("applySectionImageToQuestionText attaches cropped section/passage image idempotently", () => {
+  const marker = "![Comprehension 1 passage](eps-asset:11111111-1111-4111-8111-111111111111/assets/editor/pass.png)";
+  const once = applySectionImageToQuestionText("Question stem here.", marker, "above");
+  assert.equal(once, `${marker}\n\nQuestion stem here.`);
+  // Applying twice does not duplicate the image
+  assert.equal(applySectionImageToQuestionText(once, marker, "above"), once);
+  const below = applySectionImageToQuestionText("Question stem here.", marker, "below");
+  assert.equal(below, `Question stem here.\n\n${marker}`);
 });
