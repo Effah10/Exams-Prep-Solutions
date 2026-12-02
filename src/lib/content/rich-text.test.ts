@@ -116,3 +116,18 @@ test("previews are plain and truncated", () => {
   assert.equal(plainPreview("\\(a^{n+1}\\) and \\(10^{-4}\\)"), "a^(n+1) and 10⁻⁴");
   assert.equal(plainPreview("a".repeat(200), 20).length, 20);
 });
+
+test("underline syntax parses to u inline nodes and strips markers in plain text", () => {
+  const blocks = parseRichText("She spoke ++impeccable++ English.");
+  assert.deepEqual(blocks, [
+    {
+      type: "paragraph",
+      children: [
+        { type: "text", text: "She spoke " },
+        { type: "u", children: [{ type: "text", text: "impeccable" }] },
+        { type: "text", text: " English." },
+      ],
+    },
+  ]);
+  assert.equal(richTextToPlain("She spoke ++impeccable++ English."), "She spoke impeccable English.");
+});

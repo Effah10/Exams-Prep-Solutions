@@ -50,3 +50,48 @@ test("answer matching never auto-picks a conflicting letter", () => {
   assert.equal(summary.matched.length, 1);
   assert.equal(summary.matched[0].answerLabel, "C");
 });
+
+test("numbered prose answer keys preserve formulas, never shift across source gaps, and do not double-count unmatched", () => {
+  const parsed = parseAnswerKeyText(
+    [
+      { questionNumber: 1, text: "Boiling occurs at a fixed temperature. Hence, **A** is the correct answer." },
+      { questionNumber: 2, text: "I = P / V\nI=(120W)/(240V)=0.5A\nHence, **B** is the correct answer." },
+      { questionNumber: 3, text: "Gap item three. Hence, **C** is the correct answer." },
+      { questionNumber: 4, text: "Gap item four. Hence, **D** is the correct answer." },
+      { questionNumber: 5, text: "Central nervous system includes brain and spinal cord. Hence, **B** is the correct answer." },
+    ],
+    { defaults: { year: 2024, session: "June" } },
+  );
+  assert.equal(parsed.entries.length, 5);
+  assert.equal(parsed.unmatched.length, 0);
+
+  const summary = matchAnswerKeyToQuestions(parsed, [
+    { itemId: "item-1", sourceNumber: 1, year: 2024, optionLabels: ["A", "B", "C", "D"], existingAnswer: null },
+    { itemId: "item-2", sourceNumber: 2, year: 2024, optionLabels: ["A", "B", "C", "D"], existingAnswer: null },
+    // Q3 and Q4 missing in the question document; Q5 must match answer 5, never answer 3.
+    { itemId: "item-5", sourceNumber: 5, year: 2024, optionLabels: ["A", "B", "C", "D"], existingAnswer: null },
+  ]);
+
+  assert.equal(summary.matched.length, 3);
+  assert.equal(summary.matched.find((m) => m.itemId === "item-2")?.explanation?.includes("I=(120W)/(240V)=0.5A"), true);
+  assert.equal(summary.matched.find((m) => m.itemId === "item-5")?.answerLabel, "B");
+  assert.equal(summary.unmatchedQuestions.length, 0);
+  assert.deepEqual(
+    summary.unmatchedAnswers.map((a) => a.questionNumber),
+    [3, 4],
+  );
+});
+
+test("ambiguous answer prose naming two distinct letters is left unmatched instead of guessed", () => {
+  const parsed = parseAnswerKeyText(
+    [{ questionNumber: 1, text: "Hence, A is the correct answer. Therefore, B is the correct answer." }],
+    { defaults: { year: 2024 } },
+  );
+  assert.equal(parsed.entries[0]?.answerLabel, null);
+  assert.equal(parsed.unmatched.length, 1);
+  const summary = matchAnswerKeyToQuestions(parsed, [
+    { itemId: "item-1", sourceNumber: 1, year: 2024, optionLabels: ["A", "B", "C", "D"], existingAnswer: null },
+  ]);
+  assert.equal(summary.matched.length, 0);
+  assert.equal(summary.unmatchedAnswers.length, 1);
+});

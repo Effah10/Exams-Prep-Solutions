@@ -5125,7 +5125,9 @@
         "paperType": "Paper type",
         "session": "Examination session",
         "country": "Source country",
-        "duration": "Time allowed (minutes)",
+        "duration": "Time allowed",
+        "durationHours": "Hours",
+        "durationMinutesPart": "Minutes",
         "instructions": "Custom instructions",
         "question": "Question Bank question",
         "sourceLabel": "Original label",
@@ -5214,7 +5216,7 @@
         "paperTypeInvalid": "Choose a valid paper type.",
         "sessionInvalid": "Choose a valid session.",
         "countryInvalid": "Choose a country.",
-        "durationInvalid": "Enter 1–1440 minutes.",
+        "durationInvalid": "Enter a duration between 1 minute and 24 hours (minutes 0–59).",
         "instructionsTooLong": "Use 4,000 characters or fewer.",
         "expectedCountInvalid": "Enter 1–500 questions.",
         "selectionRuleInvalid": "This selection rule does not fit the questions on the paper."
@@ -6092,6 +6094,7 @@
       "saveDraftsNote": "Save drafts keeps questions staff-only. Students cannot access them yet.",
       "answersReview": {
         "title": "Answers document review",
+        "entriesLabel": "Answer entries",
         "entriesCount": "{count, plural, one {# answer entry} other {# answer entries}}",
         "matched": "Matched",
         "unmatched": "Unmatched",

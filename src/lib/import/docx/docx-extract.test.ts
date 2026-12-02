@@ -925,8 +925,114 @@ test("malformed and unsafe packages are rejected with a reason", () => {
 });
 
 test("rich text keeps partial emphasis, drops whole-paragraph styling and escapes asterisks", () => {
-  const r = (text: string, bold = false, italic = false) => ({ text, bold, italic, underline: false, highlight: null, color: null });
+  const r = (text: string, bold = false, italic = false, underline = false) => ({ text, bold, italic, underline, highlight: null, color: null });
   assert.equal(runsToRich([r("All bold", true)]), "All bold");
   assert.equal(runsToRich([r("Keep ", false), r("this ", true), r("one", false)]), "Keep **this** one");
+  assert.equal(runsToRich([r("Spoke ", false), r("impeccable", false, false, true), r(" English", false)]), "Spoke ++impeccable++ English");
   assert.equal(runsToRich([r("2 * 3  =\t6")]), "2 \\* 3 = 6");
+});
+
+test("implicit objective-to-theory boundary keeps objective and theory numbering separate", () => {
+  const body = [
+    p("1. First objective stem"),
+    p("A. alpha"),
+    p("B. beta"),
+    p("C. gamma"),
+    p("D. delta"),
+    p("5. Objective after a gap"),
+    p("A. one"),
+    p("B. two"),
+    p("C. three"),
+    p("D. four"),
+    p(""),
+    p("1. (a) (i) What are chromosomes?"),
+    p("(ii) State two functions of chromosomes."),
+    p("(b) Explain osmosis."),
+    p("2.(a) Give two examples of legumes."),
+    p("(b) Mention one benefit of crop rotation."),
+  ].join("");
+  const paper = extractPaperDocx(docx(body));
+  assert.equal(paper.status, "ok");
+  if (paper.status !== "ok") return;
+  assert.equal(paper.result.contentKind, "mixed");
+  const obj = paper.result.sections.find((s) => s.kind === "objective");
+  const th = paper.result.sections.find((s) => s.kind === "theory");
+  assert.deepEqual(obj?.extraction.questions.map((q) => q.sourceNumber), [1, 5]);
+  assert.deepEqual(th?.extraction.questions.map((q) => q.sourceNumber), [1, 2]);
+});
+
+test("combined English-style mixed paper extracts standalone Question N, underlines, cloze passages, inline pipe options, and comprehension/summary", () => {
+  const body = [
+    p("PART A: LEXIS AND STRUCTURE"),
+    p("SECTION I: Antonyms"),
+    p("Question 1"),
+    `<w:p><w:r><w:t xml:space="preserve">Her work was </w:t></w:r><w:r><w:rPr><w:u w:val="single"/></w:rPr><w:t>impeccable</w:t></w:r><w:r><w:t xml:space="preserve"> while his was ____.</w:t></w:r></w:p>`,
+    p("A. bright"),
+    p("B. calm"),
+    p("C. faulty"),
+    p("D. quick"),
+    p("Correct Answer: C. faulty"),
+    p("Explanation: Faulty is the opposite of impeccable."),
+    p("SECTION II: Cloze Passages"),
+    p("In the following passage, choose the best word for each numbered gap."),
+    p("Passage A (Questions 2–3)"),
+    p("Good stories —2— listeners and build —3—."),
+    p("Question 2"),
+    p("A. inspire"),
+    p("B. forget"),
+    p("C. break"),
+    p("D. hide"),
+    p("Correct Answer: A. inspire (Stories inspire listeners.)"),
+    p("Question 3"),
+    p("A. dust"),
+    p("B. empathy"),
+    p("C. noise"),
+    p("D. silence"),
+    p("Correct Answer: B. empathy"),
+    p("PART B: LITERATURE"),
+    p("Question 4"),
+    p("A character who changes over time is a (A. flat | B. static | C. round | D. minor) — Correct Answer: C. round. (Round characters develop.)"),
+    p("COMPREHENSION & SUMMARY"),
+    p("Comprehension 1"),
+    p("Read the passage carefully."),
+    `<w:p><w:r><w:t xml:space="preserve">He </w:t></w:r><w:r><w:rPr><w:u w:val="single"/></w:rPr><w:t>sneaked</w:t></w:r><w:r><w:t xml:space="preserve"> into the room.</w:t></w:r></w:p>`,
+    p("Questions to Comprehension 1"),
+    p("a) Where did he go?"),
+    p("b) Give another word for sneaked."),
+    p("Answers to Comprehension 1"),
+    p("a) Into the room."),
+    p("b) Tiptoed."),
+    p("Summary"),
+    p("Read the summary passage."),
+    p("Advertising attracts attention."),
+    p("Questions to Summary"),
+    p("a) State one effect of advertising."),
+    p("Answers to Summary"),
+    p("a) It attracts attention."),
+  ].join("");
+  const paper = extractPaperDocx(docx(body));
+  assert.equal(paper.status, "ok");
+  if (paper.status !== "ok") return;
+  assert.equal(paper.result.contentKind, "mixed");
+  const obj = paper.result.sections.find((s) => s.kind === "objective")?.extraction.questions ?? [];
+  const th = paper.result.sections.find((s) => s.kind === "theory")?.extraction.questions ?? [];
+
+  assert.deepEqual(obj.map((q) => q.sourceNumber), [1, 2, 3, 4]);
+  assert.equal(obj[0]?.stem, "Her work was ++impeccable++ while his was ____.");
+  assert.equal(obj[0]?.answer.label, "C");
+  assert.equal(obj[0]?.explanation, "Faulty is the opposite of impeccable.");
+  assert.ok(obj[1]?.stem.includes("Passage A (Questions 2–3)"));
+  assert.ok(obj[1]?.stem.includes("—2—"));
+  assert.equal(obj[1]?.answer.label, "A");
+  assert.equal(obj[3]?.options.length, 4);
+  assert.equal(obj[3]?.answer.label, "C");
+  assert.equal(obj[3]?.explanation, "Round characters develop.");
+
+  assert.equal(th.length, 2);
+  assert.equal(th[0]?.sourceLabel, "Comprehension 1");
+  assert.ok(th[0]?.prompt.includes("++sneaked++"));
+  assert.equal(th[0]?.parts.length, 2);
+  assert.ok(th[0]?.parts[0]?.suggestedAnswer?.blocks[0]?.text.includes("Into the room."));
+  assert.equal(th[1]?.sourceLabel, "Summary");
+  assert.equal(th[1]?.parts.length, 1);
 });

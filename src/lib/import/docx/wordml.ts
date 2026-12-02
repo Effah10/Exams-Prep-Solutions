@@ -356,6 +356,16 @@ function ommlText(node: XmlElement): string | null {
         const sup = argument(el, "m:sup");
         return base != null && sub != null && sup != null ? `${base}_(${sub})^(${sup})` : "";
       }
+      case "m:d": {
+        const dPr = child(el, "m:dPr");
+        const beg = dPr ? (child(dPr, "m:begChr")?.attrs["m:val"] ?? "(") : "(";
+        const end = dPr ? (child(dPr, "m:endChr")?.attrs["m:val"] ?? ")") : ")";
+        const sep = dPr ? (child(dPr, "m:sepChr")?.attrs["m:val"] ?? ",") : ",";
+        const parts = el.children
+          .filter((part): part is XmlElement => isElement(part) && part.name === "m:e")
+          .map((part) => renderChildren(part));
+        return parts.length ? `${beg}${parts.join(sep)}${end}` : "";
+      }
       default:
         // Properties only affect Word layout. Unknown content-bearing structures must
         // remain unsupported so the review UI can retain the source location.
@@ -363,9 +373,9 @@ function ommlText(node: XmlElement): string | null {
         return "";
     }
   };
-  const output = render(node).trim();
+  const output = render(node).replace(/\u200b/g, "").trim();
   const hasUnknownContent = (() => {
-    const supported = new Set(["m:oMath", "m:oMathPara", "m:e", "m:num", "m:den", "m:sup", "m:sub", "m:r", "m:t", "m:f", "m:sSup", "m:sSub", "m:sSubSup", "m:rPr", "m:fPr", "m:ctrlPr"]);
+    const supported = new Set(["m:oMath", "m:oMathPara", "m:e", "m:num", "m:den", "m:sup", "m:sub", "m:r", "m:t", "m:f", "m:sSup", "m:sSub", "m:sSubSup", "m:d", "m:rPr", "m:fPr", "m:dPr", "m:ctrlPr"]);
     const walk = (el: XmlElement): boolean => el.children.some((part) => isElement(part) && !part.name.endsWith("Pr") && (!supported.has(part.name) || walk(part)));
     return walk(node);
   })();

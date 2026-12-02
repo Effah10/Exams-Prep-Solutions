@@ -10,10 +10,13 @@ import {
   nextPaperQueueQuestionId,
   paperDisplayName,
   paperTypeChoices,
+  parseDurationParts,
   parseExamPaperFilters,
   parseExamPaperMemberFilter,
+  readExamPaperForm,
   sanitizePaperQueue,
   sanitizePaperReturnPath,
+  splitDurationMinutes,
   theoryActionableReasons,
   validateExamPaper,
 } from "./exam-paper-rules.ts";
@@ -174,4 +177,45 @@ test("paper display names use subject, year and paper type", () => {
   );
   assert.equal(paperDisplayName({ subjectName: "Social Studies" }), "Social Studies");
   assert.equal(paperDisplayName({}), "Untitled paper");
+});
+
+test("split duration converts stored minutes to hours and minutes and validates 0-59 minutes", () => {
+  assert.deepEqual(splitDurationMinutes(240), { hours: "4", minutes: "0" });
+  assert.deepEqual(splitDurationMinutes(90), { hours: "1", minutes: "30" });
+  assert.deepEqual(splitDurationMinutes(null), { hours: "", minutes: "" });
+
+  assert.deepEqual(parseDurationParts("1", "30"), { ok: true, durationMinutes: "90" });
+  assert.deepEqual(parseDurationParts("4", "0"), { ok: true, durationMinutes: "240" });
+  assert.deepEqual(parseDurationParts("24", "0"), { ok: true, durationMinutes: "1440" });
+  assert.deepEqual(parseDurationParts("", ""), { ok: true, durationMinutes: "" });
+  assert.deepEqual(parseDurationParts("0", "0"), { ok: false });
+  assert.deepEqual(parseDurationParts("1", "60"), { ok: false });
+  assert.deepEqual(parseDurationParts("24", "1"), { ok: false });
+
+  const form = new FormData();
+  form.set("subjectId", SUBJECT);
+  form.set("durationHours", "1");
+  form.set("durationMinutesPart", "30");
+  const draft = readExamPaperForm(form);
+  assert.equal(draft.durationMinutes, "90");
+  assert.deepEqual(validateExamPaper(draft), { ok: true });
+  assert.equal(examPaperPayload(draft).duration_minutes, "90");
+
+  const blankForm = new FormData();
+  blankForm.set("subjectId", SUBJECT);
+  blankForm.set("durationHours", "");
+  blankForm.set("durationMinutesPart", "");
+  const blankDraft = readExamPaperForm(blankForm);
+  assert.equal(blankDraft.durationMinutes, "");
+  assert.deepEqual(validateExamPaper(blankDraft), { ok: true });
+  assert.equal(examPaperPayload(blankDraft).duration_minutes, null);
+
+  const badMinForm = new FormData();
+  badMinForm.set("subjectId", SUBJECT);
+  badMinForm.set("durationHours", "1");
+  badMinForm.set("durationMinutesPart", "75");
+  const badDraft = readExamPaperForm(badMinForm);
+  const badCheck = validateExamPaper(badDraft);
+  assert.equal(badCheck.ok, false);
+  if (!badCheck.ok) assert.equal(badCheck.errors.durationMinutes, "durationInvalid");
 });

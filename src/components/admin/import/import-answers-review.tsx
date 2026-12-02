@@ -226,7 +226,7 @@ export function ImportAnswersReview({
           <p className={styles.hint}>{t("emptyQuestions")}</p>
           <dl className={styles.answerStats}>
             <div>
-              <dt>{t("entriesCount")}</dt>
+              <dt>{t("entriesLabel")}</dt>
               <dd>{counts.total}</dd>
             </div>
             <div>

@@ -1,16 +1,16 @@
 /**
  * Section titles such as "2025 OBJECTIVE QUESTIONS", "OBJECTIVE TEST",
- * or subject-prefixed lines like "Government 1993 - Objectives Test".
+ * "PART A: LEXIS AND STRUCTURE", or subject-prefixed lines like "Government 1993 - Objectives Test".
  */
 export const OBJECTIVE_SECTION_HEADING =
-  /^\s*(?:[\w .,'()/-]+?\s+)?(?:(?:19|20)\d{2}\s*[-–:]?\s*)?OBJECTIVES?(?:\s+(?:TEST|QUESTIONS?))?\s*$/i;
+  /^\s*(?:(?:[\w .,'()/-]+?\s+)?(?:(?:19|20)\d{2}\s*[-–:]?\s*)?OBJECTIVES?(?:\s+(?:TEST|QUESTIONS?))?|(?:PART|SECTION)\s+[A1]\s*[:.\-–—]\s*(?:LEXIS\s+AND\s+STRUCTURE|OBJECTIVES?|MULTIPLE\s+CHOICE))\s*$/i;
 
 /**
- * Section titles such as "2025 THEORY", "ESSAY TEST",
+ * Section titles such as "2025 THEORY", "ESSAY TEST", "COMPREHENSION & SUMMARY",
  * or subject-prefixed lines like "Government 1993 - Theory".
  */
 export const THEORY_SECTION_HEADING =
-  /^\s*(?:[\w .,'()/-]+?\s+)?(?:(?:19|20)\d{2}\s*[-–:]?\s*)?(?:THEORY|ESSAY)(?:\s+(?:TEST|QUESTIONS?))?\s*$/i;
+  /^\s*(?:(?:[\w .,'()/-]+?\s+)?(?:(?:19|20)\d{2}\s*[-–:]?\s*)?(?:THEORY|ESSAY)(?:\s+(?:TEST|QUESTIONS?))?|COMPREHENSION(?:\s*(?:&|AND)\s*SUMMARY)?)\s*$/i;
 
 export type PaperContentKind = "objective" | "theory" | "mixed";
 

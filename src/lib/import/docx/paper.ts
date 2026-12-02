@@ -31,6 +31,44 @@ const objectiveHeading = (block: Block): block is Paragraph =>
 const theoryHeading = (block: Block): block is Paragraph =>
   block.kind === "paragraph" && THEORY_SECTION_HEADING.test(block.text.trim());
 
+const OPTION_LINE = /^\s*[A-E][.)]\s+\S/;
+const IMPLICIT_THEORY_START = /^\s*(?:Q(?:uestion)?\s*)?1\.\s*\(a\)/i;
+const THEORY_SUBPART_SIGNAL = /^\s*(?:\([b-h]\)|\((?:ii|iii|iv)\)|2\.\s*\(a\))/i;
+
+/**
+ * When a combined paper omits an explicit "THEORY" heading, objective MCQs often end
+ * and structured theory starts at "1. (a) …" followed by "(b)" / "(ii)" / "2.(a)".
+ */
+function findImplicitTheoryStart(blocks: Block[]): Paragraph | null {
+  let seenOptions = 0;
+  for (let i = 0; i < blocks.length; i += 1) {
+    const block = blocks[i];
+    if (block.kind !== "paragraph") continue;
+    const text = block.text.trim();
+    if (!text) continue;
+    if (OPTION_LINE.test(text)) {
+      seenOptions += 1;
+      continue;
+    }
+    if (seenOptions >= 4 && IMPLICIT_THEORY_START.test(text)) {
+      let nextOptions = 0;
+      let nextTheorySignals = 0;
+      let inspected = 0;
+      for (let j = i + 1; j < blocks.length && inspected < 20; j += 1) {
+        const probe = blocks[j];
+        if (probe.kind !== "paragraph") continue;
+        const pText = probe.text.trim();
+        if (!pText) continue;
+        inspected += 1;
+        if (OPTION_LINE.test(pText)) nextOptions += 1;
+        if (THEORY_SUBPART_SIGNAL.test(pText)) nextTheorySignals += 1;
+      }
+      if (nextTheorySignals >= 1 && nextOptions < 3) return block;
+    }
+  }
+  return null;
+}
+
 /**
  * Prototype section router over the same validated Word blocks used by the production objective
  * importer. It does not mutate or persist anything.
@@ -61,20 +99,48 @@ export function extractPaperSections(blocks: Block[]): PaperExtractionResult {
       extraction: extractTheory(blocks),
     });
   } else if (objective && !theory) {
-    sections.push({
-      kind: "objective",
-      heading: { text: objective.text.trim(), paragraph: objective.index },
-      extraction: extractQuestions(blocks),
-    });
+    const implicitTheory = findImplicitTheoryStart(blocks.filter((block) => block.index > objective.index));
+    if (implicitTheory) {
+      sections.push({
+        kind: "objective",
+        heading: { text: objective.text.trim(), paragraph: objective.index },
+        extraction: extractQuestions(blocks.filter((block) => block.index < implicitTheory.index)),
+      });
+      sections.push({
+        kind: "theory",
+        heading: null,
+        extraction: extractTheory(blocks.filter((block) => block.index >= implicitTheory.index), blocks),
+      });
+    } else {
+      sections.push({
+        kind: "objective",
+        heading: { text: objective.text.trim(), paragraph: objective.index },
+        extraction: extractQuestions(blocks),
+      });
+    }
   } else {
-    warnings.push({
-      code: "section_boundary_ambiguous",
-      message: objective && theory
-        ? "The theory heading appears before the objective heading; confirm section boundaries manually."
-        : "No explicit Objective or Theory heading was detected; the document remains on the existing objective review path.",
-      paragraphs: [objective?.index, theory?.index].filter((value): value is number => value !== undefined),
-    });
-    sections.push({ kind: "objective", heading: objective ? { text: objective.text.trim(), paragraph: objective.index } : null, extraction: extractQuestions(blocks) });
+    const implicitTheory = !objective && !theory ? findImplicitTheoryStart(blocks) : null;
+    if (implicitTheory) {
+      sections.push({
+        kind: "objective",
+        heading: null,
+        extraction: extractQuestions(blocks.filter((block) => block.index < implicitTheory.index)),
+      });
+      sections.push({
+        kind: "theory",
+        heading: null,
+        extraction: extractTheory(blocks.filter((block) => block.index >= implicitTheory.index), blocks),
+      });
+    } else {
+      warnings.push({
+        code: "section_boundary_ambiguous",
+        message: objective && theory
+          ? "The theory heading appears before the objective heading; confirm section boundaries manually."
+          : "No explicit Objective or Theory heading was detected; the document remains on the existing objective review path.",
+        paragraphs: [objective?.index, theory?.index].filter((value): value is number => value !== undefined),
+      });
+      sections.push({ kind: "objective", heading: objective ? { text: objective.text.trim(), paragraph: objective.index } : null, extraction: extractQuestions(blocks) });
+    }
   }
 
   const objectiveSection = sections.find((section) => section.kind === "objective");

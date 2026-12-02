@@ -35,7 +35,7 @@ import {
   removeImportPdfObject,
 } from "@/lib/import/import-signed-storage";
 import { importSaveError, type ImportSaveError } from "@/lib/import/rpc-errors";
-import { extractDocx, extractPaperDocx } from "@/lib/import/docx";
+import { extractAnswerKeyDocx, extractDocx, extractPaperDocx } from "@/lib/import/docx";
 import { extractQuestions } from "@/lib/import/docx/extract";
 import { chunkAnswerKeySource, parseAnswerKeyText } from "@/lib/import/answer-key";
 import { matchAnswerKeyToQuestions } from "@/lib/import/answer-match";
@@ -444,32 +444,32 @@ async function stageAnswerDocument(input: {
   skipInsert?: boolean;
   separateImport?: boolean;
 }): Promise<{ error?: string; matchSummary?: ImportUploadState["matchSummary"] }> {
-  let chunks: string[] = [];
+  let parsed: ReturnType<typeof parseAnswerKeyText>;
   if (input.kind === "docx") {
-    const extracted = extractDocx(input.bytes);
+    const extracted = extractAnswerKeyDocx(input.bytes);
     if (extracted.status === "rejected") {
       await removeImportSource(input.storagePath);
       return { error: extracted.code };
     }
-    chunks = chunkAnswerKeySource(extracted.result.questions.map((question) => question.questionText));
+    parsed = extracted.result;
   } else {
     const pdf = await extractImportPdf(input.bytes);
     if (pdf.status === "rejected") {
       await removeImportSource(input.storagePath);
       return { error: pdf.code === "scanned" ? "needsOcr" : pdf.code };
     }
-    chunks = chunkAnswerKeySource([pdf.text]);
+    parsed = parseAnswerKeyText(chunkAnswerKeySource([pdf.text]));
   }
 
-  const parsed = parseAnswerKeyText(chunks);
   let matchSummary: ImportUploadState["matchSummary"];
   let answerMatchSummary: ReturnType<typeof matchAnswerKeyToQuestions> | null = null;
   if (input.matchBatchId) {
     const targetBatch = await loadImportBatch(input.session.supabase, input.matchBatchId);
     if (targetBatch) {
+      const objectiveTargets = targetBatch.items.filter((item) => item.itemKind !== "theory");
       answerMatchSummary = matchAnswerKeyToQuestions(
         parsed,
-        targetBatch.items.map((item) => ({
+        objectiveTargets.map((item) => ({
           itemId: item.id,
           sourceNumber: item.sourceNumber,
           exam: null,

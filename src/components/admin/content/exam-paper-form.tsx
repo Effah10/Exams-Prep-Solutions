@@ -19,6 +19,7 @@ import {
   EXAM_PAPER_SESSIONS,
   paperTypeChoices,
   selectionRuleIssues,
+  splitDurationMinutes,
   theoryActionableReasons,
   type ExamPaperDeleteState,
   type ExamPaperDraft,
@@ -290,10 +291,48 @@ export function ExamPaperForm({
             />
           )}
         </Field>
-          <Field id="durationMinutes" label={t("fields.duration")} error={errors.durationMinutes}>
-          {({ invalid, describedBy }) => (
-            <input id="durationMinutes" name="durationMinutes" type="number" min={1} max={1440} className={common.input} defaultValue={paper?.durationMinutes ?? ""} aria-invalid={invalid || undefined} aria-describedby={describedBy} />
-          )}
+        <Field id="durationMinutes" label={t("fields.duration")} error={errors.durationMinutes}>
+          {({ invalid, describedBy }) => {
+            const initialDuration = splitDurationMinutes(paper?.durationMinutes);
+            return (
+              <div className={styles.durationGroup} role="group" aria-labelledby="durationMinutes-label">
+                <label className={styles.durationPart} htmlFor="durationHours">
+                  <span className={styles.durationUnit}>{t("fields.durationHours")}</span>
+                  <input
+                    id="durationHours"
+                    name="durationHours"
+                    type="number"
+                    min={0}
+                    max={24}
+                    step={1}
+                    inputMode="numeric"
+                    className={common.input}
+                    defaultValue={initialDuration.hours}
+                    aria-invalid={invalid || undefined}
+                    aria-describedby={describedBy}
+                    data-testid="exam-paper-duration-hours"
+                  />
+                </label>
+                <label className={styles.durationPart} htmlFor="durationMinutesPart">
+                  <span className={styles.durationUnit}>{t("fields.durationMinutesPart")}</span>
+                  <input
+                    id="durationMinutesPart"
+                    name="durationMinutesPart"
+                    type="number"
+                    min={0}
+                    max={59}
+                    step={1}
+                    inputMode="numeric"
+                    className={common.input}
+                    defaultValue={initialDuration.minutes}
+                    aria-invalid={invalid || undefined}
+                    aria-describedby={describedBy}
+                    data-testid="exam-paper-duration-minutes"
+                  />
+                </label>
+              </div>
+            );
+          }}
         </Field>
         {showExpectedOutsideMore ? (
           <Field

@@ -382,10 +382,45 @@ function text(formData: FormData, key: string) {
   return typeof value === "string" ? value.trim() : "";
 }
 
+export function splitDurationMinutes(totalMinutes: number | string | null | undefined): { hours: string; minutes: string } {
+  if (totalMinutes == null || totalMinutes === "") {
+    return { hours: "", minutes: "" };
+  }
+  const numeric = typeof totalMinutes === "number" ? totalMinutes : Number(totalMinutes.trim());
+  if (!Number.isFinite(numeric) || numeric <= 0) {
+    return { hours: "", minutes: "" };
+  }
+  const whole = Math.floor(numeric);
+  return { hours: String(Math.floor(whole / 60)), minutes: String(whole % 60) };
+}
+
+export function parseDurationParts(
+  hoursRaw: string,
+  minutesRaw: string,
+): { ok: true; durationMinutes: string } | { ok: false } {
+  const hText = hoursRaw.trim();
+  const mText = minutesRaw.trim();
+  if (hText === "" && mText === "") return { ok: true, durationMinutes: "" };
+  if (hText !== "" && !/^\d+$/.test(hText)) return { ok: false };
+  if (mText !== "" && !/^\d+$/.test(mText)) return { ok: false };
+  const hours = hText === "" ? 0 : Number(hText);
+  const minutes = mText === "" ? 0 : Number(mText);
+  if (hours < 0 || hours > 24 || minutes < 0 || minutes > 59) return { ok: false };
+  const total = hours * 60 + minutes;
+  if (total < 1 || total > 1440) return { ok: false };
+  return { ok: true, durationMinutes: String(total) };
+}
+
 export function readExamPaperForm(formData: FormData): ExamPaperDraft {
   const type = text(formData, "paperType");
   const session = text(formData, "session");
   const id = text(formData, "id");
+  const hasSplitDuration = formData.has("durationHours") || formData.has("durationMinutesPart");
+  let durationMinutes = text(formData, "durationMinutes");
+  if (hasSplitDuration) {
+    const parsed = parseDurationParts(text(formData, "durationHours"), text(formData, "durationMinutesPart"));
+    durationMinutes = parsed.ok ? parsed.durationMinutes : "invalid";
+  }
   return {
     ...(id ? { id } : {}),
     subjectId: text(formData, "subjectId"),
@@ -397,7 +432,7 @@ export function readExamPaperForm(formData: FormData): ExamPaperDraft {
     paperType: (EXAM_PAPER_TYPES as readonly string[]).includes(type) ? (type as ExamPaperType) : "",
     session: (EXAM_PAPER_SESSIONS as readonly string[]).includes(session) ? (session as ExamPaperSession) : "",
     countryCode: text(formData, "countryCode").toUpperCase(),
-    durationMinutes: text(formData, "durationMinutes"),
+    durationMinutes,
     instructions: text(formData, "instructions"),
     expectedQuestionCount: text(formData, "expectedQuestionCount"),
     questionSelectionRule: selectionRule(text(formData, "questionSelectionRule")),

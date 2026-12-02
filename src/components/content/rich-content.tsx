@@ -73,6 +73,8 @@ function renderInline(nodes: Inline[]): ReactNode {
         return <strong key={index}>{renderInline(node.children)}</strong>;
       case "em":
         return <em key={index}>{renderInline(node.children)}</em>;
+      case "u":
+        return <u key={index}>{renderInline(node.children)}</u>;
       case "math": {
         const content = node.raw !== undefined ? <RawMath source={node.raw} /> : <MathSpan nodes={node.nodes} />;
         return node.display ? (

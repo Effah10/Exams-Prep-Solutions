@@ -29,6 +29,7 @@ export type Inline =
   | { type: "text"; text: string }
   | { type: "strong"; children: Inline[] }
   | { type: "em"; children: Inline[] }
+  | { type: "u"; children: Inline[] }
   | { type: "break" }
   | { type: "math"; display: boolean; nodes: MathNode[]; raw?: string };
 
@@ -326,7 +327,7 @@ function mergeText(nodes: MathNode[]): MathNode[] {
 /* ------------------------------------------------------------------------------------------------ */
 
 /** Emphasis markers never sit between letters or digits, so 2*3*4 and a*b*c stay literal. */
-const EMPHASIS = /(?<![A-Za-z0-9])(?:\*\*(?=\S)([\s\S]*?\S)\*\*|\*(?=[^\s*])([\s\S]*?[^\s*])\*)(?![A-Za-z0-9])/;
+const EMPHASIS = /(?<![A-Za-z0-9])(?:\*\*(?=\S)([\s\S]*?\S)\*\*|\+\+(?=\S)([\s\S]*?\S)\+\+|\*(?=[^\s*])([\s\S]*?[^\s*])\*)(?![A-Za-z0-9])/;
 
 function mathInline(inner: string, display: boolean): Inline {
   return isSupportedMath(inner)
@@ -344,9 +345,13 @@ function parseEmphasis(text: string, depth = 0): Inline[] {
       break;
     }
     if (match.index > 0) out.push(...textWithBreaks(rest.slice(0, match.index)));
-    const strong = match[1] !== undefined;
-    const children = parseEmphasis(strong ? match[1] : match[2], depth + 1);
-    out.push(strong ? { type: "strong", children } : { type: "em", children });
+    if (match[1] !== undefined) {
+      out.push({ type: "strong", children: parseEmphasis(match[1], depth + 1) });
+    } else if (match[2] !== undefined) {
+      out.push({ type: "u", children: parseEmphasis(match[2], depth + 1) });
+    } else {
+      out.push({ type: "em", children: parseEmphasis(match[3], depth + 1) });
+    }
     rest = rest.slice(match.index + match[0].length);
   }
   return out;
@@ -553,6 +558,7 @@ function inlinePlain(nodes: Inline[]): string {
           return node.text;
         case "strong":
         case "em":
+        case "u":
           return inlinePlain(node.children);
         case "break":
           return " ";

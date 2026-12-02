@@ -147,13 +147,23 @@ type Role =
   | { kind: "empty" };
 
 const TYPED_QUESTION = /^\s*(?:Q(?:uestion)?\s*)?(\d{1,3})\s*[.)]\s+/i;
+/** Standalone heading such as "Question 1" or "Question 53" whose stem follows on the next paragraph. */
+const STANDALONE_QUESTION_HEADING = /^\s*Q(?:uestion)?\s+(\d{1,3})\s*[:.)]?\s*$/i;
 const TYPED_OPTION = /^\s*\(?([A-Ha-h])[.)]\s+/;
 /** Source sometimes drops the dot: "C individuals changing jobs." — only used once options have started. */
 const LOOSE_TYPED_OPTION = /^\s*([A-Ha-h])\s+(?=[a-z])/;
 const TYPED_STATEMENT = /^\s*\(?(i{1,3}|iv|vi{0,3}|ix|x|I{1,3}|IV|VI{0,3}|IX|X)[.)]\s+/;
 /** "Answer: C", "ANS: D", "ANSWER C", or "correct answer - B". */
 const ANSWER_LINE = /^\s*(?:correct\s+)?(?:ans(?:wer)?)\s*[:\-–]?\s*\(?([A-Ha-h])\)?\s*\.?\s*$/i;
+/** "Correct Answer: C. faulty" or "Correct Answer: A. Literature (Folktales are part of literature.)". */
+const ANSWER_LINE_WITH_TEXT = /^\s*(?:correct\s+)?(?:ans(?:wer)?)\s*[:\-–]\s*\(?([A-Ha-h])\)?[.)]\s+(.+?)\s*$/i;
 const ANSWER_WITH_EXPLANATION = /^\s*([A-Ha-h])\s*=\s*(.+?)\s*$/;
+/** Structural headings that start a new section or shared passage inside an objective paper. */
+const SUBSECTION_HEADING = /^\s*(?:SECTION\s+[IVX0-9A-Z]+\b|PART\s+[A-Z0-9]+\b)/i;
+const PASSAGE_HEADING = /^\s*(Passage\s+[A-Z0-9]+(?:\s*\((?:Questions?\s*)?(\d{1,3})\s*[–—-]\s*(\d{1,3})\))?)\s*$/i;
+/** Inline parenthesised pipe options such as "stem (A. foo | B. bar | C. baz | D. qux) — Correct Answer: A. foo." */
+const INLINE_PIPE_OPTIONS =
+  /^([\s\S]+?)\s*\(\s*(A[.)]\s+[^|]+\|\s*B[.)]\s+[^|]+(?:\|\s*[C-H][.)]\s+[^|)]+)*)\s*\)(?:\s*[—–-]\s*(?:Correct\s+)?Ans(?:wer)?\s*[:\-–]\s*\(?([A-Ha-h])\)?(?:[.)]\s*([\s\S]*))?)?\s*$/i;
 /** Option text that continues into "ANSWER: B EXPLANATION: …" on the same paragraph. */
 const INLINE_ANSWER_TAIL = /\s+(?:\*\*)?(?:correct\s+)?(?:ans(?:wer)?)\s*[:\-–]\s*\(?([A-Ha-h])\)?/i;
 /** Bare answer letter after choices (e.g. "D." alone when the option text is a drawing/equation). */
@@ -207,6 +217,15 @@ function classify(p: Paragraph): Role {
 
   const answer = ANSWER_LINE.exec(text);
   if (answer) return { kind: "answer_line", label: answer[1].toUpperCase(), explanationRuns: [] };
+  const answerWithText = ANSWER_LINE_WITH_TEXT.exec(text);
+  if (answerWithText) {
+    const rest = answerWithText[2].trim();
+    const parenNote = /\(([^()]{8,})\)\s*$/.exec(rest);
+    const explanationRuns: Run[] = parenNote
+      ? [{ text: parenNote[1].trim(), bold: false, italic: false, underline: false, highlight: null, color: null }]
+      : [];
+    return { kind: "answer_line", label: answerWithText[1].toUpperCase(), explanationRuns };
+  }
   const answerWithExplanation = ANSWER_WITH_EXPLANATION.exec(text);
   if (answerWithExplanation) {
     return {
@@ -221,6 +240,10 @@ function classify(p: Paragraph): Role {
   if (expl) return { kind: "explanation_label", runs: dropChars(p.runs, expl[0].length) };
 
   if (!p.list) {
+    const standaloneQ = STANDALONE_QUESTION_HEADING.exec(text);
+    if (standaloneQ) {
+      return { kind: "question", number: Number(standaloneQ[1]), label: standaloneQ[0].trim(), runs: [], typed: true };
+    }
     const q = TYPED_QUESTION.exec(text);
     if (q) return { kind: "question", number: Number(q[1]), label: q[0].trim(), runs: dropChars(p.runs, q[0].length), typed: true };
     const s = TYPED_STATEMENT.exec(text);
@@ -246,21 +269,25 @@ const someWith = (runs: Run[], pick: (r: Run) => boolean) => runs.some((r) => ha
 export function runsToRich(runs: Run[]): string {
   const wholeBold = allWith(runs, (r) => r.bold);
   const wholeItalic = allWith(runs, (r) => r.italic);
-  const groups: { text: string; bold: boolean; italic: boolean }[] = [];
+  const wholeUnderline = allWith(runs, (r) => r.underline);
+  const groups: { text: string; bold: boolean; italic: boolean; underline: boolean }[] = [];
   for (const run of runs) {
     const text = run.text.replace(/\t/g, " ").replace(/\\/g, "\\\\").replace(/\*/g, "\\*");
     const bold = run.bold && !wholeBold;
     const italic = run.italic && !wholeItalic;
+    const underline = run.underline && !wholeUnderline;
     const last = groups[groups.length - 1];
-    if (last && last.bold === bold && last.italic === italic) last.text += text;
-    else groups.push({ text, bold, italic });
+    if (last && last.bold === bold && last.italic === italic && last.underline === underline) last.text += text;
+    else groups.push({ text, bold, italic, underline });
   }
   const out = groups
     .map((g) => {
-      if ((!g.bold && !g.italic) || !hasContent(g.text)) return g.text;
+      if ((!g.bold && !g.italic && !g.underline) || !hasContent(g.text)) return g.text;
       const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(g.text)!;
-      const mark = g.bold && g.italic ? "***" : g.bold ? "**" : "*";
-      return `${m[1]}${mark}${m[2]}${mark}${m[3]}`;
+      const mark = g.bold && g.italic ? "***" : g.bold ? "**" : g.italic ? "*" : "";
+      let wrapped = mark ? `${mark}${m[2]}${mark}` : m[2];
+      if (g.underline) wrapped = `++${wrapped}++`;
+      return `${m[1]}${wrapped}${m[3]}`;
     })
     .join("");
   return out
@@ -289,11 +316,20 @@ function keys(text: string): Set<string> {
 
 const intersects = (a: Set<string>, b: Set<string>) => [...a].some((k) => b.has(k));
 
+type SharedPassageContext = {
+  title: string;
+  start: number | null;
+  end: number | null;
+  instruction: string | null;
+  paragraphs: Run[][];
+};
+
 type Draft = {
   sequence: number;
   role: Extract<Role, { kind: "question" }>;
   paragraph: number;
   stemRuns: Run[][];
+  sharedPassage?: { title: string; body: string; instruction: string | null } | null;
   statements: { label: string; runs: Run[]; paragraph: number }[];
   options: { label: string; runs: Run[]; paragraph: number }[];
   explanation: { runs: Run[]; paragraph: number }[];
@@ -511,6 +547,8 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
   const preamble: { paragraph: number; text: string }[] = [];
   const document = { warnings: [] as ExtractionWarning[] };
   let current: Draft | null = null;
+  let activePassage: SharedPassageContext | null = null;
+  let sectionInstruction: string | null = null;
 
   for (const block of blocks) {
     if (block.kind === "table") {
@@ -536,6 +574,29 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
       continue;
     }
 
+    if (role.kind === "text") {
+      const trimmedText = plain(role.runs);
+      const passageMatch = PASSAGE_HEADING.exec(trimmedText);
+      if (passageMatch && (!current || current.phase === "after")) {
+        current = null;
+        activePassage = {
+          title: passageMatch[1].trim(),
+          start: passageMatch[2] ? Number(passageMatch[2]) : null,
+          end: passageMatch[3] ? Number(passageMatch[3]) : null,
+          instruction: sectionInstruction,
+          paragraphs: [],
+        };
+        continue;
+      }
+      if (SUBSECTION_HEADING.test(trimmedText) && (!current || current.phase === "after")) {
+        current = null;
+        activePassage = null;
+        sectionInstruction = null;
+        preamble.push({ paragraph: block.index, text: trimmedText });
+        continue;
+      }
+    }
+
     if (block.unsupported.length) {
       const target = current && role.kind !== "question" ? current : null;
       const note = { code: "unsupported_content" as const, severity: "error" as const, message: `Paragraph ${block.index} contains ${describe(block.unsupported)} that cannot be imported.`, paragraphs: [block.index] };
@@ -550,11 +611,27 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
     }
 
     if (role.kind === "question") {
+      let sharedPassage: Draft["sharedPassage"] = null;
+      if (activePassage) {
+        const inRange =
+          activePassage.start != null && activePassage.end != null
+            ? role.number != null && role.number >= activePassage.start && role.number <= activePassage.end
+            : true;
+        if (inRange) {
+          const body = activePassage.paragraphs.map(runsToRich).filter(Boolean).join("\n\n");
+          if (body) {
+            sharedPassage = { title: activePassage.title, body, instruction: activePassage.instruction };
+          }
+        } else if (activePassage.end != null && role.number != null && role.number > activePassage.end) {
+          activePassage = null;
+        }
+      }
       current = {
         sequence: drafts.length + 1,
         role,
         paragraph: block.index,
-        stemRuns: [role.runs],
+        stemRuns: role.runs.length ? [role.runs] : [],
+        sharedPassage,
         statements: [],
         options: [],
         explanation: [],
@@ -571,8 +648,15 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
     }
 
     if (!current) {
-      if (role.kind === "text") preamble.push({ paragraph: block.index, text: plain(role.runs) });
-      else warn(document, "orphan_content", "warning", `Paragraph ${block.index} looks like part of a question but appears before the first question.`, { paragraphs: [block.index] });
+      if (role.kind === "text") {
+        if (activePassage) {
+          activePassage.paragraphs.push(role.runs);
+        } else {
+          const text = plain(role.runs);
+          if (drafts.length === 0) preamble.push({ paragraph: block.index, text });
+          else sectionInstruction = sectionInstruction ? `${sectionInstruction}\n${text}` : text;
+        }
+      } else warn(document, "orphan_content", "warning", `Paragraph ${block.index} looks like part of a question but appears before the first question.`, { paragraphs: [block.index] });
       continue;
     }
 
@@ -699,6 +783,39 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
           }
         }
         if (current.phase === "stem") {
+          const inlinePipe = current.options.length === 0 ? INLINE_PIPE_OPTIONS.exec(plain(role.runs)) : null;
+          if (inlinePipe) {
+            const plainRun = (text: string): Run => ({
+              text,
+              bold: false,
+              italic: false,
+              underline: false,
+              highlight: null,
+              color: null,
+            });
+            current.stemRuns.push([plainRun(inlinePipe[1].trim())]);
+            for (const segment of inlinePipe[2].split("|")) {
+              const optMatch = TYPED_OPTION.exec(segment.trim());
+              if (optMatch) {
+                current.options.push({
+                  label: optMatch[1].toUpperCase(),
+                  runs: [plainRun(segment.trim().slice(optMatch[0].length).trim())],
+                  paragraph: block.index,
+                });
+              }
+            }
+            if (inlinePipe[3]) {
+              current.explicitAnswer = { label: inlinePipe[3].toUpperCase(), paragraph: block.index };
+              current.phase = "after";
+              const parenNote = inlinePipe[4] ? /\(([^()]{8,})\)\s*$/.exec(inlinePipe[4].trim()) : null;
+              if (parenNote) {
+                current.explanation.push({ runs: [plainRun(parenNote[1].trim())], paragraph: block.index });
+              }
+            } else {
+              current.phase = "options";
+            }
+            break;
+          }
           current.stemRuns.push(role.runs);
         } else {
           if (current.phase === "options" && current.options.length < 2) {
@@ -751,7 +868,17 @@ function describe(items: Unsupported[]): string {
 }
 
 function finalise(d: Draft, expectedOptions: number): ExtractedQuestion {
-  const stem = d.stemRuns.map(runsToRich).filter(Boolean).join("\n\n");
+  const rawStem = d.stemRuns.map(runsToRich).filter(Boolean).join("\n\n");
+  const stem = d.sharedPassage
+    ? [
+        `**${d.sharedPassage.title}**`,
+        d.sharedPassage.instruction,
+        d.sharedPassage.body,
+        rawStem || `Choose the word that is most suitable to fill numbered gap ${d.role.number ?? d.sequence}.`,
+      ]
+        .filter(Boolean)
+        .join("\n\n")
+    : rawStem;
   const statements = d.statements.map((s) => ({ label: normaliseLabel(s.label), text: runsToRich(s.runs), paragraph: s.paragraph }));
   const questionText = [stem, statements.map((s) => `${s.label}. ${s.text}`).join("\n")].filter(Boolean).join("\n\n");
 

@@ -112,8 +112,8 @@ type MutablePart = {
 };
 
 const SECTION_HEADING = /^SECTION\s+([A-Z0-9]+)\b/i;
-/** Typed stems such as "1. …", "Q1. …", or "Question 2. …". */
-const TYPED_MAIN = /^\s*(?:Q(?:uestion)?\s*)?(\d{1,3})[.)]\s+(.+)$/i;
+/** Typed stems such as "1. …", "2.(a) …", "Q1. …", or "Question 2. …". */
+const TYPED_MAIN = /^\s*(?:Q(?:uestion)?\s*)?(\d{1,3})[.)](?:\s+|(?=\([a-h]\)))(.+)$/i;
 /** Explicit "QUESTION 2" / "THEORY QUESTION 3" headings used in some WASSCE packs. */
 const QUESTION_HEADING = /^\s*(?:THEORY\s+)?QUESTION\s+(\d{1,3})\b(?:\s*[:.\-–—]\s*|\s+|$)/i;
 const COMMAND = /\b(discuss|differentiate|define|explain|highlight|identify|justify|list|mention|outline|state|suggest|distinguish|calculate|express|draw)\b/i;
@@ -182,8 +182,8 @@ function leadingMarkers(text: string): Marker[] {
   let offset = 0;
   let rest = text;
   for (let count = 0; count < 2; count += 1) {
-    const roman = /^\s*(?:\((i{1,3}|iv|v|vi{0,3}|ix|x)\)|((?:i{1,3}|iv|v|vi{0,3}|ix|x))\.)\s*/i.exec(rest);
-    const letter = /^\s*(?:\(([a-h])\)|([a-h])\.)\s*/i.exec(rest);
+    const roman = /^\s*(?:\((i{1,3}|iv|v|vi{0,3}|ix|x)\)|((?:i{1,3}|iv|v|vi{0,3}|ix|x))[.)])\s*/i.exec(rest);
+    const letter = /^\s*(?:\(([a-h])\)|([a-h])[.)])\s*/i.exec(rest);
     const match = roman ?? letter;
     if (!match) break;
     const label = (match[1] ?? match[2]).toLowerCase();
@@ -282,10 +282,12 @@ type MainQuestion = {
 function typedMainRank(remainder: string, kind: "question_heading" | "q_prefix" | "bare"): number {
   if (kind === "question_heading") return 3;
   if (kind === "q_prefix") return 2;
+  const startsWithLetterPart = /^\s*\([a-h]\)/i.test(remainder);
   const stripped = remainder
     .replace(/^\s*(?:\(([a-h])\)|([a-h])\.)\s*/i, "")
     .replace(/^\s*(?:\((i{1,3}|iv|v|vi{0,3}|ix|x)\)|((?:i{1,3}|iv|v|vi{0,3}|ix|x))\.)\s*/i, "")
     .trim();
+  if (startsWithLetterPart && stripped.length >= 6) return 2;
   if (COMMAND.test(stripped) || looksLikeTheoryPrompt(remainder) || looksLikeTheoryPrompt(stripped)) return 1;
   return 0;
 }
@@ -711,9 +713,224 @@ function attachTheoryRecoverableAssets(question: ExtractedTheoryQuestion, blocks
   if (assets.length) question.assets = assets;
 }
 
+const PASSAGE_SUBSECTION_HEADING = /^\s*(Comprehension(?:\s+\d+)?|Summary(?:\s+\d+)?)\s*$/i;
+const PASSAGE_QUESTIONS_HEADING = /^\s*Questions?\s+(?:to|on|for)\s+/i;
+const PASSAGE_ANSWERS_HEADING = /^\s*(?:Suggested\s+)?Answers?\s+(?:to|on|for)\s+/i;
+const PASSAGE_SECTION_HEADING = /^\s*COMPREHENSION(?:\s*(?:&|AND)\s*SUMMARY)?\s*$/i;
+
+function parsePassagePartList(blocks: Block[]): MutablePart[] {
+  const parts: MutablePart[] = [];
+  let activeLetter: MutablePart | null = null;
+  let active: MutablePart | null = null;
+
+  for (const block of blocks) {
+    if (block.kind !== "paragraph") continue;
+    const raw = plain(block);
+    if (!raw) continue;
+    const fromList = listMarker(block);
+    const fromText = leadingMarkers(block.text);
+    const markers = fromList ? [fromList, ...fromText.filter((m) => m.level !== fromList.level)] : fromText;
+
+    if (markers.length > 0) {
+      const consumed = fromText.at(-1)?.consumed ?? 0;
+      const body = consumed ? runsToRich(dropChars(block.runs, consumed)) : runsToRich(block.runs);
+      const letter = markers.find((m) => m.level === "letter");
+      const roman = markers.find((m) => m.level === "roman");
+
+      if (letter) {
+        activeLetter = newPart(letter.label, roman ? "" : body, block.index);
+        parts.push(activeLetter);
+        if (roman) {
+          const child = newPart(roman.label, body, block.index);
+          activeLetter.parts.push(child);
+          active = child;
+        } else {
+          active = activeLetter;
+        }
+      } else if (roman && activeLetter) {
+        const child = newPart(roman.label, body, block.index);
+        activeLetter.parts.push(child);
+        active = child;
+      } else if (roman) {
+        const fallback = newPart(roman.label, body, block.index);
+        parts.push(fallback);
+        active = fallback;
+      }
+      continue;
+    }
+
+    const rich = runsToRich(block.runs);
+    if (active && rich) {
+      active.prompt = active.prompt ? `${active.prompt}\n${rich}` : rich;
+      active.promptParagraphs.push(block.index);
+      active.lastParagraph = block.index;
+    }
+  }
+  return parts;
+}
+
+function attachPassageAnswers(parts: MutablePart[], answerHeading: Paragraph, answerBlocks: Block[]): MutableAnswer {
+  const rootAnswer: MutableAnswer = { heading: contentBlock(answerHeading, "heading"), blocks: [] };
+  const parsedAnswers = parsePassagePartList(answerBlocks);
+  const byLetter = new Map(parts.map((part) => [part.label.toLowerCase(), part]));
+
+  for (const ans of parsedAnswers) {
+    const target = byLetter.get(ans.label.toLowerCase());
+    if (!target) {
+      if (ans.prompt) {
+        rootAnswer.blocks.push({
+          kind: "list_item",
+          text: `${ans.label}) ${ans.prompt}`,
+          paragraph: ans.firstParagraph,
+          listLabel: `${ans.label})`,
+          unsupported: [],
+        });
+      }
+      continue;
+    }
+    if (ans.prompt) {
+      target.answer.blocks.push({
+        kind: "paragraph",
+        text: ans.prompt,
+        paragraph: ans.firstParagraph,
+        listLabel: null,
+        unsupported: [],
+      });
+    }
+    for (const sub of ans.parts) {
+      const subTarget = target.parts.find((p) => p.label.toLowerCase() === sub.label.toLowerCase());
+      if (subTarget) {
+        subTarget.answer.blocks.push({
+          kind: "paragraph",
+          text: sub.prompt,
+          paragraph: sub.firstParagraph,
+          listLabel: null,
+          unsupported: [],
+        });
+      } else {
+        target.answer.blocks.push({
+          kind: "list_item",
+          text: `(${sub.label}) ${sub.prompt}`,
+          paragraph: sub.firstParagraph,
+          listLabel: `(${sub.label})`,
+          unsupported: [],
+        });
+      }
+    }
+  }
+  return rootAnswer;
+}
+
+function extractPassageTheory(blocks: Block[], metadataBlocks: Block[]): TheoryExtractionResult | null {
+  const headings = blocks.filter(
+    (block): block is Paragraph => block.kind === "paragraph" && PASSAGE_SUBSECTION_HEADING.test(plain(block)),
+  );
+  if (!headings.length) return null;
+
+  const topHeading =
+    blocks.find((block): block is Paragraph => block.kind === "paragraph" && PASSAGE_SECTION_HEADING.test(plain(block))) ?? null;
+  const questions: ExtractedTheoryQuestion[] = [];
+
+  headings.forEach((subsectionHeading, index) => {
+    const nextHeadingIndex = headings[index + 1]?.index ?? Number.POSITIVE_INFINITY;
+    const range = blocks.filter((block) => block.index >= subsectionHeading.index && block.index < nextHeadingIndex);
+    const qHeading = range.find((block): block is Paragraph => block.kind === "paragraph" && PASSAGE_QUESTIONS_HEADING.test(plain(block))) ?? null;
+    const aHeading = range.find((block): block is Paragraph => block.kind === "paragraph" && PASSAGE_ANSWERS_HEADING.test(plain(block))) ?? null;
+
+    const passageEnd = qHeading?.index ?? aHeading?.index ?? nextHeadingIndex;
+    const passageParagraphs = range.filter(
+      (block): block is Paragraph =>
+        block.kind === "paragraph" && block.index > subsectionHeading.index && block.index < passageEnd && Boolean(plain(block)),
+    );
+    const title = plain(subsectionHeading);
+    const promptLines = [`**${title}**`, ...passageParagraphs.map((p) => runsToRich(p.runs)).filter(Boolean)];
+    const promptParagraphs = [subsectionHeading.index, ...passageParagraphs.map((p) => p.index)];
+
+    const questionBlocks = qHeading
+      ? range.filter((block) => block.index > qHeading.index && block.index < (aHeading?.index ?? nextHeadingIndex))
+      : [];
+    const mutableParts = parsePassagePartList(questionBlocks);
+
+    let rootAnswer: MutableAnswer = { heading: null, blocks: [] };
+    if (aHeading) {
+      const answerBlocks = range.filter((block) => block.index > aHeading.index);
+      rootAnswer = attachPassageAnswers(mutableParts, aHeading, answerBlocks);
+    }
+
+    const parts = mutableParts.map(freezePart);
+    const warnings: TheoryWarning[] = [];
+    const hasAnyAnswer =
+      rootAnswer.blocks.length > 0 ||
+      parts.some((p) => p.suggestedAnswer !== null || p.parts.some((sub) => sub.suggestedAnswer !== null));
+    if (!hasAnyAnswer) {
+      warnings.push({
+        code: "missing_suggested_answer",
+        severity: "info",
+        message: "No suggested answer was detected for this section.",
+        paragraphs: [subsectionHeading.index],
+      });
+    }
+
+    const lastParagraph = range.at(-1)?.index ?? subsectionHeading.index;
+    questions.push({
+      sequence: index + 1,
+      sourceNumber: index + 1,
+      sourceLabel: title,
+      numbering: "typed",
+      section: topHeading ? plain(topHeading) : null,
+      prompt: promptLines.join("\n\n"),
+      promptParagraphs,
+      parts,
+      suggestedAnswer: answerFrom(rootAnswer),
+      warnings,
+      unsupported: [],
+      source: { startParagraph: subsectionHeading.index, endParagraph: lastParagraph },
+      reviewStatus: "needs_confirmation",
+    });
+  });
+
+  const byStatus: Record<ExtractedTheoryQuestion["reviewStatus"], number> = {
+    needs_confirmation: 0,
+    needs_attention: 0,
+    blocked: 0,
+  };
+  let partsTotal = 0;
+  let suggestedAnswers = 0;
+  for (const question of questions) {
+    byStatus[question.reviewStatus] += 1;
+    partsTotal += countParts(question.parts);
+    const countAns = (list: TheoryPart[]): number =>
+      list.reduce((sum, part) => sum + (part.suggestedAnswer ? 1 : 0) + countAns(part.parts), 0);
+    suggestedAnswers += (question.suggestedAnswer ? 1 : 0) + countAns(question.parts);
+  }
+
+  return {
+    format: "numbered-theory-prototype-v1",
+    heading: topHeading ? { text: plain(topHeading), paragraph: topHeading.index } : null,
+    paperSuggestions: paperSuggestions(metadataBlocks),
+    sections: [],
+    sharedPrompts: [],
+    questions,
+    documentWarnings: [],
+    summary: {
+      paragraphs: blocks.length,
+      questions: questions.length,
+      parts: partsTotal,
+      suggestedAnswers,
+      ambiguousItems: 0,
+      unsupportedItems: 0,
+      byStatus,
+    },
+  };
+}
+
 export function extractTheory(blocks: Block[], metadataBlocks: Block[] = blocks): TheoryExtractionResult {
   const documentWarnings: TheoryWarning[] = [];
   const mains = findMainQuestions(blocks);
+  if (!mains.length) {
+    const passageResult = extractPassageTheory(blocks, metadataBlocks);
+    if (passageResult) return passageResult;
+  }
   const mainParagraphs = new Set(mains.map((main) => main.block.index));
   const sectionHeadings = blocks.flatMap((block, index) => {
     if (block.kind !== "paragraph") return [];
