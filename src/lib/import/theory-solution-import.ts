@@ -3,7 +3,10 @@ import { readBlocks, type Block } from "./docx/wordml.ts";
 import { XmlError } from "./docx/xml.ts";
 
 export type ExtractedTheorySolutionBlock = {
-  questionNumber: number;
+  /** Matched by numeric question number (e.g. Science `Question 1(a)`) when present. */
+  questionNumber: number | null;
+  /** Matched by named section heading (e.g. `Comprehension 1`, `Comprehension 2`, `Summary`) when present. */
+  sectionTitle: string | null;
   part: string | null;
   subpart: string | null;
   rawHeader: string;
@@ -40,8 +43,18 @@ export type MatchedTheorySubpart = {
   partKey: string;
   partLabel: string;
   subpartLabel: string | null;
-  matchedBy: "explicit_subpart" | "explicit_part" | "content_phrase";
+  matchedBy: "explicit_subpart" | "explicit_part" | "content_phrase" | "section_part";
   text: string;
+  /** Cap detected from question wording (e.g. "any two" -> 2, "three examples" -> 3). */
+  creditCap: number | null;
+  /** True when the answer lists acceptable alternatives for ONE response (e.g. `sneaked – went secretly; tiptoed`). */
+  isSingleResponseAlternatives: boolean;
+};
+
+export type UncertainTheoryMatch = {
+  sourceExcerpt: string;
+  intendedDestination: string;
+  reason: string;
 };
 
 export type MatchedTheoryQuestionSolution = {
@@ -49,28 +62,55 @@ export type MatchedTheoryQuestionSolution = {
   sourceNumber: number;
   matchedParts: string[];
   matchedSubparts: MatchedTheorySubpart[];
+  unresolvedSubparts: { partKey: string; prompt: string }[];
   modelAnswer: string;
-  markingPoints: { text: string; marks: number }[];
+  markingPoints: { text: string; marks: number; partKey?: string }[];
   sourceMarksUsed: boolean;
 };
 
 export type TheorySolutionMatchReport = {
   matched: MatchedTheoryQuestionSolution[];
   unmatchedSolutions: ExtractedTheorySolutionBlock[];
+  uncertainMatches: UncertainTheoryMatch[];
   totalQuestionsMatched: number;
   totalPartsMatched: number;
   totalSubpartsMatched: number;
+  totalUnresolvedSubparts: number;
 };
 
-const THEORY_BOUNDARY_RE = /^(?:section\s+[b2]\b.*\btheory\b|paper\s*2\b.*\b(?:essay|theory)\b|part\s*(?:ii|2)\b.*\btheory\b|theory(?:\s+(?:questions?|answers?|solutions?|section))?)\s*:?$/i;
+const THEORY_BOUNDARY_RE =
+  /^(?:section\s+[b2]\b.*\btheory\b|paper\s*2\b.*\b(?:essay|theory)\b|part\s*(?:ii|2)\b.*\btheory\b|theory(?:\s+(?:questions?|answers?|solutions?|section))?)\s*:?$/i;
 
-// Matches: "Question 1(a).", "Question2(c)", "Q1(a)(i)", "Question 6", "1(a)"
+// Combined-paper named answer section headings (e.g. "Answers to Comprehension 1", "Answers to Summary (Advertisements)")
+const NAMED_ANSWER_SECTION_RE =
+  /^(?:suggested\s+)?answers?\s+(?:to|for)\s+(.+?)\s*:?$/i;
+
+// Next passage/question section boundary that ends a named answer block in a combined paper
+const COMBINED_NEXT_SECTION_RE =
+  /^(?:comprehension\s+\d+|summary(?:\s*\([^)]+\))?|questions?\s+(?:to|for|on)\s+(?:comprehension|summary)|part\s+[a-z0-9]+\b|section\s+[ivx0-9]+\b)/i;
+
+// Numeric question headers: "Question 1(a).", "Question2(c)", "Q1(a)(i)", "Question 6"
 const SOLUTION_HEADER_RE =
   /^(?:question\s*|q\s*)(\d{1,3})\s*(?:\(\s*([a-h])\s*\))?\s*(?:\(\s*(i{1,3}|iv|v|vi{0,3})\s*\))?\s*[.:)]?\s*(.*)$/i;
 
+const TYPED_PART_LINE_RE = /^\(?([a-h])\)\s*(.*)$/i;
 const SUBPART_LINE_RE = /^\(\s*(i{1,3}|iv|v|vi{0,3})\s*\)\s*[.:)]?\s*(.+)$/i;
 
+const HEADING_ONLY_RE =
+  /^(?:(?:suggested\s+)?answers?\s+(?:to|for)\s+.+|question\s*\d+(?:\([a-h]\))?(?:\([ivx]+\))?|model\s+answer|marking\s+(?:guide|scheme|points?))\s*[.:]?$/i;
+
 const MAX_BYTES = 10 * 1024 * 1024;
+
+export function isHeadingOnlyTheoryAnswer(text: string): boolean {
+  const clean = text.replace(/\*\*|\+\+|\*/g, "").trim();
+  if (!clean) return true;
+  const nonEmptyLines = clean
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (nonEmptyLines.length === 0) return true;
+  return nonEmptyLines.every((line) => HEADING_ONLY_RE.test(line));
+}
 
 function normalizeText(value: string): string {
   return value
@@ -81,6 +121,11 @@ function normalizeText(value: string): string {
     .toLowerCase();
 }
 
+function stemToken(word: string): string {
+  if (word.length <= 5) return word;
+  return word.replace(/(?:ing|ed|es|s)$/, "").slice(0, 7);
+}
+
 function tableToLines(block: Extract<Block, { kind: "table" }>): string[] {
   return block.text
     .replace(/\r\n?/g, "\n")
@@ -89,9 +134,25 @@ function tableToLines(block: Extract<Block, { kind: "table" }>): string[] {
     .filter(Boolean);
 }
 
+function extractListPartLetter(block: Extract<Block, { kind: "paragraph" }>): string | null {
+  const lbl = block.list?.label?.trim() ?? "";
+  const m = lbl.match(/^\(?([a-h])[.)]$/i);
+  return m ? m[1].toLowerCase() : null;
+}
+
+function extractListSubpartRoman(block: Extract<Block, { kind: "paragraph" }>): string | null {
+  const lbl = block.list?.label?.trim() ?? "";
+  const m = lbl.match(/^\(?(i{1,3}|iv|v|vi{0,3})[.)]$/i);
+  return m ? m[1].toLowerCase() : null;
+}
+
 /**
- * Extracts theory solution blocks appearing AFTER the `THEORY` boundary in an answer DOCX.
- * Objective answer extraction stops at `THEORY`; this function routes the remaining paragraphs.
+ * Extracts theory solution blocks from either:
+ *  - a separate answer DOCX (paragraphs after `THEORY`, e.g. `2024 June.docx`), OR
+ *  - a combined question+answer DOCX (named answer sections such as `Answers to Comprehension 1`,
+ *    `Answers to Comprehension 2`, `Answers to Summary (Advertisements)` without requiring `THEORY`).
+ * Resolves Word list numbering, typed labels, and paragraphs continuing across page breaks.
+ * Headings only set context and never become model answers.
  */
 export function extractTheorySolutionsFromDocx(
   input: Uint8Array,
@@ -125,20 +186,132 @@ export function extractTheorySolutionsFromDocx(
 }
 
 export function extractTheorySolutionsFromBlocks(blocks: readonly Block[]): TheorySolutionDocxExtraction {
+  const solutions: ExtractedTheorySolutionBlock[] = [];
+  const unassignedLines: string[] = [];
+
+  // Pass 1: Detect named answer sections (e.g. "Answers to Comprehension 1", "Answers to Summary (Advertisements)")
+  const namedAnswerIndices: number[] = [];
+  for (let i = 0; i < blocks.length; i += 1) {
+    const b = blocks[i];
+    if (b.kind === "paragraph" && NAMED_ANSWER_SECTION_RE.test(b.text.trim())) {
+      namedAnswerIndices.push(i);
+    }
+  }
+
+  if (namedAnswerIndices.length > 0) {
+    for (const startIdx of namedAnswerIndices) {
+      const headingBlock = blocks[startIdx];
+      if (headingBlock.kind !== "paragraph") continue;
+      const headingText = headingBlock.text.trim();
+      const headingMatch = headingText.match(NAMED_ANSWER_SECTION_RE);
+      const sectionTitle = (headingMatch?.[1] ?? headingText).trim();
+
+      let current: ExtractedTheorySolutionBlock | null = null;
+      const flushNamed = () => {
+        if (!current) return;
+        current.text = current.lines.join("\n").trim();
+        if (current.text && !isHeadingOnlyTheoryAnswer(current.text)) {
+          solutions.push(current);
+        }
+        current = null;
+      };
+
+      for (let i = startIdx + 1; i < blocks.length; i += 1) {
+        const b = blocks[i];
+        if (b.kind === "table") {
+          const tLines = tableToLines(b);
+          if (current) current.lines.push(...tLines);
+          continue;
+        }
+
+        const rawLine = b.text.trim();
+        if (!rawLine) continue;
+
+        // Stop this answer section when the next passage, question section, or answer section begins
+        if (
+          NAMED_ANSWER_SECTION_RE.test(rawLine) ||
+          (!b.list && COMBINED_NEXT_SECTION_RE.test(rawLine))
+        ) {
+          break;
+        }
+
+        const listPart = extractListPartLetter(b);
+        const listSub = extractListSubpartRoman(b);
+        const typedPartMatch = !listPart ? rawLine.match(TYPED_PART_LINE_RE) : null;
+        const partLetter = listPart ?? (typedPartMatch ? typedPartMatch[1].toLowerCase() : null);
+        const lineAfterPart = listPart ? rawLine : typedPartMatch ? typedPartMatch[2].trim() : rawLine;
+
+        if (partLetter) {
+          flushNamed();
+          const inlineSub = lineAfterPart.match(SUBPART_LINE_RE);
+          if (inlineSub) {
+            current = {
+              questionNumber: null,
+              sectionTitle,
+              part: partLetter,
+              subpart: inlineSub[1].toLowerCase(),
+              rawHeader: `${sectionTitle} (${partLetter})(${inlineSub[1].toLowerCase()})`,
+              lines: [inlineSub[2].trim()],
+              text: "",
+            };
+          } else {
+            current = {
+              questionNumber: null,
+              sectionTitle,
+              part: partLetter,
+              subpart: null,
+              rawHeader: `${sectionTitle} (${partLetter})`,
+              lines: lineAfterPart ? [lineAfterPart] : [],
+              text: "",
+            };
+          }
+          continue;
+        }
+
+        const subMatch = listSub
+          ? ([rawLine, listSub, rawLine] as const)
+          : rawLine.match(SUBPART_LINE_RE);
+        if (subMatch && current?.part) {
+          const parentPart: string = current.part;
+          flushNamed();
+          current = {
+            questionNumber: null,
+            sectionTitle,
+            part: parentPart,
+            subpart: subMatch[1].toLowerCase(),
+            rawHeader: `${sectionTitle} (${parentPart})(${subMatch[1].toLowerCase()})`,
+            lines: [subMatch[2].trim()],
+            text: "",
+          };
+          continue;
+        }
+
+        if (current) {
+          current.lines.push(rawLine);
+        } else {
+          unassignedLines.push(rawLine);
+        }
+      }
+      flushNamed();
+    }
+
+    if (solutions.length > 0) {
+      return { status: "ok", hasTheoryHeading: false, solutions, unassignedLines };
+    }
+  }
+
+  // Pass 2: Separate answer DOCX with `THEORY` boundary + `Question N(a)` headers
   const theoryIndex = blocks.findIndex(
     (block) => block.kind === "paragraph" && THEORY_BOUNDARY_RE.test(block.text.trim()),
   );
   const startIndex = theoryIndex >= 0 ? theoryIndex + 1 : 0;
   const hasTheoryHeading = theoryIndex >= 0;
 
-  const solutions: ExtractedTheorySolutionBlock[] = [];
-  const unassignedLines: string[] = [];
   let current: ExtractedTheorySolutionBlock | null = null;
-
   const flush = () => {
     if (!current) return;
     current.text = current.lines.join("\n").trim();
-    if (current.text || current.part || current.subpart) {
+    if (current.text && !isHeadingOnlyTheoryAnswer(current.text)) {
       solutions.push(current);
     }
     current = null;
@@ -165,6 +338,7 @@ export function extractTheorySolutionsFromBlocks(blocks: readonly Block[]): Theo
       const remainder = (headerMatch[4] ?? "").trim();
       current = {
         questionNumber,
+        sectionTitle: null,
         part,
         subpart,
         rawHeader: line,
@@ -175,18 +349,34 @@ export function extractTheorySolutionsFromBlocks(blocks: readonly Block[]): Theo
     }
 
     if (current) {
+      const listPart = extractListPartLetter(block);
+      if (listPart && !current.part) {
+        const parentQ: number | null = current.questionNumber;
+        flush();
+        current = {
+          questionNumber: parentQ,
+          sectionTitle: null,
+          part: listPart,
+          subpart: null,
+          rawHeader: `Question ${parentQ ?? ""}(${listPart})`,
+          lines: [line],
+          text: "",
+        };
+        continue;
+      }
+
       const subMatch = line.match(SUBPART_LINE_RE);
       if (subMatch && current.part) {
-        // Keep subparts split when explicitly labelled (i), (ii), etc.
-        const parentQ: number = current.questionNumber;
+        const parentQ: number | null = current.questionNumber;
         const parentPart: string = current.part;
         if (current.lines.length > 0) flush();
         else current = null;
         current = {
           questionNumber: parentQ,
+          sectionTitle: null,
           part: parentPart,
           subpart: subMatch[1].toLowerCase(),
-          rawHeader: `Question ${parentQ}(${parentPart})(${subMatch[1].toLowerCase()})`,
+          rawHeader: `Question ${parentQ ?? ""}(${parentPart})(${subMatch[1].toLowerCase()})`,
           lines: [subMatch[2].trim()],
           text: "",
         };
@@ -210,49 +400,165 @@ function parsePartKey(key: string): { part: string | null; subpart: string | nul
   return { part, subpart };
 }
 
-function extractDistinctiveKeywords(prompt: string): string[] {
-  const stop = new Set([
-    "what", "is", "are", "the", "a", "an", "of", "in", "to", "for", "on", "and", "or", "by", "with",
-    "state", "define", "explain", "list", "give", "name", "describe", "mention", "two", "three", "four",
-    "five", "one", "each", "following", "below", "above", "its", "their", "how", "why", "which", "that",
-    "this", "from", "into", "as", "at", "be", "can", "used", "using", "human", "humans", "plant", "plants",
-  ]);
-  return normalizeText(prompt)
-    .split(" ")
-    .filter((w) => w.length >= 4 && !stop.has(w));
+/**
+ * Detects an explicit quantity cap from a prompt (e.g., "list any four features" -> 4,
+ * "state three precautions" -> 3, "give two ways" -> 2, "in two sentences" -> 2).
+ */
+export function detectPromptQuantityCap(prompt: string): number | null {
+  const lower = prompt.toLowerCase();
+  const wordsToNum: Record<string, number> = {
+    one: 1,
+    two: 2,
+    three: 3,
+    four: 4,
+    five: 5,
+    six: 6,
+  };
+  const m =
+    lower.match(
+      /\b(?:any\s+)?(one|two|three|four|five|six|\d+)\s+(?:examples?|features?|reasons?|ways?|points?|uses?|precautions?|effects?|eects?|sentences?|noble\s+gases?|factors?|differences?|characteristics?|functions?|properties?|causes?|methods?|advantages?|disadvantages?|applications?|signs?|indications?|steps?|stages?|types?|kinds?|parts?|items?|measures?)\b/,
+    ) ?? lower.match(/\bany\s+(one|two|three|four|five|six|\d+)\b/);
+  if (!m) return null;
+  const n = wordsToNum[m[1]] ?? Number(m[1]);
+  return Number.isFinite(n) && n >= 1 && n <= 10 ? n : null;
 }
 
-function lineMatchesSubpartPrompt(line: string, prompt: string): boolean {
+/**
+ * Detects vocabulary/synonym alternative lines like `sneaked – went secretly; tiptoed`
+ * or `sprouting: growing` — these are acceptable alternatives for ONE response (1 award).
+ */
+export function isVocabularyAlternativeAnswer(text: string): boolean {
+  const clean = text.trim();
+  if (!clean || clean.includes("\n")) return false;
+  return /^[\p{L}\s'"-]{2,40}\s*(?:[–—-]|:\s*)\s*[^.]{2,120}$/u.test(clean);
+}
+
+const KEYWORD_STOP = new Set([
+  "what", "is", "are", "the", "a", "an", "of", "in", "to", "for", "on", "and", "or", "by", "with",
+  "state", "define", "explain", "list", "give", "name", "describe", "mention", "two", "three", "four",
+  "five", "one", "each", "following", "below", "above", "its", "their", "how", "why", "which", "that",
+  "this", "from", "into", "as", "at", "be", "can", "used", "using", "human", "humans", "plant", "plants",
+  "term", "terms", "briefly", "meaning", "mean", "called", "known", "was", "were", "when", "does",
+]);
+
+function extractDistinctiveStems(prompt: string): string[] {
+  return Array.from(
+    new Set(
+      normalizeText(prompt)
+        .split(" ")
+        .filter((w) => w.length >= 3 && !KEYWORD_STOP.has(w))
+        .map(stemToken),
+    ),
+  );
+}
+
+function scoreLineForSubpartPrompt(line: string, prompt: string): number {
   const normPrompt = normalizeText(prompt);
   const normLine = normalizeText(line);
-  if (!normPrompt || !normLine) return false;
+  if (!normPrompt || !normLine) return 0;
 
-  // Direct phrase containment (e.g., "Root and tuber development: Phosphorus (P)" vs "root and tuber development")
-  if (normPrompt.length >= 5 && normLine.includes(normPrompt)) return true;
+  let score = 0;
 
-  // Colon-prefixed key matching (e.g., "Growth: Nitrogen (N)" vs "growth")
+  // Direct phrase containment (strongest signal, e.g. "Root and tuber development: Phosphorus (P)")
+  if (normPrompt.length >= 5 && normLine.includes(normPrompt)) {
+    score += 10;
+  }
+
+  // Colon-prefixed key matching (e.g. "Growth: Nitrogen (N)")
   const colonIdx = line.indexOf(":");
-  if (colonIdx > 0) {
+  if (colonIdx > 0 && colonIdx <= 65) {
     const prefix = normalizeText(line.slice(0, colonIdx));
     if (prefix.length >= 4 && (normPrompt === prefix || normPrompt.includes(prefix) || prefix.includes(normPrompt))) {
-      return true;
+      score += 8;
     }
   }
 
-  // Keyword overlap (>= 2 distinctive words, or 1 exact distinctive word for single-term definitions like "What are chromosomes?")
-  const keywords = extractDistinctiveKeywords(prompt);
-  if (keywords.length >= 2) {
-    const hits = keywords.filter((kw) => normLine.includes(kw));
-    if (hits.length >= 2) return true;
-  } else if (keywords.length === 1 && keywords[0].length >= 5) {
-    if (normLine.includes(keywords[0])) return true;
+  // Formula / calculation signals (e.g. "20 g of NaOH", "speed = 2.0 x 10^2")
+  if (/\b(?:calculate|determine|speed|distance|molar|mol|naoh|20\s*g|500\s*cm|1800\s*s)\b/i.test(prompt)) {
+    if (/(?:=|mol|molar|naoh|20\s*g|speed|distance|1800|rearrang|given\s+speed)/i.test(line)) {
+      score += 6;
+    }
   }
-  return false;
+  if (/\((?:α|β|γ)\)/.test(line) && /(?:following\s+(?:terms|organic\s+compounds)|associated\s+with)/i.test(prompt)) {
+    score += 6;
+  }
+
+  // Stemmed keyword overlap
+  const promptStems = extractDistinctiveStems(prompt);
+  const lineStems = new Set(normLine.split(" ").map(stemToken));
+  let stemHits = 0;
+  for (const st of promptStems) {
+    if (lineStems.has(st) || (st.length >= 5 && normLine.includes(st))) {
+      stemHits += 1;
+    }
+  }
+
+  // Handle common OCR/DOCX typo "aects" <-> "affects"
+  if (prompt.toLowerCase().includes("aects") && normLine.includes("affect")) {
+    stemHits += 2;
+  }
+
+  if (promptStems.length === 1 && stemHits === 1 && promptStems[0].length >= 5) {
+    score += 4;
+  } else if (stemHits >= 2) {
+    score += stemHits * 3;
+  } else if (stemHits === 1 && promptStems.length <= 2 && promptStems[0].length >= 5) {
+    score += 3;
+  }
+
+  // Definition prompt tie-breaker ("What is X?" / "Define X" vs "X refers to / is a / is the ...")
+  if (/^(?:what\s+(?:is|are)|define)\b/i.test(prompt.trim()) && /\b(?:refers\s+to|is\s+(?:a|an|the)|are\s+(?:a|an|the)?)\b/i.test(line)) {
+    score += 3;
+  }
+
+  return score;
+}
+
+function matchTargetBySectionTitle(
+  sectionTitle: string,
+  questions: readonly PaperTheoryQuestionTarget[],
+): PaperTheoryQuestionTarget | null {
+  const normSec = normalizeText(sectionTitle);
+  if (!normSec) return null;
+
+  // Match "Comprehension 1" -> question whose text contains "Comprehension 1"
+  const compMatch = normSec.match(/comprehension\s+(\d+)/);
+  if (compMatch) {
+    const num = compMatch[1];
+    const exact = questions.find((q) => new RegExp(`comprehension\\s+${num}\\b`, "i").test(q.questionText));
+    if (exact) return exact;
+  }
+
+  // Match "Summary (Advertisements)" or "Summary" -> prefer a question whose own section is Summary
+  // (never match a "Comprehension 1" question merely because it carries the banner "COMPREHENSION & SUMMARY")
+  if (/\bsummary\b/.test(normSec)) {
+    const summaryOnly = questions.find(
+      (q) =>
+        /\bsummary\b/i.test(q.questionText) &&
+        !/\bcomprehension\s+\d+\b/i.test(q.questionText),
+    );
+    if (summaryOnly) return summaryOnly;
+    const exact = questions.find((q) => /\bsummary\b/i.test(q.questionText));
+    if (exact) return exact;
+  }
+
+  // Fallback: match distinctive section title words inside questionText
+  const words = normSec.split(" ").filter((w) => w.length >= 4);
+  if (words.length > 0) {
+    const exact = questions.find((q) => {
+      const qt = normalizeText(q.questionText);
+      return words.every((w) => qt.includes(w));
+    });
+    if (exact) return exact;
+  }
+
+  return null;
 }
 
 /**
  * Matches extracted theory solution blocks onto existing paper theory questions
- * strictly by question number, part (`a`–`h`), and subpart (`i`–`v`) — never by list position alone.
+ * strictly by section title, question number, part (`a`–`h`), and subpart (`i`–`v`) —
+ * never by list position alone.
  */
 export function matchTheorySolutionsToPaperQuestions(
   solutions: readonly ExtractedTheorySolutionBlock[],
@@ -265,61 +571,95 @@ export function matchTheorySolutionsToPaperQuestions(
     }
   }
 
-  const solutionsByQuestion = new Map<number, ExtractedTheorySolutionBlock[]>();
+  const solutionsByQuestionId = new Map<string, { target: PaperTheoryQuestionTarget; sols: ExtractedTheorySolutionBlock[] }>();
   const unmatchedSolutions: ExtractedTheorySolutionBlock[] = [];
+  const uncertainMatches: UncertainTheoryMatch[] = [];
 
   for (const sol of solutions) {
-    if (!byQuestionNumber.has(sol.questionNumber)) {
+    let target: PaperTheoryQuestionTarget | null = null;
+    if (sol.sectionTitle) {
+      target = matchTargetBySectionTitle(sol.sectionTitle, questions);
+    } else if (sol.questionNumber != null) {
+      target = byQuestionNumber.get(sol.questionNumber) ?? null;
+    }
+
+    if (!target) {
       unmatchedSolutions.push(sol);
+      uncertainMatches.push({
+        sourceExcerpt: `${sol.rawHeader}: ${sol.text}`.slice(0, 220),
+        intendedDestination: sol.sectionTitle
+          ? `${sol.sectionTitle}${sol.part ? ` (${sol.part})` : ""}`
+          : `Question ${sol.questionNumber ?? "?"}${sol.part ? `(${sol.part})` : ""}`,
+        reason: "no_matching_question_on_paper",
+      });
       continue;
     }
-    const list = solutionsByQuestion.get(sol.questionNumber) ?? [];
-    list.push(sol);
-    solutionsByQuestion.set(sol.questionNumber, list);
+
+    const entry = solutionsByQuestionId.get(target.questionId) ?? { target, sols: [] };
+    entry.sols.push(sol);
+    solutionsByQuestionId.set(target.questionId, entry);
   }
 
   const matched: MatchedTheoryQuestionSolution[] = [];
   let totalPartsMatched = 0;
   let totalSubpartsMatched = 0;
+  let totalUnresolvedSubparts = 0;
 
-  for (const [qNum, qSolutions] of solutionsByQuestion.entries()) {
-    const target = byQuestionNumber.get(qNum)!;
+  for (const { target, sols } of solutionsByQuestionId.values()) {
     const matchedPartsSet = new Set<string>();
     const matchedSubparts: MatchedTheorySubpart[] = [];
+    const matchedPartKeys = new Set<string>();
     const sectionsOut: string[] = [];
-    const pointsOut: { text: string; marks: number }[] = [];
+    const pointsOut: { text: string; marks: number; partKey?: string }[] = [];
 
     const partTargets = target.parts.map((p) => ({
       ...p,
       parsed: parsePartKey(p.key || p.label || ""),
     }));
+    const leafParts = partTargets.filter(
+      (p) => !partTargets.some((other) => other.key !== p.key && other.key.startsWith(`${p.key}.`)),
+    );
 
-    for (const sol of qSolutions) {
+    const groupedPartText = new Map<string, string[]>();
+
+    for (const sol of sols) {
       if (sol.part && sol.subpart) {
-        // Explicit question + part + subpart match
+        // Explicit question/section + part + subpart match (e.g. Comprehension 1(e)(i))
         const exactSub = partTargets.find(
           (p) => p.parsed.part === sol.part && p.parsed.subpart === sol.subpart,
         );
+        const parentLeaf = !exactSub
+          ? leafParts.find((p) => p.parsed.part === sol.part && p.parsed.subpart === null)
+          : null;
+        const partKey = exactSub?.key ?? `${sol.part}.${sol.subpart}`;
         matchedPartsSet.add(sol.part);
+        matchedPartKeys.add(partKey);
+        if (parentLeaf) matchedPartKeys.add(parentLeaf.key);
+        const isVocab = isVocabularyAlternativeAnswer(sol.text);
+        const cap = exactSub ? detectPromptQuantityCap(exactSub.prompt) : null;
         matchedSubparts.push({
-          partKey: exactSub?.key ?? `${sol.part}.${sol.subpart}`,
+          partKey,
           partLabel: sol.part,
           subpartLabel: sol.subpart,
           matchedBy: "explicit_subpart",
           text: sol.text,
+          creditCap: cap,
+          isSingleResponseAlternatives: isVocab,
         });
-        sectionsOut.push(`(${sol.part})(${sol.subpart}) ${sol.text}`);
+        const arr = groupedPartText.get(sol.part) ?? [];
+        arr.push(`(${sol.subpart}) ${sol.text}`);
+        groupedPartText.set(sol.part, arr);
         pointsOut.push({
-          text: `(${sol.part})(${sol.subpart}) ${sol.lines[0] ?? sol.text}`.slice(0, 260),
+          text: `(${sol.part})(${sol.subpart}) ${sol.text}`.slice(0, 280),
           marks: exactSub?.marks ?? 1,
+          partKey,
         });
         continue;
       }
 
       if (sol.part) {
-        // Explicit question + part match (e.g., Question 1(a))
         matchedPartsSet.add(sol.part);
-        const childSubparts = partTargets.filter(
+        const childSubparts = leafParts.filter(
           (p) => p.parsed.part === sol.part && p.parsed.subpart !== null,
         );
         const parentPart = partTargets.find(
@@ -327,13 +667,21 @@ export function matchTheorySolutionsToPaperQuestions(
         );
 
         if (childSubparts.length > 0) {
-          // Match lines to child subparts by prompt content (never blind index)
+          // Assign each solution line to the HIGHEST-SCORING child subpart by content (never blind index)
           const subBuckets = new Map<string, string[]>();
           let activeSubKey: string | null = null;
           for (const line of sol.lines) {
-            const matchedSub = childSubparts.find((sp) => lineMatchesSubpartPrompt(line, sp.prompt));
-            if (matchedSub) {
-              activeSubKey = matchedSub.key;
+            let bestKey: string | null = null;
+            let bestScore = 0;
+            for (const sp of childSubparts) {
+              const sc = scoreLineForSubpartPrompt(line, sp.prompt);
+              if (sc > bestScore) {
+                bestScore = sc;
+                bestKey = sp.key;
+              }
+            }
+            if (bestKey && bestScore >= 3) {
+              activeSubKey = bestKey;
               const arr = subBuckets.get(activeSubKey) ?? [];
               arr.push(line);
               subBuckets.set(activeSubKey, arr);
@@ -344,97 +692,141 @@ export function matchTheorySolutionsToPaperQuestions(
             }
           }
 
-          if (subBuckets.size > 0) {
-            for (const sp of childSubparts) {
-              const lines = subBuckets.get(sp.key);
-              if (!lines?.length) continue;
-              const joined = lines.join("\n").trim();
-              matchedSubparts.push({
-                partKey: sp.key,
-                partLabel: sol.part,
-                subpartLabel: sp.parsed.subpart,
-                matchedBy: "content_phrase",
-                text: joined,
-              });
-              pointsOut.push({
-                text: `(${sol.part})(${sp.parsed.subpart}) ${lines[0]}`.slice(0, 260),
-                marks: sp.marks ?? 1,
-              });
-            }
-          } else {
-            // Attach at the matched part level without guessing subparts
+          for (const sp of childSubparts) {
+            const lines = subBuckets.get(sp.key);
+            if (!lines?.length) continue;
+            const joined = lines.join("\n").trim();
+            const cap = detectPromptQuantityCap(sp.prompt);
+            const isVocab = isVocabularyAlternativeAnswer(joined);
+            matchedPartKeys.add(sp.key);
             matchedSubparts.push({
-              partKey: parentPart?.key ?? sol.part,
+              partKey: sp.key,
               partLabel: sol.part,
-              subpartLabel: null,
-              matchedBy: "explicit_part",
-              text: sol.text,
+              subpartLabel: sp.parsed.subpart,
+              matchedBy: "content_phrase",
+              text: joined,
+              creditCap: cap,
+              isSingleResponseAlternatives: isVocab,
             });
+            const m = sp.marks ?? (cap != null ? cap : 2);
             pointsOut.push({
-              text: `(${sol.part}) ${sol.lines[0] ?? sol.text}`.slice(0, 260),
-              marks: parentPart?.marks ?? Math.max(1, childSubparts.length),
+              text: `(${sol.part})(${sp.parsed.subpart}) ${lines.join(" — ")}`.slice(0, 280),
+              marks: m,
+              partKey: sp.key,
+            });
+          }
+
+          // Any child subpart still unmatched in this part is surfaced explicitly as unresolved (never faked!)
+          if (subBuckets.size === 0) {
+            uncertainMatches.push({
+              sourceExcerpt: `${sol.rawHeader}: ${sol.text}`.slice(0, 220),
+              intendedDestination: `Q${target.sourceNumber ?? target.displayOrder}(${sol.part})`,
+              reason: "could_not_split_subparts_confidently",
             });
           }
         } else {
+          const partKey = parentPart?.key ?? sol.part;
+          const cap = parentPart ? detectPromptQuantityCap(parentPart.prompt) : null;
+          const isVocab = isVocabularyAlternativeAnswer(sol.text);
+          matchedPartKeys.add(partKey);
           matchedSubparts.push({
-            partKey: parentPart?.key ?? sol.part,
+            partKey,
             partLabel: sol.part,
             subpartLabel: null,
-            matchedBy: "explicit_part",
+            matchedBy: sol.sectionTitle ? "section_part" : "explicit_part",
             text: sol.text,
+            creditCap: cap,
+            isSingleResponseAlternatives: isVocab,
           });
           pointsOut.push({
-            text: `(${sol.part}) ${sol.lines[0] ?? sol.text}`.slice(0, 260),
-            marks: parentPart?.marks ?? 2,
+            text: `(${sol.part}) ${sol.text}`.slice(0, 280),
+            marks: parentPart?.marks ?? (cap != null ? cap : 2),
+            partKey,
           });
         }
 
-        sectionsOut.push(`(${sol.part})\n${sol.text}`);
+        const arr = groupedPartText.get(sol.part) ?? [];
+        arr.push(sol.text);
+        groupedPartText.set(sol.part, arr);
         continue;
       }
 
       // Question-only header (e.g. "Question 6" for Q6(d) without "(d)" printed):
-      // Match ONLY lines that explicitly match a subpart prompt phrase (never by list position).
-      const unmatchedParts = partTargets.filter(
+      // Match ONLY lines that strongly match a subpart prompt phrase (never by list position).
+      const unmatchedLeaves = leafParts.filter(
         (p) => p.parsed.part && !matchedPartsSet.has(p.parsed.part) && p.parsed.subpart !== null,
       );
       const phraseHits: { sp: (typeof partTargets)[number]; line: string }[] = [];
       for (const line of sol.lines) {
-        const hit = unmatchedParts.find((sp) => lineMatchesSubpartPrompt(line, sp.prompt));
-        if (hit) phraseHits.push({ sp: hit, line });
+        let best: (typeof partTargets)[number] | null = null;
+        let bestScore = 0;
+        for (const sp of unmatchedLeaves) {
+          const sc = scoreLineForSubpartPrompt(line, sp.prompt);
+          if (sc > bestScore) {
+            bestScore = sc;
+            best = sp;
+          }
+        }
+        if (best && bestScore >= 4) {
+          phraseHits.push({ sp: best, line });
+        }
       }
 
       if (phraseHits.length > 0) {
         const inferredPart = phraseHits[0].sp.parsed.part!;
         matchedPartsSet.add(inferredPart);
+        const arr = groupedPartText.get(inferredPart) ?? [];
         for (const { sp, line } of phraseHits) {
+          matchedPartKeys.add(sp.key);
           matchedSubparts.push({
             partKey: sp.key,
             partLabel: inferredPart,
             subpartLabel: sp.parsed.subpart,
             matchedBy: "content_phrase",
             text: line,
+            creditCap: detectPromptQuantityCap(sp.prompt),
+            isSingleResponseAlternatives: isVocabularyAlternativeAnswer(line),
           });
+          arr.push(`(${sp.parsed.subpart}) ${line}`);
           pointsOut.push({
-            text: `(${inferredPart})(${sp.parsed.subpart}) ${line}`.slice(0, 260),
+            text: `(${inferredPart})(${sp.parsed.subpart}) ${line}`.slice(0, 280),
             marks: sp.marks ?? 1,
+            partKey: sp.key,
           });
         }
-        sectionsOut.push(`(${inferredPart})\n${sol.text}`);
+        groupedPartText.set(inferredPart, arr);
       } else {
         unmatchedSolutions.push(sol);
+        uncertainMatches.push({
+          sourceExcerpt: `${sol.rawHeader}: ${sol.text}`.slice(0, 220),
+          intendedDestination: `Q${target.sourceNumber ?? target.displayOrder}`,
+          reason: "missing_part_label",
+        });
       }
     }
+
+    for (const partLetter of Array.from(groupedPartText.keys()).sort()) {
+      const blockLines = groupedPartText.get(partLetter) ?? [];
+      if (blockLines.length > 0) {
+        sectionsOut.push(`(${partLetter})\n${blockLines.join("\n")}`);
+      }
+    }
+
+    const unresolvedSubparts = leafParts
+      .filter((leaf) => !matchedPartKeys.has(leaf.key))
+      .map((leaf) => ({ partKey: leaf.key, prompt: leaf.prompt }));
 
     if (sectionsOut.length > 0) {
       totalPartsMatched += matchedPartsSet.size;
       totalSubpartsMatched += matchedSubparts.length;
+      totalUnresolvedSubparts += unresolvedSubparts.length;
       const hasSourceMarks = partTargets.some((p) => p.marks != null && p.marks > 0);
       matched.push({
         questionId: target.questionId,
-        sourceNumber: qNum,
+        sourceNumber: target.sourceNumber ?? target.displayOrder,
         matchedParts: Array.from(matchedPartsSet).sort(),
         matchedSubparts,
+        unresolvedSubparts,
         modelAnswer: sectionsOut.join("\n\n").trim(),
         markingPoints: pointsOut,
         sourceMarksUsed: hasSourceMarks,
@@ -445,8 +837,10 @@ export function matchTheorySolutionsToPaperQuestions(
   return {
     matched,
     unmatchedSolutions,
+    uncertainMatches,
     totalQuestionsMatched: matched.length,
     totalPartsMatched,
     totalSubpartsMatched,
+    totalUnresolvedSubparts,
   };
 }

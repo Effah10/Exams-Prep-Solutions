@@ -23,11 +23,33 @@ import {
   totalMarks,
   validatePointsAgainstScheme,
   type MarksSource,
+  type PaperAnswerPartReview,
   type PaperAnswerReviewPoint,
   type PaperAnswerReviewRow,
 } from "@/lib/content/paper-answers-review";
+import type { UncertainTheoryMatch } from "@/lib/import/theory-solution-import";
 import { adminRoutes } from "@/lib/constants/routes";
 import { cn } from "@/utils/cn";
+
+function syncFromParts(parts: PaperAnswerPartReview[]): {
+  modelAnswer: string;
+  points: PaperAnswerReviewPoint[];
+} {
+  const modelAnswer = parts
+    .filter((p) => p.modelAnswer.trim().length > 0)
+    .map((p) => `${p.label} ${p.modelAnswer.trim()}`)
+    .join("\n\n");
+  const points: PaperAnswerReviewPoint[] = [];
+  for (const p of parts) {
+    for (const pt of p.points) {
+      if (!pt.text.trim()) continue;
+      const prefix = `${p.label} `;
+      const text = pt.text.trim().startsWith(p.label) ? pt.text.trim() : `${prefix}${pt.text.trim()}`;
+      points.push({ text, marks: Number(pt.marks) || 0 });
+    }
+  }
+  return { modelAnswer, points };
+}
 
 function sourceLabel(t: ReturnType<typeof useTranslations>, source: MarksSource) {
   return t(`answersReview.sources.${source}`);
@@ -57,6 +79,7 @@ function ReviewCard({
     draft: {
       modelAnswer: string;
       points: PaperAnswerReviewPoint[];
+      parts?: PaperAnswerPartReview[];
       answerSource: PaperAnswerReviewRow["answerSource"];
       marksAreAiEstimate?: boolean;
     },
@@ -66,6 +89,7 @@ function ReviewCard({
   const cardRef = useRef<HTMLElement | null>(null);
   const [modelAnswer, setModelAnswer] = useState(row.modelAnswer);
   const [points, setPoints] = useState<PaperAnswerReviewPoint[]>(() => meaningfulPoints(row.points));
+  const [parts, setParts] = useState<PaperAnswerPartReview[]>(() => row.parts ?? []);
   const [marksEntry, setMarksEntry] = useState<"ready" | "manual" | "none">(
     meaningfulPoints(row.points).length ? "ready" : row.modelAnswer.trim() || row.hasImportedSuggestion ? "none" : "manual",
   );
@@ -79,16 +103,30 @@ function ReviewCard({
   const editHref = `${adminRoutes.questions}/${row.questionId}`;
   const marksTotal = totalMarks(points);
   const staffApproved = row.staffApproved;
-  const marksCheck = validatePointsAgainstScheme(points, maximum, row.creditCap);
+  const marksCheck = validatePointsAgainstScheme(points, row.printedMarks != null ? maximum : null, row.creditCap);
   const hasFigure = row.figures.length > 0;
 
   useEffect(() => {
     setModelAnswer(row.modelAnswer);
     setPoints(meaningfulPoints(row.points));
+    setParts(row.parts ?? []);
     setMarksEntry(meaningfulPoints(row.points).length ? "ready" : row.modelAnswer.trim() || row.hasImportedSuggestion ? "none" : "manual");
     setUpdatedAt(row.updatedAt);
     setDiagramFlag(row.diagramFlag);
-  }, [row.questionId, row.updatedAt, row.modelAnswer, row.points, row.diagramFlag, row.hasImportedSuggestion]);
+  }, [row.questionId, row.updatedAt, row.modelAnswer, row.points, row.parts, row.diagramFlag, row.hasImportedSuggestion]);
+
+  const updatePartsAndSync = (updater: (current: PaperAnswerPartReview[]) => PaperAnswerPartReview[]) => {
+    setParts((current) => {
+      const nextParts = updater(current);
+      const synced = syncFromParts(nextParts);
+      setModelAnswer(synced.modelAnswer);
+      if (synced.points.length) {
+        setPoints(synced.points);
+        setMarksEntry("ready");
+      }
+      return nextParts;
+    });
+  };
 
   useEffect(() => {
     if (!focus || !cardRef.current) return;
@@ -175,10 +213,12 @@ function ReviewCard({
       }
       setModelAnswer(draft.modelAnswer);
       setPoints(draft.points);
+      if (draft.parts?.length) setParts(draft.parts);
       setMarksEntry(draft.points.length ? "ready" : "manual");
       onDraftSaved(row.questionId, {
         modelAnswer: draft.modelAnswer,
         points: draft.points,
+        parts: draft.parts,
         answerSource: draft.answerSource,
         marksAreAiEstimate: draft.marksAreAiEstimate,
       });
@@ -286,6 +326,154 @@ function ReviewCard({
             <Link href={editHref} className={cn(styles.btn, styles.btnSecondary)}>
               {t("answersReview.replaceFigure")}
             </Link>
+          </div>
+        </div>
+      ) : null}
+
+      {parts.length > 0 ? (
+        <div className={styles.reviewField} data-testid={`paper-answer-parts-${row.questionId}`}>
+          <span className={common.label}>{t("answersReview.partsBreakdownTitle")}</span>
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", marginTop: "0.4rem" }}>
+            {parts.map((part, partIndex) => {
+              const partSubtotal = totalMarks(part.points);
+              return (
+                <div
+                  key={part.partKey}
+                  data-testid={`paper-answer-part-${part.partKey}`}
+                  style={{
+                    border: part.unresolved ? "1px solid #d97706" : "1px solid var(--border-subtle, #e2e8f0)",
+                    borderRadius: "0.5rem",
+                    padding: "0.75rem",
+                    background: part.unresolved ? "rgba(217, 119, 6, 0.05)" : "var(--surface-subtle, rgba(148,163,184,0.05))",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "0.5rem", flexWrap: "wrap" }}>
+                    <strong style={{ fontSize: "0.92rem" }}>
+                      {part.label} {part.prompt}
+                    </strong>
+                    <span className={styles.meta} style={{ fontWeight: 600 }}>
+                      {t("answersReview.partSubtotal", { marks: partSubtotal || part.maximumMarks })}
+                    </span>
+                  </div>
+                  <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.25rem", marginBottom: "0.4rem" }}>
+                    {part.unresolved ? (
+                      <span style={{ fontSize: "0.78rem", color: "#b45309", fontWeight: 600 }}>
+                        {t("answersReview.partUnresolved")}
+                      </span>
+                    ) : null}
+                    {part.creditCap != null ? (
+                      <span className={styles.meta} style={{ fontSize: "0.78rem" }}>
+                        {t("answersReview.partCreditCap", { cap: part.creditCap })}
+                      </span>
+                    ) : null}
+                    {part.marksSource === "ai_estimate" ? (
+                      <span className={styles.meta} style={{ fontSize: "0.78rem" }}>
+                        · {t("answersReview.aiEstimateBadge")}
+                      </span>
+                    ) : null}
+                  </div>
+                  <label className={common.label} style={{ display: "block", fontSize: "0.82rem", marginBottom: "0.4rem" }}>
+                    {t("answersReview.partModelAnswer")}
+                    <textarea
+                      className={cn(common.input, styles.reviewTextarea)}
+                      rows={2}
+                      value={part.modelAnswer}
+                      disabled={readOnly || pending}
+                      data-testid={`part-model-answer-${part.partKey}`}
+                      onChange={(event) => {
+                        const val = event.target.value;
+                        updatePartsAndSync((current) =>
+                          current.map((p, idx) =>
+                            idx === partIndex
+                              ? {
+                                  ...p,
+                                  modelAnswer: val,
+                                  unresolved: !val.trim(),
+                                  points:
+                                    p.points.length === 0 && val.trim()
+                                      ? [{ text: val.trim(), marks: Math.max(1, p.maximumMarks || 1) }]
+                                      : p.points.length === 1 && p.points[0].text === p.modelAnswer
+                                        ? [{ ...p.points[0], text: val.trim() }]
+                                        : p.points,
+                                }
+                              : p,
+                          ),
+                        );
+                      }}
+                    />
+                  </label>
+                  <div className={styles.markingPointList}>
+                    {part.points.map((pt, ptIndex) => (
+                      <div key={ptIndex} className={styles.markingPointRow}>
+                        <label className={styles.markingPointText}>
+                          <span className={styles.srOnly}>{t("answersReview.pointText")}</span>
+                          <input
+                            className={common.input}
+                            value={pt.text}
+                            disabled={readOnly || pending}
+                            placeholder={t("answersReview.pointText")}
+                            onChange={(event) => {
+                              const val = event.target.value;
+                              updatePartsAndSync((current) =>
+                                current.map((p, idx) =>
+                                  idx === partIndex
+                                    ? {
+                                        ...p,
+                                        unresolved: p.unresolved && !val.trim(),
+                                        points: p.points.map((x, j) => (j === ptIndex ? { ...x, text: val } : x)),
+                                      }
+                                    : p,
+                                ),
+                              );
+                            }}
+                          />
+                        </label>
+                        <label className={styles.markingPointMarks}>
+                          <span>{t("answersReview.marksLabel")}</span>
+                          <input
+                            className={common.input}
+                            type="number"
+                            min={0.25}
+                            step={0.25}
+                            value={pt.marks}
+                            disabled={readOnly || pending}
+                            aria-label={t("answersReview.pointMarks")}
+                            onChange={(event) => {
+                              const num = Number(event.target.value) || 0;
+                              updatePartsAndSync((current) =>
+                                current.map((p, idx) => {
+                                  if (idx !== partIndex) return p;
+                                  const nextPts = p.points.map((x, j) => (j === ptIndex ? { ...x, marks: num } : x));
+                                  return { ...p, points: nextPts, maximumMarks: totalMarks(nextPts) };
+                                }),
+                              );
+                            }}
+                          />
+                        </label>
+                      </div>
+                    ))}
+                    {!readOnly ? (
+                      <button
+                        type="button"
+                        className={cn(styles.btn, styles.btnSecondary)}
+                        disabled={pending}
+                        onClick={() =>
+                          updatePartsAndSync((current) =>
+                            current.map((p, idx) =>
+                              idx === partIndex
+                                ? { ...p, points: [...p.points, { text: "", marks: 1 }] }
+                                : p,
+                            ),
+                          )
+                        }
+                      >
+                        {t("answersReview.partAddPoint")}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       ) : null}
@@ -467,12 +655,24 @@ export function ExamPaperAnswersReview({
       {
         modelAnswer: string;
         points: PaperAnswerReviewPoint[];
+        parts?: PaperAnswerPartReview[];
         answerSource: PaperAnswerReviewRow["answerSource"];
         marksAreAiEstimate?: boolean;
       }
     >
   >({});
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [uncertainMatches, setUncertainMatches] = useState<UncertainTheoryMatch[]>([]);
+  const [replacePreviews, setReplacePreviews] = useState<
+    {
+      questionId: string;
+      sourceNumber: number;
+      currentModelAnswer: string;
+      proposedModelAnswer: string;
+      isApproved: boolean;
+    }[]
+  >([]);
+  const [lastAttachedFile, setLastAttachedFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [prepareNotice, setPrepareNotice] = useState<string | null>(null);
   const [focusId, setFocusId] = useState<string | null>(focusQuestionId ?? null);
@@ -488,10 +688,11 @@ export function ExamPaperAnswersReview({
     });
   };
 
-  const handleAttachTheorySolutions = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const formData = new FormData(event.currentTarget);
+  const runAttachTheorySolutions = (file: File, confirmReplace: boolean) => {
+    const formData = new FormData();
     formData.set("paperId", paperId);
+    formData.set("file", file);
+    if (confirmReplace) formData.set("confirmReplace", "true");
     setError(null);
     setPrepareNotice(t("answersReview.attachingSolutions"));
     startTransition(async () => {
@@ -506,24 +707,39 @@ export function ExamPaperAnswersReview({
         next[d.questionId] = {
           modelAnswer: d.modelAnswer,
           points: d.points,
+          parts: d.parts,
           answerSource: d.answerSource,
           marksAreAiEstimate: d.marksAreAiEstimate,
         };
       }
       setDraftOverrides(next);
+      setUncertainMatches(result.uncertainMatches ?? []);
+      setReplacePreviews(result.replacePreviews ?? []);
+      const baseSummary = t("answersReview.attachedSolutionsSummary", {
+        questions: result.questionsMatched,
+        parts: result.partsMatched,
+        subparts: result.subpartsMatched,
+        skipped: result.skippedApproved,
+      });
       setPrepareNotice(
-        t("answersReview.attachedSolutionsSummary", {
-          questions: result.questionsMatched,
-          parts: result.partsMatched,
-          subparts: result.subpartsMatched,
-          skipped: result.skippedApproved,
-        }),
+        result.unresolvedSubparts > 0
+          ? `${baseSummary} ${t("answersReview.attachedUnresolvedNote", { count: result.unresolvedSubparts })}`
+          : baseSummary,
       );
       if (!initialRows) {
         const refreshed = await listPaperAnswerReviewsAction(paperId);
         if ("ok" in refreshed) setRows(refreshed.rows);
       }
     });
+  };
+
+  const handleAttachTheorySolutions = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const file = formData.get("file");
+    if (!(file instanceof File) || file.size === 0) return;
+    setLastAttachedFile(file);
+    runAttachTheorySolutions(file, false);
   };
 
   const handleUseAiBulk = () => {
@@ -547,6 +763,7 @@ export function ExamPaperAnswersReview({
         next[d.questionId] = {
           modelAnswer: d.modelAnswer,
           points: d.points,
+          parts: d.parts,
           answerSource: d.answerSource,
           marksAreAiEstimate: d.marksAreAiEstimate,
         };
@@ -574,11 +791,16 @@ export function ExamPaperAnswersReview({
         const override = draftOverrides[r.questionId];
         const modelAnswer = (override?.modelAnswer || r.modelAnswer).trim();
         const points = meaningfulPoints(override?.points?.length ? override.points : r.points);
+        const activeParts = override?.parts ?? r.parts ?? [];
+        const unresolvedPartKeys = activeParts
+          .filter((p) => p.unresolved && !p.modelAnswer.trim())
+          .map((p) => p.partKey);
         return {
           questionId: r.questionId,
           modelAnswer,
           points,
           expectedUpdatedAt: r.updatedAt,
+          unresolvedPartKeys,
         };
       })
       .filter((item) => item.modelAnswer.length > 0 && item.points.length > 0);
@@ -592,12 +814,23 @@ export function ExamPaperAnswersReview({
         setError(t(`answersReview.errors.${result.error}` as "answersReview.errors.saveFailed"));
         return;
       }
-      setPrepareNotice(
-        t("answersReview.bulkApproveSummary", {
-          approved: result.approved,
-          failed: result.failed,
-        }),
-      );
+      const blocked = result.errors.filter((e) => e.error === "headingOnly" || e.error === "unresolvedParts");
+      const baseSummary = t("answersReview.bulkApproveSummary", {
+        approved: result.approved,
+        failed: result.failed,
+      });
+      if (blocked.length > 0) {
+        const details = blocked
+          .map((b) =>
+            b.unresolvedPartKeys?.length
+              ? `(${b.unresolvedPartKeys.join(", ")})`
+              : b.error,
+          )
+          .join("; ");
+        setPrepareNotice(`${baseSummary} ${t("answersReview.bulkBlockedNote", { count: blocked.length, details })}`);
+      } else {
+        setPrepareNotice(baseSummary);
+      }
       setSelectedIds(new Set());
       setDraftOverrides({});
       router.refresh();
@@ -777,6 +1010,68 @@ export function ExamPaperAnswersReview({
           </button>
         </p>
       ) : null}
+      {uncertainMatches.length > 0 ? (
+        <div
+          className={styles.reviewRecovery}
+          role="region"
+          data-testid="paper-answer-uncertain-matches"
+          style={{ marginBottom: "0.75rem" }}
+        >
+          <p className={common.label}>
+            {t("answersReview.uncertainMatchesTitle", { count: uncertainMatches.length })}
+          </p>
+          <ul style={{ margin: "0.4rem 0 0", paddingLeft: "1.1rem", display: "flex", flexDirection: "column", gap: "0.4rem" }}>
+            {uncertainMatches.map((item, idx) => (
+              <li key={idx} style={{ fontSize: "0.86rem" }}>
+                <strong>{t("answersReview.uncertainMatchDestination", { destination: item.intendedDestination })}</strong>
+                {item.sourceExcerpt ? <div>“{item.sourceExcerpt}”</div> : null}
+                <div className={styles.meta}>{item.reason}</div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {replacePreviews.length > 0 ? (
+        <div
+          className={styles.reviewRecovery}
+          role="region"
+          data-testid="paper-answer-replace-previews"
+          style={{ marginBottom: "0.75rem" }}
+        >
+          <p className={common.label}>
+            {t("answersReview.replacePreviewTitle", { count: replacePreviews.length })}
+          </p>
+          <p className={styles.meta}>{t("answersReview.replacePreviewBody")}</p>
+          <ul style={{ margin: "0.4rem 0", paddingLeft: "1.1rem", display: "flex", flexDirection: "column", gap: "0.4rem" }}>
+            {replacePreviews.map((prev) => (
+              <li key={prev.questionId} style={{ fontSize: "0.84rem" }}>
+                <strong>Q{prev.sourceNumber}</strong>: {prev.proposedModelAnswer.slice(0, 140)}
+                {prev.proposedModelAnswer.length > 140 ? "…" : ""}
+              </li>
+            ))}
+          </ul>
+          <div className={styles.reviewActions}>
+            {lastAttachedFile ? (
+              <button
+                type="button"
+                className={cn(styles.btn, styles.btnPrimary)}
+                disabled={pending}
+                onClick={() => runAttachTheorySolutions(lastAttachedFile, true)}
+              >
+                {t("answersReview.replacePreviewConfirm")}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className={cn(styles.btn, styles.btnSecondary)}
+              disabled={pending}
+              onClick={() => setReplacePreviews([])}
+            >
+              {t("answersReview.replacePreviewDismiss")}
+            </button>
+          </div>
+        </div>
+      ) : null}
       {rows?.length === 0 ? <p className={styles.meta}>{t("answersReview.empty")}</p> : null}
       {rows?.length ? (
         <div className={styles.reviewList}>
@@ -787,6 +1082,7 @@ export function ExamPaperAnswersReview({
                   ...row,
                   modelAnswer: row.staffApproved ? row.modelAnswer : override.modelAnswer || row.modelAnswer,
                   points: row.staffApproved ? row.points : override.points.length ? override.points : row.points,
+                  parts: row.staffApproved ? row.parts : override.parts?.length ? override.parts : row.parts,
                   answerSource: row.staffApproved ? row.answerSource : override.answerSource || row.answerSource,
                 }
               : row;

@@ -21,6 +21,7 @@ import {
   summarizePrepareReport,
   validatePointsAgainstScheme,
   type AnswerSource,
+  type PaperAnswerPartReview,
   type PaperAnswerReviewRow,
   type SuggestionApproval,
 } from "@/lib/content/paper-answers-review";
@@ -31,11 +32,34 @@ import { signEpsAssetPaths } from "@/lib/content/sign-eps-assets";
 import { buildProposedTheoryMarkingGuide } from "@/lib/content/theory-ai-guide-draft";
 import {
   extractTheorySolutionsFromDocx,
+  isHeadingOnlyTheoryAnswer,
   matchTheorySolutionsToPaperQuestions,
+  type UncertainTheoryMatch,
 } from "@/lib/import/theory-solution-import";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const REVIEW_DRAFT_KEY = "paper_review_draft";
+
+const ROMAN_SORT: Record<string, number> = {
+  i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10,
+};
+
+function comparePartKeys(a: string, b: string): number {
+  const pa = a.toLowerCase().split(".");
+  const pb = b.toLowerCase().split(".");
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i += 1) {
+    const sa = pa[i] ?? "";
+    const sb = pb[i] ?? "";
+    if (sa === sb) continue;
+    if (sa in ROMAN_SORT && sb in ROMAN_SORT) return ROMAN_SORT[sa] - ROMAN_SORT[sb];
+    const na = Number(sa);
+    const nb = Number(sb);
+    if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb;
+    return sa.localeCompare(sb);
+  }
+  return 0;
+}
 
 function plainPreview(text: string, max = 160) {
   const plain = text
@@ -94,23 +118,61 @@ export async function listPaperAnswerReviewsAction(
       isReviewDraft: boolean;
     }
   >();
+  const childSuggestionsByPartId = new Map<string, string>();
+  const partsByQuestion = new Map<
+    string,
+    { id: string; key: string; label: string | null; prompt: string; marks: number | null }[]
+  >();
+
   if (theoryIds.length) {
-    const { data: suggestions } = await supabase
-      .from("theory_suggested_solutions")
-      .select("question_id, working_content, approval_status, provenance, part_id, stable_key")
-      .in("question_id", theoryIds);
+    const [{ data: suggestions }, { data: partRows }] = await Promise.all([
+      supabase
+        .from("theory_suggested_solutions")
+        .select("question_id, working_content, approval_status, provenance, part_id, stable_key")
+        .in("question_id", theoryIds),
+      supabase
+        .from("theory_question_parts")
+        .select("id, question_id, stable_key, source_label, prompt, marks, display_order")
+        .in("question_id", theoryIds)
+        .order("display_order", { ascending: true }),
+    ]);
+
+    for (const pRow of partRows ?? []) {
+      const qid = String(pRow.question_id);
+      const list = partsByQuestion.get(qid) ?? [];
+      list.push({
+        id: String(pRow.id),
+        key: String(pRow.stable_key ?? pRow.source_label ?? "").replace(/\//g, "."),
+        label: pRow.source_label ? String(pRow.source_label) : null,
+        prompt: String(pRow.prompt ?? ""),
+        marks: pRow.marks != null ? Number(pRow.marks) : null,
+      });
+      partsByQuestion.set(qid, list);
+    }
+    for (const list of partsByQuestion.values()) {
+      list.sort((a, b) => comparePartKeys(a.key, b.key));
+    }
+
     for (const row of suggestions ?? []) {
-      if (row.part_id != null) continue;
       const text = suggestionBlocksToText(row.working_content);
-      const points = suggestionPointsFromContent(row.working_content);
-      if (!text && !points.length) continue;
+      const points = suggestionPointsFromContent(row.working_content).filter(
+        (p) => !isHeadingOnlyTheoryAnswer(p.text),
+      );
+      if (row.part_id != null) {
+        if (text && !isHeadingOnlyTheoryAnswer(text)) {
+          childSuggestionsByPartId.set(String(row.part_id), text);
+        }
+        continue;
+      }
+      const cleanRootText = isHeadingOnlyTheoryAnswer(text) ? "" : text;
+      if (!cleanRootText && !points.length) continue;
       const questionId = String(row.question_id);
       const isReviewDraft = row.stable_key === REVIEW_DRAFT_KEY;
       const existing = suggestionByQuestion.get(questionId);
       // Prefer the paper_review_draft when present so Suggest reload keeps the editable draft.
       if (existing && !isReviewDraft) continue;
       suggestionByQuestion.set(questionId, {
-        text,
+        text: cleanRootText,
         points,
         approval: row.approval_status === "approved" ? "approved" : "unapproved",
         provenance: String(row.provenance ?? "extracted_suggestion"),
@@ -140,23 +202,54 @@ export async function listPaperAnswerReviewsAction(
     const printedMarks = extractPrintedMarks(questionText);
     const staffAnswer = String(question.model_answer ?? "").trim();
     const imported = suggestionByQuestion.get(String(member.question_id));
-    const importedSuggestion = imported?.text ?? "";
-    const importedPoints = imported?.points ?? [];
-    const hasStaffModelAnswer = Boolean(staffAnswer);
-    const hasStaffPoints = staffPoints.length > 0;
-    const staffApproved = isUsableStaffRubric(questionText, staffAnswer, staffPoints);
+    const qParts = partsByQuestion.get(String(member.question_id)) ?? [];
+
+    // Reassemble child part answers from theory_suggested_solutions (never lost on import!)
+    const partInputs = qParts.map((p) => ({
+      key: p.key,
+      label: p.label,
+      prompt: p.prompt,
+      marks: p.marks,
+      answer: childSuggestionsByPartId.get(p.id) ?? null,
+    }));
+    const childAssembledText = partInputs
+      .filter((p) => p.answer && !isHeadingOnlyTheoryAnswer(p.answer))
+      .map((p) => `(${p.key.split(".").join(")(")}) ${p.answer}`)
+      .join("\n\n")
+      .trim();
+
+    const importedSuggestion =
+      (imported?.text && !isHeadingOnlyTheoryAnswer(imported.text) ? imported.text : "") ||
+      childAssembledText;
+    const importedPoints = (imported?.points ?? []).filter((p) => !isHeadingOnlyTheoryAnswer(p.text));
+    const hasStaffModelAnswer = Boolean(staffAnswer) && !isHeadingOnlyTheoryAnswer(staffAnswer);
+    const hasStaffPoints = staffPoints.length > 0 && staffPoints.some((p) => !isHeadingOnlyTheoryAnswer(p.text));
+    const staffApproved =
+      hasStaffModelAnswer && hasStaffPoints && isUsableStaffRubric(questionText, staffAnswer, staffPoints);
     const modelAnswer = staffApproved
       ? staffAnswer
       : hasStaffModelAnswer && !isPromptDerivedText(questionText, staffAnswer)
         ? staffAnswer
-        : importedSuggestion || staffAnswer;
+        : importedSuggestion || (hasStaffModelAnswer ? staffAnswer : "");
+    const partBreakdown =
+      partInputs.length > 0 || Boolean(modelAnswer)
+        ? buildProposedTheoryMarkingGuide({
+            questionText,
+            parts: partInputs,
+            matchedSolution: modelAnswer || null,
+            sourceMaximum: printedMarks ?? paperMarks,
+            sourceMaximumIsPrinted: printedMarks != null,
+          })
+        : null;
     const points = staffApproved
       ? staffPoints
       : hasStaffPoints && staffPoints.some((point) => !isPromptDerivedText(questionText, point.text))
         ? staffPoints.filter((point) => !isPromptDerivedText(questionText, point.text))
         : importedPoints.length
           ? importedPoints
-          : staffPoints;
+          : partBreakdown?.points.length
+            ? partBreakdown.points
+            : staffPoints;
     const answerSource: AnswerSource = staffApproved
       ? "staff"
       : imported?.isReviewDraft && imported.draftSource
@@ -166,7 +259,11 @@ export async function listPaperAnswerReviewsAction(
           : hasStaffModelAnswer
             ? "staff"
             : "none";
-    const studentMaximum = printedMarks ?? paperMarks;
+    const studentMaximum =
+      printedMarks ??
+      (partBreakdown && partBreakdown.parts.length > 1 && (paperMarks == null || paperMarks < partBreakdown.parts.length)
+        ? partBreakdown.proposedMaximum
+        : paperMarks);
     const creditCap = detectCreditCapFromStem(questionText, 1, studentMaximum);
     const marksValidation =
       points.length || modelAnswer
@@ -181,6 +278,7 @@ export async function listPaperAnswerReviewsAction(
       questionText,
       modelAnswer,
       points,
+      parts: partBreakdown?.parts,
       paperMarks,
       printedMarks,
       marksSource: resolveMarksSource({
@@ -234,7 +332,17 @@ export async function approvePaperTheoryAnswerAction(input: {
   expectedUpdatedAt: string;
 }): Promise<
   | { ok: true; updatedAt: string }
-  | { error: "permission" | "invalid" | "conflict" | "saveFailed" | "protected" | "marksMismatch" | "promptDerived" }
+  | {
+      error:
+        | "permission"
+        | "invalid"
+        | "conflict"
+        | "saveFailed"
+        | "protected"
+        | "marksMismatch"
+        | "promptDerived"
+        | "headingOnly";
+    }
 > {
   const gate = await requireAdminPermission("content.edit");
   if (!gate.ok) return { error: "permission" };
@@ -242,6 +350,9 @@ export async function approvePaperTheoryAnswerAction(input: {
   const modelAnswer = input.modelAnswer.trim();
   const points = meaningfulPoints(input.points);
   if (!modelAnswer || !points.length) return { error: "invalid" };
+  if (isHeadingOnlyTheoryAnswer(modelAnswer) || points.every((p) => isHeadingOnlyTheoryAnswer(p.text))) {
+    return { error: "headingOnly" };
+  }
 
   const supabase = await createSupabaseServerClient();
   const { data: membership } = await supabase
@@ -264,8 +375,17 @@ export async function approvePaperTheoryAnswerAction(input: {
   if (!isUsableStaffRubric(questionText, modelAnswer, points)) return { error: "promptDerived" };
 
   const printed = extractPrintedMarks(questionText);
+  const paperMarks = membership?.marks != null ? Number(membership.marks) : null;
+  const pointsSum = points.reduce((sum, p) => sum + p.marks, 0);
+  // Only enforce paperMarks mismatch when marks were printed on the paper OR single-point paperMarks matches.
+  // For multi-part questions with an unallocated/placeholder paperMarks (e.g. 2 marks on a 4-part question),
+  // allow the approved whole-question marking points total to stand.
   const maximum =
-    membership?.marks != null ? Number(membership.marks) : printed;
+    printed != null
+      ? printed
+      : paperMarks != null && points.length <= 1
+        ? paperMarks
+        : null;
   const creditCap = detectCreditCapFromStem(questionText, 1, maximum);
   const validation = validatePointsAgainstScheme(points, maximum, creditCap);
   if (validation.mismatch) return { error: "marksMismatch" };
@@ -537,16 +657,27 @@ export async function attachPaperTheorySolutionsAction(formData: FormData): Prom
       questionsMatched: number;
       partsMatched: number;
       subpartsMatched: number;
+      unresolvedSubparts: number;
       skippedApproved: number;
       unmatchedSolutions: number;
+      uncertainMatches: UncertainTheoryMatch[];
+      replacePreviews: {
+        questionId: string;
+        sourceNumber: number;
+        currentModelAnswer: string;
+        proposedModelAnswer: string;
+        isApproved: boolean;
+      }[];
       drafts: {
         questionId: string;
         sourceNumber: number;
         modelAnswer: string;
         points: { text: string; marks: number }[];
+        parts: PaperAnswerPartReview[];
         proposedMaximum: number;
         marksAreAiEstimate: boolean;
         answerSource: AnswerSource;
+        unresolvedPartKeys: string[];
       }[];
     }
   | { error: "permission" | "invalid" | "extractFailed" | "noTheorySolutions" | "loadFailed" | "saveFailed" }
@@ -556,6 +687,7 @@ export async function attachPaperTheorySolutionsAction(formData: FormData): Prom
 
   const paperId = formData.get("paperId");
   const file = formData.get("file");
+  const confirmReplace = formData.get("confirmReplace") === "true";
   if (!isUuid(paperId) || !(file instanceof File) || file.size === 0) return { error: "invalid" };
 
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -571,7 +703,7 @@ export async function attachPaperTheorySolutionsAction(formData: FormData): Prom
   const qIds = listed.rows.map((r) => r.questionId);
   const { data: partRows } = await supabase
     .from("theory_question_parts")
-    .select("question_id, part_key, label, prompt, marks, display_order")
+    .select("question_id, stable_key, source_label, prompt, marks, display_order")
     .in("question_id", qIds)
     .order("display_order", { ascending: true });
 
@@ -580,12 +712,15 @@ export async function attachPaperTheorySolutionsAction(formData: FormData): Prom
     const qid = String(row.question_id);
     const list = partsByQuestion.get(qid) ?? [];
     list.push({
-      key: String(row.part_key ?? row.label ?? ""),
-      label: row.label ? String(row.label) : null,
+      key: String(row.stable_key ?? row.source_label ?? "").replace(/\//g, "."),
+      label: row.source_label ? String(row.source_label) : null,
       prompt: String(row.prompt ?? ""),
       marks: row.marks != null ? Number(row.marks) : null,
     });
     partsByQuestion.set(qid, list);
+  }
+  for (const list of partsByQuestion.values()) {
+    list.sort((a, b) => comparePartKeys(a.key, b.key));
   }
 
   const targets = listed.rows.map((row) => ({
@@ -593,40 +728,84 @@ export async function attachPaperTheorySolutionsAction(formData: FormData): Prom
     sourceNumber: row.sourceNumber,
     displayOrder: row.displayOrder,
     questionText: row.questionText,
-    marks: row.studentMaximum ?? row.printedMarks ?? row.paperMarks,
+    marks: row.printedMarks ?? row.paperMarks,
     parts: partsByQuestion.get(row.questionId) ?? [],
   }));
 
   const report = matchTheorySolutionsToPaperQuestions(extracted.solutions, targets);
 
   let skippedApproved = 0;
+  const replacePreviews: {
+    questionId: string;
+    sourceNumber: number;
+    currentModelAnswer: string;
+    proposedModelAnswer: string;
+    isApproved: boolean;
+  }[] = [];
   const drafts: {
     questionId: string;
     sourceNumber: number;
     modelAnswer: string;
     points: { text: string; marks: number }[];
+    parts: PaperAnswerPartReview[];
     proposedMaximum: number;
     marksAreAiEstimate: boolean;
     answerSource: AnswerSource;
+    unresolvedPartKeys: string[];
   }[] = [];
 
   for (const match of report.matched) {
     const row = listed.rows.find((r) => r.questionId === match.questionId);
     if (!row) continue;
-    // Preserve any existing staff-approved scheme and source marks.
-    if (row.staffApproved) {
-      skippedApproved += 1;
-      continue;
+
+    const baseParts = partsByQuestion.get(row.questionId) ?? [];
+    const matchedByPartKey = new Map<string, string[]>();
+    for (const ms of match.matchedSubparts) {
+      const arr = matchedByPartKey.get(ms.partKey.toLowerCase()) ?? [];
+      arr.push(ms.text);
+      matchedByPartKey.set(ms.partKey.toLowerCase(), arr);
     }
 
-    const parts = partsByQuestion.get(row.questionId) ?? [];
-    const sourceMax = row.studentMaximum ?? row.printedMarks ?? row.paperMarks;
+    const enrichedParts = baseParts.map((p) => {
+      const k = p.key.toLowerCase();
+      const direct = matchedByPartKey.get(k);
+      const childLines = !direct
+        ? Array.from(matchedByPartKey.entries())
+            .filter(([mk]) => mk.startsWith(`${k}.`))
+            .map(([mk, vals]) => `(${mk.split(".")[1]}) ${vals.join("\n")}`)
+        : [];
+      const answer = direct ? direct.join("\n") : childLines.length ? childLines.join("\n") : null;
+      return { ...p, answer };
+    });
+
     const guide = buildProposedTheoryMarkingGuide({
       questionText: row.questionText,
-      parts,
+      parts: enrichedParts,
       matchedSolution: match.modelAnswer,
-      sourceMaximum: sourceMax,
+      sourceMaximum: row.printedMarks,
+      sourceMaximumIsPrinted: row.printedMarks != null,
     });
+
+    const hasProtectedStaffEdit =
+      row.staffApproved ||
+      (row.hasStaffModelAnswer &&
+        !isHeadingOnlyTheoryAnswer(row.modelAnswer) &&
+        row.answerSource === "staff");
+
+    // Preserve staff edits and approved guides unless the admin explicitly confirmed replacement after preview.
+    if (hasProtectedStaffEdit && !confirmReplace) {
+      skippedApproved += 1;
+      if (row.modelAnswer.trim() !== guide.modelAnswer.trim()) {
+        replacePreviews.push({
+          questionId: row.questionId,
+          sourceNumber: match.sourceNumber,
+          currentModelAnswer: row.modelAnswer,
+          proposedModelAnswer: guide.modelAnswer,
+          isApproved: row.staffApproved,
+        });
+      }
+      continue;
+    }
 
     const saved = await persistReviewDraft(
       supabase,
@@ -642,9 +821,11 @@ export async function attachPaperTheorySolutionsAction(formData: FormData): Prom
       sourceNumber: match.sourceNumber,
       modelAnswer: guide.modelAnswer,
       points: guide.points,
+      parts: guide.parts,
       proposedMaximum: guide.proposedMaximum,
       marksAreAiEstimate: guide.marksAreAiEstimate,
       answerSource: "imported",
+      unresolvedPartKeys: guide.unresolvedPartKeys,
     });
   }
 
@@ -654,8 +835,11 @@ export async function attachPaperTheorySolutionsAction(formData: FormData): Prom
     questionsMatched: report.totalQuestionsMatched,
     partsMatched: report.totalPartsMatched,
     subpartsMatched: report.totalSubpartsMatched,
+    unresolvedSubparts: report.totalUnresolvedSubparts,
     skippedApproved,
     unmatchedSolutions: report.unmatchedSolutions.length,
+    uncertainMatches: report.uncertainMatches,
+    replacePreviews,
     drafts,
   };
 }
@@ -678,10 +862,12 @@ export async function useAiForTheoryMarkingAction(input: {
         questionId: string;
         modelAnswer: string;
         points: { text: string; marks: number }[];
+        parts: PaperAnswerPartReview[];
         proposedMaximum: number;
         marksSource: "source" | "ai_estimate";
         marksAreAiEstimate: boolean;
         answerSource: AnswerSource;
+        unresolvedPartKeys: string[];
       }[];
     }
   | { error: "permission" | "invalid" | "loadFailed" }
@@ -702,7 +888,7 @@ export async function useAiForTheoryMarkingAction(input: {
   const supabase = await createSupabaseServerClient();
   const { data: partRows } = await supabase
     .from("theory_question_parts")
-    .select("question_id, part_key, label, prompt, marks, display_order")
+    .select("question_id, stable_key, source_label, prompt, marks, display_order")
     .in(
       "question_id",
       selectedRows.map((r) => r.questionId),
@@ -714,12 +900,15 @@ export async function useAiForTheoryMarkingAction(input: {
     const qid = String(row.question_id);
     const list = partsByQuestion.get(qid) ?? [];
     list.push({
-      key: String(row.part_key ?? row.label ?? ""),
-      label: row.label ? String(row.label) : null,
+      key: String(row.stable_key ?? row.source_label ?? "").replace(/\//g, "."),
+      label: row.source_label ? String(row.source_label) : null,
       prompt: String(row.prompt ?? ""),
       marks: row.marks != null ? Number(row.marks) : null,
     });
     partsByQuestion.set(qid, list);
+  }
+  for (const list of partsByQuestion.values()) {
+    list.sort((a, b) => comparePartKeys(a.key, b.key));
   }
 
   let preservedApproved = 0;
@@ -728,10 +917,12 @@ export async function useAiForTheoryMarkingAction(input: {
     questionId: string;
     modelAnswer: string;
     points: { text: string; marks: number }[];
+    parts: PaperAnswerPartReview[];
     proposedMaximum: number;
     marksSource: "source" | "ai_estimate";
     marksAreAiEstimate: boolean;
     answerSource: AnswerSource;
+    unresolvedPartKeys: string[];
   }[] = [];
 
   for (const row of selectedRows) {
@@ -741,15 +932,20 @@ export async function useAiForTheoryMarkingAction(input: {
       continue;
     }
 
-    const parts = partsByQuestion.get(row.questionId) ?? [];
-    const sourceMax = row.studentMaximum ?? row.printedMarks ?? row.paperMarks;
-    const matchedSolution = row.importedSuggestion?.trim() || (row.hasStaffModelAnswer ? row.modelAnswer.trim() : "");
+    const rowPartMap = new Map((row.parts ?? []).map((p) => [p.partKey.toLowerCase(), p.modelAnswer]));
+    const parts = (partsByQuestion.get(row.questionId) ?? []).map((p) => ({
+      ...p,
+      answer: rowPartMap.get(p.key.toLowerCase()) || null,
+    }));
+    const rawSolution = row.importedSuggestion?.trim() || (row.hasStaffModelAnswer ? row.modelAnswer.trim() : "");
+    const matchedSolution = isHeadingOnlyTheoryAnswer(rawSolution) ? "" : rawSolution;
 
     const guide = buildProposedTheoryMarkingGuide({
       questionText: row.questionText,
       parts,
       matchedSolution: matchedSolution || null,
-      sourceMaximum: sourceMax,
+      sourceMaximum: row.printedMarks,
+      sourceMaximumIsPrinted: row.printedMarks != null,
     });
 
     const saved = await persistReviewDraft(
@@ -768,10 +964,12 @@ export async function useAiForTheoryMarkingAction(input: {
       questionId: row.questionId,
       modelAnswer: guide.modelAnswer,
       points: guide.points,
+      parts: guide.parts,
       proposedMaximum: guide.proposedMaximum,
       marksSource: guide.marksSource,
       marksAreAiEstimate: guide.marksAreAiEstimate,
       answerSource: guide.answerSource,
+      unresolvedPartKeys: guide.unresolvedPartKeys,
     });
   }
 
@@ -789,6 +987,7 @@ export async function useAiForTheoryMarkingAction(input: {
  * Bulk-approves proposed/edited theory marking guides in one action, saving each guide
  * to `questions.model_answer` + `theory_marking_points` so every student answering the
  * same question is marked against the exact same approved criteria.
+ * Blocks heading-only guides and guides with unresolved answerable parts.
  */
 export async function bulkApprovePaperTheoryAnswersAction(input: {
   paperId: string;
@@ -797,9 +996,15 @@ export async function bulkApprovePaperTheoryAnswersAction(input: {
     modelAnswer: string;
     points: { text: string; marks: number }[];
     expectedUpdatedAt: string;
+    unresolvedPartKeys?: string[];
   }[];
 }): Promise<
-  | { ok: true; approved: number; failed: number; errors: { questionId: string; error: string }[] }
+  | {
+      ok: true;
+      approved: number;
+      failed: number;
+      errors: { questionId: string; error: string; unresolvedPartKeys?: string[] }[];
+    }
   | { error: "permission" | "invalid" }
 > {
   const gate = await requireAdminPermission("content.edit");
@@ -810,9 +1015,23 @@ export async function bulkApprovePaperTheoryAnswersAction(input: {
 
   let approved = 0;
   let failed = 0;
-  const errors: { questionId: string; error: string }[] = [];
+  const errors: { questionId: string; error: string; unresolvedPartKeys?: string[] }[] = [];
 
   for (const item of input.items) {
+    if (isHeadingOnlyTheoryAnswer(item.modelAnswer)) {
+      failed += 1;
+      errors.push({ questionId: item.questionId, error: "headingOnly" });
+      continue;
+    }
+    if (item.unresolvedPartKeys && item.unresolvedPartKeys.length > 0) {
+      failed += 1;
+      errors.push({
+        questionId: item.questionId,
+        error: "unresolvedParts",
+        unresolvedPartKeys: item.unresolvedPartKeys,
+      });
+      continue;
+    }
     const res = await approvePaperTheoryAnswerAction({
       paperId: input.paperId,
       questionId: item.questionId,

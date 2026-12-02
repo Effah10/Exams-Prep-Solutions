@@ -22,6 +22,18 @@ export type PaperAnswerFigure = {
   unreadable: boolean;
 };
 
+export type PaperAnswerPartReview = {
+  partKey: string;
+  label: string;
+  prompt: string;
+  modelAnswer: string;
+  points: PaperAnswerReviewPoint[];
+  maximumMarks: number;
+  marksSource: "source" | "ai_estimate";
+  creditCap: number | null;
+  unresolved: boolean;
+};
+
 export type PaperAnswerReviewRow = {
   questionId: string;
   sourceNumber: number | null;
@@ -31,6 +43,8 @@ export type PaperAnswerReviewRow = {
   questionText: string;
   modelAnswer: string;
   points: PaperAnswerReviewPoint[];
+  /** Per-part breakdown for multi-part theory questions (prompt, model answer, marking points, subtotal). */
+  parts?: PaperAnswerPartReview[];
   paperMarks: number | null;
   printedMarks: number | null;
   marksSource: MarksSource;
