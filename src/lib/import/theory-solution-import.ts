@@ -464,10 +464,11 @@ function scoreLineForSubpartPrompt(line: string, prompt: string): number {
     score += 10;
   }
 
-  // Colon-prefixed key matching (e.g. "Growth: Nitrogen (N)")
-  const colonIdx = line.indexOf(":");
+  // Colon-prefixed key matching (e.g. "Growth: Nitrogen (N)" or "(α) Hydrogen: It is used...")
+  const strippedGreekLine = line.replace(/^\s*\((?:α|β|γ|δ)\)\s*/i, "");
+  const colonIdx = strippedGreekLine.indexOf(":");
   if (colonIdx > 0 && colonIdx <= 65) {
-    const prefix = normalizeText(line.slice(0, colonIdx));
+    const prefix = normalizeText(strippedGreekLine.slice(0, colonIdx));
     if (prefix.length >= 4 && (normPrompt === prefix || normPrompt.includes(prefix) || prefix.includes(normPrompt))) {
       score += 8;
     }

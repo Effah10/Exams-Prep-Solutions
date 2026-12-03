@@ -175,19 +175,21 @@ function contentBlock(block: Block, kind?: TheoryContentBlock["kind"], runs?: Ru
   };
 }
 
-type Marker = { label: string; level: "letter" | "roman"; consumed: number };
+type Marker = { label: string; level: "letter" | "roman" | "greek"; consumed: number };
 
 function leadingMarkers(text: string): Marker[] {
   const markers: Marker[] = [];
   let offset = 0;
   let rest = text;
-  for (let count = 0; count < 2; count += 1) {
+  for (let count = 0; count < 3; count += 1) {
     const roman = /^\s*(?:\((i{1,3}|iv|v|vi{0,3}|ix|x)\)|((?:i{1,3}|iv|v|vi{0,3}|ix|x))[.)])\s*/i.exec(rest);
     const letter = /^\s*(?:\(([a-h])\)|([a-h])[.)])\s*/i.exec(rest);
-    const match = roman ?? letter;
+    const greek = /^\s*(?:\(([αβγδ])\)|([αβγδ])[.)])\s*/i.exec(rest);
+    const match = roman ?? letter ?? greek;
     if (!match) break;
     const label = (match[1] ?? match[2]).toLowerCase();
-    markers.push({ label, level: roman ? "roman" : "letter", consumed: offset + match[0].length });
+    const level: Marker["level"] = roman ? "roman" : letter ? "letter" : "greek";
+    markers.push({ label, level, consumed: offset + match[0].length });
     offset += match[0].length;
     rest = text.slice(offset);
   }
@@ -573,6 +575,17 @@ function parseQuestion(
       }
     }
 
+    if (marker?.level === "greek" && !answerMode) {
+      const parent = (active && active !== activeLetter && activeLetter?.parts.includes(active))
+        ? active
+        : (activeLetter?.parts.at(-1) as MutablePart | undefined) ?? activeLetter;
+      if (parent) {
+        const child = newPart(marker.label, markerText, block.index);
+        parent.parts.push(child);
+        continue;
+      }
+    }
+
     if (marker?.level === "letter" && answerMode) {
       // After inferred marking points (not SUGGESTED SOLUTION), a command-led letter resumes parts.
       if (!explicitAnswerSection && (COMMAND.test(markerText) || looksLikeTheoryPrompt(markerText))) {
@@ -736,6 +749,7 @@ function parsePassagePartList(blocks: Block[]): MutablePart[] {
       const body = consumed ? runsToRich(dropChars(block.runs, consumed)) : runsToRich(block.runs);
       const letter = markers.find((m) => m.level === "letter");
       const roman = markers.find((m) => m.level === "roman");
+      const greek = markers.find((m) => m.level === "greek");
 
       if (letter) {
         activeLetter = newPart(letter.label, roman ? "" : body, block.index);
@@ -755,6 +769,13 @@ function parsePassagePartList(blocks: Block[]): MutablePart[] {
         const fallback = newPart(roman.label, body, block.index);
         parts.push(fallback);
         active = fallback;
+      } else if (greek) {
+        const parent = (active && active !== activeLetter && activeLetter?.parts.includes(active))
+          ? active
+          : (activeLetter?.parts.at(-1) as MutablePart | undefined) ?? activeLetter;
+        if (parent) {
+          parent.parts.push(newPart(greek.label, body, block.index));
+        }
       }
       continue;
     }

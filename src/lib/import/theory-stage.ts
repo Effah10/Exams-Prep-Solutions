@@ -397,9 +397,16 @@ export function theoryScopeText(tree: TheoryContentTree | null | undefined) {
   return collectScopeText(tree).combined;
 }
 
+const GREEK_KEY_MAP: Record<string, string> = {
+  "α": "alpha",
+  "β": "beta",
+  "γ": "gamma",
+  "δ": "delta",
+};
+
 function contentPart(part: TheoryPart, parentKey: string | null, index: number): TheoryContentPart {
   const label = part.label.trim();
-  const keyLabel = label.toLowerCase();
+  const keyLabel = GREEK_KEY_MAP[label.toLowerCase()] ?? label.toLowerCase();
   if (!LABEL_KEY.test(keyLabel)) throw new Error(`theory_label:${label}`);
   const stableKey = parentKey ? `${parentKey}/${keyLabel}` : keyLabel;
   const suggestion = suggestionContent(part.suggestedAnswer);

@@ -12,6 +12,8 @@ export type TheoryGuidePartInput = {
   marks: number | null;
   /** Matched or existing answer specifically for this part/subpart, when known. */
   answer?: string | null;
+  /** Saved marking points specifically for this part/subpart, when known. */
+  savedPoints?: PaperAnswerReviewPoint[] | null;
 };
 
 export type ProposedTheoryPartGuide = {
@@ -39,6 +41,98 @@ export type ProposedTheoryMarkingGuide = {
 
 function cleanLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
+}
+
+const HEADING_LEAD_RE =
+  /^(uses|applications|precautions|functions|importance|advantages|disadvantages|reasons|causes|effects|ways|steps|methods|types|examples|factors|characteristics|properties|features|benefits|roles|sources|conditions|differences|similarities|noble\s+gases\s+present\s+in\s+the\s+air)\b/i;
+
+const EXPLANATORY_VERB_RE =
+  /\b(is|are|was|were|refers?\s+to|helps?|used\s+to|prevents?|allows?|enables?|causes?|produces?|involves?|consists?|means?|occurs?|forms?|converts?|transfers?|protects?|provides?|reduces?|increases?|removes?|destroys?|contains?)\b/i;
+
+function contentWordSet(text: string): Set<string> {
+  const stop = new Set([
+    "a", "an", "the", "of", "in", "on", "to", "for", "by", "as", "at", "and", "or", "with", "from",
+    "state", "name", "list", "give", "mention", "explain", "describe", "define", "what", "why", "how",
+    "two", "three", "four", "five", "six", "any", "briefly", "used", "taken", "present",
+  ]);
+  return new Set(
+    text
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, " ")
+      .split(/\s+/)
+      .filter((w) => w.length >= 3 && !stop.has(w)),
+  );
+}
+
+/**
+ * Returns true for non-credit title/heading lines that restate a question prompt inside a DOCX
+ * answer sheet (e.g. "Uses of DNA testing in humans.", "Noble gases present in the air",
+ * "Precautions taken by farmers to minimize post-harvest losses of cereals in Ghana.").
+ */
+export function isNonCreditAnswerHeading(line: string, prompt?: string): boolean {
+  const cleaned = cleanLine(line);
+  if (!cleaned) return true;
+  if (isHeadingOnlyTheoryAnswer(cleaned)) return true;
+  if (cleaned.endsWith(":")) return true;
+  const words = cleaned.split(/\s+/);
+  if (words.length <= 18 && HEADING_LEAD_RE.test(cleaned) && !EXPLANATORY_VERB_RE.test(cleaned)) {
+    return true;
+  }
+  if (prompt && words.length <= 18 && !EXPLANATORY_VERB_RE.test(cleaned)) {
+    const lineWords = contentWordSet(cleaned);
+    const promptWords = contentWordSet(prompt);
+    if (lineWords.size >= 2 && promptWords.size >= 2) {
+      let overlap = 0;
+      for (const w of lineWords) {
+        if (promptWords.has(w)) overlap += 1;
+      }
+      if (overlap / lineWords.size >= 0.7) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Extracts saved marking points grouped by full normalized leaf part key (e.g. `a.i`, `b.i`, `c.ii`, `a`)
+ * from `theory_marking_points` rows prefixed with `(a)(i) ...` or `(a) ...`.
+ */
+export function extractSavedPartGuideMap(
+  points: readonly PaperAnswerReviewPoint[],
+): Map<string, { points: PaperAnswerReviewPoint[]; answer: string; marks: number }> {
+  const map = new Map<string, { points: PaperAnswerReviewPoint[]; answers: string[]; marks: number }>();
+  for (const pt of points) {
+    const raw = pt.text.trim();
+    if (!raw) continue;
+    let key: string | null = null;
+    let body = raw;
+    const partSub = raw.match(/^\(([a-h])\)\s*\((i{1,3}|iv|v|vi{0,3})\)\s*(.*)$/i);
+    if (partSub) {
+      key = `${partSub[1].toLowerCase()}.${partSub[2].toLowerCase()}`;
+      body = partSub[3].trim();
+    } else {
+      const partOnly = raw.match(/^\(([a-h])\)\s*(.*)$/i);
+      if (partOnly) {
+        key = partOnly[1].toLowerCase();
+        body = partOnly[2].trim();
+      }
+    }
+    if (!key) continue;
+    const cleanedBody = body.replace(/^Any\s+\d+\s+acceptable:\s*/i, "").trim();
+    const entry = map.get(key) ?? { points: [], answers: [], marks: 0 };
+    entry.points.push({ text: raw, marks: Number(pt.marks) || 0 });
+    if (cleanedBody) entry.answers.push(cleanedBody);
+    entry.marks += Number(pt.marks) || 0;
+    map.set(key, entry);
+  }
+  const out = new Map<string, { points: PaperAnswerReviewPoint[]; answer: string; marks: number }>();
+  for (const [k, v] of map.entries()) {
+    out.set(k, {
+      points: v.points,
+      answer: v.answers.join("\n").trim(),
+      marks: v.marks,
+    });
+  }
+  return out;
 }
 
 function estimateMarksForPrompt(prompt: string, answerText: string): number {
@@ -130,7 +224,7 @@ function buildPointsForSinglePart(input: {
   prompt: string;
   answer: string;
   sourceMarks: number | null;
-}): { points: PaperAnswerReviewPoint[]; maximumMarks: number; creditCap: number | null } {
+}): { points: PaperAnswerReviewPoint[]; maximumMarks: number; creditCap: number | null; cleanedAnswer: string } {
   const { label, prompt, answer, sourceMarks } = input;
   const cap = detectPromptQuantityCap(prompt);
 
@@ -138,17 +232,25 @@ function buildPointsForSinglePart(input: {
   // Acceptable alternatives for ONE response -> 1 single marking point, counted once!
   if (isVocabularyAlternativeAnswer(answer)) {
     const m = sourceMarks != null && sourceMarks > 0 ? sourceMarks : 1;
+    const cleaned = cleanLine(answer);
     return {
-      points: [{ text: `${label} ${cleanLine(answer)}`.slice(0, 280), marks: m }],
+      points: [{ text: `${label} ${cleaned}`.slice(0, 280), marks: m }],
       maximumMarks: m,
       creditCap: 1,
+      cleanedAnswer: cleaned,
     };
   }
 
-  const lines = answer
+  const rawLines = answer
     .split(/\r?\n/)
     .map(cleanLine)
     .filter((l) => l.length > 0 && !isHeadingOnlyTheoryAnswer(l));
+
+  // Exclude non-credit title/heading lines (e.g. "Uses of DNA testing in humans.",
+  // "Noble gases present in the air") from credit-earning answers.
+  const creditLines = rawLines.filter((l) => !isNonCreditAnswerHeading(l, prompt));
+  const lines = creditLines.length > 0 ? creditLines : rawLines;
+  const cleanedAnswer = lines.join("\n").trim();
 
   // If question asks for "any N" and source lists >= N examples:
   // Show all acceptable examples, cap the award at N!
@@ -160,15 +262,17 @@ function buildPointsForSinglePart(input: {
       points: [{ text: pointText, marks: m }],
       maximumMarks: m,
       creditCap: cap,
+      cleanedAnswer,
     };
   }
 
-  const m = sourceMarks != null && sourceMarks > 0 ? sourceMarks : estimateMarksForPrompt(prompt, answer);
+  const m = sourceMarks != null && sourceMarks > 0 ? sourceMarks : estimateMarksForPrompt(prompt, cleanedAnswer);
   const summary = lines.join(" — ").slice(0, 260);
   return {
     points: [{ text: `${label} ${summary}`.slice(0, 280), marks: m }],
     maximumMarks: m,
     creditCap: null,
+    cleanedAnswer,
   };
 }
 
@@ -186,9 +290,12 @@ export function buildProposedTheoryMarkingGuide(input: {
   sourceMaximum: number | null;
   /** True only when `sourceMaximum` came from printed question marks (not a default placeholder). */
   sourceMaximumIsPrinted?: boolean;
+  /** Saved marking points (`theory_marking_points`) keyed by part label `(a)(i)` so approved/edited guides hydrate cleanly on reload. */
+  savedGuidePoints?: readonly PaperAnswerReviewPoint[];
 }): ProposedTheoryMarkingGuide {
   const rawSolution = (input.matchedSolution ?? "").trim();
   const cleanSolution = isHeadingOnlyTheoryAnswer(rawSolution) ? "" : rawSolution;
+  const savedByPart = extractSavedPartGuideMap(input.savedGuidePoints ?? []);
 
   const dbLeafParts = input.parts.filter(
     (p) => !input.parts.some((other) => other.key !== p.key && other.key.startsWith(`${p.key}.`)),
@@ -208,7 +315,16 @@ export function buildProposedTheoryMarkingGuide(input: {
             marks: null,
             answer,
           }))
-        : [];
+        : savedByPart.size > 0
+          ? Array.from(savedByPart.entries()).map(([key, saved]) => ({
+              key,
+              label: key.includes(".") ? key.split(".").pop()! : key,
+              prompt: "",
+              marks: saved.marks > 0 ? saved.marks : null,
+              answer: saved.answer,
+              savedPoints: saved.points,
+            }))
+          : [];
 
   // Case 1: Multi-part question with leaf parts — build per-part guides so every answerable part is accounted for
   if (leafParts.length > 0) {
@@ -220,7 +336,14 @@ export function buildProposedTheoryMarkingGuide(input: {
     for (const leaf of leafParts) {
       const key = leaf.key.toLowerCase();
       const label = formatPartLabel(key);
-      const parentKey = key.includes(".") ? key.split(".")[0] : key;
+      const savedForPart = leaf.savedPoints?.length
+        ? {
+            points: leaf.savedPoints,
+            answer: leaf.answer ?? "",
+            marks: leaf.savedPoints.reduce((sum, pt) => sum + (Number(pt.marks) || 0), 0),
+          }
+        : savedByPart.get(key) ?? null;
+
       const directAnswer = (leaf.answer ?? "").trim();
       const parsedAnswer =
         parsedByKey.get(key) ??
@@ -236,13 +359,32 @@ export function buildProposedTheoryMarkingGuide(input: {
         ? directAnswer
         : !isHeadingOnlyTheoryAnswer(parsedAnswer)
           ? parsedAnswer
-          : "";
+          : savedForPart && !isHeadingOnlyTheoryAnswer(savedForPart.answer)
+            ? savedForPart.answer
+            : "";
 
       const hasSourceMarks = leaf.marks != null && leaf.marks > 0;
-      if (!hasSourceMarks) anyAiEstimate = true;
+      if (!hasSourceMarks && !(savedForPart && savedForPart.marks > 0)) anyAiEstimate = true;
+
+      if (savedForPart && savedForPart.points.length > 0) {
+        const partMarks = savedForPart.marks > 0 ? savedForPart.marks : hasSourceMarks ? leaf.marks! : estimateMarksForPrompt(leaf.prompt, candidateAnswer);
+        partGuides.push({
+          partKey: leaf.key,
+          label,
+          prompt: leaf.prompt,
+          modelAnswer: candidateAnswer || savedForPart.answer,
+          points: savedForPart.points,
+          maximumMarks: partMarks,
+          marksSource: hasSourceMarks ? "source" : "ai_estimate",
+          creditCap: detectPromptQuantityCap(leaf.prompt),
+          unresolved: false,
+        });
+        allPoints.push(...savedForPart.points);
+        continue;
+      }
 
       if (!candidateAnswer) {
-        // Check if parentKey has unsplit prose — DO NOT pretend this leaf is resolved; flag it!
+        // DO NOT pretend this leaf is resolved; flag it!
         unresolvedPartKeys.push(leaf.key);
         partGuides.push({
           partKey: leaf.key,
@@ -270,7 +412,7 @@ export function buildProposedTheoryMarkingGuide(input: {
         partKey: leaf.key,
         label,
         prompt: leaf.prompt,
-        modelAnswer: candidateAnswer,
+        modelAnswer: built.cleanedAnswer || candidateAnswer,
         points: built.points,
         maximumMarks: built.maximumMarks,
         marksSource: hasSourceMarks ? "source" : "ai_estimate",
@@ -281,12 +423,11 @@ export function buildProposedTheoryMarkingGuide(input: {
     }
 
     const proposedMaximum = partGuides.reduce((sum, p) => sum + p.maximumMarks, 0);
-    const assembledModelAnswer =
-      cleanSolution ||
-      partGuides
-        .filter((p) => p.modelAnswer)
-        .map((p) => `${p.label} ${p.modelAnswer}`)
-        .join("\n\n");
+    const structuredFromParts = partGuides
+      .filter((p) => p.modelAnswer.trim().length > 0)
+      .map((p) => `${p.label} ${p.modelAnswer.trim()}`)
+      .join("\n\n");
+    const assembledModelAnswer = structuredFromParts || cleanSolution;
 
     return {
       modelAnswer: assembledModelAnswer,
@@ -295,7 +436,7 @@ export function buildProposedTheoryMarkingGuide(input: {
       proposedMaximum,
       marksSource: anyAiEstimate ? "ai_estimate" : "source",
       marksAreAiEstimate: anyAiEstimate,
-      answerSource: cleanSolution ? "imported" : "ai",
+      answerSource: cleanSolution || savedByPart.size > 0 ? "imported" : "ai",
       unresolvedPartKeys,
     };
   }

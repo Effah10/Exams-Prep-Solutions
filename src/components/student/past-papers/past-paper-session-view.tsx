@@ -16,7 +16,7 @@ import {
   useQuestionPaging,
   type QuestionCardOption,
 } from "@/components/student/objective/objective-session";
-import { flagPastPaperQuestionAction, submitPastPaperAction } from "@/lib/student/past-papers/actions";
+import { flagPastPaperQuestionAction, saveTheoryResponseAction, submitPastPaperAction } from "@/lib/student/past-papers/actions";
 import { pastPaperCounts, type PastPaperSession } from "@/lib/student/past-papers/types";
 import { pastPaperResultsHref } from "@/lib/student/past-papers/links";
 import { remainingPastPaperMs } from "@/lib/student/past-papers/parse";
@@ -92,6 +92,22 @@ export function PastPaperSessionView({initialSession,subjectName,subjectHref,wat
     updateQuestion(question.attemptQuestionId, { selection: { optionId: option.id, label: option.label, text: option.text }, selectionRevision: revision });
   };
 
+  const saveTheoryNode = (question: Question, nodeKey: string, text: string) => {
+    if (expired) return;
+    const prevRev = question.responses?.[nodeKey]?.revision ?? 0;
+    const nextRev = prevRev + 1;
+    updateQuestion(question.attemptQuestionId, {
+      responses: { ...(question.responses ?? {}), [nodeKey]: { text, revision: nextRev } },
+    });
+    void saveTheoryResponseAction({
+      attemptId: session.attemptId,
+      attemptQuestionId: question.attemptQuestionId,
+      nodeKey,
+      text,
+      revision: nextRev,
+    });
+  };
+
   const toggleFlag = async (question: Question) => {
     const id = question.attemptQuestionId;
     const flagged = !question.flagged;
@@ -152,6 +168,48 @@ export function PastPaperSessionView({initialSession,subjectName,subjectHref,wat
           const question = session.questions[questionIndex];
           const position = questionIndex + 1;
           const original = objectiveOriginalNumber(question.question.sourceNumber, position);
+          if (question.itemType === "theory") {
+            const answerableNodes = (question.theoryNodes ?? []).filter((node) => node.answerable);
+            return (
+              <section
+                key={question.attemptQuestionId}
+                className={styles.panel}
+                data-testid="mixed-theory-question-card"
+                onClick={() => paging.setIndex(questionIndex)}
+              >
+                <div className={styles.pageHead}>
+                  <h2 id={paging.headingId(questionIndex)} className={styles.title}>
+                    {t("progress", { current: position, total })}
+                    {original != null ? ` · ${tSession("originalNumber", { number: original })}` : ""}
+                  </h2>
+                  <button type="button" className={styles.secondary} aria-pressed={question.flagged} onClick={() => toggleFlag(question)}>
+                    <Flag size={15} fill={question.flagged ? "currentColor" : "none"} />
+                    {question.flagged ? t("flagged") : t("flag")}
+                  </button>
+                </div>
+                <RichContent source={pagePrompts[pageIndex]} resolveAssetUrl={resolveAssetUrl} />
+                {(answerableNodes.length ? answerableNodes : [{ key: "", label: null, prompt: "", marks: null, answerable: true, depth: 0, displayOrder: 0, parentKey: null }]).map((node) => (
+                  <div key={node.key || "root"} style={{ marginTop: "0.75rem" }}>
+                    {node.label || node.prompt ? (
+                      <label htmlFor={`theory-${question.attemptQuestionId}-${node.key}`} style={{ display: "block", fontWeight: 600, marginBottom: "0.35rem" }}>
+                        {node.label ? `(${node.label}) ` : ""}
+                        {node.prompt && node.prompt !== question.question.questionText ? node.prompt : ""}
+                      </label>
+                    ) : null}
+                    <textarea
+                      id={`theory-${question.attemptQuestionId}-${node.key}`}
+                      rows={4}
+                      disabled={expired}
+                      value={question.responses?.[node.key]?.text ?? ""}
+                      onChange={(event) => saveTheoryNode(question, node.key, event.target.value)}
+                      style={{ width: "100%", padding: "0.65rem", borderRadius: "0.5rem", border: "1px solid var(--border, #cbd5e1)" }}
+                    />
+                  </div>
+                ))}
+                {flagError === question.attemptQuestionId ? <p className={styles.error} role="alert">{t("errors.flag")}</p> : null}
+              </section>
+            );
+          }
           const selected = question.selection?.optionId ?? null;
           return <ObjectiveQuestionCard
             key={question.attemptQuestionId}

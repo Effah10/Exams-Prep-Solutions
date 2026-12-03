@@ -231,14 +231,19 @@ export async function listPaperAnswerReviewsAction(
       : hasStaffModelAnswer && !isPromptDerivedText(questionText, staffAnswer)
         ? staffAnswer
         : importedSuggestion || (hasStaffModelAnswer ? staffAnswer : "");
+    const savedGuidePoints =
+      staffApproved || (hasStaffPoints && staffPoints.some((point) => !isPromptDerivedText(questionText, point.text)))
+        ? staffPoints.filter((point) => !isPromptDerivedText(questionText, point.text))
+        : importedPoints;
     const partBreakdown =
-      partInputs.length > 0 || Boolean(modelAnswer)
+      partInputs.length > 0 || Boolean(modelAnswer) || savedGuidePoints.length > 0
         ? buildProposedTheoryMarkingGuide({
             questionText,
             parts: partInputs,
             matchedSolution: modelAnswer || null,
             sourceMaximum: printedMarks ?? paperMarks,
             sourceMaximumIsPrinted: printedMarks != null,
+            savedGuidePoints,
           })
         : null;
     const points = staffApproved
@@ -983,6 +988,22 @@ export async function useAiForTheoryMarkingAction(input: {
   };
 }
 
+export type BulkApprovalNeedsReviewItem = {
+  questionId: string;
+  questionLabel: string;
+  partKey: string;
+  partLabel: string;
+  prompt: string;
+  sourceExcerpt: string;
+  editorId: string;
+};
+
+export type BulkApprovalFailureItem = {
+  questionId: string;
+  questionLabel: string;
+  error: string;
+};
+
 /**
  * Bulk-approves proposed/edited theory marking guides in one action, saving each guide
  * to `questions.model_answer` + `theory_marking_points` so every student answering the
@@ -991,16 +1012,28 @@ export async function useAiForTheoryMarkingAction(input: {
  */
 export async function bulkApprovePaperTheoryAnswersAction(input: {
   paperId: string;
+  alreadyApprovedCount?: number;
   items: {
     questionId: string;
+    questionLabel?: string;
     modelAnswer: string;
     points: { text: string; marks: number }[];
     expectedUpdatedAt: string;
     unresolvedPartKeys?: string[];
+    unresolvedParts?: {
+      partKey: string;
+      partLabel: string;
+      prompt: string;
+      sourceExcerpt: string;
+    }[];
   }[];
 }): Promise<
   | {
       ok: true;
+      newlyApproved: number;
+      alreadyApproved: number;
+      needsReview: BulkApprovalNeedsReviewItem[];
+      failedToSave: BulkApprovalFailureItem[];
       approved: number;
       failed: number;
       errors: { questionId: string; error: string; unresolvedPartKeys?: string[] }[];
@@ -1009,18 +1042,34 @@ export async function bulkApprovePaperTheoryAnswersAction(input: {
 > {
   const gate = await requireAdminPermission("content.edit");
   if (!gate.ok) return { error: "permission" };
-  if (!isUuid(input.paperId) || !Array.isArray(input.items) || input.items.length === 0) {
+  if (!isUuid(input.paperId) || !Array.isArray(input.items)) {
+    return { error: "invalid" };
+  }
+  const alreadyApproved = Math.max(0, Number(input.alreadyApprovedCount) || 0);
+  if (input.items.length === 0 && alreadyApproved === 0) {
     return { error: "invalid" };
   }
 
-  let approved = 0;
+  let newlyApproved = 0;
   let failed = 0;
+  const needsReview: BulkApprovalNeedsReviewItem[] = [];
+  const failedToSave: BulkApprovalFailureItem[] = [];
   const errors: { questionId: string; error: string; unresolvedPartKeys?: string[] }[] = [];
 
   for (const item of input.items) {
+    const qLabel = item.questionLabel?.trim() || "Theory question";
     if (isHeadingOnlyTheoryAnswer(item.modelAnswer)) {
       failed += 1;
       errors.push({ questionId: item.questionId, error: "headingOnly" });
+      needsReview.push({
+        questionId: item.questionId,
+        questionLabel: qLabel,
+        partKey: "",
+        partLabel: "",
+        prompt: "Heading-only answer — replace with the actual model answer before approving.",
+        sourceExcerpt: item.modelAnswer.slice(0, 180),
+        editorId: `answer-card-${item.questionId}`,
+      });
       continue;
     }
     if (item.unresolvedPartKeys && item.unresolvedPartKeys.length > 0) {
@@ -1030,6 +1079,25 @@ export async function bulkApprovePaperTheoryAnswersAction(input: {
         error: "unresolvedParts",
         unresolvedPartKeys: item.unresolvedPartKeys,
       });
+      const details = item.unresolvedParts?.length
+        ? item.unresolvedParts
+        : item.unresolvedPartKeys.map((partKey) => ({
+            partKey,
+            partLabel: partKey.split(".").map((s) => `(${s})`).join(""),
+            prompt: "",
+            sourceExcerpt: "",
+          }));
+      for (const detail of details) {
+        needsReview.push({
+          questionId: item.questionId,
+          questionLabel: qLabel,
+          partKey: detail.partKey,
+          partLabel: detail.partLabel,
+          prompt: detail.prompt,
+          sourceExcerpt: detail.sourceExcerpt,
+          editorId: `part-textarea-${item.questionId}-${detail.partKey}`,
+        });
+      }
       continue;
     }
     const res = await approvePaperTheoryAnswerAction({
@@ -1042,11 +1110,25 @@ export async function bulkApprovePaperTheoryAnswersAction(input: {
     if ("error" in res) {
       failed += 1;
       errors.push({ questionId: item.questionId, error: res.error });
+      failedToSave.push({
+        questionId: item.questionId,
+        questionLabel: qLabel,
+        error: res.error,
+      });
     } else {
-      approved += 1;
+      newlyApproved += 1;
     }
   }
 
   revalidatePath(`${adminRoutes.examPapers}/${input.paperId}`);
-  return { ok: true, approved, failed, errors };
+  return {
+    ok: true,
+    newlyApproved,
+    alreadyApproved,
+    needsReview,
+    failedToSave,
+    approved: newlyApproved,
+    failed,
+    errors,
+  };
 }

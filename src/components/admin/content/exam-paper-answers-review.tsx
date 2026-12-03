@@ -16,6 +16,8 @@ import {
   prepareMissingPaperAnswersAction,
   suggestPaperAnswerAndMarksAction,
   useAiForTheoryMarkingAction,
+  type BulkApprovalFailureItem,
+  type BulkApprovalNeedsReviewItem,
 } from "@/lib/content/paper-answers-actions";
 import {
   meaningfulPoints,
@@ -336,15 +338,18 @@ function ReviewCard({
           <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", marginTop: "0.4rem" }}>
             {parts.map((part, partIndex) => {
               const partSubtotal = totalMarks(part.points);
+              const isMissing = part.unresolved && !part.modelAnswer.trim();
               return (
                 <div
                   key={part.partKey}
+                  id={`part-editor-${row.questionId}-${part.partKey}`}
                   data-testid={`paper-answer-part-${part.partKey}`}
+                  data-unresolved={isMissing ? "true" : undefined}
                   style={{
-                    border: part.unresolved ? "1px solid #d97706" : "1px solid var(--border-subtle, #e2e8f0)",
+                    border: isMissing ? "1px solid #d97706" : "1px solid var(--border-subtle, #e2e8f0)",
                     borderRadius: "0.5rem",
                     padding: "0.75rem",
-                    background: part.unresolved ? "rgba(217, 119, 6, 0.05)" : "var(--surface-subtle, rgba(148,163,184,0.05))",
+                    background: isMissing ? "rgba(217, 119, 6, 0.05)" : "var(--surface-subtle, rgba(148,163,184,0.05))",
                   }}
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "0.5rem", flexWrap: "wrap" }}>
@@ -356,7 +361,7 @@ function ReviewCard({
                     </span>
                   </div>
                   <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.25rem", marginBottom: "0.4rem" }}>
-                    {part.unresolved ? (
+                    {isMissing ? (
                       <span style={{ fontSize: "0.78rem", color: "#b45309", fontWeight: 600 }}>
                         {t("answersReview.partUnresolved")}
                       </span>
@@ -375,6 +380,7 @@ function ReviewCard({
                   <label className={common.label} style={{ display: "block", fontSize: "0.82rem", marginBottom: "0.4rem" }}>
                     {t("answersReview.partModelAnswer")}
                     <textarea
+                      id={`part-textarea-${row.questionId}-${part.partKey}`}
                       className={cn(common.input, styles.reviewTextarea)}
                       rows={2}
                       value={part.modelAnswer}
@@ -662,6 +668,12 @@ export function ExamPaperAnswersReview({
     >
   >({});
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [approvalReport, setApprovalReport] = useState<{
+    newlyApproved: number;
+    alreadyApproved: number;
+    needsReview: BulkApprovalNeedsReviewItem[];
+    failedToSave: BulkApprovalFailureItem[];
+  } | null>(null);
   const [uncertainMatches, setUncertainMatches] = useState<UncertainTheoryMatch[]>([]);
   const [replacePreviews, setReplacePreviews] = useState<
     {
@@ -784,53 +796,78 @@ export function ExamPaperAnswersReview({
     });
   };
 
-  const handleBulkApprove = () => {
-    const candidates = (rows ?? [])
-      .filter((r) => !r.staffApproved && (selectedIds.size === 0 || selectedIds.has(r.questionId)))
+  const formatQuestionNumber = (row: PaperAnswerReviewRow) =>
+    row.sourceNumber != null ? `Q${row.sourceNumber}` : `Position ${row.paperPosition}`;
+
+  const jumpToEditor = (editorId: string) => {
+    const el = document.getElementById(editorId);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
+      el.focus();
+    }
+  };
+
+  const runBulkApprove = (mode: "selected" | "all") => {
+    const scope = (rows ?? []).filter((r) => (mode === "selected" ? selectedIds.has(r.questionId) : true));
+    if (scope.length === 0) return;
+    const alreadyApprovedCount = scope.filter((r) => r.staffApproved).length;
+    const candidates = scope
+      .filter((r) => !r.staffApproved)
       .map((r) => {
         const override = draftOverrides[r.questionId];
         const modelAnswer = (override?.modelAnswer || r.modelAnswer).trim();
         const points = meaningfulPoints(override?.points?.length ? override.points : r.points);
         const activeParts = override?.parts ?? r.parts ?? [];
-        const unresolvedPartKeys = activeParts
-          .filter((p) => p.unresolved && !p.modelAnswer.trim())
-          .map((p) => p.partKey);
+        const unresolvedPartObjs = activeParts.filter((p) => p.unresolved && !p.modelAnswer.trim());
+        const unresolvedPartKeys = unresolvedPartObjs.map((p) => p.partKey);
+        const qLabel = formatQuestionNumber(r);
+        const rawSource = (r.importedSuggestion || r.modelAnswer || "").trim();
+        const unresolvedParts = unresolvedPartObjs.map((p) => {
+          const parentLetter = p.partKey.split(".")[0];
+          const excerptMatch = rawSource.match(new RegExp(`\\(${parentLetter}\\)[^\\n]*(?:\\n[^\\n]*){0,2}`, "i"));
+          const sourceExcerpt = (excerptMatch?.[0] ?? rawSource).replace(/\s+/g, " ").trim().slice(0, 180);
+          return {
+            partKey: p.partKey,
+            partLabel: p.label,
+            prompt: p.prompt || r.promptSnippet,
+            sourceExcerpt,
+          };
+        });
         return {
           questionId: r.questionId,
+          questionLabel: qLabel,
           modelAnswer,
           points,
           expectedUpdatedAt: r.updatedAt,
           unresolvedPartKeys,
+          unresolvedParts,
         };
       })
-      .filter((item) => item.modelAnswer.length > 0 && item.points.length > 0);
-    if (candidates.length === 0) return;
+      .filter((item) => item.modelAnswer.length > 0 || item.points.length > 0 || item.unresolvedPartKeys.length > 0);
+
+    if (candidates.length === 0 && alreadyApprovedCount === 0) return;
     setError(null);
+    setApprovalReport(null);
     setPrepareNotice(t("saving"));
     startTransition(async () => {
-      const result = await bulkApprovePaperTheoryAnswersAction({ paperId, items: candidates });
+      const result = await bulkApprovePaperTheoryAnswersAction({
+        paperId,
+        alreadyApprovedCount,
+        items: candidates,
+      });
       if ("error" in result) {
         setPrepareNotice(null);
         setError(t(`answersReview.errors.${result.error}` as "answersReview.errors.saveFailed"));
         return;
       }
-      const blocked = result.errors.filter((e) => e.error === "headingOnly" || e.error === "unresolvedParts");
-      const baseSummary = t("answersReview.bulkApproveSummary", {
-        approved: result.approved,
-        failed: result.failed,
+      setPrepareNotice(null);
+      setApprovalReport({
+        newlyApproved: result.newlyApproved,
+        alreadyApproved: result.alreadyApproved,
+        needsReview: result.needsReview,
+        failedToSave: result.failedToSave,
       });
-      if (blocked.length > 0) {
-        const details = blocked
-          .map((b) =>
-            b.unresolvedPartKeys?.length
-              ? `(${b.unresolvedPartKeys.join(", ")})`
-              : b.error,
-          )
-          .join("; ");
-        setPrepareNotice(`${baseSummary} ${t("answersReview.bulkBlockedNote", { count: blocked.length, details })}`);
-      } else {
-        setPrepareNotice(baseSummary);
-      }
       setSelectedIds(new Set());
       setDraftOverrides({});
       router.refresh();
@@ -944,18 +981,27 @@ export function ExamPaperAnswersReview({
             <button
               type="button"
               className={cn(styles.btn, styles.btnPrimary)}
+              disabled={pending || selectedIds.size === 0}
+              onClick={() => runBulkApprove("selected")}
+              data-testid="approve-selected-theory-guides"
+            >
+              {t("answersReview.approveSelectedCount", { count: selectedIds.size })}
+            </button>
+            <button
+              type="button"
+              className={cn(styles.btn, styles.btnPrimary)}
               disabled={
                 pending ||
                 !(rows ?? []).some((r) => {
                   if (r.staffApproved) return false;
-                  if (selectedIds.size > 0 && !selectedIds.has(r.questionId)) return false;
                   const ov = draftOverrides[r.questionId];
                   const ans = (ov?.modelAnswer || r.modelAnswer).trim();
                   const pts = meaningfulPoints(ov?.points?.length ? ov.points : r.points);
-                  return ans.length > 0 && pts.length > 0;
+                  const activeParts = ov?.parts ?? r.parts ?? [];
+                  return ans.length > 0 || pts.length > 0 || activeParts.some((p) => p.unresolved);
                 })
               }
-              onClick={handleBulkApprove}
+              onClick={() => runBulkApprove("all")}
               data-testid="bulk-approve-theory-guides"
             >
               {t("answersReview.bulkApprove")}
@@ -996,6 +1042,74 @@ export function ExamPaperAnswersReview({
         <p className={styles.filterNotice} role="status">
           {prepareNotice}
         </p>
+      ) : null}
+      {approvalReport ? (
+        <div
+          className={styles.reviewRecovery}
+          role="status"
+          data-testid="paper-approval-report"
+          style={{ marginBottom: "0.75rem" }}
+        >
+          <p className={common.label} style={{ marginBottom: "0.35rem" }}>
+            {t("answersReview.approvalReportSummary", {
+              newlyApproved: approvalReport.newlyApproved,
+              alreadyApproved: approvalReport.alreadyApproved,
+              needsReview: approvalReport.needsReview.length,
+              failedToSave: approvalReport.failedToSave.length,
+            })}
+          </p>
+          {approvalReport.needsReview.length > 0 ? (
+            <div style={{ marginTop: "0.4rem" }} data-testid="paper-approval-needs-review">
+              <p style={{ fontWeight: 600, fontSize: "0.86rem", marginBottom: "0.25rem" }}>
+                {t("answersReview.needsReviewListHeading", { count: approvalReport.needsReview.length })}
+              </p>
+              <ul style={{ margin: 0, paddingLeft: "1.1rem", display: "flex", flexDirection: "column", gap: "0.45rem" }}>
+                {approvalReport.needsReview.map((item, idx) => {
+                  const fullLabel = `${item.questionLabel}${item.partLabel}`;
+                  return (
+                    <li key={`${item.questionId}-${item.partKey}-${idx}`} style={{ fontSize: "0.86rem" }}>
+                      <div>
+                        <strong>{fullLabel}</strong>
+                        {item.prompt ? <span> — {item.prompt}</span> : null}
+                      </div>
+                      {item.sourceExcerpt ? (
+                        <div className={styles.meta} style={{ fontSize: "0.8rem" }}>
+                          {t("answersReview.sourceExcerptLabel")}: “{item.sourceExcerpt}”
+                        </div>
+                      ) : null}
+                      <div>
+                        <a
+                          href={`#${item.editorId}`}
+                          className={styles.linkButton}
+                          onClick={(event) => {
+                            event.preventDefault();
+                            jumpToEditor(item.editorId);
+                          }}
+                        >
+                          {t("answersReview.editUnresolvedPart", { part: fullLabel })}
+                        </a>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
+          {approvalReport.failedToSave.length > 0 ? (
+            <div style={{ marginTop: "0.4rem" }} data-testid="paper-approval-failed-list">
+              <p style={{ fontWeight: 600, fontSize: "0.86rem", marginBottom: "0.25rem" }}>
+                {t("answersReview.failedToSaveHeading", { count: approvalReport.failedToSave.length })}
+              </p>
+              <ul style={{ margin: 0, paddingLeft: "1.1rem" }}>
+                {approvalReport.failedToSave.map((item, idx) => (
+                  <li key={`${item.questionId}-${idx}`} style={{ fontSize: "0.85rem" }}>
+                    <strong>{item.questionLabel}</strong>: {item.error}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </div>
       ) : null}
       {error ? (
         <p className={styles.error} role="alert">

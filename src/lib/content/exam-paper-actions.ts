@@ -19,6 +19,7 @@ import {
   type ExamPaperDeleteState,
   type ExamPaperFormState,
   type ExamPaperMembershipState,
+  type ExamPaperPublishBlocker,
   type ExamPaperStatusState,
 } from "@/lib/content/exam-paper-rules";
 import { isUuid } from "@/lib/content/question-rules";
@@ -100,10 +101,110 @@ function paperQuery(formData: FormData, notice: string) {
   return params;
 }
 
+function formatPublishReasonCode(code: string): string {
+  switch (code) {
+    case "year": return "Missing exam year";
+    case "paper_type": return "Missing paper type";
+    case "duration_minutes": return "Missing duration";
+    case "expected_question_count": return "Missing expected question count";
+    case "question_selection_rule": return "Missing question selection rule";
+    case "no_questions": return "Paper has no questions";
+    case "display_order_gaps": return "Question order has gaps";
+    case "question_count_mismatch": return "Question count does not match expected count";
+    case "ineligible_questions": return "One or more questions are incomplete";
+    case "missing_model_answer": return "Missing approved model answer";
+    case "missing_marking_points": return "Missing approved marking points";
+    case "answer_unconfirmed": return "Theory answer is not approved yet";
+    case "unresolved_warnings": return "Has unresolved import warnings";
+    case "needs_review": return "Needs review";
+    case "unusable_prompt": return "Prompt is empty or unusable";
+    case "missing_correct_option":
+    case "correct_option": return "Missing single correct objective option";
+    case "too_few_options":
+    case "option_count": return "Objective question needs at least 2 options";
+    case "missing_explanation": return "Missing explanation";
+    case "subject_mismatch": return "Question belongs to a different subject";
+    case "question_type":
+    case "type_mismatch": return "Question type does not match paper type";
+    case "inactive_subject": return "Subject is inactive";
+    case "inactive_topic": return "Topic is inactive";
+    case "not_deliverable": return "Theory question has no deliverable prompt or parts";
+    case "archived":
+    case "archived_question": return "Question is archived";
+    default: return code.replace(/_/g, " ");
+  }
+}
+
+async function diagnosePaperPublishBlockers(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  paperId: string,
+  rpcMessage?: string,
+): Promise<{ detail?: string; blockers: ExamPaperPublishBlocker[] }> {
+  const blockers: ExamPaperPublishBlocker[] = [];
+  const { data: pubData } = await supabase.rpc("admin_exam_paper_publication_check", { p_paper_id: paperId });
+  const check = (pubData ?? {}) as {
+    missingDetails?: string[];
+    paperIssues?: string[];
+    problems?: Array<{
+      questionId?: string;
+      displayOrder?: number;
+      sourceNumber?: number | null;
+      reasons?: string[];
+    }>;
+  };
+  for (const field of check.missingDetails ?? []) {
+    blockers.push({
+      reason: formatPublishReasonCode(field),
+      href: `${papersHome()}/${paperId}?tab=details&edit=1`,
+    });
+  }
+  for (const issue of check.paperIssues ?? []) {
+    if (issue === "confirm_questions") continue;
+    blockers.push({
+      reason: formatPublishReasonCode(issue),
+      href: `${papersHome()}/${paperId}?tab=questions`,
+    });
+  }
+  const theoryReasons = new Set(["missing_model_answer", "missing_marking_points", "answer_unconfirmed"]);
+  for (const problem of check.problems ?? []) {
+    const qId = typeof problem.questionId === "string" ? problem.questionId : undefined;
+    const label =
+      problem.sourceNumber != null
+        ? `Q${problem.sourceNumber}`
+        : problem.displayOrder != null
+          ? `Position ${problem.displayOrder}`
+          : "Question";
+    const rawReasons = problem.reasons ?? [];
+    const reasons = rawReasons.map(formatPublishReasonCode).join(", ") || "Incomplete question";
+    const isTheoryIssue = rawReasons.some((r) => theoryReasons.has(r));
+    blockers.push({
+      reason: `${label}: ${reasons}`,
+      questionId: qId,
+      questionLabel: label,
+      href: isTheoryIssue
+        ? `${papersHome()}/${paperId}?tab=questions&memberFilter=attention#paper-answers-review`
+        : qId
+          ? `${adminRoutes.questions}/${qId}`
+          : `${papersHome()}/${paperId}?tab=questions&memberFilter=attention#paper-questions`,
+    });
+  }
+  if (!blockers.length && rpcMessage) {
+    blockers.push({
+      reason: rpcMessage.replace(/^PAPER_NOT_READY:?\s*/i, "").trim() || "Paper failed readiness check",
+      href: `${papersHome()}/${paperId}?tab=questions&memberFilter=attention#paper-questions`,
+    });
+  }
+  return {
+    detail: blockers.map((b) => b.reason).slice(0, 3).join("; ") || undefined,
+    blockers,
+  };
+}
+
 export async function setExamPaperStatusAction(previous: ExamPaperStatusState, formData: FormData): Promise<ExamPaperStatusState> {
   const attempt = (previous.attempt ?? 0) + 1;
   const id = formData.get("id");
   const status = formData.get("status");
+  const fromList = formData.get("fromList") === "true";
   if (!isUuid(id) || (status !== "draft" && status !== "published" && status !== "archived")) return { error: "invalid", attempt };
   const supabase = await client("content.edit");
   if (!supabase) return { error: "permission", attempt };
@@ -122,20 +223,115 @@ export async function setExamPaperStatusAction(previous: ExamPaperStatusState, f
         });
   if (error) {
     if (error.code === "42501") return { error: "permission", attempt };
-    if (error.message.includes("PAPER_NOT_READY") || error.code === "23514") return { error: "notReady", attempt };
+    if (error.message.includes("PAPER_NOT_READY") || error.code === "23514") {
+      const diag = status === "published" ? await diagnosePaperPublishBlockers(supabase, id, error.message) : { blockers: [] };
+      return { error: "notReady", detail: diag.detail, blockers: diag.blockers, attempt };
+    }
     if (error.code === "P0002") return { error: "notFound", attempt };
-    return { error: "statusFailed", attempt };
+    return { error: "statusFailed", detail: error.message, attempt };
   }
   if (status === "published") {
     const result = (data ?? {}) as { ok?: boolean; reason?: string };
     if (!result.ok) {
       refresh(id);
-      return { error: result.reason === "already_published" ? "statusFailed" : "notPublishable", attempt };
+      if (result.reason === "already_published") {
+        if (fromList) return { published: true, attempt };
+        redirect(`${papersHome()}/${id}?${paperQuery(formData, "published")}`);
+      }
+      const diag = await diagnosePaperPublishBlockers(supabase, id, result.reason);
+      return { error: "notPublishable", detail: diag.detail, blockers: diag.blockers, attempt };
     }
   }
   refresh(id);
+  if (fromList) return { published: status === "published", attempt };
   const notice = status === "published" ? "published" : status === "archived" ? "archived" : String(formData.get("fromStatus")) === "published" ? "withdrawn" : "restored";
   redirect(`${papersHome()}/${id}?${paperQuery(formData, notice)}`);
+}
+
+export type BulkExamPaperPublishResult = {
+  id: string;
+  title: string;
+  status: "draft" | "published" | "archived";
+  outcome: "published" | "already_published" | "skipped_archived" | "blocked";
+  detail?: string;
+  blockers?: ExamPaperPublishBlocker[];
+};
+
+/** Bulk publish selected draft papers using the exact same permissions & readiness checks as single publication. */
+export async function bulkPublishExamPapersAction(input: {
+  paperIds: string[];
+  titles?: Record<string, string>;
+  fromStatuses?: Record<string, "draft" | "published" | "archived">;
+}): Promise<{ ok: true; results: BulkExamPaperPublishResult[] } | { ok: false; error: "permission" | "invalid" }> {
+  if (!Array.isArray(input.paperIds) || input.paperIds.length === 0) return { ok: false, error: "invalid" };
+  const ids = [...new Set(input.paperIds.filter((id) => isUuid(id)))];
+  if (!ids.length) return { ok: false, error: "invalid" };
+
+  const supabase = await client("content.edit");
+  if (!supabase) return { ok: false, error: "permission" };
+
+  const { data: currentPapers } = await supabase
+    .from("exam_papers")
+    .select("id, status, title")
+    .in("id", ids);
+  const currentById = new Map<string, { status: "draft" | "published" | "archived"; title: string | null }>(
+    (currentPapers ?? []).map((row) => [
+      String(row.id),
+      { status: row.status as "draft" | "published" | "archived", title: row.title ? String(row.title) : null },
+    ]),
+  );
+
+  const results: BulkExamPaperPublishResult[] = [];
+  for (const id of ids) {
+    const dbRow = currentById.get(id);
+    const title = input.titles?.[id] ?? dbRow?.title ?? id;
+    const fromStatus = dbRow?.status ?? input.fromStatuses?.[id] ?? "draft";
+    if (fromStatus === "archived") {
+      results.push({ id, title, status: "archived", outcome: "skipped_archived" });
+      continue;
+    }
+    if (fromStatus === "published") {
+      results.push({ id, title, status: "published", outcome: "already_published" });
+      continue;
+    }
+    const { data, error } = await supabase.rpc("admin_publish_exam_paper", {
+      p_paper_id: id,
+      p_confirm_questions: true,
+    });
+    if (error) {
+      const diag = await diagnosePaperPublishBlockers(supabase, id, error.message);
+      results.push({
+        id,
+        title,
+        status: "draft",
+        outcome: "blocked",
+        detail: diag.detail ?? error.message,
+        blockers: diag.blockers,
+      });
+      continue;
+    }
+    const rpcResult = (data ?? {}) as { ok?: boolean; reason?: string };
+    if (!rpcResult.ok) {
+      if (rpcResult.reason === "already_published") {
+        results.push({ id, title, status: "published", outcome: "already_published" });
+        continue;
+      }
+      const diag = await diagnosePaperPublishBlockers(supabase, id, rpcResult.reason);
+      results.push({
+        id,
+        title,
+        status: "draft",
+        outcome: "blocked",
+        detail: diag.detail,
+        blockers: diag.blockers,
+      });
+      continue;
+    }
+    results.push({ id, title, status: "published", outcome: "published" });
+    refresh(id);
+  }
+  refresh();
+  return { ok: true, results };
 }
 
 export type BulkExamPaperStatusResult = {

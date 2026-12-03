@@ -54,8 +54,18 @@ export type ExamPaperFormState = {
   attempt?: number;
 };
 
+export type ExamPaperPublishBlocker = {
+  reason: string;
+  questionId?: string;
+  questionLabel?: string;
+  href?: string;
+};
+
 export type ExamPaperStatusState = {
   error?: "invalid" | "permission" | "notFound" | "notReady" | "notPublishable" | "statusFailed";
+  detail?: string;
+  blockers?: ExamPaperPublishBlocker[];
+  published?: boolean;
   attempt?: number;
 };
 

@@ -684,10 +684,29 @@ export function ExamPaperHeader({
           </div>
         ) : null}
       </div>
-      {statusState.error && statusState.error !== "notReady" ? (
-        <p className={cn(common.banner, common.bannerError)} role="alert">
-          <AlertCircle aria-hidden="true" size={16} /> {t(`statusErrors.${statusState.error}`)}
-        </p>
+      {statusState.error && (statusState.error !== "notReady" || !checks.length || Boolean(statusState.blockers?.length)) ? (
+        <div className={cn(common.banner, common.bannerError)} role="alert" data-testid="paper-publish-error">
+          <div>
+            <AlertCircle aria-hidden="true" size={16} />{" "}
+            <span>{t(`statusErrors.${statusState.error}`)}</span>
+            {statusState.detail ? <span> — {statusState.detail}</span> : null}
+          </div>
+          {statusState.blockers?.length ? (
+            <ul className={styles.issues}>
+              {statusState.blockers.map((blocker, idx) => (
+                <li key={`${blocker.questionId ?? "issue"}-${idx}`}>
+                  <span>{blocker.reason}</span>
+                  {blocker.href ? (
+                    <>
+                      {" "}
+                      <a href={blocker.href}>{blocker.questionLabel ? `Fix ${blocker.questionLabel}` : t("editDetails")}</a>
+                    </>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
       ) : null}
       {showNotice ? (
         <div className={styles.notice} data-tone={checks.length ? undefined : "info"} data-alert={statusState.error === "notReady" || statusState.error === "notPublishable" || undefined}>

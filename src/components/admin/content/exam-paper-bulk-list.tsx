@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
-import { bulkSetExamPaperStatusAction } from "@/lib/content/exam-paper-actions";
+import { bulkPublishExamPapersAction, bulkSetExamPaperStatusAction } from "@/lib/content/exam-paper-actions";
 import type { QuestionState } from "@/lib/content/question-rules";
 import { cn } from "@/utils/cn";
 import { ConfirmDialog } from "./exam-paper-ui";
@@ -31,23 +31,27 @@ export function ExamPaperBulkList({
   canChangeStatus: boolean;
 }) {
   const t = useTranslations("admin.examPapers");
+  const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams().toString();
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [confirming, setConfirming] = useState(false);
+  const [confirmMode, setConfirmMode] = useState<null | "archiveOrRestore" | "publish">(null);
   const [result, setResult] = useState<Awaited<ReturnType<typeof bulkSetExamPaperStatusAction>> | null>(null);
+  const [publishResult, setPublishResult] = useState<Awaited<ReturnType<typeof bulkPublishExamPapersAction>> | null>(null);
   const [pending, startTransition] = useTransition();
   const archived = rows.length > 0 && rows.every((row) => row.status === "archived");
 
   useEffect(() => {
     setSelected(new Set());
     setResult(null);
+    setPublishResult(null);
     setSelecting(false);
-    setConfirming(false);
+    setConfirmMode(null);
   }, [pathname, search]);
 
   const chosen = useMemo(() => rows.filter((row) => selected.has(row.id)), [rows, selected]);
+  const chosenDrafts = useMemo(() => chosen.filter((row) => row.status === "draft"), [chosen]);
   const allSelected = rows.length > 0 && rows.every((row) => selected.has(row.id));
 
   const toggle = (id: string) =>
@@ -102,24 +106,80 @@ export function ExamPaperBulkList({
                 onClick={() => {
                   setSelecting(false);
                   setSelected(new Set());
-                  setConfirming(false);
+                  setConfirmMode(null);
                 }}
               >
                 {t("doneSelecting")}
               </button>
+              {!archived ? (
+                <button
+                  type="button"
+                  className={cn(styles.btn, styles.btnPrimary)}
+                  disabled={!chosenDrafts.length}
+                  data-testid="exam-paper-bulk-publish-btn"
+                  onClick={() => {
+                    setResult(null);
+                    setPublishResult(null);
+                    setConfirmMode("publish");
+                  }}
+                >
+                  {t("publishSelectedCount", { count: chosenDrafts.length })}
+                </button>
+              ) : null}
               <button
                 type="button"
                 className={styles.bulkButton}
                 disabled={!selected.size}
                 onClick={() => {
                   setResult(null);
-                  setConfirming(true);
+                  setPublishResult(null);
+                  setConfirmMode("archiveOrRestore");
                 }}
               >
                 {t(archived ? "restoreSelected" : "archiveSelected")}
               </button>
             </>
           )}
+        </div>
+      ) : null}
+
+      {publishResult?.ok ? (
+        <div className={styles.bulkResults} role="status" data-testid="exam-paper-bulk-publish-results">
+          <p>
+            {t("bulkPublishSummary", {
+              published: publishResult.results.filter((row) => row.outcome === "published").length,
+              alreadyPublished: publishResult.results.filter((row) => row.outcome === "already_published").length,
+              blocked: publishResult.results.filter((row) => row.outcome === "blocked").length,
+              skippedArchived: publishResult.results.filter((row) => row.outcome === "skipped_archived").length,
+            })}
+          </p>
+          {publishResult.results
+            .filter((row) => row.outcome === "blocked")
+            .map((row) => (
+              <div key={row.id} data-testid="bulk-publish-blocked-row">
+                <p>
+                  <strong>{row.title}</strong>
+                  {!row.blockers?.length ? `: ${row.detail ?? t("statusErrors.notPublishable")}` : null}
+                </p>
+                {row.blockers?.length ? (
+                  <ul className={styles.bulkConfirmList}>
+                    {row.blockers.map((blocker, idx) => (
+                      <li key={`${row.id}-${idx}`}>
+                        <span>{blocker.reason}</span>
+                        {blocker.href ? (
+                          <>
+                            {" "}
+                            <Link href={blocker.href}>
+                              {blocker.questionLabel ? `Fix ${blocker.questionLabel}` : t("viewEdit")}
+                            </Link>
+                          </>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ))}
         </div>
       ) : null}
 
@@ -190,7 +250,7 @@ export function ExamPaperBulkList({
       </div>
 
       <ConfirmDialog
-        open={confirming}
+        open={confirmMode === "archiveOrRestore"}
         title={t(archived ? "bulkRestoreTitle" : "bulkArchiveTitle")}
         description={t(archived ? "bulkRestoreBody" : "bulkArchiveBody")}
         cancelLabel={t("cancel")}
@@ -198,7 +258,7 @@ export function ExamPaperBulkList({
         pendingLabel={t("saving")}
         pending={pending}
         error={result && !result.ok ? t(`statusErrors.${result.error}`) : null}
-        onCancel={() => setConfirming(false)}
+        onCancel={() => setConfirmMode(null)}
         testId={archived ? "exam-paper-bulk-restore-dialog" : "exam-paper-bulk-archive-dialog"}
         onConfirm={() =>
           startTransition(async () => {
@@ -211,13 +271,52 @@ export function ExamPaperBulkList({
             setResult(value);
             if (value.ok) {
               setSelected(new Set());
-              setConfirming(false);
+              setConfirmMode(null);
               setSelecting(false);
+              router.refresh();
             }
           })
         }
       >
         <ul className={styles.bulkConfirmList}>
+          {chosen.map((row) => (
+            <li key={row.id}>
+              <strong>{row.name}</strong>
+              <span> — {t(`statuses.${row.status}`)}</span>
+            </li>
+          ))}
+        </ul>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={confirmMode === "publish"}
+        title={t("bulkPublishTitle", { count: chosenDrafts.length })}
+        description={t("bulkPublishBody")}
+        cancelLabel={t("cancel")}
+        confirmLabel={t("bulkPublishConfirm", { count: chosenDrafts.length })}
+        pendingLabel={t("saving")}
+        pending={pending}
+        error={publishResult && !publishResult.ok ? t(`statusErrors.${publishResult.error}`) : null}
+        onCancel={() => setConfirmMode(null)}
+        testId="exam-paper-bulk-publish-dialog"
+        onConfirm={() =>
+          startTransition(async () => {
+            const value = await bulkPublishExamPapersAction({
+              paperIds: chosen.map((row) => row.id),
+              titles: Object.fromEntries(chosen.map((row) => [row.id, row.name])),
+              fromStatuses: Object.fromEntries(chosen.map((row) => [row.id, row.status])),
+            });
+            setPublishResult(value);
+            if (value.ok) {
+              setSelected(new Set());
+              setConfirmMode(null);
+              setSelecting(false);
+              router.refresh();
+            }
+          })
+        }
+      >
+        <ul className={styles.bulkConfirmList} data-testid="bulk-publish-confirm-list">
           {chosen.map((row) => (
             <li key={row.id}>
               <strong>{row.name}</strong>

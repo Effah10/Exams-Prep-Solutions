@@ -229,10 +229,23 @@ export function parsePastPaperSession(raw: unknown): AnyPastPaperSession {
       year: Number(paper.year), paperType: String(paper.paperType), durationMinutes: Number(paper.durationMinutes),
       instructions: paper.instructions ? String(paper.instructions) : null, questionCount: Number(paper.questionCount),
     },
-    questions: base.questions.map((item, index) => ({
-      ...item,
-      flagged: Boolean(((Array.isArray(row.questions) ? row.questions[index] : {}) as Record<string, unknown>).flagged),
-    })),
+    questions: base.questions.map((item, index) => {
+      const rawItem = (Array.isArray(row.questions) ? row.questions[index] : {}) as Record<string, unknown>;
+      const rawQuestion = (rawItem.question ?? {}) as Record<string, unknown>;
+      const isTheoryItem = rawQuestion.questionType === "theory";
+      return {
+        ...item,
+        flagged: Boolean(rawItem.flagged),
+        ...(isTheoryItem
+          ? {
+              itemType: "theory" as const,
+              theoryNodes: parseNodes(rawQuestion.nodes),
+              theoryMarks: numberOrNull(rawQuestion.marks),
+              responses: parseResponses(rawItem.responses),
+            }
+          : { itemType: "objective" as const }),
+      };
+    }),
   };
   return session;
 }

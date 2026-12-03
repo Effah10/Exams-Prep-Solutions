@@ -15,13 +15,22 @@ export type StudentExamPaper = StudentPaper & {
   subjectId:string; subjectName:string; subjectSlug:string; resumeAttemptId:string|null;
 };
 
+export type PastPaperQuestionItem = PracticeQuestionItem & {
+  flagged: boolean;
+  /** Present on mixed past papers for theory questions. */
+  itemType?: "objective" | "theory";
+  theoryNodes?: TheoryAnswerNode[];
+  theoryMarks?: number | null;
+  responses?: TheoryResponseMap;
+};
+
 export type PastPaperSession = {
   attemptId: string; subjectId: string; learningMode: "past_paper"; delivery: "objective"; status: "in_progress" | "submitted" | "auto_submitted" | "abandoned";
   mode: "practice"; practiceSetup: PracticeSetupSnapshot | null;
   startedAt: string; expiresAt: string | null; serverNow: string | null; submittedAt: string | null;
   paper: { paperId: string; title: string | null; year: number; paperType: string; durationMinutes: number; instructions: string | null; questionCount: number };
   objectiveScore: number | null; maximumScore: number | null; percentage: number | null;
-  questions: Array<PracticeQuestionItem & { flagged: boolean }>;
+  questions: PastPaperQuestionItem[];
   review?: PracticeReviewItem[]; counts?: { correct: number; incorrect: number; unanswered: number };
   assetUrls?: Record<string, string>;
 };
@@ -132,11 +141,17 @@ export function isTheoryPastPaper(session: AnyPastPaperSession): session is Theo
 }
 
 export function pastPaperCounts(questions: PastPaperSession["questions"]) {
-  return questions.reduce((counts, item) => ({
-    answered: counts.answered + (item.selection ? 1 : 0),
-    unanswered: counts.unanswered + (item.selection ? 0 : 1),
-    flagged: counts.flagged + (item.flagged ? 1 : 0),
-  }), { answered: 0, unanswered: 0, flagged: 0 });
+  return questions.reduce((counts, item) => {
+    const isAnswered =
+      item.itemType === "theory"
+        ? (item.theoryNodes ?? []).filter((node) => node.answerable).some((node) => Boolean(item.responses?.[node.key]?.text.trim()))
+        : Boolean(item.selection);
+    return {
+      answered: counts.answered + (isAnswered ? 1 : 0),
+      unanswered: counts.unanswered + (isAnswered ? 0 : 1),
+      flagged: counts.flagged + (item.flagged ? 1 : 0),
+    };
+  }, { answered: 0, unanswered: 0, flagged: 0 });
 }
 
 export function theoryQuestionAnswered(question: TheoryPastPaperQuestion) {
