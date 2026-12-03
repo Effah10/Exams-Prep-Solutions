@@ -845,3 +845,111 @@ export function matchTheorySolutionsToPaperQuestions(
     totalUnresolvedSubparts,
   };
 }
+
+export type SolutionCompatibilityConflict = {
+  questionLabel: string;
+  destinationPrompt: string;
+  solutionExcerpt: string;
+  sharedKeywords: number;
+};
+
+export type SolutionCompatibilityResult = {
+  status: "compatible" | "ambiguous" | "mismatch";
+  paperTitle: string;
+  pairedCount: number;
+  matchedWithOverlap: number;
+  conflicts: SolutionCompatibilityConflict[];
+};
+
+/**
+ * Pre-write content-compatibility check comparing extracted solution text
+ * against the destination paper's question prompts across several questions.
+ * Numbers, labels, and filenames alone are insufficient — prevents attaching
+ * e.g. a Science solution DOCX onto a Social Studies paper.
+ */
+export function assessSolutionFileCompatibility(
+  solutions: readonly ExtractedTheorySolutionBlock[],
+  questions: readonly PaperTheoryQuestionTarget[],
+  paperTitle: string,
+): SolutionCompatibilityResult {
+  const byQuestionNumber = new Map<number, PaperTheoryQuestionTarget>();
+  for (const q of questions) {
+    if (q.sourceNumber != null && q.sourceNumber > 0) {
+      byQuestionNumber.set(q.sourceNumber, q);
+    }
+  }
+
+  const paired = new Map<string, { target: PaperTheoryQuestionTarget; sols: ExtractedTheorySolutionBlock[] }>();
+  for (const sol of solutions) {
+    let target: PaperTheoryQuestionTarget | null = null;
+    if (sol.sectionTitle) {
+      target = matchTargetBySectionTitle(sol.sectionTitle, questions);
+    } else if (sol.questionNumber != null) {
+      target = byQuestionNumber.get(sol.questionNumber) ?? null;
+    }
+    if (!target) continue;
+    const entry = paired.get(target.questionId) ?? { target, sols: [] };
+    entry.sols.push(sol);
+    paired.set(target.questionId, entry);
+  }
+
+  const conflicts: SolutionCompatibilityConflict[] = [];
+  let matchedWithOverlap = 0;
+
+  for (const { target, sols } of paired.values()) {
+    const destText = [target.questionText, ...target.parts.map((p) => p.prompt)]
+      .filter(Boolean)
+      .join(" ");
+    const solText = sols.map((s) => `${s.rawHeader} ${s.text}`).join(" ");
+
+    const destStems = new Set(extractDistinctiveStems(destText));
+    const solStems = new Set(extractDistinctiveStems(solText));
+    let shared = 0;
+    for (const st of destStems) {
+      if (solStems.has(st)) shared += 1;
+    }
+    const denom = Math.max(1, Math.min(destStems.size, solStems.size));
+    const overlapRatio = shared / denom;
+
+    if (shared >= 2 || overlapRatio >= 0.15) {
+      matchedWithOverlap += 1;
+    } else {
+      const qNum = target.sourceNumber ?? target.displayOrder;
+      const firstPrompt = target.parts.find((p) => p.prompt.trim().length > 10)?.prompt || target.questionText;
+      const firstSol = sols[0];
+      conflicts.push({
+        questionLabel: `Q${qNum}`,
+        destinationPrompt: firstPrompt.replace(/\s+/g, " ").trim().slice(0, 180),
+        solutionExcerpt: `${firstSol?.rawHeader ?? ""}: ${firstSol?.text ?? ""}`.replace(/\s+/g, " ").trim().slice(0, 180),
+        sharedKeywords: shared,
+      });
+    }
+  }
+
+  const pairedCount = paired.size;
+  if (pairedCount === 0) {
+    return {
+      status: "mismatch",
+      paperTitle,
+      pairedCount: 0,
+      matchedWithOverlap: 0,
+      conflicts: [],
+    };
+  }
+
+  const overallRatio = matchedWithOverlap / pairedCount;
+  const status: SolutionCompatibilityResult["status"] =
+    (pairedCount >= 2 && overallRatio < 0.25) || (pairedCount === 1 && matchedWithOverlap === 0)
+      ? "mismatch"
+      : pairedCount >= 2 && overallRatio < 0.55
+        ? "ambiguous"
+        : "compatible";
+
+  return {
+    status,
+    paperTitle,
+    pairedCount,
+    matchedWithOverlap,
+    conflicts: conflicts.slice(0, 4),
+  };
+}

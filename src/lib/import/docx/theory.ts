@@ -175,6 +175,23 @@ function contentBlock(block: Block, kind?: TheoryContentBlock["kind"], runs?: Ru
   };
 }
 
+/**
+ * Distinguishes numbered acceptable answers (e.g. `(i) **Discovery of weakness:** The individual...`
+ * under `(b) Justify any four reasons...`) from genuine student subquestions (`(i) What is self-identity?`).
+ */
+function looksLikeNumberedAnswerItem(markerText: string, parentPrompt: string): boolean {
+  const trimmed = markerText.trim();
+  if (!trimmed || trimmed.endsWith("?") || COMMAND.test(trimmed)) return false;
+  const parentAsksForItems =
+    /\b(?:any\s+(?:two|three|four|five|six|seven|eight|\d+)|(?:two|three|four|five|six|\d+)\s+(?:reasons?|ways?|factors?|points?|functions?|uses?|effects?|causes?|advantages?|disadvantages?|benefits?|characteristics?|features?|methods?|measures?|problems?|solutions?))\b/i.test(
+      parentPrompt,
+    );
+  const hasBoldHeadingColon = /^\*{1,3}[^*]{3,140}:?\*{1,3}\s*[:—–-]\s*\S|^\*{1,3}[^*]{3,140}:\*{1,3}\s+\S/.test(trimmed);
+  if (hasBoldHeadingColon && parentPrompt.trim().length > 10) return true;
+  if (parentAsksForItems && trimmed.length >= 45 && /^[A-Z][^:.?!]{3,90}:\s+\S/.test(trimmed)) return true;
+  return false;
+}
+
 type Marker = { label: string; level: "letter" | "roman" | "greek"; consumed: number };
 
 function leadingMarkers(text: string): Marker[] {
@@ -565,6 +582,12 @@ function parseQuestion(
       if (existing && (allFormatted(block) || targetHasAnswer || answerMode)) {
         active = existing;
         addAnswer(active, contentBlock(block, "heading", consumed ? dropChars(workingRuns, consumed) : workingRuns));
+        continue;
+      }
+      if (!existing && activeLetter.prompt.trim() && looksLikeNumberedAnswerItem(markerText, activeLetter.prompt)) {
+        answerMode = true;
+        active = activeLetter;
+        addAnswer(activeLetter, contentBlock(block, "paragraph", workingRuns));
         continue;
       }
       if (!existing && (!answerMode || !targetHasAnswer || COMMAND.test(markerText) || !allFormatted(block))) {

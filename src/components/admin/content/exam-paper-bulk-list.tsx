@@ -7,6 +7,11 @@ import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
 import { bulkPublishExamPapersAction, bulkSetExamPaperStatusAction } from "@/lib/content/exam-paper-actions";
+import {
+  applyPaperTheoryGuideRepairsAction,
+  reviewPaperTheoryGuideRepairsAction,
+} from "@/lib/content/paper-answers-actions";
+import type { TheoryGuideRepairProposal } from "@/lib/content/theory-guide-repair";
 import type { QuestionState } from "@/lib/content/question-rules";
 import { cn } from "@/utils/cn";
 import { ConfirmDialog } from "./exam-paper-ui";
@@ -39,6 +44,9 @@ export function ExamPaperBulkList({
   const [confirmMode, setConfirmMode] = useState<null | "archiveOrRestore" | "publish">(null);
   const [result, setResult] = useState<Awaited<ReturnType<typeof bulkSetExamPaperStatusAction>> | null>(null);
   const [publishResult, setPublishResult] = useState<Awaited<ReturnType<typeof bulkPublishExamPapersAction>> | null>(null);
+  const [repairProposals, setRepairProposals] = useState<TheoryGuideRepairProposal[] | null>(null);
+  const [repairSummary, setRepairSummary] = useState<string | null>(null);
+  const [replaceApprovedIds, setReplaceApprovedIds] = useState<Set<string>>(() => new Set());
   const [pending, startTransition] = useTransition();
   const archived = rows.length > 0 && rows.every((row) => row.status === "archived");
 
@@ -126,6 +134,31 @@ export function ExamPaperBulkList({
                   {t("publishSelectedCount", { count: chosenDrafts.length })}
                 </button>
               ) : null}
+              {!archived ? (
+                <button
+                  type="button"
+                  className={styles.bulkButton}
+                  disabled={!selected.size || pending}
+                  data-testid="exam-paper-bulk-repair-btn"
+                  onClick={() => {
+                    setRepairSummary(null);
+                    setRepairProposals(null);
+                    startTransition(async () => {
+                      const res = await reviewPaperTheoryGuideRepairsAction(Array.from(selected));
+                      if ("error" in res) {
+                        setRepairSummary("Could not load theory guides for selected papers.");
+                        return;
+                      }
+                      setRepairProposals(res.proposals);
+                      if (res.proposals.length === 0) {
+                        setRepairSummary("Selected papers have no theory guide issues to repair.");
+                      }
+                    });
+                  }}
+                >
+                  Review &amp; repair theory guides ({selected.size})
+                </button>
+              ) : null}
               <button
                 type="button"
                 className={styles.bulkButton}
@@ -140,6 +173,81 @@ export function ExamPaperBulkList({
               </button>
             </>
           )}
+        </div>
+      ) : null}
+
+      {repairSummary ? (
+        <div className={styles.bulkResults} role="status" data-testid="exam-paper-bulk-repair-summary">
+          <p>{repairSummary}</p>
+        </div>
+      ) : null}
+
+      {repairProposals && repairProposals.length > 0 ? (
+        <div className={styles.bulkResults} data-testid="exam-paper-bulk-repair-panel">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+            <p>
+              <strong>Proposed theory guide repairs ({repairProposals.length})</strong> — Clear matches:{" "}
+              {repairProposals.filter((p) => p.status === "clear_match").length} · Exceptions:{" "}
+              {repairProposals.filter((p) => p.status === "exception").length}
+            </p>
+            <button
+              type="button"
+              className={cn(styles.btn, styles.btnPrimary)}
+              disabled={pending || !repairProposals.some((p) => p.status === "clear_match")}
+              onClick={() => {
+                const paperIds = Array.from(new Set(repairProposals.map((p) => p.paperId)));
+                const clearIds = repairProposals
+                  .filter((p) => p.status === "clear_match")
+                  .map((p) => p.questionId);
+                startTransition(async () => {
+                  const res = await applyPaperTheoryGuideRepairsAction({
+                    paperIds,
+                    questionIds: clearIds,
+                    allowReplaceApprovedIds: Array.from(replaceApprovedIds),
+                  });
+                  if ("error" in res) {
+                    setRepairSummary("Could not apply repairs.");
+                    return;
+                  }
+                  setRepairProposals(null);
+                  setRepairSummary(
+                    `Repaired ${res.repaired}, preserved ${res.skippedApproved} approved, skipped ${res.skippedExceptions} exceptions.`,
+                  );
+                  router.refresh();
+                });
+              }}
+            >
+              Apply clear matches ({repairProposals.filter((p) => p.status === "clear_match").length})
+            </button>
+          </div>
+          <ul className={styles.bulkConfirmList}>
+            {repairProposals.map((prop) => (
+              <li key={prop.questionId}>
+                <strong>
+                  {prop.paperTitle} · {prop.questionLabel} ({prop.status === "clear_match" ? "Clear match" : "Exception"})
+                </strong>
+                : {prop.summary}
+                <div className={styles.meta}>Source: &ldquo;{prop.sourceExcerpt}&rdquo;</div>
+                {prop.isApproved && prop.status === "clear_match" ? (
+                  <label style={{ display: "inline-flex", gap: "0.4rem", alignItems: "center" }}>
+                    <input
+                      type="checkbox"
+                      checked={replaceApprovedIds.has(prop.questionId)}
+                      onChange={() => {
+                        setReplaceApprovedIds((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(prop.questionId)) next.delete(prop.questionId);
+                          else next.add(prop.questionId);
+                          return next;
+                        });
+                      }}
+                    />
+                    Replace approved guide
+                  </label>
+                ) : null}
+              </li>
+            ))}
+          </ul>
         </div>
       ) : null}
 

@@ -31,9 +31,16 @@ import { isUuid } from "@/lib/content/question-rules";
 import { signEpsAssetPaths } from "@/lib/content/sign-eps-assets";
 import { buildProposedTheoryMarkingGuide } from "@/lib/content/theory-ai-guide-draft";
 import {
+  planPaperTheoryGuideRepairs,
+  type SavedTheoryQuestionForRepair,
+  type TheoryGuideRepairProposal,
+} from "@/lib/content/theory-guide-repair";
+import {
+  assessSolutionFileCompatibility,
   extractTheorySolutionsFromDocx,
   isHeadingOnlyTheoryAnswer,
   matchTheorySolutionsToPaperQuestions,
+  type SolutionCompatibilityResult,
   type UncertainTheoryMatch,
 } from "@/lib/import/theory-solution-import";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -685,7 +692,18 @@ export async function attachPaperTheorySolutionsAction(formData: FormData): Prom
         unresolvedPartKeys: string[];
       }[];
     }
-  | { error: "permission" | "invalid" | "extractFailed" | "noTheorySolutions" | "loadFailed" | "saveFailed" }
+  | {
+      error:
+        | "permission"
+        | "invalid"
+        | "extractFailed"
+        | "noTheorySolutions"
+        | "loadFailed"
+        | "saveFailed"
+        | "solutionFileMismatch"
+        | "solutionFileAmbiguous";
+      compatibility?: SolutionCompatibilityResult;
+    }
 > {
   const gate = await requireAdminPermission("content.edit");
   if (!gate.ok) return { error: "permission" };
@@ -736,6 +754,22 @@ export async function attachPaperTheorySolutionsAction(formData: FormData): Prom
     marks: row.printedMarks ?? row.paperMarks,
     parts: partsByQuestion.get(row.questionId) ?? [],
   }));
+
+  const { data: paperMeta } = await supabase
+    .from("exam_papers")
+    .select("title")
+    .eq("id", paperId)
+    .maybeSingle();
+  const paperTitle = String(paperMeta?.title ?? "This exam paper");
+  const confirmAmbiguous = formData.get("confirmAmbiguous") === "true";
+
+  const compatibility = assessSolutionFileCompatibility(extracted.solutions, targets, paperTitle);
+  if (compatibility.status === "mismatch") {
+    return { error: "solutionFileMismatch", compatibility };
+  }
+  if (compatibility.status === "ambiguous" && !confirmAmbiguous) {
+    return { error: "solutionFileAmbiguous", compatibility };
+  }
 
   const report = matchTheorySolutionsToPaperQuestions(extracted.solutions, targets);
 
@@ -1131,4 +1165,166 @@ export async function bulkApprovePaperTheoryAnswersAction(input: {
     failed,
     errors,
   };
+}
+
+/**
+ * Inspects saved theory questions, parts, model answers, and marking points
+ * across one or more selected papers and returns deterministic repair proposals
+ * (clear matches vs exceptions requiring manual review or the correct DOCX).
+ */
+export async function reviewPaperTheoryGuideRepairsAction(
+  paperIds: string[],
+): Promise<
+  | {
+      ok: true;
+      proposals: TheoryGuideRepairProposal[];
+      clearCount: number;
+      exceptionCount: number;
+    }
+  | { error: "permission" | "invalid" | "loadFailed" }
+> {
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { error: "permission" };
+  const validIds = Array.from(new Set(paperIds.filter((id) => isUuid(id))));
+  if (!validIds.length) return { error: "invalid" };
+
+  const supabase = await createSupabaseServerClient();
+  const { data: papers, error: paperErr } = await supabase
+    .from("exam_papers")
+    .select("id, title")
+    .in("id", validIds);
+  if (paperErr) return { error: "loadFailed" };
+
+  const titleById = new Map<string, string>(
+    (papers ?? []).map((p) => [String(p.id), String(p.title ?? "Exam paper")]),
+  );
+
+  const savedQuestions: SavedTheoryQuestionForRepair[] = [];
+  for (const paperId of validIds) {
+    const listed = await listPaperAnswerReviewsAction(paperId);
+    if ("error" in listed) continue;
+    const qIds = listed.rows.map((r) => r.questionId);
+    const { data: partRows } = qIds.length
+      ? await supabase
+          .from("theory_question_parts")
+          .select("id, question_id, stable_key, source_label, prompt, marks")
+          .in("question_id", qIds)
+      : { data: [] };
+    const partsByQ = new Map<string, SavedTheoryQuestionForRepair["parts"]>();
+    for (const pr of partRows ?? []) {
+      const qid = String(pr.question_id);
+      const list = partsByQ.get(qid) ?? [];
+      list.push({
+        id: String(pr.id),
+        key: String(pr.stable_key ?? pr.source_label ?? "").replace(/\//g, "."),
+        label: pr.source_label ? String(pr.source_label) : null,
+        prompt: String(pr.prompt ?? ""),
+        marks: pr.marks != null ? Number(pr.marks) : null,
+      });
+      partsByQ.set(qid, list);
+    }
+
+    for (const row of listed.rows) {
+      savedQuestions.push({
+        questionId: row.questionId,
+        paperId,
+        paperTitle: titleById.get(paperId) ?? "Exam paper",
+        questionLabel: `Q${row.sourceNumber ?? row.displayOrder}`,
+        questionText: row.questionText,
+        modelAnswer: row.modelAnswer,
+        points: row.points,
+        parts: partsByQ.get(row.questionId) ?? [],
+        isApproved: row.staffApproved,
+        updatedAt: row.updatedAt,
+      });
+    }
+  }
+
+  const proposals = planPaperTheoryGuideRepairs(savedQuestions);
+  return {
+    ok: true,
+    proposals,
+    clearCount: proposals.filter((p) => p.status === "clear_match").length,
+    exceptionCount: proposals.filter((p) => p.status === "exception").length,
+  };
+}
+
+/**
+ * Applies selected theory guide repair proposals idempotently.
+ * Preserves approved guides unless explicitly included in `allowReplaceApprovedIds`.
+ */
+export async function applyPaperTheoryGuideRepairsAction(input: {
+  paperIds: string[];
+  questionIds: string[];
+  allowReplaceApprovedIds?: string[];
+}): Promise<
+  | {
+      ok: true;
+      repaired: number;
+      skippedApproved: number;
+      skippedExceptions: number;
+      failed: number;
+    }
+  | { error: "permission" | "invalid" | "loadFailed" }
+> {
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { error: "permission" };
+
+  const reviewed = await reviewPaperTheoryGuideRepairsAction(input.paperIds);
+  if ("error" in reviewed) return reviewed;
+
+  const selectedSet = new Set(input.questionIds);
+  const replaceApprovedSet = new Set(input.allowReplaceApprovedIds ?? []);
+  const supabase = await createSupabaseServerClient();
+
+  let repaired = 0;
+  let skippedApproved = 0;
+  let skippedExceptions = 0;
+  let failed = 0;
+
+  for (const prop of reviewed.proposals) {
+    if (!selectedSet.has(prop.questionId)) continue;
+    if (prop.status === "exception" || !prop.proposedModelAnswer || prop.proposedPoints.length === 0) {
+      skippedExceptions += 1;
+      continue;
+    }
+    if (prop.isApproved && !replaceApprovedSet.has(prop.questionId)) {
+      skippedApproved += 1;
+      continue;
+    }
+
+    // Collapse mistaken numbered-answer subparts into parent prompt if safe
+    if (prop.collapseSubparts && prop.collapseSubparts.removedSubpartKeys.length > 0) {
+      const dbKeys = prop.collapseSubparts.removedSubpartKeys.map((k) => k.replace(/\./g, "/"));
+      await supabase
+        .from("theory_question_parts")
+        .delete()
+        .eq("question_id", prop.questionId)
+        .in("stable_key", dbKeys);
+    }
+
+    const { data: qRow } = await supabase
+      .from("questions")
+      .select("updated_at")
+      .eq("id", prop.questionId)
+      .maybeSingle();
+
+    const saved = await approvePaperTheoryAnswerAction({
+      paperId: prop.paperId,
+      questionId: prop.questionId,
+      modelAnswer: prop.proposedModelAnswer,
+      points: prop.proposedPoints,
+      expectedUpdatedAt: String(qRow?.updated_at ?? new Date().toISOString()),
+    });
+    if ("error" in saved) {
+      failed += 1;
+    } else {
+      repaired += 1;
+    }
+  }
+
+  for (const pid of input.paperIds) {
+    if (isUuid(pid)) revalidatePath(`${adminRoutes.examPapers}/${pid}`);
+  }
+  return { ok: true, repaired, skippedApproved, skippedExceptions, failed };
 }

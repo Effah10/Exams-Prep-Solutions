@@ -9,16 +9,20 @@ import common from "@/components/admin/content/admin-content.module.css";
 import styles from "@/components/admin/content/exam-paper.module.css";
 import { RichContent } from "@/components/content/rich-content";
 import {
+  applyPaperTheoryGuideRepairsAction,
   approvePaperTheoryAnswerAction,
   attachPaperTheorySolutionsAction,
   bulkApprovePaperTheoryAnswersAction,
   listPaperAnswerReviewsAction,
   prepareMissingPaperAnswersAction,
+  reviewPaperTheoryGuideRepairsAction,
   suggestPaperAnswerAndMarksAction,
   useAiForTheoryMarkingAction,
   type BulkApprovalFailureItem,
   type BulkApprovalNeedsReviewItem,
 } from "@/lib/content/paper-answers-actions";
+import type { TheoryGuideRepairProposal } from "@/lib/content/theory-guide-repair";
+import type { SolutionCompatibilityResult } from "@/lib/import/theory-solution-import";
 import {
   meaningfulPoints,
   suggestMarkingPointsFromAnswer,
@@ -690,6 +694,12 @@ export function ExamPaperAnswersReview({
   const [focusId, setFocusId] = useState<string | null>(focusQuestionId ?? null);
   const [nextId, setNextId] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [compatibilityWarning, setCompatibilityWarning] = useState<
+    (SolutionCompatibilityResult & { kind: "mismatch" | "ambiguous" }) | null
+  >(null);
+  const [repairProposals, setRepairProposals] = useState<TheoryGuideRepairProposal[] | null>(null);
+  const [repairNotice, setRepairNotice] = useState<string | null>(null);
+  const [replaceApprovedRepairIds, setReplaceApprovedRepairIds] = useState<Set<string>>(() => new Set());
 
   const toggleSelect = (questionId: string) => {
     setSelectedIds((prev) => {
@@ -700,17 +710,27 @@ export function ExamPaperAnswersReview({
     });
   };
 
-  const runAttachTheorySolutions = (file: File, confirmReplace: boolean) => {
+  const runAttachTheorySolutions = (file: File, confirmReplace: boolean, confirmAmbiguous = false) => {
     const formData = new FormData();
     formData.set("paperId", paperId);
     formData.set("file", file);
     if (confirmReplace) formData.set("confirmReplace", "true");
+    if (confirmAmbiguous) formData.set("confirmAmbiguous", "true");
     setError(null);
+    setCompatibilityWarning(null);
     setPrepareNotice(t("answersReview.attachingSolutions"));
     startTransition(async () => {
       const result = await attachPaperTheorySolutionsAction(formData);
       if ("error" in result) {
         setPrepareNotice(null);
+        if (result.error === "solutionFileMismatch" && result.compatibility) {
+          setCompatibilityWarning({ ...result.compatibility, kind: "mismatch" });
+          return;
+        }
+        if (result.error === "solutionFileAmbiguous" && result.compatibility) {
+          setCompatibilityWarning({ ...result.compatibility, kind: "ambiguous" });
+          return;
+        }
         setError(t(`answersReview.errors.${result.error}` as "answersReview.errors.saveFailed"));
         return;
       }
@@ -1015,9 +1035,153 @@ export function ExamPaperAnswersReview({
             >
               {pending ? t("answersReview.preparing") : t("answersReview.prepareMissing")}
             </button>
+            <button
+              type="button"
+              className={cn(styles.btn, styles.btnSecondary)}
+              disabled={pending}
+              onClick={() => {
+                setError(null);
+                setRepairNotice(null);
+                startTransition(async () => {
+                  const res = await reviewPaperTheoryGuideRepairsAction([paperId]);
+                  if ("error" in res) {
+                    setError(t("answersReview.errors.loadFailed"));
+                    return;
+                  }
+                  setRepairProposals(res.proposals);
+                  if (res.proposals.length === 0) {
+                    setRepairNotice("All saved theory guides on this paper are already clean and consistent.");
+                  }
+                });
+              }}
+              data-testid="review-repair-theory-guides"
+            >
+              Review and repair theory guides
+            </button>
           </div>
         ) : null}
       </div>
+
+      {compatibilityWarning ? (
+        <div
+          className={common.errorBanner}
+          role="alert"
+          data-testid="solution-file-compatibility-warning"
+        >
+          <p>
+            <strong>
+              {compatibilityWarning.kind === "mismatch"
+                ? `Uploaded solution file does not match "${compatibilityWarning.paperTitle}". Nothing was changed.`
+                : `Uploaded solution file has an ambiguous match with "${compatibilityWarning.paperTitle}". Review before attaching.`}
+            </strong>
+          </p>
+          <p className={styles.meta}>
+            Matched {compatibilityWarning.matchedWithOverlap} of {compatibilityWarning.pairedCount} checked questions by content.
+          </p>
+          {compatibilityWarning.conflicts.length > 0 ? (
+            <ul>
+              {compatibilityWarning.conflicts.map((c, idx) => (
+                <li key={idx}>
+                  <strong>{c.questionLabel}</strong> — Paper prompt: &ldquo;{c.destinationPrompt}&rdquo; · Uploaded solution: &ldquo;{c.solutionExcerpt}&rdquo;
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {compatibilityWarning.kind === "ambiguous" && lastAttachedFile ? (
+            <button
+              type="button"
+              className={cn(styles.btn, styles.btnSecondary)}
+              disabled={pending}
+              onClick={() => runAttachTheorySolutions(lastAttachedFile, false, true)}
+              data-testid="confirm-ambiguous-solutions"
+            >
+              Confirm and attach anyway
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {repairNotice ? (
+        <p className={styles.meta} role="status" data-testid="repair-theory-guides-notice">
+          {repairNotice}
+        </p>
+      ) : null}
+
+      {repairProposals && repairProposals.length > 0 ? (
+        <div className={styles.answerCard} data-testid="repair-theory-guides-panel">
+          <div className={styles.panelHead}>
+            <div>
+              <h3>Proposed theory guide repairs ({repairProposals.length})</h3>
+              <p className={styles.meta}>
+                Clear matches can be applied together. Approved guides are preserved unless explicitly checked.
+              </p>
+            </div>
+            <button
+              type="button"
+              className={cn(styles.btn, styles.btnPrimary)}
+              disabled={pending || !repairProposals.some((p) => p.status === "clear_match")}
+              onClick={() => {
+                const clearIds = repairProposals
+                  .filter((p) => p.status === "clear_match")
+                  .map((p) => p.questionId);
+                startTransition(async () => {
+                  const res = await applyPaperTheoryGuideRepairsAction({
+                    paperIds: [paperId],
+                    questionIds: clearIds,
+                    allowReplaceApprovedIds: Array.from(replaceApprovedRepairIds),
+                  });
+                  if ("error" in res) {
+                    setError(t("answersReview.errors.saveFailed"));
+                    return;
+                  }
+                  setRepairNotice(
+                    `Repaired ${res.repaired}, preserved ${res.skippedApproved} approved, skipped ${res.skippedExceptions} exceptions.`,
+                  );
+                  setRepairProposals(null);
+                  reload(null);
+                });
+              }}
+              data-testid="apply-clear-theory-repairs"
+            >
+              Apply clear matches ({repairProposals.filter((p) => p.status === "clear_match").length})
+            </button>
+          </div>
+          <ul>
+            {repairProposals.map((prop) => (
+              <li key={prop.questionId} style={{ marginBottom: "0.75rem" }}>
+                <strong>
+                  {prop.questionLabel} ({prop.status === "clear_match" ? "Clear match" : "Exception"})
+                </strong>
+                : {prop.summary}
+                <div className={styles.meta}>Source: &ldquo;{prop.sourceExcerpt}&rdquo;</div>
+                {prop.proposedModelAnswer ? (
+                  <div className={styles.meta}>
+                    Proposed: &ldquo;{prop.proposedModelAnswer.slice(0, 180)}&rdquo;
+                    {prop.proposedStudentMaximum != null ? ` · Student max: ${prop.proposedStudentMaximum}` : ""}
+                  </div>
+                ) : null}
+                {prop.isApproved && prop.status === "clear_match" ? (
+                  <label style={{ display: "inline-flex", gap: "0.4rem", alignItems: "center", marginTop: "0.25rem" }}>
+                    <input
+                      type="checkbox"
+                      checked={replaceApprovedRepairIds.has(prop.questionId)}
+                      onChange={() => {
+                        setReplaceApprovedRepairIds((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(prop.questionId)) next.delete(prop.questionId);
+                          else next.add(prop.questionId);
+                          return next;
+                        });
+                      }}
+                    />
+                    Replace existing approved guide
+                  </label>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {!readOnly ? (
         <form
           onSubmit={handleAttachTheorySolutions}
