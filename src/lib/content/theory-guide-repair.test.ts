@@ -261,8 +261,8 @@ test("Social Studies Q7 splits labelled definitions onto sibling parts without c
   assert.equal(proposal.splitLabelledDefinitions?.assignments.length, 2);
   assert.equal(proposal.proposedPoints.length, 2);
   assert.equal(proposal.proposedStudentMaximum, 4);
-  assert.match(proposal.proposedModelAnswer ?? "", /\(a\)\(i\).*Political Independence:/is);
-  assert.match(proposal.proposedModelAnswer ?? "", /\(a\)\(ii\).*Economic Independence:/is);
+  assert.match(proposal.proposedModelAnswer ?? "", /\(a\)\(i\)[\s\S]*Political Independence:/i);
+  assert.match(proposal.proposedModelAnswer ?? "", /\(a\)\(ii\)[\s\S]*Economic Independence:/i);
 
   const repaired: SavedTheoryQuestionForRepair = {
     ...q7,
