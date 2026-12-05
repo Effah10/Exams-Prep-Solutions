@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Exam papers layout harness</title>
+    <style>
+      :root {
+        --admin-border: #d5dde8;
+        --admin-surface: #fff;
+        --admin-ink: #12253f;
+        --admin-muted: #5b6b7c;
+        --admin-navy: #0b1f3a;
+        --admin-soft: #eef3f8;
+        --admin-focus: #2f6fed;
+        --sea-blue: #1d6fd8;
+      }
+      body {
+        margin: 0;
+        font: 15px/1.4 "Segoe UI", sans-serif;
+        background: #f4f7fb;
+        color: var(--admin-ink);
+      }
+      .wrap {
+        max-width: 980px;
+        margin: 1.5rem auto;
+        padding: 0 1rem 3rem;
+        display: grid;
+        gap: 1rem;
+      }
+      .bulkBar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.45rem;
+        justify-content: flex-start;
+        padding: 0.75rem 1rem;
+        border: 1px solid var(--admin-border);
+        border-radius: 0.75rem;
+        background: var(--admin-surface);
+      }
+      .bulkCount {
+        color: var(--admin-muted);
+        font-size: 0.9rem;
+        font-weight: 600;
+      }
+      .bulkLink {
+        border: 0;
+        background: transparent;
+        color: var(--admin-navy);
+        text-decoration: underline;
+        cursor: pointer;
+        font: inherit;
+      }
+      .bulkButton {
+        margin-left: auto;
+        border: 0;
+        border-radius: 0.55rem;
+        padding: 0.55rem 0.8rem;
+        background: var(--admin-navy);
+        color: white;
+        font-weight: 700;
+      }
+      .list {
+        display: grid;
+        gap: 0.75rem;
+      }
+      .paper {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0.75rem 1rem;
+        align-items: center;
+        border: 1px solid var(--admin-border);
+        border-radius: 0.9rem;
+        background: var(--admin-surface);
+        padding: 0.9rem 1.1rem;
+      }
+      .paperSelecting {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+      }
+      .paperMain {
+        min-width: 0;
+        display: grid;
+        gap: 0.2rem;
+      }
+      .paperTitle {
+        color: var(--admin-ink);
+        font-weight: 700;
+        text-decoration: none;
+      }
+      .meta {
+        margin: 0.2rem 0 0;
+        color: var(--admin-muted);
+        font-size: 0.84rem;
+      }
+      .paperTrailing {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.45rem 0.65rem;
+        justify-self: end;
+      }
+      .paperActions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.4rem;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        border-radius: 99rem;
+        border: 1px solid transparent;
+        background: var(--admin-soft);
+        color: var(--admin-ink);
+        padding: 0.28rem 0.6rem;
+        font-size: 0.75rem;
+        font-weight: 650;
+      }
+      .btn {
+        border: 1px solid var(--admin-border);
+        border-radius: 0.55rem;
+        background: #fff;
+        padding: 0.45rem 0.7rem;
+      }
+      .paperCheckbox {
+        align-self: start;
+        padding-top: 0.2rem;
+      }
+      .confirm {
+        border: 1px solid var(--admin-border);
+        border-radius: 0.9rem;
+        background: #fff;
+        padding: 1rem;
+      }
+      .bulkConfirmList {
+        margin: 0.75rem 0 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 0.45rem;
+      }
+      h2 {
+        margin: 0 0 0.35rem;
+        font-size: 1rem;
+      }
+      @media (max-width: 620px) {
+        .paper,
+        .paperSelecting {
+          grid-template-columns: 1fr;
+        }
+        .paperSelecting {
+          grid-template-columns: auto minmax(0, 1fr);
+        }
+        .paperSelecting .paperTrailing {
+          grid-column: 1 / -1;
+        }
+        .paperTrailing {
+          justify-self: stretch;
+          justify-content: flex-start;
+        }
+        .paperActions {
+          justify-content: flex-start;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <section>
+        <h2>Selection off — no checkbox column</h2>
+        <div class="bulkBar"><button class="bulkLink" type="button">Select papers</button></div>
+        <div class="list">
+          <article class="paper">
+            <div class="paperMain">
+              <a class="paperTitle" href="#">History · 2020 · Mixed</a>
+              <p class="meta">History · 2020 · 59 questions · Updated Nov 25, 2026, 4:16 PM</p>
+            </div>
+            <div class="paperTrailing">
+              <span class="chip">Draft</span>
+              <div class="paperActions"><button class="btn" type="button">View paper</button><button class="btn" type="button">⋯</button></div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section>
+        <h2>Selection on — checkbox with title left; status + actions right</h2>
+        <div class="bulkBar">
+          <label><input type="checkbox" checked /> Select all on this page</label>
+          <span class="bulkCount">3 selected</span>
+          <button class="bulkLink" type="button">Clear selection</button>
+          <button class="bulkLink" type="button">Done</button>
+          <button class="bulkButton" type="button">Archive selected</button>
+        </div>
+        <div class="list">
+          <article class="paper paperSelecting">
+            <label class="paperCheckbox"><input type="checkbox" checked /></label>
+            <div class="paperMain">
+              <a class="paperTitle" href="#">History · 2020 · Mixed</a>
+              <p class="meta">History · 2020 · 59 questions · Updated Nov 25, 2026, 4:16 PM</p>
+            </div>
+            <div class="paperTrailing">
+              <span class="chip">Draft</span>
+              <div class="paperActions"><button class="btn" type="button">View paper</button><button class="btn" type="button">⋯</button></div>
+            </div>
+          </article>
+          <article class="paper paperSelecting">
+            <label class="paperCheckbox"><input type="checkbox" checked /></label>
+            <div class="paperMain">
+              <a class="paperTitle" href="#">Government · 1993 · Theory</a>
+              <p class="meta">Government · 1993 · 10 questions · Updated Nov 24, 2026, 1:49 PM</p>
+            </div>
+            <div class="paperTrailing">
+              <span class="chip">Draft</span>
+              <div class="paperActions"><button class="btn" type="button">View paper</button><button class="btn" type="button">⋯</button></div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="confirm">
+        <h2>Archive selected papers?</h2>
+        <p>These papers leave active lists. Questions, assets, attempts and results stay preserved.</p>
+        <ul class="bulkConfirmList">
+          <li><strong>History · 2020 · Mixed</strong><span> — Draft</span></li>
+          <li><strong>Government · 1993 · Theory</strong><span> — Draft</span></li>
+          <li><strong>Government · 1993 · Objective</strong><span> — Draft</span></li>
+        </ul>
+      </section>
+    </div>
+  </body>
+</html>

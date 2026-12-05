@@ -1,0 +1,288 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "step": "source",
+      "id": "0d375f82-dafa-4e5f-ada0-e0dbb6a66e06",
+      "owner": "b42545a7-93b1-4d0c-8326-1b17d68fcc26"
+    },
+    {
+      "step": "signed_in",
+      "email": "sec-admin@synthetic.test"
+    },
+    {
+      "step": "cloned",
+      "batchId": "0953ff51-e0e9-4da3-b0ca-aa16eab150cf",
+      "copied": 53,
+      "theoryKept": [
+        {
+          "source_number": 4,
+          "review_state": "saved",
+          "saved": true
+        },
+        {
+          "source_number": 6,
+          "review_state": "saved",
+          "saved": true
+        },
+        {
+          "source_number": 7,
+          "review_state": "saved",
+          "saved": true
+        }
+      ]
+    },
+    {
+      "step": "plan",
+      "objective": 50,
+      "theory": 8
+    },
+    {
+      "step": "run1_would_add",
+      "wouldAdd": [
+        1,
+        2,
+        3,
+        5,
+        8
+      ],
+      "existing": [
+        {
+          "source_number": 4,
+          "saved": true,
+          "review_state": "saved"
+        },
+        {
+          "source_number": 6,
+          "saved": true,
+          "review_state": "saved"
+        },
+        {
+          "source_number": 7,
+          "saved": true,
+          "review_state": "saved"
+        }
+      ]
+    },
+    {
+      "step": "run1_preview",
+      "add": 5,
+      "canApply": true,
+      "ambiguous": false,
+      "keepEdits": 0,
+      "unchanged": 0,
+      "fingerprint": "theory-reprocess:241cacb5b94ea2079d7847f14be65d30ea5d306fc5f4e274900af9aff5ed6b38",
+      "updateWorking": 0,
+      "skipSavedProtected": 3
+    },
+    {
+      "step": "run1_apply",
+      "add": 5,
+      "keepEdits": 0,
+      "unchanged": 0,
+      "updateWorking": 0,
+      "skipSavedProtected": 3
+    },
+    {
+      "step": "add_matches_expected",
+      "expected": [
+        1,
+        2,
+        3,
+        5,
+        8
+      ],
+      "actual": [
+        1,
+        2,
+        3,
+        5,
+        8
+      ],
+      "ok": true
+    },
+    {
+      "step": "preview_counts",
+      "add": 5,
+      "skipSavedProtected": 3,
+      "keepEdits": 0
+    },
+    {
+      "step": "assets_done"
+    },
+    {
+      "step": "mixed_paper",
+      "id": "a4f0c1b6-30ca-47bc-bc7c-39aac42348f2",
+      "subjectId": "0364f44b-3350-4ae9-8b02-cff04ad251ea"
+    },
+    {
+      "step": "paper_after_seed",
+      "total": 53,
+      "obj": 50,
+      "theory": 3,
+      "distinct_q": 53,
+      "duplicates": []
+    },
+    {
+      "step": "to_save",
+      "numbers": [
+        1,
+        2,
+        3,
+        5,
+        8
+      ]
+    },
+    {
+      "step": "saved",
+      "n": 1,
+      "questionId": "85d62160-923e-4e77-bc04-735df9b1c014"
+    },
+    {
+      "step": "saved",
+      "n": 2,
+      "questionId": "affbd560-f13c-4ff2-bd4d-f74dce527341"
+    },
+    {
+      "step": "saved",
+      "n": 3,
+      "questionId": "d21f520e-a572-4ec4-a100-5788d3c6d974"
+    },
+    {
+      "step": "saved",
+      "n": 5,
+      "questionId": "6a81064e-0a09-4366-b441-3b3eef790247"
+    },
+    {
+      "step": "saved",
+      "n": 8,
+      "questionId": "f8bee019-b753-4313-aa6f-f298a837ec69"
+    },
+    {
+      "step": "paper_after_first",
+      "total": 58,
+      "obj": 50,
+      "theory": 8,
+      "distinct_q": 58,
+      "duplicates": []
+    },
+    {
+      "step": "run2_would_add",
+      "wouldAdd": [],
+      "existing": [
+        {
+          "source_number": 1,
+          "saved": true,
+          "review_state": "saved"
+        },
+        {
+          "source_number": 2,
+          "saved": true,
+          "review_state": "saved"
+        },
+        {
+          "source_number": 3,
+          "saved": true,
+          "review_state": "saved"
+        },
+        {
+          "source_number": 4,
+          "saved": true,
+          "review_state": "saved"
+        },
+        {
+          "source_number": 5,
+          "saved": true,
+          "review_state": "saved"
+        },
+        {
+          "source_number": 6,
+          "saved": true,
+          "review_state": "saved"
+        },
+        {
+          "source_number": 7,
+          "saved": true,
+          "review_state": "saved"
+        },
+        {
+          "source_number": 8,
+          "saved": true,
+          "review_state": "saved"
+        }
+      ]
+    },
+    {
+      "step": "run2_preview",
+      "add": 0,
+      "canApply": true,
+      "ambiguous": false,
+      "keepEdits": 0,
+      "unchanged": 0,
+      "fingerprint": "theory-reprocess:234bd5960f4346754fd7c59f168fa8cd4b5386c554ba8e61e3f36a33bed43c50",
+      "updateWorking": 0,
+      "skipSavedProtected": 8
+    },
+    {
+      "step": "run2_apply",
+      "add": 0,
+      "keepEdits": 0,
+      "unchanged": 0,
+      "updateWorking": 0,
+      "skipSavedProtected": 8
+    },
+    {
+      "step": "paper_after_second",
+      "total": 58,
+      "obj": 50,
+      "theory": 8,
+      "distinct_q": 58,
+      "duplicates": []
+    },
+    {
+      "step": "assets",
+      "q1Diagram": true,
+      "q1Id": "85d62160-923e-4e77-bc04-735df9b1c014",
+      "q2Table": true,
+      "q2Id": "affbd560-f13c-4ff2-bd4d-f74dce527341",
+      "q32Graph": true,
+      "q32Id": "1242d34e-9f25-484f-855c-247a27d23b54",
+      "q1Snippet": "The diagram below represent the tax revenues for a country from 2010 to 2015. Study it and answer the questions that follow.\n\n![Diagram for Q1](eps-asset:0953ff51-e0e9-4da3-b0ca-aa",
+      "q2Snippet": "The percentage population distribution of a hypothetical country in 2020 is given in table 1 below. The total population of the country is 40 million and the birth rate is 0.8%. Study the table and answer the questions t"
+    }
+  ],
+  "errors": [],
+  "cloneBatchId": "0953ff51-e0e9-4da3-b0ca-aa16eab150cf",
+  "mixedPaperId": "a4f0c1b6-30ca-47bc-bc7c-39aac42348f2",
+  "afterFirst": {
+    "total": 58,
+    "obj": 50,
+    "theory": 8,
+    "distinct_q": 58,
+    "duplicates": []
+  },
+  "afterSecond": {
+    "total": 58,
+    "obj": 50,
+    "theory": 8,
+    "distinct_q": 58,
+    "duplicates": []
+  },
+  "firstWouldAdd": [
+    1,
+    2,
+    3,
+    5,
+    8
+  ],
+  "secondPreview": {
+    "add": 0,
+    "canApply": true,
+    "ambiguous": false,
+    "keepEdits": 0,
+    "unchanged": 0,
+    "fingerprint": "theory-reprocess:234bd5960f4346754fd7c59f168fa8cd4b5386c554ba8e61e3f36a33bed43c50",
+    "updateWorking": 0,
+    "skipSavedProtected": 8
+  }
+}

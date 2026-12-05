@@ -423,6 +423,7 @@ export async function ExamPaperDetailView({
               readOnly={!canModify}
               focusQuestionId={reviewQuestionId}
               initialRows={answerReviewRows}
+              aiTheoryMarking={paper.aiTheoryMarking === true}
             />
           ) : null}
         </>

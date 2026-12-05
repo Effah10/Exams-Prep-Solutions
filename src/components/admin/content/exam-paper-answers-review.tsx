@@ -69,6 +69,7 @@ function ReviewCard({
   selected,
   onToggleSelect,
   marksAreAiEstimate,
+  aiTheoryMarking,
   onApproved,
   onDraftSaved,
 }: {
@@ -79,6 +80,7 @@ function ReviewCard({
   selected: boolean;
   onToggleSelect: (questionId: string) => void;
   marksAreAiEstimate: boolean;
+  aiTheoryMarking: boolean;
   onApproved: (questionId: string) => void;
   onDraftSaved: (
     questionId: string,
@@ -314,6 +316,9 @@ function ReviewCard({
             <span>{t("answersReview.creditCap", { cap: row.creditCap })}</span>
           ) : null}
           {diagramFlag === "unreadable" ? <span>{t("answersReview.diagramUnreadable")}</span> : null}
+          {aiTheoryMarking && !row.modelAnswer.trim() && !staffApproved ? (
+            <span data-testid="ai-marking-enabled-for-question">{t("answersReview.aiMarkingEnabledForQuestion")}</span>
+          ) : null}
           {staffApproved ? <span>{t("answersReview.approved")}</span> : <span>{t("answersReview.needsReview")}</span>}
         </p>
       </header>
@@ -649,12 +654,15 @@ export function ExamPaperAnswersReview({
   readOnly,
   focusQuestionId,
   initialRows,
+  aiTheoryMarking = false,
 }: {
   paperId: string;
   readOnly: boolean;
   focusQuestionId?: string | null;
   /** Dev/fixture seed rows — skips the network load when provided. */
   initialRows?: PaperAnswerReviewRow[] | null;
+  /** Paper-level Allow AI theory marking setting. */
+  aiTheoryMarking?: boolean;
 }) {
   const t = useTranslations("admin.examPapers");
   const router = useRouter();
@@ -816,8 +824,110 @@ export function ExamPaperAnswersReview({
     });
   };
 
+  const prepareTheoryScope = () => {
+    const theoryRows = (rows ?? []).filter((r) => true);
+    const targetIds =
+      selectedIds.size > 0
+        ? Array.from(selectedIds)
+        : theoryRows.map((r) => r.questionId);
+    if (targetIds.length === 0) return;
+    setError(null);
+    setRepairNotice(null);
+    setPrepareNotice(t("answersReview.preparing"));
+    startTransition(async () => {
+      const notes: string[] = [];
+      if (aiTheoryMarking) {
+        const needing = theoryRows.filter(
+          (r) => targetIds.includes(r.questionId) && !r.staffApproved && !r.modelAnswer.trim(),
+        );
+        if (needing.length > 0) {
+          const aiResult = await useAiForTheoryMarkingAction({
+            paperId,
+            questionIds: needing.map((r) => r.questionId),
+          });
+          if (!("error" in aiResult)) {
+            const next = { ...draftOverrides };
+            for (const d of aiResult.drafts) {
+              next[d.questionId] = {
+                modelAnswer: d.modelAnswer,
+                points: d.points,
+                parts: d.parts,
+                answerSource: d.answerSource,
+                marksAreAiEstimate: d.marksAreAiEstimate,
+              };
+            }
+            setDraftOverrides(next);
+            notes.push(
+              t(
+                aiResult.drafts.some((d) => d.marksAreAiEstimate)
+                  ? "answersReview.aiBulkEstimateSummary"
+                  : "answersReview.aiBulkSourceSummary",
+                {
+                  prepared: aiResult.prepared,
+                  preserved: aiResult.preservedApproved,
+                  failed: aiResult.failed,
+                },
+              ),
+            );
+          }
+        }
+      }
+
+      const prep = await prepareMissingPaperAnswersAction(paperId);
+      if (!("error" in prep) && prep.prepared > 0) {
+        const next = { ...draftOverrides };
+        for (const draft of prep.drafts) {
+          next[draft.questionId] = {
+            modelAnswer: draft.modelAnswer,
+            points: draft.points,
+            answerSource: draft.answerSource,
+          };
+        }
+        setDraftOverrides(next);
+        notes.push(
+          t("answersReview.prepareResult", {
+            prepared: prep.prepared,
+            complete: prep.alreadyComplete,
+            blocked: prep.blocked,
+            failed: prep.failed,
+            flagged: prep.flaggedUnreadable,
+          }),
+        );
+      }
+
+      const res = await reviewPaperTheoryGuideRepairsAction([paperId]);
+      if ("error" in res) {
+        setPrepareNotice(null);
+        setError(t("answersReview.errors.loadFailed"));
+        return;
+      }
+      const scoped = res.proposals.filter((p) => targetIds.includes(p.questionId));
+      setRepairProposals(scoped);
+      if (scoped.length === 0) {
+        notes.push(t("answersReview.prepareNoRepairs"));
+      } else {
+        notes.push(
+          t("answersReview.prepareRepairsFound", {
+            clear: scoped.filter((p) => p.status === "clear_match").length,
+            exceptions: scoped.filter((p) => p.status === "exception").length,
+          }),
+        );
+      }
+      setPrepareNotice(notes.filter(Boolean).join(" "));
+      if (!initialRows) {
+        const refreshed = await listPaperAnswerReviewsAction(paperId);
+        if ("ok" in refreshed) setRows(refreshed.rows);
+      }
+    });
+  };
+
   const formatQuestionNumber = (row: PaperAnswerReviewRow) =>
-    row.sourceNumber != null ? `Q${row.sourceNumber}` : `Position ${row.paperPosition}`;
+    row.sourceNumber != null
+      ? `Theory Q${row.sourceNumber} · paper position ${row.paperPosition}`
+      : `Theory · paper position ${row.paperPosition}`;
+
+  const prepareScopeCount = selectedIds.size > 0 ? selectedIds.size : (rows ?? []).length;
+  const readyRepairCount = (repairProposals ?? []).filter((p) => p.status === "clear_match").length;
 
   const jumpToEditor = (editorId: string) => {
     const el = document.getElementById(editorId);
@@ -985,18 +1095,76 @@ export function ExamPaperAnswersReview({
         </div>
         {!readOnly ? (
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
+            {aiTheoryMarking ? (
+              <span className={styles.meta} data-testid="ai-theory-marking-enabled">
+                {t("answersReview.aiTheoryMarkingOn")}
+              </span>
+            ) : null}
             <button
               type="button"
               className={cn(styles.btn, styles.btnSecondary)}
-              disabled={pending}
-              onClick={handleUseAiBulk}
-              data-testid="use-ai-theory-bulk"
+              disabled={pending || prepareScopeCount === 0}
+              onClick={prepareTheoryScope}
+              data-testid="prepare-theory-scope"
             >
               {pending
                 ? t("answersReview.preparing")
                 : selectedIds.size > 0
-                  ? t("answersReview.useAiSelected", { count: selectedIds.size })
-                  : t("answersReview.useAiForTheoryMarking")}
+                  ? t("answersReview.prepareSelected", { count: selectedIds.size })
+                  : t("answersReview.prepareAllTheory", { count: prepareScopeCount })}
+            </button>
+            <button
+              type="button"
+              className={cn(styles.btn, styles.btnPrimary)}
+              disabled={pending || readyRepairCount === 0}
+              onClick={() => {
+                const clearIds = (repairProposals ?? [])
+                  .filter((p) => p.status === "clear_match")
+                  .map((p) => p.questionId);
+                if (clearIds.length === 0) return;
+                startTransition(async () => {
+                  const res = await applyPaperTheoryGuideRepairsAction({
+                    paperIds: [paperId],
+                    questionIds: clearIds,
+                    allowReplaceApprovedIds: Array.from(replaceApprovedRepairIds),
+                  });
+                  if ("error" in res) {
+                    setError(t("answersReview.errors.saveFailed"));
+                    return;
+                  }
+                  const failureLines =
+                    res.failures?.length > 0
+                      ? res.failures
+                          .map(
+                            (f) =>
+                              `${f.questionLabel}${f.affectedPart ? ` (${f.affectedPart})` : ""}: ${f.message} — ${f.nextAction}`,
+                          )
+                          .join(" | ")
+                      : "";
+                  setRepairNotice(
+                    `Repaired ${res.repaired}, preserved ${res.skippedApproved} approved, skipped ${res.skippedExceptions} exceptions${
+                      res.failed
+                        ? `, failed ${res.failed}${failureLines ? ` — ${failureLines}` : ""}`
+                        : ""
+                    }.`,
+                  );
+                  if (!res.failed) {
+                    setRepairProposals(null);
+                    setDraftOverrides({});
+                  } else {
+                    setRepairProposals((prev) =>
+                      (prev ?? []).filter(
+                        (p) => res.failures.some((f) => f.questionId === p.questionId) || p.status === "exception",
+                      ),
+                    );
+                  }
+                  router.refresh();
+                  reload(null);
+                });
+              }}
+              data-testid="apply-ready-theory-changes"
+            >
+              {t("answersReview.applyReadyChanges", { count: readyRepairCount })}
             </button>
             <button
               type="button"
@@ -1025,38 +1193,6 @@ export function ExamPaperAnswersReview({
               data-testid="bulk-approve-theory-guides"
             >
               {t("answersReview.bulkApprove")}
-            </button>
-            <button
-              type="button"
-              className={cn(styles.btn, styles.btnSecondary)}
-              disabled={pending}
-              onClick={prepareMissing}
-              data-testid="prepare-missing-answers"
-            >
-              {pending ? t("answersReview.preparing") : t("answersReview.prepareMissing")}
-            </button>
-            <button
-              type="button"
-              className={cn(styles.btn, styles.btnSecondary)}
-              disabled={pending}
-              onClick={() => {
-                setError(null);
-                setRepairNotice(null);
-                startTransition(async () => {
-                  const res = await reviewPaperTheoryGuideRepairsAction([paperId]);
-                  if ("error" in res) {
-                    setError(t("answersReview.errors.loadFailed"));
-                    return;
-                  }
-                  setRepairProposals(res.proposals);
-                  if (res.proposals.length === 0) {
-                    setRepairNotice("All saved theory guides on this paper are already clean and consistent.");
-                  }
-                });
-              }}
-              data-testid="review-repair-theory-guides"
-            >
-              Review and repair theory guides
             </button>
           </div>
         ) : null}
@@ -1116,56 +1252,9 @@ export function ExamPaperAnswersReview({
                 Clear matches can be applied together. Approved guides are preserved unless explicitly checked.
               </p>
             </div>
-            <button
-              type="button"
-              className={cn(styles.btn, styles.btnPrimary)}
-              disabled={pending || !repairProposals.some((p) => p.status === "clear_match")}
-              onClick={() => {
-                const clearIds = repairProposals
-                  .filter((p) => p.status === "clear_match")
-                  .map((p) => p.questionId);
-                startTransition(async () => {
-                  const res = await applyPaperTheoryGuideRepairsAction({
-                    paperIds: [paperId],
-                    questionIds: clearIds,
-                    allowReplaceApprovedIds: Array.from(replaceApprovedRepairIds),
-                  });
-                  if ("error" in res) {
-                    setError(t("answersReview.errors.saveFailed"));
-                    return;
-                  }
-                  const failureLines =
-                    res.failures?.length > 0
-                      ? res.failures
-                          .map(
-                            (f) =>
-                              `${f.questionLabel}${f.affectedPart ? ` (${f.affectedPart})` : ""}: ${f.message} — ${f.nextAction}`,
-                          )
-                          .join(" | ")
-                      : "";
-                  setRepairNotice(
-                    `Repaired ${res.repaired}, preserved ${res.skippedApproved} approved, skipped ${res.skippedExceptions} exceptions${
-                      res.failed
-                        ? `, failed ${res.failed}${failureLines ? ` — ${failureLines}` : ""}`
-                        : ""
-                    }.`,
-                  );
-                  // Keep failed proposals visible; clear only when nothing failed.
-                  if (!res.failed) {
-                    setRepairProposals(null);
-                    reload(null);
-                  } else {
-                    setRepairProposals((prev) =>
-                      (prev ?? []).filter((p) => res.failures.some((f) => f.questionId === p.questionId) || p.status === "exception"),
-                    );
-                    reload(null);
-                  }
-                });
-              }}
-              data-testid="apply-clear-theory-repairs"
-            >
-              Apply clear matches ({repairProposals.filter((p) => p.status === "clear_match").length})
-            </button>
+            <p className={styles.meta} data-testid="apply-ready-hint">
+              Use Apply ready changes ({repairProposals.filter((p) => p.status === "clear_match").length}) above.
+            </p>
           </div>
           <ul>
             {repairProposals.map((prop) => (
@@ -1187,6 +1276,20 @@ export function ExamPaperAnswersReview({
                         ({a.partKey.split(".").join(")(")}) Proposed: &ldquo;{a.excerpt.slice(0, 140)}&rdquo;
                       </div>
                     ))}
+                  </div>
+                ) : null}
+                {prop.embeddedAnswersInPrompt ? (
+                  <div className={styles.meta} data-testid="repair-embedded-preview">
+                    <div>
+                      Student prompt: &ldquo;{prop.embeddedAnswersInPrompt.retainedPrompt.slice(0, 160)}&rdquo;
+                    </div>
+                    <div>
+                      Move {prop.embeddedAnswersInPrompt.answers.length} explanations into the marking guide
+                      {prop.embeddedAnswersInPrompt.capCount
+                        ? ` (credit capped at ${prop.embeddedAnswersInPrompt.capCount} distinct explained ways)`
+                        : ""}
+                      .
+                    </div>
                   </div>
                 ) : null}
                 {prop.proposedModelAnswer ? (
@@ -1409,6 +1512,7 @@ export function ExamPaperAnswersReview({
                 selected={selectedIds.has(row.questionId)}
                 onToggleSelect={toggleSelect}
                 marksAreAiEstimate={Boolean(override?.marksAreAiEstimate)}
+                aiTheoryMarking={aiTheoryMarking}
                 onDraftSaved={(questionId, draft) => {
                   setDraftOverrides((current) => ({ ...current, [questionId]: draft }));
                 }}

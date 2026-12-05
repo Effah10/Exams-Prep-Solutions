@@ -1,0 +1,17 @@
+{
+  "keys": [
+    "status",
+    "result"
+  ],
+  "nested": {
+    "status": "string",
+    "result": [
+      "format",
+      "preamble",
+      "paperSuggestions",
+      "questions",
+      "documentWarnings",
+      "summary"
+    ]
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "19": {
+    "shapes": [
+      {
+        "geom": "rect",
+        "text": "2Ω"
+      }
+    ],
+    "positions": [
+      {
+        "name": "Rectangle 5",
+        "x": "675503",
+        "posOffsets": [
+          "675503",
+          "5046"
+        ],
+        "extent": {
+          "cx": "2710248",
+          "cy": "1178010"
+        }
+      }
+    ]
+  },
+  "23": {
+    "shapes": [
+      {
+        "geom": "rect",
+        "text": null
+      },
+      {
+        "geom": "rect",
+        "text": "3Ω"
+      }
+    ],
+    "positions": [
+      {
+        "name": "Rectangle 8",
+        "x": "1877763",
+        "posOffsets": [
+          "1877763",
+          "10160"
+        ],
+        "extent": {
+          "cx": "395416",
+          "cy": "197708"
+        }
+      },
+      {
+        "name": "Rectangle 6",
+        "x": "1301579",
+        "posOffsets": [
+          "1301579",
+          "92847"
+        ],
+        "extent": {
+          "cx": "1523606",
+          "cy": "650412"
+        }
+      }
+    ]
+  },
+  "26": {
+    "shapes": [
+      {
+        "geom": "rect",
+        "text": null
+      }
+    ],
+    "positions": [
+      {
+        "name": "Rectangle 9",
+        "x": "1960605",
+        "posOffsets": [
+          "1960605",
+          "70143"
+        ],
+        "extent": {
+          "cx": "395417",
+          "cy": "189470"
+        }
+      }
+    ]
+  }
+}

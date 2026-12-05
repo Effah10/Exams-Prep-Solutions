@@ -37,6 +37,8 @@ export type TheoryGuideRepairIssueCode =
   | "combined_labelled_definitions"
   | "ambiguous_labelled_definitions"
   | "incomplete_part_evidence"
+  | "answers_embedded_in_prompt"
+  | "ambiguous_embedded_answers"
   | "totals_mismatch";
 
 export type TheoryGuideRepairFailureReason =
@@ -63,7 +65,9 @@ export type TheoryGuideRepairProposal = {
   sourceExcerpt: string;
   /** Proposed repaired structure (null when reliable source is missing). */
   proposedModelAnswer: string | null;
-  /** Each point must name its destination part when applied via collapse RPC. */
+  /** When answers were embedded in the prompt, the cleaned student-facing question text. */
+  proposedQuestionText: string | null;
+  /** Each point must name its destination part when applied via collapse/split RPC. */
   proposedPoints: { text: string; marks: number; partKey?: string }[];
   proposedStudentMaximum: number | null;
   /** Surviving leaf parts that still lack trustworthy answer evidence. */
@@ -79,6 +83,12 @@ export type TheoryGuideRepairProposal = {
   splitLabelledDefinitions?: {
     parentKey: string;
     assignments: { partKey: string; excerpt: string; marks: number | null }[];
+  };
+  /** Answers found inside the question prompt that should move into the marking guide. */
+  embeddedAnswersInPrompt?: {
+    retainedPrompt: string;
+    answers: { heading: string; body: string }[];
+    capCount: number | null;
   };
 };
 
@@ -212,6 +222,80 @@ export function promptLabelCandidate(prompt: string): string {
     .trim();
 }
 
+const EMBEDDED_ANSWER_HEADING_RE =
+  /^(?:\*{1,3})?([A-Z][A-Za-z0-9][^:\n*]{2,90})(?:\*{1,3})?\s*:\s+(\S[\s\S]*)$/;
+
+/**
+ * Detect marking-guide style answers mistakenly left inside the student prompt
+ * (e.g. “Discuss five ways…” followed by “High Dependency Ratio: …”).
+ * Preserves genuine passages/case studies (long prose without Title: blocks).
+ */
+export function extractEmbeddedAnswersFromPrompt(questionText: string): {
+  ok: true;
+  retainedPrompt: string;
+  answers: { heading: string; body: string }[];
+  capCount: number | null;
+} | { ok: false; reason: "none" | "ambiguous" } {
+  const cleaned = questionText.replace(/\r\n/g, "\n").trim();
+  if (!cleaned) return { ok: false, reason: "none" };
+
+  const lines = cleaned.split("\n").map((l) => l.trim()).filter(Boolean);
+  if (lines.length < 4) return { ok: false, reason: "none" };
+
+  // Find where Title: explanation blocks begin.
+  let firstAnswerIdx = -1;
+  for (let i = 1; i < lines.length; i += 1) {
+    if (EMBEDDED_ANSWER_HEADING_RE.test(lines[i].replace(/^\d+[.)]\s+/, ""))) {
+      firstAnswerIdx = i;
+      break;
+    }
+  }
+  if (firstAnswerIdx < 1) return { ok: false, reason: "none" };
+
+  const promptLines = lines.slice(0, firstAnswerIdx);
+  const retainedPrompt = promptLines.join(" ").replace(/\s+/g, " ").trim();
+  if (!retainedPrompt || retainedPrompt.length < 20) return { ok: false, reason: "ambiguous" };
+  if (!INTERROGATIVE_OR_COMMAND.test(retainedPrompt) && !/\bdiscuss\b|\bexplain\b|\bstate\b|\blist\b/i.test(retainedPrompt)) {
+    return { ok: false, reason: "ambiguous" };
+  }
+
+  // Reject passage-like leftovers: a long block before answers without a clear stem end.
+  const between = promptLines.join("\n");
+  if (between.length > 500 && !/[?.:]$/.test(retainedPrompt)) {
+    return { ok: false, reason: "ambiguous" };
+  }
+
+  const answers: { heading: string; body: string }[] = [];
+  let current: { heading: string; body: string } | null = null;
+  for (const raw of lines.slice(firstAnswerIdx)) {
+    const line = raw.replace(/^\d+[.)]\s+/, "");
+    const m = EMBEDDED_ANSWER_HEADING_RE.exec(line);
+    if (m) {
+      if (current) answers.push(current);
+      current = { heading: cleanMarkdownHeadingForGuide(m[1]), body: m[2].trim() };
+    } else if (current) {
+      current.body = `${current.body} ${line}`.trim();
+    } else {
+      return { ok: false, reason: "ambiguous" };
+    }
+  }
+  if (current) answers.push(current);
+
+  if (answers.length < 3) return { ok: false, reason: "none" };
+  if (answers.some((a) => a.body.length < 20)) return { ok: false, reason: "ambiguous" };
+
+  // Case-study safeguard: if “answers” look like narrative paragraphs without topic headings, skip.
+  const headingWords = answers.map((a) => a.heading.split(/\s+/).length);
+  if (headingWords.every((n) => n >= 12)) return { ok: false, reason: "ambiguous" };
+
+  return {
+    ok: true,
+    retainedPrompt,
+    answers,
+    capCount: extractRequestedItemCap(retainedPrompt),
+  };
+}
+
 /**
  * Split a combined answer that contains explicit labels matching sibling prompts
  * (e.g. "Political Independence: … Economic Independence: …") into per-part excerpts.
@@ -275,7 +359,14 @@ function survivingLeaves(
   return parts.filter((part) => {
     const keyLower = part.key.toLowerCase();
     if (removed.has(keyLower)) return false;
-    if (isParentPart(parts, part)) return false;
+    // After a collapse, treat removed children as gone so the parent becomes a leaf.
+    const stillHasChildren = parts.some(
+      (other) =>
+        !removed.has(other.key.toLowerCase()) &&
+        other.key !== part.key &&
+        other.key.toLowerCase().startsWith(`${keyLower}.`),
+    );
+    if (stillHasChildren) return false;
     return true;
   });
 }
@@ -382,6 +473,8 @@ export function planTheoryGuideRepair(
 
   let collapseSubparts: TheoryGuideRepairProposal["collapseSubparts"] | undefined;
   let splitLabelledDefinitions: TheoryGuideRepairProposal["splitLabelledDefinitions"] | undefined;
+  let embeddedAnswersInPrompt: TheoryGuideRepairProposal["embeddedAnswersInPrompt"] | undefined;
+  let proposedQuestionText: string | null = null;
   let proposedPoints: TheoryGuideRepairProposal["proposedPoints"] = q.points.map((pt) => {
     const partKey = pt.partKey ?? inferPartKeyFromPointText(pt.text);
     return { text: pt.text, marks: pt.marks, ...(partKey ? { partKey } : {}) };
@@ -505,27 +598,71 @@ export function planTheoryGuideRepair(
       proposedModelAnswer = split.assignments
         .map((a) => `${formatPartLabel(a.partKey)} ${a.excerpt}`)
         .join("\n\n");
-      const keptOtherPoints = proposedPoints.filter((pt) => {
-        const pk = (pt.partKey ?? inferPartKeyFromPointText(pt.text) ?? "").toLowerCase();
-        return !children.some((c) => c.key.toLowerCase() === pk);
-      });
-      for (const assignment of split.assignments) {
+      // Scoped write set must match migration 131: only destinations in the split preview.
+      proposedPoints = split.assignments.map((assignment) => {
         const marks =
-          assignment.marks != null && assignment.marks > 0
-            ? assignment.marks
-            : 2;
-        keptOtherPoints.push({
+          assignment.marks != null && assignment.marks > 0 ? assignment.marks : 2;
+        return {
           text: `${formatPartLabel(assignment.partKey)} ${assignment.excerpt}`.slice(0, 280),
           marks,
           partKey: assignment.partKey,
-        });
-      }
-      proposedPoints = keptOtherPoints;
+        };
+      });
       break;
     }
   }
 
-  // 3. Heading-only marking points
+  // 3. Answers embedded in the student prompt (Q8-style).
+  if (!collapseSubparts && !splitLabelledDefinitions) {
+    const embedded = extractEmbeddedAnswersFromPrompt(q.questionText);
+    if (embedded.ok) {
+      const alreadyClean =
+        q.questionText.replace(/\s+/g, " ").trim() === embedded.retainedPrompt &&
+        q.points.length > 0 &&
+        !isMismatchedSubjectText(embedded.retainedPrompt, q.modelAnswer || q.points.map((p) => p.text).join(" "));
+      if (!alreadyClean) {
+        issues.push("answers_embedded_in_prompt");
+        embeddedAnswersInPrompt = {
+          retainedPrompt: embedded.retainedPrompt,
+          answers: embedded.answers,
+          capCount: embedded.capCount,
+        };
+        proposedQuestionText = embedded.retainedPrompt;
+        const perMark = 2;
+        const cappedMax = embedded.capCount
+          ? embedded.capCount * perMark
+          : embedded.answers.length * perMark;
+        const capPrefix = embedded.capCount
+          ? `Any ${embedded.capCount} distinct explained ways (capped at ${cappedMax} marks): `
+          : "";
+        proposedModelAnswer = embedded.answers
+          .map((a, idx) => `${idx + 1}. ${a.heading}: ${a.body}`)
+          .join("\n");
+        proposedPoints = [
+          {
+            text: `${capPrefix}${embedded.answers.map((a) => `${a.heading}: ${a.body}`).join("; ")}`.slice(0, 280),
+            marks: cappedMax,
+            partKey: q.parts.find((p) => !isParentPart(q.parts, p))?.key ?? "a",
+          },
+        ];
+        // Prefer a root/single leaf part key when parts exist.
+        const leavesNow = survivingLeaves(q.parts, new Set());
+        if (leavesNow.length === 1) {
+          proposedPoints[0].partKey = leavesNow[0].key;
+          if (leavesNow[0].marks != null && leavesNow[0].marks > 0) {
+            // Keep official part marks when present; still list all acceptable ways.
+            proposedPoints[0].marks = leavesNow[0].marks;
+          }
+        } else if (leavesNow.length === 0) {
+          delete proposedPoints[0].partKey;
+        }
+      }
+    } else if (embedded.reason === "ambiguous") {
+      issues.push("ambiguous_embedded_answers");
+    }
+  }
+
+  // 4. Heading-only marking points
   const nonHeadingPoints = proposedPoints.filter((pt) => !isHeadingOnlyPointText(pt.text, allPromptText));
   if (nonHeadingPoints.length < proposedPoints.length) {
     issues.push("heading_only_marking_points");
@@ -540,23 +677,28 @@ export function planTheoryGuideRepair(
   const removedLower = new Set((collapseSubparts?.removedSubpartKeys ?? []).map((k) => k.toLowerCase()));
   const leaves = survivingLeaves(q.parts, removedLower);
 
-  // Evidence check for every surviving leaf that should carry an answer.
+  // Evidence check — scoped splits only require the destinations being written.
   const incompletePartKeys: string[] = [];
   const topicModel = proposedModelAnswer ?? "";
-  for (const leaf of leaves) {
+  const leavesNeedingEvidence = splitLabelledDefinitions
+    ? leaves.filter((leaf) =>
+        splitLabelledDefinitions!.assignments.some((a) => a.partKey.toLowerCase() === leaf.key.toLowerCase()),
+      )
+    : embeddedAnswersInPrompt
+      ? []
+      : leaves;
+
+  for (const leaf of leavesNeedingEvidence) {
     const evidence =
       evidenceForPart(leaf, allPromptText, topicModel, proposedPoints) ??
       evidenceForPart(leaf, allPromptText, q.modelAnswer, q.points);
-    // Collapsed parent is covered by the consolidated guide point.
     if (collapseSubparts && leaf.key.toLowerCase() === collapseSubparts.parentKey.toLowerCase()) {
       continue;
     }
-    // Split assignments cover their parts.
     if (splitLabelledDefinitions?.assignments.some((a) => a.partKey.toLowerCase() === leaf.key.toLowerCase())) {
       continue;
     }
     if (!evidence || isMismatchedSubjectText(allPromptText, evidence)) {
-      // Genuine sibling leaves with marks still need answer evidence for a clear apply.
       incompletePartKeys.push(leaf.key);
     }
   }
@@ -566,7 +708,7 @@ export function planTheoryGuideRepair(
     if (hasWrongSubjectAnswer) issues.push("missing_reliable_source");
   }
 
-  // Ensure proposed points include topic-aligned evidence for complete leaves (whole-guide apply).
+  // Ensure proposed points include topic-aligned evidence for complete leaves (whole-guide collapse).
   if (collapseSubparts && incompletePartKeys.length === 0) {
     for (const leaf of leaves) {
       if (leaf.key.toLowerCase() === collapseSubparts.parentKey.toLowerCase()) continue;
@@ -589,21 +731,41 @@ export function planTheoryGuideRepair(
     }
   }
 
-  // Wrong-subject text is excluded above. A clear apply is allowed only when every
-  // surviving leaf has trustworthy topic-aligned evidence (recovered SS excerpts count).
-  const requiresCorrectDocx = incompletePartKeys.length > 0;
+  const requiresCorrectDocx =
+    incompletePartKeys.length > 0 || issues.includes("ambiguous_embedded_answers");
   const canApply =
     !requiresCorrectDocx &&
     Boolean(proposedModelAnswer?.trim()) &&
     proposedPoints.length > 0 &&
-    proposedPoints.every((pt) => Boolean(pt.partKey) && Number(pt.marks) > 0) &&
-    (Boolean(collapseSubparts) || Boolean(splitLabelledDefinitions) || issues.includes("heading_only_marking_points"));
+    (Boolean(embeddedAnswersInPrompt) ||
+      proposedPoints.every((pt) => Boolean(pt.partKey) && Number(pt.marks) > 0)) &&
+    (Boolean(collapseSubparts) ||
+      Boolean(splitLabelledDefinitions) ||
+      Boolean(embeddedAnswersInPrompt) ||
+      issues.includes("heading_only_marking_points"));
 
   const status: TheoryGuideRepairProposal["status"] = canApply ? "clear_match" : "exception";
 
-  const pointsSum = proposedPoints.reduce((sum, pt) => sum + (Number(pt.marks) || 0), 0);
-  const proposedStudentMaximum =
-    status === "clear_match" && pointsSum > 0 ? Number(pointsSum.toFixed(2)) : null;
+  // Whole-question total from saved part marks (untouched siblings included), not only write-set points.
+  let proposedStudentMaximum: number | null = null;
+  if (status === "clear_match") {
+    let total = 0;
+    const writeKeys = new Set(proposedPoints.map((pt) => (pt.partKey ?? "").toLowerCase()).filter(Boolean));
+    for (const leaf of survivingLeaves(q.parts, removedLower)) {
+      if (leaf.marks != null && leaf.marks > 0) {
+        total += Number(leaf.marks);
+        continue;
+      }
+      const pts = proposedPoints.filter((pt) => (pt.partKey ?? "").toLowerCase() === leaf.key.toLowerCase());
+      if (pts.length) total += pts.reduce((s, pt) => s + Number(pt.marks || 0), 0);
+    }
+    if (total <= 0) {
+      total = proposedPoints.reduce((sum, pt) => sum + (Number(pt.marks) || 0), 0);
+    } else if (embeddedAnswersInPrompt && writeKeys.size === 0) {
+      total = proposedPoints.reduce((sum, pt) => sum + (Number(pt.marks) || 0), 0);
+    }
+    proposedStudentMaximum = total > 0 ? Number(total.toFixed(2)) : null;
+  }
 
   const summaryParts: string[] = [];
   if (collapseSubparts) {
@@ -618,11 +780,23 @@ export function planTheoryGuideRepair(
       `Split labelled definitions across ${splitLabelledDefinitions.assignments.map((a) => formatPartLabel(a.partKey)).join(" and ")}`,
     );
   }
+  if (embeddedAnswersInPrompt) {
+    summaryParts.push(
+      `Move ${embeddedAnswersInPrompt.answers.length} explanations from the question into the marking guide${
+        embeddedAnswersInPrompt.capCount
+          ? ` (credit capped at ${embeddedAnswersInPrompt.capCount} distinct explained ways)`
+          : ""
+      }`,
+    );
+  }
   if (issues.includes("heading_only_marking_points")) {
     summaryParts.push("Remove heading-only marking points that should not earn marks");
   }
   if (hasWrongSubjectAnswer) {
     summaryParts.push("Saved model answer does not match this question's topic — mismatched text excluded");
+  }
+  if (issues.includes("ambiguous_embedded_answers")) {
+    summaryParts.push("Possible answers inside the prompt — review before changing the student question");
   }
   if (incompletePartKeys.length > 0) {
     summaryParts.push(
@@ -642,12 +816,13 @@ export function planTheoryGuideRepair(
     requiresCorrectDocx: status === "exception" && (requiresCorrectDocx || incompletePartKeys.length > 0),
     sourceExcerpt: (q.modelAnswer || q.questionText).replace(/\s+/g, " ").trim().slice(0, 220),
     proposedModelAnswer: status === "clear_match" ? proposedModelAnswer : null,
+    proposedQuestionText: status === "clear_match" ? proposedQuestionText : null,
     proposedPoints: status === "clear_match" ? proposedPoints : [],
     proposedStudentMaximum: status === "clear_match" ? proposedStudentMaximum : null,
     incompletePartKeys,
-    collapseSubparts: status === "clear_match" || collapseSubparts ? collapseSubparts : collapseSubparts,
-    splitLabelledDefinitions:
-      status === "clear_match" ? splitLabelledDefinitions : splitLabelledDefinitions,
+    collapseSubparts,
+    splitLabelledDefinitions: status === "clear_match" ? splitLabelledDefinitions : splitLabelledDefinitions,
+    embeddedAnswersInPrompt: status === "clear_match" ? embeddedAnswersInPrompt : embeddedAnswersInPrompt,
   };
 }
 
@@ -679,8 +854,38 @@ export function assertRepairProposalSafeToApply(
   if (!proposal.proposedModelAnswer?.trim() || proposal.proposedPoints.length === 0) {
     return { ok: false, code: "REPAIR_GUIDE_INVALID", message: "Replacement guide is incomplete." };
   }
-  if (proposal.proposedPoints.some((pt) => !pt.partKey || !(pt.marks > 0))) {
-    return { ok: false, code: "REPAIR_GUIDE_INVALID", message: "Every marking point needs a destination part key and positive marks." };
+  if (proposal.proposedPoints.some((pt) => !(Number(pt.marks) > 0))) {
+    return { ok: false, code: "REPAIR_GUIDE_INVALID", message: "Every marking point needs positive marks." };
+  }
+  if (proposal.splitLabelledDefinitions) {
+    const answerKeys = proposal.splitLabelledDefinitions.assignments
+      .map((a) => a.partKey.replace(/\./g, "/").toLowerCase())
+      .sort();
+    const pointKeys = Array.from(
+      new Set(
+        proposal.proposedPoints
+          .map((pt) => String(pt.partKey ?? "").replace(/\./g, "/").toLowerCase())
+          .filter(Boolean),
+      ),
+    ).sort();
+    if (answerKeys.length < 2 || pointKeys.join("|") !== answerKeys.join("|")) {
+      return {
+        ok: false,
+        code: "REPAIR_GUIDE_INVALID",
+        message: "Split marking points must target exactly the same sibling destinations as the preview answers.",
+      };
+    }
+  } else if (!proposal.embeddedAnswersInPrompt) {
+    if (proposal.proposedPoints.some((pt) => !pt.partKey)) {
+      return {
+        ok: false,
+        code: "REPAIR_GUIDE_INVALID",
+        message: "Every marking point needs a destination part key and positive marks.",
+      };
+    }
+  }
+  if (proposal.embeddedAnswersInPrompt && !proposal.proposedQuestionText?.trim()) {
+    return { ok: false, code: "REPAIR_GUIDE_INVALID", message: "Embedded-answer repair needs a cleaned student prompt." };
   }
   return { ok: true };
 }

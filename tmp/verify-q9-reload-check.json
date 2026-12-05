@@ -1,0 +1,38 @@
+{
+  "reloaded": {
+    "id": "e5356d61-ae23-4221-a221-c194280fb7af",
+    "question_text": "How many moles of HCl is contained in 14.6 g of HCl?\n\n[ H = 1, CL = 35.5]",
+    "explanation": "Molar mass of HCl = 1 + 35.5 = 36.5 g/mol.\n\nn = (m)/(M) (14.6g)/(36.5g/mol) = 0.4 mol",
+    "status": "draft"
+  },
+  "options": [
+    {
+      "option_label": "A",
+      "option_text": "0.4 mol",
+      "is_correct": true
+    },
+    {
+      "option_label": "B",
+      "option_text": "0.04 mol",
+      "is_correct": false
+    },
+    {
+      "option_label": "C",
+      "option_text": "0.004 mol",
+      "is_correct": false
+    },
+    {
+      "option_label": "D",
+      "option_text": "4.0 mol",
+      "is_correct": false
+    }
+  ],
+  "importItem": {
+    "review_state": "saved",
+    "saved_question_id": "e5356d61-ae23-4221-a221-c194280fb7af",
+    "working_explanation": "Molar mass of HCl = 1 + 35.5 = 36.5 g/mol.\n\nn = (m)/(M) (14.6g)/(36.5g/mol) = 0.4 mol"
+  },
+  "fractionsInOrder": true,
+  "optionOrdinary": true,
+  "calcNotInPrompt": true
+}

@@ -1,0 +1,55 @@
+{
+  "format": null,
+  "sectionKinds": [],
+  "objectiveCount": null,
+  "theoryCount": null,
+  "theoryQuestions": [],
+  "db": {
+    "batch": {
+      "id": "0d375f82-dafa-4e5f-ada0-e0dbb6a66e06",
+      "status": "in_review",
+      "source_filename": "COMPLETE 2025.docx",
+      "obj": 50,
+      "theory": 8,
+      "sections": 2
+    },
+    "papers": [
+      {
+        "paper_id": "03715776-bad8-4a2f-aac3-3414d7f411a6",
+        "title": null,
+        "paper_type": "theory",
+        "members": 6,
+        "obj": 0,
+        "theory": 6
+      },
+      {
+        "paper_id": "b2a1c156-9411-4f53-b458-736ea5bdc672",
+        "title": "Accept COMPLETE wrong-type Objective",
+        "paper_type": "objective",
+        "members": 50,
+        "obj": 50,
+        "theory": 0
+      }
+    ],
+    "special": [
+      {
+        "source_number": 19,
+        "status": "published",
+        "q_asset": false,
+        "e_asset": true
+      },
+      {
+        "source_number": 31,
+        "status": "draft",
+        "q_asset": false,
+        "e_asset": false
+      },
+      {
+        "source_number": 32,
+        "status": "published",
+        "q_asset": true,
+        "e_asset": false
+      }
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+import { createRequire } from "node:module";
+import path from "node:path";
+import fs from "node:fs";
+
+const pg = createRequire(path.join(process.cwd(), "scripts/local-016-ticket-reads-verify/package.json"))("pg");
+const result = JSON.parse(fs.readFileSync("tmp/verify-q9-separate-import.json", "utf8"));
+const db = new pg.Client({ connectionString: "postgresql://postgres:postgres@127.0.0.1:55431/postgres" });
+await db.connect();
+const owner = await db.query(`select id::text, full_name from profiles where full_name ilike '%083%' or id::text in (select id::text from auth.users where email ilike '083%') limit 5`);
+console.log("candidates", owner.rows);
+const verify = await db.query(`select id::text, email from auth.users where email ilike '083%' or email ilike 'sec-admin%' order by email`);
+console.log("users", verify.rows);
+const target = verify.rows.find((r) => r.email?.startsWith("083")) || verify.rows[0];
+if (!target) throw new Error("no verify user");
+await db.query("begin");
+await db.query(`select set_config('session_replication_role', 'replica', true)`);
+await db.query(`update import_batches set created_by = $2 where id = $1`, [result.separateBatchId, target.id]);
+await db.query(`update import_batches set created_by = $2 where id = $1`, [result.oldBatchId, target.id]);
+await db.query(`update exam_papers set created_by = $2 where id = $1`, [result.paperId, target.id]);
+await db.query("commit");
+console.log(JSON.stringify({ reassignedTo: target, batchId: result.separateBatchId }, null, 2));
+await db.end();

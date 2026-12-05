@@ -1,0 +1,4 @@
+<w:p w14:paraId="08EDDE84" w14:textId="72BE3452" w:rsidR="00257590" w:rsidRDefault="00257590" w:rsidP="00257590">
+  <w:pPr>
+    <w:pStyle w:val="ListParagraph">
+    <w:spacing w:after="0" w:line="240" w:lineRule="auto">

@@ -1,0 +1,59 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "step": "extract",
+      "objective": 50,
+      "theory": 8,
+      "q1Assets": [
+        "question",
+        "explanation",
+        "explanation"
+      ],
+      "q2TableInPrompt": true
+    },
+    {
+      "step": "q32_before",
+      "asset": true,
+      "id": "1242d34e-9f25-484f-855c-247a27d23b54"
+    },
+    {
+      "step": "functions",
+      "names": [
+        "admin_apply_reprocess_theory",
+        "admin_preview_reprocess_theory"
+      ]
+    },
+    {
+      "step": "batch_counts",
+      "obj": 50,
+      "theory": 8
+    },
+    {
+      "0": {
+        "id": "03715776-bad8-4a2f-aac3-3414d7f411a6",
+        "paper_type": "theory",
+        "members": 6,
+        "obj": 0,
+        "theory": 6
+      },
+      "1": {
+        "id": "b2a1c156-9411-4f53-b458-736ea5bdc672",
+        "paper_type": "objective",
+        "members": 50,
+        "obj": 50,
+        "theory": 0
+      },
+      "step": "linked_papers"
+    },
+    {
+      "step": "preview_without_auth",
+      "error": "ADMIN_PERMISSION_DENIED"
+    },
+    {
+      "step": "q32_unchanged",
+      "same": true
+    }
+  ],
+  "errors": []
+}

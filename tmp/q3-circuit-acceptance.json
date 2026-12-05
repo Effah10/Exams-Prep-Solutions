@@ -1,0 +1,22 @@
+{
+  "batchId": "e31e623b-920f-441c-a5a1-cffc40bacb64",
+  "paperId": "df8091ec-67aa-475d-955d-279fd4351c27",
+  "savedQuestionId": "6517005c-ec69-478f-9b90-f89e47bb395a",
+  "autoRecovered": {
+    "paragraphs": [
+      19,
+      23,
+      26
+    ],
+    "mime": "image/svg+xml",
+    "labels": [
+      "2Ω",
+      "3Ω"
+    ],
+    "needsScreenshot": false
+  },
+  "studentPromptHasDiagram": true,
+  "workingOnlyInFeedback": true,
+  "q9StillClean": true,
+  "signedSvgOk": true
+}

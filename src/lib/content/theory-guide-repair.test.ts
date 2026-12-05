@@ -276,6 +276,54 @@ test("Social Studies Q7 splits labelled definitions onto sibling parts without c
   assert.equal(planTheoryGuideRepair(repaired), null);
 });
 
+test("Social Studies Q8 moves eight embedded explanations into the guide and keeps Discuss five ways as the prompt", () => {
+  const prompt = [
+    "Discuss five ways in which the high unemployment rate among the youth affects the sustainability of growth and development in Ghana.",
+    "High Dependency Ratio: High youth unemployment increases the dependency ratio as the working population has to support a larger number of unemployed people financially.",
+    "Increased Social Unrest: Unemployed youth may engage in protests and strikes which disrupt economic activities and scare away investors.",
+    "Increased Crime Rates: Some unemployed youth may turn to crime which creates insecurity and discourages investment needed for development.",
+    "Psychological and Health Issues: Prolonged unemployment can lead to stress, depression and low self-esteem which reduce productivity.",
+    "Brain Drain: Skilled but unemployed youth may migrate abroad in search of opportunities, depleting the local talent pool.",
+    "Slowed Entrepreneurship: Without jobs or capital and mentorship, fewer youth start businesses that would create growth.",
+    "Reduced Tax Revenue: Unemployment reduces income tax collections that government needs to fund development projects.",
+    "Wastage of Human Resources: Valuable skills and talents remain untapped when large numbers of youth cannot find work.",
+  ].join("\n");
+
+  const q8: SavedTheoryQuestionForRepair = {
+    questionId: "ss-q8",
+    paperId: "paper-ss",
+    paperTitle: "Social Studies · 2024",
+    questionLabel: "Theory Q8 · paper position 7",
+    questionText: prompt,
+    modelAnswer: "",
+    points: [],
+    isApproved: false,
+    updatedAt: "2026-12-05T00:00:00Z",
+    parts: [],
+  };
+
+  const proposal = planTheoryGuideRepair(q8);
+  assert.ok(proposal);
+  assert.equal(proposal.status, "clear_match");
+  assert.ok(proposal.issues.includes("answers_embedded_in_prompt"));
+  assert.match(proposal.proposedQuestionText ?? "", /^Discuss five ways/i);
+  assert.doesNotMatch(proposal.proposedQuestionText ?? "", /High Dependency Ratio/i);
+  assert.equal(proposal.embeddedAnswersInPrompt?.answers.length, 8);
+  assert.equal(proposal.embeddedAnswersInPrompt?.capCount, 5);
+  assert.match(proposal.proposedModelAnswer ?? "", /1\. High Dependency Ratio:/i);
+  assert.match(proposal.proposedModelAnswer ?? "", /8\. Wastage of Human Resources:/i);
+  assert.match(proposal.proposedPoints[0]?.text ?? "", /Any 5 distinct explained ways/i);
+  assert.equal(proposal.proposedPoints[0]?.marks, 10);
+
+  const repaired: SavedTheoryQuestionForRepair = {
+    ...q8,
+    questionText: proposal.proposedQuestionText ?? "",
+    modelAnswer: proposal.proposedModelAnswer ?? "",
+    points: proposal.proposedPoints,
+  };
+  assert.equal(planTheoryGuideRepair(repaired), null);
+});
+
 test("DOCX attach matching splits labelled definitions across sibling prompts", () => {
   const paper: PaperTheoryQuestionTarget[] = [
     {

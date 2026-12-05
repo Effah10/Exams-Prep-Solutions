@@ -1,0 +1,236 @@
+{
+  "q3": {
+    "sourceNumber": 3,
+    "reviewStatus": "blocked",
+    "questionText": "The diagram below is an electrical circuit showing two resistors connected in parallel.\n\nDetermine the effective resistance of the combination.",
+    "explanation": "(1)/(R) = (1)/(R1) + (1)/(R2) → (1)/(R) = (1)/(2) + (1)/(3)\n\n(1)/(R)= (3+2)/(6) → (1)/(R)= (5)/(6) → R= (6)/(5) = 1.2Ω",
+    "options": [
+      {
+        "label": "A",
+        "text": "5.00 Ω",
+        "paragraph": 30
+      },
+      {
+        "label": "B",
+        "text": "1. 20 Ω",
+        "paragraph": 31
+      },
+      {
+        "label": "C",
+        "text": "0.83 Ω",
+        "paragraph": 32
+      },
+      {
+        "label": "D",
+        "text": "6.00 Ω",
+        "paragraph": 33
+      }
+    ],
+    "unsupported": [
+      {
+        "kind": "text_box"
+      },
+      {
+        "kind": "image"
+      },
+      {
+        "kind": "text_box"
+      },
+      {
+        "kind": "image"
+      }
+    ],
+    "warnings": [
+      {
+        "code": "unsupported_content",
+        "severity": "error",
+        "message": "Paragraph 19 contains a text box with no text.",
+        "paragraphs": [
+          19
+        ]
+      },
+      {
+        "code": "unsupported_content",
+        "severity": "error",
+        "message": "Paragraph 23 contains content (image, text box) with no text.",
+        "paragraphs": [
+          23
+        ]
+      },
+      {
+        "code": "unsupported_content",
+        "severity": "error",
+        "message": "Paragraph 26 contains a image with no text.",
+        "paragraphs": [
+          26
+        ]
+      },
+      {
+        "code": "explanation_low_overlap",
+        "severity": "info",
+        "message": "The explanation shares no key words with the question or its answer. Confirm it is relevant."
+      }
+    ],
+    "assets": []
+  },
+  "q9": {
+    "explanation": "Molar mass of HCl = 1 + 35.5 = 36.5 g/mol.\n\nn = (m)/(M) (14.6g)/(36.5g/mol) = 0.4 mol",
+    "unsupported": [],
+    "options": [
+      "0.4 mol",
+      "0.04 mol",
+      "0.004 mol",
+      "4.0 mol"
+    ]
+  },
+  "interestingBlocks": [
+    {
+      "index": 18,
+      "kind": "paragraph",
+      "text": "",
+      "unsupported": [],
+      "mediaRefs": [],
+      "runs": []
+    },
+    {
+      "index": 19,
+      "kind": "paragraph",
+      "text": "",
+      "unsupported": [
+        {
+          "kind": "text_box"
+        }
+      ],
+      "mediaRefs": [],
+      "runs": [
+        ""
+      ]
+    },
+    {
+      "index": 20,
+      "kind": "paragraph",
+      "text": "",
+      "unsupported": [],
+      "mediaRefs": [],
+      "runs": []
+    },
+    {
+      "index": 21,
+      "kind": "paragraph",
+      "text": "",
+      "unsupported": [],
+      "mediaRefs": [],
+      "runs": []
+    },
+    {
+      "index": 22,
+      "kind": "paragraph",
+      "text": "",
+      "unsupported": [],
+      "mediaRefs": [],
+      "runs": []
+    },
+    {
+      "index": 23,
+      "kind": "paragraph",
+      "text": "",
+      "unsupported": [
+        {
+          "kind": "image"
+        },
+        {
+          "kind": "text_box"
+        }
+      ],
+      "mediaRefs": [],
+      "runs": [
+        "",
+        ""
+      ]
+    },
+    {
+      "index": 24,
+      "kind": "paragraph",
+      "text": "",
+      "unsupported": [],
+      "mediaRefs": [],
+      "runs": []
+    },
+    {
+      "index": 25,
+      "kind": "paragraph",
+      "text": "",
+      "unsupported": [],
+      "mediaRefs": [],
+      "runs": []
+    },
+    {
+      "index": 26,
+      "kind": "paragraph",
+      "text": "",
+      "unsupported": [
+        {
+          "kind": "image"
+        }
+      ],
+      "mediaRefs": [],
+      "runs": [
+        ""
+      ]
+    },
+    {
+      "index": 27,
+      "kind": "paragraph",
+      "text": "",
+      "unsupported": [],
+      "mediaRefs": [],
+      "runs": []
+    },
+    {
+      "index": 28,
+      "kind": "paragraph",
+      "text": "",
+      "unsupported": [],
+      "mediaRefs": [],
+      "runs": []
+    },
+    {
+      "index": 29,
+      "kind": "paragraph",
+      "text": "Determine the effective resistance of the combination.",
+      "unsupported": [],
+      "mediaRefs": [],
+      "runs": [
+        "Determine the effective resistance of the combination."
+      ]
+    },
+    {
+      "index": 30,
+      "kind": "paragraph",
+      "text": "5.00 Ω",
+      "unsupported": [],
+      "mediaRefs": [],
+      "runs": [
+        "5.00 ",
+        "Ω"
+      ]
+    }
+  ],
+  "mediaFiles": [],
+  "recoveredAssets": [],
+  "paraTrees": [
+    {
+      "index": 19,
+      "tree": []
+    },
+    {
+      "index": 23,
+      "tree": []
+    },
+    {
+      "index": 26,
+      "tree": []
+    }
+  ],
+  "rels": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings\" Target=\"settings.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering\" Target=\"numbering.xml\"/><Relationship Id=\"rId6\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme\" Target=\"theme/theme1.xml\"/><Relationship Id=\"rId5\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/fontTable\" Target=\"fontTable.xml\"/><Relationship Id=\"rId4\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/webSettings\" Target=\"webSettings.xml\"/></Relationships>"
+}

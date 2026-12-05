@@ -1,0 +1,123 @@
+{
+  "questionCount": 50,
+  "documentWarnings": [],
+  "q9": {
+    "sourceNumber": 9,
+    "reviewStatus": "needs_confirmation",
+    "questionText": "How many moles of HCl is contained in 14.6 g of HCl?\n\n[ H = 1, CL = 35.5]",
+    "explanation": "Molar mass of HCl = 1 + 35.5 = 36.5 g/mol.\n\nn = (m)/(M) (14.6g)/(36.5g/mol) = 0.4 mol",
+    "options": [
+      {
+        "label": "A",
+        "text": "0.4 mol",
+        "paragraph": 70,
+        "evidence": [
+          "explicit_answer_line"
+        ]
+      },
+      {
+        "label": "B",
+        "text": "0.04 mol",
+        "paragraph": 71,
+        "evidence": []
+      },
+      {
+        "label": "C",
+        "text": "0.004 mol",
+        "paragraph": 72,
+        "evidence": []
+      },
+      {
+        "label": "D",
+        "text": "4.0 mol",
+        "paragraph": 73,
+        "evidence": []
+      }
+    ],
+    "answer": {
+      "status": "candidate",
+      "label": "A",
+      "optionIndex": 0,
+      "basis": "explicit",
+      "evidence": "Unambiguous option text for A appears in the explanation"
+    },
+    "unsupported": [],
+    "warnings": [
+      {
+        "code": "explanation_low_overlap",
+        "severity": "info",
+        "message": "The explanation shares no key words with the question or its answer. Confirm it is relevant."
+      }
+    ],
+    "paragraphIndexes": {
+      "question": 68,
+      "all": [
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75
+      ]
+    },
+    "blockRange": {}
+  },
+  "neighbors": [
+    {
+      "n": 8,
+      "status": "needs_confirmation",
+      "expl": "The hypothalamus regulates body temperature. It helps maintain internal body balance\nIt helps maintain internal body balance",
+      "options": [
+        "Medulla oblongata",
+        "Hypothalamus",
+        "Cortex",
+        "Cerebellum"
+      ],
+      "uns": [],
+      "warn": []
+    },
+    {
+      "n": 9,
+      "status": "needs_confirmation",
+      "expl": "Molar mass of HCl = 1 + 35.5 = 36.5 g/mol.\n\nn = (m)/(M) (14.6g)/(36.5g/mol) = 0.4 mol",
+      "options": [
+        "0.4 mol",
+        "0.04 mol",
+        "0.004 mol",
+        "4.0 mol"
+      ],
+      "uns": [],
+      "warn": [
+        "explanation_low_overlap"
+      ]
+    },
+    {
+      "n": 10,
+      "status": "needs_confirmation",
+      "expl": "Blood pressure is highest in the aorta because it receives blood directly from the heart.\nArteries have higher pressure than veins like the vena cava.",
+      "options": [
+        "Dorsal aorta",
+        "Renal artery",
+        "Hepatic artery",
+        "Vena cava"
+      ],
+      "uns": [],
+      "warn": []
+    },
+    {
+      "n": 11,
+      "status": "needs_confirmation",
+      "expl": "This structure represents a hydroxyl group (- OH) attached to a carbon atom. This is the characteristic functional group of alkanols (alcohol).",
+      "options": [
+        "̶ C",
+        "̶ C≡C ̶",
+        "C=C",
+        "̶ C ̶ OH"
+      ],
+      "uns": [],
+      "warn": []
+    }
+  ]
+}

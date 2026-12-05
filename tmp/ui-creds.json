@@ -1,0 +1,11 @@
+{
+  "paperId": "a4f0c1b6-30ca-47bc-bc7c-39aac42348f2",
+  "questionId": "85d62160-923e-4e77-bc04-735df9b1c014",
+  "sourceNumber": 1,
+  "modelAnswer": "Local verify model answer for Q1 tax diagram.",
+  "pointsBefore": 0,
+  "adminEmail": "083-verify-fb65b237@example.local",
+  "adminPassword": "Local-Ui-1795687639827!",
+  "apiUrl": "http://127.0.0.1:55430",
+  "anonKey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0"
+}

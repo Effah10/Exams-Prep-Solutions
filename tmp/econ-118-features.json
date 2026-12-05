@@ -1,0 +1,64 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "step": "student_assets",
+      "q1DiagramPaths": [
+        "0953ff51-e0e9-4da3-b0ca-aa16eab150cf/assets/6c99af0d-4c62-4588-96b0-e9635791a084/422_rId8_word_media_image4.png.png"
+      ],
+      "q1Signed": true,
+      "q2TableInPrompt": true,
+      "q2HasEps": false,
+      "q32GraphPaths": [
+        "0d375f82-dafa-4e5f-ada0-e0dbb6a66e06/assets/979b3700-c390-4afc-bd92-fb92c583d6c8/258_rId6_word_media_image2.png.png"
+      ],
+      "q32Signed": true
+    },
+    {
+      "step": "marks_approve",
+      "ok": true,
+      "error": null,
+      "source": "manual"
+    },
+    {
+      "step": "marks_reload",
+      "modelAnswerPersisted": true,
+      "points": 2
+    },
+    {
+      "step": "save_and_next",
+      "theoryCount": 8,
+      "allCount": 58,
+      "paperReturnOk": true,
+      "queueLen": 8,
+      "nextAfterFirst": "affbd560-f13c-4ff2-bd4d-f74dce527341",
+      "filterAttention": "attention"
+    },
+    {
+      "step": "bank_paper_filter",
+      "examPaperId": "a4f0c1b6-30ca-47bc-bc7c-39aac42348f2",
+      "typeUnset": true,
+      "queryHasPaper": true,
+      "instantNavShape": "/admin/questions?subject=0364f44b-3350-4ae9-8b02-cff04ad251ea&paper=a4f0c1b6-30ca-47bc-bc7c-39aac42348f2"
+    },
+    {
+      "step": "delete_upload",
+      "openBefore": 1,
+      "removeOk": true,
+      "removeError": null
+    },
+    {
+      "step": "reimport_same_hash",
+      "abandonedStatus": "abandoned",
+      "storageCleared": true,
+      "openAfter": 0,
+      "freshOk": true,
+      "freshError": null,
+      "freshId": "6ad86d5f-bc9f-4333-a3e5-033be2ce9b7b"
+    },
+    {
+      "step": "bank_preserved_on_clone",
+      "n": 58
+    }
+  ]
+}

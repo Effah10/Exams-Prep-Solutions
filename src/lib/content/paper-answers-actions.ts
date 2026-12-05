@@ -345,6 +345,8 @@ export async function approvePaperTheoryAnswerAction(input: {
   modelAnswer: string;
   points: { text: string; marks: number }[];
   expectedUpdatedAt: string;
+  /** Optional cleaned student prompt when answers were embedded in question_text. */
+  questionText?: string;
 }): Promise<
   | { ok: true; updatedAt: string }
   | {
@@ -386,7 +388,8 @@ export async function approvePaperTheoryAnswerAction(input: {
   if (String(question.updated_at) !== input.expectedUpdatedAt) return { error: "conflict" };
   if (question.status !== "draft" && question.status !== "published") return { error: "protected" };
 
-  const questionText = String(question.question_text ?? "");
+  const questionText = (input.questionText ?? String(question.question_text ?? "")).trim();
+  if (!questionText) return { error: "invalid" };
   if (!isUsableStaffRubric(questionText, modelAnswer, points)) return { error: "promptDerived" };
 
   const printed = extractPrintedMarks(questionText);
@@ -414,7 +417,7 @@ export async function approvePaperTheoryAnswerAction(input: {
       difficulty: question.difficulty,
       year: question.year,
       source: question.source,
-      question_text: question.question_text,
+      question_text: questionText,
       explanation: question.explanation,
       model_answer: modelAnswer,
       status: question.status === "published" ? "published" : "draft",
@@ -1237,7 +1240,7 @@ export async function reviewPaperTheoryGuideRepairsAction(
         questionId: row.questionId,
         paperId,
         paperTitle: titleById.get(paperId) ?? "Exam paper",
-        questionLabel: `Q${row.sourceNumber ?? row.displayOrder}`,
+        questionLabel: `Theory Q${row.sourceNumber ?? row.displayOrder} · paper position ${row.paperPosition ?? row.displayOrder}`,
         questionText: row.questionText,
         modelAnswer: row.modelAnswer,
         points: row.points,
@@ -1386,17 +1389,32 @@ export async function applyPaperTheoryGuideRepairsAction(input: {
     }
 
     // Labelled-definition split across sibling parts (no structure collapse).
+    // Preview and Apply share the same scoped destination set (assignment keys only).
     if (prop.splitLabelledDefinitions && prop.splitLabelledDefinitions.assignments.length > 0) {
-      const guidePoints = prop.proposedPoints.map((pt, index) => ({
-        point_text: pt.text,
-        marks: pt.marks,
-        display_order: index + 1,
-        part_key: String(pt.partKey ?? "").replace(/\./g, "/"),
-      }));
+      const destKeys = new Set(
+        prop.splitLabelledDefinitions.assignments.map((a) => a.partKey.replace(/\./g, "/").toLowerCase()),
+      );
+      const guidePoints = prop.proposedPoints
+        .filter((pt) => destKeys.has(String(pt.partKey ?? "").replace(/\./g, "/").toLowerCase()))
+        .map((pt, index) => ({
+          point_text: pt.text,
+          marks: pt.marks,
+          display_order: index + 1,
+          part_key: String(pt.partKey ?? "").replace(/\./g, "/"),
+        }));
       const partAnswers = prop.splitLabelledDefinitions.assignments.map((a) => ({
         part_key: a.partKey.replace(/\./g, "/"),
         text: a.excerpt,
       }));
+      if (guidePoints.length === 0 || guidePoints.some((pt) => !pt.part_key)) {
+        pushFailure(
+          prop,
+          "REPAIR_GUIDE_INVALID",
+          "Split marking points must target exactly the preview destinations.",
+          prop.splitLabelledDefinitions.parentKey,
+        );
+        continue;
+      }
       const { error: splitErr } = await supabase.rpc("admin_apply_theory_part_answer_splits", {
         p_question_id: prop.questionId,
         p_model_answer: prop.proposedModelAnswer,
@@ -1428,6 +1446,7 @@ export async function applyPaperTheoryGuideRepairsAction(input: {
       modelAnswer: prop.proposedModelAnswer,
       points: prop.proposedPoints,
       expectedUpdatedAt: String(qRow?.updated_at ?? new Date().toISOString()),
+      questionText: prop.proposedQuestionText ?? undefined,
     });
     if ("error" in saved) {
       pushFailure(prop, saved.error, `Approve failed: ${saved.error}`);

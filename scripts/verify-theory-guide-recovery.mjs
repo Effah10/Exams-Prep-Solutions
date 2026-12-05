@@ -674,7 +674,126 @@ async function snapshotGuide(questionId) {
     updatedAt: new Date().toISOString(),
   });
   assert(second === null, "Q7 repair not idempotent");
-  console.log("TEST 3 PASS: Q7 split ok; part (b) untouched; reload idempotent");
+  assert(proposal.proposedStudentMaximum === 7, `Q7 student max expected 7 got ${proposal.proposedStudentMaximum}`);
+  assert(proposal.proposedPoints.length === 2, `Q7 scoped points expected 2 got ${proposal.proposedPoints.length}`);
+  const gate = assertRepairProposalSafeToApply(proposal);
+  assert(gate.ok === true, `Q7 gate failed: ${gate.message || ""}`);
+
+  // Demonstrated Apply bug: whole-question points (including untouched b) must not pass the gate.
+  const wholeQuestionPointsBug = {
+    ...proposal,
+    proposedPoints: [
+      ...proposal.proposedPoints,
+      { text: "(b) Benefit of economic independence remains on part b.", marks: 3, partKey: "b" },
+    ],
+  };
+  const badGate = assertRepairProposalSafeToApply(wholeQuestionPointsBug);
+  assert(badGate.ok === false && badGate.code === "REPAIR_GUIDE_INVALID", "whole-question points must fail gate");
+  console.log("TEST 3 PASS: Q7 split ok; part (b) untouched; reload idempotent; scoped gate ok");
+}
+
+// ---------------------------------------------------------------------------
+// 3c) Q8 embedded answers → cleaned prompt + marking guide; student text clean
+// ---------------------------------------------------------------------------
+{
+  const prompt = [
+    "Discuss five ways in which the high unemployment rate among the youth affects the sustainability of growth and development in Ghana.",
+    "High Dependency Ratio: High youth unemployment increases the dependency ratio as the working population has to support a larger number of unemployed people financially.",
+    "Increased Social Unrest: Unemployed youth may engage in protests and strikes which disrupt economic activities and scare away investors.",
+    "Increased Crime Rates: Some unemployed youth may turn to crime which creates insecurity and discourages investment needed for development.",
+    "Psychological and Health Issues: Prolonged unemployment can lead to stress, depression and low self-esteem which reduce productivity.",
+    "Brain Drain: Skilled but unemployed youth may migrate abroad in search of opportunities, depleting the local talent pool.",
+    "Slowed Entrepreneurship: Without jobs or capital and mentorship, fewer youth start businesses that would create growth.",
+    "Reduced Tax Revenue: Unemployment reduces income tax collections that government needs to fund development projects.",
+    "Wastage of Human Resources: Valuable skills and talents remain untapped when large numbers of youth cannot find work.",
+  ].join("\n");
+
+  await db.query("begin");
+  await db.query(`select set_config('eps.import_item_internal', '1', true)`);
+  const paper = (
+    await db.query(
+      `insert into exam_papers (
+         subject_id, title, year, paper_type, duration_minutes, status,
+         question_selection_rule, question_selection_config, expected_question_count, created_by
+       ) values (
+         $1::uuid, 'SS recovery Q8 embedded', 2095, 'theory', 60, 'draft',
+         'answer_any', '{"count":1}'::jsonb, 1, $2::uuid
+       ) returning id::text`,
+      [subject.id, admin.id],
+    )
+  ).rows[0];
+  const question = (
+    await db.query(
+      `insert into questions (subject_id, topic_id, question_type, question_text, model_answer, status)
+       values ($1::uuid, $2::uuid, 'theory', $3, '', 'draft') returning id::text`,
+      [subject.id, topic.id, prompt],
+    )
+  ).rows[0];
+  await db.query(
+    `insert into exam_paper_questions (paper_id, question_id, display_order, source_number, marks)
+     values ($1::uuid, $2::uuid, 1, 8, 10)`,
+    [paper.id, question.id],
+  );
+  await db.query("commit");
+
+  const proposal = planTheoryGuideRepair({
+    questionId: question.id,
+    paperId: paper.id,
+    paperTitle: "SS",
+    questionLabel: "Theory Q8 · paper position 7",
+    questionText: prompt,
+    modelAnswer: "",
+    points: [],
+    parts: [],
+    isApproved: false,
+    updatedAt: new Date().toISOString(),
+  });
+  assert(proposal?.status === "clear_match", `Q8 status ${proposal?.status}`);
+  assert(proposal.embeddedAnswersInPrompt?.answers.length === 8, "Q8 expected 8 answers");
+  assert(proposal.embeddedAnswersInPrompt?.capCount === 5, "Q8 cap should be 5 ways");
+  assert(/^Discuss five ways/i.test(proposal.proposedQuestionText || ""), "Q8 retained prompt wrong");
+  assert(!/High Dependency Ratio/i.test(proposal.proposedQuestionText || ""), "Q8 prompt still has answers");
+  const gate = assertRepairProposalSafeToApply(proposal);
+  assert(gate.ok === true, `Q8 gate failed: ${gate.message || ""}`);
+
+  await db.query("begin");
+  await db.query(`select set_config('eps.import_item_internal', '1', true)`);
+  await db.query(
+    `update questions set question_text = $2, model_answer = $3, updated_at = now() where id = $1::uuid`,
+    [question.id, proposal.proposedQuestionText, proposal.proposedModelAnswer],
+  );
+  await db.query(`delete from theory_marking_points where question_id = $1::uuid`, [question.id]);
+  for (let i = 0; i < proposal.proposedPoints.length; i += 1) {
+    const pt = proposal.proposedPoints[i];
+    await db.query(
+      `insert into theory_marking_points (question_id, point_text, marks, display_order)
+       values ($1::uuid, $2, $3, $4)`,
+      [question.id, pt.text, pt.marks, i + 1],
+    );
+  }
+  await db.query("commit");
+
+  const saved = (
+    await db.query(`select question_text, model_answer from questions where id = $1::uuid`, [question.id])
+  ).rows[0];
+  assert(/^Discuss five ways/i.test(saved.question_text), "saved Q8 student prompt wrong");
+  assert(!/High Dependency Ratio|Brain Drain|Wastage of Human Resources/i.test(saved.question_text), "answers leaked into student prompt");
+  assert(/1\. High Dependency Ratio:/i.test(saved.model_answer), "model answer missing explanations");
+
+  const second = planTheoryGuideRepair({
+    questionId: question.id,
+    paperId: paper.id,
+    paperTitle: "SS",
+    questionLabel: "Theory Q8 · paper position 7",
+    questionText: saved.question_text,
+    modelAnswer: saved.model_answer,
+    points: proposal.proposedPoints,
+    parts: [],
+    isApproved: false,
+    updatedAt: new Date().toISOString(),
+  });
+  assert(second === null, "Q8 repair not idempotent");
+  console.log("TEST 3c PASS: Q8 embedded answers moved; student prompt clean; idempotent");
 }
 
 // ---------------------------------------------------------------------------

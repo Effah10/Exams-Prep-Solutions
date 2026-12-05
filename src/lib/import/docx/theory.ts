@@ -1,3 +1,4 @@
+import { extractEmbeddedAnswersFromPrompt } from "@/lib/content/theory-guide-repair";
 import { looksLikeTheoryPrompt } from "./content-kinds.ts";
 import { runsToRich, type PaperSuggestion, type Severity } from "./extract.ts";
 import { isRecoverableImageMime, mimeForMediaPath } from "./media.ts";
@@ -8,7 +9,9 @@ export type TheoryWarningCode =
   | "missing_suggested_answer"
   | "numbering_gap"
   | "prompt_answer_scope_mismatch"
-  | "unsupported_content";
+  | "unsupported_content"
+  | "answers_embedded_in_prompt"
+  | "ambiguous_embedded_answers";
 
 export type TheoryWarning = {
   code: TheoryWarningCode;
@@ -671,6 +674,49 @@ function parseQuestion(
   }
   if (!allAnswers.length) questionWarnings.push({ code: "missing_suggested_answer", severity: "warning", message: "No suggested answer was detected for this question." });
 
+  // Peel clear Title: explanation blocks that landed in the student prompt (Q8-style).
+  // Ambiguous passage/case-study cases stay for review without stripping genuine instructions.
+  let finalPrompt = rootPrompt;
+  let finalSuggestedAnswer = rootSuggestedAnswer;
+  if (!rootSuggestedAnswer && !frozenParts.some((part) => part.suggestedAnswer)) {
+    const embedded = extractEmbeddedAnswersFromPrompt(rootPrompt);
+    if (embedded.ok) {
+      finalPrompt = embedded.retainedPrompt;
+      const answerLines = embedded.answers.map((a, idx) => `${idx + 1}. ${a.heading}: ${a.body}`);
+      finalSuggestedAnswer = {
+        heading: null,
+        blocks: answerLines.map((text, idx) => ({
+          kind: "paragraph" as const,
+          text,
+          paragraph: rootPromptParagraphs[0] ?? entry.block.index,
+          listLabel: String(idx + 1),
+          unsupported: [],
+        })),
+        source: {
+          startParagraph: rootPromptParagraphs[0] ?? entry.block.index,
+          endParagraph: rootLast,
+        },
+      };
+      questionWarnings.push({
+        code: "answers_embedded_in_prompt",
+        severity: "warning",
+        message: `Moved ${embedded.answers.length} embedded explanation(s) out of the student prompt into the suggested answer.`,
+        paragraphs: rootPromptParagraphs,
+      });
+      // Drop the earlier missing-answer warning now that we recovered one.
+      for (let i = questionWarnings.length - 1; i >= 0; i -= 1) {
+        if (questionWarnings[i].code === "missing_suggested_answer") questionWarnings.splice(i, 1);
+      }
+    } else if (embedded.reason === "ambiguous") {
+      questionWarnings.push({
+        code: "ambiguous_embedded_answers",
+        severity: "warning",
+        message: "Possible answers inside the prompt — review before changing the student question.",
+        paragraphs: rootPromptParagraphs,
+      });
+    }
+  }
+
   const warnings = [...questionWarnings, ...frozenParts.flatMap((part) => part.warnings)];
   const question: ExtractedTheoryQuestion = {
     sequence,
@@ -678,10 +724,10 @@ function parseQuestion(
     sourceLabel: entry.label,
     numbering: entry.typed ? "typed" : "word_list",
     section,
-    prompt: rootPrompt,
+    prompt: finalPrompt,
     promptParagraphs: rootPromptParagraphs,
     parts: frozenParts,
-    suggestedAnswer: rootSuggestedAnswer,
+    suggestedAnswer: finalSuggestedAnswer,
     warnings,
     unsupported,
     source: { startParagraph: entry.block.index, endParagraph: rootLast },

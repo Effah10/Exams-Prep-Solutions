@@ -1,0 +1,40 @@
+{
+  "cause": "Old Science import batches store pre-644443e extraction. Resume reloads that working JSON, so Word fractions stay unsupported. A fresh/separate import re-parses with current OMML support.",
+  "commits": [
+    "5190153 Preserve Word equations and shared diagram ranges",
+    "644443e Fix launch translations and real Word fraction import",
+    "2d9302b Allow separate imports without replacing the original batch"
+  ],
+  "extractorVersionStill": "docx-1 (unchanged — revision is not stored per batch beyond extractor_version)",
+  "currentBlock75": {
+    "text": "n = (m)/(M)    (14.6g)/(36.5g/mol) = 0.4 mol",
+    "unsupported": [],
+    "runs": [
+      "n = ",
+      "(m)/(M)",
+      "    ",
+      "(14.6g)/(36.5g/mol)",
+      " = 0.4 mol"
+    ]
+  },
+  "ommlScan": [
+    {
+      "paragraphIndex": 74,
+      "mathCount": 2,
+      "texts": [
+        "m",
+        "M",
+        "14.6g",
+        "36.5g/mol"
+      ],
+      "oldUnknown": [
+        true,
+        true
+      ],
+      "newUnknown": [
+        false,
+        false
+      ]
+    }
+  ]
+}

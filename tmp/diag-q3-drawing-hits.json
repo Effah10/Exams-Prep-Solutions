@@ -1,0 +1,58 @@
+[
+  {
+    "index": 18,
+    "interesting": [
+      "mc:AlternateContent",
+      "mc:Choice",
+      "w:drawing",
+      "wps:wsp",
+      "wps:cNvSpPr",
+      "wps:spPr",
+      "wps:style",
+      "wps:txbx",
+      "w:txbxContent",
+      "wps:bodyPr",
+      "mc:Fallback",
+      "w:pict",
+      "v:rect",
+      "v:textbox"
+    ],
+    "textPreview": "                    <w:txbxContent>"
+  },
+  {
+    "index": 22,
+    "interesting": [
+      "mc:AlternateContent",
+      "mc:Choice",
+      "w:drawing",
+      "wps:wsp",
+      "wps:cNvSpPr",
+      "wps:spPr",
+      "wps:style",
+      "wps:bodyPr",
+      "mc:Fallback",
+      "w:pict",
+      "v:rect",
+      "wps:txbx",
+      "w:txbxContent",
+      "v:textbox"
+    ],
+    "textPreview": "                    <w:txbxContent>"
+  },
+  {
+    "index": 25,
+    "interesting": [
+      "mc:AlternateContent",
+      "mc:Choice",
+      "w:drawing",
+      "wps:wsp",
+      "wps:cNvSpPr",
+      "wps:spPr",
+      "wps:style",
+      "wps:bodyPr",
+      "mc:Fallback",
+      "w:pict",
+      "v:rect"
+    ]
+  }
+]

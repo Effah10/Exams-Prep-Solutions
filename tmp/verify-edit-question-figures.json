@@ -1,0 +1,25 @@
+{
+  "ok": true,
+  "questionId": "6517005c-ec69-478f-9b90-f89e47bb395a",
+  "paperId": "df8091ec-67aa-475d-955d-279fd4351c27",
+  "paperStatus": "draft",
+  "assetPath": "e31e623b-920f-441c-a5a1-cffc40bacb64/assets/q3/19_shape-diagram_synthetic_shape-diagram-p19.svg.png",
+  "reusedExistingAsset": true,
+  "duplicateCreated": false,
+  "signedPreviewOk": true,
+  "pngBytes": 10211,
+  "markerInPrompt": true,
+  "workingOnlyInExplanation": true,
+  "correctOption": "B",
+  "disposableStudentId": "a2ba37a7-6252-4014-a8bb-4ecfddd23b0c",
+  "disposableStudentEmail": "fig-verify-1796126970344@example.local",
+  "attemptGate": {
+    "promptHasFigure": true,
+    "promptHidesWorking": true,
+    "feedbackHasWorking": true,
+    "feedbackMayShowFigure": true,
+    "correctLabel": "B"
+  },
+  "editUrl": "/admin/questions/6517005c-ec69-478f-9b90-f89e47bb395a",
+  "nonce": "c600d644-51e1-48b8-9643-b19fea1692e6"
+}
