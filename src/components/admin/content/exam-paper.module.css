@@ -92,11 +92,62 @@
   color: white;
 }
 
+.resultsRegion {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+
+.listToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.75rem;
+  padding: 0.45rem 0.15rem 0.55rem;
+  border-bottom: 1px solid var(--admin-border);
+  margin-bottom: 0.35rem;
+}
+
+.listToolbarLeft,
+.listToolbarRight {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.65rem;
+}
+
+.listToolbarRight {
+  margin-left: auto;
+}
+
 .resultCount {
   margin: 0;
   color: var(--admin-muted);
   font-size: 0.88rem;
   font-weight: 650;
+}
+
+.bulkActionsInline {
+  display: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.bulkActionsMenu {
+  display: inline-flex;
+}
+
+@media (min-width: 900px) {
+  .bulkActionsInline {
+    display: inline-flex;
+  }
+
+  .bulkActionsMenu {
+    display: none;
+  }
 }
 
 .pagination {
@@ -1572,10 +1623,6 @@ a.chip[data-active] {
 
 .bulkBar {
   justify-content: flex-start;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--admin-border);
-  border-radius: 0.75rem;
-  background: var(--admin-surface);
 }
 
 .bulkCount {
@@ -1601,14 +1648,14 @@ a.chip[data-active] {
 }
 
 .bulkButton {
-  margin-left: auto;
   border: 0;
   border-radius: 0.55rem;
-  padding: 0.55rem 0.8rem;
+  padding: 0.4rem 0.7rem;
   background: var(--admin-navy);
   color: white;
   font-weight: 700;
   cursor: pointer;
+  font-size: 0.86rem;
 }
 
 .bulkLink:disabled,

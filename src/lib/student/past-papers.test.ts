@@ -2,7 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs";
 import { parsePastPaperSession, remainingPastPaperMs } from "./past-papers/parse.ts";
-import { pastPaperCounts, theoryPastPaperCounts } from "./past-papers/types.ts";
+import {
+  isMixedPastPaperSession,
+  mixedPaperSections,
+  pastPaperCounts,
+  pastPaperQuestionAnswered,
+  sectionProgress,
+  theoryPastPaperCounts,
+  type PastPaperSession,
+} from "./past-papers/types.ts";
 
 const payload = {
   attemptId:"a", subjectId:"s", mode:"practice", learningMode:"past_paper", status:"in_progress",
@@ -110,4 +118,84 @@ test("migration 034 is Past-Paper-only and gates answer-key review until complet
   assert.match(sql,/where id = p_attempt_id and student_id = v_uid for update;[\s\S]+v_now := clock_timestamp\(\)/);
   assert.match(sql,/'closed', true,[\s\S]+'session', public\.student_learning_payload/);
   assert.match(sql,/perform 1 from public\.questions where id = any\(v_ids\) order by id for update;[\s\S]+from public\.exam_papers where id = p_paper_id for update/);
+});
+
+test("mixed papers group objective and theory without inventing official section labels", () => {
+  const questions = [
+    {
+      attemptQuestionId: "o1",
+      displayOrder: 0,
+      flagged: false,
+      itemType: "objective" as const,
+      question: {
+        questionId: "q1",
+        version: 1,
+        questionType: "objective" as const,
+        questionText: "Obj?",
+        topicId: null,
+        topicName: null,
+        sourceNumber: 1,
+        options: [{ id: "a", label: "A", text: "One", displayOrder: 0 }],
+      },
+      selection: { optionId: "a", label: "A", text: "One" },
+      selectionRevision: 1,
+      feedback: null,
+    },
+    {
+      attemptQuestionId: "t1",
+      displayOrder: 1,
+      flagged: true,
+      itemType: "theory" as const,
+      theoryNodes: [
+        {
+          key: "",
+          parentKey: null,
+          label: null,
+          prompt: "Explain",
+          marks: 4,
+          answerable: true,
+          depth: 0,
+          displayOrder: 1,
+        },
+      ],
+      responses: { "": { text: "Draft answer", revision: 1 } },
+      question: {
+        questionId: "q2",
+        version: 1,
+        questionType: "objective" as const,
+        questionText: "Explain",
+        topicId: null,
+        topicName: null,
+        sourceNumber: 2,
+        options: [],
+      },
+      selection: null,
+      selectionRevision: 0,
+      feedback: null,
+    },
+  ] satisfies PastPaperSession["questions"];
+
+  const sections = mixedPaperSections(questions);
+  assert.equal(sections.length, 2);
+  assert.deepEqual(sections[0], { id: "objective", format: "objective", indices: [0] });
+  assert.deepEqual(sections[1], { id: "theory", format: "theory", indices: [1] });
+  assert.equal(pastPaperQuestionAnswered(questions[0]), true);
+  assert.equal(pastPaperQuestionAnswered(questions[1]), true);
+  assert.deepEqual(sectionProgress(questions, sections[1].indices), {
+    answered: 1,
+    unanswered: 0,
+    flagged: 1,
+    started: true,
+  });
+
+  const mixedSession = {
+    ...parsePastPaperSession(payload),
+    paper: { ...parsePastPaperSession(payload).paper, paperType: "mixed" },
+    questions,
+  } as PastPaperSession;
+  assert.equal(isMixedPastPaperSession(mixedSession), true);
+  assert.equal(
+    isMixedPastPaperSession(parsePastPaperSession(payload) as PastPaperSession),
+    false,
+  );
 });

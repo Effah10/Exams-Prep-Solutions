@@ -1591,3 +1591,122 @@
     transition: none;
   }
 }
+
+/* Mixed paper section overview + compact exam navigator */
+
+.sectionOverview {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.sectionEyebrow {
+  margin: 0;
+  color: var(--student-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.sectionCardList {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sectionCard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem 1rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--student-border);
+  border-radius: var(--student-radius);
+  background: color-mix(in srgb, var(--student-surface) 92%, var(--student-navy));
+}
+
+.sectionCardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.65rem;
+}
+
+.sectionCardTitle {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--practice-heading, var(--student-navy));
+}
+
+.sectionStatus {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.15rem 0.55rem;
+  background: color-mix(in srgb, var(--student-gold) 18%, transparent);
+  color: var(--practice-heading, var(--student-navy));
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.navSectionGroup + .navSectionGroup {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--student-border);
+}
+
+.navSectionLabel {
+  margin: 0 0 0.4rem;
+  color: var(--student-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.legendSwatch[data-state="current"] {
+  border-color: var(--practice-accent);
+  background: var(--practice-accent);
+}
+
+.reviewSection {
+  display: grid;
+  gap: 0.45rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--student-border);
+}
+
+.reviewQuestionList {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mobileNavBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+}
+
+.mobileNavigator {
+  margin-bottom: 0.75rem;
+}
+
+.desktopRail {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .mobileNavBar {
+    display: none;
+  }
+
+  .desktopRail {
+    display: flex;
+  }
+}

@@ -161,10 +161,8 @@ export async function ExamPaperListView({
         <Banner tone="error">{t("loadError")}</Banner>
       ) : papers.length ? (
         <>
-          <p className={styles.resultCount} aria-live="polite">
-            {t("resultCount", { count: total })}
-          </p>
           <ExamPaperBulkList
+            total={total}
             canChangeStatus={canChangeStatus}
             rows={papers.map((paper) => {
               const typeLabel = paper.paperType ? t(`types.${paper.paperType}`) : null;

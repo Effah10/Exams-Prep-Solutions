@@ -14,7 +14,7 @@ import {
 import type { TheoryGuideRepairProposal } from "@/lib/content/theory-guide-repair";
 import type { QuestionState } from "@/lib/content/question-rules";
 import { cn } from "@/utils/cn";
-import { ConfirmDialog } from "./exam-paper-ui";
+import { ActionMenu, ConfirmDialog } from "./exam-paper-ui";
 import { ExamPaperListActions } from "./exam-paper-list-actions";
 import styles from "./exam-paper.module.css";
 
@@ -34,9 +34,11 @@ export type BulkPaperRow = {
 
 export function ExamPaperBulkList({
   rows,
+  total,
   canChangeStatus,
 }: {
   rows: BulkPaperRow[];
+  total: number;
   canChangeStatus: boolean;
 }) {
   const t = useTranslations("admin.examPapers");
@@ -74,23 +76,80 @@ export function ExamPaperBulkList({
       return next;
     });
 
+  const runRepair = () => {
+    setRepairSummary(null);
+    setRepairProposals(null);
+    startTransition(async () => {
+      const res = await reviewPaperTheoryGuideRepairsAction(Array.from(selected));
+      if ("error" in res) {
+        setRepairSummary(t("bulkRepairLoadFailed"));
+        return;
+      }
+      setRepairProposals(res.proposals);
+      if (res.proposals.length === 0) {
+        setRepairSummary(t("bulkRepairNone"));
+      }
+    });
+  };
+
+  const hasSelection = selected.size > 0;
+  const bulkActionItems = [
+    ...(!archived
+      ? [
+          {
+            key: "publish",
+            label: t("publishSelectedCount", { count: chosenDrafts.length }),
+            disabled: !chosenDrafts.length,
+            onSelect: () => {
+              setResult(null);
+              setPublishResult(null);
+              setConfirmMode("publish" as const);
+            },
+          },
+          {
+            key: "repair",
+            label: t("bulkRepairSelected", { count: selected.size }),
+            disabled: !hasSelection || pending,
+            onSelect: runRepair,
+          },
+        ]
+      : []),
+    {
+      key: "archive",
+      label: t(archived ? "restoreSelected" : "archiveSelected"),
+      disabled: !hasSelection,
+      onSelect: () => {
+        setResult(null);
+        setPublishResult(null);
+        setConfirmMode("archiveOrRestore" as const);
+      },
+    },
+  ];
+
   return (
-    <>
-      {canChangeStatus ? (
-        <div className={styles.bulkBar} data-testid="exam-paper-bulk-bar">
-          {!selecting ? (
-            <button
-              type="button"
-              className={styles.bulkLink}
-              onClick={() => {
-                setSelecting(true);
-                setResult(null);
-              }}
-            >
-              {t("selectPapers")}
-            </button>
-          ) : (
-            <>
+    <div className={styles.resultsRegion} data-testid="exam-paper-results">
+      <div className={styles.listToolbar} data-testid="exam-paper-bulk-bar">
+        {!selecting ? (
+          <>
+            <p className={styles.resultCount} aria-live="polite">
+              {t("resultCount", { count: total })}
+            </p>
+            {canChangeStatus ? (
+              <button
+                type="button"
+                className={styles.bulkLink}
+                onClick={() => {
+                  setSelecting(true);
+                  setResult(null);
+                }}
+              >
+                {t("selectPapers")}
+              </button>
+            ) : null}
+          </>
+        ) : (
+          <>
+            <div className={styles.listToolbarLeft}>
               <label className={styles.bulkCheck}>
                 <input
                   type="checkbox"
@@ -104,14 +163,63 @@ export function ExamPaperBulkList({
               <span className={styles.bulkCount} aria-live="polite">
                 {t("selectedCount", { count: selected.size })}
               </span>
-              <button
-                type="button"
-                className={styles.bulkLink}
-                disabled={!selected.size}
-                onClick={() => setSelected(new Set())}
-              >
-                {t("clearSelection")}
-              </button>
+              {hasSelection ? (
+                <button type="button" className={styles.bulkLink} onClick={() => setSelected(new Set())}>
+                  {t("clearSelection")}
+                </button>
+              ) : null}
+            </div>
+            <div className={styles.listToolbarRight}>
+              {hasSelection ? (
+                <>
+                  <div className={styles.bulkActionsInline}>
+                    {!archived ? (
+                      <button
+                        type="button"
+                        className={cn(styles.btn, styles.btnPrimary)}
+                        disabled={!chosenDrafts.length}
+                        data-testid="exam-paper-bulk-publish-btn"
+                        onClick={() => {
+                          setResult(null);
+                          setPublishResult(null);
+                          setConfirmMode("publish");
+                        }}
+                      >
+                        {t("publishSelectedCount", { count: chosenDrafts.length })}
+                      </button>
+                    ) : null}
+                    {!archived ? (
+                      <button
+                        type="button"
+                        className={styles.bulkButton}
+                        disabled={pending}
+                        data-testid="exam-paper-bulk-repair-btn"
+                        onClick={runRepair}
+                      >
+                        {t("bulkRepairSelected", { count: selected.size })}
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className={styles.bulkButton}
+                      onClick={() => {
+                        setResult(null);
+                        setPublishResult(null);
+                        setConfirmMode("archiveOrRestore");
+                      }}
+                    >
+                      {t(archived ? "restoreSelected" : "archiveSelected")}
+                    </button>
+                  </div>
+                  <div className={styles.bulkActionsMenu}>
+                    <ActionMenu
+                      label={t("actions")}
+                      trigger={<>{t("actions")}</>}
+                      items={bulkActionItems}
+                    />
+                  </div>
+                </>
+              ) : null}
               <button
                 type="button"
                 className={styles.bulkLink}
@@ -123,62 +231,10 @@ export function ExamPaperBulkList({
               >
                 {t("doneSelecting")}
               </button>
-              {!archived ? (
-                <button
-                  type="button"
-                  className={cn(styles.btn, styles.btnPrimary)}
-                  disabled={!chosenDrafts.length}
-                  data-testid="exam-paper-bulk-publish-btn"
-                  onClick={() => {
-                    setResult(null);
-                    setPublishResult(null);
-                    setConfirmMode("publish");
-                  }}
-                >
-                  {t("publishSelectedCount", { count: chosenDrafts.length })}
-                </button>
-              ) : null}
-              {!archived ? (
-                <button
-                  type="button"
-                  className={styles.bulkButton}
-                  disabled={!selected.size || pending}
-                  data-testid="exam-paper-bulk-repair-btn"
-                  onClick={() => {
-                    setRepairSummary(null);
-                    setRepairProposals(null);
-                    startTransition(async () => {
-                      const res = await reviewPaperTheoryGuideRepairsAction(Array.from(selected));
-                      if ("error" in res) {
-                        setRepairSummary("Could not load theory guides for selected papers.");
-                        return;
-                      }
-                      setRepairProposals(res.proposals);
-                      if (res.proposals.length === 0) {
-                        setRepairSummary("Selected papers have no theory guide issues to repair.");
-                      }
-                    });
-                  }}
-                >
-                  Review &amp; repair theory guides ({selected.size})
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className={styles.bulkButton}
-                disabled={!selected.size}
-                onClick={() => {
-                  setResult(null);
-                  setPublishResult(null);
-                  setConfirmMode("archiveOrRestore");
-                }}
-              >
-                {t(archived ? "restoreSelected" : "archiveSelected")}
-              </button>
-            </>
-          )}
-        </div>
-      ) : null}
+            </div>
+          </>
+        )}
+      </div>
 
       {repairSummary ? (
         <div className={styles.bulkResults} role="status" data-testid="exam-paper-bulk-repair-summary">
@@ -496,6 +552,6 @@ export function ExamPaperBulkList({
           ))}
         </ul>
       </ConfirmDialog>
-    </>
+    </div>
   );
 }

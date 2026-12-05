@@ -140,18 +140,71 @@ export function isTheoryPastPaper(session: AnyPastPaperSession): session is Theo
   return session.delivery === "theory";
 }
 
+export function pastPaperQuestionAnswered(item: PastPaperSession["questions"][number]) {
+  if (item.itemType === "theory") {
+    const nodes = (item.theoryNodes ?? []).filter((node) => node.answerable);
+    if (nodes.length === 0) return Boolean(item.responses?.[""]?.text.trim());
+    return nodes.some((node) => Boolean(item.responses?.[node.key]?.text.trim()));
+  }
+  return Boolean(item.selection);
+}
+
 export function pastPaperCounts(questions: PastPaperSession["questions"]) {
   return questions.reduce((counts, item) => {
-    const isAnswered =
-      item.itemType === "theory"
-        ? (item.theoryNodes ?? []).filter((node) => node.answerable).some((node) => Boolean(item.responses?.[node.key]?.text.trim()))
-        : Boolean(item.selection);
+    const isAnswered = pastPaperQuestionAnswered(item);
     return {
       answered: counts.answered + (isAnswered ? 1 : 0),
       unanswered: counts.unanswered + (isAnswered ? 0 : 1),
       flagged: counts.flagged + (item.flagged ? 1 : 0),
     };
   }, { answered: 0, unanswered: 0, flagged: 0 });
+}
+
+export type MixedPaperSection = {
+  id: "objective" | "theory";
+  format: "objective" | "theory";
+  /** Absolute indices into session.questions */
+  indices: number[];
+};
+
+/** Group mixed-paper questions as Objective / Theory when no official section labels exist. */
+export function mixedPaperSections(questions: PastPaperSession["questions"]): MixedPaperSection[] {
+  const objective: number[] = [];
+  const theory: number[] = [];
+  questions.forEach((item, index) => {
+    if (item.itemType === "theory") theory.push(index);
+    else objective.push(index);
+  });
+  const sections: MixedPaperSection[] = [];
+  if (objective.length) sections.push({ id: "objective", format: "objective", indices: objective });
+  if (theory.length) sections.push({ id: "theory", format: "theory", indices: theory });
+  return sections;
+}
+
+export function isMixedPastPaperSession(session: PastPaperSession) {
+  if (session.paper.paperType === "mixed") return true;
+  const sections = mixedPaperSections(session.questions);
+  return sections.length > 1;
+}
+
+export function sectionProgress(
+  questions: PastPaperSession["questions"],
+  indices: readonly number[],
+) {
+  return indices.reduce(
+    (counts, index) => {
+      const item = questions[index];
+      if (!item) return counts;
+      const answered = pastPaperQuestionAnswered(item);
+      return {
+        answered: counts.answered + (answered ? 1 : 0),
+        unanswered: counts.unanswered + (answered ? 0 : 1),
+        flagged: counts.flagged + (item.flagged ? 1 : 0),
+        started: counts.started || answered || item.flagged,
+      };
+    },
+    { answered: 0, unanswered: 0, flagged: 0, started: false },
+  );
 }
 
 export function theoryQuestionAnswered(question: TheoryPastPaperQuestion) {
