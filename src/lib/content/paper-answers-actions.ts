@@ -34,7 +34,6 @@ import {
   assertRepairProposalSafeToApply,
   extractRequestedItemCap,
   findUnresolvedAnswerShapedGroups,
-  groupAnswerShapedNeedsReviewItems as groupAnswerShapedNeedsReviewItemsPure,
   mapRepairErrorToFailure,
   planPaperTheoryGuideRepairs,
   structureKeepSentinel,
@@ -1048,19 +1047,6 @@ export type BulkApprovalNeedsReviewItem = {
     entryKeys: string[];
   };
 };
-
-/** Server-action re-export of the pure grouping helper used by the review panel. */
-export function groupAnswerShapedNeedsReviewItems(
-  items: BulkApprovalNeedsReviewItem[],
-  questions: readonly {
-    questionId: string;
-    questionText: string;
-    modelAnswer: string;
-    parts: { key: string; prompt: string }[];
-  }[],
-): BulkApprovalNeedsReviewItem[] {
-  return groupAnswerShapedNeedsReviewItemsPure(items, questions);
-}
 
 export type BulkApprovalFailureItem = {
   questionId: string;
