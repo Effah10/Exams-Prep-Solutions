@@ -79,30 +79,41 @@ test("exam paper filters are constrained and round-trip to a query", () => {
   const filters = parseExamPaperFilters({
     q: "  WASSCE   social ",
     subject: SUBJECT,
+    year: "2022",
     status: "published",
     type: "objective",
+    page: "2",
   });
   assert.deepEqual(filters, {
     q: "WASSCE social",
     subjectId: SUBJECT,
+    year: 2022,
     status: "published",
     type: "objective",
     view: "active",
+    page: 2,
   });
-  assert.equal(examPaperFilterQuery(filters).toString(), `q=WASSCE+social&subject=${SUBJECT}&status=published&type=objective`);
+  assert.equal(
+    examPaperFilterQuery(filters, { includePage: true }).toString(),
+    `q=WASSCE+social&subject=${SUBJECT}&year=2022&status=published&type=objective&page=2`,
+  );
   assert.deepEqual(parseExamPaperFilters({ subject: "bad", status: "withdrawn", type: "essay" }), {
     q: "",
     subjectId: "",
+    year: "",
     status: "",
     type: "",
     view: "active",
+    page: 1,
   });
   assert.deepEqual(parseExamPaperFilters({ view: "archived" }), {
     q: "",
     subjectId: "",
+    year: "",
     status: "archived",
     type: "",
     view: "archived",
+    page: 1,
   });
   assert.equal(examPaperFilterQuery(parseExamPaperFilters({ view: "archived" })), "view=archived");
 });

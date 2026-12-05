@@ -4,16 +4,20 @@ import test from "node:test";
 import { classifyImportUploadFailure } from "./upload-errors.ts";
 import { importJourney } from "./batch-rules.ts";
 
-test("upload failures keep storage, size and missing theory storage apart", () => {
+test("upload failures keep storage, size, structure and missing theory storage apart", () => {
   assert.equal(classifyImportUploadFailure(new Error("file_too_large")), "file_too_large");
   assert.equal(classifyImportUploadFailure(new Error("The object exceeded the maximum allowed size")), "file_too_large");
   assert.equal(
     classifyImportUploadFailure(new Error("Could not find the function public.admin_stage_theory_import(uuid, jsonb, jsonb) in the schema cache")),
     "theoryStorageUnavailable",
   );
+  assert.equal(classifyImportUploadFailure(new Error("THEORY_INVALID_TREE")), "theoryStructureInvalid");
+  assert.equal(classifyImportUploadFailure(new Error("THEORY_TREE_TOO_DEEP")), "theoryStructureInvalid");
+  assert.equal(classifyImportUploadFailure(new Error("theory_label:α")), "theoryStructureInvalid");
   assert.equal(classifyImportUploadFailure(new Error("import_items_create_failed")), "uploadFailed");
-  assert.equal(classifyImportUploadFailure(new Error("theory_empty_prompt")), "uploadFailed");
+  assert.equal(classifyImportUploadFailure(new Error("theory_empty_prompt")), "theoryStructureInvalid");
   assert.equal(classifyImportUploadFailure(new Error("new row violates row-level security policy")), "storageFailed");
+  assert.equal(classifyImportUploadFailure(new Error("unexpected staging boom")), "uploadFailed");
 });
 
 test("import journey tells the admin which step is blocking", () => {

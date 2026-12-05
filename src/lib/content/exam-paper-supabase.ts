@@ -12,6 +12,7 @@ import {
   type ExamPaperRecord,
   type ExamPaperType,
 } from "@/lib/content/exam-paper-rules";
+import { filterExamPapersBySearch, paginateItems } from "@/lib/content/exam-paper-search";
 import { isUsableStaffRubric } from "@/lib/content/paper-answers-review";
 import type { QuestionKind, QuestionState } from "@/lib/content/question-rules";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -121,14 +122,23 @@ function listItem(row: PaperRow, state: ExamPaperReadiness): ExamPaperListItem {
   };
 }
 
-export async function listExamPapers(filters: ExamPaperFilters): Promise<{ ok: true; data: ExamPaperListItem[] } | { ok: false }> {
+export async function listExamPapers(
+  filters: ExamPaperFilters,
+): Promise<
+  | {
+      ok: true;
+      data: ExamPaperListItem[];
+      total: number;
+      page: number;
+      totalPages: number;
+      yearOptions: number[];
+    }
+  | { ok: false }
+> {
   const supabase = await createSupabaseServerClient();
-  let query = supabase.from("exam_papers").select(PAPER_SELECT).order("updated_at", { ascending: false }).limit(100);
-  if (filters.q) {
-    const escaped = filters.q.replace(/[%_,]/g, "\\$&");
-    const year = /^(19|20)\d{2}$/.test(filters.q) ? `,year.eq.${filters.q}` : "";
-    query = query.or(`title.ilike.%${escaped}%,exam_body.ilike.%${escaped}%,examination.ilike.%${escaped}%,paper_number.ilike.%${escaped}%${year}`);
-  }
+  // Authorised structural filters first; multi-token text search runs on the full
+  // result set (including subject name) before pagination.
+  let query = supabase.from("exam_papers").select(PAPER_SELECT).order("updated_at", { ascending: false }).limit(2000);
   if (filters.subjectId) query = query.eq("subject_id", filters.subjectId);
   if (filters.view === "archived" || filters.status === "archived") {
     query = query.eq("status", "archived");
@@ -143,7 +153,21 @@ export async function listExamPapers(filters: ExamPaperFilters): Promise<{ ok: t
   const rows = (data ?? []) as PaperRow[];
   const states = await Promise.all(rows.map((row) => readiness(supabase, row.id)));
   if (states.some((state) => state === null)) return { ok: false };
-  return { ok: true, data: rows.map((row, index) => listItem(row, states[index]!)) };
+  const listed = rows.map((row, index) => listItem(row, states[index]!));
+  const yearOptions = [...new Set(listed.map((paper) => paper.year).filter((year): year is number => year != null))].sort(
+    (a, b) => b - a,
+  );
+  const byYear = filters.year ? listed.filter((paper) => paper.year === filters.year) : listed;
+  const matched = filterExamPapersBySearch(byYear, filters.q);
+  const page = paginateItems(matched, filters.page);
+  return {
+    ok: true,
+    data: page.items,
+    total: page.total,
+    page: page.page,
+    totalPages: page.totalPages,
+    yearOptions,
+  };
 }
 
 type MemberRow = {

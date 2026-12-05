@@ -20,13 +20,190 @@
 }
 
 .filters {
-  grid-template-columns: minmax(12rem, 2fr) minmax(10rem, 1fr) minmax(9rem, 1fr) auto;
+  grid-template-columns: 1fr;
+  align-items: stretch;
+}
+
+.filterPrimary {
+  display: grid;
+  grid-template-columns: minmax(12rem, 2fr) minmax(9rem, 1fr) minmax(7rem, 0.8fr) minmax(9rem, 1fr) auto;
+  gap: 0.85rem 1rem;
   align-items: end;
+}
+
+.filterSearch {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.filterClearWrap {
+  display: flex;
+  align-items: end;
+  padding-bottom: 0.15rem;
+}
+
+.clearFilters,
+.searchClear {
+  border: 0;
+  background: transparent;
+  color: var(--admin-navy);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 650;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.searchClear {
+  position: absolute;
+  right: 0.55rem;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0.2rem;
+  text-decoration: none;
+  color: var(--admin-muted);
+}
+
+.formatSwitch {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+  padding-top: 0.15rem;
+}
+
+.formatSwitchBtn {
+  min-width: 5.5rem;
+  border: 1px solid var(--admin-border);
+  border-radius: 0.55rem;
+  background: var(--admin-surface);
+  color: var(--admin-ink);
+  padding: 0.4rem 0.85rem;
+  font-size: 0.82rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.formatSwitchBtnActive,
+.formatSwitchBtn[data-active] {
+  background: var(--admin-navy, #001f3f);
+  border-color: var(--admin-navy, #001f3f);
+  color: white;
+}
+
+.resultCount {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 0.88rem;
+  font-weight: 650;
+}
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--admin-muted);
+  font-size: 0.86rem;
+}
+
+.pageLink {
+  color: var(--admin-navy);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.pageLink:hover {
+  text-decoration: underline;
 }
 
 .list {
   display: grid;
   gap: 0.75rem;
+}
+
+.table {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.tableHead,
+.tableRow {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1.5fr) 4.5rem 7rem 5.5rem 6rem minmax(10rem, auto);
+  gap: 0.65rem 0.85rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.tableRowSelecting,
+.tableHead:has(+ .tableRowSelecting),
+.table.tableSelecting .tableHead,
+.tableRowSelecting {
+  grid-template-columns: 2.2rem minmax(8rem, 1.5fr) 4.5rem 7rem 5.5rem 6rem minmax(10rem, auto);
+}
+
+.tableHead {
+  padding: 0.35rem 0.85rem;
+  color: var(--admin-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.tableRow {
+  border: 1px solid var(--admin-border);
+  border-radius: 0.75rem;
+  background: var(--admin-surface);
+  padding: 0.7rem 0.85rem;
+}
+
+.tableCheck {
+  width: 2.2rem;
+}
+
+.tableSubject {
+  min-width: 0;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.tableMobileMeta {
+  display: none;
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 0.78rem;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.tableYear,
+.tableFormat,
+.tableQuestions,
+.tableStatus {
+  min-width: 0;
+}
+
+.typeBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--sea-blue, #2a6f97) 14%, transparent);
+  color: var(--admin-navy, #001f3f);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.typeBadge[data-type="theory"] {
+  background: color-mix(in srgb, #c4a15a 28%, transparent);
+  color: #6b4f12;
 }
 
 .paper {
@@ -1154,15 +1331,46 @@ a.chip[data-active] {
 }
 
 @media (max-width: 900px) {
-  .filters,
+  .filterPrimary,
   .formGrid {
     grid-template-columns: 1fr 1fr;
   }
 
-  .filters > :first-child,
+  .filterSearch,
+  .filterClearWrap,
   .moreFilters,
   .wide {
     grid-column: 1 / -1;
+  }
+
+  .tableHead {
+    display: none;
+  }
+
+  .tableRow,
+  .tableRowSelecting {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .tableYear,
+  .tableFormat,
+  .tableQuestions,
+  .tableStatus {
+    display: none;
+  }
+
+  .tableMobileMeta {
+    display: flex;
+  }
+
+  .paperActions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+
+  .tableRowSelecting .paperActions {
+    grid-column: 2;
   }
 }
 
@@ -1173,7 +1381,7 @@ a.chip[data-active] {
 }
 
 @media (max-width: 620px) {
-  .filters,
+  .filterPrimary,
   .formGrid,
   .paper,
   .paperSelecting {
@@ -1196,6 +1404,11 @@ a.chip[data-active] {
 
   .paperActions {
     justify-content: flex-start;
+  }
+
+  .formatSwitchBtn {
+    flex: 1 1 calc(50% - 0.4rem);
+    min-width: 0;
   }
 
   .panel {

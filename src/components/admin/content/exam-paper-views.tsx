@@ -1,8 +1,7 @@
-import { ChevronDown, FileText, PencilLine, Plus } from "lucide-react";
+import { FileText, PencilLine, Plus } from "lucide-react";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 
-import { AdminSelectField } from "@/components/admin/content/admin-select";
 import { BackToPapers, ExamPaperForm, ExamPaperHeader } from "@/components/admin/content/exam-paper-form";
 import { ExamPaperAnswersReview } from "@/components/admin/content/exam-paper-answers-review";
 import { ExamPaperMarkingSchemePanel } from "@/components/admin/content/exam-paper-marking-scheme";
@@ -10,11 +9,11 @@ import { ExamPaperStructureRecoveryPanel } from "@/components/admin/content/exam
 import { ExamPaperMembers } from "@/components/admin/content/exam-paper-members";
 import { Banner, EmptyPanel, PageHead } from "@/components/admin/content/content-parts";
 import { ExamPaperBulkList, type BulkPaperRow } from "@/components/admin/content/exam-paper-bulk-list";
+import { ExamPaperFiltersBar } from "@/components/admin/content/exam-paper-filters";
 import { Button } from "@/components/ui/button";
 import { displayCountryName } from "@/i18n/display";
 import { adminRoutes } from "@/lib/constants/routes";
 import {
-  EXAM_PAPER_FORM_TYPES,
   draftFromExamPaper,
   examPaperFilterQuery,
   paperDisplayName,
@@ -30,7 +29,6 @@ import {
 } from "@/lib/content/exam-paper-rules";
 import type { ExamPaperQuestionCandidate } from "@/lib/content/exam-paper-supabase";
 import type { AdminSubjectRow } from "@/lib/content/manage-rules";
-import common from "@/components/admin/content/admin-content.module.css";
 import dash from "@/components/admin/admin-dashboard.module.css";
 import styles from "@/components/admin/content/exam-paper.module.css";
 
@@ -58,6 +56,10 @@ export async function ExamPaperListView({
   papers,
   subjects,
   filters,
+  total = papers?.length ?? 0,
+  page = 1,
+  totalPages = 1,
+  yearOptions = [],
   canEdit,
   canChangeStatus = canEdit,
   notice,
@@ -69,6 +71,10 @@ export async function ExamPaperListView({
   papers: ExamPaperListItem[] | null;
   subjects: AdminSubjectRow[] | null;
   filters: ExamPaperFilters;
+  total?: number;
+  page?: number;
+  totalPages?: number;
+  yearOptions?: number[];
   canEdit: boolean;
   canChangeStatus?: boolean;
   notice?: ExamPaperNotice;
@@ -78,22 +84,44 @@ export async function ExamPaperListView({
   deleteAction?: DeleteAction;
 }) {
   const t = await getTranslations("admin.examPapers");
-  const moreFiltersOpen = Boolean(filters.type);
   const archivedView = filters.view === "archived";
   const activeHref = withQuery(adminRoutes.examPapers, {
     q: filters.q || null,
     subject: filters.subjectId || null,
+    year: filters.year ? String(filters.year) : null,
     type: filters.type || null,
     status: filters.status === "draft" || filters.status === "published" ? filters.status : null,
     view: null,
+    page: null,
   });
   const archivedHref = withQuery(adminRoutes.examPapers, {
     q: filters.q || null,
     subject: filters.subjectId || null,
+    year: filters.year ? String(filters.year) : null,
     type: filters.type || null,
     status: null,
     view: "archived",
+    page: null,
   });
+  const hasSearchOrFilters = Boolean(
+    filters.q || filters.subjectId || filters.year || filters.type || (filters.status && filters.status !== "archived"),
+  );
+  const clearSearchHref = withQuery(adminRoutes.examPapers, {
+    q: null,
+    subject: filters.subjectId || null,
+    year: filters.year ? String(filters.year) : null,
+    type: filters.type || null,
+    status: archivedView ? null : filters.status === "draft" || filters.status === "published" ? filters.status : null,
+    view: archivedView ? "archived" : null,
+    page: null,
+  });
+  const years =
+    yearOptions.length > 0
+      ? yearOptions
+      : [...new Set((papers ?? []).map((paper) => paper.year).filter((year): year is number => year != null))].sort(
+          (a, b) => b - a,
+        );
+
   return (
     <div className={`${dash.dashboard} ${styles.page}`}>
       <PageHead
@@ -128,64 +156,109 @@ export async function ExamPaperListView({
         }
       />
       {notice === "deleted" ? <Banner tone="success">{t("notices.deleted")}</Banner> : null}
-      <form className={styles.filters} role="search">
-        {archivedView ? <input type="hidden" name="view" value="archived" /> : null}
-        <label>
-          <span className={common.label}>{t("search")}</span>
-          <input name="q" className={common.input} defaultValue={filters.q} placeholder={t("searchPlaceholder")} />
-        </label>
-        <label>
-          <span id="paper-subject-label" className={common.label}>{t("fields.subject")}</span>
-          <AdminSelectField id="paper-subject" labelId="paper-subject-label" name="subject" defaultValue={filters.subjectId} options={[
-            { value: "", label: t("allSubjects") },
-            ...(subjects ?? []).map((subject) => ({ value: subject.id, label: subject.name })),
-          ]} />
-        </label>
-        {!archivedView ? (
-          <label>
-            <span id="paper-status-label" className={common.label}>{t("status")}</span>
-            <AdminSelectField id="paper-status" labelId="paper-status-label" name="status" defaultValue={filters.status === "archived" ? "" : filters.status} options={[
-              { value: "", label: t("allStatuses") },
-              ...(["draft", "published"] as const).map((value) => ({ value, label: t(`statuses.${value}`) })),
-            ]} />
-          </label>
-        ) : null}
-        <Button type="submit" variant="secondary">{t("filter")}</Button>
-        <details className={styles.moreFilters} {...(moreFiltersOpen ? { open: true } : {})}>
-          <summary>{t("moreFilters")} <ChevronDown aria-hidden="true" size={15} /></summary>
-          <label>
-            <span id="paper-type-label" className={common.label}>{t("fields.paperType")}</span>
-            <AdminSelectField id="paper-type" labelId="paper-type-label" name="type" defaultValue={filters.type} options={[
-              { value: "", label: t("allTypes") },
-              ...EXAM_PAPER_FORM_TYPES.map((value) => ({ value, label: t(`types.${value}`) })),
-              ...(filters.type === "practical" ? [{ value: "practical", label: t("types.practical") }] : []),
-            ]} />
-          </label>
-        </details>
-      </form>
+      {subjects ? <ExamPaperFiltersBar filters={filters} subjects={subjects} yearOptions={years} /> : null}
       {!papers || !subjects ? (
         <Banner tone="error">{t("loadError")}</Banner>
       ) : papers.length ? (
-        <ExamPaperBulkList canChangeStatus={canChangeStatus} rows={papers.map((paper) => {
-            const name = paperName(paper, paper.paperType ? t(`types.${paper.paperType}`) : null);
-            const from = examPaperFilterQuery(filters);
-            const href = paperHref ? paperHref(paper.id) : `${adminRoutes.examPapers}/${paper.id}${from ? `?from=${encodeURIComponent(from)}` : ""}`;
-            const updatedAt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(paper.updatedAt));
-            const detailBits = [
-              paper.subjectName,
-              paper.year != null ? String(paper.year) : null,
-              paper.session ? t(`sessions.${paper.session}`) : null,
-              paper.paperNumber ? `#${paper.paperNumber}` : null,
-              t("questionCount", { count: paper.readiness.memberCount }),
-              t("updatedAt", { date: updatedAt }),
-            ].filter(Boolean);
-            const canDeleteEmptyDraft =
-              canChangeStatus &&
-              paper.status === "draft" &&
-              paper.readiness.deleteBlocker === null &&
-              paper.readiness.memberCount === 0;
-            return { id: paper.id, name, status: paper.status, href, meta: detailBits.join(" · "), canDelete: canDeleteEmptyDraft, filterQuery: from } satisfies BulkPaperRow;
-          })} />
+        <>
+          <p className={styles.resultCount} aria-live="polite">
+            {t("resultCount", { count: total })}
+          </p>
+          <ExamPaperBulkList
+            canChangeStatus={canChangeStatus}
+            rows={papers.map((paper) => {
+              const typeLabel = paper.paperType ? t(`types.${paper.paperType}`) : null;
+              const name = paperName(paper, typeLabel);
+              const from = examPaperFilterQuery(filters, { includePage: true });
+              const href = paperHref
+                ? paperHref(paper.id)
+                : `${adminRoutes.examPapers}/${paper.id}${from ? `?from=${encodeURIComponent(from)}` : ""}`;
+              const canDeleteEmptyDraft =
+                canChangeStatus &&
+                paper.status === "draft" &&
+                paper.readiness.deleteBlocker === null &&
+                paper.readiness.memberCount === 0;
+              return {
+                id: paper.id,
+                name,
+                subjectName: paper.subjectName,
+                year: paper.year,
+                paperType: paper.paperType,
+                typeLabel,
+                questionCount: paper.readiness.memberCount,
+                status: paper.status,
+                href,
+                canDelete: canDeleteEmptyDraft,
+                filterQuery: from,
+              } satisfies BulkPaperRow;
+            })}
+          />
+          {totalPages > 1 ? (
+            <nav className={styles.pagination} aria-label={t("pagination")}>
+              {page > 1 ? (
+                <Link
+                  href={withQuery(adminRoutes.examPapers, {
+                    q: filters.q || null,
+                    subject: filters.subjectId || null,
+                    year: filters.year ? String(filters.year) : null,
+                    type: filters.type || null,
+                    status: archivedView ? null : filters.status === "draft" || filters.status === "published" ? filters.status : null,
+                    view: archivedView ? "archived" : null,
+                    page: page - 1 > 1 ? String(page - 1) : null,
+                  })}
+                  className={styles.pageLink}
+                >
+                  {t("previousPage")}
+                </Link>
+              ) : null}
+              <span>{t("pageStatus", { page, pages: totalPages })}</span>
+              {page < totalPages ? (
+                <Link
+                  href={withQuery(adminRoutes.examPapers, {
+                    q: filters.q || null,
+                    subject: filters.subjectId || null,
+                    year: filters.year ? String(filters.year) : null,
+                    type: filters.type || null,
+                    status: archivedView ? null : filters.status === "draft" || filters.status === "published" ? filters.status : null,
+                    view: archivedView ? "archived" : null,
+                    page: String(page + 1),
+                  })}
+                  className={styles.pageLink}
+                >
+                  {t("nextPage")}
+                </Link>
+              ) : null}
+            </nav>
+          ) : null}
+        </>
+      ) : hasSearchOrFilters ? (
+        <EmptyPanel
+          icon={FileText}
+          title={t("emptyFilteredTitle")}
+          body={filters.q ? t("emptyFilteredSearchBody") : t("emptyFilteredBody")}
+          action={
+            filters.q ? (
+              <Button href={clearSearchHref} variant="secondary">
+                {t("clearSearch")}
+              </Button>
+            ) : (
+              <Button
+                href={withQuery(adminRoutes.examPapers, {
+                  q: null,
+                  subject: null,
+                  year: null,
+                  type: null,
+                  status: null,
+                  view: archivedView ? "archived" : null,
+                  page: null,
+                })}
+                variant="secondary"
+              >
+                {t("clearFilters")}
+              </Button>
+            )
+          }
+        />
       ) : (
         <EmptyPanel
           icon={FileText}

@@ -1,0 +1,166 @@
+﻿node : (node:39140) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of 
+file:///C:/Users/Effah/EXAMS%20PREP%20SOLUTIONS/src/lib/import/docx/index.ts is not specified and it doesn't parse as 
+CommonJS.
+At line:1 char:1
++ node --experimental-strip-types scripts/local-import-upload-probe/pro ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ((node:39140) [M...se as CommonJS.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to C:\Users\Effah\EXAMS PREP SOLUTIONS\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+=== caseA_file ===
+{
+  "path": "C:/Users/Effah/Downloads/EXAMS PREP QUESTIONS/SOCIAL STUDIES/2023 WASSCE Theory-EDITED.docx",
+  "bytes": 31429,
+  "paper": {
+    "paperId": "c2d065d4-5b01-4c44-aa33-df765fe46a62",
+    "subjectId": "44444444-4444-4444-8444-444444444444",
+    "subjectName": "Social Studies"
+  }
+}
+
+=== caseA_result ===
+{
+  "ok": true,
+  "stages": [
+    {
+      "stage": "storage",
+      "ok": true,
+      "storagePath": "3fcdf51e-d0e7-4276-b5b3-af681061e115/95a135ca521bcba45455907de6d48fe662aac967b9a218a2a160446086990c45.docx"
+    },
+    {
+      "stage": "parse",
+      "ok": true,
+      "contentKind": "theory",
+      "summary": {
+        "objectiveQuestions": 0,
+        "theoryQuestions": 9,
+        "sectionKinds": [
+          "theory"
+        ]
+      },
+      "sections": [
+        "theory"
+      ]
+    },
+    {
+      "stage": "plan",
+      "ok": true,
+      "format": "paper-sections-prototype-v1",
+      "objectiveItems": 0,
+      "theoryItems": 9,
+      "sections": 1
+    },
+    {
+      "stage": "batch",
+      "ok": true
+    },
+    {
+      "stage": "stage_theory",
+      "ok": true,
+      "declaredContentKind": "theory"
+    }
+  ],
+  "batchId": "3fcdf51e-d0e7-4276-b5b3-af681061e115",
+  "matchBatchId": null
+}
+
+=== caseB_files ===
+{
+  "questions": {
+    "path": "C:/Users/Effah/Downloads/EXAMS PREP QUESTIONS/Integrated Science/WASSCE 2021/2021 june Questions.docx",
+    "bytes": 19271
+  },
+  "answers": {
+    "path": "C:/Users/Effah/Downloads/EXAMS PREP QUESTIONS/Integrated Science/WASSCE 2021/2021 June.docx",
+    "bytes": 32268
+  },
+  "paper": {
+    "paperId": "8be83967-537a-4a88-9082-cc45c1352586",
+    "subjectId": "33333333-3333-4333-8333-333333333333",
+    "subjectName": "Integrated Science"
+  }
+}
+
+=== caseB_questions_result ===
+{
+  "ok": true,
+  "stages": [
+    {
+      "stage": "storage",
+      "ok": true,
+      "storagePath": "f4cf90c5-bfe8-4add-91ff-3c3bff831891/fe7e7bc7e014a9c96a250854884b2d55122766ef29757ca02942c16b0e9d91ee.docx"
+    },
+    {
+      "stage": "parse",
+      "ok": true,
+      "contentKind": "mixed",
+      "summary": {
+        "objectiveQuestions": 41,
+        "theoryQuestions": 5,
+        "sectionKinds": [
+          "objective",
+          "theory"
+        ]
+      },
+      "sections": [
+        "objective",
+        "theory"
+      ]
+    },
+    {
+      "stage": "plan",
+      "ok": true,
+      "format": "paper-sections-prototype-v1",
+      "objectiveItems": 41,
+      "theoryItems": 5,
+      "sections": 2
+    },
+    {
+      "stage": "batch",
+      "ok": true
+    },
+    {
+      "stage": "stage_theory",
+      "ok": true,
+      "declaredContentKind": "mixed"
+    }
+  ],
+  "batchId": "f4cf90c5-bfe8-4add-91ff-3c3bff831891",
+  "matchBatchId": null
+}
+
+=== caseB_answers_result ===
+{
+  "ok": true,
+  "stages": [
+    {
+      "stage": "storage",
+      "ok": true,
+      "storagePath": "414c12d4-df69-4163-b891-b68038cfb3d4/b682f731c952b9530a7b93e52a337d0ed8556c479cf2f35e6418d2014aa0e5bd.docx"
+    },
+    {
+      "stage": "answers",
+      "note": "skipped full answer staging in this probe; parse only"
+    },
+    {
+      "stage": "parse_answers",
+      "ok": true,
+      "status": "ok",
+      "code": null
+    }
+  ],
+  "batchId": "414c12d4-df69-4163-b891-b68038cfb3d4"
+}
+
+=== service_role_storage ===
+{
+  "ok": true,
+  "error": null,
+  "objectPath": "probe-4c460520-efb3-49b3-9993-875ba6fc9423/fe7e7bc7e014a9c96a250854884b2d55122766ef29757ca02942c16b0e9d91ee.docx"
+}
+
+Probe complete.

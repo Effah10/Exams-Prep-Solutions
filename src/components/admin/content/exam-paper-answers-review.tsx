@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 
 import common from "@/components/admin/content/admin-content.module.css";
@@ -59,6 +59,25 @@ function syncFromParts(parts: PaperAnswerPartReview[]): {
 
 function sourceLabel(t: ReturnType<typeof useTranslations>, source: MarksSource) {
   return t(`answersReview.sources.${source}`);
+}
+
+/** Unapproved theory rows that still need prepare / repair / approval work. */
+function theoryRowNeedsAttention(row: PaperAnswerReviewRow): boolean {
+  if (row.staffApproved || row.suggestionApproval === "approved") return false;
+  return true;
+}
+
+function theoryRowHasStructuralProblem(row: PaperAnswerReviewRow): boolean {
+  if (row.diagramFlag === "unreadable") return true;
+  if ((row.parts ?? []).some((part) => part.unresolved && !part.modelAnswer.trim())) return true;
+  return false;
+}
+
+function theoryRowAiCovered(row: PaperAnswerReviewRow, aiTheoryMarking: boolean): boolean {
+  if (!aiTheoryMarking || theoryRowHasStructuralProblem(row)) return false;
+  if (row.staffApproved || row.suggestionApproval === "approved") return true;
+  const points = meaningfulPoints(row.points);
+  return Boolean(row.modelAnswer.trim() && points.length > 0);
 }
 
 function ReviewCard({
@@ -824,11 +843,28 @@ export function ExamPaperAnswersReview({
     });
   };
 
+  const eligibleRows = useMemo(
+    () => (rows ?? []).filter((row) => theoryRowNeedsAttention(row)),
+    [rows],
+  );
+  const structuralRows = useMemo(
+    () => eligibleRows.filter((row) => theoryRowHasStructuralProblem(row)),
+    [eligibleRows],
+  );
+  const aiCoveredCount = useMemo(
+    () => (rows ?? []).filter((row) => theoryRowAiCovered(row, aiTheoryMarking)).length,
+    [rows, aiTheoryMarking],
+  );
+  const selectedEligible = useMemo(
+    () => eligibleRows.filter((row) => selectedIds.has(row.questionId)),
+    [eligibleRows, selectedIds],
+  );
+
   const prepareTheoryScope = () => {
-    const theoryRows = (rows ?? []).filter((r) => true);
+    const theoryRows = eligibleRows;
     const targetIds =
       selectedIds.size > 0
-        ? Array.from(selectedIds)
+        ? selectedEligible.map((row) => row.questionId)
         : theoryRows.map((r) => r.questionId);
     if (targetIds.length === 0) return;
     setError(null);
@@ -926,8 +962,10 @@ export function ExamPaperAnswersReview({
       ? `Theory Q${row.sourceNumber} · paper position ${row.paperPosition}`
       : `Theory · paper position ${row.paperPosition}`;
 
-  const prepareScopeCount = selectedIds.size > 0 ? selectedIds.size : (rows ?? []).length;
+  const prepareScopeCount = selectedIds.size > 0 ? selectedEligible.length : eligibleRows.length;
   const readyRepairCount = (repairProposals ?? []).filter((p) => p.status === "clear_match").length;
+  const allEligibleSelected =
+    eligibleRows.length > 0 && eligibleRows.every((row) => selectedIds.has(row.questionId));
 
   const jumpToEditor = (editorId: string) => {
     const el = document.getElementById(editorId);
@@ -939,9 +977,22 @@ export function ExamPaperAnswersReview({
   };
 
   const runBulkApprove = (mode: "selected" | "all") => {
-    const scope = (rows ?? []).filter((r) => (mode === "selected" ? selectedIds.has(r.questionId) : true));
-    if (scope.length === 0) return;
-    const alreadyApprovedCount = scope.filter((r) => r.staffApproved).length;
+    // Never re-offer approval for unchanged approved guides.
+    const approvedInView = (rows ?? []).filter((r) => r.staffApproved);
+    const scope = (rows ?? []).filter((r) => {
+      if (r.staffApproved) return false;
+      return mode === "selected" ? selectedIds.has(r.questionId) : true;
+    });
+    if (scope.length === 0) {
+      setApprovalReport({
+        newlyApproved: 0,
+        alreadyApproved: approvedInView.length,
+        needsReview: [],
+        failedToSave: [],
+      });
+      return;
+    }
+    const alreadyApprovedCount = approvedInView.length;
     const skippedNoGuide: BulkApprovalFailureItem[] = [];
     const candidates = scope
       .filter((r) => !r.staffApproved)
@@ -1128,6 +1179,20 @@ export function ExamPaperAnswersReview({
                 {t("answersReview.aiTheoryMarkingOn")}
               </span>
             ) : null}
+            {eligibleRows.length > 0 ? (
+              <label className={styles.bulkCheck} data-testid="select-all-eligible-theory">
+                <input
+                  type="checkbox"
+                  checked={allEligibleSelected}
+                  onChange={(event) =>
+                    setSelectedIds(
+                      event.target.checked ? new Set(eligibleRows.map((row) => row.questionId)) : new Set(),
+                    )
+                  }
+                />{" "}
+                {t("answersReview.selectAllEligible", { count: eligibleRows.length })}
+              </label>
+            ) : null}
             <button
               type="button"
               className={cn(styles.btn, styles.btnSecondary)}
@@ -1138,7 +1203,7 @@ export function ExamPaperAnswersReview({
               {pending
                 ? t("answersReview.preparing")
                 : selectedIds.size > 0
-                  ? t("answersReview.prepareSelected", { count: selectedIds.size })
+                  ? t("answersReview.prepareSelected", { count: prepareScopeCount })
                   : t("answersReview.prepareAllTheory", { count: prepareScopeCount })}
             </button>
             <button
@@ -1368,6 +1433,36 @@ export function ExamPaperAnswersReview({
         </form>
       ) : null}
       {pending && !rows ? <p className={styles.meta}>{t("answersReview.loading")}</p> : null}
+      {rows && rows.length > 0 && eligibleRows.length === 0 ? (
+        <div className={styles.filterNotice} role="status" data-testid="theory-no-attention">
+          <p>{t("answersReview.noAttentionNeeded")}</p>
+          {aiCoveredCount > 0 ? (
+            <p className={styles.meta}>{t("answersReview.aiCoveredNote", { count: aiCoveredCount })}</p>
+          ) : null}
+          <button
+            type="button"
+            className={styles.linkButton}
+            disabled={pending}
+            onClick={() => {
+              setPrepareNotice(null);
+              setApprovalReport(null);
+              setRepairProposals(null);
+              router.refresh();
+              reload(null);
+            }}
+          >
+            {t("answersReview.checkAgain")}
+          </button>
+        </div>
+      ) : null}
+      {rows && eligibleRows.length > 0 ? (
+        <p className={styles.meta} role="status" data-testid="theory-eligible-count">
+          {t("answersReview.eligibleCount", { count: eligibleRows.length })}
+          {structuralRows.length > 0 && aiCoveredCount > 0
+            ? ` · ${t("answersReview.aiCoveredNote", { count: aiCoveredCount })}`
+            : null}
+        </p>
+      ) : null}
       {prepareNotice ? (
         <p className={styles.filterNotice} role="status">
           {prepareNotice}
@@ -1381,12 +1476,16 @@ export function ExamPaperAnswersReview({
           style={{ marginBottom: "0.75rem" }}
         >
           <p className={common.label} style={{ marginBottom: "0.35rem" }}>
-            {t("answersReview.approvalReportSummary", {
-              newlyApproved: approvalReport.newlyApproved,
-              alreadyApproved: approvalReport.alreadyApproved,
-              needsReview: approvalReport.needsReview.length,
-              failedToSave: approvalReport.failedToSave.length,
-            })}
+            {approvalReport.failedToSave.length === 0 &&
+            approvalReport.needsReview.length === 0 &&
+            approvalReport.newlyApproved === 0
+              ? t("answersReview.approvalNothingFailed")
+              : t("answersReview.approvalReportSummary", {
+                  newlyApproved: approvalReport.newlyApproved,
+                  alreadyApproved: approvalReport.alreadyApproved,
+                  needsReview: approvalReport.needsReview.length,
+                  failedToSave: approvalReport.failedToSave.length,
+                })}
           </p>
           {approvalReport.needsReview.length > 0 ? (
             <div style={{ marginTop: "0.4rem" }} data-testid="paper-approval-needs-review">

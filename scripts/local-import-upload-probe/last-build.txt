@@ -1,0 +1,187 @@
+﻿
+> exam-preparation-solutions@0.1.0 build
+> next build --webpack
+
+▲ Next.js 16.4.5 (webpack)
+- Environments: .env.local
+✓ Running next.config.ts took 220ms
+- Experiments (use with caution):
+  · serverActions
+
+  Creating an optimized production build ...
+node.exe : ⚠ Compiled with warnings in 23.4s
+At line:1 char:1
++ & "C:\Users\Effah\AppData\Local\Temp\node-v22.21.1-win-x64/node.exe"  ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (⚠ Compiled with warnings in 23.4s:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+./src/lib/tutor/knowledge/pdf-standard-fonts.ts
+Critical dependency: the request of a dependency is an expression
+
+Import trace for requested module:
+./src/lib/tutor/knowledge/pdf-standard-fonts.ts
+./src/lib/tutor/knowledge/pdf-extract.ts
+./src/lib/tutor/knowledge/curriculum-commit.ts
+./src/lib/admin/tutor-desk-actions.ts
+
+./src/lib/tutor/knowledge/pdf-standard-fonts.ts
+Critical dependency: the request of a dependency is an expression
+
+Import trace for requested module:
+./src/lib/tutor/knowledge/pdf-standard-fonts.ts
+./src/lib/tutor/knowledge/pdf-extract.ts
+./src/app/(admin)/admin/tutor-sources/original/[originalId]/page.tsx
+
+./src/lib/tutor/knowledge/pdf-worker.ts
+Critical dependency: the request of a dependency is an expression
+
+Import trace for requested module:
+./src/lib/tutor/knowledge/pdf-worker.ts
+./src/lib/tutor/knowledge/pdf-extract.ts
+./src/lib/tutor/knowledge/curriculum-commit.ts
+./src/lib/admin/tutor-desk-actions.ts
+
+./src/lib/tutor/knowledge/pdf-worker.ts
+Critical dependency: the request of a dependency is an expression
+
+Import trace for requested module:
+./src/lib/tutor/knowledge/pdf-worker.ts
+./src/lib/tutor/knowledge/pdf-extract.ts
+./src/app/(admin)/admin/tutor-sources/original/[originalId]/page.tsx
+
+  Running TypeScript ...
+  Finished TypeScript in 2.4min ...
+  Collecting page data using 15 workers ...
+  Generating static pages using 15 workers (0/43) ...
+  Generating static pages using 15 workers (10/43) 
+  Generating static pages using 15 workers (21/43) 
+  Generating static pages using 15 workers (32/43) 
+✓ Generating static pages using 15 workers (43/43) in 4.5s
+  Finalizing page optimization ...
+  Collecting build traces ...
+
+Route (app)
+┌ ƒ /
+├ ƒ /_not-found
+├ ƒ /admin
+├ ƒ /admin/[...missing]
+├ ƒ /admin/audit
+├ ƒ /admin/dashboard
+├ ƒ /admin/exam-papers
+├ ƒ /admin/exam-papers/[id]
+├ ƒ /admin/exam-papers/new
+├ ƒ /admin/invite
+├ ƒ /admin/login
+├ ƒ /admin/questions
+├ ƒ /admin/questions/[id]
+├ ƒ /admin/questions/batch
+├ ƒ /admin/questions/import
+├ ƒ /admin/questions/import/[batchId]
+├ ƒ /admin/questions/new
+├ ƒ /admin/rankings
+├ ƒ /admin/students
+├ ƒ /admin/students/[id]
+├ ƒ /admin/subjects
+├ ƒ /admin/subjects/[id]
+├ ƒ /admin/subjects/new
+├ ƒ /admin/support
+├ ƒ /admin/support/tickets/[id]
+├ ƒ /admin/team
+├ ƒ /admin/theory-marking
+├ ƒ /admin/theory-marking/[attemptId]
+├ ƒ /admin/topics
+├ ƒ /admin/topics/[id]
+├ ƒ /admin/topics/new
+├ ƒ /admin/tutor-answer
+├ ƒ /admin/tutor-sources
+├ ƒ /admin/tutor-sources/[sourceId]
+├ ƒ /admin/tutor-sources/curriculum/[fileId]
+├ ƒ /admin/tutor-sources/import
+├ ƒ /admin/tutor-sources/new
+├ ƒ /admin/tutor-sources/original/[originalId]
+├ ƒ /api/admin/tutor-curriculum-pdf-page/[fileId]/[page]
+├ ƒ /api/admin/tutor-pdf-page/[originalId]/[page]
+├ ƒ /api/dev/tutor-pdf-extract
+├ ƒ /api/dev/tutor-pdf-page/[page]
+├ ƒ /api/internal/theory-auto-mark
+├ ƒ /api/student/avatar
+├ ƒ /api/student/objective-answer
+├ ƒ /api/student/results-unread
+├ ƒ /api/student/support-unread
+├ ƒ /auth/callback
+├ ƒ /auth/continue
+├ ƒ /auth/password-updated
+├ ƒ /contact
+├ ƒ /dev/admin-content/[[...path]]
+├ ƒ /dev/admin-dashboard
+├ ƒ /dev/admin-exam-papers
+├ ƒ /dev/admin-import
+├ ƒ /dev/admin-recovery
+├ ƒ /dev/admin-students/[[...path]]
+├ ƒ /dev/admin-support
+├ ƒ /dev/admin-team
+├ ƒ /dev/admin-theory-marking
+├ ƒ /dev/admin-tutor-answer
+├ ƒ /dev/admin-tutor-sources/[[...path]]
+├ ƒ /dev/import-save-harness
+├ ƒ /dev/import-save-harness/[batchId]
+├ ƒ /dev/import-save-harness/paper/[paperId]
+├ ƒ /dev/import-save-harness/sample
+├ ƒ /dev/mixed-import-preview
+├ ƒ /dev/rich-content
+├ ƒ /dev/student-ai-tutor
+├ ƒ /dev/student-dashboard
+├ ƒ /dev/student-exam-watermark
+├ ƒ /dev/student-exams
+├ ƒ /dev/student-help
+├ ƒ /dev/student-plans
+├ ƒ /dev/student-practice
+├ ƒ /dev/student-practice/results
+├ ƒ /dev/student-practice/session
+├ ƒ /dev/student-progress
+├ ƒ /dev/student-rankings
+├ ƒ /dev/student-revision-plan
+├ ƒ /dev/student-settings
+├ ƒ /dev/student-subjects
+├ ƒ /dev/student-theory
+├ ƒ /dev/student-theory/results
+├ ƒ /faq
+├ ƒ /forgot-password
+├ ƒ /how-it-works
+├ ƒ /login
+├ ƒ /pricing
+├ ƒ /register
+├ ƒ /register/check-email
+├ ƒ /reset-password
+├ ƒ /student/ai-tutor
+├ ƒ /student/dashboard
+├ ƒ /student/exams
+├ ƒ /student/help
+├ ƒ /student/help/new
+├ ƒ /student/help/tickets
+├ ƒ /student/help/tickets/[id]
+├ ƒ /student/mock
+├ ƒ /student/mock/[attemptId]
+├ ƒ /student/mock/[attemptId]/results
+├ ƒ /student/past-papers/[attemptId]
+├ ƒ /student/past-papers/[attemptId]/results
+├ ƒ /student/plans
+├ ƒ /student/plans/review
+├ ƒ /student/practice/[attemptId]
+├ ƒ /student/practice/[attemptId]/results
+├ ƒ /student/progress
+├ ƒ /student/rankings
+├ ƒ /student/revision-plan
+├ ƒ /student/settings
+├ ƒ /student/subjects
+├ ƒ /student/subjects/[slug]
+├ ƒ /student/subjects/[slug]/practice
+└ ƒ /subjects
+
+
+ƒ Proxy (Middleware)
+
+ƒ  (Dynamic)  server-rendered on demand
+

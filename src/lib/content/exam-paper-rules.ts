@@ -194,19 +194,24 @@ export type ExamPaperListView = "active" | "archived";
 export type ExamPaperFilters = {
   q: string;
   subjectId: string;
+  year: number | "";
   /** Within Active view: draft | published. Archived view forces archived. */
   status: QuestionState | "";
   type: ExamPaperType | "";
   /** Default Active excludes archived papers. */
   view: ExamPaperListView;
+  /** 1-based page within the filtered authorised set. */
+  page: number;
 };
 
 export function parseExamPaperFilters(input: {
   q?: string;
   subject?: string;
+  year?: string;
   status?: string;
   type?: string;
   view?: string;
+  page?: string;
 }): ExamPaperFilters {
   const view: ExamPaperListView = input.view === "archived" || input.status === "archived" ? "archived" : "active";
   const statusRaw = input.status ?? "";
@@ -216,22 +221,28 @@ export function parseExamPaperFilters(input: {
       : statusRaw === "draft" || statusRaw === "published"
         ? statusRaw
         : "";
+  const yearRaw = Number(input.year ?? "");
+  const pageRaw = Number(input.page ?? "1");
   return {
     q: (input.q ?? "").replace(/\s+/g, " ").trim().slice(0, 100),
     subjectId: isUuid(input.subject) ? input.subject : "",
+    year: Number.isInteger(yearRaw) && yearRaw >= 1990 && yearRaw <= 2100 ? yearRaw : "",
     status,
     type: (EXAM_PAPER_TYPES as readonly string[]).includes(input.type ?? "") ? (input.type as ExamPaperType) : "",
     view,
+    page: Number.isFinite(pageRaw) && pageRaw > 0 ? Math.floor(pageRaw) : 1,
   };
 }
 
-export function examPaperFilterQuery(filters: ExamPaperFilters) {
+export function examPaperFilterQuery(filters: ExamPaperFilters, options?: { includePage?: boolean }) {
   const params = new URLSearchParams();
   if (filters.q) params.set("q", filters.q);
   if (filters.subjectId) params.set("subject", filters.subjectId);
+  if (filters.year) params.set("year", String(filters.year));
   if (filters.view === "archived") params.set("view", "archived");
   else if (filters.status) params.set("status", filters.status);
   if (filters.type) params.set("type", filters.type);
+  if (options?.includePage && filters.page > 1) params.set("page", String(filters.page));
   return params.toString();
 }
 
@@ -240,10 +251,12 @@ export function sanitizeExamPaperReturnQuery(value?: string) {
   return examPaperFilterQuery(parseExamPaperFilters({
     q: params.get("q") ?? undefined,
     subject: params.get("subject") ?? undefined,
+    year: params.get("year") ?? undefined,
     status: params.get("status") ?? undefined,
     type: params.get("type") ?? undefined,
     view: params.get("view") ?? undefined,
-  }));
+    page: params.get("page") ?? undefined,
+  }), { includePage: true });
 }
 
 const PAPER_WORKSPACE_PREFIX = "/admin/exam-papers";

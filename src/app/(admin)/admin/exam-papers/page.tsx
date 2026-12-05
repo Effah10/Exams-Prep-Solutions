@@ -17,7 +17,16 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function AdminExamPapersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; subject?: string; status?: string; type?: string; view?: string; notice?: string }>;
+  searchParams: Promise<{
+    q?: string;
+    subject?: string;
+    year?: string;
+    status?: string;
+    type?: string;
+    view?: string;
+    page?: string;
+    notice?: string;
+  }>;
 }) {
   const context = await getAdminContext();
   if (context.state !== "ok") return null;
@@ -29,6 +38,10 @@ export default async function AdminExamPapersPage({
       papers={papers.ok ? papers.data : null}
       subjects={subjects.ok ? subjects.data : null}
       filters={filters}
+      total={papers.ok ? papers.total : 0}
+      page={papers.ok ? papers.page : 1}
+      totalPages={papers.ok ? papers.totalPages : 1}
+      yearOptions={papers.ok ? papers.yearOptions : []}
       canEdit={hasContentDraftWrite(context.access)}
       canChangeStatus={hasAdminPermission(context.access, "content.edit")}
       notice={parseExamPaperNotice(query.notice) ?? undefined}

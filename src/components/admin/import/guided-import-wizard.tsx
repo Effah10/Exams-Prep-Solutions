@@ -202,6 +202,7 @@ export function GuidedImportWizard({
   const [papers, setPapers] = useState<PaperDraft[]>(() => [emptyPaper(targetPaper)]);
   const [activePaperId, setActivePaperId] = useState(papers[0].id);
   const [error, setError] = useState<string | null>(null);
+  const [failureDetail, setFailureDetail] = useState<string | null>(null);
   const [acknowledgeConflict, setAcknowledgeConflict] = useState(false);
   const [forceNewImport, setForceNewImport] = useState(false);
   const [duplicatePrompt, setDuplicatePrompt] = useState<{
@@ -257,21 +258,25 @@ export function GuidedImportWizard({
   const assignFile = (kind: SlotKind, file: File | null) => {
     if (!file) {
       setError(null);
+      setFailureDetail(null);
       setSlot(kind, emptySlot());
       return;
     }
     const detected = detectImportFileKind(file.name, file.type);
     if (detected === "unsupported") {
       setError(null);
+      setFailureDetail(null);
       setSlot(kind, { file, status: "failed", errorCode: "unsupportedFormat", batchId: null });
       return;
     }
     if (!importFileWithinLimit(detected, file.size)) {
       setError(null);
+      setFailureDetail(null);
       setSlot(kind, { file, status: "failed", errorCode: "file_too_large", batchId: null });
       return;
     }
     setError(null);
+    setFailureDetail(null);
     const suggestion = suggestFromFilename(file.name);
     updateActive({
       ...(suggestion.year && !active.year ? { year: suggestion.year } : {}),
@@ -380,6 +385,7 @@ export function GuidedImportWizard({
     uploadLock.current = true;
     startTransition(async () => {
       setError(null);
+      setFailureDetail(null);
       let questionBatchId: string | null = null;
       const order: { kind: SlotKind; role: ImportDocumentRole }[] =
         active.mode === "combined"
@@ -399,6 +405,11 @@ export function GuidedImportWizard({
             }
             continue;
           }
+          // A prior successful upload for this slot must not be repeated on Retry.
+          if (slot.batchId) {
+            if (entry.role === "questions" || entry.role === "combined") questionBatchId = slot.batchId;
+            continue;
+          }
           setSlot(entry.kind, { ...slot, status: "uploading", errorCode: null });
           const result = await uploadOne(slot.file, entry.role, questionBatchId, (status) => {
             setSlot(entry.kind, { ...slot, file: slot.file, status, errorCode: null, batchId: slot.batchId });
@@ -410,7 +421,14 @@ export function GuidedImportWizard({
               errorCode: result.error ?? "uploadFailed",
               batchId: null,
             });
+            const stage = result.failureStage ?? "stage";
+            const ref = result.referenceId ? ` Ref ${result.referenceId.slice(0, 8)}.` : "";
             setError(result.error ?? "uploadFailed");
+            setFailureDetail(
+              stage === "storage"
+                ? `Failed during upload to private storage.${ref}`
+                : `Failed while opening Review (${stage}).${ref} Fix the document structure or retry only this file — companion files stay ready.`,
+            );
             return;
           }
           if (result.duplicateExisting) {
@@ -688,7 +706,8 @@ export function GuidedImportWizard({
                         disabled={interactionLocked}
                         onClick={() => {
                           setError(null);
-                          setSlot(kind, { ...slot, status: "ready", errorCode: null });
+                          setFailureDetail(null);
+                          setSlot(kind, { ...slot, status: "ready", errorCode: null, batchId: null });
                         }}
                       >
                         {t("retry")}
@@ -745,9 +764,10 @@ export function GuidedImportWizard({
       ) : null}
 
       {error ? (
-        <p className={styles.notice} role="alert">
-          {tErrors(error as "permission")}
-        </p>
+        <div className={styles.notice} role="alert">
+          <p>{tErrors(error as "permission")}</p>
+          {failureDetail ? <p className={styles.fileMeta}>{failureDetail}</p> : null}
+        </div>
       ) : null}
 
       <div className={styles.footer}>

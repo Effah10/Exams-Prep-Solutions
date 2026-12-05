@@ -1,0 +1,178 @@
+﻿node : (node:29480) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of 
+file:///C:/Users/Effah/EXAMS%20PREP%20SOLUTIONS/src/lib/import/docx/index.ts is not specified and it doesn't parse as 
+CommonJS.
+At line:1 char:1
++ node --experimental-strip-types scripts/local-import-upload-probe/ver ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ((node:29480) [M...se as CommonJS.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to C:\Users\Effah\EXAMS PREP SOLUTIONS\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+=== contributor_caseA_stage ===
+{
+  "ok": true,
+  "batchId": "3ed307f1-467e-4d7a-9cfe-23cece7295be"
+}
+
+=== caseA_super_stage ===
+{
+  "ok": true,
+  "batchId": "3f629412-6b4d-4e25-a4bc-7c1c04c91650",
+  "stages": [
+    {
+      "stage": "storage",
+      "ok": true
+    },
+    {
+      "stage": "parse",
+      "ok": true,
+      "summary": {
+        "objectiveQuestions": 0,
+        "theoryQuestions": 9,
+        "sectionKinds": [
+          "theory"
+        ]
+      }
+    },
+    {
+      "stage": "plan",
+      "ok": true,
+      "theoryItems": 9,
+      "objectiveItems": 0
+    },
+    {
+      "stage": "batch",
+      "ok": true
+    },
+    {
+      "stage": "stage",
+      "ok": true
+    }
+  ]
+}
+
+=== caseA_save ===
+{
+  "countsBefore": [
+    {
+      "item_kind": "theory",
+      "n": 9,
+      "saved": 0
+    }
+  ],
+  "saved": 9,
+  "failed": [],
+  "totalItems": 9
+}
+
+=== caseA_reload ===
+{
+  "drafts": 9,
+  "paperId": "cf04c3da-40ce-4f59-9079-0da0edecf0d3",
+  "statuses": [
+    "draft"
+  ]
+}
+
+=== caseB_questions ===
+{
+  "ok": true,
+  "batchId": "5853cf0d-0f0e-4518-b6a9-8ff447dfb771",
+  "stages": [
+    {
+      "stage": "storage",
+      "ok": true
+    },
+    {
+      "stage": "parse",
+      "ok": true,
+      "summary": {
+        "objectiveQuestions": 41,
+        "theoryQuestions": 5,
+        "sectionKinds": [
+          "objective",
+          "theory"
+        ]
+      }
+    },
+    {
+      "stage": "plan",
+      "ok": true,
+      "theoryItems": 5,
+      "objectiveItems": 41
+    },
+    {
+      "stage": "batch",
+      "ok": true
+    },
+    {
+      "stage": "stage",
+      "ok": true
+    }
+  ]
+}
+
+=== caseB_answers ===
+{
+  "ok": true,
+  "batchId": "c49e7369-34be-44b3-b913-641941d93898",
+  "matchSummary": {
+    "matched": 38,
+    "conflicts": 0,
+    "unmatchedQuestions": 3,
+    "unmatchedAnswers": 12
+  }
+}
+
+=== caseB_save_theory ===
+{
+  "saved": 5,
+  "failed": []
+}
+
+=== classification ===
+{
+  "theoryInvalid": "theoryStructureInvalid",
+  "stage": "while opening the document for review"
+}
+
+=== injected_fail ===
+{
+  "message": "THEORY_INVALID_TREE",
+  "code": "theoryStructureInvalid"
+}
+
+=== companion_retry ===
+{
+  "batches": [
+    {
+      "id": "f00bb316-9da6-48cc-84c9-ad43808a9429",
+      "status": "uploaded",
+      "document_role": "questions",
+      "exam_paper_id": "eef7b438-23e2-453c-b81b-944294eedc42"
+    },
+    {
+      "id": "e35304be-509f-46b7-8a15-ae6635eafe70",
+      "status": "in_review",
+      "document_role": "answers",
+      "exam_paper_id": null
+    }
+  ],
+  "answerBatchId": "e35304be-509f-46b7-8a15-ae6635eafe70",
+  "questionBatchId": "f00bb316-9da6-48cc-84c9-ad43808a9429",
+  "answersMatched": 38
+}
+
+=== VERIFY_OK ===
+{
+  "contributorEmail": "contrib-probe-1ce47255@synthetic.test",
+  "cases": [
+    "A",
+    "B",
+    "companion_retry",
+    "classification"
+  ]
+}

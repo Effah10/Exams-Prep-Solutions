@@ -1,4 +1,4 @@
-import { extractEmbeddedAnswersFromPrompt } from "@/lib/content/theory-guide-repair";
+import { extractEmbeddedAnswersFromPrompt } from "../../content/theory-guide-repair.ts";
 import { looksLikeTheoryPrompt } from "./content-kinds.ts";
 import { runsToRich, type PaperSuggestion, type Severity } from "./extract.ts";
 import { isRecoverableImageMime, mimeForMediaPath } from "./media.ts";
@@ -262,6 +262,16 @@ function newPart(label: string, prompt: string, paragraph: number): MutablePart 
     firstParagraph: paragraph,
     lastParagraph: paragraph,
   };
+}
+
+/** Prefer the next free a–h letter when a stem reuses a letter already taken at this level. */
+function nextFreeLetterLabel(parts: { label: string }[], preferred: string): string {
+  const used = new Set(parts.map((part) => part.label.toLowerCase()));
+  if (!used.has(preferred.toLowerCase())) return preferred;
+  for (const letter of "abcdefgh") {
+    if (!used.has(letter)) return letter;
+  }
+  return preferred;
 }
 
 function addAnswer(target: { answer: MutableAnswer; lastParagraph: number }, block: TheoryContentBlock) {
@@ -566,7 +576,9 @@ function parseQuestion(
       if ((!fromList && looksLikeAnswerHeading) || listAnswerAfterPart || (duplicateLabel && !COMMAND.test(markerText))) {
         answerMode = true;
       } else {
-        activeLetter = newPart(marker.label, markerText, block.index);
+        // A second "(c) Define…" stem is a real part; remap the letter so staging keys stay unique.
+        const label = nextFreeLetterLabel(parts, marker.label);
+        activeLetter = newPart(label, markerText, block.index);
         parts.push(activeLetter);
         active = activeLetter;
         const nested = markers.find((candidate) => candidate.level === "roman");
@@ -616,7 +628,8 @@ function parseQuestion(
       // After inferred marking points (not SUGGESTED SOLUTION), a command-led letter resumes parts.
       if (!explicitAnswerSection && (COMMAND.test(markerText) || looksLikeTheoryPrompt(markerText))) {
         answerMode = false;
-        activeLetter = newPart(marker.label, markerText, block.index);
+        const label = nextFreeLetterLabel(parts, marker.label);
+        activeLetter = newPart(label, markerText, block.index);
         parts.push(activeLetter);
         active = activeLetter;
         const nested = markers.find((candidate) => candidate.level === "roman");

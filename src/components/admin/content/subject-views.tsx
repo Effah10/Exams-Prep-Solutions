@@ -293,7 +293,7 @@ export async function SubjectDetailView({
         <Link href={`${adminRoutes.questions}?${questionFilterQuery({ q: "", subjectId: subject.id, topicId: "", examPaperId: "", year: "", type: "", status: "", page: 1 })}`} className={styles.hubLink}>
           <FileQuestion aria-hidden="true" size={17} /> {t("subjectDetail.hubQuestions")}
         </Link>
-        <Link href={`${adminRoutes.examPapers}?${examPaperFilterQuery({ q: "", subjectId: subject.id, status: "", type: "", view: "active" })}`} className={styles.hubLink}>
+        <Link href={`${adminRoutes.examPapers}?${examPaperFilterQuery({ q: "", subjectId: subject.id, year: "", status: "", type: "", view: "active", page: 1 })}`} className={styles.hubLink}>
           <NotebookTabs aria-hidden="true" size={17} /> {t("subjectDetail.hubPapers")}
         </Link>
         <Link href={routes.topics(subject.id)} className={styles.hubLink}>

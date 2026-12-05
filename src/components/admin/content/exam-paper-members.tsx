@@ -478,7 +478,7 @@ export function ExamPaperMembers({
           ))}
         </nav>
       ) : null}
-      {theoryPaper && !readOnly && members.length ? (
+      {theoryPaper && !readOnly && shown.length ? (
         <div className={styles.bulkBar}>
           <label>
             <input

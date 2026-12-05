@@ -196,6 +196,10 @@ export type ImportUploadState = {
   /** Present when an identical file hash already has an open import — show the dialog instead of creating another. */
   duplicateExisting?: ImportDuplicateExisting;
   role?: string;
+  /** Which step failed when error is set — upload vs opening Review. */
+  failureStage?: "storage" | "parse" | "batch" | "stage" | "review";
+  /** Safe reference for support; usually the attempted batch id. */
+  referenceId?: string;
   matchSummary?: {
     matched: number;
     conflicts: number;
@@ -296,7 +300,11 @@ export async function uploadImportDocxAction(_previous: ImportUploadState, formD
     storagePath = await uploadImportSource(batchId, sha256, bytes, kind);
   } catch (error) {
     logImportUploadFailure("storage", error);
-    return { error: classifyImportUploadFailure(error) };
+    return {
+      error: classifyImportUploadFailure(error),
+      failureStage: "storage",
+      referenceId: batchId,
+    };
   }
 
   if (documentRole === "answers") {
@@ -311,7 +319,9 @@ export async function uploadImportDocxAction(_previous: ImportUploadState, formD
       matchBatchId,
       separateImport: forceNew,
     });
-    if (answerResult.error) return { error: answerResult.error };
+    if (answerResult.error) {
+      return { error: answerResult.error, failureStage: "stage", referenceId: batchId };
+    }
     revalidatePath(importRoot);
     if (queueMode) {
       return {
@@ -333,7 +343,7 @@ export async function uploadImportDocxAction(_previous: ImportUploadState, formD
       entityType: "import_batches",
       metadata: { code: extracted.code, sha256, bytes: bytes.byteLength },
     });
-    return { error: extracted.code };
+    return { error: extracted.code, failureStage: "parse", referenceId: batchId };
   }
 
   const theoryDocument = paperHasTheorySection(extracted.result);
@@ -343,7 +353,11 @@ export async function uploadImportDocxAction(_previous: ImportUploadState, formD
     } catch (error) {
       logImportUploadFailure("parse", error);
       await removeImportSource(storagePath);
-      return { error: classifyImportUploadFailure(error) };
+      return {
+        error: classifyImportUploadFailure(error),
+        failureStage: "parse",
+        referenceId: batchId,
+      };
     }
   }
 
@@ -375,7 +389,7 @@ export async function uploadImportDocxAction(_previous: ImportUploadState, formD
     }
     logImportUploadFailure("batch", createError);
     await removeImportSource(storagePath);
-    return { error: "uploadFailed" };
+    return { error: "uploadFailed", failureStage: "batch", referenceId: batchId };
   }
 
   try {
@@ -417,7 +431,7 @@ export async function uploadImportDocxAction(_previous: ImportUploadState, formD
     const code = classifyImportUploadFailure(error);
     await removeImportSource(storagePath);
     await discardUnsavedImport(session.supabase, batchId);
-    return { error: code };
+    return { error: code, failureStage: "stage", referenceId: batchId };
   }
 
   const batch = await loadImportBatch(session.supabase, batchId);
