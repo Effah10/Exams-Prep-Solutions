@@ -8,6 +8,7 @@ import {
   type PaperTheoryQuestionTarget,
 } from "../import/theory-solution-import.ts";
 import {
+  extractEmbeddedAnswersFromPrompt,
   planTheoryGuideRepair,
   splitLabelledDefinitionsAcrossSiblingParts,
   type SavedTheoryQuestionForRepair,
@@ -276,26 +277,35 @@ test("Social Studies Q7 splits labelled definitions onto sibling parts without c
   assert.equal(planTheoryGuideRepair(repaired), null);
 });
 
-test("Social Studies Q8 moves eight embedded explanations into the guide and keeps Discuss five ways as the prompt", () => {
-  const prompt = [
-    "Discuss five ways in which the high unemployment rate among the youth affects the sustainability of growth and development in Ghana.",
-    "High Dependency Ratio: High youth unemployment increases the dependency ratio as the working population has to support a larger number of unemployed people financially.",
-    "Increased Social Unrest: Unemployed youth may engage in protests and strikes which disrupt economic activities and scare away investors.",
-    "Increased Crime Rates: Some unemployed youth may turn to crime which creates insecurity and discourages investment needed for development.",
-    "Psychological and Health Issues: Prolonged unemployment can lead to stress, depression and low self-esteem which reduce productivity.",
-    "Brain Drain: Skilled but unemployed youth may migrate abroad in search of opportunities, depleting the local talent pool.",
-    "Slowed Entrepreneurship: Without jobs or capital and mentorship, fewer youth start businesses that would create growth.",
-    "Reduced Tax Revenue: Unemployment reduces income tax collections that government needs to fund development projects.",
-    "Wastage of Human Resources: Valuable skills and talents remain untapped when large numbers of youth cannot find work.",
-  ].join("\n");
+const q8LiveColonLessPrompt = [
+  "Discuss five ways in which the high unemployment rate among the youth affects the sustainability of growth and development in Ghana.",
+  "Ways High Youth Unemployment Affects the Sustainability of Growth and Development in Ghana",
+  "High Dependency Ratio",
+  "The Youth without jobs depend on family or government support for survival. This increases the financial burden on the working population and reduces savings available for investment.",
+  "Increased Social Unrest",
+  "Idle youth are more prone to protests, strikes, and political instability which disrupt economic activities and scare away potential investors.",
+  "Increased Crime Rates",
+  "Unemployed youth often resort to criminal activities such as theft and fraud due to frustration and lack of income, creating insecurity that discourages investment.",
+  "Psychological and Health Issues",
+  "Long-term unemployment leads to stress, depression, and low self-esteem, reducing productivity and participation in national development.",
+  "Brain Drain",
+  "Many skilled youth migrate abroad in search of better opportunities, depleting the local talent needed for growth and development.",
+  "Slowed Entrepreneurship",
+  "Many unemployed youth lack capital and mentorship to start businesses, slowing job creation and innovation in the economy.",
+  "Reduced Tax Revenue",
+  "Unemployed individuals do not pay income taxes. The government loses significant revenue needed to fund development projects.",
+  "Wastage of Human Resources",
+  "The country loses valuable skills and talents that remain untapped when large numbers of youth cannot find productive work.",
+].join("\n");
 
+test("Social Studies Q8 live layout (overview title + colon-less headings) moves eight explanations into the guide", () => {
   const q8: SavedTheoryQuestionForRepair = {
-    questionId: "ss-q8",
+    questionId: "ss-q8-live",
     paperId: "paper-ss",
     paperTitle: "Social Studies · 2024",
     questionLabel: "Theory Q8 · paper position 7",
-    questionText: prompt,
-    modelAnswer: "",
+    questionText: q8LiveColonLessPrompt,
+    modelAnswer: "AI draft placeholder that is not a marking guide yet.",
     points: [],
     isApproved: false,
     updatedAt: "2026-12-05T00:00:00Z",
@@ -306,8 +316,11 @@ test("Social Studies Q8 moves eight embedded explanations into the guide and kee
   assert.ok(proposal);
   assert.equal(proposal.status, "clear_match");
   assert.ok(proposal.issues.includes("answers_embedded_in_prompt"));
-  assert.match(proposal.proposedQuestionText ?? "", /^Discuss five ways/i);
-  assert.doesNotMatch(proposal.proposedQuestionText ?? "", /High Dependency Ratio/i);
+  assert.equal(
+    proposal.proposedQuestionText,
+    "Discuss five ways in which the high unemployment rate among the youth affects the sustainability of growth and development in Ghana.",
+  );
+  assert.doesNotMatch(proposal.proposedQuestionText ?? "", /High Dependency Ratio|Ways High Youth/i);
   assert.equal(proposal.embeddedAnswersInPrompt?.answers.length, 8);
   assert.equal(proposal.embeddedAnswersInPrompt?.capCount, 5);
   assert.match(proposal.proposedModelAnswer ?? "", /1\. High Dependency Ratio:/i);
@@ -322,6 +335,62 @@ test("Social Studies Q8 moves eight embedded explanations into the guide and kee
     points: proposal.proposedPoints,
   };
   assert.equal(planTheoryGuideRepair(repaired), null);
+});
+
+test("Social Studies Q8 colon form still peels embedded Heading: body lines", () => {
+  const prompt = [
+    "Discuss five ways in which the high unemployment rate among the youth affects the sustainability of growth and development in Ghana.",
+    "High Dependency Ratio: High youth unemployment increases the dependency ratio as the working population has to support a larger number of unemployed people financially.",
+    "Increased Social Unrest: Unemployed youth may engage in protests and strikes which disrupt economic activities and scare away investors.",
+    "Increased Crime Rates: Some unemployed youth may turn to crime which creates insecurity and discourages investment needed for development.",
+    "Psychological and Health Issues: Prolonged unemployment can lead to stress, depression and low self-esteem which reduce productivity.",
+    "Brain Drain: Skilled but unemployed youth may migrate abroad in search of opportunities, depleting the local talent pool.",
+    "Slowed Entrepreneurship: Without jobs or capital and mentorship, fewer youth start businesses that would create growth.",
+    "Reduced Tax Revenue: Unemployment reduces income tax collections that government needs to fund development projects.",
+    "Wastage of Human Resources: Valuable skills and talents remain untapped when large numbers of youth cannot find work.",
+  ].join("\n");
+
+  const proposal = planTheoryGuideRepair({
+    questionId: "ss-q8-colon",
+    paperId: "paper-ss",
+    paperTitle: "Social Studies · 2024",
+    questionLabel: "Theory Q8 · paper position 7",
+    questionText: prompt,
+    modelAnswer: "",
+    points: [],
+    isApproved: false,
+    updatedAt: "2026-12-05T00:00:00Z",
+    parts: [],
+  });
+  assert.ok(proposal);
+  assert.equal(proposal.status, "clear_match");
+  assert.equal(proposal.embeddedAnswersInPrompt?.answers.length, 8);
+});
+
+test("genuine reading passage without short topic headings is not auto-stripped", () => {
+  const passage = [
+    "Read the passage below carefully and answer the questions that follow.",
+    "Ghana's youth unemployment has become a major national concern over the past decade.",
+    "Many young people leave school without marketable skills and struggle to find stable work in both urban and rural areas.",
+    "Families often share limited incomes across several dependents while waiting for opportunities that may never arrive.",
+    "Communities report rising frustration as graduates remain idle for years after completing their education.",
+  ].join("\n");
+  assert.equal(extractEmbeddedAnswersFromPrompt(passage).ok, false);
+  assert.equal(
+    planTheoryGuideRepair({
+      questionId: "passage",
+      paperId: "paper-ss",
+      paperTitle: "Social Studies · 2024",
+      questionLabel: "Q1",
+      questionText: passage,
+      modelAnswer: "",
+      points: [],
+      isApproved: false,
+      updatedAt: "2026-12-05T00:00:00Z",
+      parts: [],
+    }),
+    null,
+  );
 });
 
 test("DOCX attach matching splits labelled definitions across sibling prompts", () => {

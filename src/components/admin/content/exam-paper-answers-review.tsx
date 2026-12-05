@@ -942,6 +942,7 @@ export function ExamPaperAnswersReview({
     const scope = (rows ?? []).filter((r) => (mode === "selected" ? selectedIds.has(r.questionId) : true));
     if (scope.length === 0) return;
     const alreadyApprovedCount = scope.filter((r) => r.staffApproved).length;
+    const skippedNoGuide: BulkApprovalFailureItem[] = [];
     const candidates = scope
       .filter((r) => !r.staffApproved)
       .map((r) => {
@@ -974,9 +975,36 @@ export function ExamPaperAnswersReview({
           unresolvedParts,
         };
       })
-      .filter((item) => item.modelAnswer.length > 0 || item.points.length > 0 || item.unresolvedPartKeys.length > 0);
+      .filter((item) => {
+        if (item.unresolvedPartKeys.length > 0) return true;
+        if (item.points.length === 0) {
+          const short =
+            item.questionLabel.match(/Theory Q(\d+)/i)?.[1] ??
+            item.questionLabel.match(/Q(\d+)/i)?.[1] ??
+            null;
+          skippedNoGuide.push({
+            questionId: item.questionId,
+            questionLabel: item.questionLabel,
+            error: short
+              ? `Q${short}: no marking points to approve. Prepare the guide first.`
+              : `${item.questionLabel}: no marking points to approve. Prepare the guide first.`,
+          });
+          return false;
+        }
+        return item.modelAnswer.length > 0;
+      });
 
-    if (candidates.length === 0 && alreadyApprovedCount === 0) return;
+    if (candidates.length === 0 && alreadyApprovedCount === 0) {
+      if (skippedNoGuide.length > 0) {
+        setApprovalReport({
+          newlyApproved: 0,
+          alreadyApproved: 0,
+          needsReview: [],
+          failedToSave: skippedNoGuide,
+        });
+      }
+      return;
+    }
     setError(null);
     setApprovalReport(null);
     setPrepareNotice(t("saving"));
@@ -996,7 +1024,7 @@ export function ExamPaperAnswersReview({
         newlyApproved: result.newlyApproved,
         alreadyApproved: result.alreadyApproved,
         needsReview: result.needsReview,
-        failedToSave: result.failedToSave,
+        failedToSave: [...skippedNoGuide, ...result.failedToSave],
       });
       setSelectedIds(new Set());
       setDraftOverrides({});

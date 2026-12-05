@@ -222,13 +222,44 @@ export function promptLabelCandidate(prompt: string): string {
     .trim();
 }
 
-const EMBEDDED_ANSWER_HEADING_RE =
+/** “High Dependency Ratio: explanation…” on one line. */
+const EMBEDDED_ANSWER_INLINE_RE =
   /^(?:\*{1,3})?([A-Z][A-Za-z0-9][^:\n*]{2,90})(?:\*{1,3})?\s*:\s+(\S[\s\S]*)$/;
 
 /**
- * Detect marking-guide style answers mistakenly left inside the student prompt
- * (e.g. “Discuss five ways…” followed by “High Dependency Ratio: …”).
- * Preserves genuine passages/case studies (long prose without Title: blocks).
+ * Standalone topic heading (no colon) used above a following explanation paragraph.
+ * e.g. “High Dependency Ratio” then “The Youth without jobs…”.
+ */
+const EMBEDDED_STANDALONE_HEADING_RE =
+  /^(?:\*{1,3})?([A-Z][A-Za-z][A-Za-z0-9'’\-]*(?:\s+[A-Za-z0-9'’\-]+){0,7})(?:\*{1,3})?\.?$/;
+
+function isStandaloneAnswerHeading(line: string): boolean {
+  const cleaned = cleanMarkdownHeadingForGuide(line.replace(/^\d+[.)]\s+/, "").trim());
+  if (!cleaned || cleaned.length < 4 || cleaned.length > 80) return false;
+  if (INTERROGATIVE_OR_COMMAND.test(cleaned)) return false;
+  if (/[?.:;]$/.test(cleaned)) return false;
+  if (!EMBEDDED_STANDALONE_HEADING_RE.test(cleaned)) return false;
+  const words = cleaned.split(/\s+/);
+  // Topic labels are short; long overview titles / passage sentences stay out.
+  if (words.length < 1 || words.length > 8) return false;
+  if (words.every((w) => w.length <= 2)) return false;
+  return true;
+}
+
+function looksLikeOverviewTitle(line: string, stem: string): boolean {
+  const cleaned = cleanMarkdownHeadingForGuide(line).replace(/\s+/g, " ").trim();
+  if (!cleaned || cleaned.length < 20) return false;
+  if (INTERROGATIVE_OR_COMMAND.test(cleaned)) return false;
+  const stemStems = distinctiveStems(stem);
+  const titleStems = distinctiveStems(cleaned);
+  if (stemStems.size === 0 || titleStems.size === 0) return false;
+  return sharedStemCount(stemStems, titleStems) >= Math.min(3, stemStems.size);
+}
+
+/**
+ * Detect marking-guide style answers mistakenly left inside the student prompt.
+ * Supports both “Heading: body” lines and colon-less “Heading\nparagraph” blocks
+ * (live Social Studies Q8). Preserves genuine passages/case studies.
  */
 export function extractEmbeddedAnswersFromPrompt(questionText: string): {
   ok: true;
@@ -242,38 +273,66 @@ export function extractEmbeddedAnswersFromPrompt(questionText: string): {
   const lines = cleaned.split("\n").map((l) => l.trim()).filter(Boolean);
   if (lines.length < 4) return { ok: false, reason: "none" };
 
-  // Find where Title: explanation blocks begin.
+  // Stem must be the first interrogative / command line.
+  const stemIdx = lines.findIndex(
+    (line) =>
+      INTERROGATIVE_OR_COMMAND.test(line) ||
+      /\bdiscuss\b|\bexplain\b|\bstate\b|\blist\b/i.test(line),
+  );
+  if (stemIdx < 0) return { ok: false, reason: "none" };
+  const stem = lines[stemIdx].replace(/\s+/g, " ").trim();
+  if (stem.length < 20) return { ok: false, reason: "ambiguous" };
+
+  // Find where answer blocks begin (inline Heading: body, or standalone heading + next body).
   let firstAnswerIdx = -1;
-  for (let i = 1; i < lines.length; i += 1) {
-    if (EMBEDDED_ANSWER_HEADING_RE.test(lines[i].replace(/^\d+[.)]\s+/, ""))) {
+  for (let i = stemIdx + 1; i < lines.length; i += 1) {
+    const line = lines[i].replace(/^\d+[.)]\s+/, "");
+    if (EMBEDDED_ANSWER_INLINE_RE.test(line)) {
       firstAnswerIdx = i;
       break;
     }
+    if (isStandaloneAnswerHeading(line) && i + 1 < lines.length) {
+      const next = lines[i + 1].replace(/^\d+[.)]\s+/, "");
+      // Next line must be an explanation, not another short heading / overview title.
+      if (
+        next.length >= 40 &&
+        !isStandaloneAnswerHeading(next) &&
+        !EMBEDDED_ANSWER_INLINE_RE.test(next) &&
+        !looksLikeOverviewTitle(line, stem)
+      ) {
+        firstAnswerIdx = i;
+        break;
+      }
+    }
   }
-  if (firstAnswerIdx < 1) return { ok: false, reason: "none" };
+  if (firstAnswerIdx < 0) return { ok: false, reason: "none" };
 
-  const promptLines = lines.slice(0, firstAnswerIdx);
-  const retainedPrompt = promptLines.join(" ").replace(/\s+/g, " ").trim();
-  if (!retainedPrompt || retainedPrompt.length < 20) return { ok: false, reason: "ambiguous" };
-  if (!INTERROGATIVE_OR_COMMAND.test(retainedPrompt) && !/\bdiscuss\b|\bexplain\b|\bstate\b|\blist\b/i.test(retainedPrompt)) {
-    return { ok: false, reason: "ambiguous" };
+  // Keep only the stem as the student prompt; drop overview titles between stem and answers.
+  const between = lines.slice(stemIdx + 1, firstAnswerIdx);
+  for (const line of between) {
+    if (!looksLikeOverviewTitle(line, stem) && line.length > 40 && !isStandaloneAnswerHeading(line)) {
+      // Unexpected prose between stem and answers — likely a passage; do not auto-strip.
+      return { ok: false, reason: "ambiguous" };
+    }
   }
-
-  // Reject passage-like leftovers: a long block before answers without a clear stem end.
-  const between = promptLines.join("\n");
-  if (between.length > 500 && !/[?.:]$/.test(retainedPrompt)) {
-    return { ok: false, reason: "ambiguous" };
-  }
+  const retainedPrompt = stem;
 
   const answers: { heading: string; body: string }[] = [];
   let current: { heading: string; body: string } | null = null;
-  for (const raw of lines.slice(firstAnswerIdx)) {
-    const line = raw.replace(/^\d+[.)]\s+/, "");
-    const m = EMBEDDED_ANSWER_HEADING_RE.exec(line);
-    if (m) {
+  for (let i = firstAnswerIdx; i < lines.length; i += 1) {
+    const line = lines[i].replace(/^\d+[.)]\s+/, "");
+    const inline = EMBEDDED_ANSWER_INLINE_RE.exec(line);
+    if (inline) {
       if (current) answers.push(current);
-      current = { heading: cleanMarkdownHeadingForGuide(m[1]), body: m[2].trim() };
-    } else if (current) {
+      current = { heading: cleanMarkdownHeadingForGuide(inline[1]), body: inline[2].trim() };
+      continue;
+    }
+    if (isStandaloneAnswerHeading(line)) {
+      if (current) answers.push(current);
+      current = { heading: cleanMarkdownHeadingForGuide(line), body: "" };
+      continue;
+    }
+    if (current) {
       current.body = `${current.body} ${line}`.trim();
     } else {
       return { ok: false, reason: "ambiguous" };
@@ -284,9 +343,10 @@ export function extractEmbeddedAnswersFromPrompt(questionText: string): {
   if (answers.length < 3) return { ok: false, reason: "none" };
   if (answers.some((a) => a.body.length < 20)) return { ok: false, reason: "ambiguous" };
 
-  // Case-study safeguard: if “answers” look like narrative paragraphs without topic headings, skip.
+  // Case-study safeguard: narrative paragraphs without short topic headings stay for review.
   const headingWords = answers.map((a) => a.heading.split(/\s+/).length);
   if (headingWords.every((n) => n >= 12)) return { ok: false, reason: "ambiguous" };
+  if (headingWords.some((n) => n > 8)) return { ok: false, reason: "ambiguous" };
 
   return {
     ok: true,
