@@ -65,6 +65,72 @@ export function AppErrorRecovery({
     if (!result.ok) setLoopBlocked(true);
   }
 
+  // Admin paths keep cream canvas + white panel + navy actions even if the root
+  // boundary catches (layout-level failures). Segment admin/error.tsx is preferred.
+  if (preferAdminSignIn) {
+    return (
+      <div
+        className={cn("min-h-dvh px-4 py-16", className)}
+        style={{ background: "#f3f4f2", color: "#12233f" }}
+        role="alert"
+      >
+        <div
+          className="mx-auto max-w-md rounded-[0.875rem] border px-5 py-6 text-center shadow-sm"
+          style={{ background: "#ffffff", borderColor: "#dde5f1" }}
+        >
+          <h1 className="text-xl font-semibold" style={{ color: "#12233f" }}>
+            {title}
+          </h1>
+          <p className="mt-2 text-sm leading-6" style={{ color: "#5b6b82" }}>
+            {description}
+          </p>
+          {error.digest ? (
+            <p className="mt-3 text-xs tabular-nums" style={{ color: "#5b6b82" }}>
+              Ref {error.digest.slice(0, 12)}
+            </p>
+          ) : null}
+          {unsavedHint ? (
+            <p className="mt-3 text-sm leading-6" style={{ color: "#5b6b82" }} role="status">
+              {t("recovery.unsavedHint")}
+            </p>
+          ) : null}
+          {loopBlocked ? (
+            <p className="mt-3 text-sm leading-6" style={{ color: "#5b6b82" }} role="status">
+              {t("recovery.loopBlocked")}
+            </p>
+          ) : null}
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            {kind === "chunk" ? (
+              <Button type="button" onClick={loadLatest} disabled={loopBlocked}>
+                {t("recovery.loadLatest")}
+              </Button>
+            ) : null}
+            {kind === "session" ? (
+              <Button type="button" href={signInHref}>
+                {t("recovery.signIn")}
+              </Button>
+            ) : null}
+            {kind === "generic" && !loopBlocked ? (
+              <Button type="button" onClick={reset}>
+                {t("tryAgain")}
+              </Button>
+            ) : null}
+            <Button type="button" variant="secondary" href={`${adminRoutes.questions}/import`}>
+              {t("recovery.viewImports")}
+            </Button>
+            <Link
+              className="text-sm font-semibold underline-offset-2 hover:underline"
+              style={{ color: "#002b5b" }}
+              href={adminRoutes.questions}
+            >
+              {t("backHome")}
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={cn("mx-auto max-w-md px-4 py-16 text-center", className)}>
       <h1 className="text-xl font-semibold text-foreground">{title}</h1>

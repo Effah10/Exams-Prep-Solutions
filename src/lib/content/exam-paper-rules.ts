@@ -110,6 +110,8 @@ export const EXAM_PAPER_QUESTION_REASONS = [
   "unresolved_warnings",
   "needs_review",
   "unusable_prompt",
+  /** Answer-shaped children under a capped list parent — may reveal marking points to students. */
+  "ambiguous_prompt_structure",
 ] as const;
 
 export type ExamPaperQuestionReason = (typeof EXAM_PAPER_QUESTION_REASONS)[number];

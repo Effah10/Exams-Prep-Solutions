@@ -552,11 +552,12 @@ export function ExamPaperHeader({
   const publication = paper.publication;
   const checks: { key: string; message: string; href?: string; action?: string }[] = [];
   for (const field of publication.missingDetails) {
+    const isDuration = field === "duration_minutes";
     checks.push({
       key: field,
       message: t(`readiness.${field}` as "readiness.year"),
       href: detailHref(pageHref, field),
-      action: t("editDetails"),
+      action: isDuration ? t("setTimeAllowed") : t("editDetails"),
     });
   }
   for (const issue of publication.paperIssues) {
@@ -595,10 +596,30 @@ export function ExamPaperHeader({
     const actionable = theoryPaper
       ? publication.problems.filter((problem) => theoryActionableReasons(problem.reasons).length > 0)
       : publication.problems;
-    if (actionable.length) {
+    const structureProblems = actionable.filter((problem) =>
+      (problem.reasons ?? []).includes("ambiguous_prompt_structure"),
+    );
+    const otherProblems = actionable.filter(
+      (problem) => !(problem.reasons ?? []).includes("ambiguous_prompt_structure"),
+    );
+    for (const problem of structureProblems) {
+      const label =
+        problem.sourceNumber != null
+          ? `Q${problem.sourceNumber}`
+          : problem.displayOrder != null
+            ? `Position ${problem.displayOrder}`
+            : "Question";
+      checks.push({
+        key: `structure-${problem.questionId}`,
+        message: t("structureNeedsClassify", { label }),
+        href: `${questionsHref(pageHref, "attention")}#paper-answers-review`,
+        action: t("reviewStructure", { label }),
+      });
+    }
+    if (otherProblems.length) {
       checks.push({
         key: "question_problems",
-        message: t("questionsNeedCorrections", { count: actionable.length }),
+        message: t("questionsNeedCorrections", { count: otherProblems.length }),
         href: questionsHref(pageHref, "attention"),
         action: t("reviewQuestions"),
       });

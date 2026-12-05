@@ -22,6 +22,7 @@ import {
   type ExamPaperPublishBlocker,
   type ExamPaperStatusState,
 } from "@/lib/content/exam-paper-rules";
+import { findUnresolvedAnswerShapedGroups } from "@/lib/content/theory-guide-repair";
 import { isUuid } from "@/lib/content/question-rules";
 import { isImportHarnessActive, loadHarnessDb } from "@/lib/import/harness-loader";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -118,6 +119,8 @@ function formatPublishReasonCode(code: string): string {
     case "unresolved_warnings": return "Has unresolved import warnings";
     case "needs_review": return "Needs review";
     case "unusable_prompt": return "Prompt is empty or unusable";
+    case "ambiguous_prompt_structure":
+      return "Question structure may reveal answers — classify the listed entries first";
     case "missing_correct_option":
     case "correct_option": return "Missing single correct objective option";
     case "too_few_options":
@@ -176,7 +179,9 @@ async function diagnosePaperPublishBlockers(
           : "Question";
     const rawReasons = problem.reasons ?? [];
     const reasons = rawReasons.map(formatPublishReasonCode).join(", ") || "Incomplete question";
-    const isTheoryIssue = rawReasons.some((r) => theoryReasons.has(r));
+    const isTheoryIssue = rawReasons.some(
+      (r) => theoryReasons.has(r) || r === "ambiguous_prompt_structure",
+    );
     blockers.push({
       reason: `${label}: ${reasons}`,
       questionId: qId,
@@ -188,6 +193,62 @@ async function diagnosePaperPublishBlockers(
           : `${papersHome()}/${paperId}?tab=questions&memberFilter=attention#paper-questions`,
     });
   }
+
+  // Same structural rule as the review panel: answer-shaped children under a capped list
+  // parent can reveal marking points — block publish until staff classifies the group.
+  const theoryProblemIds = new Set(
+    (check.problems ?? [])
+      .filter((p) => (p.reasons ?? []).includes("ambiguous_prompt_structure"))
+      .map((p) => p.questionId)
+      .filter((id): id is string => typeof id === "string"),
+  );
+  const { data: memberRows } = await supabase
+    .from("exam_paper_questions")
+    .select("question_id, source_number, display_order, questions!inner(id, question_type, question_text, model_answer)")
+    .eq("paper_id", paperId);
+  for (const member of memberRows ?? []) {
+    const q = member.questions as {
+      id?: string;
+      question_type?: string;
+      question_text?: string;
+      model_answer?: string;
+    } | null;
+    if (!q || q.question_type !== "theory" || !q.id || theoryProblemIds.has(q.id)) continue;
+    const { data: partRows } = await supabase
+      .from("theory_question_parts")
+      .select("stable_key, source_label, prompt")
+      .eq("question_id", q.id);
+    const parts = (partRows ?? []).map((p) => ({
+      key: String(p.stable_key ?? p.source_label ?? "").replace(/\//g, "."),
+      label: p.source_label ? String(p.source_label) : null,
+      prompt: String(p.prompt ?? ""),
+      marks: null as number | null,
+    }));
+    const groups = findUnresolvedAnswerShapedGroups({
+      parts,
+      modelAnswer: String(q.model_answer ?? ""),
+      questionText: String(q.question_text ?? ""),
+    });
+    if (groups.length === 0) continue;
+    const label =
+      member.source_number != null
+        ? `Q${member.source_number}`
+        : member.display_order != null
+          ? `Position ${member.display_order}`
+          : "Question";
+    const first = groups[0];
+    const parentLabel = first.parentKey
+      .split(".")
+      .map((s) => `(${s})`)
+      .join("");
+    blockers.push({
+      reason: `${label}${parentLabel}: ${first.entryKeys.length} entries to classify before publishing`,
+      questionId: q.id,
+      questionLabel: `${label}${parentLabel}`,
+      href: `${papersHome()}/${paperId}?tab=questions&memberFilter=attention#paper-answers-review`,
+    });
+  }
+
   if (!blockers.length && rpcMessage) {
     blockers.push({
       reason: rpcMessage.replace(/^PAPER_NOT_READY:?\s*/i, "").trim() || "Paper failed readiness check",

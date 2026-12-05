@@ -32,8 +32,13 @@ import { signEpsAssetPaths } from "@/lib/content/sign-eps-assets";
 import { buildProposedTheoryMarkingGuide } from "@/lib/content/theory-ai-guide-draft";
 import {
   assertRepairProposalSafeToApply,
+  extractRequestedItemCap,
+  findUnresolvedAnswerShapedGroups,
+  groupAnswerShapedNeedsReviewItems as groupAnswerShapedNeedsReviewItemsPure,
   mapRepairErrorToFailure,
   planPaperTheoryGuideRepairs,
+  structureKeepSentinel,
+  stripStructureKeepSentinels,
   type SavedTheoryQuestionForRepair,
   type TheoryGuideRepairFailureReason,
   type TheoryGuideRepairProposal,
@@ -210,7 +215,7 @@ export async function listPaperAnswerReviewsAction(
     );
     const paperMarks = member.marks == null ? null : Number(member.marks);
     const printedMarks = extractPrintedMarks(questionText);
-    const staffAnswer = String(question.model_answer ?? "").trim();
+    const staffAnswer = stripStructureKeepSentinels(String(question.model_answer ?? "")).trim();
     const imported = suggestionByQuestion.get(String(member.question_id));
     const qParts = partsByQuestion.get(String(member.question_id)) ?? [];
 
@@ -1036,7 +1041,26 @@ export type BulkApprovalNeedsReviewItem = {
   prompt: string;
   sourceExcerpt: string;
   editorId: string;
+  /** When set, this row represents one staff decision for a whole answer-shaped group. */
+  structureGroup?: {
+    parentKey: string;
+    entryCount: number;
+    entryKeys: string[];
+  };
 };
+
+/** Server-action re-export of the pure grouping helper used by the review panel. */
+export function groupAnswerShapedNeedsReviewItems(
+  items: BulkApprovalNeedsReviewItem[],
+  questions: readonly {
+    questionId: string;
+    questionText: string;
+    modelAnswer: string;
+    parts: { key: string; prompt: string }[];
+  }[],
+): BulkApprovalNeedsReviewItem[] {
+  return groupAnswerShapedNeedsReviewItemsPure(items, questions);
+}
 
 export type BulkApprovalFailureItem = {
   questionId: string;
@@ -1348,12 +1372,18 @@ export async function applyPaperTheoryGuideRepairsAction(input: {
     }
 
     // Collapse structure + save replacement guide in ONE RPC transaction.
+    // Never invent an official parent maximum from a "four ways" cap — pass null unless
+    // the proposal already carries source marks (marksAreEstimate=false implies source).
     if (prop.collapseSubparts && prop.collapseSubparts.removedSubpartKeys.length > 0) {
       const dbKeys = prop.collapseSubparts.removedSubpartKeys.map((k) => k.replace(/\./g, "/"));
       const parentDbKey = prop.collapseSubparts.parentKey.replace(/\./g, "/");
-      const parentMarks = prop.collapseSubparts.capCount
-        ? prop.collapseSubparts.capCount * 2
-        : null;
+      const parentPoint = prop.proposedPoints.find(
+        (pt) => (pt.partKey ?? "").toLowerCase() === prop.collapseSubparts!.parentKey.toLowerCase(),
+      );
+      const parentMarks =
+        !prop.collapseSubparts.marksAreEstimate && parentPoint && Number(parentPoint.marks) > 0
+          ? Number(parentPoint.marks)
+          : null;
       const guidePoints = prop.proposedPoints.map((pt, index) => {
         const partKey = (pt.partKey ?? "").trim();
         return {
@@ -1459,4 +1489,156 @@ export async function applyPaperTheoryGuideRepairsAction(input: {
     if (isUuid(pid)) revalidatePath(`${adminRoutes.examPapers}/${pid}`);
   }
   return { ok: true, repaired, skippedApproved, skippedExceptions, failed, failures };
+}
+
+/**
+ * Staff decision: move the classified group into the parent marking guide.
+ * Works for clear numbered-answer collapses and for mixed/ambiguous groups once staff confirms.
+ */
+export async function applyTheoryStructureAsMarkingPointsAction(input: {
+  paperId: string;
+  questionId: string;
+  parentKey: string;
+  allowReplaceApproved?: boolean;
+}): Promise<{ ok: true; repaired: true } | { error: "permission" | "invalid" | "saveFailed" | "loadFailed"; message?: string }> {
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { error: "permission" };
+  if (!isUuid(input.paperId) || !isUuid(input.questionId) || !input.parentKey.trim()) {
+    return { error: "invalid" };
+  }
+
+  const reviewed = await reviewPaperTheoryGuideRepairsAction([input.paperId]);
+  if ("error" in reviewed) return { error: reviewed.error === "permission" ? "permission" : "loadFailed" };
+  const prop = reviewed.proposals.find((p) => p.questionId === input.questionId);
+  if (!prop) return { error: "invalid", message: "No structure decision is pending for this question." };
+  if (prop.isApproved && !input.allowReplaceApproved) {
+    return { error: "invalid", message: "This guide is already approved. Check Replace existing approved guide first." };
+  }
+
+  const parentKey = input.parentKey.trim().toLowerCase();
+  const collapse = prop.collapseSubparts;
+  const ambiguous = prop.ambiguousStructureGroup;
+  const fromCollapse =
+    collapse && collapse.parentKey.toLowerCase() === parentKey
+      ? {
+          parentKey: collapse.parentKey,
+          parentPrompt: collapse.parentPrompt,
+          removedSubpartKeys: collapse.removedSubpartKeys,
+          marksAreEstimate: collapse.marksAreEstimate,
+          proposedModelAnswer:
+            (prop.proposedModelAnswer ?? collapse.markerPreview ?? "").trim() || null,
+          proposedPoints: prop.proposedPoints.length
+            ? prop.proposedPoints
+            : [
+                {
+                  text: `(${collapse.parentKey}) Acceptable answers${
+                    collapse.marksAreEstimate
+                      ? " (suggested allocation estimate — not an official WAEC maximum)"
+                      : ""
+                  }: ${collapse.markerPreview.replace(/\s+/g, " ").trim().slice(0, 500)}`,
+                  marks: collapse.capCount ? collapse.capCount * 2 : 2,
+                  partKey: collapse.parentKey,
+                },
+              ],
+        }
+      : null;
+  const ambiguousCap = ambiguous ? extractRequestedItemCap(ambiguous.parentPrompt) : null;
+  const ambiguousEstimateMarks = ambiguousCap ? ambiguousCap * 2 : 2;
+  const fromAmbiguous =
+    !fromCollapse && ambiguous && ambiguous.parentKey.toLowerCase() === parentKey
+      ? {
+          parentKey: ambiguous.parentKey,
+          parentPrompt: ambiguous.parentPrompt,
+          removedSubpartKeys: ambiguous.entryKeys,
+          marksAreEstimate: true,
+          proposedModelAnswer: ambiguous.markerPreviewIfCollapsed,
+          proposedPoints: [
+            ...(prop.proposedPoints ?? []).filter(
+              (pt) => !(pt.partKey ?? "").toLowerCase().startsWith(`${parentKey}.`),
+            ),
+            {
+              text: `(${ambiguous.parentKey}) Acceptable answers (suggested allocation estimate: ${ambiguousEstimateMarks} marks — not an official WAEC maximum): ${ambiguous.entryPrompts.join("; ")}`,
+              marks: ambiguousEstimateMarks,
+              partKey: ambiguous.parentKey,
+            },
+          ],
+        }
+      : null;
+  const payload = fromCollapse ?? fromAmbiguous;
+  if (!payload?.proposedModelAnswer || !payload.proposedPoints.length) {
+    return { error: "invalid", message: "Could not build a marking-guide collapse for this group." };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const dbKeys = payload.removedSubpartKeys.map((k) => k.replace(/\./g, "/"));
+  const parentDbKey = payload.parentKey.replace(/\./g, "/");
+  const parentPoint = payload.proposedPoints.find(
+    (pt) => (pt.partKey ?? "").toLowerCase() === payload.parentKey.toLowerCase(),
+  );
+  const parentMarks =
+    !payload.marksAreEstimate && parentPoint && Number(parentPoint.marks) > 0
+      ? Number(parentPoint.marks)
+      : null;
+  const guidePoints = payload.proposedPoints.map((pt, index) => ({
+    point_text: pt.text,
+    marks: pt.marks,
+    display_order: index + 1,
+    part_key: String(pt.partKey ?? "").replace(/\./g, "/"),
+  }));
+  if (guidePoints.some((pt) => !pt.part_key) || !guidePoints.some((pt) => pt.part_key === parentDbKey)) {
+    return { error: "invalid", message: "Every marking point needs an explicit destination part key." };
+  }
+
+  const { error: repairErr } = await supabase.rpc("admin_collapse_theory_answer_subparts", {
+    p_question_id: input.questionId,
+    p_parent_key: parentDbKey,
+    p_remove_keys: dbKeys,
+    p_parent_marks: parentMarks,
+    p_model_answer: payload.proposedModelAnswer,
+    p_marking_points: guidePoints,
+  });
+  if (repairErr) {
+    return { error: "saveFailed", message: repairErr.message || "Collapse repair failed" };
+  }
+  revalidatePath(`${adminRoutes.examPapers}/${input.paperId}`);
+  return { ok: true, repaired: true };
+}
+
+/**
+ * Staff decision: keep answer-shaped children as genuine student parts.
+ * Durable via a staff-only sentinel on model_answer (stripped from student-facing answer text).
+ */
+export async function keepTheoryStructureAsSeparatePartsAction(input: {
+  paperId: string;
+  questionId: string;
+  parentKey: string;
+}): Promise<{ ok: true } | { error: "permission" | "invalid" | "saveFailed" }> {
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { error: "permission" };
+  if (!isUuid(input.paperId) || !isUuid(input.questionId) || !input.parentKey.trim()) {
+    return { error: "invalid" };
+  }
+  const supabase = await createSupabaseServerClient();
+  const { data: row, error: loadErr } = await supabase
+    .from("questions")
+    .select("model_answer")
+    .eq("id", input.questionId)
+    .maybeSingle();
+  if (loadErr || !row) return { error: "saveFailed" };
+
+  const current = String(row.model_answer ?? "");
+  const sentinel = structureKeepSentinel(input.parentKey);
+  if (current.includes(sentinel)) {
+    revalidatePath(`${adminRoutes.examPapers}/${input.paperId}`);
+    return { ok: true };
+  }
+  const cleaned = stripStructureKeepSentinels(current);
+  const next = cleaned.trim() ? `${cleaned.trim()}\n\n${sentinel}` : sentinel;
+  const { error: saveErr } = await supabase
+    .from("questions")
+    .update({ model_answer: next, updated_at: new Date().toISOString() })
+    .eq("id", input.questionId);
+  if (saveErr) return { error: "saveFailed" };
+  revalidatePath(`${adminRoutes.examPapers}/${input.paperId}`);
+  return { ok: true };
 }

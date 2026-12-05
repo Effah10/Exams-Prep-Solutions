@@ -181,17 +181,38 @@ function contentBlock(block: Block, kind?: TheoryContentBlock["kind"], runs?: Ru
 /**
  * Distinguishes numbered acceptable answers (e.g. `(i) **Discovery of weakness:** The individual...`
  * under `(b) Justify any four reasons...`) from genuine student subquestions (`(i) What is self-identity?`).
+ * Also catches plain noun-phrase answer lists under “Describe four ways…” (Social Studies Q1(b) style).
  */
 function looksLikeNumberedAnswerItem(markerText: string, parentPrompt: string): boolean {
   const trimmed = markerText.trim();
   if (!trimmed || trimmed.endsWith("?") || COMMAND.test(trimmed)) return false;
   const parentAsksForItems =
-    /\b(?:any\s+(?:two|three|four|five|six|seven|eight|\d+)|(?:two|three|four|five|six|\d+)\s+(?:reasons?|ways?|factors?|points?|functions?|uses?|effects?|causes?|advantages?|disadvantages?|benefits?|characteristics?|features?|methods?|measures?|problems?|solutions?))\b/i.test(
+    /\b(?:any\s+)?(?:one|two|three|four|five|six|seven|eight|\d+)\s+(?:distinct\s+)?(?:justified\s+)?(?:reasons?|ways?|factors?|points?|functions?|uses?|effects?|causes?|advantages?|disadvantages?|benefits?|characteristics?|features?|methods?|measures?|problems?|solutions?|examples?)\b/i.test(
       parentPrompt,
     );
   const hasBoldHeadingColon = /^\*{1,3}[^*]{3,140}:?\*{1,3}\s*[:—–-]\s*\S|^\*{1,3}[^*]{3,140}:\*{1,3}\s+\S/.test(trimmed);
   if (hasBoldHeadingColon && parentPrompt.trim().length > 10) return true;
   if (parentAsksForItems && trimmed.length >= 45 && /^[A-Z][^:.?!]{3,90}:\s+\S/.test(trimmed)) return true;
+  // Plain noun-phrase / short clause answers (no colon) under a capped or “How/Describe…” list parent.
+  // Reject short topic labels that end with “;” / “.” (genuine define-this siblings).
+  const parentListOpener =
+    /^(?:how|describe|explain|justify|outline|discuss|highlight|list|give|name|state)\b/i.test(
+      parentPrompt.trim(),
+    );
+  if (parentAsksForItems || parentListOpener) {
+    const plain = trimmed.replace(/\*{1,3}/g, "").replace(/\s+/g, " ").trim();
+    if (
+      plain.length >= 12 &&
+      plain.length <= 220 &&
+      /^[A-Z]/.test(plain) &&
+      !/[?]/.test(plain) &&
+      !/[;.]$/.test(plain) &&
+      !COMMAND.test(plain) &&
+      !/^(?:what|which|who|where|when|why|how)\b/i.test(plain)
+    ) {
+      return true;
+    }
+  }
   return false;
 }
 

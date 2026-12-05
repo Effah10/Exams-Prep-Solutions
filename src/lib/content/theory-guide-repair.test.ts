@@ -8,9 +8,13 @@ import {
   type PaperTheoryQuestionTarget,
 } from "../import/theory-solution-import.ts";
 import {
+  assertRepairProposalSafeToApply,
   extractEmbeddedAnswersFromPrompt,
+  findUnresolvedAnswerShapedGroups,
+  groupAnswerShapedNeedsReviewItems,
   planTheoryGuideRepair,
   splitLabelledDefinitionsAcrossSiblingParts,
+  structureKeepSentinel,
   type SavedTheoryQuestionForRepair,
 } from "./theory-guide-repair.ts";
 
@@ -175,15 +179,21 @@ test("recoverable Social Studies Q4 collapses five answers under (b), preserves 
   assert.equal(proposal.collapseSubparts?.parentKey, "b");
   assert.equal(proposal.collapseSubparts?.removedSubpartKeys.length, 5);
   assert.equal(proposal.collapseSubparts?.capCount, 4);
+  assert.equal(proposal.collapseSubparts?.marksAreEstimate, true);
+  assert.equal(proposal.collapseSubparts?.requiresStaffDecision, true);
   assert.equal(proposal.incompletePartKeys.length, 0);
-  assert.equal(proposal.proposedStudentMaximum, 12);
+  // Official max keeps only source sibling marks — do not invent 8 from “four × 2”.
+  assert.equal(proposal.proposedStudentMaximum, 4);
   assert.equal(proposal.proposedPoints.length, 3);
   const byKey = new Map(proposal.proposedPoints.map((pt) => [pt.partKey, pt]));
   assert.equal(byKey.get("a.i")?.marks, 2);
   assert.equal(byKey.get("a.ii")?.marks, 2);
   assert.equal(byKey.get("b")?.marks, 8);
+  assert.match(byKey.get("b")!.text, /suggested allocation estimate/i);
   assert.match(byKey.get("b")!.text, /Any 4 distinct justified reasons/i);
   assert.doesNotMatch(proposal.proposedModelAnswer ?? "", /organic functional group|HCOOH/i);
+  assert.match(proposal.collapseSubparts!.studentPreview, /Justify any four reasons/i);
+  assert.match(proposal.collapseSubparts!.markerPreview, /Discovery and building aware/i);
 
   const repairedQ4: SavedTheoryQuestionForRepair = {
     ...q4,
@@ -194,6 +204,373 @@ test("recoverable Social Studies Q4 collapses five answers under (b), preserves 
   };
   const secondPass = planTheoryGuideRepair(repairedQ4);
   assert.equal(secondPass, null);
+});
+
+test("Social Studies 2023 Q1(b) plain noun-phrase answers collapse under Describe four ways", () => {
+  const q1: SavedTheoryQuestionForRepair = {
+    questionId: "ss-2023-q1",
+    paperId: "paper-ss-2023",
+    paperTitle: "Social Studies · 2023",
+    questionLabel: "Q1",
+    questionText: "Explain the concept false identity.",
+    modelAnswer:
+      "(a) False identity is a situation where a person hides his/her identity and pretends to be what he/she is not.",
+    points: [
+      {
+        text: "(a) False identity is a situation where a person hides his/her identity.",
+        marks: 3,
+        partKey: "a",
+      },
+    ],
+    isApproved: false,
+    updatedAt: "2026-12-05T00:00:00Z",
+    parts: [
+      {
+        key: "a",
+        label: "a",
+        prompt: "Explain the concept false identity.",
+        marks: 3,
+        answer:
+          "False identity is a situation where a person hides his/her identity and pretends to be what he/she is not.",
+      },
+      {
+        key: "b",
+        label: "b",
+        prompt: "Describe four ways in which the individual develops self-confidence.",
+        marks: null,
+      },
+      { key: "b.i", label: "i", prompt: "Making effective use of the home environment", marks: null },
+      {
+        key: "b.ii",
+        label: "ii",
+        prompt: "Making use of encouragement from teachers and friends",
+        marks: null,
+      },
+      {
+        key: "b.iii",
+        label: "iii",
+        prompt: "Self-determination and having a positive self-image",
+        marks: null,
+      },
+      { key: "b.iv", label: "iv", prompt: "Taking leadership roles", marks: null },
+      { key: "b.v", label: "v", prompt: "Emulating good role models", marks: null },
+      { key: "b.vi", label: "vi", prompt: "Going through guidance and counselling", marks: null },
+    ],
+  };
+
+  const proposal = planTheoryGuideRepair(q1);
+  assert.ok(proposal);
+  assert.equal(proposal.status, "clear_match");
+  assert.ok(proposal.issues.includes("numbered_answers_as_subparts"));
+  assert.equal(proposal.collapseSubparts?.parentKey, "b");
+  assert.equal(proposal.collapseSubparts?.removedSubpartKeys.length, 6);
+  assert.equal(proposal.collapseSubparts?.capCount, 4);
+  assert.equal(proposal.collapseSubparts?.marksAreEstimate, true);
+  assert.match(proposal.collapseSubparts!.studentPreview, /Describe four ways/i);
+  assert.doesNotMatch(proposal.collapseSubparts!.studentPreview, /Making effective use/i);
+  assert.match(proposal.collapseSubparts!.markerPreview, /Making effective use of the home environment/);
+  assert.match(proposal.collapseSubparts!.markerPreview, /Going through guidance and counselling/);
+  // Preserve Q1(a) marks; do not invent an official max from six answer lines.
+  assert.equal(proposal.proposedStudentMaximum, 3);
+  const byKey = new Map(proposal.proposedPoints.map((pt) => [pt.partKey, pt]));
+  assert.equal(byKey.get("a")?.marks, 3);
+  assert.ok(byKey.get("b"));
+  assert.match(byKey.get("b")!.text, /Making effective use/i);
+  assert.match(byKey.get("b")!.text, /guidance and counselling/i);
+
+  const repaired: SavedTheoryQuestionForRepair = {
+    ...q1,
+    parts: q1.parts.filter((p) => !proposal.collapseSubparts!.removedSubpartKeys.includes(p.key)),
+    modelAnswer: proposal.proposedModelAnswer ?? "",
+    points: proposal.proposedPoints,
+    isApproved: true,
+  };
+  assert.equal(planTheoryGuideRepair(repaired), null);
+});
+
+test("truncated parent How…self-confidence still surfaces one staff collapse decision for plain answers", () => {
+  const q1: SavedTheoryQuestionForRepair = {
+    questionId: "ss-2023-q1-truncated",
+    paperId: "paper-ss-2023",
+    paperTitle: "Social Studies · 2023",
+    questionLabel: "Q1",
+    questionText: "Explain the concept false identity.",
+    modelAnswer:
+      "(a) False identity is a situation where a person hides his/her identity.\n(b) Describe four ways in which the individual develops self-confidence.",
+    points: [
+      {
+        text: "(a) False identity is a situation where a person hides his/her identity.",
+        marks: 3,
+        partKey: "a",
+      },
+    ],
+    isApproved: false,
+    updatedAt: "2026-12-05T00:00:00Z",
+    parts: [
+      {
+        key: "a",
+        label: "a",
+        prompt: "Explain the concept false identity.",
+        marks: 3,
+        answer:
+          "False identity is a situation where a person hides his/her identity and pretends to be what he/she is not.",
+      },
+      {
+        key: "b",
+        label: "b",
+        // Marking-scheme header only — missing “Describe four ways…”
+        prompt: "How the individual develops self-confidence",
+        marks: null,
+      },
+      { key: "b.i", label: "i", prompt: "Making effective use of the home environment", marks: null },
+      {
+        key: "b.ii",
+        label: "ii",
+        prompt: "Making use of encouragement from teachers and friends",
+        marks: null,
+      },
+      {
+        key: "b.iii",
+        label: "iii",
+        prompt: "Self-determination and having a positive self-image",
+        marks: null,
+      },
+      { key: "b.iv", label: "iv", prompt: "Taking leadership roles", marks: null },
+      { key: "b.v", label: "v", prompt: "Emulating good role models", marks: null },
+      { key: "b.vi", label: "vi", prompt: "Going through guidance and counselling", marks: null },
+    ],
+  };
+
+  const proposal = planTheoryGuideRepair(q1);
+  assert.ok(proposal);
+  assert.equal(proposal.status, "clear_match");
+  assert.ok(proposal.collapseSubparts || proposal.ambiguousStructureGroup);
+  const group = proposal.collapseSubparts ?? {
+    parentKey: proposal.ambiguousStructureGroup!.parentKey,
+    removedSubpartKeys: proposal.ambiguousStructureGroup!.entryKeys,
+    studentPreview: proposal.ambiguousStructureGroup!.studentPreview,
+    markerPreview: proposal.ambiguousStructureGroup!.markerPreviewIfCollapsed,
+    capCount: null as number | null,
+    marksAreEstimate: true,
+  };
+  assert.equal(group.parentKey, "b");
+  assert.equal(group.removedSubpartKeys.length, 6);
+  assert.doesNotMatch(group.studentPreview, /Making effective use/i);
+  assert.match(group.markerPreview, /Making effective use of the home environment/);
+  assert.match(group.markerPreview, /Going through guidance and counselling/);
+  // Recovered capped parent from the guide when available.
+  if (proposal.collapseSubparts) {
+    assert.equal(proposal.collapseSubparts.capCount, 4);
+    assert.equal(proposal.collapseSubparts.marksAreEstimate, true);
+    assert.match(proposal.collapseSubparts.studentPreview, /Describe four ways/i);
+    const byKey = new Map(proposal.proposedPoints.map((pt) => [pt.partKey, pt]));
+    assert.equal(byKey.get("a")?.marks, 3);
+    assert.ok(byKey.get("b"));
+    assert.equal(byKey.get("b")!.marks, 8);
+  }
+});
+
+test("genuine numbered subquestions under four ways are not collapsed", () => {
+  const q: SavedTheoryQuestionForRepair = {
+    questionId: "ss-genuine-subs",
+    paperId: "paper-ss",
+    paperTitle: "Social Studies · counterexample",
+    questionLabel: "Q2",
+    questionText: "Answer all parts.",
+    modelAnswer: "",
+    points: [],
+    isApproved: false,
+    updatedAt: "2026-12-05T00:00:00Z",
+    parts: [
+      {
+        key: "b",
+        label: "b",
+        prompt: "Describe four ways an individual can develop self-confidence.",
+        marks: null,
+      },
+      { key: "b.i", label: "i", prompt: "What role does the home environment play?", marks: 2 },
+      { key: "b.ii", label: "ii", prompt: "How can encouragement from teachers help?", marks: 2 },
+      { key: "b.iii", label: "iii", prompt: "Explain why a positive self-image matters.", marks: 2 },
+      { key: "b.iv", label: "iv", prompt: "Why are leadership roles useful?", marks: 2 },
+      { key: "b.v", label: "v", prompt: "How do role models influence behaviour?", marks: 2 },
+      { key: "b.vi", label: "vi", prompt: "State one benefit of guidance and counselling.", marks: 2 },
+    ],
+  };
+
+  const proposal = planTheoryGuideRepair(q);
+  assert.equal(proposal?.collapseSubparts, undefined);
+  assert.equal(proposal?.ambiguousStructureGroup, undefined);
+  assert.ok(!proposal?.issues.includes("numbered_answers_as_subparts"));
+});
+
+test("findUnresolvedAnswerShapedGroups recognises truncated How…self-confidence parent", () => {
+  const groups = findUnresolvedAnswerShapedGroups({
+    questionText: "Explain the concept false identity.",
+    modelAnswer: "",
+    parts: [
+      {
+        key: "b",
+        label: "b",
+        prompt: "How the individual develops self-confidence",
+        marks: null,
+      },
+      { key: "b.i", label: "i", prompt: "Making effective use of the home environment", marks: null },
+      {
+        key: "b.ii",
+        label: "ii",
+        prompt: "Making use of encouragement from teachers and friends",
+        marks: null,
+      },
+      {
+        key: "b.iii",
+        label: "iii",
+        prompt: "Self-determination and having a positive self-image",
+        marks: null,
+      },
+      { key: "b.iv", label: "iv", prompt: "Taking leadership roles", marks: null },
+      { key: "b.v", label: "v", prompt: "Emulating good role models", marks: null },
+      { key: "b.vi", label: "vi", prompt: "Going through guidance and counselling", marks: null },
+    ],
+  });
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].parentKey, "b");
+  assert.equal(groups[0].entryKeys.length, 6);
+});
+
+test("assertRepairProposalSafeToApply rejects structure decisions that need a staff choice", () => {
+  const q1: SavedTheoryQuestionForRepair = {
+    questionId: "ss-2023-q1-gate",
+    paperId: "paper-ss-2023",
+    paperTitle: "Social Studies · 2023",
+    questionLabel: "Q1",
+    questionText: "Explain the concept false identity.",
+    modelAnswer: "",
+    points: [
+      {
+        text: "(a) False identity is a situation where a person hides his/her identity.",
+        marks: 3,
+        partKey: "a",
+      },
+    ],
+    isApproved: false,
+    updatedAt: "2026-12-05T00:00:00Z",
+    parts: [
+      {
+        key: "a",
+        label: "a",
+        prompt: "Explain the concept false identity.",
+        marks: 3,
+        answer:
+          "False identity is a situation where a person hides his/her identity and pretends to be what he/she is not.",
+      },
+      {
+        key: "b",
+        label: "b",
+        prompt: "Describe four ways in which the individual develops self-confidence.",
+        marks: null,
+      },
+      { key: "b.i", label: "i", prompt: "Making effective use of the home environment", marks: null },
+      {
+        key: "b.ii",
+        label: "ii",
+        prompt: "Making use of encouragement from teachers and friends",
+        marks: null,
+      },
+      {
+        key: "b.iii",
+        label: "iii",
+        prompt: "Self-determination and having a positive self-image",
+        marks: null,
+      },
+      { key: "b.iv", label: "iv", prompt: "Taking leadership roles", marks: null },
+      { key: "b.v", label: "v", prompt: "Emulating good role models", marks: null },
+      { key: "b.vi", label: "vi", prompt: "Going through guidance and counselling", marks: null },
+    ],
+  };
+  const proposal = planTheoryGuideRepair(q1);
+  assert.ok(proposal);
+  assert.ok(proposal.collapseSubparts?.requiresStaffDecision);
+  const gate = assertRepairProposalSafeToApply(proposal);
+  assert.equal(gate.ok, false);
+  if (!gate.ok) assert.equal(gate.code, "REPAIR_NEEDS_STRUCTURE_DECISION");
+});
+
+test("distinguish-between term labels are not treated as an answer-shaped publish group", () => {
+  const groups = findUnresolvedAnswerShapedGroups({
+    questionText: "Distinguish between the following:",
+    modelAnswer: "",
+    parts: [
+      { key: "a", label: "a", prompt: "Distinguish between the following:", marks: null },
+      { key: "a.i", label: "i", prompt: "Political independence;", marks: 2 },
+      { key: "a.ii", label: "ii", prompt: "Economic independence.", marks: 2 },
+    ],
+  });
+  assert.equal(groups.length, 0);
+});
+
+test("groupAnswerShapedNeedsReviewItems collapses six Q1(b) rows into one Review action", () => {
+  const items = ["b.i", "b.ii", "b.iii", "b.iv", "b.v", "b.vi"].map((partKey) => ({
+    questionId: "ss-2023-q1",
+    questionLabel: "Theory Q1",
+    partKey,
+    partLabel: partKey
+      .split(".")
+      .map((s) => `(${s})`)
+      .join(""),
+    prompt: "Making effective use of the home environment",
+    sourceExcerpt: "(b) How the individual develops self-confidence",
+    editorId: `part-textarea-ss-2023-q1-${partKey}`,
+  }));
+  const grouped = groupAnswerShapedNeedsReviewItems(items, [
+    {
+      questionId: "ss-2023-q1",
+      questionText: "Explain the concept false identity.",
+      modelAnswer: "",
+      parts: [
+        { key: "b", prompt: "Describe four ways in which the individual develops self-confidence." },
+        { key: "b.i", prompt: "Making effective use of the home environment" },
+        { key: "b.ii", prompt: "Making use of encouragement from teachers and friends" },
+        { key: "b.iii", prompt: "Self-determination and having a positive self-image" },
+        { key: "b.iv", prompt: "Taking leadership roles" },
+        { key: "b.v", prompt: "Emulating good role models" },
+        { key: "b.vi", prompt: "Going through guidance and counselling" },
+      ],
+    },
+  ]);
+  assert.equal(grouped.length, 1);
+  assert.equal(grouped[0].partKey, "b");
+  assert.equal(grouped[0].structureGroup?.entryCount, 6);
+  assert.match(grouped[0].prompt, /6 entries to classify/i);
+});
+
+test("keep-as-separate sentinel stops collapse proposals on reload", () => {
+  const q1: SavedTheoryQuestionForRepair = {
+    questionId: "ss-keep",
+    paperId: "paper-ss",
+    paperTitle: "Social Studies · 2023",
+    questionLabel: "Q1",
+    questionText: "Explain the concept false identity.",
+    modelAnswer: structureKeepSentinel("b"),
+    points: [],
+    isApproved: false,
+    updatedAt: "2026-12-05T00:00:00Z",
+    parts: [
+      {
+        key: "b",
+        label: "b",
+        prompt: "Describe four ways in which the individual develops self-confidence.",
+        marks: null,
+      },
+      { key: "b.i", label: "i", prompt: "Making effective use of the home environment", marks: null },
+      {
+        key: "b.ii",
+        label: "ii",
+        prompt: "Making use of encouragement from teachers and friends",
+        marks: null,
+      },
+    ],
+  };
+  assert.equal(planTheoryGuideRepair(q1), null);
 });
 
 test("planTheoryGuideRepair flags wrong-subject saved model answer as an exception requiring the correct DOCX without inventing an answer", () => {

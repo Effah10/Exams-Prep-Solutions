@@ -1,9 +1,10 @@
 "use client";
 
 import { ArrowLeft, ArrowRight, Check, FileUp, Plus, X } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 
 import { AdminSelect } from "@/components/admin/content/admin-select";
 import { ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
@@ -203,6 +204,7 @@ export function GuidedImportWizard({
   const [activePaperId, setActivePaperId] = useState(papers[0].id);
   const [error, setError] = useState<string | null>(null);
   const [failureDetail, setFailureDetail] = useState<string | null>(null);
+  const [recoveryBatchId, setRecoveryBatchId] = useState<string | null>(null);
   const [acknowledgeConflict, setAcknowledgeConflict] = useState(false);
   const [forceNewImport, setForceNewImport] = useState(false);
   const [duplicatePrompt, setDuplicatePrompt] = useState<{
@@ -221,6 +223,26 @@ export function GuidedImportWizard({
     [subjects, t],
   );
   const targetPaperId = targetPaper?.id || examPaperId || null;
+
+  const rememberBatch = (batchId: string) => {
+    setRecoveryBatchId(batchId);
+    const key = targetPaperId || active.id;
+    try {
+      sessionStorage.setItem(`eps.import.lastBatch.${key}`, batchId);
+    } catch {
+      /* private mode */
+    }
+  };
+
+  useEffect(() => {
+    const paperKey = targetPaperId || activePaperId;
+    try {
+      const stored = sessionStorage.getItem(`eps.import.lastBatch.${paperKey}`);
+      if (stored && /^[0-9a-f-]{36}$/i.test(stored)) setRecoveryBatchId(stored);
+    } catch {
+      /* private mode */
+    }
+  }, [targetPaperId, activePaperId]);
   const targetLabel = targetPaper
     ? [
         targetPaper.subjectName,
@@ -378,6 +400,11 @@ export function GuidedImportWizard({
 
   const continueToReview = () => {
     if (uploadLock.current || pending || duplicatePrompt) return;
+    // An authorised batch from this attempt must open Review — never upload again.
+    if (recoveryBatchId) {
+      router.push(`${adminRoutes.questions}/import/${recoveryBatchId}`);
+      return;
+    }
     if (conflicts.length && !acknowledgeConflict) {
       setError("paperContextConflict");
       return;
@@ -411,9 +438,22 @@ export function GuidedImportWizard({
             continue;
           }
           setSlot(entry.kind, { ...slot, status: "uploading", errorCode: null });
-          const result = await uploadOne(slot.file, entry.role, questionBatchId, (status) => {
-            setSlot(entry.kind, { ...slot, file: slot.file, status, errorCode: null, batchId: slot.batchId });
-          });
+          let result: ImportUploadState;
+          try {
+            result = await uploadOne(slot.file, entry.role, questionBatchId, (status) => {
+              setSlot(entry.kind, { ...slot, file: slot.file, status, errorCode: null, batchId: slot.batchId });
+            });
+          } catch {
+            setSlot(entry.kind, {
+              file: slot.file,
+              status: "failed",
+              errorCode: "uploadFailed",
+              batchId: null,
+            });
+            setError("uploadFailed");
+            setFailureDetail(t("reviewOpenFailed"));
+            return;
+          }
           if (result.error || !result.batchId) {
             setSlot(entry.kind, {
               file: slot.file,
@@ -437,11 +477,29 @@ export function GuidedImportWizard({
             return;
           }
           setSlot(entry.kind, { file: slot.file, status: "ready", errorCode: null, batchId: result.batchId });
-          if (entry.role === "questions" || entry.role === "combined") questionBatchId = result.batchId;
+          if (entry.role === "questions" || entry.role === "combined") {
+            questionBatchId = result.batchId;
+            rememberBatch(result.batchId);
+          }
         }
 
-        router.refresh();
-        if (questionBatchId) router.push(`${adminRoutes.questions}/import/${questionBatchId}`);
+        if (!questionBatchId) {
+          setError("uploadFailed");
+          setFailureDetail(t("reviewOpenFailed"));
+          return;
+        }
+        rememberBatch(questionBatchId);
+        // Soft refresh before push raced Review load and wiped wizard recovery state.
+        router.push(`${adminRoutes.questions}/import/${questionBatchId}`);
+      } catch {
+        if (questionBatchId) {
+          rememberBatch(questionBatchId);
+          setError(null);
+          setFailureDetail(t("reviewOpenFailed"));
+        } else {
+          setError("uploadFailed");
+          setFailureDetail(t("reviewOpenFailed"));
+        }
       } finally {
         uploadLock.current = false;
       }
@@ -763,10 +821,37 @@ export function GuidedImportWizard({
         </div>
       ) : null}
 
+      {recoveryBatchId ? (
+        <div className={styles.notice} role="status" data-testid="guided-import-recovery">
+          <p className={styles.fileName}>{t("reviewReadyTitle")}</p>
+          <p className={styles.fileMeta}>{failureDetail || t("reviewReadyBody")}</p>
+          <div className={styles.slotActions}>
+            <button
+              type="button"
+              className={common.button}
+              onClick={() => router.push(`${adminRoutes.questions}/import/${recoveryBatchId}`)}
+              data-testid="guided-open-review"
+            >
+              {t("openReview")}
+            </button>
+            <Link href={`${adminRoutes.questions}/import`} className={common.buttonSecondary} data-testid="guided-view-imports">
+              {t("viewActiveImports")}
+            </Link>
+          </div>
+        </div>
+      ) : null}
+
       {error ? (
         <div className={styles.notice} role="alert">
           <p>{tErrors(error as "permission")}</p>
           {failureDetail ? <p className={styles.fileMeta}>{failureDetail}</p> : null}
+          {!recoveryBatchId ? (
+            <div className={styles.slotActions}>
+              <Link href={`${adminRoutes.questions}/import`} className={common.buttonSecondary}>
+                {t("viewActiveImports")}
+              </Link>
+            </div>
+          ) : null}
         </div>
       ) : null}
 

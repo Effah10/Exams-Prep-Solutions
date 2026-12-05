@@ -31,6 +31,7 @@ export type SavedTheoryQuestionForRepair = {
 
 export type TheoryGuideRepairIssueCode =
   | "numbered_answers_as_subparts"
+  | "ambiguous_numbered_answers"
   | "heading_only_marking_points"
   | "wrong_subject_model_answer"
   | "missing_reliable_source"
@@ -40,6 +41,25 @@ export type TheoryGuideRepairIssueCode =
   | "answers_embedded_in_prompt"
   | "ambiguous_embedded_answers"
   | "totals_mismatch";
+
+/** Staff-only marker: keep these answer-shaped children as genuine student parts. */
+export const STRUCTURE_KEEP_SENTINEL_PREFIX = "[[eps:structure:keep:";
+export const STRUCTURE_KEEP_SENTINEL_SUFFIX = "]]";
+
+export function structureKeepSentinel(parentKey: string): string {
+  return `${STRUCTURE_KEEP_SENTINEL_PREFIX}${parentKey.toLowerCase()}${STRUCTURE_KEEP_SENTINEL_SUFFIX}`;
+}
+
+export function hasStructureKeepDecision(modelAnswer: string, parentKey: string): boolean {
+  return modelAnswer.includes(structureKeepSentinel(parentKey));
+}
+
+export function stripStructureKeepSentinels(text: string): string {
+  return text
+    .replace(/\[\[eps:structure:keep:[a-z0-9.]+\]\]/gi, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
 
 export type TheoryGuideRepairFailureReason =
   | "mismatched_source"
@@ -78,6 +98,23 @@ export type TheoryGuideRepairProposal = {
     parentPrompt: string;
     removedSubpartKeys: string[];
     capCount: number | null;
+    /** True when point marks / cap text are estimates, not an official source allocation. */
+    marksAreEstimate: boolean;
+    /** Student-facing preview after collapse (parent prompt only). */
+    studentPreview: string;
+    /** Marker-facing preview of the consolidated guide. */
+    markerPreview: string;
+    /** Staff must choose Use as marking points before Apply. */
+    requiresStaffDecision: boolean;
+  };
+  /** Mixed answer-like / question-like children under one parent — one staff decision. */
+  ambiguousStructureGroup?: {
+    parentKey: string;
+    parentPrompt: string;
+    entryKeys: string[];
+    entryPrompts: string[];
+    studentPreview: string;
+    markerPreviewIfCollapsed: string;
   };
   /** Split a combined labelled-definition block across genuine sibling parts. */
   splitLabelledDefinitions?: {
@@ -158,10 +195,43 @@ export function extractRequestedItemCap(prompt: string): number | null {
   return Number.isFinite(n) && n > 0 && n <= 10 ? n : null;
 }
 
+/** Parent prompt asks students for a capped list (ways/reasons/…), so numbered children may be answers. */
+export function parentAsksForNumberedItems(prompt: string): boolean {
+  return extractRequestedItemCap(prompt) != null;
+}
+
 const INTERROGATIVE_OR_COMMAND =
   /^(?:what|which|who|where|when|why|how|state|explain|describe|define|list|name|give|write|calculate|determine|derive|draw|sketch|compare|contrast|distinguish|differentiate|justify|highlight|discuss|outline|mention|identify|show|prove|find|evaluate|suggest)\b/i;
 
-export function looksLikeMistakenAnswerSubpart(prompt: string): boolean {
+/**
+ * Plain noun-phrase / short clause that reads as an acceptable answer line, not a student subquestion.
+ * Used for truncated parents (e.g. “How the individual develops self-confidence” without “four ways”).
+ * Rejects short topic labels ending in “;” / “.” (Q7-style “Political independence;”).
+ */
+export function looksLikePlainAnswerPhrase(prompt: string): boolean {
+  const plain = cleanMarkdownHeadingForGuide(prompt.trim());
+  if (!plain || plain.endsWith("?") || INTERROGATIVE_OR_COMMAND.test(plain)) return false;
+  if (/[;.]$/.test(plain)) return false;
+  if (plain.length < 12 || plain.length > 220) return false;
+  if (!/^[A-Z*]/.test(plain)) return false;
+  if (/[?]/.test(plain)) return false;
+  return true;
+}
+
+/** Parents that invite a list of ways/reasons; truncated headers like “How the individual…” still count. */
+const PARENT_LIST_OPENERS =
+  /^(?:how|describe|explain|justify|outline|discuss|highlight|list|give|name|state)\b/i;
+
+export function parentLooksLikeAnswerListContext(prompt: string): boolean {
+  const trimmed = prompt.trim();
+  return parentAsksForNumberedItems(trimmed) || PARENT_LIST_OPENERS.test(trimmed);
+}
+
+/**
+ * True when a child prompt looks like an acceptable answer line rather than a student subquestion.
+ * Pass the parent prompt so plain noun-phrase lists under “Describe four ways…” / truncated “How…” are recognised.
+ */
+export function looksLikeMistakenAnswerSubpart(prompt: string, parentPrompt?: string): boolean {
   const trimmed = prompt.trim();
   if (!trimmed || trimmed.endsWith("?") || INTERROGATIVE_OR_COMMAND.test(trimmed)) return false;
   if (/^\*{1,3}[^*]{3,140}:?\*{1,3}\s*[:—–-]\s*\S|^\*{1,3}[^*]{3,140}:\*{1,3}\s+\S/.test(trimmed)) {
@@ -170,7 +240,44 @@ export function looksLikeMistakenAnswerSubpart(prompt: string): boolean {
   if (trimmed.length >= 55 && /^[A-Z][^:.?!]{3,90}:\s+\S/.test(trimmed)) {
     return true;
   }
+  if (looksLikePlainAnswerPhrase(trimmed) && parentPrompt && parentLooksLikeAnswerListContext(parentPrompt)) {
+    return true;
+  }
   return false;
+}
+
+/**
+ * Prefer a capped “N ways/reasons” line from the guide or sibling text when the stored parent prompt
+ * was truncated (marking-scheme header only).
+ */
+export function resolveStructureParentPrompt(
+  parentKey: string,
+  storedParentPrompt: string,
+  guideText: string,
+  questionText: string,
+): string {
+  const stored = storedParentPrompt.trim();
+  if (parentAsksForNumberedItems(stored)) return stored;
+  const sources = [guideText, questionText].filter((s) => s.trim().length > 0);
+  const keyPattern = parentKey
+    .split(".")
+    .map((s) => `\\(${s}\\)`)
+    .join("\\s*");
+  for (const source of sources) {
+    const labelled = new RegExp(`${keyPattern}\\s*([^\\n]{12,220})`, "i").exec(source);
+    if (labelled?.[1] && parentAsksForNumberedItems(labelled[1])) {
+      return labelled[1].replace(/\s+/g, " ").trim();
+    }
+    const anyCap = /((?:describe|explain|justify|state|outline|discuss|highlight)\s+[^\n]{0,80}?\b(?:any\s+)?(?:one|two|three|four|five|six|seven|eight|\d+)\s+(?:distinct\s+)?(?:justified\s+)?(?:reasons?|ways?|factors?|points?|functions?|uses?|effects?|causes?|advantages?|disadvantages?|benefits?|characteristics?|features?|methods?|measures?|problems?|solutions?|examples?)\b[^\n]{0,80})/i.exec(
+      source,
+    );
+    if (anyCap?.[1] && parentAsksForNumberedItems(anyCap[1])) {
+      return anyCap[1].replace(/\s+/g, " ").trim();
+    }
+  }
+  if (stored.length > 10) return stored;
+  if (questionText.trim().length > 10) return questionText.trim();
+  return stored || `Part (${parentKey})`;
 }
 
 export function cleanMarkdownHeadingForGuide(text: string): string {
@@ -532,6 +639,7 @@ export function planTheoryGuideRepair(
   }
 
   let collapseSubparts: TheoryGuideRepairProposal["collapseSubparts"] | undefined;
+  let ambiguousStructureGroup: TheoryGuideRepairProposal["ambiguousStructureGroup"] | undefined;
   let splitLabelledDefinitions: TheoryGuideRepairProposal["splitLabelledDefinitions"] | undefined;
   let embeddedAnswersInPrompt: TheoryGuideRepairProposal["embeddedAnswersInPrompt"] | undefined;
   let proposedQuestionText: string | null = null;
@@ -540,12 +648,14 @@ export function planTheoryGuideRepair(
     return { text: pt.text, marks: pt.marks, ...(partKey ? { partKey } : {}) };
   });
   let proposedModelAnswer: string | null = q.modelAnswer.trim() || null;
+  /** Parent keys whose child marks must not inflate proposedStudentMaximum. */
+  const estimateOnlyPartKeys = new Set<string>();
 
   // Wrong-subject detection against the SAVED model answer (before recovery).
-  const answerStems = distinctiveStems(q.modelAnswer);
+  const answerStems = distinctiveStems(stripStructureKeepSentinels(q.modelAnswer));
   const sharedStems = sharedStemCount(questionStems, answerStems);
   const hasWrongSubjectAnswer =
-    q.modelAnswer.trim().length >= 60 &&
+    stripStructureKeepSentinels(q.modelAnswer).trim().length >= 60 &&
     questionStems.size >= 3 &&
     answerStems.size >= 4 &&
     sharedStems === 0;
@@ -559,31 +669,93 @@ export function planTheoryGuideRepair(
   // 1. Collapse numbered acceptable answers mistakenly stored as student subparts
   for (const [parentKey, children] of childrenByParent.entries()) {
     if (children.length < 2) continue;
-    const answerChildren = children.filter((c) => looksLikeMistakenAnswerSubpart(c.prompt));
+    if (hasStructureKeepDecision(q.modelAnswer, parentKey)) continue;
+
+    const parentPart = q.parts.find((p) => p.key === parentKey);
+    const storedParent =
+      parentPart && parentPart.prompt.trim().length > 10
+        ? parentPart.prompt.trim()
+        : "";
+    const parentPrompt = resolveStructureParentPrompt(
+      parentKey,
+      storedParent,
+      stripStructureKeepSentinels(q.modelAnswer),
+      q.questionText,
+    );
+    const listContext = parentLooksLikeAnswerListContext(parentPrompt);
+    const answerChildren = children.filter((c) => looksLikeMistakenAnswerSubpart(c.prompt, parentPrompt));
+    const asksForItems = parentAsksForNumberedItems(parentPrompt);
+    const allPlainAnswers =
+      listContext && children.every((c) => looksLikePlainAnswerPhrase(c.prompt));
+
+    // Mixed group: some answer-shaped, some genuine prompts — one staff decision, do not auto-apply.
+    if (
+      (asksForItems || allPlainAnswers) &&
+      answerChildren.length >= 2 &&
+      answerChildren.length < children.length
+    ) {
+      const cleanedAnswers = answerChildren.map((c) => cleanMarkdownHeadingForGuide(c.prompt));
+      issues.push("ambiguous_numbered_answers");
+      ambiguousStructureGroup = {
+        parentKey,
+        parentPrompt,
+        entryKeys: children.map((c) => c.key),
+        entryPrompts: children.map((c) => cleanMarkdownHeadingForGuide(c.prompt)),
+        studentPreview: [
+          parentPrompt,
+          ...children.map((c) => `${formatPartLabel(c.key)} ${cleanMarkdownHeadingForGuide(c.prompt)}`),
+        ].join("\n"),
+        markerPreviewIfCollapsed: `${formatPartLabel(parentKey)}\n${cleanedAnswers
+          .map((a, idx) => `${idx + 1}. ${a}`)
+          .join("\n")}`,
+      };
+      break;
+    }
+
     if (answerChildren.length !== children.length) continue;
     // Only collapse when the child prompts themselves align with the question topic.
     const topicAlignedChildren = children.filter((c) => textAlignsWithTopic(allPromptText, c.prompt));
     if (topicAlignedChildren.length !== children.length) continue;
+    // Prefer collapse when parent asks for a capped list, or every child already has answer shape
+    // (bold/colon or plain noun phrases under a truncated/capped list parent).
+    const strongAnswerShape = children.every((c) => looksLikeMistakenAnswerSubpart(c.prompt, parentPrompt));
+    if (!asksForItems && !strongAnswerShape && !allPlainAnswers) continue;
 
-    const parentPart = q.parts.find((p) => p.key === parentKey);
-    const parentPrompt =
-      parentPart && parentPart.prompt.trim().length > 10
-        ? parentPart.prompt.trim()
-        : q.questionText.trim();
     const capCount = extractRequestedItemCap(parentPrompt);
+    const cleanedAnswers = children.map((c) => cleanMarkdownHeadingForGuide(c.prompt));
+    const sourceParentMarks =
+      parentPart?.marks != null && parentPart.marks > 0 ? Number(parentPart.marks) : null;
+    const marksAreEstimate = sourceParentMarks == null;
+    const perMark = 2;
+    // Never inflate from the number of mistaken answer lines when the source has no cap/marks.
+    const estimateMarks = capCount ? capCount * perMark : perMark;
+    const pointMarks = sourceParentMarks ?? estimateMarks;
+    const capPrefix = capCount
+      ? marksAreEstimate
+        ? `(${parentKey}) Any ${capCount} distinct justified reasons (suggested allocation estimate: ${pointMarks} marks — not an official WAEC maximum): `
+        : `(${parentKey}) Any ${capCount} distinct justified reasons (capped at ${pointMarks} marks): `
+      : marksAreEstimate
+        ? `(${parentKey}) Acceptable answers (suggested allocation estimate: ${pointMarks} marks — not an official WAEC maximum): `
+        : `(${parentKey}) `;
+    const partAnswerBlock = `${formatPartLabel(parentKey)}\n${cleanedAnswers
+      .map((a, idx) => `${idx + 1}. ${a}`)
+      .join("\n")}`;
+    const studentPreview = parentPrompt;
+    const markerPreview = partAnswerBlock;
+
     issues.push("numbered_answers_as_subparts");
     collapseSubparts = {
       parentKey,
       parentPrompt,
       removedSubpartKeys: children.map((c) => c.key),
       capCount,
+      marksAreEstimate,
+      studentPreview,
+      markerPreview,
+      requiresStaffDecision: true,
     };
-    const cleanedAnswers = children.map((c) => cleanMarkdownHeadingForGuide(c.prompt));
-    const perMark = 2;
-    const cappedMax = capCount ? capCount * perMark : cleanedAnswers.length * perMark;
-    const capPrefix = capCount
-      ? `(${parentKey}) Any ${capCount} distinct justified reasons (capped at ${cappedMax} marks): `
-      : `(${parentKey}) `;
+    if (marksAreEstimate) estimateOnlyPartKeys.add(parentKey.toLowerCase());
+
     const removedSet = new Set(children.map((c) => c.key.toLowerCase()));
     const keptPoints = proposedPoints.filter((pt) => {
       const key = (pt.partKey ?? "").toLowerCase();
@@ -600,22 +772,26 @@ export function planTheoryGuideRepair(
     if (!existingConsolidated) {
       keptPoints.push({
         text: `${capPrefix}${cleanedAnswers.join("; ")}`,
-        marks: cappedMax,
+        marks: pointMarks,
         partKey: parentKey,
       });
     }
     proposedPoints = keptPoints;
-    const partAnswerBlock = `(${parentKey})\n${cleanedAnswers.map((a, idx) => `${idx + 1}. ${a}`).join("\n")}`;
-    // Recover model answer from trustworthy Social Studies excerpts only — never append onto chemistry.
+    // Recover model answer from trustworthy topic-aligned excerpts only — never append onto chemistry.
     proposedModelAnswer = partAnswerBlock;
     break;
   }
 
   // 2. Split combined labelled definitions across genuine sibling parts (Q7-style).
-  if (!collapseSubparts) {
+  if (!collapseSubparts && !ambiguousStructureGroup) {
     for (const [parentKey, children] of childrenByParent.entries()) {
       if (children.length < 2) continue;
-      if (children.some((c) => looksLikeMistakenAnswerSubpart(c.prompt))) continue;
+      const parentPart = q.parts.find((p) => p.key === parentKey);
+      const parentPrompt =
+        parentPart && parentPart.prompt.trim().length > 10
+          ? parentPart.prompt.trim()
+          : q.questionText.trim();
+      if (children.some((c) => looksLikeMistakenAnswerSubpart(c.prompt, parentPrompt))) continue;
 
       const sourceCandidates = [
         ...children.map((c) => (c.answer ?? "").trim()).filter(Boolean),
@@ -738,15 +914,18 @@ export function planTheoryGuideRepair(
   const leaves = survivingLeaves(q.parts, removedLower);
 
   // Evidence check — scoped splits only require the destinations being written.
+  // Ambiguous structure groups wait for a staff decision; do not demand guide evidence yet.
   const incompletePartKeys: string[] = [];
   const topicModel = proposedModelAnswer ?? "";
-  const leavesNeedingEvidence = splitLabelledDefinitions
-    ? leaves.filter((leaf) =>
-        splitLabelledDefinitions!.assignments.some((a) => a.partKey.toLowerCase() === leaf.key.toLowerCase()),
-      )
-    : embeddedAnswersInPrompt
-      ? []
-      : leaves;
+  const leavesNeedingEvidence = ambiguousStructureGroup
+    ? []
+    : splitLabelledDefinitions
+      ? leaves.filter((leaf) =>
+          splitLabelledDefinitions!.assignments.some((a) => a.partKey.toLowerCase() === leaf.key.toLowerCase()),
+        )
+      : embeddedAnswersInPrompt
+        ? []
+        : leaves;
 
   for (const leaf of leavesNeedingEvidence) {
     const evidence =
@@ -795,6 +974,7 @@ export function planTheoryGuideRepair(
     incompletePartKeys.length > 0 || issues.includes("ambiguous_embedded_answers");
   const canApply =
     !requiresCorrectDocx &&
+    !ambiguousStructureGroup &&
     Boolean(proposedModelAnswer?.trim()) &&
     proposedPoints.length > 0 &&
     (Boolean(embeddedAnswersInPrompt) ||
@@ -806,20 +986,27 @@ export function planTheoryGuideRepair(
 
   const status: TheoryGuideRepairProposal["status"] = canApply ? "clear_match" : "exception";
 
-  // Whole-question total from saved part marks (untouched siblings included), not only write-set points.
+  // Whole-question total from saved part marks (untouched siblings included).
+  // Do not inflate the official maximum with estimate-only collapse allocations.
   let proposedStudentMaximum: number | null = null;
   if (status === "clear_match") {
     let total = 0;
+    let usedEstimate = false;
     const writeKeys = new Set(proposedPoints.map((pt) => (pt.partKey ?? "").toLowerCase()).filter(Boolean));
     for (const leaf of survivingLeaves(q.parts, removedLower)) {
+      const keyLower = leaf.key.toLowerCase();
+      if (estimateOnlyPartKeys.has(keyLower)) {
+        usedEstimate = true;
+        continue;
+      }
       if (leaf.marks != null && leaf.marks > 0) {
         total += Number(leaf.marks);
         continue;
       }
-      const pts = proposedPoints.filter((pt) => (pt.partKey ?? "").toLowerCase() === leaf.key.toLowerCase());
+      const pts = proposedPoints.filter((pt) => (pt.partKey ?? "").toLowerCase() === keyLower);
       if (pts.length) total += pts.reduce((s, pt) => s + Number(pt.marks || 0), 0);
     }
-    if (total <= 0) {
+    if (total <= 0 && !usedEstimate) {
       total = proposedPoints.reduce((sum, pt) => sum + (Number(pt.marks) || 0), 0);
     } else if (embeddedAnswersInPrompt && writeKeys.size === 0) {
       total = proposedPoints.reduce((sum, pt) => sum + (Number(pt.marks) || 0), 0);
@@ -830,9 +1017,18 @@ export function planTheoryGuideRepair(
   const summaryParts: string[] = [];
   if (collapseSubparts) {
     summaryParts.push(
-      `Collapse ${collapseSubparts.removedSubpartKeys.length} numbered answers into (${collapseSubparts.parentKey}) marking guide${
-        collapseSubparts.capCount ? ` (capped at ${collapseSubparts.capCount} distinct justified reasons)` : ""
+      `Classify ${collapseSubparts.removedSubpartKeys.length} entries under ${formatPartLabel(collapseSubparts.parentKey)} — use as marking points or keep as separate parts${
+        collapseSubparts.capCount
+          ? ` (source asks for ${collapseSubparts.capCount} distinct items${
+              collapseSubparts.marksAreEstimate ? "; mark total is an estimate" : ""
+            })`
+          : ""
       }`,
+    );
+  }
+  if (ambiguousStructureGroup) {
+    summaryParts.push(
+      `${formatPartLabel(ambiguousStructureGroup.parentKey)} has ${ambiguousStructureGroup.entryKeys.length} entries to classify (mixed answer-shaped and question-shaped prompts)`,
     );
   }
   if (splitLabelledDefinitions) {
@@ -864,6 +1060,12 @@ export function planTheoryGuideRepair(
     );
   }
 
+  const sourceForExcerpt =
+    collapseSubparts?.parentPrompt ||
+    ambiguousStructureGroup?.parentPrompt ||
+    stripStructureKeepSentinels(q.modelAnswer) ||
+    q.questionText;
+
   return {
     questionId: q.questionId,
     paperId: q.paperId,
@@ -874,16 +1076,142 @@ export function planTheoryGuideRepair(
     issues: Array.from(new Set(issues)),
     summary: summaryParts.join("; "),
     requiresCorrectDocx: status === "exception" && (requiresCorrectDocx || incompletePartKeys.length > 0),
-    sourceExcerpt: (q.modelAnswer || q.questionText).replace(/\s+/g, " ").trim().slice(0, 220),
+    sourceExcerpt: sourceForExcerpt.replace(/\s+/g, " ").trim().slice(0, 220),
     proposedModelAnswer: status === "clear_match" ? proposedModelAnswer : null,
     proposedQuestionText: status === "clear_match" ? proposedQuestionText : null,
     proposedPoints: status === "clear_match" ? proposedPoints : [],
     proposedStudentMaximum: status === "clear_match" ? proposedStudentMaximum : null,
     incompletePartKeys,
     collapseSubparts,
+    ambiguousStructureGroup,
     splitLabelledDefinitions: status === "clear_match" ? splitLabelledDefinitions : splitLabelledDefinitions,
     embeddedAnswersInPrompt: status === "clear_match" ? embeddedAnswersInPrompt : embeddedAnswersInPrompt,
   };
+}
+
+export type AnswerShapedNeedsReviewItem = {
+  questionId: string;
+  questionLabel: string;
+  partKey: string;
+  partLabel: string;
+  prompt: string;
+  sourceExcerpt: string;
+  editorId: string;
+  structureGroup?: {
+    parentKey: string;
+    entryCount: number;
+    entryKeys: string[];
+  };
+};
+
+/**
+ * Collapse answer-shaped unresolved children into one review row per parent
+ * (e.g. six Q1(b)(i)–(vi) lines → one “Review Q1(b)” decision).
+ */
+export function groupAnswerShapedNeedsReviewItems(
+  items: AnswerShapedNeedsReviewItem[],
+  questions: readonly {
+    questionId: string;
+    questionText: string;
+    modelAnswer: string;
+    parts: { key: string; prompt: string }[];
+  }[],
+): AnswerShapedNeedsReviewItem[] {
+  const byQuestion = new Map(questions.map((q) => [q.questionId, q]));
+  const grouped: AnswerShapedNeedsReviewItem[] = [];
+  const consumed = new Set<string>();
+
+  for (const item of items) {
+    const consumeKey = `${item.questionId}:${item.partKey}`;
+    if (consumed.has(consumeKey)) continue;
+    const q = byQuestion.get(item.questionId);
+    if (!q || !item.partKey.includes(".")) {
+      grouped.push(item);
+      continue;
+    }
+    const groups = findUnresolvedAnswerShapedGroups({
+      parts: q.parts.map((p) => ({
+        key: p.key,
+        label: null,
+        prompt: p.prompt,
+        marks: null,
+      })),
+      modelAnswer: q.modelAnswer,
+      questionText: q.questionText,
+    });
+    const parentKey = item.partKey.split(".").slice(0, -1).join(".");
+    const match = groups.find((g) => g.parentKey.toLowerCase() === parentKey.toLowerCase());
+    if (!match) {
+      grouped.push(item);
+      continue;
+    }
+    for (const key of match.entryKeys) {
+      consumed.add(`${item.questionId}:${key}`);
+    }
+    const parentLabel = formatPartLabel(match.parentKey);
+    grouped.push({
+      questionId: item.questionId,
+      questionLabel: item.questionLabel,
+      partKey: match.parentKey,
+      partLabel: parentLabel,
+      prompt: `${match.entryKeys.length} entries to classify under ${parentLabel}`,
+      sourceExcerpt: match.parentPrompt.replace(/\s+/g, " ").trim().slice(0, 180),
+      editorId: `answer-card-${item.questionId}`,
+      structureGroup: {
+        parentKey: match.parentKey,
+        entryCount: match.entryKeys.length,
+        entryKeys: match.entryKeys,
+      },
+    });
+  }
+  return grouped;
+}
+
+/**
+ * Detect answer-shaped child groups that still need a staff structure decision.
+ * Used by publication summary / blockers (same rules on screen and server helpers).
+ */
+export function findUnresolvedAnswerShapedGroups(
+  q: Pick<SavedTheoryQuestionForRepair, "parts" | "modelAnswer" | "questionText">,
+): { parentKey: string; parentPrompt: string; entryKeys: string[] }[] {
+  const childrenByParent = new Map<string, SavedTheoryPartForRepair[]>();
+  for (const p of q.parts) {
+    const segs = p.key.split(".");
+    if (segs.length < 2) continue;
+    const parentKey = segs.slice(0, -1).join(".");
+    const list = childrenByParent.get(parentKey) ?? [];
+    list.push(p);
+    childrenByParent.set(parentKey, list);
+  }
+  const groups: { parentKey: string; parentPrompt: string; entryKeys: string[] }[] = [];
+  for (const [parentKey, children] of childrenByParent.entries()) {
+    if (children.length < 2) continue;
+    if (hasStructureKeepDecision(q.modelAnswer, parentKey)) continue;
+    const parentPart = q.parts.find((p) => p.key === parentKey);
+    const storedParent =
+      parentPart && parentPart.prompt.trim().length > 10
+        ? parentPart.prompt.trim()
+        : "";
+    const parentPrompt = resolveStructureParentPrompt(
+      parentKey,
+      storedParent,
+      stripStructureKeepSentinels(q.modelAnswer),
+      q.questionText,
+    );
+    const listContext = parentLooksLikeAnswerListContext(parentPrompt);
+    const answerChildren = children.filter((c) => looksLikeMistakenAnswerSubpart(c.prompt, parentPrompt));
+    const allPlainAnswers = listContext && children.every((c) => looksLikePlainAnswerPhrase(c.prompt));
+    // List-context parent with ≥2 answer-shaped children, or an all-plain-answer sibling group
+    // under a truncated “How/Describe…” parent that still needs one staff classify decision.
+    if (answerChildren.length < 2 && !allPlainAnswers) continue;
+    if (!listContext) continue;
+    groups.push({
+      parentKey,
+      parentPrompt,
+      entryKeys: children.map((c) => c.key),
+    });
+  }
+  return groups;
 }
 
 export function planPaperTheoryGuideRepairs(
@@ -903,6 +1231,15 @@ export function assertRepairProposalSafeToApply(
 ): { ok: true } | { ok: false; code: string; message: string } {
   if (proposal.status !== "clear_match") {
     return { ok: false, code: "REPAIR_MISMATCHED_SOURCE", message: "Proposal is not a clear match." };
+  }
+  // Structure collapses / mixed groups require the dedicated staff decision action —
+  // never Apply ready / bulk repair without an explicit Use as marking points choice.
+  if (proposal.collapseSubparts?.requiresStaffDecision || proposal.ambiguousStructureGroup) {
+    return {
+      ok: false,
+      code: "REPAIR_NEEDS_STRUCTURE_DECISION",
+      message: "Choose Use as marking points or Keep as separate question parts first.",
+    };
   }
   if (proposal.incompletePartKeys.length > 0) {
     return {

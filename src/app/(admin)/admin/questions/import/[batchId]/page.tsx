@@ -56,7 +56,13 @@ export default async function AdminImportWorkspacePage({
   if (destinationPaperId) {
     const { data: paper } = await supabase.from("exam_papers").select("subject_id, title").eq("id", destinationPaperId).maybeSingle();
     if (paper?.title) batch.paperTitle = String(paper.title);
-    if (paper?.subject_id) await attachDuplicateMatches(supabase, batch);
+    if (paper?.subject_id) {
+      try {
+        await attachDuplicateMatches(supabase, batch);
+      } catch (error) {
+        console.error(`[import-review] duplicates ${batchId}:`, error instanceof Error ? error.message : error);
+      }
+    }
   }
 
   const paperHref = destinationPaperId ? `${adminRoutes.examPapers}/${destinationPaperId}` : undefined;

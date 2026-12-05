@@ -121,6 +121,9 @@ test("exam paper filters are constrained and round-trip to a query", () => {
 test("theory publication setup is separate from a question that still needs review", () => {
   assert.deepEqual(theoryActionableReasons(["missing_model_answer", "missing_marking_points", "answer_unconfirmed"]), []);
   assert.deepEqual(theoryActionableReasons(["missing_model_answer", "unresolved_warnings"]), ["unresolved_warnings"]);
+  assert.deepEqual(theoryActionableReasons(["ambiguous_prompt_structure", "missing_model_answer"]), [
+    "ambiguous_prompt_structure",
+  ]);
 });
 
 test("selection rules stay structured and reject impossible counts", () => {

@@ -249,6 +249,17 @@ function logImportUploadFailure(stage: string, error: unknown) {
   console.error(`[import-upload] ${stage}: ${name}${message}${code}`);
 }
 
+/** Next.js redirect() throws; must propagate so navigation still works outside queue mode. */
+function isNextRedirectError(error: unknown) {
+  return (
+    typeof error === "object"
+    && error !== null
+    && "digest" in error
+    && typeof (error as { digest?: unknown }).digest === "string"
+    && String((error as { digest: string }).digest).startsWith("NEXT_REDIRECT")
+  );
+}
+
 function parseDocumentRole(raw: FormDataEntryValue | null): "questions" | "answers" | "combined" {
   const value = String(raw ?? "combined");
   if (value === "questions" || value === "answers" || value === "combined") return value;
@@ -257,6 +268,19 @@ function parseDocumentRole(raw: FormDataEntryValue | null): "questions" | "answe
 
 /** Upload DOCX/PDF question or answer documents. Queue mode returns without redirect. */
 export async function uploadImportDocxAction(_previous: ImportUploadState, formData: FormData): Promise<ImportUploadState> {
+  try {
+    return await uploadImportDocxActionBody(_previous, formData);
+  } catch (error) {
+    if (isNextRedirectError(error)) throw error;
+    logImportUploadFailure("unexpected", error);
+    return {
+      error: classifyImportUploadFailure(error),
+      failureStage: "review",
+    };
+  }
+}
+
+async function uploadImportDocxActionBody(_previous: ImportUploadState, formData: FormData): Promise<ImportUploadState> {
   const session = await editor();
   if (!session) return { error: "permission" };
 
@@ -434,13 +458,23 @@ export async function uploadImportDocxAction(_previous: ImportUploadState, formD
     return { error: code, failureStage: "stage", referenceId: batchId };
   }
 
-  const batch = await loadImportBatch(session.supabase, batchId);
-  if (batch?.examPaperId) {
-    await linkCompatibleSectionPaper(session.supabase, batch, batch.examPaperId);
-    const { data: paper } = await session.supabase.from("exam_papers").select("subject_id").eq("id", batch.examPaperId).maybeSingle();
-    if (paper?.subject_id) await attachDuplicateMatches(session.supabase, batch);
+  // Batch rows already exist. Never throw from linking/duplicate refresh — that left admins on the
+  // Documents page with a teal dead-end while Retry + forceNew created a duplicate batch.
+  try {
+    const batch = await loadImportBatch(session.supabase, batchId);
+    if (batch?.examPaperId) {
+      await linkCompatibleSectionPaper(session.supabase, batch, batch.examPaperId);
+      const { data: paper } = await session.supabase.from("exam_papers").select("subject_id").eq("id", batch.examPaperId).maybeSingle();
+      if (paper?.subject_id) await attachDuplicateMatches(session.supabase, batch);
+    }
+  } catch (error) {
+    logImportUploadFailure("review", error);
   }
-  revalidatePath(importRoot);
+  try {
+    revalidatePath(importRoot);
+  } catch (error) {
+    logImportUploadFailure("review", error);
+  }
   if (queueMode) return { batchId, role: documentRole };
   redirect(importPath(batchId));
 }
@@ -802,13 +836,21 @@ export async function finalizeImportPdfSignedUploadAction(input: {
     return { error: code };
   }
 
-  const loaded = await loadImportBatch(session.supabase, input.batchId);
-  if (loaded?.examPaperId) {
-    await linkCompatibleSectionPaper(session.supabase, loaded, loaded.examPaperId);
-    const { data: paper } = await session.supabase.from("exam_papers").select("subject_id").eq("id", loaded.examPaperId).maybeSingle();
-    if (paper?.subject_id) await attachDuplicateMatches(session.supabase, loaded);
+  try {
+    const loaded = await loadImportBatch(session.supabase, input.batchId);
+    if (loaded?.examPaperId) {
+      await linkCompatibleSectionPaper(session.supabase, loaded, loaded.examPaperId);
+      const { data: paper } = await session.supabase.from("exam_papers").select("subject_id").eq("id", loaded.examPaperId).maybeSingle();
+      if (paper?.subject_id) await attachDuplicateMatches(session.supabase, loaded);
+    }
+  } catch (error) {
+    logImportUploadFailure("review", error);
   }
-  revalidatePath(importRoot);
+  try {
+    revalidatePath(importRoot);
+  } catch (error) {
+    logImportUploadFailure("review", error);
+  }
   return { batchId: input.batchId, role: documentRole };
 }
 

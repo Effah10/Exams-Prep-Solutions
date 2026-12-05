@@ -1,0 +1,52 @@
+﻿(node:37368) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/Effah/EXAMS%20PREP%20SOLUTIONS/src/lib/content/theory-guide-repair.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\Effah\EXAMS PREP SOLUTIONS\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ assessSolutionFileCompatibility blocks Science solutions attached to a Social Studies paper with conflicting excerpts (2.737ms)
+✔ assessSolutionFileCompatibility accepts matching Science solutions on a Science paper (0.2105ms)
+✔ contaminated Social Studies Q4 excludes chemistry, keeps collapse intent, and is not a clear apply (13.2891ms)
+✔ recoverable Social Studies Q4 collapses five answers under (b), preserves sibling marks, and is idempotent (3.083ms)
+✔ Social Studies 2023 Q1(b) plain noun-phrase answers collapse under Describe four ways (1.0147ms)
+✔ truncated parent How…self-confidence still surfaces one staff collapse decision for plain answers (0.7326ms)
+✔ genuine numbered subquestions under four ways are not collapsed (0.2978ms)
+✔ findUnresolvedAnswerShapedGroups recognises truncated How…self-confidence parent (0.3966ms)
+✔ groupAnswerShapedNeedsReviewItems collapses six Q1(b) rows into one Review action (0.4844ms)
+✔ keep-as-separate sentinel stops collapse proposals on reload (0.276ms)
+✔ planTheoryGuideRepair flags wrong-subject saved model answer as an exception requiring the correct DOCX without inventing an answer (0.3522ms)
+✖ Social Studies Q7 splits labelled definitions onto sibling parts without collapsing (10.6707ms)
+✔ Social Studies Q8 live layout (overview title + colon-less headings) moves eight explanations into the guide (1.1334ms)
+✔ Social Studies Q8 colon form still peels embedded Heading: body lines (0.3312ms)
+✔ genuine reading passage without short topic headings is not auto-stripped (0.2589ms)
+✔ DOCX attach matching splits labelled definitions across sibling prompts (3.0344ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 15
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 297.4848
+
+✖ failing tests:
+
+test at src\lib\content\theory-guide-repair.test.ts:532:1
+✖ Social Studies Q7 splits labelled definitions onto sibling parts without collapsing (10.6707ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(proposal.issues.includes("combined_labelled_definitions"))
+  
+      at TestContext.<anonymous> (file:///C:/Users/Effah/EXAMS%20PREP%20SOLUTIONS/src/lib/content/theory-guide-repair.test.ts:565:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

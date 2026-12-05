@@ -10,9 +10,12 @@ import styles from "@/components/admin/content/exam-paper.module.css";
 import { RichContent } from "@/components/content/rich-content";
 import {
   applyPaperTheoryGuideRepairsAction,
+  applyTheoryStructureAsMarkingPointsAction,
   approvePaperTheoryAnswerAction,
   attachPaperTheorySolutionsAction,
   bulkApprovePaperTheoryAnswersAction,
+  groupAnswerShapedNeedsReviewItems,
+  keepTheoryStructureAsSeparatePartsAction,
   listPaperAnswerReviewsAction,
   prepareMissingPaperAnswersAction,
   reviewPaperTheoryGuideRepairsAction,
@@ -21,7 +24,10 @@ import {
   type BulkApprovalFailureItem,
   type BulkApprovalNeedsReviewItem,
 } from "@/lib/content/paper-answers-actions";
-import type { TheoryGuideRepairProposal } from "@/lib/content/theory-guide-repair";
+import {
+  findUnresolvedAnswerShapedGroups,
+  type TheoryGuideRepairProposal,
+} from "@/lib/content/theory-guide-repair";
 import type { SolutionCompatibilityResult } from "@/lib/import/theory-solution-import";
 import {
   meaningfulPoints,
@@ -725,6 +731,11 @@ export function ExamPaperAnswersReview({
     (SolutionCompatibilityResult & { kind: "mismatch" | "ambiguous" }) | null
   >(null);
   const [repairProposals, setRepairProposals] = useState<TheoryGuideRepairProposal[] | null>(null);
+  const structureAutoLoadRef = useRef(false);
+  /** Question ids where staff chose “Use as marking points” for a collapse proposal. */
+  const [structureCollapseConfirmedIds, setStructureCollapseConfirmedIds] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [repairNotice, setRepairNotice] = useState<string | null>(null);
   const [replaceApprovedRepairIds, setReplaceApprovedRepairIds] = useState<Set<string>>(() => new Set());
 
@@ -963,7 +974,79 @@ export function ExamPaperAnswersReview({
       : `Theory · paper position ${row.paperPosition}`;
 
   const prepareScopeCount = selectedIds.size > 0 ? selectedEligible.length : eligibleRows.length;
-  const readyRepairCount = (repairProposals ?? []).filter((p) => p.status === "clear_match").length;
+  const isReadyToApply = (p: TheoryGuideRepairProposal) => {
+    if (p.status !== "clear_match") return false;
+    // Structure decisions always use the dedicated Use as marking points / Keep separate actions.
+    if (p.collapseSubparts || p.ambiguousStructureGroup) return false;
+    return true;
+  };
+  const readyRepairCount = (repairProposals ?? []).filter(isReadyToApply).length;
+
+  const structureSummary = useMemo(() => {
+    if (!rows?.length) return null;
+    const approved = rows.filter((r) => r.staffApproved).length;
+    const groups: { questionId: string; label: string; parentKey: string; entryCount: number }[] = [];
+    for (const r of rows) {
+      const found = findUnresolvedAnswerShapedGroups({
+        parts: (r.parts ?? []).map((p) => ({
+          key: p.partKey,
+          label: p.label,
+          prompt: p.prompt,
+          marks: null,
+        })),
+        modelAnswer: r.modelAnswer,
+        questionText: r.questionText || r.promptSnippet || "",
+      });
+      for (const g of found) {
+        const qNum =
+          r.sourceNumber != null ? `Q${r.sourceNumber}` : `position ${r.paperPosition}`;
+        const parentLabel = g.parentKey
+          .split(".")
+          .map((s) => `(${s})`)
+          .join("");
+        groups.push({
+          questionId: r.questionId,
+          label: `${qNum}${parentLabel}`,
+          parentKey: g.parentKey,
+          entryCount: g.entryKeys.length,
+        });
+      }
+    }
+    if (groups.length === 0) return null;
+    const first = groups[0];
+    return {
+      approved,
+      total: rows.length,
+      groups,
+      headline: t("answersReview.structureSummaryHeadline", {
+        approved,
+        total: rows.length,
+        label: first.label,
+        entryCount: first.entryCount,
+      }),
+    };
+  }, [rows, t]);
+
+  // Surface structure decisions without requiring staff to hunt for Prepare first.
+  useEffect(() => {
+    if (!structureSummary || repairProposals !== null || readOnly || structureAutoLoadRef.current) return;
+    structureAutoLoadRef.current = true;
+    let cancelled = false;
+    void (async () => {
+      const res = await reviewPaperTheoryGuideRepairsAction([paperId]);
+      if (cancelled) return;
+      if ("error" in res) {
+        structureAutoLoadRef.current = false;
+        return;
+      }
+      const targetIds = new Set(structureSummary.groups.map((g) => g.questionId));
+      setRepairProposals(res.proposals.filter((p) => targetIds.has(p.questionId)));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [structureSummary, repairProposals, readOnly, paperId]);
+
   const allEligibleSelected =
     eligibleRows.length > 0 && eligibleRows.every((row) => selectedIds.has(row.questionId));
 
@@ -1006,9 +1089,22 @@ export function ExamPaperAnswersReview({
         const qLabel = formatQuestionNumber(r);
         const rawSource = (r.importedSuggestion || r.modelAnswer || "").trim();
         const unresolvedParts = unresolvedPartObjs.map((p) => {
-          const parentLetter = p.partKey.split(".")[0];
-          const excerptMatch = rawSource.match(new RegExp(`\\(${parentLetter}\\)[^\\n]*(?:\\n[^\\n]*){0,2}`, "i"));
-          const sourceExcerpt = (excerptMatch?.[0] ?? rawSource).replace(/\s+/g, " ").trim().slice(0, 180);
+          const parentKey = p.partKey.includes(".")
+            ? p.partKey.split(".").slice(0, -1).join(".")
+            : p.partKey.split(".")[0];
+          const parentPart = activeParts.find((part) => part.partKey === parentKey);
+          const parentLetter = parentKey.split(".")[0] ?? parentKey;
+          const excerptMatch = rawSource.match(
+            new RegExp(`\\(${parentLetter}\\)[^\\n]*(?:\\n[^\\n]*){0,2}`, "i"),
+          );
+          const sourceExcerpt = (
+            parentPart?.prompt ||
+            excerptMatch?.[0] ||
+            rawSource
+          )
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 180);
           return {
             partKey: p.partKey,
             partLabel: p.label,
@@ -1211,9 +1307,7 @@ export function ExamPaperAnswersReview({
               className={cn(styles.btn, styles.btnPrimary)}
               disabled={pending || readyRepairCount === 0}
               onClick={() => {
-                const clearIds = (repairProposals ?? [])
-                  .filter((p) => p.status === "clear_match")
-                  .map((p) => p.questionId);
+                const clearIds = (repairProposals ?? []).filter(isReadyToApply).map((p) => p.questionId);
                 if (clearIds.length === 0) return;
                 startTransition(async () => {
                   const res = await applyPaperTheoryGuideRepairsAction({
@@ -1243,6 +1337,7 @@ export function ExamPaperAnswersReview({
                   );
                   if (!res.failed) {
                     setRepairProposals(null);
+                    setStructureCollapseConfirmedIds(new Set());
                     setDraftOverrides({});
                   } else {
                     setRepairProposals((prev) =>
@@ -1330,6 +1425,40 @@ export function ExamPaperAnswersReview({
         </div>
       ) : null}
 
+      {structureSummary ? (
+        <div
+          className={styles.filterNotice}
+          role="status"
+          data-testid="theory-structure-summary"
+          style={{ marginBottom: "0.75rem" }}
+        >
+          <p style={{ fontWeight: 600, marginBottom: "0.35rem" }}>{structureSummary.headline}</p>
+          <ul style={{ margin: 0, paddingLeft: "1.1rem" }}>
+            {structureSummary.groups.map((g) => (
+              <li key={`${g.questionId}-${g.parentKey}`} style={{ marginBottom: "0.35rem" }}>
+                <button
+                  type="button"
+                  className={styles.linkButton}
+                  data-testid={`review-structure-${g.questionId}-${g.parentKey}`}
+                  onClick={() => {
+                    const panel = document.querySelector(
+                      `[data-testid="repair-proposal-${g.questionId}"]`,
+                    );
+                    if (panel instanceof HTMLElement) {
+                      panel.scrollIntoView({ behavior: "smooth", block: "center" });
+                      return;
+                    }
+                    jumpToEditor(`answer-card-${g.questionId}`);
+                  }}
+                >
+                  {t("answersReview.structureReviewAction", { label: g.label })}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
       {repairNotice ? (
         <p className={styles.meta} role="status" data-testid="repair-theory-guides-notice">
           {repairNotice}
@@ -1342,74 +1471,213 @@ export function ExamPaperAnswersReview({
             <div>
               <h3>Proposed theory guide repairs ({repairProposals.length})</h3>
               <p className={styles.meta}>
-                Clear matches can be applied together. Approved guides are preserved unless explicitly checked.
+                Structure decisions need one choice per group. Other clear matches can be applied together.
+                Approved guides are preserved unless explicitly checked.
               </p>
             </div>
             <p className={styles.meta} data-testid="apply-ready-hint">
-              Use Apply ready changes ({repairProposals.filter((p) => p.status === "clear_match").length}) above.
+              Use Apply ready changes ({readyRepairCount}) above.
             </p>
           </div>
           <ul>
-            {repairProposals.map((prop) => (
-              <li key={prop.questionId} style={{ marginBottom: "0.75rem" }} data-testid={`repair-proposal-${prop.questionId}`}>
-                <strong>
-                  {prop.questionLabel} ({prop.status === "clear_match" ? "Clear match" : "Exception"})
-                </strong>
-                : {prop.summary}
-                <div className={styles.meta}>Source: &ldquo;{prop.sourceExcerpt}&rdquo;</div>
-                {prop.incompletePartKeys?.length ? (
-                  <div className={styles.meta} data-testid="repair-incomplete-parts">
-                    Needs evidence: {prop.incompletePartKeys.map((k) => `(${k.split(".").join(")(")})`).join(", ")}
-                  </div>
-                ) : null}
-                {prop.splitLabelledDefinitions?.assignments?.length ? (
-                  <div className={styles.meta} data-testid="repair-split-preview">
-                    {prop.splitLabelledDefinitions.assignments.map((a) => (
-                      <div key={a.partKey}>
-                        ({a.partKey.split(".").join(")(")}) Proposed: &ldquo;{a.excerpt.slice(0, 140)}&rdquo;
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-                {prop.embeddedAnswersInPrompt ? (
-                  <div className={styles.meta} data-testid="repair-embedded-preview">
-                    <div>
-                      Student prompt: &ldquo;{prop.embeddedAnswersInPrompt.retainedPrompt.slice(0, 160)}&rdquo;
-                    </div>
-                    <div>
-                      Move {prop.embeddedAnswersInPrompt.answers.length} explanations into the marking guide
-                      {prop.embeddedAnswersInPrompt.capCount
-                        ? ` (credit capped at ${prop.embeddedAnswersInPrompt.capCount} distinct explained ways)`
-                        : ""}
-                      .
-                    </div>
-                  </div>
-                ) : null}
-                {prop.proposedModelAnswer ? (
-                  <div className={styles.meta}>
-                    Proposed: &ldquo;{prop.proposedModelAnswer.slice(0, 180)}&rdquo;
-                    {prop.proposedStudentMaximum != null ? ` · Student max: ${prop.proposedStudentMaximum}` : ""}
-                  </div>
-                ) : null}
-                {prop.isApproved && prop.status === "clear_match" ? (
-                  <label style={{ display: "inline-flex", gap: "0.4rem", alignItems: "center", marginTop: "0.25rem" }}>
-                    <input
-                      type="checkbox"
-                      checked={replaceApprovedRepairIds.has(prop.questionId)}
-                      onChange={() => {
-                        setReplaceApprovedRepairIds((prev) => {
-                          const next = new Set(prev);
-                          if (next.has(prop.questionId)) next.delete(prop.questionId);
-                          else next.add(prop.questionId);
-                          return next;
-                        });
+            {repairProposals.map((prop) => {
+              const structureGroup = prop.collapseSubparts ?? null;
+              const ambiguous = prop.ambiguousStructureGroup ?? null;
+              const decisionParentKey = structureGroup?.parentKey ?? ambiguous?.parentKey ?? null;
+              const studentPreview =
+                structureGroup?.studentPreview ?? ambiguous?.studentPreview ?? null;
+              const markerPreview =
+                structureGroup?.markerPreview ?? ambiguous?.markerPreviewIfCollapsed ?? null;
+              const confirmed = structureCollapseConfirmedIds.has(prop.questionId);
+              return (
+                <li
+                  key={prop.questionId}
+                  style={{ marginBottom: "0.75rem" }}
+                  data-testid={`repair-proposal-${prop.questionId}`}
+                >
+                  <strong>
+                    {prop.questionLabel} ({prop.status === "clear_match" ? "Clear match" : "Exception"})
+                  </strong>
+                  : {prop.summary}
+                  <div className={styles.meta}>Source: &ldquo;{prop.sourceExcerpt}&rdquo;</div>
+                  {studentPreview || markerPreview ? (
+                    <div
+                      className={styles.meta}
+                      data-testid="structure-decision-previews"
+                      style={{
+                        display: "grid",
+                        gap: "0.35rem",
+                        marginTop: "0.35rem",
+                        padding: "0.45rem 0.55rem",
+                        border: "1px solid var(--admin-border, #d5d9e2)",
+                        borderRadius: "6px",
                       }}
-                    />
-                    Replace existing approved guide
-                  </label>
-                ) : null}
-              </li>
-            ))}
+                    >
+                      {studentPreview ? (
+                        <div data-testid="structure-student-preview">
+                          <strong>{t("answersReview.structureStudentsWillSee")}:</strong>{" "}
+                          &ldquo;{studentPreview.replace(/\s+/g, " ").trim().slice(0, 220)}&rdquo;
+                        </div>
+                      ) : null}
+                      {markerPreview ? (
+                        <div data-testid="structure-marker-preview">
+                          <strong>{t("answersReview.structureMarkersWillSee")}:</strong>{" "}
+                          &ldquo;{markerPreview.replace(/\s+/g, " ").trim().slice(0, 280)}&rdquo;
+                        </div>
+                      ) : null}
+                      {structureGroup?.marksAreEstimate ? (
+                        <div data-testid="structure-marks-estimate">
+                          {t("answersReview.structureMarksEstimate")}
+                          {prop.proposedStudentMaximum != null
+                            ? ` Preserved sibling source total: ${prop.proposedStudentMaximum}.`
+                            : ""}
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  {decisionParentKey ? (
+                    <div
+                      style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem", marginTop: "0.45rem" }}
+                      data-testid="structure-decision-actions"
+                    >
+                      <button
+                        type="button"
+                        className={cn(styles.btn, styles.btnPrimary)}
+                        disabled={pending || confirmed}
+                        data-testid={`use-as-marking-points-${prop.questionId}`}
+                        onClick={() => {
+                          setStructureCollapseConfirmedIds((prev) => {
+                            const next = new Set(prev);
+                            next.add(prop.questionId);
+                            return next;
+                          });
+                          startTransition(async () => {
+                            const res = await applyTheoryStructureAsMarkingPointsAction({
+                              paperId,
+                              questionId: prop.questionId,
+                              parentKey: decisionParentKey,
+                              allowReplaceApproved: replaceApprovedRepairIds.has(prop.questionId),
+                            });
+                            if ("error" in res) {
+                              setError(res.message ?? t("answersReview.errors.saveFailed"));
+                              setStructureCollapseConfirmedIds((prev) => {
+                                const next = new Set(prev);
+                                next.delete(prop.questionId);
+                                return next;
+                              });
+                              return;
+                            }
+                            setRepairNotice(
+                              t("answersReview.structureAppliedNotice", {
+                                parentKey: decisionParentKey,
+                              }),
+                            );
+                            setRepairProposals((prev) =>
+                              (prev ?? []).filter((p) => p.questionId !== prop.questionId),
+                            );
+                            setStructureCollapseConfirmedIds((prev) => {
+                              const next = new Set(prev);
+                              next.delete(prop.questionId);
+                              return next;
+                            });
+                            router.refresh();
+                            reload(null);
+                          });
+                        }}
+                      >
+                        {confirmed
+                          ? t("answersReview.applying")
+                          : t("answersReview.structureUseAsMarkingPoints", {
+                              parentKey: decisionParentKey,
+                            })}
+                      </button>
+                      <button
+                        type="button"
+                        className={cn(styles.btn, styles.btnSecondary)}
+                        disabled={pending}
+                        data-testid={`keep-as-separate-${prop.questionId}`}
+                        onClick={() => {
+                          startTransition(async () => {
+                            const res = await keepTheoryStructureAsSeparatePartsAction({
+                              paperId,
+                              questionId: prop.questionId,
+                              parentKey: decisionParentKey,
+                            });
+                            if ("error" in res) {
+                              setError(t("answersReview.errors.saveFailed"));
+                              return;
+                            }
+                            setRepairNotice(
+                              t("answersReview.structureKeptNotice", {
+                                parentKey: decisionParentKey,
+                              }),
+                            );
+                            setRepairProposals((prev) =>
+                              (prev ?? []).filter((p) => p.questionId !== prop.questionId),
+                            );
+                            router.refresh();
+                            reload(null);
+                          });
+                        }}
+                      >
+                        {t("answersReview.structureKeepSeparate")}
+                      </button>
+                    </div>
+                  ) : null}
+                  {prop.incompletePartKeys?.length ? (
+                    <div className={styles.meta} data-testid="repair-incomplete-parts">
+                      Needs evidence: {prop.incompletePartKeys.map((k) => `(${k.split(".").join(")(")})`).join(", ")}
+                    </div>
+                  ) : null}
+                  {prop.splitLabelledDefinitions?.assignments?.length ? (
+                    <div className={styles.meta} data-testid="repair-split-preview">
+                      {prop.splitLabelledDefinitions.assignments.map((a) => (
+                        <div key={a.partKey}>
+                          ({a.partKey.split(".").join(")(")}) Proposed: &ldquo;{a.excerpt.slice(0, 140)}&rdquo;
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                  {prop.embeddedAnswersInPrompt ? (
+                    <div className={styles.meta} data-testid="repair-embedded-preview">
+                      <div>
+                        Student prompt: &ldquo;{prop.embeddedAnswersInPrompt.retainedPrompt.slice(0, 160)}&rdquo;
+                      </div>
+                      <div>
+                        Move {prop.embeddedAnswersInPrompt.answers.length} explanations into the marking guide
+                        {prop.embeddedAnswersInPrompt.capCount
+                          ? ` (credit capped at ${prop.embeddedAnswersInPrompt.capCount} distinct explained ways)`
+                          : ""}
+                        .
+                      </div>
+                    </div>
+                  ) : null}
+                  {prop.proposedModelAnswer && !structureGroup && !ambiguous ? (
+                    <div className={styles.meta}>
+                      Proposed: &ldquo;{prop.proposedModelAnswer.slice(0, 180)}&rdquo;
+                      {prop.proposedStudentMaximum != null ? ` · Student max: ${prop.proposedStudentMaximum}` : ""}
+                    </div>
+                  ) : null}
+                  {prop.isApproved && prop.status === "clear_match" ? (
+                    <label style={{ display: "inline-flex", gap: "0.4rem", alignItems: "center", marginTop: "0.25rem" }}>
+                      <input
+                        type="checkbox"
+                        checked={replaceApprovedRepairIds.has(prop.questionId)}
+                        onChange={() => {
+                          setReplaceApprovedRepairIds((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(prop.questionId)) next.delete(prop.questionId);
+                            else next.add(prop.questionId);
+                            return next;
+                          });
+                        }}
+                      />
+                      Replace existing approved guide
+                    </label>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
         </div>
       ) : null}
@@ -1447,6 +1715,8 @@ export function ExamPaperAnswersReview({
               setPrepareNotice(null);
               setApprovalReport(null);
               setRepairProposals(null);
+              structureAutoLoadRef.current = false;
+              setStructureCollapseConfirmedIds(new Set());
               router.refresh();
               reload(null);
             }}
@@ -1475,6 +1745,24 @@ export function ExamPaperAnswersReview({
           data-testid="paper-approval-report"
           style={{ marginBottom: "0.75rem" }}
         >
+          {(() => {
+            const groupedNeeds =
+              approvalReport.needsReview.length > 0
+                ? groupAnswerShapedNeedsReviewItems(
+                    approvalReport.needsReview,
+                    (rows ?? []).map((r) => ({
+                      questionId: r.questionId,
+                      questionText: r.questionText || r.promptSnippet || "",
+                      modelAnswer: r.modelAnswer,
+                      parts: (r.parts ?? []).map((p) => ({ key: p.partKey, prompt: p.prompt })),
+                    })),
+                  )
+                : [];
+            const needsReviewCount = groupedNeeds.some((g) => g.structureGroup)
+              ? groupedNeeds.length
+              : approvalReport.needsReview.length;
+            return (
+              <>
           <p className={common.label} style={{ marginBottom: "0.35rem" }}>
             {approvalReport.failedToSave.length === 0 &&
             approvalReport.needsReview.length === 0 &&
@@ -1483,45 +1771,79 @@ export function ExamPaperAnswersReview({
               : t("answersReview.approvalReportSummary", {
                   newlyApproved: approvalReport.newlyApproved,
                   alreadyApproved: approvalReport.alreadyApproved,
-                  needsReview: approvalReport.needsReview.length,
+                  needsReview: needsReviewCount,
                   failedToSave: approvalReport.failedToSave.length,
                 })}
           </p>
           {approvalReport.needsReview.length > 0 ? (
             <div style={{ marginTop: "0.4rem" }} data-testid="paper-approval-needs-review">
-              <p style={{ fontWeight: 600, fontSize: "0.86rem", marginBottom: "0.25rem" }}>
-                {t("answersReview.needsReviewListHeading", { count: approvalReport.needsReview.length })}
-              </p>
-              <ul style={{ margin: 0, paddingLeft: "1.1rem", display: "flex", flexDirection: "column", gap: "0.45rem" }}>
-                {approvalReport.needsReview.map((item, idx) => {
-                  const fullLabel = `${item.questionLabel}${item.partLabel}`;
-                  return (
-                    <li key={`${item.questionId}-${item.partKey}-${idx}`} style={{ fontSize: "0.86rem" }}>
-                      <div>
-                        <strong>{fullLabel}</strong>
-                        {item.prompt ? <span> — {item.prompt}</span> : null}
-                      </div>
-                      {item.sourceExcerpt ? (
-                        <div className={styles.meta} style={{ fontSize: "0.8rem" }}>
-                          {t("answersReview.sourceExcerptLabel")}: “{item.sourceExcerpt}”
-                        </div>
-                      ) : null}
-                      <div>
-                        <a
-                          href={`#${item.editorId}`}
-                          className={styles.linkButton}
-                          onClick={(event) => {
-                            event.preventDefault();
-                            jumpToEditor(item.editorId);
-                          }}
-                        >
-                          {t("answersReview.editUnresolvedPart", { part: fullLabel })}
-                        </a>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
+                    <p style={{ fontWeight: 600, fontSize: "0.86rem", marginBottom: "0.25rem" }}>
+                      {groupedNeeds.some((g) => g.structureGroup)
+                        ? t("answersReview.needsReviewGroupsHeading", {
+                            count: groupedNeeds.length,
+                          })
+                        : t("answersReview.needsReviewListHeading", {
+                            count: groupedNeeds.length,
+                          })}
+                    </p>
+                    <ul
+                      style={{
+                        margin: 0,
+                        paddingLeft: "1.1rem",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "0.45rem",
+                      }}
+                    >
+                      {groupedNeeds.map((item, idx) => {
+                        const fullLabel = `${item.questionLabel}${item.partLabel}`;
+                        const reviewLabel = item.structureGroup
+                          ? t("answersReview.structureReviewAction", {
+                              label: `${item.questionLabel.match(/Q\d+/i)?.[0] ?? item.questionLabel}${item.partLabel}`,
+                            })
+                          : t("answersReview.editUnresolvedPart", { part: fullLabel });
+                        return (
+                          <li
+                            key={`${item.questionId}-${item.partKey}-${idx}`}
+                            style={{ fontSize: "0.86rem" }}
+                            data-testid={
+                              item.structureGroup
+                                ? `needs-review-group-${item.questionId}-${item.partKey}`
+                                : undefined
+                            }
+                          >
+                            <div>
+                              <strong>{fullLabel}</strong>
+                              {item.prompt ? <span> — {item.prompt}</span> : null}
+                            </div>
+                            {item.sourceExcerpt ? (
+                              <div className={styles.meta} style={{ fontSize: "0.8rem" }}>
+                                {t("answersReview.sourceExcerptLabel")}: “{item.sourceExcerpt}”
+                              </div>
+                            ) : null}
+                            <div>
+                              <a
+                                href={`#${item.editorId}`}
+                                className={styles.linkButton}
+                                onClick={(event) => {
+                                  event.preventDefault();
+                                  const panel = document.querySelector(
+                                    `[data-testid="repair-proposal-${item.questionId}"]`,
+                                  );
+                                  if (item.structureGroup && panel instanceof HTMLElement) {
+                                    panel.scrollIntoView({ behavior: "smooth", block: "center" });
+                                    return;
+                                  }
+                                  jumpToEditor(item.editorId);
+                                }}
+                              >
+                                {reviewLabel}
+                              </a>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
             </div>
           ) : null}
           {approvalReport.failedToSave.length > 0 ? (
@@ -1538,6 +1860,9 @@ export function ExamPaperAnswersReview({
               </ul>
             </div>
           ) : null}
+              </>
+            );
+          })()}
         </div>
       ) : null}
       {error ? (

@@ -1,0 +1,102 @@
+﻿{
+  "prompt": "",
+  "sourceLabel": "1",
+  "section": "SECTION A — THE ENVIRONMENT",
+  "totalMarks": null,
+  "parts": [
+    {
+      "stableKey": "a",
+      "label": "a",
+      "prompt": "Explain the concept false identity.",
+      "order": 1,
+      "marks": null,
+      "parts": [],
+      "suggestion": {
+        "blocks": [
+          {
+            "text": "False identity"
+          },
+          {
+            "text": "False identity is a situation where a person hides his/her identity and pretends to be what he/she is not."
+          }
+        ]
+      }
+    },
+    {
+      "stableKey": "b",
+      "label": "b",
+      "prompt": "Describe four ways by which an individual can build self-confidence.",
+      "order": 2,
+      "marks": null,
+      "parts": [
+        {
+          "stableKey": "b/i",
+          "label": "i",
+          "prompt": "Making effective use of the home environment",
+          "order": 1,
+          "marks": null,
+          "parts": []
+        },
+        {
+          "stableKey": "b/ii",
+          "label": "ii",
+          "prompt": "Making use of encouragement from teachers and friends",
+          "order": 2,
+          "marks": null,
+          "parts": []
+        },
+        {
+          "stableKey": "b/iii",
+          "label": "iii",
+          "prompt": "Self-determination and having a positive self-image",
+          "order": 3,
+          "marks": null,
+          "parts": []
+        },
+        {
+          "stableKey": "b/iv",
+          "label": "iv",
+          "prompt": "Taking leadership roles",
+          "order": 4,
+          "marks": null,
+          "parts": []
+        },
+        {
+          "stableKey": "b/v",
+          "label": "v",
+          "prompt": "Emulating good role models",
+          "order": 5,
+          "marks": null,
+          "parts": []
+        },
+        {
+          "stableKey": "b/vi",
+          "label": "vi",
+          "prompt": "Going through guidance and counselling",
+          "order": 6,
+          "marks": null,
+          "parts": []
+        }
+      ],
+      "suggestion": {
+        "blocks": [
+          {
+            "text": "How the individual develops self-confidence"
+          }
+        ]
+      }
+    }
+  ]
+}
+node : (node:11188) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of 
+file:///C:/Users/Effah/EXAMS%20PREP%20SOLUTIONS/src/lib/import/docx/index.ts is not specified and it doesn't parse as 
+CommonJS.
+At line:1 char:1
++ node --experimental-strip-types -e "
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ((node:11188) [M...se as CommonJS.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to C:\Users\Effah\EXAMS PREP SOLUTIONS\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
