@@ -48,7 +48,8 @@ export type TheoryGuideRepairProposal = {
   sourceExcerpt: string;
   /** Proposed repaired structure (null when reliable source is missing). */
   proposedModelAnswer: string | null;
-  proposedPoints: { text: string; marks: number }[];
+  /** Each point must name its destination part when applied via collapse RPC. */
+  proposedPoints: { text: string; marks: number; partKey?: string }[];
   proposedStudentMaximum: number | null;
   /** Subpart keys to collapse into their parent prompt (e.g. b.i..b.v -> b). */
   collapseSubparts?: {
@@ -172,7 +173,15 @@ export function planTheoryGuideRepair(
   }
 
   let collapseSubparts: TheoryGuideRepairProposal["collapseSubparts"] | undefined;
-  let proposedPoints = q.points.map((pt) => ({ ...pt }));
+  let proposedPoints: TheoryGuideRepairProposal["proposedPoints"] = q.points.map((pt) => {
+    const m = /^\(([a-h])\)(?:\((i{1,3}|iv|v|vi{0,3})\))?/i.exec(pt.text.trim());
+    const partKey = m
+      ? m[2]
+        ? `${m[1].toLowerCase()}.${m[2].toLowerCase()}`
+        : m[1].toLowerCase()
+      : undefined;
+    return { text: pt.text, marks: pt.marks, ...(partKey ? { partKey } : {}) };
+  });
   let proposedModelAnswer: string | null = q.modelAnswer.trim() || null;
 
   for (const [parentKey, children] of childrenByParent.entries()) {
@@ -201,17 +210,22 @@ export function planTheoryGuideRepair(
       // Replace any existing points for those bogus subparts with the consolidated guide
       const removedSet = new Set(children.map((c) => c.key.toLowerCase()));
       const keptPoints = proposedPoints.filter((pt) => {
+        const key = (pt.partKey ?? "").toLowerCase();
+        if (key && removedSet.has(key)) return false;
         const m = /^\(([a-h])\)\((i{1,3}|iv|v|vi{0,3})\)/i.exec(pt.text.trim());
         if (!m) return true;
         return !removedSet.has(`${m[1].toLowerCase()}.${m[2].toLowerCase()}`);
       });
-      const existingConsolidated = keptPoints.some((pt) =>
-        pt.text.toLowerCase().startsWith(`(${parentKey.toLowerCase()})`),
+      const existingConsolidated = keptPoints.some(
+        (pt) =>
+          (pt.partKey ?? "").toLowerCase() === parentKey.toLowerCase() ||
+          pt.text.toLowerCase().startsWith(`(${parentKey.toLowerCase()})`),
       );
       if (!existingConsolidated) {
         keptPoints.push({
           text: `${capPrefix}${cleanedAnswers.join("; ")}`,
           marks: cappedMax,
+          partKey: parentKey,
         });
       }
       proposedPoints = keptPoints;

@@ -1301,17 +1301,27 @@ export async function applyPaperTheoryGuideRepairsAction(input: {
       const parentMarks = prop.collapseSubparts.capCount
         ? prop.collapseSubparts.capCount * 2
         : null;
+      // Whole-guide replacement: every point must name an explicit destination part key.
+      const guidePoints = prop.proposedPoints.map((pt, index) => {
+        const partKey = (pt.partKey ?? "").trim() || prop.collapseSubparts!.parentKey;
+        return {
+          point_text: pt.text,
+          marks: pt.marks,
+          display_order: index + 1,
+          part_key: partKey.replace(/\./g, "/"),
+        };
+      });
+      if (guidePoints.some((pt) => !pt.part_key)) {
+        failed += 1;
+        continue;
+      }
       const { error: repairErr } = await supabase.rpc("admin_collapse_theory_answer_subparts", {
         p_question_id: prop.questionId,
         p_parent_key: parentDbKey,
         p_remove_keys: dbKeys,
         p_parent_marks: parentMarks,
         p_model_answer: prop.proposedModelAnswer,
-        p_marking_points: prop.proposedPoints.map((pt, index) => ({
-          point_text: pt.text,
-          marks: pt.marks,
-          display_order: index + 1,
-        })),
+        p_marking_points: guidePoints,
       });
       if (repairErr) {
         failed += 1;

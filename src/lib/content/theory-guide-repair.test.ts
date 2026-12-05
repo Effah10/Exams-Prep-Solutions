@@ -134,6 +134,7 @@ test("Social Studies Q4(b) collapses 5 numbered acceptable answers into one capp
   assert.equal(proposal.proposedStudentMaximum, 12);
   assert.equal(proposal.proposedPoints.length, 1);
   assert.equal(proposal.proposedPoints[0].marks, 8);
+  assert.equal(proposal.proposedPoints[0].partKey, "b");
   assert.match(proposal.proposedPoints[0].text, /Any 4 distinct justified reasons/i);
   assert.match(proposal.proposedPoints[0].text, /Discovery and building aware of individual's weakness/i);
   assert.match(proposal.proposedPoints[0].text, /It helps the individual to make the right decision/i);

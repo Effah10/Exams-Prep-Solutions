@@ -5,7 +5,8 @@
  * Tests:
  * 1) Mixed invalid removal keys (b/i + a/i under parent b) → reject, zero changes
  * 2) Force guide-save failure after structure would otherwise change → original intact
- * 3) Successful Q4(b) collapse with atomic guide save
+ * 3) Successful Q4(b) collapse with atomic guide save + part_id join asserts
+ * 4) Both guide arguments omitted → reject, zero changes
  */
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -99,13 +100,22 @@ async function seedDisposableQ4(suffix) {
         [question.id],
       )
     ).rows[0];
-    await db.query(
-      `insert into theory_question_parts (question_id, parent_part_id, stable_key, source_label, prompt, display_order, marks)
-       values
-         ($1::uuid, $2::uuid, 'a/i', 'i', 'What is self-identity?', 1, 2),
-         ($1::uuid, $2::uuid, 'a/ii', 'ii', 'Highlight two ways the concept self can be expressed in an individual.', 2, 2)`,
-      [question.id, partA.id],
-    );
+    const partAi = (
+      await db.query(
+        `insert into theory_question_parts (question_id, parent_part_id, stable_key, source_label, prompt, display_order, marks)
+         values ($1::uuid, $2::uuid, 'a/i', 'i', 'What is self-identity?', 1, 2)
+         returning id::text`,
+        [question.id, partA.id],
+      )
+    ).rows[0];
+    const partAii = (
+      await db.query(
+        `insert into theory_question_parts (question_id, parent_part_id, stable_key, source_label, prompt, display_order, marks)
+         values ($1::uuid, $2::uuid, 'a/ii', 'ii', 'Highlight two ways the concept self can be expressed in an individual.', 2, 2)
+         returning id::text`,
+        [question.id, partA.id],
+      )
+    ).rows[0];
 
     const partB = (
       await db.query(
@@ -127,13 +137,23 @@ async function seedDisposableQ4(suffix) {
       [question.id, partB.id],
     );
 
-    await db.query(
-      `insert into theory_marking_points (question_id, point_text, marks, display_order)
-       values
-         ($1::uuid, '(a)(i) Self-identity is how an individual perceives themselves in relation to their values and roles.', 2, 1),
-         ($1::uuid, '(a)(ii) Any 2 acceptable: cultural affiliation; moral choices; personality.', 2, 2)`,
-      [question.id],
-    );
+    // Unaffected parts store their part_id up front so repair must preserve those links.
+    const pointAi = (
+      await db.query(
+        `insert into theory_marking_points (question_id, part_id, point_text, marks, display_order)
+         values ($1::uuid, $2::uuid, '(a)(i) Self-identity is how an individual perceives themselves in relation to their values and roles.', 2, 1)
+         returning id::text, part_id::text`,
+        [question.id, partAi.id],
+      )
+    ).rows[0];
+    const pointAii = (
+      await db.query(
+        `insert into theory_marking_points (question_id, part_id, point_text, marks, display_order)
+         values ($1::uuid, $2::uuid, '(a)(ii) Any 2 acceptable: cultural affiliation; moral choices; personality.', 2, 2)
+         returning id::text, part_id::text`,
+        [question.id, partAii.id],
+      )
+    ).rows[0];
 
     await db.query(
       `insert into theory_suggested_solutions (question_id, part_id, stable_key, extracted_content, working_content, provenance)
@@ -147,7 +167,16 @@ async function seedDisposableQ4(suffix) {
     );
 
     await db.query("commit");
-    return { paperId: paper.id, questionId: question.id, parentBId: partB.id, originalModel: question.model_answer };
+    return {
+      paperId: paper.id,
+      questionId: question.id,
+      parentBId: partB.id,
+      partAiId: partAi.id,
+      partAiiId: partAii.id,
+      pointAiId: pointAi.id,
+      pointAiiId: pointAii.id,
+      originalModel: question.model_answer,
+    };
   } catch (err) {
     await db.query("rollback");
     throw err;
@@ -182,6 +211,18 @@ async function snapshot(questionId) {
   return { parts, points, suggested, model, bMarks, partKeys: parts.map((p) => p.stable_key) };
 }
 
+async function markingPointLinks(questionId) {
+  const { rows } = await db.query(
+    `select tp.stable_key, mp.marks::numeric as marks, mp.id::text as point_id, mp.part_id::text as part_id
+     from theory_marking_points mp
+     join theory_question_parts tp on tp.id = mp.part_id
+     where mp.question_id = $1::uuid
+     order by tp.stable_key, mp.display_order`,
+    [questionId],
+  );
+  return rows;
+}
+
 async function asAdmin(sql, params = []) {
   await db.query("begin");
   try {
@@ -213,7 +254,7 @@ async function asAdmin(sql, params = []) {
       [
         seeded.questionId,
         "should never save",
-        JSON.stringify([{ point_text: "should never save", marks: 8, display_order: 1 }]),
+        JSON.stringify([{ part_key: "b", point_text: "should never save", marks: 8, display_order: 1 }]),
       ],
     );
   } catch (err) {
@@ -239,7 +280,7 @@ async function asAdmin(sql, params = []) {
   let rejected = false;
   try {
     // Valid removal keys, but invalid marking points (marks <= 0) force failure
-    // after structure would otherwise change — transaction must roll back entirely.
+    // before any child solutions are deleted — transaction must leave original intact.
     await asAdmin(
       `select public.admin_collapse_theory_answer_subparts(
          $1::uuid, 'b', array['b/i','b/ii','b/iii','b/iv','b/v'], 8::numeric,
@@ -249,7 +290,7 @@ async function asAdmin(sql, params = []) {
       [
         seeded.questionId,
         "(b) replacement that must roll back",
-        JSON.stringify([{ point_text: "invalid zero marks", marks: 0, display_order: 1 }]),
+        JSON.stringify([{ part_key: "b", point_text: "invalid zero marks", marks: 0, display_order: 1 }]),
       ],
     );
   } catch (err) {
@@ -268,23 +309,26 @@ async function asAdmin(sql, params = []) {
 }
 
 // ---------------------------------------------------------------------------
-// Test 3: successful Q4(b) collapse + atomic guide save
+// Test 3: successful Q4(b) collapse + atomic guide save + part_id links
 // ---------------------------------------------------------------------------
 {
   const seeded = await seedDisposableQ4("success-q4");
   const guide = [
     {
+      part_key: "b",
       point_text:
         "(b) Any 4 distinct justified reasons (capped at 8 marks): Discovery of weakness; Discovery of strengths; Relate/communicate; Understand/accept; Right decisions",
       marks: 8,
       display_order: 1,
     },
     {
+      part_key: "a/i",
       point_text: "(a)(i) Self-identity is how an individual perceives themselves.",
       marks: 2,
       display_order: 2,
     },
     {
+      part_key: "a/ii",
       point_text: "(a)(ii) Any 2 acceptable: cultural affiliation; moral choices.",
       marks: 2,
       display_order: 3,
@@ -309,11 +353,56 @@ async function asAdmin(sql, params = []) {
   const after = await snapshot(seeded.questionId);
   assert(JSON.stringify(after.partKeys) === JSON.stringify(["a", "a/i", "a/ii", "b"]), `test 3 keys: ${after.partKeys}`);
   assert(after.bMarks === "8.00" || after.bMarks === "8", `test 3 b marks: ${after.bMarks}`);
-  assert(after.points.length === 3, `test 3 points length ${after.points.length}`);
-  assert(after.points.reduce((s, p) => s + Number(p.marks), 0) === 12, "test 3 total marks not 12");
   assert(after.suggested === 0, "test 3 suggested solutions not cleared");
-  assert(/Any 4 distinct justified reasons/.test(after.points[0].point_text), "test 3 missing capped guide");
-  console.log("TEST 3 PASS: successful Q4(b) collapse + atomic guide save");
+
+  // Labels / total-of-12 alone are insufficient — assert actual part_id links.
+  const links = await markingPointLinks(seeded.questionId);
+  assert(links.length === 3, `test 3 expected 3 linked points, got ${links.length}`);
+  const byKey = new Map();
+  for (const row of links) {
+    assert(!byKey.has(row.stable_key), `test 3 duplicate marking point for ${row.stable_key}`);
+    byKey.set(row.stable_key, row);
+  }
+  assert(Number(byKey.get("a/i")?.marks) === 2, `test 3 a/i marks: ${byKey.get("a/i")?.marks}`);
+  assert(Number(byKey.get("a/ii")?.marks) === 2, `test 3 a/ii marks: ${byKey.get("a/ii")?.marks}`);
+  assert(Number(byKey.get("b")?.marks) === 8, `test 3 b marks link: ${byKey.get("b")?.marks}`);
+  assert(byKey.get("a/i")?.part_id === seeded.partAiId, "test 3 a/i part_id not preserved");
+  assert(byKey.get("a/ii")?.part_id === seeded.partAiiId, "test 3 a/ii part_id not preserved");
+  assert(byKey.get("a/i")?.point_id === seeded.pointAiId, "test 3 a/i marking-point row was replaced");
+  assert(byKey.get("a/ii")?.point_id === seeded.pointAiiId, "test 3 a/ii marking-point row was replaced");
+  assert(/Any 4 distinct justified reasons/.test(String(after.points.find((p) => Number(p.marks) === 8)?.point_text ?? "")), "test 3 missing capped guide");
+  console.log("TEST 3 PASS: successful Q4(b) collapse; part_id links a/i→2, a/ii→2, b→8");
+}
+
+// ---------------------------------------------------------------------------
+// Test 4: both guide arguments omitted → reject, zero changes
+// ---------------------------------------------------------------------------
+{
+  const seeded = await seedDisposableQ4("omit-guide");
+  const before = await snapshot(seeded.questionId);
+  const beforeLinks = await markingPointLinks(seeded.questionId);
+  let rejected = false;
+  try {
+    await asAdmin(
+      `select public.admin_collapse_theory_answer_subparts(
+         $1::uuid, 'b', array['b/i','b/ii','b/iii','b/iv','b/v'], 8::numeric
+       )`,
+      [seeded.questionId],
+    );
+  } catch (err) {
+    rejected = /REPAIR_GUIDE_REQUIRED|REPAIR_GUIDE_INVALID/.test(String(err.message || err));
+    assert(rejected, `expected REPAIR_GUIDE_REQUIRED, got: ${err.message || err}`);
+  }
+  assert(rejected, "test 4 should have rejected omitted guide");
+  const after = await snapshot(seeded.questionId);
+  const afterLinks = await markingPointLinks(seeded.questionId);
+  assert(JSON.stringify(after.partKeys) === JSON.stringify(before.partKeys), "test 4 parts changed");
+  assert(after.suggested === before.suggested, "test 4 suggested solutions changed");
+  assert(JSON.stringify(after.points) === JSON.stringify(before.points), "test 4 marking points changed");
+  assert(after.model === before.model, "test 4 model answer changed");
+  assert(after.bMarks === before.bMarks, "test 4 parent marks changed");
+  assert(JSON.stringify(afterLinks) === JSON.stringify(beforeLinks), "test 4 part_id links changed");
+  console.log("TEST 4 PASS: omitted guide args rejected with zero changes");
 }
 
 await db.end();
