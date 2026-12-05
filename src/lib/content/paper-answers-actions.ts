@@ -1293,24 +1293,32 @@ export async function applyPaperTheoryGuideRepairsAction(input: {
       continue;
     }
 
-    // Collapse mistaken numbered-answer subparts via the supported structure RPC
-    // (keeps theory_structure_before_write() trigger enabled; atomic rollback on failure).
+    // Collapse structure + save replacement guide in ONE RPC transaction
+    // (keeps theory_structure_before_write() enabled; rolls back on any failure).
     if (prop.collapseSubparts && prop.collapseSubparts.removedSubpartKeys.length > 0) {
       const dbKeys = prop.collapseSubparts.removedSubpartKeys.map((k) => k.replace(/\./g, "/"));
       const parentDbKey = prop.collapseSubparts.parentKey.replace(/\./g, "/");
       const parentMarks = prop.collapseSubparts.capCount
         ? prop.collapseSubparts.capCount * 2
         : null;
-      const { error: collapseErr } = await supabase.rpc("admin_collapse_theory_answer_subparts", {
+      const { error: repairErr } = await supabase.rpc("admin_collapse_theory_answer_subparts", {
         p_question_id: prop.questionId,
         p_parent_key: parentDbKey,
         p_remove_keys: dbKeys,
         p_parent_marks: parentMarks,
+        p_model_answer: prop.proposedModelAnswer,
+        p_marking_points: prop.proposedPoints.map((pt, index) => ({
+          point_text: pt.text,
+          marks: pt.marks,
+          display_order: index + 1,
+        })),
       });
-      if (collapseErr) {
+      if (repairErr) {
         failed += 1;
         continue;
       }
+      repaired += 1;
+      continue;
     }
 
     const { data: qRow } = await supabase
