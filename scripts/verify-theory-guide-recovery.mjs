@@ -135,8 +135,43 @@ async function seedQuestion({ title, modelAnswer, withAiPoints, withSsPoints, wi
            'extracted_suggestion')`,
         [question.id, aii.id, combined],
       );
+      // Sibling branch (b) must remain untouched by an (a)(i)/(a)(ii) split.
+      const partB = (
+        await db.query(
+          `insert into theory_question_parts (question_id, stable_key, source_label, prompt, display_order, marks)
+           values ($1::uuid, 'b', 'b', 'State one benefit of economic independence.', 2, 3)
+           returning id::text`,
+          [question.id],
+        )
+      ).rows[0];
+      await db.query(
+        `insert into theory_suggested_solutions (question_id, part_id, stable_key, extracted_content, working_content, provenance)
+         values ($1::uuid, $2::uuid, 'b',
+           jsonb_build_object('blocks', jsonb_build_array(jsonb_build_object('text', 'Part (b) source must stay intact.'))),
+           jsonb_build_object('blocks', jsonb_build_array(jsonb_build_object('text', 'Part (b) source must stay intact.'))),
+           'extracted_suggestion')`,
+        [question.id, partB.id],
+      );
+      const pointB = (
+        await db.query(
+          `insert into theory_marking_points (question_id, part_id, point_text, marks, display_order)
+           values ($1::uuid, $2::uuid, '(b) Benefit of economic independence remains on part b.', 3, 1)
+           returning id::text, point_text, marks::text, part_id::text`,
+          [question.id, partB.id],
+        )
+      ).rows[0];
       await db.query("commit");
-      return { paperId: paper.id, questionId: question.id, partAiId: ai.id, partAiiId: aii.id, combined };
+      return {
+        paperId: paper.id,
+        questionId: question.id,
+        partAiId: ai.id,
+        partAiiId: aii.id,
+        partBId: partB.id,
+        pointBId: pointB.id,
+        pointBText: pointB.point_text,
+        pointBMarks: pointB.marks,
+        combined,
+      };
     }
 
     const partA = (
@@ -427,8 +462,106 @@ function partsFor(seed, extra = {}) {
   console.log("TEST 2 PASS: recoverable Q4 collapsed; part links a/i→2, a/ii→2, b→8; no b/* children");
 }
 
+async function snapshotGuide(questionId) {
+  const model = (await db.query(`select model_answer from questions where id = $1::uuid`, [questionId])).rows[0]
+    .model_answer;
+  const suggestions = (
+    await db.query(
+      `select tp.stable_key, tss.working_content->'blocks'->0->>'text' as text
+       from theory_suggested_solutions tss
+       join theory_question_parts tp on tp.id = tss.part_id
+       where tss.question_id = $1::uuid and tss.part_id is not null
+       order by tp.stable_key, tss.id`,
+      [questionId],
+    )
+  ).rows;
+  const points = (
+    await db.query(
+      `select tp.stable_key, mp.id::text as id, mp.point_text, mp.marks::text
+       from theory_marking_points mp
+       join theory_question_parts tp on tp.id = mp.part_id
+       where mp.question_id = $1::uuid
+       order by tp.stable_key, mp.display_order, mp.id`,
+      [questionId],
+    )
+  ).rows;
+  return { model, suggestions, points };
+}
+
 // ---------------------------------------------------------------------------
-// 3) Q7 labelled split apply + reload + idempotent
+// 3a) Migration 131 rejects answers a/i+a/ii with a marking point targeting b
+// ---------------------------------------------------------------------------
+{
+  const seeded = await seedQuestion({
+    title: "SS recovery 131 reject point-b",
+    modelAnswer: "original model must stay",
+    withQ7: true,
+  });
+  const before = await snapshotGuide(seeded.questionId);
+  let rejected = false;
+  try {
+    await asAdmin(
+      `select public.admin_apply_theory_part_answer_splits($1::uuid, $2::text, $3::jsonb, $4::jsonb)`,
+      [
+        seeded.questionId,
+        "should never save",
+        JSON.stringify([{ part_key: "b", point_text: "(b) wrong destination", marks: 3, display_order: 1 }]),
+        JSON.stringify([
+          { part_key: "a/i", text: "Political Independence: should not write" },
+          { part_key: "a/ii", text: "Economic Independence: should not write" },
+        ]),
+      ],
+    );
+  } catch (err) {
+    rejected = /REPAIR_GUIDE_INVALID/.test(String(err.message || err));
+    assert(rejected, `expected REPAIR_GUIDE_INVALID, got: ${err.message || err}`);
+  }
+  assert(rejected, "131 mismatched destinations should reject");
+  const after = await snapshotGuide(seeded.questionId);
+  assert(JSON.stringify(after) === JSON.stringify(before), "131 mismatched destinations mutated data");
+  console.log("TEST 3a PASS: answers a/i+a/ii with point on b rejected; guide unchanged");
+}
+
+// ---------------------------------------------------------------------------
+// 3b) Migration 131 rejects duplicate answers for a/i including a.i spelling
+// ---------------------------------------------------------------------------
+{
+  const seeded = await seedQuestion({
+    title: "SS recovery 131 reject dup-ai",
+    modelAnswer: "original model must stay",
+    withQ7: true,
+  });
+  const before = await snapshotGuide(seeded.questionId);
+  let rejected = false;
+  try {
+    await asAdmin(
+      `select public.admin_apply_theory_part_answer_splits($1::uuid, $2::text, $3::jsonb, $4::jsonb)`,
+      [
+        seeded.questionId,
+        "should never save",
+        JSON.stringify([
+          { part_key: "a/i", point_text: "(a)(i) Political", marks: 2, display_order: 1 },
+          { part_key: "a/ii", point_text: "(a)(ii) Economic", marks: 2, display_order: 2 },
+        ]),
+        JSON.stringify([
+          { part_key: "a/i", text: "Political Independence: first" },
+          { part_key: "a.i", text: "Political Independence: duplicate via dot spelling" },
+          { part_key: "a/ii", text: "Economic Independence: second" },
+        ]),
+      ],
+    );
+  } catch (err) {
+    rejected = /REPAIR_GUIDE_INVALID/.test(String(err.message || err));
+    assert(rejected, `expected REPAIR_GUIDE_INVALID, got: ${err.message || err}`);
+  }
+  assert(rejected, "131 duplicate a/i answers should reject");
+  const after = await snapshotGuide(seeded.questionId);
+  assert(JSON.stringify(after) === JSON.stringify(before), "131 duplicate answers mutated data");
+  console.log("TEST 3b PASS: duplicate a/i + a.i answers rejected; guide unchanged");
+}
+
+// ---------------------------------------------------------------------------
+// 3) Q7 labelled split apply + reload + idempotent; part (b) untouched
 // ---------------------------------------------------------------------------
 {
   const seeded = await seedQuestion({
@@ -436,6 +569,17 @@ function partsFor(seed, extra = {}) {
     modelAnswer: "",
     withQ7: true,
   });
+  const beforeB = (
+    await db.query(
+      `select tss.working_content->'blocks'->0->>'text' as text, mp.id::text as point_id, mp.point_text, mp.marks::text
+       from theory_question_parts tp
+       left join theory_suggested_solutions tss on tss.part_id = tp.id
+       left join theory_marking_points mp on mp.part_id = tp.id
+       where tp.question_id = $1::uuid and tp.stable_key = 'b'`,
+      [seeded.questionId],
+    )
+  ).rows[0];
+
   const proposal = planTheoryGuideRepair({
     questionId: seeded.questionId,
     paperId: seeded.paperId,
@@ -447,6 +591,7 @@ function partsFor(seed, extra = {}) {
     parts: [
       { key: "a.i", label: "i", prompt: "Political independence;", marks: 2, answer: null },
       { key: "a.ii", label: "ii", prompt: "Economic independence.", marks: 2, answer: seeded.combined },
+      { key: "b", label: "b", prompt: "State one benefit of economic independence.", marks: 3, answer: beforeB.text },
     ],
     isApproved: false,
     updatedAt: new Date().toISOString(),
@@ -475,7 +620,7 @@ function partsFor(seed, extra = {}) {
       `select tp.stable_key, tss.working_content->'blocks'->0->>'text' as text
        from theory_suggested_solutions tss
        join theory_question_parts tp on tp.id = tss.part_id
-       where tss.question_id = $1::uuid and tss.part_id is not null
+       where tss.question_id = $1::uuid and tss.part_id is not null and tp.stable_key in ('a/i', 'a/ii')
        order by tp.stable_key`,
       [seeded.questionId],
     )
@@ -490,12 +635,27 @@ function partsFor(seed, extra = {}) {
       `select tp.stable_key, count(*)::int as n
        from theory_marking_points mp
        join theory_question_parts tp on tp.id = mp.part_id
-       where mp.question_id = $1::uuid
+       where mp.question_id = $1::uuid and tp.stable_key in ('a/i', 'a/ii')
        group by tp.stable_key order by tp.stable_key`,
       [seeded.questionId],
     )
   ).rows;
   assert(links.every((r) => r.n === 1), `Q7 duplicate points ${JSON.stringify(links)}`);
+
+  const afterB = (
+    await db.query(
+      `select tss.working_content->'blocks'->0->>'text' as text, mp.id::text as point_id, mp.point_text, mp.marks::text
+       from theory_question_parts tp
+       left join theory_suggested_solutions tss on tss.part_id = tp.id
+       left join theory_marking_points mp on mp.part_id = tp.id
+       where tp.question_id = $1::uuid and tp.stable_key = 'b'`,
+      [seeded.questionId],
+    )
+  ).rows[0];
+  assert(afterB.text === beforeB.text, "Q7 part (b) suggested solution changed");
+  assert(afterB.point_id === beforeB.point_id, "Q7 part (b) marking-point row replaced");
+  assert(afterB.point_text === beforeB.point_text, "Q7 part (b) marking-point text changed");
+  assert(afterB.marks === beforeB.marks, "Q7 part (b) marking-point marks changed");
 
   const second = planTheoryGuideRepair({
     questionId: seeded.questionId,
@@ -508,12 +668,13 @@ function partsFor(seed, extra = {}) {
     parts: [
       { key: "a.i", label: "i", prompt: "Political independence;", marks: 2, answer: partTexts[0].text },
       { key: "a.ii", label: "ii", prompt: "Economic independence.", marks: 2, answer: partTexts[1].text },
+      { key: "b", label: "b", prompt: "State one benefit of economic independence.", marks: 3, answer: afterB.text },
     ],
     isApproved: true,
     updatedAt: new Date().toISOString(),
   });
   assert(second === null, "Q7 repair not idempotent");
-  console.log("TEST 3 PASS: Q7 definitions saved on own parts; reload idempotent; no duplicates");
+  console.log("TEST 3 PASS: Q7 split ok; part (b) untouched; reload idempotent");
 }
 
 // ---------------------------------------------------------------------------
