@@ -1135,7 +1135,7 @@ export function ExamPaperAnswersReview({
                     return;
                   }
                   setRepairNotice(
-                    `Repaired ${res.repaired}, preserved ${res.skippedApproved} approved, skipped ${res.skippedExceptions} exceptions.`,
+                    `Repaired ${res.repaired}, preserved ${res.skippedApproved} approved, skipped ${res.skippedExceptions} exceptions${res.failed ? `, failed ${res.failed}` : ""}.`,
                   );
                   setRepairProposals(null);
                   reload(null);
