@@ -12,6 +12,8 @@ export type SavedTheoryPartForRepair = {
   label: string | null;
   prompt: string;
   marks: number | null;
+  /** Saved per-part suggested / working answer when present. */
+  answer?: string | null;
 };
 
 export type SavedTheoryQuestionForRepair = {
@@ -21,7 +23,7 @@ export type SavedTheoryQuestionForRepair = {
   questionLabel: string; // e.g. "Q4"
   questionText: string;
   modelAnswer: string;
-  points: { text: string; marks: number }[];
+  points: { text: string; marks: number; partKey?: string }[];
   parts: SavedTheoryPartForRepair[];
   isApproved: boolean;
   updatedAt: string;
@@ -32,7 +34,20 @@ export type TheoryGuideRepairIssueCode =
   | "heading_only_marking_points"
   | "wrong_subject_model_answer"
   | "missing_reliable_source"
+  | "combined_labelled_definitions"
+  | "ambiguous_labelled_definitions"
+  | "incomplete_part_evidence"
   | "totals_mismatch";
+
+export type TheoryGuideRepairFailureReason =
+  | "mismatched_source"
+  | "incomplete_guide"
+  | "parts_in_use_by_attempt"
+  | "rpc_missing"
+  | "invalid_removal"
+  | "permission"
+  | "conflict"
+  | "unknown";
 
 export type TheoryGuideRepairProposal = {
   questionId: string;
@@ -51,12 +66,19 @@ export type TheoryGuideRepairProposal = {
   /** Each point must name its destination part when applied via collapse RPC. */
   proposedPoints: { text: string; marks: number; partKey?: string }[];
   proposedStudentMaximum: number | null;
+  /** Surviving leaf parts that still lack trustworthy answer evidence. */
+  incompletePartKeys: string[];
   /** Subpart keys to collapse into their parent prompt (e.g. b.i..b.v -> b). */
   collapseSubparts?: {
     parentKey: string;
     parentPrompt: string;
     removedSubpartKeys: string[];
     capCount: number | null;
+  };
+  /** Split a combined labelled-definition block across genuine sibling parts. */
+  splitLabelledDefinitions?: {
+    parentKey: string;
+    assignments: { partKey: string; excerpt: string; marks: number | null }[];
   };
 };
 
@@ -77,7 +99,7 @@ function stemToken(token: string): string {
     .replace(/(?:ing|tion|sion|ment|ness|ities|ity|ies|es|ed|s)$/i, "");
 }
 
-function distinctiveStems(text: string): Set<string> {
+export function distinctiveStems(text: string): Set<string> {
   const out = new Set<string>();
   for (const raw of text.toLowerCase().split(/[^a-z0-9]+/)) {
     if (raw.length < 4 || STOP_WORDS.has(raw)) continue;
@@ -85,6 +107,31 @@ function distinctiveStems(text: string): Set<string> {
     if (st.length >= 4 && !STOP_WORDS.has(st)) out.add(st);
   }
   return out;
+}
+
+export function sharedStemCount(a: Set<string>, b: Set<string>): number {
+  let n = 0;
+  for (const st of a) {
+    if (b.has(st)) n += 1;
+  }
+  return n;
+}
+
+export function textAlignsWithTopic(topicText: string, candidate: string): boolean {
+  const topic = distinctiveStems(topicText);
+  const cand = distinctiveStems(candidate);
+  if (cand.size === 0) return false;
+  if (topic.size < 3) return cand.size > 0;
+  return sharedStemCount(topic, cand) > 0;
+}
+
+/** Strong mismatch only — short rephrased rubrics must not be dropped for missing prompt stems. */
+export function isMismatchedSubjectText(topicText: string, candidate: string): boolean {
+  const trimmed = candidate.trim();
+  if (trimmed.length < 60) return false;
+  const topic = distinctiveStems(topicText);
+  const cand = distinctiveStems(trimmed);
+  return topic.size >= 3 && cand.size >= 4 && sharedStemCount(topic, cand) === 0;
 }
 
 const WORD_NUMBERS: Record<string, number> = {
@@ -107,11 +154,9 @@ const INTERROGATIVE_OR_COMMAND =
 export function looksLikeMistakenAnswerSubpart(prompt: string): boolean {
   const trimmed = prompt.trim();
   if (!trimmed || trimmed.endsWith("?") || INTERROGATIVE_OR_COMMAND.test(trimmed)) return false;
-  // Bold/italic markdown heading followed by colon and prose explanation (e.g. `**Discovery...:** The individual...`)
   if (/^\*{1,3}[^*]{3,140}:?\*{1,3}\s*[:—–-]\s*\S|^\*{1,3}[^*]{3,140}:\*{1,3}\s+\S/.test(trimmed)) {
     return true;
   }
-  // Long prose sentence with lead-in colon (`Heading: explanation...`)
   if (trimmed.length >= 55 && /^[A-Z][^:.?!]{3,90}:\s+\S/.test(trimmed)) {
     return true;
   }
@@ -150,6 +195,169 @@ export function isHeadingOnlyPointText(text: string, promptContext: string): boo
   return false;
 }
 
+function inferPartKeyFromPointText(text: string): string | undefined {
+  const m = /^\(([a-h])\)(?:\((i{1,3}|iv|v|vi{0,3})\))?/i.exec(text.trim());
+  if (!m) return undefined;
+  return m[2] ? `${m[1].toLowerCase()}.${m[2].toLowerCase()}` : m[1].toLowerCase();
+}
+
+function formatPartLabel(key: string): string {
+  return `(${key.split(".").join(")(")})`;
+}
+
+export function promptLabelCandidate(prompt: string): string {
+  return cleanMarkdownHeadingForGuide(prompt)
+    .replace(/[;:.]+$/g, "")
+    .replace(/^(?:what\s+is|what\s+are|define|distinguish\s+between|explain)\s+/i, "")
+    .trim();
+}
+
+/**
+ * Split a combined answer that contains explicit labels matching sibling prompts
+ * (e.g. "Political Independence: … Economic Independence: …") into per-part excerpts.
+ */
+export function splitLabelledDefinitionsAcrossSiblingParts(
+  sourceText: string,
+  siblings: readonly { key: string; prompt: string; marks: number | null }[],
+):
+  | { ok: true; assignments: { partKey: string; excerpt: string; marks: number | null }[] }
+  | { ok: false; reason: "ambiguous" | "no_labels" | "too_few_siblings" } {
+  const source = sourceText.replace(/\s+/g, " ").trim();
+  if (!source || siblings.length < 2) return { ok: false, reason: "too_few_siblings" };
+
+  const labelInfos = siblings.map((sib) => {
+    const label = promptLabelCandidate(sib.prompt);
+    return { ...sib, label };
+  });
+  if (labelInfos.some((info) => info.label.length < 4)) {
+    return { ok: false, reason: "no_labels" };
+  }
+
+  const hits: { partKey: string; marks: number | null; label: string; index: number }[] = [];
+  for (const info of labelInfos) {
+    const escaped = info.label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const re = new RegExp(`\\b${escaped}\\s*:`, "i");
+    const m = re.exec(source);
+    if (!m || m.index == null) return { ok: false, reason: "no_labels" };
+    hits.push({ partKey: info.key, marks: info.marks, label: info.label, index: m.index });
+  }
+
+  const sorted = hits.slice().sort((a, b) => a.index - b.index);
+  // Ambiguous if two labels resolve to the same index or order is not unique.
+  for (let i = 1; i < sorted.length; i += 1) {
+    if (sorted[i].index <= sorted[i - 1].index) return { ok: false, reason: "ambiguous" };
+  }
+  if (sorted.length !== siblings.length) return { ok: false, reason: "ambiguous" };
+
+  const assignments = sorted.map((hit, idx) => {
+    const end = idx + 1 < sorted.length ? sorted[idx + 1].index : source.length;
+    const excerpt = source.slice(hit.index, end).replace(/^(?:while|and|but)\s+/i, "").trim();
+    return { partKey: hit.partKey, excerpt, marks: hit.marks };
+  });
+
+  if (assignments.some((a) => a.excerpt.length < 12 || !a.excerpt.includes(":"))) {
+    return { ok: false, reason: "ambiguous" };
+  }
+  return { ok: true, assignments };
+}
+
+function isParentPart(parts: readonly SavedTheoryPartForRepair[], part: SavedTheoryPartForRepair): boolean {
+  const keyLower = part.key.toLowerCase();
+  return parts.some(
+    (other) => other.key !== part.key && other.key.toLowerCase().startsWith(`${keyLower}.`),
+  );
+}
+
+function survivingLeaves(
+  parts: readonly SavedTheoryPartForRepair[],
+  removed: Set<string>,
+): SavedTheoryPartForRepair[] {
+  return parts.filter((part) => {
+    const keyLower = part.key.toLowerCase();
+    if (removed.has(keyLower)) return false;
+    if (isParentPart(parts, part)) return false;
+    return true;
+  });
+}
+
+function evidenceForPart(
+  part: SavedTheoryPartForRepair,
+  topicText: string,
+  modelAnswer: string,
+  points: readonly { text: string; marks: number; partKey?: string }[],
+): string | null {
+  const keyLower = part.key.toLowerCase();
+  const label = formatPartLabel(part.key).toLowerCase();
+
+  const fromAnswer = (part.answer ?? "").trim();
+  if (fromAnswer && !isMismatchedSubjectText(topicText, fromAnswer)) return fromAnswer;
+
+  for (const pt of points) {
+    const pk = (pt.partKey ?? inferPartKeyFromPointText(pt.text) ?? "").toLowerCase();
+    if (pk === keyLower && !isMismatchedSubjectText(topicText, pt.text)) return pt.text;
+    if (pt.text.trim().toLowerCase().startsWith(label) && !isMismatchedSubjectText(topicText, pt.text)) {
+      return pt.text;
+    }
+  }
+
+  // Structured model-answer segment "(a)(i) …"
+  const re = new RegExp(
+    `\\(${part.key.split(".").join("\\)\\(")}\\)\\s*([\\s\\S]*?)(?=\\([a-h]\\)|$)`,
+    "i",
+  );
+  const m = re.exec(modelAnswer);
+  if (m?.[1] && !isMismatchedSubjectText(topicText, m[1])) return m[1].trim();
+
+  return null;
+}
+
+export function mapRepairErrorToFailure(message: string | null | undefined): {
+  reason: TheoryGuideRepairFailureReason;
+  nextAction: string;
+} {
+  const text = String(message ?? "");
+  if (/PGRST202|Could not find the function|function .*admin_collapse_theory_answer_subparts.* does not exist|admin_apply_theory_part_answer_splits/i.test(text)) {
+    return {
+      reason: "rpc_missing",
+      nextAction: "Deploy the theory guide repair migrations to this database, then retry.",
+    };
+  }
+  if (/REPAIR_PARTS_IN_USE_BY_ATTEMPT/i.test(text)) {
+    return {
+      reason: "parts_in_use_by_attempt",
+      nextAction: "This question already has student attempts — repair is blocked to preserve history.",
+    };
+  }
+  if (/REPAIR_INVALID_REMOVAL_KEYS/i.test(text)) {
+    return {
+      reason: "invalid_removal",
+      nextAction: "Review the proposed subpart collapse; only direct leaf children of the parent can be removed.",
+    };
+  }
+  if (/REPAIR_GUIDE_REQUIRED|REPAIR_GUIDE_INVALID|incomplete/i.test(text)) {
+    return {
+      reason: "incomplete_guide",
+      nextAction: "Provide a complete topic-aligned model answer and marking points for every required part.",
+    };
+  }
+  if (/wrong_subject|mismatch|REPAIR_MISMATCHED_SOURCE/i.test(text)) {
+    return {
+      reason: "mismatched_source",
+      nextAction: "Upload the correct subject solution DOCX for this paper.",
+    };
+  }
+  if (/42501|ADMIN_PERMISSION|permission/i.test(text)) {
+    return { reason: "permission", nextAction: "Sign in with a content.edit admin account and retry." };
+  }
+  if (/conflict|P0001|CONFLICT/i.test(text)) {
+    return { reason: "conflict", nextAction: "Reload the paper review and apply again." };
+  }
+  return {
+    reason: "unknown",
+    nextAction: "Reload, confirm the proposal still looks right, then retry. Original data was left unchanged.",
+  };
+}
+
 /**
  * Inspects a saved theory question and proposes deterministic, idempotent
  * repairs without inventing answers or silently overwriting approved guides.
@@ -159,8 +367,8 @@ export function planTheoryGuideRepair(
 ): TheoryGuideRepairProposal | null {
   const issues: TheoryGuideRepairIssueCode[] = [];
   const allPromptText = [q.questionText, ...q.parts.map((p) => p.prompt)].filter(Boolean).join(" ");
+  const questionStems = distinctiveStems(allPromptText);
 
-  // 1. Check for numbered acceptable answers mistakenly stored as student subparts
   const childrenByParent = new Map<string, SavedTheoryPartForRepair[]>();
   for (const p of q.parts) {
     const segs = p.key.split(".");
@@ -173,122 +381,229 @@ export function planTheoryGuideRepair(
   }
 
   let collapseSubparts: TheoryGuideRepairProposal["collapseSubparts"] | undefined;
+  let splitLabelledDefinitions: TheoryGuideRepairProposal["splitLabelledDefinitions"] | undefined;
   let proposedPoints: TheoryGuideRepairProposal["proposedPoints"] = q.points.map((pt) => {
-    const m = /^\(([a-h])\)(?:\((i{1,3}|iv|v|vi{0,3})\))?/i.exec(pt.text.trim());
-    const partKey = m
-      ? m[2]
-        ? `${m[1].toLowerCase()}.${m[2].toLowerCase()}`
-        : m[1].toLowerCase()
-      : undefined;
+    const partKey = pt.partKey ?? inferPartKeyFromPointText(pt.text);
     return { text: pt.text, marks: pt.marks, ...(partKey ? { partKey } : {}) };
   });
   let proposedModelAnswer: string | null = q.modelAnswer.trim() || null;
 
-  for (const [parentKey, children] of childrenByParent.entries()) {
-    if (children.length < 2) continue;
-    const answerChildren = children.filter((c) => looksLikeMistakenAnswerSubpart(c.prompt));
-    if (answerChildren.length === children.length) {
-      const parentPart = q.parts.find((p) => p.key === parentKey);
-      const parentPrompt =
-        parentPart && parentPart.prompt.trim().length > 10
-          ? parentPart.prompt.trim()
-          : q.questionText.trim();
-      const capCount = extractRequestedItemCap(parentPrompt);
-      issues.push("numbered_answers_as_subparts");
-      collapseSubparts = {
-        parentKey,
-        parentPrompt,
-        removedSubpartKeys: children.map((c) => c.key),
-        capCount,
-      };
-      const cleanedAnswers = children.map((c) => cleanMarkdownHeadingForGuide(c.prompt));
-      const perMark = 2;
-      const cappedMax = capCount ? capCount * perMark : cleanedAnswers.length * perMark;
-      const capPrefix = capCount
-        ? `(${parentKey}) Any ${capCount} distinct justified reasons (capped at ${cappedMax} marks): `
-        : `(${parentKey}) `;
-      // Replace any existing points for those bogus subparts with the consolidated guide
-      const removedSet = new Set(children.map((c) => c.key.toLowerCase()));
-      const keptPoints = proposedPoints.filter((pt) => {
-        const key = (pt.partKey ?? "").toLowerCase();
-        if (key && removedSet.has(key)) return false;
-        const m = /^\(([a-h])\)\((i{1,3}|iv|v|vi{0,3})\)/i.exec(pt.text.trim());
-        if (!m) return true;
-        return !removedSet.has(`${m[1].toLowerCase()}.${m[2].toLowerCase()}`);
-      });
-      const existingConsolidated = keptPoints.some(
-        (pt) =>
-          (pt.partKey ?? "").toLowerCase() === parentKey.toLowerCase() ||
-          pt.text.toLowerCase().startsWith(`(${parentKey.toLowerCase()})`),
-      );
-      if (!existingConsolidated) {
-        keptPoints.push({
-          text: `${capPrefix}${cleanedAnswers.join("; ")}`,
-          marks: cappedMax,
-          partKey: parentKey,
-        });
-      }
-      proposedPoints = keptPoints;
-      const partAnswerBlock = `(${parentKey})\n${cleanedAnswers.map((a, idx) => `${idx + 1}. ${a}`).join("\n")}`;
-      if (!proposedModelAnswer || !proposedModelAnswer.includes(cleanedAnswers[0].slice(0, 30))) {
-        proposedModelAnswer = proposedModelAnswer
-          ? `${proposedModelAnswer}\n\n${partAnswerBlock}`
-          : partAnswerBlock;
-      }
-      break;
-    }
-  }
-
-  // 2. Check for wrong-subject / mismatched model answer
-  const questionStems = distinctiveStems(allPromptText);
+  // Wrong-subject detection against the SAVED model answer (before recovery).
   const answerStems = distinctiveStems(q.modelAnswer);
-  let sharedStems = 0;
-  for (const st of questionStems) {
-    if (answerStems.has(st)) sharedStems += 1;
-  }
+  const sharedStems = sharedStemCount(questionStems, answerStems);
   const hasWrongSubjectAnswer =
     q.modelAnswer.trim().length >= 60 &&
     questionStems.size >= 3 &&
     answerStems.size >= 4 &&
     sharedStems === 0;
-
   if (hasWrongSubjectAnswer) {
     issues.push("wrong_subject_model_answer");
+    // Never reuse mismatched text in proposals or mark calculations.
+    proposedModelAnswer = null;
+    proposedPoints = proposedPoints.filter((pt) => !isMismatchedSubjectText(allPromptText, pt.text));
   }
 
-  // 3. Check for heading-only marking points
+  // 1. Collapse numbered acceptable answers mistakenly stored as student subparts
+  for (const [parentKey, children] of childrenByParent.entries()) {
+    if (children.length < 2) continue;
+    const answerChildren = children.filter((c) => looksLikeMistakenAnswerSubpart(c.prompt));
+    if (answerChildren.length !== children.length) continue;
+    // Only collapse when the child prompts themselves align with the question topic.
+    const topicAlignedChildren = children.filter((c) => textAlignsWithTopic(allPromptText, c.prompt));
+    if (topicAlignedChildren.length !== children.length) continue;
+
+    const parentPart = q.parts.find((p) => p.key === parentKey);
+    const parentPrompt =
+      parentPart && parentPart.prompt.trim().length > 10
+        ? parentPart.prompt.trim()
+        : q.questionText.trim();
+    const capCount = extractRequestedItemCap(parentPrompt);
+    issues.push("numbered_answers_as_subparts");
+    collapseSubparts = {
+      parentKey,
+      parentPrompt,
+      removedSubpartKeys: children.map((c) => c.key),
+      capCount,
+    };
+    const cleanedAnswers = children.map((c) => cleanMarkdownHeadingForGuide(c.prompt));
+    const perMark = 2;
+    const cappedMax = capCount ? capCount * perMark : cleanedAnswers.length * perMark;
+    const capPrefix = capCount
+      ? `(${parentKey}) Any ${capCount} distinct justified reasons (capped at ${cappedMax} marks): `
+      : `(${parentKey}) `;
+    const removedSet = new Set(children.map((c) => c.key.toLowerCase()));
+    const keptPoints = proposedPoints.filter((pt) => {
+      const key = (pt.partKey ?? "").toLowerCase();
+      if (key && removedSet.has(key)) return false;
+      const inferred = inferPartKeyFromPointText(pt.text)?.toLowerCase();
+      if (inferred && removedSet.has(inferred)) return false;
+      return !isMismatchedSubjectText(allPromptText, pt.text);
+    });
+    const existingConsolidated = keptPoints.some(
+      (pt) =>
+        (pt.partKey ?? "").toLowerCase() === parentKey.toLowerCase() ||
+        pt.text.toLowerCase().startsWith(`(${parentKey.toLowerCase()})`),
+    );
+    if (!existingConsolidated) {
+      keptPoints.push({
+        text: `${capPrefix}${cleanedAnswers.join("; ")}`,
+        marks: cappedMax,
+        partKey: parentKey,
+      });
+    }
+    proposedPoints = keptPoints;
+    const partAnswerBlock = `(${parentKey})\n${cleanedAnswers.map((a, idx) => `${idx + 1}. ${a}`).join("\n")}`;
+    // Recover model answer from trustworthy Social Studies excerpts only — never append onto chemistry.
+    proposedModelAnswer = partAnswerBlock;
+    break;
+  }
+
+  // 2. Split combined labelled definitions across genuine sibling parts (Q7-style).
+  if (!collapseSubparts) {
+    for (const [parentKey, children] of childrenByParent.entries()) {
+      if (children.length < 2) continue;
+      if (children.some((c) => looksLikeMistakenAnswerSubpart(c.prompt))) continue;
+
+      const sourceCandidates = [
+        ...children.map((c) => (c.answer ?? "").trim()).filter(Boolean),
+        q.modelAnswer.trim(),
+        ...proposedPoints.map((pt) => pt.text),
+      ].filter(Boolean);
+      // Prefer the longest candidate that mentions more than one sibling label.
+      let bestSource = "";
+      for (const candidate of sourceCandidates) {
+        const labelsFound = children.filter((c) => {
+          const label = promptLabelCandidate(c.prompt);
+          return label.length >= 4 && new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i").test(candidate);
+        }).length;
+        if (labelsFound >= 2 && candidate.length > bestSource.length) bestSource = candidate;
+      }
+      if (!bestSource) continue;
+
+      const split = splitLabelledDefinitionsAcrossSiblingParts(
+        bestSource,
+        children.map((c) => ({ key: c.key, prompt: c.prompt, marks: c.marks })),
+      );
+      if (!split.ok) {
+        if (split.reason === "ambiguous") {
+          issues.push("ambiguous_labelled_definitions");
+        }
+        continue;
+      }
+
+      // Already correctly split? Skip if each sibling already has its own matching excerpt.
+      const alreadySplit = children.every((c) => {
+        const ans = (c.answer ?? "").trim();
+        if (!ans) return false;
+        const label = promptLabelCandidate(c.prompt);
+        return label.length >= 4 && new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*:`, "i").test(ans);
+      });
+      if (alreadySplit) continue;
+
+      issues.push("combined_labelled_definitions");
+      splitLabelledDefinitions = { parentKey, assignments: split.assignments };
+      proposedModelAnswer = split.assignments
+        .map((a) => `${formatPartLabel(a.partKey)} ${a.excerpt}`)
+        .join("\n\n");
+      const keptOtherPoints = proposedPoints.filter((pt) => {
+        const pk = (pt.partKey ?? inferPartKeyFromPointText(pt.text) ?? "").toLowerCase();
+        return !children.some((c) => c.key.toLowerCase() === pk);
+      });
+      for (const assignment of split.assignments) {
+        const marks =
+          assignment.marks != null && assignment.marks > 0
+            ? assignment.marks
+            : 2;
+        keptOtherPoints.push({
+          text: `${formatPartLabel(assignment.partKey)} ${assignment.excerpt}`.slice(0, 280),
+          marks,
+          partKey: assignment.partKey,
+        });
+      }
+      proposedPoints = keptOtherPoints;
+      break;
+    }
+  }
+
+  // 3. Heading-only marking points
   const nonHeadingPoints = proposedPoints.filter((pt) => !isHeadingOnlyPointText(pt.text, allPromptText));
   if (nonHeadingPoints.length < proposedPoints.length) {
     issues.push("heading_only_marking_points");
     proposedPoints = nonHeadingPoints;
   }
 
-  // 4. If no issues found, already clean (idempotent!)
+  // Drop any remaining strong subject-mismatched points from mark calculations.
+  proposedPoints = proposedPoints.filter((pt) => !isMismatchedSubjectText(allPromptText, pt.text));
+
   if (issues.length === 0) return null;
 
-  const requiresCorrectDocx = hasWrongSubjectAnswer && !collapseSubparts;
-  const status: TheoryGuideRepairProposal["status"] = requiresCorrectDocx ? "exception" : "clear_match";
-  const pointsSum = proposedPoints.reduce((sum, pt) => sum + (Number(pt.marks) || 0), 0);
-  // Ensure whole-question student maximum includes valid marks from non-collapsed leaf parts
-  // (e.g. part (a)(i) + (a)(ii)) that don't yet have marking points in `proposedPoints`.
   const removedLower = new Set((collapseSubparts?.removedSubpartKeys ?? []).map((k) => k.toLowerCase()));
-  const collapsedParentLower = collapseSubparts?.parentKey.toLowerCase() ?? null;
-  let unrepresentedPartMarks = 0;
-  for (const part of q.parts) {
-    const keyLower = part.key.toLowerCase();
-    if (removedLower.has(keyLower) || keyLower === collapsedParentLower) continue;
-    const isParent = q.parts.some(
-      (other) => other.key !== part.key && other.key.toLowerCase().startsWith(`${keyLower}.`),
-    );
-    if (isParent || !part.marks || part.marks <= 0) continue;
-    const labelPrefix = `(${part.key.split(".").join(")(")})`.toLowerCase();
-    const alreadyInPoints = proposedPoints.some((pt) => pt.text.trim().toLowerCase().startsWith(labelPrefix));
-    if (!alreadyInPoints) unrepresentedPartMarks += Number(part.marks);
+  const leaves = survivingLeaves(q.parts, removedLower);
+
+  // Evidence check for every surviving leaf that should carry an answer.
+  const incompletePartKeys: string[] = [];
+  const topicModel = proposedModelAnswer ?? "";
+  for (const leaf of leaves) {
+    const evidence =
+      evidenceForPart(leaf, allPromptText, topicModel, proposedPoints) ??
+      evidenceForPart(leaf, allPromptText, q.modelAnswer, q.points);
+    // Collapsed parent is covered by the consolidated guide point.
+    if (collapseSubparts && leaf.key.toLowerCase() === collapseSubparts.parentKey.toLowerCase()) {
+      continue;
+    }
+    // Split assignments cover their parts.
+    if (splitLabelledDefinitions?.assignments.some((a) => a.partKey.toLowerCase() === leaf.key.toLowerCase())) {
+      continue;
+    }
+    if (!evidence || isMismatchedSubjectText(allPromptText, evidence)) {
+      // Genuine sibling leaves with marks still need answer evidence for a clear apply.
+      incompletePartKeys.push(leaf.key);
+    }
   }
+
+  if (incompletePartKeys.length > 0) {
+    issues.push("incomplete_part_evidence");
+    if (hasWrongSubjectAnswer) issues.push("missing_reliable_source");
+  }
+
+  // Ensure proposed points include topic-aligned evidence for complete leaves (whole-guide apply).
+  if (collapseSubparts && incompletePartKeys.length === 0) {
+    for (const leaf of leaves) {
+      if (leaf.key.toLowerCase() === collapseSubparts.parentKey.toLowerCase()) continue;
+      const already = proposedPoints.some(
+        (pt) => (pt.partKey ?? "").toLowerCase() === leaf.key.toLowerCase(),
+      );
+      if (already) continue;
+      const evidence = evidenceForPart(leaf, allPromptText, topicModel, proposedPoints)
+        ?? evidenceForPart(leaf, allPromptText, q.modelAnswer, q.points);
+      if (!evidence) continue;
+      const marks = leaf.marks != null && leaf.marks > 0 ? leaf.marks : 2;
+      proposedPoints.push({
+        text: evidence.startsWith("(") ? evidence : `${formatPartLabel(leaf.key)} ${evidence}`,
+        marks,
+        partKey: leaf.key,
+      });
+      if (proposedModelAnswer && !proposedModelAnswer.toLowerCase().includes(formatPartLabel(leaf.key).toLowerCase())) {
+        proposedModelAnswer = `${formatPartLabel(leaf.key)} ${evidence}\n\n${proposedModelAnswer}`;
+      }
+    }
+  }
+
+  // Wrong-subject text is excluded above. A clear apply is allowed only when every
+  // surviving leaf has trustworthy topic-aligned evidence (recovered SS excerpts count).
+  const requiresCorrectDocx = incompletePartKeys.length > 0;
+  const canApply =
+    !requiresCorrectDocx &&
+    Boolean(proposedModelAnswer?.trim()) &&
+    proposedPoints.length > 0 &&
+    proposedPoints.every((pt) => Boolean(pt.partKey) && Number(pt.marks) > 0) &&
+    (Boolean(collapseSubparts) || Boolean(splitLabelledDefinitions) || issues.includes("heading_only_marking_points"));
+
+  const status: TheoryGuideRepairProposal["status"] = canApply ? "clear_match" : "exception";
+
+  const pointsSum = proposedPoints.reduce((sum, pt) => sum + (Number(pt.marks) || 0), 0);
   const proposedStudentMaximum =
-    pointsSum + unrepresentedPartMarks > 0
-      ? Number((pointsSum + unrepresentedPartMarks).toFixed(2))
-      : null;
+    status === "clear_match" && pointsSum > 0 ? Number(pointsSum.toFixed(2)) : null;
 
   const summaryParts: string[] = [];
   if (collapseSubparts) {
@@ -298,11 +613,21 @@ export function planTheoryGuideRepair(
       }`,
     );
   }
+  if (splitLabelledDefinitions) {
+    summaryParts.push(
+      `Split labelled definitions across ${splitLabelledDefinitions.assignments.map((a) => formatPartLabel(a.partKey)).join(" and ")}`,
+    );
+  }
   if (issues.includes("heading_only_marking_points")) {
     summaryParts.push("Remove heading-only marking points that should not earn marks");
   }
   if (hasWrongSubjectAnswer) {
-    summaryParts.push("Saved model answer does not match this question's topic — upload the correct DOCX");
+    summaryParts.push("Saved model answer does not match this question's topic — mismatched text excluded");
+  }
+  if (incompletePartKeys.length > 0) {
+    summaryParts.push(
+      `Missing reliable evidence for ${incompletePartKeys.map((k) => formatPartLabel(k)).join(", ")} — upload the correct solution`,
+    );
   }
 
   return {
@@ -312,14 +637,17 @@ export function planTheoryGuideRepair(
     questionLabel: q.questionLabel,
     isApproved: q.isApproved,
     status,
-    issues,
+    issues: Array.from(new Set(issues)),
     summary: summaryParts.join("; "),
-    requiresCorrectDocx,
+    requiresCorrectDocx: status === "exception" && (requiresCorrectDocx || incompletePartKeys.length > 0),
     sourceExcerpt: (q.modelAnswer || q.questionText).replace(/\s+/g, " ").trim().slice(0, 220),
-    proposedModelAnswer: requiresCorrectDocx ? null : proposedModelAnswer,
-    proposedPoints: requiresCorrectDocx ? [] : proposedPoints,
-    proposedStudentMaximum: requiresCorrectDocx ? null : proposedStudentMaximum,
-    collapseSubparts,
+    proposedModelAnswer: status === "clear_match" ? proposedModelAnswer : null,
+    proposedPoints: status === "clear_match" ? proposedPoints : [],
+    proposedStudentMaximum: status === "clear_match" ? proposedStudentMaximum : null,
+    incompletePartKeys,
+    collapseSubparts: status === "clear_match" || collapseSubparts ? collapseSubparts : collapseSubparts,
+    splitLabelledDefinitions:
+      status === "clear_match" ? splitLabelledDefinitions : splitLabelledDefinitions,
   };
 }
 
@@ -332,4 +660,27 @@ export function planPaperTheoryGuideRepairs(
     if (proposal) proposals.push(proposal);
   }
   return proposals;
+}
+
+/** Server-side gate before apply/approve — rejects mismatched or incomplete proposals. */
+export function assertRepairProposalSafeToApply(
+  proposal: TheoryGuideRepairProposal,
+): { ok: true } | { ok: false; code: string; message: string } {
+  if (proposal.status !== "clear_match") {
+    return { ok: false, code: "REPAIR_MISMATCHED_SOURCE", message: "Proposal is not a clear match." };
+  }
+  if (proposal.incompletePartKeys.length > 0) {
+    return {
+      ok: false,
+      code: "REPAIR_GUIDE_INVALID",
+      message: `Incomplete evidence for ${proposal.incompletePartKeys.join(", ")}`,
+    };
+  }
+  if (!proposal.proposedModelAnswer?.trim() || proposal.proposedPoints.length === 0) {
+    return { ok: false, code: "REPAIR_GUIDE_INVALID", message: "Replacement guide is incomplete." };
+  }
+  if (proposal.proposedPoints.some((pt) => !pt.partKey || !(pt.marks > 0))) {
+    return { ok: false, code: "REPAIR_GUIDE_INVALID", message: "Every marking point needs a destination part key and positive marks." };
+  }
+  return { ok: true };
 }

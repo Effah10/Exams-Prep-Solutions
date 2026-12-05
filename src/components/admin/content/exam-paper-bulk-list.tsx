@@ -209,10 +209,31 @@ export function ExamPaperBulkList({
                     setRepairSummary("Could not apply repairs.");
                     return;
                   }
-                  setRepairProposals(null);
+                  const failureLines =
+                    res.failures?.length > 0
+                      ? res.failures
+                          .map(
+                            (f) =>
+                              `${f.questionLabel}${f.affectedPart ? ` (${f.affectedPart})` : ""}: ${f.message} — ${f.nextAction}`,
+                          )
+                          .join(" | ")
+                      : "";
                   setRepairSummary(
-                    `Repaired ${res.repaired}, preserved ${res.skippedApproved} approved, skipped ${res.skippedExceptions} exceptions.`,
+                    `Repaired ${res.repaired}, preserved ${res.skippedApproved} approved, skipped ${res.skippedExceptions} exceptions${
+                      res.failed
+                        ? `, failed ${res.failed}${failureLines ? ` — ${failureLines}` : ""}`
+                        : ""
+                    }.`,
                   );
+                  if (!res.failed) {
+                    setRepairProposals(null);
+                  } else {
+                    setRepairProposals((prev) =>
+                      (prev ?? []).filter(
+                        (p) => res.failures.some((f) => f.questionId === p.questionId) || p.status === "exception",
+                      ),
+                    );
+                  }
                   router.refresh();
                 });
               }}
@@ -228,6 +249,11 @@ export function ExamPaperBulkList({
                 </strong>
                 : {prop.summary}
                 <div className={styles.meta}>Source: &ldquo;{prop.sourceExcerpt}&rdquo;</div>
+                {prop.incompletePartKeys?.length ? (
+                  <div className={styles.meta}>
+                    Needs evidence: {prop.incompletePartKeys.map((k) => `(${k.split(".").join(")(")})`).join(", ")}
+                  </div>
+                ) : null}
                 {prop.isApproved && prop.status === "clear_match" ? (
                   <label style={{ display: "inline-flex", gap: "0.4rem", alignItems: "center" }}>
                     <input

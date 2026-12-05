@@ -1,3 +1,4 @@
+import { splitLabelledDefinitionsAcrossSiblingParts } from "../content/theory-guide-repair.ts";
 import { readZip, ZipError, DEFAULT_ZIP_LIMITS, type ZipLimits } from "./docx/zip.ts";
 import { readBlocks, type Block } from "./docx/wordml.ts";
 import { XmlError } from "./docx/xml.ts";
@@ -690,6 +691,22 @@ export function matchTheorySolutionsToPaperQuestions(
               const arr = subBuckets.get(activeSubKey) ?? [];
               arr.push(line);
               subBuckets.set(activeSubKey, arr);
+            }
+          }
+
+          // Prefer explicit labelled-definition split when every sibling label is present
+          // (e.g. "Political Independence: … Economic Independence: …"), even if scoring
+          // dumped the whole block onto one child.
+          {
+            const labelled = splitLabelledDefinitionsAcrossSiblingParts(
+              sol.text,
+              childSubparts.map((sp) => ({ key: sp.key, prompt: sp.prompt, marks: sp.marks })),
+            );
+            if (labelled.ok && labelled.assignments.length === childSubparts.length) {
+              subBuckets.clear();
+              for (const assignment of labelled.assignments) {
+                subBuckets.set(assignment.partKey, [assignment.excerpt]);
+              }
             }
           }
 

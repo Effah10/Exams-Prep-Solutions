@@ -1134,11 +1134,32 @@ export function ExamPaperAnswersReview({
                     setError(t("answersReview.errors.saveFailed"));
                     return;
                   }
+                  const failureLines =
+                    res.failures?.length > 0
+                      ? res.failures
+                          .map(
+                            (f) =>
+                              `${f.questionLabel}${f.affectedPart ? ` (${f.affectedPart})` : ""}: ${f.message} — ${f.nextAction}`,
+                          )
+                          .join(" | ")
+                      : "";
                   setRepairNotice(
-                    `Repaired ${res.repaired}, preserved ${res.skippedApproved} approved, skipped ${res.skippedExceptions} exceptions${res.failed ? `, failed ${res.failed}` : ""}.`,
+                    `Repaired ${res.repaired}, preserved ${res.skippedApproved} approved, skipped ${res.skippedExceptions} exceptions${
+                      res.failed
+                        ? `, failed ${res.failed}${failureLines ? ` — ${failureLines}` : ""}`
+                        : ""
+                    }.`,
                   );
-                  setRepairProposals(null);
-                  reload(null);
+                  // Keep failed proposals visible; clear only when nothing failed.
+                  if (!res.failed) {
+                    setRepairProposals(null);
+                    reload(null);
+                  } else {
+                    setRepairProposals((prev) =>
+                      (prev ?? []).filter((p) => res.failures.some((f) => f.questionId === p.questionId) || p.status === "exception"),
+                    );
+                    reload(null);
+                  }
                 });
               }}
               data-testid="apply-clear-theory-repairs"
@@ -1148,12 +1169,26 @@ export function ExamPaperAnswersReview({
           </div>
           <ul>
             {repairProposals.map((prop) => (
-              <li key={prop.questionId} style={{ marginBottom: "0.75rem" }}>
+              <li key={prop.questionId} style={{ marginBottom: "0.75rem" }} data-testid={`repair-proposal-${prop.questionId}`}>
                 <strong>
                   {prop.questionLabel} ({prop.status === "clear_match" ? "Clear match" : "Exception"})
                 </strong>
                 : {prop.summary}
                 <div className={styles.meta}>Source: &ldquo;{prop.sourceExcerpt}&rdquo;</div>
+                {prop.incompletePartKeys?.length ? (
+                  <div className={styles.meta} data-testid="repair-incomplete-parts">
+                    Needs evidence: {prop.incompletePartKeys.map((k) => `(${k.split(".").join(")(")})`).join(", ")}
+                  </div>
+                ) : null}
+                {prop.splitLabelledDefinitions?.assignments?.length ? (
+                  <div className={styles.meta} data-testid="repair-split-preview">
+                    {prop.splitLabelledDefinitions.assignments.map((a) => (
+                      <div key={a.partKey}>
+                        ({a.partKey.split(".").join(")(")}) Proposed: &ldquo;{a.excerpt.slice(0, 140)}&rdquo;
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
                 {prop.proposedModelAnswer ? (
                   <div className={styles.meta}>
                     Proposed: &ldquo;{prop.proposedModelAnswer.slice(0, 180)}&rdquo;

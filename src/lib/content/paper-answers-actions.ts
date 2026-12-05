@@ -31,8 +31,11 @@ import { isUuid } from "@/lib/content/question-rules";
 import { signEpsAssetPaths } from "@/lib/content/sign-eps-assets";
 import { buildProposedTheoryMarkingGuide } from "@/lib/content/theory-ai-guide-draft";
 import {
+  assertRepairProposalSafeToApply,
+  mapRepairErrorToFailure,
   planPaperTheoryGuideRepairs,
   type SavedTheoryQuestionForRepair,
+  type TheoryGuideRepairFailureReason,
   type TheoryGuideRepairProposal,
 } from "@/lib/content/theory-guide-repair";
 import {
@@ -1214,12 +1217,17 @@ export async function reviewPaperTheoryGuideRepairsAction(
     for (const pr of partRows ?? []) {
       const qid = String(pr.question_id);
       const list = partsByQ.get(qid) ?? [];
+      const key = String(pr.stable_key ?? pr.source_label ?? "").replace(/\//g, ".");
+      const fromBreakdown = (listed.rows.find((r) => r.questionId === qid)?.parts ?? []).find(
+        (p) => p.partKey.toLowerCase() === key.toLowerCase(),
+      );
       list.push({
         id: String(pr.id),
-        key: String(pr.stable_key ?? pr.source_label ?? "").replace(/\//g, "."),
+        key,
         label: pr.source_label ? String(pr.source_label) : null,
         prompt: String(pr.prompt ?? ""),
         marks: pr.marks != null ? Number(pr.marks) : null,
+        answer: fromBreakdown?.modelAnswer?.trim() || null,
       });
       partsByQ.set(qid, list);
     }
@@ -1249,9 +1257,20 @@ export async function reviewPaperTheoryGuideRepairsAction(
   };
 }
 
+export type TheoryGuideRepairFailureItem = {
+  questionId: string;
+  questionLabel: string;
+  affectedPart: string | null;
+  reason: TheoryGuideRepairFailureReason;
+  code: string;
+  message: string;
+  nextAction: string;
+};
+
 /**
  * Applies selected theory guide repair proposals idempotently.
  * Preserves approved guides unless explicitly included in `allowReplaceApprovedIds`.
+ * Failed items stay visible with reason/next action; original data is left unchanged.
  */
 export async function applyPaperTheoryGuideRepairsAction(input: {
   paperIds: string[];
@@ -1264,6 +1283,7 @@ export async function applyPaperTheoryGuideRepairsAction(input: {
       skippedApproved: number;
       skippedExceptions: number;
       failed: number;
+      failures: TheoryGuideRepairFailureItem[];
     }
   | { error: "permission" | "invalid" | "loadFailed" }
 > {
@@ -1281,6 +1301,31 @@ export async function applyPaperTheoryGuideRepairsAction(input: {
   let skippedApproved = 0;
   let skippedExceptions = 0;
   let failed = 0;
+  const failures: TheoryGuideRepairFailureItem[] = [];
+
+  const pushFailure = (
+    prop: TheoryGuideRepairProposal,
+    code: string,
+    message: string,
+    affectedPart: string | null = null,
+  ) => {
+    const mapped = mapRepairErrorToFailure(`${code} ${message}`);
+    failed += 1;
+    failures.push({
+      questionId: prop.questionId,
+      questionLabel: prop.questionLabel,
+      affectedPart:
+        affectedPart ??
+        prop.incompletePartKeys[0] ??
+        prop.collapseSubparts?.parentKey ??
+        prop.splitLabelledDefinitions?.parentKey ??
+        null,
+      reason: mapped.reason,
+      code,
+      message,
+      nextAction: mapped.nextAction,
+    });
+  };
 
   for (const prop of reviewed.proposals) {
     if (!selectedSet.has(prop.questionId)) continue;
@@ -1293,17 +1338,21 @@ export async function applyPaperTheoryGuideRepairsAction(input: {
       continue;
     }
 
-    // Collapse structure + save replacement guide in ONE RPC transaction
-    // (keeps theory_structure_before_write() enabled; rolls back on any failure).
+    const gateCheck = assertRepairProposalSafeToApply(prop);
+    if (!gateCheck.ok) {
+      pushFailure(prop, gateCheck.code, gateCheck.message);
+      continue;
+    }
+
+    // Collapse structure + save replacement guide in ONE RPC transaction.
     if (prop.collapseSubparts && prop.collapseSubparts.removedSubpartKeys.length > 0) {
       const dbKeys = prop.collapseSubparts.removedSubpartKeys.map((k) => k.replace(/\./g, "/"));
       const parentDbKey = prop.collapseSubparts.parentKey.replace(/\./g, "/");
       const parentMarks = prop.collapseSubparts.capCount
         ? prop.collapseSubparts.capCount * 2
         : null;
-      // Whole-guide replacement: every point must name an explicit destination part key.
       const guidePoints = prop.proposedPoints.map((pt, index) => {
-        const partKey = (pt.partKey ?? "").trim() || prop.collapseSubparts!.parentKey;
+        const partKey = (pt.partKey ?? "").trim();
         return {
           point_text: pt.text,
           marks: pt.marks,
@@ -1312,7 +1361,7 @@ export async function applyPaperTheoryGuideRepairsAction(input: {
         };
       });
       if (guidePoints.some((pt) => !pt.part_key)) {
-        failed += 1;
+        pushFailure(prop, "REPAIR_GUIDE_INVALID", "Every marking point needs an explicit destination part key.", prop.collapseSubparts.parentKey);
         continue;
       }
       const { error: repairErr } = await supabase.rpc("admin_collapse_theory_answer_subparts", {
@@ -1324,7 +1373,43 @@ export async function applyPaperTheoryGuideRepairsAction(input: {
         p_marking_points: guidePoints,
       });
       if (repairErr) {
-        failed += 1;
+        pushFailure(
+          prop,
+          repairErr.code || "REPAIR_FAILED",
+          repairErr.message || "Collapse repair failed",
+          prop.collapseSubparts.parentKey,
+        );
+        continue;
+      }
+      repaired += 1;
+      continue;
+    }
+
+    // Labelled-definition split across sibling parts (no structure collapse).
+    if (prop.splitLabelledDefinitions && prop.splitLabelledDefinitions.assignments.length > 0) {
+      const guidePoints = prop.proposedPoints.map((pt, index) => ({
+        point_text: pt.text,
+        marks: pt.marks,
+        display_order: index + 1,
+        part_key: String(pt.partKey ?? "").replace(/\./g, "/"),
+      }));
+      const partAnswers = prop.splitLabelledDefinitions.assignments.map((a) => ({
+        part_key: a.partKey.replace(/\./g, "/"),
+        text: a.excerpt,
+      }));
+      const { error: splitErr } = await supabase.rpc("admin_apply_theory_part_answer_splits", {
+        p_question_id: prop.questionId,
+        p_model_answer: prop.proposedModelAnswer,
+        p_marking_points: guidePoints,
+        p_part_answers: partAnswers,
+      });
+      if (splitErr) {
+        pushFailure(
+          prop,
+          splitErr.code || "REPAIR_FAILED",
+          splitErr.message || "Part answer split failed",
+          prop.splitLabelledDefinitions.parentKey,
+        );
         continue;
       }
       repaired += 1;
@@ -1345,7 +1430,7 @@ export async function applyPaperTheoryGuideRepairsAction(input: {
       expectedUpdatedAt: String(qRow?.updated_at ?? new Date().toISOString()),
     });
     if ("error" in saved) {
-      failed += 1;
+      pushFailure(prop, saved.error, `Approve failed: ${saved.error}`);
     } else {
       repaired += 1;
     }
@@ -1354,5 +1439,5 @@ export async function applyPaperTheoryGuideRepairsAction(input: {
   for (const pid of input.paperIds) {
     if (isUuid(pid)) revalidatePath(`${adminRoutes.examPapers}/${pid}`);
   }
-  return { ok: true, repaired, skippedApproved, skippedExceptions, failed };
+  return { ok: true, repaired, skippedApproved, skippedExceptions, failed, failures };
 }
