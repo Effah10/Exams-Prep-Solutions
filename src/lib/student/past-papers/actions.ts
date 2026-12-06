@@ -33,12 +33,23 @@ function parseClosedTheorySession(raw: unknown): {
   };
 }
 
-export async function startPastPaperAction(input: { paperId: string; clientRequestId: string }) {
+export async function startPastPaperAction(input: {
+  paperId: string;
+  clientRequestId: string;
+  /** When starting the Objective half of a Full exam, continue into this theory paper after submit. */
+  followOnTheoryPaperId?: string | null;
+}) {
   await requireStudent();
   try {
     const catalogue = await loadExamsCatalogue();
     if (catalogue.status !== "ok" || !catalogue.papers.some((paper) => paper.id === input.paperId)) {
       return { status: "error" as const, code: "forbidden" };
+    }
+    if (input.followOnTheoryPaperId) {
+      const theory = catalogue.papers.find((paper) => paper.id === input.followOnTheoryPaperId);
+      if (!theory || theory.paperType !== "theory" || !theory.startable) {
+        return { status: "error" as const, code: "forbidden" };
+      }
     }
     const s = await createSupabaseServerClient();
     const { data, error } = await s.rpc("student_start_past_paper", {
@@ -48,7 +59,12 @@ export async function startPastPaperAction(input: { paperId: string; clientReque
     if (error) return { status: "error" as const, code: mapRpcError(error.message) };
     const session = parsePastPaperSession(data);
     revalidatePath("/student/dashboard");
-    return { status: "ok" as const, data: session, href: pastPaperAttemptHref(session.attemptId) };
+    return {
+      status: "ok" as const,
+      data: session,
+      href: pastPaperAttemptHref(session.attemptId),
+      followOnTheoryPaperId: input.followOnTheoryPaperId ?? null,
+    };
   } catch {
     return { status: "error" as const, code: "start_failed" };
   }

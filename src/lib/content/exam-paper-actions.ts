@@ -22,6 +22,14 @@ import {
   type ExamPaperPublishBlocker,
   type ExamPaperStatusState,
 } from "@/lib/content/exam-paper-rules";
+import {
+  buildPublicationBlockers,
+  formatPublishReasonCode,
+  questionFixHref,
+  questionProblemLabel,
+  sanitizePublishRpcMessage,
+} from "@/lib/content/exam-paper-publish-blockers";
+import { parsePublication } from "@/lib/content/exam-paper-supabase";
 import { findUnresolvedAnswerShapedGroups } from "@/lib/content/theory-guide-repair";
 import { isUuid } from "@/lib/content/question-rules";
 import { isImportHarnessActive, loadHarnessDb } from "@/lib/import/harness-loader";
@@ -102,110 +110,26 @@ function paperQuery(formData: FormData, notice: string) {
   return params;
 }
 
-function formatPublishReasonCode(code: string): string {
-  switch (code) {
-    case "year": return "Missing exam year";
-    case "paper_type": return "Missing paper type";
-    case "duration_minutes": return "Missing duration";
-    case "expected_question_count": return "Missing expected question count";
-    case "question_selection_rule": return "Missing question selection rule";
-    case "no_questions": return "Paper has no questions";
-    case "display_order_gaps": return "Question order has gaps";
-    case "question_count_mismatch": return "Question count does not match expected count";
-    case "ineligible_questions": return "One or more questions are incomplete";
-    case "missing_model_answer": return "Missing approved model answer";
-    case "missing_marking_points": return "Missing approved marking points";
-    case "answer_unconfirmed": return "Theory answer is not approved yet";
-    case "unresolved_warnings": return "Has unresolved import warnings";
-    case "needs_review": return "Needs review";
-    case "unusable_prompt": return "Prompt is empty or unusable";
-    case "ambiguous_prompt_structure":
-      return "Question structure may reveal answers — classify the listed entries first";
-    case "missing_correct_option":
-    case "correct_option": return "Missing single correct objective option";
-    case "too_few_options":
-    case "option_count": return "Objective question needs at least 2 options";
-    case "missing_explanation": return "Missing explanation";
-    case "subject_mismatch": return "Question belongs to a different subject";
-    case "question_type":
-    case "type_mismatch": return "Question type does not match paper type";
-    case "inactive_subject": return "Subject is inactive";
-    case "inactive_topic": return "Topic is inactive";
-    case "not_deliverable": return "Theory question has no deliverable prompt or parts";
-    case "archived":
-    case "archived_question": return "Question is archived";
-    default: return code.replace(/_/g, " ");
-  }
-}
-
 async function diagnosePaperPublishBlockers(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
   paperId: string,
   rpcMessage?: string,
 ): Promise<{ detail?: string; blockers: ExamPaperPublishBlocker[] }> {
-  const blockers: ExamPaperPublishBlocker[] = [];
   const { data: pubData } = await supabase.rpc("admin_exam_paper_publication_check", { p_paper_id: paperId });
-  const check = (pubData ?? {}) as {
-    missingDetails?: string[];
-    paperIssues?: string[];
-    problems?: Array<{
-      questionId?: string;
-      displayOrder?: number;
-      sourceNumber?: number | null;
-      reasons?: string[];
-    }>;
-  };
-  for (const field of check.missingDetails ?? []) {
-    blockers.push({
-      reason: formatPublishReasonCode(field),
-      href: `${papersHome()}/${paperId}?tab=details&edit=1`,
-    });
-  }
-  for (const issue of check.paperIssues ?? []) {
-    if (issue === "confirm_questions") continue;
-    blockers.push({
-      reason: formatPublishReasonCode(issue),
-      href: `${papersHome()}/${paperId}?tab=questions`,
-    });
-  }
-  const theoryReasons = new Set(["missing_model_answer", "missing_marking_points", "answer_unconfirmed"]);
-  for (const problem of check.problems ?? []) {
-    const qId = typeof problem.questionId === "string" ? problem.questionId : undefined;
-    const label =
-      problem.sourceNumber != null
-        ? `Q${problem.sourceNumber}`
-        : problem.displayOrder != null
-          ? `Position ${problem.displayOrder}`
-          : "Question";
-    const rawReasons = problem.reasons ?? [];
-    const reasons = rawReasons.map(formatPublishReasonCode).join(", ") || "Incomplete question";
-    const isTheoryIssue = rawReasons.some(
-      (r) => theoryReasons.has(r) || r === "ambiguous_prompt_structure",
-    );
-    blockers.push({
-      reason: `${label}: ${reasons}`,
-      questionId: qId,
-      questionLabel: label,
-      href: isTheoryIssue
-        ? `${papersHome()}/${paperId}?tab=questions&memberFilter=attention#paper-answers-review`
-        : qId
-          ? `${adminRoutes.questions}/${qId}`
-          : `${papersHome()}/${paperId}?tab=questions&memberFilter=attention#paper-questions`,
-    });
-  }
-
-  // Same structural rule as the review panel: answer-shaped children under a capped list
-  // parent can reveal marking points — block publish until staff classifies the group.
-  const theoryProblemIds = new Set(
-    (check.problems ?? [])
-      .filter((p) => (p.reasons ?? []).includes("ambiguous_prompt_structure"))
-      .map((p) => p.questionId)
-      .filter((id): id is string => typeof id === "string"),
-  );
+  const publication = parsePublication(pubData);
   const { data: memberRows } = await supabase
     .from("exam_paper_questions")
     .select("question_id, source_number, display_order, questions!inner(id, question_type, question_text, model_answer)")
     .eq("paper_id", paperId);
+
+  const memberMetaById = new Map<string, { questionType?: string | null }>();
+  const theoryProblemIds = new Set(
+    publication.problems
+      .filter((p) => p.reasons.includes("ambiguous_prompt_structure"))
+      .map((p) => p.questionId),
+  );
+  const extraStructureBlockers: Parameters<typeof buildPublicationBlockers>[0]["extraStructureBlockers"] = [];
+
   for (const member of memberRows ?? []) {
     const q = member.questions as {
       id?: string;
@@ -213,7 +137,11 @@ async function diagnosePaperPublishBlockers(
       question_text?: string;
       model_answer?: string;
     } | null;
-    if (!q || q.question_type !== "theory" || !q.id || theoryProblemIds.has(q.id)) continue;
+    if (!q?.id) continue;
+    memberMetaById.set(q.id, { questionType: q.question_type ?? null });
+    if (q.question_type !== "theory" || theoryProblemIds.has(q.id)) continue;
+    // Same structural rule as the review panel / SQL helper: answer-shaped children
+    // under a capped list parent can reveal marking points.
     const { data: partRows } = await supabase
       .from("theory_question_parts")
       .select("stable_key, source_label, prompt")
@@ -230,33 +158,58 @@ async function diagnosePaperPublishBlockers(
       questionText: String(q.question_text ?? ""),
     });
     if (groups.length === 0) continue;
-    const label =
-      member.source_number != null
-        ? `Q${member.source_number}`
-        : member.display_order != null
-          ? `Position ${member.display_order}`
-          : "Question";
+    const label = questionProblemLabel({
+      sourceNumber: member.source_number == null ? null : Number(member.source_number),
+      displayOrder: Number(member.display_order) || 0,
+    });
     const first = groups[0];
     const parentLabel = first.parentKey
       .split(".")
       .map((s) => `(${s})`)
       .join("");
-    blockers.push({
+    extraStructureBlockers?.push({
+      kind: "question",
+      reasonCode: "ambiguous_prompt_structure",
       reason: `${label}${parentLabel}: ${first.entryKeys.length} entries to classify before publishing`,
       questionId: q.id,
       questionLabel: `${label}${parentLabel}`,
-      href: `${papersHome()}/${paperId}?tab=questions&memberFilter=attention#paper-answers-review`,
+      questionType: "theory",
+      href: questionFixHref(
+        paperId,
+        { questionId: q.id, reasons: ["ambiguous_prompt_structure"] },
+        { questionType: "theory" },
+        papersHome(),
+      ),
     });
   }
 
-  if (!blockers.length && rpcMessage) {
-    blockers.push({
-      reason: rpcMessage.replace(/^PAPER_NOT_READY:?\s*/i, "").trim() || "Paper failed readiness check",
-      href: `${papersHome()}/${paperId}?tab=questions&memberFilter=attention#paper-questions`,
-    });
+  const built = buildPublicationBlockers({
+    paperId,
+    publication,
+    memberMetaById,
+    papersHome: papersHome(),
+    extraStructureBlockers,
+  });
+
+  const blockers: ExamPaperPublishBlocker[] = built.blockers;
+
+  if (!blockers.length) {
+    const safe = sanitizePublishRpcMessage(rpcMessage);
+    if (safe) {
+      blockers.push({
+        reason: safe,
+        href: `${papersHome()}/${paperId}?tab=questions&memberFilter=attention#paper-questions`,
+      });
+    } else {
+      blockers.push({
+        reason: formatPublishReasonCode("ineligible_questions"),
+        href: `${papersHome()}/${paperId}?tab=questions&memberFilter=attention#paper-questions`,
+      });
+    }
   }
+
   return {
-    detail: blockers.map((b) => b.reason).slice(0, 3).join("; ") || undefined,
+    detail: built.summary ?? (blockers.map((b) => b.reason).slice(0, 3).join("; ") || undefined),
     blockers,
   };
 }

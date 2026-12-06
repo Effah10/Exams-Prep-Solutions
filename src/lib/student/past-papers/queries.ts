@@ -75,6 +75,60 @@ export async function loadLatestPastPaper(subjectId:string): Promise<{status:"ok
   } catch { return {status:"error"}; }
 }
 
-export async function loadExamsCatalogue():Promise<{status:"ok";entitled:boolean;papers:StudentExamPaper[]}|{status:"unavailable"|"error"}>{
- try{const s=await createSupabaseServerClient();const {data,error}=await s.rpc("student_exams_catalogue");if(error)return{status:error.code==="PGRST202"?"unavailable":"error"};const row=(data??{}) as Record<string,unknown>;const { isSubjectLaunched } = await import("@/lib/student/subject-launch");const papers=(Array.isArray(row.papers)?row.papers:[]).map(value=>{const p=value as Record<string,unknown>;return{id:String(p.id),title:p.title?String(p.title):null,year:p.year==null?null:Number(p.year),paperType:String(p.paperType),paperNumber:p.paperNumber?String(p.paperNumber):null,durationMinutes:p.durationMinutes==null?null:Number(p.durationMinutes),instructions:null,questionCount:Number(p.questionCount)||0,answerCount:p.answerCount==null?null:Number(p.answerCount),totalMarks:p.totalMarks==null?null:Number(p.totalMarks),startable:p.startable===true,reason:p.reason?String(p.reason):null,subjectId:String(p.subjectId),subjectName:String(p.subjectName),subjectSlug:String(p.subjectSlug),resumeAttemptId:p.resumeAttemptId?String(p.resumeAttemptId):null};}).filter((paper)=>isSubjectLaunched(paper.subjectSlug));return{status:"ok",entitled:row.entitled===true,papers};}catch{return{status:"error"};}
+export async function loadExamsCatalogue(): Promise<
+  | {
+      status: "ok";
+      entitled: boolean;
+      papers: StudentExamPaper[];
+      fullExamPairs: Array<{ id: string; objectivePaperId: string; theoryPaperId: string }>;
+    }
+  | { status: "unavailable" | "error" }
+> {
+  try {
+    const s = await createSupabaseServerClient();
+    const { data, error } = await s.rpc("student_exams_catalogue");
+    if (error) return { status: error.code === "PGRST202" ? "unavailable" : "error" };
+    const row = (data ?? {}) as Record<string, unknown>;
+    const { isSubjectLaunched } = await import("@/lib/student/subject-launch");
+    const papers = (Array.isArray(row.papers) ? row.papers : [])
+      .map((value) => {
+        const p = value as Record<string, unknown>;
+        return {
+          id: String(p.id),
+          title: p.title ? String(p.title) : null,
+          year: p.year == null ? null : Number(p.year),
+          paperType: String(p.paperType),
+          paperNumber: p.paperNumber ? String(p.paperNumber) : null,
+          examBody: p.examBody ? String(p.examBody) : null,
+          examination: p.examination ? String(p.examination) : null,
+          session: p.session ? String(p.session) : null,
+          countryCode: p.countryCode ? String(p.countryCode) : null,
+          durationMinutes: p.durationMinutes == null ? null : Number(p.durationMinutes),
+          instructions: null,
+          questionCount: Number(p.questionCount) || 0,
+          answerCount: p.answerCount == null ? null : Number(p.answerCount),
+          totalMarks: p.totalMarks == null ? null : Number(p.totalMarks),
+          startable: p.startable === true,
+          reason: p.reason ? String(p.reason) : null,
+          subjectId: String(p.subjectId),
+          subjectName: String(p.subjectName),
+          subjectSlug: String(p.subjectSlug),
+          resumeAttemptId: p.resumeAttemptId ? String(p.resumeAttemptId) : null,
+        } satisfies StudentExamPaper;
+      })
+      .filter((paper) => isSubjectLaunched(paper.subjectSlug));
+    const fullExamPairs = (Array.isArray(row.fullExamPairs) ? row.fullExamPairs : [])
+      .map((value) => {
+        const pair = value as Record<string, unknown>;
+        return {
+          id: String(pair.id),
+          objectivePaperId: String(pair.objectivePaperId),
+          theoryPaperId: String(pair.theoryPaperId),
+        };
+      })
+      .filter((pair) => pair.id && pair.objectivePaperId && pair.theoryPaperId);
+    return { status: "ok", entitled: row.entitled === true, papers, fullExamPairs };
+  } catch {
+    return { status: "error" };
+  }
 }

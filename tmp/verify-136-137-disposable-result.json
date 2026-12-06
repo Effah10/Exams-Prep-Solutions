@@ -1,0 +1,73 @@
+{
+  "database": {
+    "publishEntryPoints": {
+      "readiness_aligned": true,
+      "status_uses_publication_check": true,
+      "status_requires_confirm": true,
+      "publish_uses_publication_check": true
+    },
+    "pairingTableAcl": {
+      "policies": [
+        {
+          "policyname": "exam_paper_full_exam_pairs_admin_all",
+          "cmd": "ALL",
+          "qual": "admin_has_permission('content.edit'::text)"
+        }
+      ],
+      "authenticatedSelect": false
+    },
+    "validMixed": {
+      "publishWithoutConfirmBlocked": true,
+      "statusWithoutConfirmBlocked": true,
+      "adminPublishWithConfirm": true,
+      "adminSetWithConfirm": true,
+      "studentPastPaperReason": null,
+      "memberStatuses": [
+        {
+          "status": "published",
+          "n": 2
+        }
+      ]
+    },
+    "invalidQuestion": {
+      "publishable": false,
+      "adminPublishOk": false,
+      "statusBlocked": true,
+      "reasons": [
+        "correct_option"
+      ]
+    },
+    "fullExamPairs": {
+      "staffPairReturned": true,
+      "draftPairOmitted": true,
+      "studentDirectReadDenied": true,
+      "pairComponentsInPapersList": true,
+      "draftComponentOmittedFromPapers": true
+    }
+  },
+  "student": {
+    "entitled": true,
+    "fullExamCard": {
+      "subject": "Animal Husbandry",
+      "year": 2022,
+      "objectivePaperNumber": "1",
+      "theoryPaperNumber": "2",
+      "staffPaired": true
+    },
+    "mixedPaperStudentReason": null,
+    "mixedPaperStart": {
+      "attemptId": "61917063-6e06-48eb-a6c6-045e8443a912",
+      "questionCount": 2,
+      "objectives": 1,
+      "theories": 1
+    },
+    "objectiveReason": null,
+    "theoryReason": "selection_rule"
+  },
+  "migrationsApplied": [
+    "reapplied-129-baseline-helpers",
+    "raw:20261206090000_136",
+    "raw:20261206100000_137"
+  ],
+  "ok": true
+}

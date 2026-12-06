@@ -8,6 +8,27 @@ import styles from "@/components/student/student-subjects.module.css";
 import { Dialog } from "@/components/ui/dialog";
 import { startPastPaperAction } from "@/lib/student/past-papers/actions";
 
+const FULL_EXAM_FOLLOW_ON_KEY = "eps:full-exam-follow-on";
+
+export function rememberFullExamFollowOn(attemptId: string, theoryPaperId: string) {
+  try {
+    sessionStorage.setItem(`${FULL_EXAM_FOLLOW_ON_KEY}:${attemptId}`, theoryPaperId);
+  } catch {
+    /* private mode */
+  }
+}
+
+export function takeFullExamFollowOn(attemptId: string): string | null {
+  try {
+    const key = `${FULL_EXAM_FOLLOW_ON_KEY}:${attemptId}`;
+    const value = sessionStorage.getItem(key);
+    if (value) sessionStorage.removeItem(key);
+    return value;
+  } catch {
+    return null;
+  }
+}
+
 export function StartPaperButton({
   paperId,
   label,
@@ -15,6 +36,7 @@ export function StartPaperButton({
   instructions,
   paperType = "objective",
   ranking = null,
+  followOnTheoryPaperId = null,
 }: {
   paperId: string;
   label: string;
@@ -22,6 +44,7 @@ export function StartPaperButton({
   instructions: string | null;
   paperType?: string;
   ranking?: { participate: boolean; nickname: string | null } | null;
+  followOnTheoryPaperId?: string | null;
 }) {
   const t = useTranslations("student.pastPapers");
   const router = useRouter();
@@ -30,9 +53,17 @@ export function StartPaperButton({
   const [open, setOpen] = useState(false);
   const begin = () => start(async () => {
     setError(false);
-    const result = await startPastPaperAction({ paperId, clientRequestId: crypto.randomUUID() });
-    if (result.status === "ok") router.push(result.href);
-    else {
+    const result = await startPastPaperAction({
+      paperId,
+      clientRequestId: crypto.randomUUID(),
+      followOnTheoryPaperId,
+    });
+    if (result.status === "ok") {
+      if (result.followOnTheoryPaperId) {
+        rememberFullExamFollowOn(result.data.attemptId, result.followOnTheoryPaperId);
+      }
+      router.push(result.href);
+    } else {
       setOpen(false);
       setError(true);
     }

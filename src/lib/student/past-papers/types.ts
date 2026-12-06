@@ -12,7 +12,20 @@ export type StudentPaper = {
 };
 
 export type StudentExamPaper = StudentPaper & {
-  subjectId:string; subjectName:string; subjectSlug:string; resumeAttemptId:string|null;
+  subjectId: string;
+  subjectName: string;
+  subjectSlug: string;
+  resumeAttemptId: string | null;
+  examBody?: string | null;
+  examination?: string | null;
+  session?: string | null;
+  countryCode?: string | null;
+};
+
+export type StaffFullExamPairRow = {
+  id: string;
+  objectivePaperId: string;
+  theoryPaperId: string;
 };
 
 export type PastPaperQuestionItem = PracticeQuestionItem & {

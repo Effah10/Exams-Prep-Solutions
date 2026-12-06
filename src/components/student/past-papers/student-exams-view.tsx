@@ -9,13 +9,19 @@ import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { StartPaperButton } from "./start-paper-button";
 import { pastPaperAttemptHref } from "@/lib/student/past-papers/links";
+import { buildExamCatalogueEntries } from "@/lib/student/past-papers/full-exam-pairing";
 import type { StudentExamPaper } from "@/lib/student/past-papers/types";
 import { studentRoutes } from "@/lib/constants/routes";
 import { filterExamPapersBySearch } from "@/lib/content/exam-paper-search";
 import styles from "@/components/student/past-papers/student-exams.module.css";
 
 type Result =
-  | { status: "ok"; entitled: boolean; papers: StudentExamPaper[] }
+  | {
+      status: "ok";
+      entitled: boolean;
+      papers: StudentExamPaper[];
+      fullExamPairs?: Array<{ id: string; objectivePaperId: string; theoryPaperId: string }>;
+    }
   | { status: "unavailable" | "error" };
 
 const FORMAT_OPTIONS = ["", "objective", "theory", "mixed"] as const;
@@ -100,6 +106,7 @@ export function StudentExamsView({
     (p) => (!subject || p.subjectSlug === subject) && (!year || String(p.year) === year) && (!type || p.paperType === type),
   );
   const papers = filterExamPapersBySearch(structurallyFiltered, urlQ);
+  const catalogueEntries = buildExamCatalogueEntries(papers, result.fullExamPairs ?? []);
   const hasFilters = Boolean(subject || year || type || urlQ);
 
   return (
@@ -152,30 +159,37 @@ export function StudentExamsView({
             </Button>
           ) : null}
         </div>
-        <div className={styles.formatSwitch} role="group" aria-label={t("formatFilter")}>
-          {FORMAT_OPTIONS.map((value) => {
-            const active = type === value;
-            const label =
-              value === ""
-                ? t("formats.all")
-                : value === "objective"
-                  ? t("types.objective")
-                  : value === "theory"
-                    ? t("types.theory")
-                    : t("types.mixed");
-            return (
-              <button
-                key={value || "all"}
-                type="button"
-                className={styles.formatSwitchBtn}
-                data-active={active || undefined}
-                aria-pressed={active}
-                onClick={() => replaceParams({ type: value || null })}
-              >
-                {label}
-              </button>
-            );
-          })}
+        <div className={styles.filterFooter}>
+          <div className={styles.formatSwitch} role="group" aria-label={t("formatFilter")}>
+            {FORMAT_OPTIONS.map((value) => {
+              const active = type === value;
+              const label =
+                value === ""
+                  ? t("formats.all")
+                  : value === "objective"
+                    ? t("types.objective")
+                    : value === "theory"
+                      ? t("types.theory")
+                      : t("types.mixed");
+              return (
+                <button
+                  key={value || "all"}
+                  type="button"
+                  className={styles.formatSwitchBtn}
+                  data-active={active || undefined}
+                  aria-pressed={active}
+                  onClick={() => replaceParams({ type: value || null })}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+          {result.entitled ? (
+            <p className={styles.resultCount} aria-live="polite">
+              {t("resultCount", { count: catalogueEntries.length })}
+            </p>
+          ) : null}
         </div>
       </section>
       {!result.entitled ? (
@@ -185,7 +199,7 @@ export function StudentExamsView({
           <Button href={studentRoutes.plans}>{t("viewPlans")}</Button>
         </section>
       ) : null}
-      {papers.length === 0 ? (
+      {catalogueEntries.length === 0 ? (
         <section className={styles.state}>
           <h2>{t("emptyTitle")}</h2>
           <p>{urlQ ? t("emptySearchBody") : t("emptyBody")}</p>
@@ -207,11 +221,81 @@ export function StudentExamsView({
         </section>
       ) : (
         <>
-          <p className={styles.resultCount} aria-live="polite">
-            {t("resultCount", { count: papers.length })}
-          </p>
           <ul className={styles.list}>
-            {papers.map((p) => {
+            {catalogueEntries.map((entry) => {
+              if (entry.kind === "full_exam") {
+                const { objective, theory } = entry;
+                const resume = objective.resumeAttemptId || theory.resumeAttemptId;
+                return (
+                  <li key={entry.key} className={styles.paper} data-testid="full-exam-card">
+                    <div>
+                      <h2 className={styles.subject}>
+                        {entry.subjectName}
+                        {entry.year ? ` · ${entry.year}` : ""}
+                      </h2>
+                      <p className={styles.meta}>
+                        <span className={styles.typeBadge} data-type="objective">
+                          {t("types.objective")}
+                        </span>
+                        <span>
+                          {t("cardMeta", {
+                            count: objective.questionCount,
+                            duration: objective.durationMinutes ?? "—",
+                          })}
+                        </span>
+                      </p>
+                      <p className={styles.meta}>
+                        <span className={styles.typeBadge} data-type="theory">
+                          {t("types.theory")}
+                        </span>
+                        <span>
+                          {t("cardMeta", {
+                            count: theory.questionCount,
+                            duration: theory.durationMinutes ?? "—",
+                          })}
+                        </span>
+                      </p>
+                    </div>
+                    <div className={styles.fullExamActions}>
+                      {resume ? (
+                        <Button href={pastPaperAttemptHref(resume)}>{t("resume")}</Button>
+                      ) : result.entitled && objective.startable && theory.startable && objective.durationMinutes && theory.durationMinutes ? (
+                        <>
+                          <StartPaperButton
+                            paperId={objective.id}
+                            label={t("startFullExam")}
+                            duration={(objective.durationMinutes ?? 0) + (theory.durationMinutes ?? 0)}
+                            instructions={null}
+                            paperType="objective"
+                            ranking={ranking}
+                            followOnTheoryPaperId={theory.id}
+                          />
+                          <StartPaperButton
+                            paperId={objective.id}
+                            label={t("startObjectiveOnly")}
+                            duration={objective.durationMinutes}
+                            instructions={null}
+                            paperType="objective"
+                            ranking={ranking}
+                          />
+                          <StartPaperButton
+                            paperId={theory.id}
+                            label={t("startTheoryOnly")}
+                            duration={theory.durationMinutes}
+                            instructions={null}
+                            paperType="theory"
+                            ranking={ranking}
+                          />
+                        </>
+                      ) : (
+                        <span>{result.entitled ? t("notReady") : t("accessRequired")}</span>
+                      )}
+                    </div>
+                  </li>
+                );
+              }
+
+              const p = entry.paper;
               const typeLabel =
                 p.paperType === "theory"
                   ? t("types.theory")

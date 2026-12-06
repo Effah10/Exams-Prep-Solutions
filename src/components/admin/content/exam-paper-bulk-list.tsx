@@ -36,16 +36,22 @@ export function ExamPaperBulkList({
   rows,
   total,
   canChangeStatus,
+  selecting: selectingProp,
+  onSelectingChange,
 }: {
   rows: BulkPaperRow[];
   total: number;
   canChangeStatus: boolean;
+  selecting?: boolean;
+  onSelectingChange?: (next: boolean) => void;
 }) {
   const t = useTranslations("admin.examPapers");
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams().toString();
-  const [selecting, setSelecting] = useState(false);
+  const [internalSelecting, setInternalSelecting] = useState(false);
+  const selecting = selectingProp ?? internalSelecting;
+  const setSelecting = onSelectingChange ?? setInternalSelecting;
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirmMode, setConfirmMode] = useState<null | "archiveOrRestore" | "publish">(null);
   const [result, setResult] = useState<Awaited<ReturnType<typeof bulkSetExamPaperStatusAction>> | null>(null);
@@ -62,7 +68,14 @@ export function ExamPaperBulkList({
     setPublishResult(null);
     setSelecting(false);
     setConfirmMode(null);
-  }, [pathname, search]);
+  }, [pathname, search, setSelecting]);
+
+  useEffect(() => {
+    if (!selecting) {
+      setSelected(new Set());
+      setConfirmMode(null);
+    }
+  }, [selecting]);
 
   const chosen = useMemo(() => rows.filter((row) => selected.has(row.id)), [rows, selected]);
   const chosenDrafts = useMemo(() => chosen.filter((row) => row.status === "draft"), [chosen]);
@@ -128,113 +141,89 @@ export function ExamPaperBulkList({
 
   return (
     <div className={styles.resultsRegion} data-testid="exam-paper-results">
-      <div className={styles.listToolbar} data-testid="exam-paper-bulk-bar">
-        {!selecting ? (
-          <>
-            <p className={styles.resultCount} aria-live="polite">
-              {t("resultCount", { count: total })}
-            </p>
-            {canChangeStatus ? (
-              <button
-                type="button"
-                className={styles.bulkLink}
-                onClick={() => {
-                  setSelecting(true);
-                  setResult(null);
-                }}
-              >
-                {t("selectPapers")}
+      {selecting ? (
+        <div className={styles.listToolbar} data-testid="exam-paper-bulk-bar">
+          <div className={styles.listToolbarLeft}>
+            <label className={styles.bulkCheck}>
+              <input
+                type="checkbox"
+                checked={allSelected}
+                onChange={(event) =>
+                  setSelected(event.target.checked ? new Set(rows.map((row) => row.id)) : new Set())
+                }
+              />{" "}
+              {t("selectAllPage")}
+            </label>
+            <span className={styles.bulkCount} aria-live="polite">
+              {t("selectedCount", { count: selected.size })}
+            </span>
+            {hasSelection ? (
+              <button type="button" className={styles.bulkLink} onClick={() => setSelected(new Set())}>
+                {t("clearSelection")}
               </button>
             ) : null}
-          </>
-        ) : (
-          <>
-            <div className={styles.listToolbarLeft}>
-              <label className={styles.bulkCheck}>
-                <input
-                  type="checkbox"
-                  checked={allSelected}
-                  onChange={(event) =>
-                    setSelected(event.target.checked ? new Set(rows.map((row) => row.id)) : new Set())
-                  }
-                />{" "}
-                {t("selectAllPage")}
-              </label>
-              <span className={styles.bulkCount} aria-live="polite">
-                {t("selectedCount", { count: selected.size })}
-              </span>
-              {hasSelection ? (
-                <button type="button" className={styles.bulkLink} onClick={() => setSelected(new Set())}>
-                  {t("clearSelection")}
-                </button>
-              ) : null}
-            </div>
-            <div className={styles.listToolbarRight}>
-              {hasSelection ? (
-                <>
-                  <div className={styles.bulkActionsInline}>
-                    {!archived ? (
-                      <button
-                        type="button"
-                        className={cn(styles.btn, styles.btnPrimary)}
-                        disabled={!chosenDrafts.length}
-                        data-testid="exam-paper-bulk-publish-btn"
-                        onClick={() => {
-                          setResult(null);
-                          setPublishResult(null);
-                          setConfirmMode("publish");
-                        }}
-                      >
-                        {t("publishSelectedCount", { count: chosenDrafts.length })}
-                      </button>
-                    ) : null}
-                    {!archived ? (
-                      <button
-                        type="button"
-                        className={styles.bulkButton}
-                        disabled={pending}
-                        data-testid="exam-paper-bulk-repair-btn"
-                        onClick={runRepair}
-                      >
-                        {t("bulkRepairSelected", { count: selected.size })}
-                      </button>
-                    ) : null}
+          </div>
+          <div className={styles.listToolbarRight}>
+            {hasSelection ? (
+              <>
+                <div className={styles.bulkActionsInline}>
+                  {!archived ? (
                     <button
                       type="button"
-                      className={styles.bulkButton}
+                      className={cn(styles.btn, styles.btnPrimary)}
+                      disabled={!chosenDrafts.length}
+                      data-testid="exam-paper-bulk-publish-btn"
                       onClick={() => {
                         setResult(null);
                         setPublishResult(null);
-                        setConfirmMode("archiveOrRestore");
+                        setConfirmMode("publish");
                       }}
                     >
-                      {t(archived ? "restoreSelected" : "archiveSelected")}
+                      {t("publishSelectedCount", { count: chosenDrafts.length })}
                     </button>
-                  </div>
-                  <div className={styles.bulkActionsMenu}>
-                    <ActionMenu
-                      label={t("actions")}
-                      trigger={<>{t("actions")}</>}
-                      items={bulkActionItems}
-                    />
-                  </div>
-                </>
-              ) : null}
-              <button
-                type="button"
-                className={styles.bulkLink}
-                onClick={() => {
-                  setSelecting(false);
-                  setSelected(new Set());
-                  setConfirmMode(null);
-                }}
-              >
-                {t("doneSelecting")}
-              </button>
-            </div>
-          </>
-        )}
-      </div>
+                  ) : null}
+                  {!archived ? (
+                    <button
+                      type="button"
+                      className={styles.bulkButton}
+                      disabled={pending}
+                      data-testid="exam-paper-bulk-repair-btn"
+                      onClick={runRepair}
+                    >
+                      {t("bulkRepairSelected", { count: selected.size })}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className={styles.bulkButton}
+                    onClick={() => {
+                      setResult(null);
+                      setPublishResult(null);
+                      setConfirmMode("archiveOrRestore");
+                    }}
+                  >
+                    {t(archived ? "restoreSelected" : "archiveSelected")}
+                  </button>
+                </div>
+                <div className={styles.bulkActionsMenu}>
+                  <ActionMenu label={t("actions")} trigger={<>{t("actions")}</>} items={bulkActionItems} />
+                </div>
+              </>
+            ) : null}
+            <button
+              type="button"
+              className={styles.bulkLink}
+              onClick={() => {
+                setSelecting(false);
+                setSelected(new Set());
+                setConfirmMode(null);
+              }}
+            >
+              {t("doneSelecting")}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {repairSummary ? (
         <div className={styles.bulkResults} role="status" data-testid="exam-paper-bulk-repair-summary">
@@ -399,7 +388,6 @@ export function ExamPaperBulkList({
       <div className={cn(styles.table, selecting && styles.tableSelecting)} role="table" aria-label={t("title")}>
         <div className={styles.tableHead} role="row">
           {selecting ? <span className={styles.tableCheck} role="columnheader" /> : null}
-          <span role="columnheader">{t("fields.subject")}</span>
           <span role="columnheader">{t("fields.year")}</span>
           <span role="columnheader">{t("fields.paperType")}</span>
           <span role="columnheader">{t("questionsInPaper")}</span>
@@ -425,12 +413,12 @@ export function ExamPaperBulkList({
                 />
               </label>
             ) : null}
-            <div className={styles.tableSubject} role="cell">
+            <div className={styles.tableYear} role="cell">
               <Link className={styles.paperTitle} href={row.href}>
-                {row.subjectName}
+                {row.year ?? "—"}
               </Link>
+              <p className={styles.tableSubjectMeta}>{row.subjectName}</p>
               <p className={styles.tableMobileMeta}>
-                {row.year != null ? <span>{row.year}</span> : null}
                 {row.typeLabel ? (
                   <span className={styles.typeBadge} data-type={row.paperType ?? undefined}>
                     {row.typeLabel}
@@ -439,9 +427,6 @@ export function ExamPaperBulkList({
                 <span>{t("questionCount", { count: row.questionCount })}</span>
               </p>
             </div>
-            <span className={styles.tableYear} role="cell">
-              {row.year ?? "—"}
-            </span>
             <span className={styles.tableFormat} role="cell">
               {row.typeLabel ? (
                 <span className={styles.typeBadge} data-type={row.paperType ?? undefined}>

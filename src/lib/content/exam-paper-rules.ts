@@ -59,6 +59,11 @@ export type ExamPaperPublishBlocker = {
   questionId?: string;
   questionLabel?: string;
   href?: string;
+  kind?: "detail" | "paper" | "question";
+  reasonCode?: string;
+  questionType?: string | null;
+  displayOrder?: number | null;
+  sourceNumber?: number | null;
 };
 
 export type ExamPaperStatusState = {

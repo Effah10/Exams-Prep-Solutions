@@ -8,8 +8,8 @@ import { ExamPaperMarkingSchemePanel } from "@/components/admin/content/exam-pap
 import { ExamPaperStructureRecoveryPanel } from "@/components/admin/content/exam-paper-structure-recovery-panel";
 import { ExamPaperMembers } from "@/components/admin/content/exam-paper-members";
 import { Banner, EmptyPanel, PageHead } from "@/components/admin/content/content-parts";
-import { ExamPaperBulkList, type BulkPaperRow } from "@/components/admin/content/exam-paper-bulk-list";
-import { ExamPaperFiltersBar } from "@/components/admin/content/exam-paper-filters";
+import { ExamPaperCatalogue } from "@/components/admin/content/exam-paper-catalogue";
+import type { BulkPaperRow } from "@/components/admin/content/exam-paper-bulk-list";
 import { Button } from "@/components/ui/button";
 import { displayCountryName } from "@/i18n/display";
 import { adminRoutes } from "@/lib/constants/routes";
@@ -156,14 +156,16 @@ export async function ExamPaperListView({
         }
       />
       {notice === "deleted" ? <Banner tone="success">{t("notices.deleted")}</Banner> : null}
-      {subjects ? <ExamPaperFiltersBar filters={filters} subjects={subjects} yearOptions={years} /> : null}
       {!papers || !subjects ? (
         <Banner tone="error">{t("loadError")}</Banner>
-      ) : papers.length ? (
+      ) : (
         <>
-          <ExamPaperBulkList
+          <ExamPaperCatalogue
+            filters={filters}
+            subjects={subjects}
+            yearOptions={years}
             total={total}
-            canChangeStatus={canChangeStatus}
+            canChangeStatus={canChangeStatus && papers.length > 0}
             rows={papers.map((paper) => {
               const typeLabel = paper.paperType ? t(`types.${paper.paperType}`) : null;
               const name = paperName(paper, typeLabel);
@@ -191,7 +193,44 @@ export async function ExamPaperListView({
               } satisfies BulkPaperRow;
             })}
           />
-          {totalPages > 1 ? (
+          {papers.length === 0 ? (
+            hasSearchOrFilters ? (
+              <EmptyPanel
+                icon={FileText}
+                title={t("emptyFilteredTitle")}
+                body={filters.q ? t("emptyFilteredSearchBody") : t("emptyFilteredBody")}
+                action={
+                  filters.q ? (
+                    <Button href={clearSearchHref} variant="secondary">
+                      {t("clearSearch")}
+                    </Button>
+                  ) : (
+                    <Button
+                      href={withQuery(adminRoutes.examPapers, {
+                        q: null,
+                        subject: null,
+                        year: null,
+                        type: null,
+                        status: null,
+                        view: archivedView ? "archived" : null,
+                        page: null,
+                      })}
+                      variant="secondary"
+                    >
+                      {t("clearFilters")}
+                    </Button>
+                  )
+                }
+              />
+            ) : (
+              <EmptyPanel
+                icon={FileText}
+                title={archivedView ? t("emptyArchivedTitle") : t("emptyTitle")}
+                body={archivedView ? t("emptyArchivedBody") : t("emptyBody")}
+                action={!archivedView && canEdit ? <Button href={newHref}><Plus aria-hidden="true" size={16} /> {t("newPaper")}</Button> : undefined}
+              />
+            )
+          ) : totalPages > 1 ? (
             <nav className={styles.pagination} aria-label={t("pagination")}>
               {page > 1 ? (
                 <Link
@@ -229,41 +268,6 @@ export async function ExamPaperListView({
             </nav>
           ) : null}
         </>
-      ) : hasSearchOrFilters ? (
-        <EmptyPanel
-          icon={FileText}
-          title={t("emptyFilteredTitle")}
-          body={filters.q ? t("emptyFilteredSearchBody") : t("emptyFilteredBody")}
-          action={
-            filters.q ? (
-              <Button href={clearSearchHref} variant="secondary">
-                {t("clearSearch")}
-              </Button>
-            ) : (
-              <Button
-                href={withQuery(adminRoutes.examPapers, {
-                  q: null,
-                  subject: null,
-                  year: null,
-                  type: null,
-                  status: null,
-                  view: archivedView ? "archived" : null,
-                  page: null,
-                })}
-                variant="secondary"
-              >
-                {t("clearFilters")}
-              </Button>
-            )
-          }
-        />
-      ) : (
-        <EmptyPanel
-          icon={FileText}
-          title={archivedView ? t("emptyArchivedTitle") : t("emptyTitle")}
-          body={archivedView ? t("emptyArchivedBody") : t("emptyBody")}
-          action={!archivedView && canEdit ? <Button href={newHref}><Plus aria-hidden="true" size={16} /> {t("newPaper")}</Button> : undefined}
-        />
       )}
     </div>
   );

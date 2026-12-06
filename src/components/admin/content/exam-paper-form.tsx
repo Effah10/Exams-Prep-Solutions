@@ -20,7 +20,6 @@ import {
   paperTypeChoices,
   selectionRuleIssues,
   splitDurationMinutes,
-  theoryActionableReasons,
   type ExamPaperDeleteState,
   type ExamPaperDraft,
   type ExamPaperFormState,
@@ -28,6 +27,12 @@ import {
   type ExamPaperRecord,
   type ExamPaperStatusState,
 } from "@/lib/content/exam-paper-rules";
+import {
+  groupProblemsByReason,
+  primaryProblemReason,
+  publicationHasBlockingIssues,
+  questionProblemLabel,
+} from "@/lib/content/exam-paper-publish-blockers";
 import { cn } from "@/utils/cn";
 import common from "@/components/admin/content/admin-content.module.css";
 import dash from "@/components/admin/admin-dashboard.module.css";
@@ -480,7 +485,7 @@ function detailHref(base: string, item: string) {
   return `${path}?${params.toString()}#${DETAIL_FIELDS[item] ?? "subjectId"}`;
 }
 
-function questionsHref(base: string, memberFilter?: "attention") {
+function questionsHref(base: string, memberFilter?: "attention", hash = "paper-questions") {
   const [path, query = ""] = base.split("?");
   const params = new URLSearchParams(query);
   params.set("tab", "questions");
@@ -488,7 +493,27 @@ function questionsHref(base: string, memberFilter?: "attention") {
   params.delete("show");
   if (memberFilter) params.set("memberFilter", memberFilter);
   else params.delete("memberFilter");
-  return `${path}?${params.toString()}#paper-questions`;
+  return `${path}?${params.toString()}#${hash}`;
+}
+
+function memberFixHref(
+  base: string,
+  problem: { questionId: string; reasons: readonly string[] },
+  questionType?: string | null,
+) {
+  const reasons = problem.reasons ?? [];
+  if (reasons.includes("ambiguous_prompt_structure")) {
+    return questionsHref(base, "attention", "paper-answers-review");
+  }
+  if (questionType === "theory" || reasons.some((r) =>
+    r === "missing_model_answer" ||
+    r === "missing_marking_points" ||
+    r === "answer_unconfirmed" ||
+    r === "unusable_prompt"
+  )) {
+    return questionsHref(base, "attention", `paper-answer-${problem.questionId}`);
+  }
+  return questionsHref(base, "attention", `question-${problem.questionId}`);
 }
 
 function StatusFields({ paper, tab, editing, returnQuery }: { paper: ExamPaperRecord; tab: string; editing: boolean; returnQuery?: string }) {
@@ -550,6 +575,7 @@ export function ExamPaperHeader({
   const issuesId = useId();
   const readiness: ExamPaperReadiness = paper.readiness;
   const publication = paper.publication;
+  const memberById = new Map(paper.members.map((member) => [member.questionId, member]));
   const checks: { key: string; message: string; href?: string; action?: string }[] = [];
   for (const field of publication.missingDetails) {
     const isDuration = field === "duration_minutes";
@@ -574,7 +600,12 @@ export function ExamPaperHeader({
     } else if (issue === "display_order_gaps") {
       checks.push({ key: issue, message: t("readiness.display_order_gaps"), action: t("reviewOrder") });
     } else {
-      checks.push({ key: issue, message: t(`readiness.${issue}` as "readiness.year") });
+      checks.push({
+        key: issue,
+        message: t(`readiness.${issue}` as "readiness.year"),
+        href: issue.startsWith("selection_") || issue === "unsupported_selection_rule" ? detailHref(pageHref, issue) : undefined,
+        action: issue.startsWith("selection_") || issue === "unsupported_selection_rule" ? t("editDetails") : undefined,
+      });
     }
   }
 
@@ -591,42 +622,58 @@ export function ExamPaperHeader({
       setOrderChanges(result.changes);
     });
   }, [orderOpen, paper.id, t]);
-  const theoryPaper = paper.paperType === "theory";
+
   if (publication.problems.length) {
-    const actionable = theoryPaper
-      ? publication.problems.filter((problem) => theoryActionableReasons(problem.reasons).length > 0)
-      : publication.problems;
-    const structureProblems = actionable.filter((problem) =>
-      (problem.reasons ?? []).includes("ambiguous_prompt_structure"),
-    );
-    const otherProblems = actionable.filter(
-      (problem) => !(problem.reasons ?? []).includes("ambiguous_prompt_structure"),
-    );
-    for (const problem of structureProblems) {
-      const label =
-        problem.sourceNumber != null
-          ? `Q${problem.sourceNumber}`
-          : problem.displayOrder != null
-            ? `Position ${problem.displayOrder}`
-            : "Question";
+    checks.push({
+      key: "attention-summary",
+      message: t("questionsNeedAttention", {
+        count: publication.problems.length,
+        total: publication.memberCount,
+      }),
+      href: questionsHref(pageHref, "attention"),
+      action: t("reviewQuestions"),
+    });
+    const grouped = groupProblemsByReason(publication.problems);
+    for (const [reasonCode, items] of grouped) {
+      const reasonLabel = t(`questionReasons.${reasonCode}` as "questionReasons.correct_option");
       checks.push({
-        key: `structure-${problem.questionId}`,
-        message: t("structureNeedsClassify", { label }),
-        href: `${questionsHref(pageHref, "attention")}#paper-answers-review`,
-        action: t("reviewStructure", { label }),
-      });
-    }
-    if (otherProblems.length) {
-      checks.push({
-        key: "question_problems",
-        message: t("questionsNeedCorrections", { count: otherProblems.length }),
+        key: `reason-${reasonCode}`,
+        message: t("blockerReasonGroup", { reason: reasonLabel, count: items.length }),
         href: questionsHref(pageHref, "attention"),
         action: t("reviewQuestions"),
       });
+      for (const problem of items.slice(0, 8)) {
+        const member = memberById.get(problem.questionId);
+        const label = questionProblemLabel(problem);
+        const typeKey = member?.questionType === "theory" ? "theory" : member?.questionType === "objective" ? "objective" : null;
+        const typeLabel = typeKey ? t(`types.${typeKey}`) : t("question");
+        const primary = primaryProblemReason(problem.reasons);
+        checks.push({
+          key: `q-${problem.questionId}-${primary}`,
+          message: t("blockerQuestionLine", {
+            label,
+            type: typeLabel,
+            reason: t(`questionReasons.${primary}` as "questionReasons.correct_option"),
+          }),
+          href: memberFixHref(pageHref, problem, member?.questionType ?? null),
+          action: t("fixQuestion", { label }),
+        });
+      }
+      if (items.length > 8) {
+        checks.push({
+          key: `reason-more-${reasonCode}`,
+          message: t("blockerReasonMore", { count: items.length - 8 }),
+          href: questionsHref(pageHref, "attention"),
+          action: t("reviewQuestions"),
+        });
+      }
     }
   }
   const draftCount = publication.draftQuestionIds.length;
-  const needsConfirm = !theoryPaper && checks.length === 0 && publication.paperIssues.includes("confirm_questions");
+  const needsConfirm =
+    paper.paperType !== "theory" &&
+    !publicationHasBlockingIssues(publication) &&
+    publication.paperIssues.includes("confirm_questions");
   const history = Boolean(paper.firstPublishedAt || paper.lastPublishedAt);
   const canDelete = Boolean(canDeletePaper) && paper.status === "draft" && readiness.deleteBlocker === null && (!history || publishPermission);
   const deleteHint =
@@ -710,17 +757,21 @@ export function ExamPaperHeader({
           <div>
             <AlertCircle aria-hidden="true" size={16} />{" "}
             <span>{t(`statusErrors.${statusState.error}`)}</span>
-            {statusState.detail ? <span> — {statusState.detail}</span> : null}
+            {statusState.detail && !/^\s*[{[]/.test(statusState.detail) ? <span> — {statusState.detail}</span> : null}
           </div>
           {statusState.blockers?.length ? (
-            <ul className={styles.issues}>
+            <ul className={styles.issues} data-testid="paper-publish-blockers">
               {statusState.blockers.map((blocker, idx) => (
-                <li key={`${blocker.questionId ?? "issue"}-${idx}`}>
+                <li key={`${blocker.questionId ?? blocker.reasonCode ?? "issue"}-${idx}`}>
                   <span>{blocker.reason}</span>
                   {blocker.href ? (
                     <>
                       {" "}
-                      <a href={blocker.href}>{blocker.questionLabel ? `Fix ${blocker.questionLabel}` : t("editDetails")}</a>
+                      <a href={blocker.href}>
+                        {blocker.kind === "detail" || (!blocker.questionId && !blocker.questionLabel)
+                          ? t("editDetails")
+                          : t("fixQuestion", { label: blocker.questionLabel ?? "question" })}
+                      </a>
                     </>
                   ) : null}
                 </li>
@@ -734,7 +785,11 @@ export function ExamPaperHeader({
           <div className={styles.noticeRow}>
             {checks.length ? <AlertCircle aria-hidden="true" size={16} /> : <FileCheck2 aria-hidden="true" size={16} />}
             <span role={statusState.error ? "alert" : undefined}>
-              {checks.length ? t("checksToComplete", { count: checks.length }) : t("draftsAwaitingPublication", { count: draftCount })}
+              {publication.problems.length
+                ? t("questionsNeedAttention", { count: publication.problems.length, total: publication.memberCount })
+                : checks.length
+                  ? t("checksToComplete", { count: checks.length })
+                  : t("draftsAwaitingPublication", { count: draftCount })}
             </span>
             {checks.length ? (
               <DetailsToggle

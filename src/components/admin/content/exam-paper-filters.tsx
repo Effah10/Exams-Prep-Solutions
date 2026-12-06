@@ -30,10 +30,18 @@ export function ExamPaperFiltersBar({
   filters,
   subjects,
   yearOptions,
+  resultCount,
+  canSelect = false,
+  selecting = false,
+  onSelectingChange,
 }: {
   filters: ExamPaperFilters;
   subjects: AdminSubjectRow[];
   yearOptions: number[];
+  resultCount?: number;
+  canSelect?: boolean;
+  selecting?: boolean;
+  onSelectingChange?: (next: boolean) => void;
 }) {
   const t = useTranslations("admin.examPapers");
   const router = useRouter();
@@ -191,33 +199,53 @@ export function ExamPaperFiltersBar({
           </div>
         ) : null}
       </div>
-      <div className={styles.formatSwitch} role="group" aria-label={t("formatFilter")}>
-        {FORMAT_OPTIONS.map((value) => {
-          const active = filters.type === value;
-          const label =
-            value === ""
-              ? t("formats.all")
-              : value === "objective"
-                ? t("types.objective")
-                : value === "theory"
-                  ? t("types.theory")
-                  : t("types.mixed");
-          return (
-            <button
-              key={value || "all"}
-              type="button"
-              className={cn(styles.formatSwitchBtn, active && styles.formatSwitchBtnActive)}
-              aria-pressed={active}
-              data-active={active || undefined}
-              onClick={() => {
-                if (filters.type === value) return;
-                push({ ...filters, type: value, page: 1 });
-              }}
-            >
-              {label}
-            </button>
-          );
-        })}
+      <div className={styles.filterFooter}>
+        <div className={styles.formatSwitch} role="group" aria-label={t("formatFilter")}>
+          {FORMAT_OPTIONS.map((value) => {
+            const active = filters.type === value;
+            const label =
+              value === ""
+                ? t("formats.all")
+                : value === "objective"
+                  ? t("types.objective")
+                  : value === "theory"
+                    ? t("types.theory")
+                    : t("types.mixed");
+            return (
+              <button
+                key={value || "all"}
+                type="button"
+                className={cn(styles.formatSwitchBtn, active && styles.formatSwitchBtnActive)}
+                aria-pressed={active}
+                data-active={active || undefined}
+                onClick={() => {
+                  if (filters.type === value) return;
+                  push({ ...filters, type: value, page: 1 });
+                }}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+        <div className={styles.filterFooterMeta}>
+          {typeof resultCount === "number" ? (
+            <p className={styles.resultCount} aria-live="polite">
+              {t("resultCount", { count: resultCount })}
+            </p>
+          ) : null}
+          {canSelect && onSelectingChange ? (
+            <label className={styles.bulkCheck}>
+              <input
+                type="checkbox"
+                checked={selecting}
+                onChange={(event) => onSelectingChange(event.target.checked)}
+                data-testid="exam-paper-select-toggle"
+              />{" "}
+              {t("selectPapers")}
+            </label>
+          ) : null}
+        </div>
       </div>
     </form>
   );

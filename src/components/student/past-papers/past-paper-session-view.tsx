@@ -17,9 +17,11 @@ import {
   useQuestionPaging,
   type QuestionCardOption,
 } from "@/components/student/objective/objective-session";
+import { takeFullExamFollowOn } from "@/components/student/past-papers/start-paper-button";
 import {
   flagPastPaperQuestionAction,
   saveTheoryResponseAction,
+  startPastPaperAction,
   submitPastPaperAction,
 } from "@/lib/student/past-papers/actions";
 import {
@@ -112,9 +114,14 @@ export function PastPaperSessionView({
     return firstUnanswered >= 0 ? firstUnanswered : 0;
   }, [visibleIndices, session.questions]);
 
-  const paging = useQuestionPaging(visibleIndices.length, initialVisiblePos, false);
+  // Always show two consecutive top-level questions (desktop + mobile).
+  // Mixed papers page within the active section, so objective never pairs with theory.
+  const paging = useQuestionPaging(visibleIndices.length, initialVisiblePos, true);
   const absoluteIndex = visibleIndices[paging.index] ?? 0;
   const current = session.questions[absoluteIndex];
+  const pairAbsolutes = paging.pair
+    .map((visiblePos) => visibleIndices[visiblePos])
+    .filter((value): value is number => typeof value === "number");
 
   const theoryTimers = useRef(new Map<string, number>());
   const theoryPending = useRef(
@@ -320,6 +327,18 @@ export function PastPaperSessionView({
       }
       const result = await submitPastPaperAction(session.attemptId);
       if (result.status === "ok") {
+        const followOnTheoryId = takeFullExamFollowOn(session.attemptId);
+        if (followOnTheoryId) {
+          // Full exam: leave Objective without celebrating a final percentage; open Theory next.
+          const next = await startPastPaperAction({
+            paperId: followOnTheoryId,
+            clientRequestId: crypto.randomUUID(),
+          });
+          if (next.status === "ok") {
+            router.push(next.href);
+            return;
+          }
+        }
         markResultsCelebration(session.attemptId);
         router.push(result.href);
       } else {
@@ -333,7 +352,7 @@ export function PastPaperSessionView({
       ? "—"
       : `${Math.floor(remaining / 60000)}:${String(Math.floor((remaining % 60000) / 1000)).padStart(2, "0")}`;
   const navNumber = (question: Question, index: number) => question.question.sourceNumber ?? index + 1;
-  const onLastVisible = paging.index >= visibleIndices.length - 1;
+  const onLastVisible = !paging.canStep(1);
   const finishedSections = sections.filter((section) => {
     const progress = sectionProgress(session.questions, section.indices);
     return progress.unanswered === 0 && progress.answered > 0;
@@ -607,11 +626,9 @@ export function PastPaperSessionView({
     );
   }
 
-  // Answering phase — one question at a time.
-  if (!current) return <p role="alert">{t("errors.empty")}</p>;
+  // Answering phase — two consecutive top-level questions per page.
+  if (!current || pairAbsolutes.length === 0) return <p role="alert">{t("errors.empty")}</p>;
 
-  const position = absoluteIndex + 1;
-  const original = objectiveOriginalNumber(current.question.sourceNumber, position);
   const showPaperInstructions =
     Boolean(session.paper.instructions?.trim()) &&
     (!mixed ? absoluteIndex === 0 : paging.index === 0);
@@ -636,7 +653,7 @@ export function PastPaperSessionView({
         </button>
       </div>
       <div className={styles.layout}>
-        <main className={cn(styles.main, styles.sessionMain)}>
+        <main className={cn(styles.main, styles.sessionMain)} data-show-pair="true">
           {expired ? (
             <p className={styles.notice} data-tone="info" role="status">
               <Info size={17} aria-hidden="true" />
@@ -654,117 +671,131 @@ export function PastPaperSessionView({
               <RichContent source={session.paper.instructions ?? ""} />
             </section>
           ) : null}
-          {current.itemType === "theory" ? (
-            <section className={styles.panel} data-testid="mixed-theory-question-card">
-              <div className={styles.pageHead}>
-                <h2 id={paging.headingId(paging.index)} className={styles.title} tabIndex={-1}>
-                  {t("progress", { current: position, total: session.questions.length })}
-                  {original != null ? ` · ${tSession("originalNumber", { number: original })}` : ""}
-                  {mixed && activeSection
-                    ? ` · ${sectionTitle(activeSection, t)}`
-                    : ""}
-                </h2>
-                <button
-                  type="button"
-                  className={styles.secondary}
-                  aria-pressed={current.flagged}
-                  onClick={() => toggleFlag(current)}
+          {pairAbsolutes.map((abs, pairOffset) => {
+            const question = session.questions[abs];
+            if (!question) return null;
+            const visiblePos = paging.pair[pairOffset] ?? pairOffset;
+            const position = abs + 1;
+            const original = objectiveOriginalNumber(question.question.sourceNumber, position);
+            const active = abs === absoluteIndex;
+            if (question.itemType === "theory") {
+              return (
+                <section
+                  key={question.attemptQuestionId}
+                  className={styles.panel}
+                  data-testid="mixed-theory-question-card"
+                  data-active={active ? "true" : "false"}
                 >
-                  <Flag size={15} fill={current.flagged ? "currentColor" : "none"} />
-                  {current.flagged ? t("flagged") : t("flag")}
-                </button>
-              </div>
-              <RichContent source={current.question.questionText} resolveAssetUrl={resolveAssetUrl} />
-              {(
-                (current.theoryNodes ?? []).filter((node) => node.answerable).length
-                  ? (current.theoryNodes ?? []).filter((node) => node.answerable)
-                  : [
-                      {
-                        key: "",
-                        label: null,
-                        prompt: "",
-                        marks: null,
-                        answerable: true,
-                        depth: 0,
-                        displayOrder: 0,
-                        parentKey: null,
-                      },
-                    ]
-              ).map((node) => (
-                <div key={node.key || "root"} style={{ marginTop: "0.75rem" }}>
-                  {node.label || node.prompt ? (
-                    <label
-                      htmlFor={`theory-${current.attemptQuestionId}-${node.key}`}
-                      style={{ display: "block", fontWeight: 600, marginBottom: "0.35rem" }}
+                  <div className={styles.pageHead}>
+                    <h2 id={paging.headingId(visiblePos)} className={styles.title} tabIndex={-1}>
+                      {t("progress", { current: position, total: session.questions.length })}
+                      {original != null ? ` · ${tSession("originalNumber", { number: original })}` : ""}
+                      {mixed && activeSection ? ` · ${sectionTitle(activeSection, t)}` : ""}
+                    </h2>
+                    <button
+                      type="button"
+                      className={styles.secondary}
+                      aria-pressed={question.flagged}
+                      onClick={() => toggleFlag(question)}
                     >
-                      {node.label ? `(${node.label}) ` : ""}
-                      {node.prompt && node.prompt !== current.question.questionText
-                        ? node.prompt
-                        : ""}
-                    </label>
+                      <Flag size={15} fill={question.flagged ? "currentColor" : "none"} />
+                      {question.flagged ? t("flagged") : t("flag")}
+                    </button>
+                  </div>
+                  <RichContent source={question.question.questionText} resolveAssetUrl={resolveAssetUrl} />
+                  {(
+                    (question.theoryNodes ?? []).filter((node) => node.answerable).length
+                      ? (question.theoryNodes ?? []).filter((node) => node.answerable)
+                      : [
+                          {
+                            key: "",
+                            label: null,
+                            prompt: "",
+                            marks: null,
+                            answerable: true,
+                            depth: 0,
+                            displayOrder: 0,
+                            parentKey: null,
+                          },
+                        ]
+                  ).map((node) => (
+                    <div key={node.key || "root"} style={{ marginTop: "0.75rem" }}>
+                      {node.label || node.prompt ? (
+                        <label
+                          htmlFor={`theory-${question.attemptQuestionId}-${node.key}`}
+                          style={{ display: "block", fontWeight: 600, marginBottom: "0.35rem" }}
+                        >
+                          {node.label ? `(${node.label}) ` : ""}
+                          {node.prompt && node.prompt !== question.question.questionText ? node.prompt : ""}
+                        </label>
+                      ) : null}
+                      <textarea
+                        id={`theory-${question.attemptQuestionId}-${node.key}`}
+                        rows={4}
+                        disabled={expired}
+                        value={question.responses?.[node.key]?.text ?? ""}
+                        onChange={(event) => saveTheoryNode(question, node.key, event.target.value)}
+                        onFocus={() => paging.setIndex(visiblePos)}
+                        className={styles.theoryInput}
+                      />
+                    </div>
+                  ))}
+                  {flagError === question.attemptQuestionId ? (
+                    <p className={styles.error} role="alert">
+                      {t("errors.flag")}
+                    </p>
                   ) : null}
-                  <textarea
-                    id={`theory-${current.attemptQuestionId}-${node.key}`}
-                    rows={4}
-                    disabled={expired}
-                    value={current.responses?.[node.key]?.text ?? ""}
-                    onChange={(event) => saveTheoryNode(current, node.key, event.target.value)}
-                    className={styles.theoryInput}
-                  />
-                </div>
-              ))}
-              {flagError === current.attemptQuestionId ? (
-                <p className={styles.error} role="alert">
-                  {t("errors.flag")}
-                </p>
-              ) : null}
-            </section>
-          ) : (
-            <ObjectiveQuestionCard
-              headingId={paging.headingId(paging.index)}
-              heading={t("progress", {
-                current: position,
-                total: session.questions.length,
-              })}
-              originalNumberLabel={
-                original == null ? null : tSession("originalNumber", { number: original })
-              }
-              active
-              watermarkName={watermarkName}
-              headExtra={
-                <button
-                  type="button"
-                  className={styles.secondary}
-                  aria-pressed={current.flagged}
-                  onClick={() => toggleFlag(current)}
-                >
-                  <Flag size={15} fill={current.flagged ? "currentColor" : "none"} />
-                  {current.flagged ? t("flagged") : t("flag")}
-                </button>
-              }
-              questionText={current.question.questionText}
-              groupLabel={t("questionLabel", { number: position })}
-              options={current.question.options}
-              optionState={(optionId) =>
-                current.selection?.optionId === optionId ? "selected" : "idle"
-              }
-              checkedOptionId={current.selection?.optionId ?? null}
-              disabled={expired}
-              onSelect={(option) => select(current, option)}
-              onActivate={() => undefined}
-              resolveAssetUrl={resolveAssetUrl}
-            >
-              <AnswerSaveStatus
-                state={saves.states[current.attemptQuestionId]}
-                onRetry={() => saves.queue.retry(current.attemptQuestionId)}
-              />
-              {flagError === current.attemptQuestionId ? (
-                <p className={styles.error} role="alert">
-                  {t("errors.flag")}
-                </p>
-              ) : null}
-            </ObjectiveQuestionCard>
-          )}
+                </section>
+              );
+            }
+            return (
+              <ObjectiveQuestionCard
+                key={question.attemptQuestionId}
+                headingId={paging.headingId(visiblePos)}
+                heading={t("progress", {
+                  current: position,
+                  total: session.questions.length,
+                })}
+                originalNumberLabel={
+                  original == null ? null : tSession("originalNumber", { number: original })
+                }
+                active={active}
+                watermarkName={watermarkName}
+                headExtra={
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    aria-pressed={question.flagged}
+                    onClick={() => toggleFlag(question)}
+                  >
+                    <Flag size={15} fill={question.flagged ? "currentColor" : "none"} />
+                    {question.flagged ? t("flagged") : t("flag")}
+                  </button>
+                }
+                questionText={question.question.questionText}
+                groupLabel={t("questionLabel", { number: position })}
+                options={question.question.options}
+                optionState={(optionId) =>
+                  question.selection?.optionId === optionId ? "selected" : "idle"
+                }
+                checkedOptionId={question.selection?.optionId ?? null}
+                disabled={expired}
+                onSelect={(option) => select(question, option)}
+                onActivate={() => paging.setIndex(visiblePos)}
+                resolveAssetUrl={resolveAssetUrl}
+              >
+                <AnswerSaveStatus
+                  state={saves.states[question.attemptQuestionId]}
+                  onRetry={() => saves.queue.retry(question.attemptQuestionId)}
+                />
+                {flagError === question.attemptQuestionId ? (
+                  <p className={styles.error} role="alert">
+                    {t("errors.flag")}
+                  </p>
+                ) : null}
+              </ObjectiveQuestionCard>
+            );
+          })}
           <div className={styles.questionFoot}>
             <button
               type="button"
