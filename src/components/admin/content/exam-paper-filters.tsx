@@ -1,7 +1,6 @@
 "use client";
 
 import { Search, X } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -9,6 +8,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { AdminSelect } from "@/components/admin/content/admin-select";
 import common from "@/components/admin/content/admin-content.module.css";
 import styles from "@/components/admin/content/exam-paper.module.css";
+import { createFilterNavigationProgress } from "@/components/feedback/filter-navigation-progress";
 import {
   examPaperFilterQuery,
   type ExamPaperFilters,
@@ -47,10 +47,12 @@ export function ExamPaperFiltersBar({
   const router = useRouter();
   const [, startTransition] = useTransition();
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const requestId = useRef(0);
+  const progressRef = useRef<ReturnType<typeof createFilterNavigationProgress> | null>(null);
+  if (!progressRef.current) progressRef.current = createFilterNavigationProgress("admin-exam-filters");
   const [query, setQuery] = useState(filters.q);
   const [querySource, setQuerySource] = useState(filters.q);
   const archivedView = filters.view === "archived";
+  const currentHref = listHref(filters);
 
   if (filters.q !== querySource) {
     setQuerySource(filters.q);
@@ -58,39 +60,36 @@ export function ExamPaperFiltersBar({
   }
 
   function push(next: ExamPaperFilters) {
-    const id = ++requestId.current;
+    const href = listHref(next);
+    if (href === currentHref) return;
+    const progress = progressRef.current!;
+    const { accepted, requestId } = progress.begin(href);
+    if (!accepted) return;
     startTransition(() => {
-      if (id !== requestId.current) return;
-      router.push(listHref(next));
+      if (!progress.isCurrent(requestId)) return;
+      router.push(href);
     });
   }
 
   useEffect(() => {
+    progressRef.current?.completeIfMatched(currentHref);
+  }, [currentHref]);
+
+  useEffect(() => () => progressRef.current?.dispose(), []);
+
+  useEffect(() => {
     if (query === filters.q) return;
     const timer = window.setTimeout(() => {
-      const id = ++requestId.current;
-      startTransition(() => {
-        if (id !== requestId.current) return;
-        router.push(listHref({ ...filters, q: query.replace(/\s+/g, " ").trim().slice(0, 100), page: 1 }));
-        // Preserve caret after navigation when the input is still mounted.
-        queueMicrotask(() => inputRef.current?.focus());
-      });
+      push({ ...filters, q: query.replace(/\s+/g, " ").trim().slice(0, 100), page: 1 });
+      queueMicrotask(() => inputRef.current?.focus());
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [query, filters, router, startTransition]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- debounce search into URL only
+  }, [query, filters.q]);
 
   const hasFilters = Boolean(
     filters.q || filters.subjectId || filters.year || filters.type || (filters.status && filters.status !== "archived"),
   );
-  const clearHref = listHref({
-    q: "",
-    subjectId: "",
-    year: "",
-    status: archivedView ? "archived" : "",
-    type: "",
-    view: archivedView ? "archived" : "active",
-    page: 1,
-  });
 
   return (
     <form
@@ -193,9 +192,23 @@ export function ExamPaperFiltersBar({
         ) : null}
         {hasFilters ? (
           <div className={styles.filterClearWrap}>
-            <Link href={clearHref} className={styles.clearFilters}>
+            <button
+              type="button"
+              className={styles.clearFilters}
+              onClick={() =>
+                push({
+                  q: "",
+                  subjectId: "",
+                  year: "",
+                  status: archivedView ? "archived" : "",
+                  type: "",
+                  view: archivedView ? "archived" : "active",
+                  page: 1,
+                })
+              }
+            >
               {t("clearFilters")}
-            </Link>
+            </button>
           </div>
         ) : null}
       </div>

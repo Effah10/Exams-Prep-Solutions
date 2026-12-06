@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 
+import { createFilterNavigationProgress } from "@/components/feedback/filter-navigation-progress";
 import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { StartPaperButton } from "./start-paper-button";
@@ -27,9 +28,32 @@ type Result =
 const FORMAT_OPTIONS = ["", "objective", "theory", "mixed"] as const;
 const EMPTY_PAPERS: StudentExamPaper[] = [];
 
+const BLOCK_REASON_KEYS = [
+  "unpublished_members",
+  "not_ready",
+  "incomplete",
+  "selection_rule",
+  "not_published",
+  "inactive_subject",
+  "unsupported",
+  "not_found",
+] as const;
+
 function buildHref(params: URLSearchParams) {
   const query = params.toString();
   return query ? `${studentRoutes.exams}?${query}` : studentRoutes.exams;
+}
+
+function blockedLabel(
+  t: ReturnType<typeof useTranslations<"student.exams">>,
+  entitled: boolean,
+  reason: string | null | undefined,
+) {
+  if (!entitled) return t("accessRequired");
+  if (reason && (BLOCK_REASON_KEYS as readonly string[]).includes(reason)) {
+    return t(`blockReasons.${reason}` as "blockReasons.not_ready");
+  }
+  return t("notReady");
 }
 
 export function StudentExamsView({
@@ -40,34 +64,55 @@ export function StudentExamsView({
   ranking?: { participate: boolean; nickname: string | null } | null;
 }) {
   const t = useTranslations("student.exams");
+  const router = useRouter();
+  const [, startTransition] = useTransition();
   const params = useSearchParams();
   const subject = params.get("subject") ?? "";
   const year = params.get("year") ?? "";
   const type = params.get("type") ?? "";
   const urlQ = params.get("q") ?? "";
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const progressRef = useRef<ReturnType<typeof createFilterNavigationProgress> | null>(null);
+  if (!progressRef.current) progressRef.current = createFilterNavigationProgress("student-exam-filters");
   const [query, setQuery] = useState(urlQ);
   const [querySource, setQuerySource] = useState(urlQ);
+  const currentHref = buildHref(params);
 
   if (urlQ !== querySource) {
     setQuerySource(urlQ);
     setQuery(urlQ);
   }
 
-  const replaceParams = (updates: Record<string, string | null>) => {
-    const next = new URLSearchParams(params.toString());
-    for (const [key, value] of Object.entries(updates)) {
-      if (value) next.set(key, value);
-      else next.delete(key);
+  const navigateFilters = (updates: Record<string, string | null>, replaceAll = false) => {
+    const next = replaceAll ? new URLSearchParams() : new URLSearchParams(params.toString());
+    if (!replaceAll) {
+      for (const [key, value] of Object.entries(updates)) {
+        if (value) next.set(key, value);
+        else next.delete(key);
+      }
     }
-    window.history.replaceState(null, "", buildHref(next));
+    const href = buildHref(next);
+    if (href === currentHref) return;
+    const progress = progressRef.current!;
+    const { accepted, requestId } = progress.begin(href);
+    if (!accepted) return;
+    startTransition(() => {
+      if (!progress.isCurrent(requestId)) return;
+      router.replace(href);
+    });
   };
+
+  useEffect(() => {
+    progressRef.current?.completeIfMatched(currentHref);
+  }, [currentHref]);
+
+  useEffect(() => () => progressRef.current?.dispose(), []);
 
   useEffect(() => {
     const trimmed = query.replace(/\s+/g, " ").trim().slice(0, 100);
     if (trimmed === urlQ) return;
     const timer = window.setTimeout(() => {
-      replaceParams({ q: trimmed || null });
+      navigateFilters({ q: trimmed || null });
       queueMicrotask(() => inputRef.current?.focus());
     }, 300);
     return () => window.clearTimeout(timer);
@@ -133,7 +178,7 @@ export function StudentExamsView({
           </label>
           <label>
             <span>{t("subject")}</span>
-            <Select value={subject} onChange={(e) => replaceParams({ subject: e.target.value || null })}>
+            <Select value={subject} onChange={(e) => navigateFilters({ subject: e.target.value || null })}>
               <option value="">{t("allSubjects")}</option>
               {subjects.map((x) => (
                 <option key={x.value} value={x.value}>
@@ -144,7 +189,7 @@ export function StudentExamsView({
           </label>
           <label>
             <span>{t("year")}</span>
-            <Select value={year} onChange={(e) => replaceParams({ year: e.target.value || null })}>
+            <Select value={year} onChange={(e) => navigateFilters({ year: e.target.value || null })}>
               <option value="">{t("allYears")}</option>
               {years.map((x) => (
                 <option key={x} value={String(x)}>
@@ -154,7 +199,7 @@ export function StudentExamsView({
             </Select>
           </label>
           {hasFilters ? (
-            <Button variant="ghost" onClick={() => window.history.replaceState(null, "", studentRoutes.exams)}>
+            <Button variant="ghost" onClick={() => navigateFilters({}, true)}>
               {t("clear")}
             </Button>
           ) : null}
@@ -178,7 +223,10 @@ export function StudentExamsView({
                   className={styles.formatSwitchBtn}
                   data-active={active || undefined}
                   aria-pressed={active}
-                  onClick={() => replaceParams({ type: value || null })}
+                  onClick={() => {
+                    if (type === value) return;
+                    navigateFilters({ type: value || null });
+                  }}
                 >
                   {label}
                 </button>
@@ -208,13 +256,13 @@ export function StudentExamsView({
               variant="secondary"
               onClick={() => {
                 setQuery("");
-                replaceParams({ q: null });
+                navigateFilters({ q: null });
               }}
             >
               {t("clearSearch")}
             </Button>
           ) : hasFilters ? (
-            <Button variant="secondary" onClick={() => window.history.replaceState(null, "", studentRoutes.exams)}>
+            <Button variant="secondary" onClick={() => navigateFilters({}, true)}>
               {t("clear")}
             </Button>
           ) : null}
@@ -226,6 +274,11 @@ export function StudentExamsView({
               if (entry.kind === "full_exam") {
                 const { objective, theory } = entry;
                 const resume = objective.resumeAttemptId || theory.resumeAttemptId;
+                const pairReason = !objective.startable
+                  ? objective.reason
+                  : !theory.startable
+                    ? theory.reason
+                    : null;
                 return (
                   <li key={entry.key} className={styles.paper} data-testid="full-exam-card">
                     <div>
@@ -288,7 +341,7 @@ export function StudentExamsView({
                           />
                         </>
                       ) : (
-                        <span>{result.entitled ? t("notReady") : t("accessRequired")}</span>
+                        <span title={pairReason ?? undefined}>{blockedLabel(t, result.entitled, pairReason)}</span>
                       )}
                     </div>
                   </li>
@@ -336,7 +389,7 @@ export function StudentExamsView({
                         ranking={ranking}
                       />
                     ) : (
-                      <span>{result.entitled ? t("notReady") : t("accessRequired")}</span>
+                      <span title={p.reason ?? undefined}>{blockedLabel(t, result.entitled, p.reason)}</span>
                     )}
                   </div>
                 </li>

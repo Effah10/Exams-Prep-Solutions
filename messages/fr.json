@@ -1660,6 +1660,16 @@
       "startTheoryOnly": "Théorie seulement",
       "notReady": "Indisponible",
       "accessRequired": "Accès requis",
+      "blockReasons": {
+        "unpublished_members": "Questions encore en préparation",
+        "not_ready": "Certaines questions ne sont pas prêtes",
+        "incomplete": "Détails de l’épreuve incomplets",
+        "selection_rule": "Règle de sélection à corriger",
+        "not_published": "Pas encore publiée",
+        "inactive_subject": "Matière inactive",
+        "unsupported": "Ce type d’épreuve ne peut pas démarrer ici",
+        "not_found": "Épreuve introuvable"
+      },
       "mobileHint": "Sur mobile, les examens restent accessibles depuis chaque matière.",
       "browseSubjects": "Voir les matières",
       "formats": {

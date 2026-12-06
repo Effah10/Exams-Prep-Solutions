@@ -1660,6 +1660,16 @@
       "startTheoryOnly": "Theory only",
       "notReady": "Unavailable",
       "accessRequired": "Access required",
+      "blockReasons": {
+        "unpublished_members": "Questions still being prepared",
+        "not_ready": "Some questions are not ready to sit",
+        "incomplete": "Paper details are incomplete",
+        "selection_rule": "Selection rule needs fixing",
+        "not_published": "Not published yet",
+        "inactive_subject": "Subject is inactive",
+        "unsupported": "This paper type cannot start here",
+        "not_found": "Paper not found"
+      },
       "mobileHint": "On mobile, Exams also remain reachable from each subject.",
       "browseSubjects": "Browse subjects",
       "formats": {

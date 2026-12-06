@@ -1,0 +1,34 @@
+{
+  "database": {
+    "reasonHasMixed": true,
+    "startHasMixed": true,
+    "migrationFile": "20261206110000_138_mixed_student_start_availability.sql",
+    "zeroDraftMixed": {
+      "paperType": "mixed",
+      "draftMembers": 0,
+      "reason": null
+    },
+    "practicalStillUnsupported": true,
+    "invalidStillBlocked": true
+  },
+  "student": {
+    "catalogueStartable": true,
+    "startedAttemptId": "052faf9d-bf5d-4464-a2ce-70d0752b34f3",
+    "questionType": "mixed",
+    "sections": {
+      "n": 2,
+      "objectives": 1,
+      "theories": 1
+    },
+    "resumeAttemptId": "052faf9d-bf5d-4464-a2ce-70d0752b34f3",
+    "reopenBothSections": true
+  },
+  "filters": {
+    "ignoreRepeat": true,
+    "latestWins": true,
+    "clearsOnMatch": true,
+    "adminWired": true,
+    "studentWired": true
+  },
+  "ok": true
+}

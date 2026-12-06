@@ -1660,6 +1660,16 @@
       "startTheoryOnly": "Solo teorica",
       "notReady": "Non disponibile",
       "accessRequired": "Accesso richiesto",
+      "blockReasons": {
+        "unpublished_members": "Domande ancora in preparazione",
+        "not_ready": "Alcune domande non sono pronte",
+        "incomplete": "Dettagli della prova incompleti",
+        "selection_rule": "Regola di selezione da correggere",
+        "not_published": "Non ancora pubblicata",
+        "inactive_subject": "Materia non attiva",
+        "unsupported": "Questo tipo di prova non può avviarsi qui",
+        "not_found": "Prova non trovata"
+      },
       "mobileHint": "Su mobile, gli esami restano raggiungibili da ogni materia.",
       "browseSubjects": "Sfoglia materie",
       "formats": {
