@@ -31,6 +31,7 @@ import styles from "@/components/student/practice/practice.module.css";
 
 type TheorySubmitResult =
   | { status: "ok"; href: string }
+  | { status: "submit_refresh"; message: string; href: string }
   | { status: "error"; code?: string };
 
 const SAVE_DELAY_MS = 700;
@@ -362,9 +363,19 @@ function TheoryPastPaperSessionBody({
         router.push(`/dev/student-theory/results?answered=${counts.answered}&unanswered=${counts.unanswered}`);
         return;
       }
+      const section =
+        session.section?.mode === "sectioned" &&
+        (session.section.activeSection === "A" || session.section.activeSection === "B")
+          ? session.section.activeSection
+          : null;
       const result = submitAttempt
         ? await submitAttempt(session.attemptId)
-        : await submitPastPaperAction(session.attemptId);
+        : await submitPastPaperAction(session.attemptId, section);
+      if (result.status === "submit_refresh") {
+        setConfirm(false);
+        setError(result.message);
+        return;
+      }
       if (result.status === "ok") {
         markResultsCelebration(session.attemptId);
         router.push(result.href);

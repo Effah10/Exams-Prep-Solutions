@@ -85,24 +85,6 @@ export async function ExamPaperListView({
 }) {
   const t = await getTranslations("admin.examPapers");
   const archivedView = filters.view === "archived";
-  const activeHref = withQuery(adminRoutes.examPapers, {
-    q: filters.q || null,
-    subject: filters.subjectId || null,
-    year: filters.year ? String(filters.year) : null,
-    type: filters.type || null,
-    status: filters.status === "draft" || filters.status === "published" ? filters.status : null,
-    view: null,
-    page: null,
-  });
-  const archivedHref = withQuery(adminRoutes.examPapers, {
-    q: filters.q || null,
-    subject: filters.subjectId || null,
-    year: filters.year ? String(filters.year) : null,
-    type: filters.type || null,
-    status: null,
-    view: "archived",
-    page: null,
-  });
   const hasSearchOrFilters = Boolean(
     filters.q || filters.subjectId || filters.year || filters.type || (filters.status && filters.status !== "archived"),
   );
@@ -128,31 +110,11 @@ export async function ExamPaperListView({
         title={t("title")}
         subtitle={t("subtitle")}
         actions={
-          <div className={styles.headControls} data-testid="exam-paper-list-views">
-            <nav className={styles.viewToggle} aria-label={t("listViews")}>
-              <Link
-                href={activeHref}
-                className={styles.viewToggleBtn}
-                data-active={archivedView ? undefined : true}
-                aria-current={archivedView ? undefined : "page"}
-              >
-                {t("showActivePapers")}
-              </Link>
-              <Link
-                href={archivedHref}
-                className={styles.viewToggleBtn}
-                data-active={archivedView ? true : undefined}
-                aria-current={archivedView ? "page" : undefined}
-              >
-                {t("showArchivedPapers")}
-              </Link>
-            </nav>
-            {canEdit ? (
-              <Button href={newHref}>
-                <Plus aria-hidden="true" size={16} /> {t("newPaper")}
-              </Button>
-            ) : null}
-          </div>
+          canEdit ? (
+            <Button href={newHref} data-testid="exam-paper-new">
+              <Plus aria-hidden="true" size={16} /> {t("newPaper")}
+            </Button>
+          ) : null
         }
       />
       {notice === "deleted" ? <Banner tone="success">{t("notices.deleted")}</Banner> : null}

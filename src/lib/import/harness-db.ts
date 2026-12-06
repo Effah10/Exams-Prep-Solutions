@@ -399,6 +399,14 @@ export async function loadHarnessExamPaper(paperId: string): Promise<ExamPaperRe
       status: row.status as ExamPaperRecord["status"],
       updatedAt: String(row.updated_at),
       durationMinutes: row.duration_minutes == null ? null : Number(row.duration_minutes),
+      sectionADurationMinutes:
+        (row as { section_a_duration_minutes?: number | null }).section_a_duration_minutes == null
+          ? null
+          : Number((row as { section_a_duration_minutes?: number | null }).section_a_duration_minutes),
+      sectionBDurationMinutes:
+        (row as { section_b_duration_minutes?: number | null }).section_b_duration_minutes == null
+          ? null
+          : Number((row as { section_b_duration_minutes?: number | null }).section_b_duration_minutes),
       instructions: (row.instructions as string | null) ?? null,
       questionSelectionRule: row.question_selection_rule == null ? null : String(row.question_selection_rule),
       questionSelectionConfig: row.question_selection_config && typeof row.question_selection_config === "object" ? row.question_selection_config as ExamPaperRecord["questionSelectionConfig"] : null,

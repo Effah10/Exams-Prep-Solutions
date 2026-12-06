@@ -55,6 +55,7 @@ export async function startPastPaperAction(input: {
     const { data, error } = await s.rpc("student_start_past_paper", {
       p_paper_id: input.paperId,
       p_client_request_id: input.clientRequestId,
+      p_follow_on_theory_paper_id: input.followOnTheoryPaperId ?? null,
     });
     if (error) return { status: "error" as const, code: mapRpcError(error.message) };
     const session = parsePastPaperSession(data);
@@ -178,26 +179,73 @@ export async function setTheorySelectionAction(input: {
   }
 }
 
-export async function submitPastPaperAction(attemptId: string) {
+export async function submitPastPaperAction(
+  attemptId: string,
+  /** Intended section for sectioned attempts ('A' | 'B'). Prevents a delayed A submit from closing B. */
+  section?: "A" | "B" | null,
+) {
   const { profile } = await requireStudent();
   try {
     const s = await createSupabaseServerClient();
-    const { data, error } = await s.rpc("student_learning_submit", { p_attempt_id: attemptId });
+    const { data, error } = await s.rpc("student_learning_submit", {
+      p_attempt_id: attemptId,
+      p_section: section ?? null,
+    });
     if (error) return { status: "error" as const, code: mapRpcError(error.message) };
+    const row = (data ?? {}) as Record<string, unknown>;
     const session = parsePastPaperSession(data);
-    await reconcileRankingQuietly(attemptId);
-    if (session.delivery === "theory") {
+    if (row.submitRefresh === true) {
+      revalidatePath(pastPaperAttemptHref(attemptId));
+      return {
+        status: "submit_refresh" as const,
+        message: String(row.submitMessage ?? "Refresh and submit the active section again."),
+        data: session,
+        href: pastPaperAttemptHref(attemptId),
+      };
+    }
+    const sectionedBreak =
+      session.delivery === "objective" &&
+      session.section?.mode === "sectioned" &&
+      session.section.activeSection === "break" &&
+      session.status === "in_progress";
+    if (!sectionedBreak) {
+      await reconcileRankingQuietly(attemptId);
+    }
+    if (session.delivery === "theory" || (session.status !== "in_progress" && session.delivery === "objective")) {
       try {
-        const { scheduleTheoryAutoForStudentAttempt } = await import("./schedule-theory-auto");
-        await scheduleTheoryAutoForStudentAttempt(profile.id, attemptId);
+        if (session.status !== "in_progress") {
+          const { scheduleTheoryAutoForStudentAttempt } = await import("./schedule-theory-auto");
+          await scheduleTheoryAutoForStudentAttempt(profile.id, attemptId);
+        }
       } catch {
         /* Cron will pick up queued jobs. */
       }
     }
     revalidatePath("/student/dashboard");
     revalidatePath(pastPaperAttemptHref(attemptId));
+    if (sectionedBreak) {
+      return {
+        status: "section_a_complete" as const,
+        data: session,
+        href: pastPaperAttemptHref(attemptId),
+      };
+    }
     return { status: "ok" as const, data: session, href: pastPaperResultsHref(attemptId) };
   } catch {
     return { status: "error" as const, code: "submit_failed" };
+  }
+}
+
+export async function startSectionBAction(attemptId: string) {
+  await requireStudent();
+  try {
+    const s = await createSupabaseServerClient();
+    const { data, error } = await s.rpc("student_start_section_b", { p_attempt_id: attemptId });
+    if (error) return { status: "error" as const, code: mapRpcError(error.message) };
+    const session = parsePastPaperSession(data);
+    revalidatePath(pastPaperAttemptHref(attemptId));
+    return { status: "ok" as const, data: session, href: pastPaperAttemptHref(attemptId) };
+  } catch {
+    return { status: "error" as const, code: "start_failed" };
   }
 }

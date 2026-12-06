@@ -88,7 +88,12 @@ export function ExamPaperFiltersBar({
   }, [query, filters.q]);
 
   const hasFilters = Boolean(
-    filters.q || filters.subjectId || filters.year || filters.type || (filters.status && filters.status !== "archived"),
+    filters.q ||
+      filters.subjectId ||
+      filters.year ||
+      filters.type ||
+      archivedView ||
+      (filters.status && filters.status !== "archived"),
   );
 
   return (
@@ -167,29 +172,39 @@ export function ExamPaperFiltersBar({
             }
           />
         </div>
-        {!archivedView ? (
-          <div>
-            <label id="paper-status-label" htmlFor="paper-status" className={common.label}>
-              {t("status")}
-            </label>
-            <AdminSelect
-              id="paper-status"
-              labelId="paper-status-label"
-              value={filters.status === "archived" ? "" : filters.status}
-              options={[
-                { value: "", label: t("allStatuses") },
-                ...(["draft", "published"] as const).map((value) => ({ value, label: t(`statuses.${value}`) })),
-              ]}
-              onChange={(status) =>
+        <div>
+          <label id="paper-status-label" htmlFor="paper-status" className={common.label}>
+            {t("status")}
+          </label>
+          <AdminSelect
+            id="paper-status"
+            labelId="paper-status-label"
+            value={archivedView ? "archived" : filters.status === "draft" || filters.status === "published" ? filters.status : ""}
+            options={[
+              { value: "", label: t("allStatuses") },
+              { value: "draft", label: t("statuses.draft") },
+              { value: "published", label: t("statuses.published") },
+              { value: "archived", label: t("statuses.archived") },
+            ]}
+            onChange={(status) => {
+              if (status === "archived") {
                 push({
                   ...filters,
-                  status: status === "draft" || status === "published" ? status : "",
+                  status: "",
+                  view: "archived",
                   page: 1,
-                })
+                });
+                return;
               }
-            />
-          </div>
-        ) : null}
+              push({
+                ...filters,
+                status: status === "draft" || status === "published" ? status : "",
+                view: "active",
+                page: 1,
+              });
+            }}
+          />
+        </div>
         {hasFilters ? (
           <div className={styles.filterClearWrap}>
             <button

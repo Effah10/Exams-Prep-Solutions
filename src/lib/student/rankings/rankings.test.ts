@@ -42,7 +42,9 @@ test("ranking links keep subject, paper, cohort and page", () => {
     paper: "paper-1",
     cohort: "cohort-2",
     page: 3,
+    period: "all",
   });
+  assert.equal(parseRankingQuery({ period: "week" }).period, "week");
   assert.equal(rankingHref({ subject: "mathematics", paper: "paper-1", page: 1 }), "/student/rankings?subject=mathematics&paper=paper-1");
 });
 

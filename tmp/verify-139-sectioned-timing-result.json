@@ -1,0 +1,97 @@
+{
+  "ok": true,
+  "steps": {
+    "migrationsApplied": true,
+    "legacyCreated": {
+      "attemptId": "00613adc-df50-4df2-bb12-821d687243ed",
+      "sectionMode": "legacy",
+      "hasAnswer": true,
+      "expiresAt": "2026-12-06T11:31:03.709Z"
+    },
+    "mixedAPayload": {
+      "types": [
+        "objective"
+      ],
+      "section": {
+        "mode": "sectioned",
+        "activeSection": "A",
+        "followOnPaperId": null,
+        "sectionAClosedAt": null,
+        "sectionBClosedAt": null,
+        "sectionAExpiresAt": "2026-12-06T11:36:03.754759+00:00",
+        "sectionBExpiresAt": null,
+        "pairedFromAttemptId": null,
+        "sectionADurationMinutes": 50,
+        "sectionBDurationMinutes": 40
+      }
+    },
+    "mixedBreak": {
+      "activeSection": "break",
+      "questionCount": 0,
+      "sectionBExpiresAt": null
+    },
+    "mixedBStarted": {
+      "types": [
+        "theory"
+      ],
+      "sectionBExpiresAt": "2026-12-06T11:26:03.78769+00:00"
+    },
+    "delayedAAfterB": {
+      "activeSection": "B"
+    },
+    "mixedFinal": {
+      "status": "submitted",
+      "finalTypes": [
+        "objective",
+        "theory"
+      ],
+      "reviewLen": 1,
+      "theoryReviewLen": 1,
+      "rankingFn": "ranking_try_record(uuid)",
+      "rankingRows": 1
+    },
+    "mixedAExpiry": {
+      "activeSection": "break"
+    },
+    "paired": {
+      "attemptId": "fe6c826c-afe3-4da0-9769-cdf355e92aa8",
+      "reattachOk": true,
+      "differentRejected": true,
+      "sectionAMins": 30,
+      "sectionBMins": 60
+    },
+    "pairedFinal": {
+      "status": "submitted",
+      "ranking": null
+    },
+    "rankingNote": "no attempt_id ranking entry table found / not opted in",
+    "legacySurvived": {
+      "expiresUnchanged": true,
+      "answerUnchanged": true,
+      "status": "in_progress"
+    },
+    "unlabelledBRetry": {
+      "submitRefresh": true,
+      "statusUnchanged": true,
+      "deadlineUnchanged": true,
+      "answerUnchanged": true
+    },
+    "legacyUnlabelledSubmit": {
+      "status": "submitted"
+    },
+    "ambiguousPair": {
+      "beforeStaff": false,
+      "afterStaffIntended": true,
+      "afterStaffConflict": false
+    },
+    "bExpiryClosedBrowser": {
+      "status": "auto_submitted",
+      "rankingAfterFirstOpen": 1,
+      "rankingAfterSecondOpen": 1,
+      "eligible": true
+    },
+    "objectiveOnly": {
+      "sectionMode": null
+    }
+  }
+}

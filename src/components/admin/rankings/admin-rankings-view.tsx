@@ -13,6 +13,7 @@ import {
   redactRankingNicknameAction,
   reinstateRankingEntryAction,
   restoreRankingNicknameAction,
+  setRankingDemoAction,
 } from "@/lib/admin/ranking-actions";
 import type { RankingModerationItem, RankingModerationQueue } from "@/lib/admin/ranking-moderation";
 import { adminRoutes } from "@/lib/constants/routes";
@@ -24,10 +25,12 @@ export function AdminRankingsView({
   status,
   queue,
   query,
+  demoEnabled = false,
 }: {
   status: "ok" | "unavailable" | "error" | "forbidden";
   queue: RankingModerationQueue | null;
   query: string;
+  demoEnabled?: boolean;
 }) {
   const t = useTranslations("admin.rankings");
   const router = useRouter();
@@ -35,6 +38,7 @@ export function AdminRankingsView({
   const [target, setTarget] = useState<{ item: RankingModerationItem; action: ActionName } | null>(null);
   const [reason, setReason] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  const [demoSamples, setDemoSamples] = useState(demoEnabled);
   const [pending, start] = useTransition();
 
   if (status !== "ok" || !queue) {
@@ -70,6 +74,32 @@ export function AdminRankingsView({
         <h1>{t("title")}</h1>
         <p>{t("description")}</p>
       </header>
+      <section className={styles.demoPanel} aria-labelledby="ranking-demo-settings">
+        <div>
+          <h2 id="ranking-demo-settings">{t("demoTitle")}</h2>
+          <p>{t("demoBody")}</p>
+        </div>
+        <Button
+          variant={demoSamples ? "danger" : "brand"}
+          className="!min-h-10"
+          disabled={pending}
+          onClick={() => {
+            const next = !demoSamples;
+            setMessage(null);
+            start(async () => {
+              const result = await setRankingDemoAction(next);
+              if (result.status === "error") {
+                setMessage(t(`errors.${result.code}` as "errors.generic"));
+                return;
+              }
+              setDemoSamples(result.enabled);
+              router.refresh();
+            });
+          }}
+        >
+          {demoSamples ? t("demoDisable") : t("demoEnable")}
+        </Button>
+      </section>
       <form
         className={styles.search}
         onSubmit={(event) => {

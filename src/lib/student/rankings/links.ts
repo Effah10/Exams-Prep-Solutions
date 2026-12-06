@@ -1,4 +1,5 @@
 import { studentRoutes } from "../../constants/routes.ts";
+import { parseRankingPeriod } from "./period.ts";
 import type { RankingQuery } from "./types";
 
 export function parseRankingPage(value: string | undefined) {
@@ -12,12 +13,14 @@ export function parseRankingQuery(input: {
   paper?: string;
   cohort?: string;
   page?: string;
+  period?: string;
 }): RankingQuery {
   return {
     subject: (input.subject ?? "").trim(),
     paper: (input.paper ?? "").trim(),
     cohort: (input.cohort ?? "").trim(),
     page: parseRankingPage(input.page),
+    period: parseRankingPeriod(input.period),
   };
 }
 
@@ -27,6 +30,7 @@ export function rankingHref(query: Partial<RankingQuery> = {}) {
   if (query.paper) params.set("paper", query.paper);
   if (query.cohort) params.set("cohort", query.cohort);
   if (query.page && query.page > 1) params.set("page", String(query.page));
+  if (query.period && query.period !== "all") params.set("period", query.period);
   const search = params.toString();
   return search ? `${studentRoutes.rankings}?${search}` : studentRoutes.rankings;
 }

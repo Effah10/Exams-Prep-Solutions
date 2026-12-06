@@ -50,9 +50,10 @@ export default async function StudentDashboardPage() {
         subject: preferred.subjectSlug,
         paper: preferred.paperId,
         cohort: preferred.cohortId,
+        period: "week",
         page: 1,
       })
-    : await loadRankingPage({ subject: "", paper: "", cohort: "", page: 1 });
+    : await loadRankingPage({ subject: "", paper: "", cohort: "", period: "week", page: 1 });
   const board = boardResult.status === "ok" ? boardResult.data.board : null;
   const openHref = board
     ? rankingHref({

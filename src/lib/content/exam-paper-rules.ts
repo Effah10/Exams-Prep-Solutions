@@ -24,6 +24,10 @@ export type ExamPaperDraft = {
   session: ExamPaperSession | "";
   countryCode: string;
   durationMinutes: string;
+  /** Mixed papers only: Section A (objective) minutes; must sum with B to durationMinutes. */
+  sectionADurationMinutes: string;
+  /** Mixed papers only: Section B (theory) minutes; must sum with A to durationMinutes. */
+  sectionBDurationMinutes: string;
   instructions: string;
   expectedQuestionCount: string;
   questionSelectionRule: "" | "answer_all" | "answer_any" | "required_plus_any";
@@ -44,6 +48,7 @@ export type ExamPaperField =
   | "sessionInvalid"
   | "countryInvalid"
   | "durationInvalid"
+  | "sectionDurationInvalid"
   | "instructionsTooLong"
   | "expectedCountInvalid"
   | "selectionRuleInvalid";
@@ -185,6 +190,8 @@ export type ExamPaperMember = {
 
 export type ExamPaperRecord = ExamPaperListItem & {
   durationMinutes: number | null;
+  sectionADurationMinutes: number | null;
+  sectionBDurationMinutes: number | null;
   instructions: string | null;
   questionSelectionRule: string | null;
   questionSelectionConfig: { count?: number | null; requiredQuestionIds?: string[]; additionalCount?: number | null } | null;
@@ -369,6 +376,8 @@ export function emptyExamPaperDraft(subjectId = ""): ExamPaperDraft {
     session: "",
     countryCode: "",
     durationMinutes: "",
+    sectionADurationMinutes: "",
+    sectionBDurationMinutes: "",
     instructions: "",
     expectedQuestionCount: "",
     questionSelectionRule: "",
@@ -463,6 +472,8 @@ export function readExamPaperForm(formData: FormData): ExamPaperDraft {
     session: (EXAM_PAPER_SESSIONS as readonly string[]).includes(session) ? (session as ExamPaperSession) : "",
     countryCode: text(formData, "countryCode").toUpperCase(),
     durationMinutes,
+    sectionADurationMinutes: text(formData, "sectionADurationMinutes"),
+    sectionBDurationMinutes: text(formData, "sectionBDurationMinutes"),
     instructions: text(formData, "instructions"),
     expectedQuestionCount: text(formData, "expectedQuestionCount"),
     questionSelectionRule: selectionRule(text(formData, "questionSelectionRule")),
@@ -492,6 +503,23 @@ export function validateExamPaper(draft: ExamPaperDraft) {
   if (draft.session && !(EXAM_PAPER_SESSIONS as readonly string[]).includes(draft.session)) errors.session = "sessionInvalid";
   if (draft.countryCode && draft.countryCode !== "REGIONAL" && !/^[A-Z]{2}$/.test(draft.countryCode)) errors.countryCode = "countryInvalid";
   if (!integer(draft.durationMinutes, 1, 1440)) errors.durationMinutes = "durationInvalid";
+  if (draft.paperType === "mixed") {
+    const hasSplit = draft.sectionADurationMinutes !== "" || draft.sectionBDurationMinutes !== "";
+    if (hasSplit) {
+      const aOk = integer(draft.sectionADurationMinutes, 1, 1440) && draft.sectionADurationMinutes !== "";
+      const bOk = integer(draft.sectionBDurationMinutes, 1, 1440) && draft.sectionBDurationMinutes !== "";
+      const total = Number(draft.durationMinutes);
+      if (
+        !aOk ||
+        !bOk ||
+        !Number.isFinite(total) ||
+        Number(draft.sectionADurationMinutes) + Number(draft.sectionBDurationMinutes) !== total
+      ) {
+        errors.sectionADurationMinutes = "sectionDurationInvalid";
+        errors.sectionBDurationMinutes = "sectionDurationInvalid";
+      }
+    }
+  }
   if (draft.instructions.length > 4000) errors.instructions = "instructionsTooLong";
   if (!integer(draft.expectedQuestionCount, 1, 500)) errors.expectedQuestionCount = "expectedCountInvalid";
   if (draft.questionSelectionRule && selectionRuleIssues(draft).length) errors.questionSelectionRule = "selectionRuleInvalid";
@@ -510,6 +538,14 @@ export function examPaperPayload(draft: ExamPaperDraft) {
     session: draft.session || null,
     country_code: draft.countryCode || null,
     duration_minutes: draft.durationMinutes || null,
+    section_a_duration_minutes:
+      draft.paperType === "mixed" && draft.sectionADurationMinutes
+        ? draft.sectionADurationMinutes
+        : null,
+    section_b_duration_minutes:
+      draft.paperType === "mixed" && draft.sectionBDurationMinutes
+        ? draft.sectionBDurationMinutes
+        : null,
     instructions: draft.instructions || null,
     expected_question_count: draft.expectedQuestionCount || null,
     question_selection_rule: draft.questionSelectionRule || null,
@@ -538,6 +574,8 @@ export function draftFromExamPaper(record: ExamPaperRecord): ExamPaperDraft {
     session: record.session ?? "",
     countryCode: record.countryCode ?? "",
     durationMinutes: record.durationMinutes ? String(record.durationMinutes) : "",
+    sectionADurationMinutes: record.sectionADurationMinutes ? String(record.sectionADurationMinutes) : "",
+    sectionBDurationMinutes: record.sectionBDurationMinutes ? String(record.sectionBDurationMinutes) : "",
     instructions: record.instructions ?? "",
     expectedQuestionCount: record.expectedQuestionCount ? String(record.expectedQuestionCount) : "",
     questionSelectionRule: selectionRule(record.questionSelectionRule ?? ""),

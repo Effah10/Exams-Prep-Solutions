@@ -129,6 +129,8 @@ function fixturePaper(variant: string | undefined): ExamPaperRecord {
     session: "may_june",
     countryCode: "GH",
     durationMinutes: null,
+    sectionADurationMinutes: null,
+    sectionBDurationMinutes: null,
     instructions: "Answer all 50 questions. Each question is followed by four options lettered A to D.",
     questionSelectionRule: null,
     questionSelectionConfig: null,

@@ -167,9 +167,36 @@ export type RankingSummary = {
   papers: RankingPaperStanding[];
 };
 
+export type RankingPeriod = "week" | "month" | "all";
+
+export type RankingMovement =
+  | { kind: "new" }
+  | { kind: "unchanged" }
+  | { kind: "up"; delta: number }
+  | { kind: "down"; delta: number };
+
+export type RankingDemoEntry = {
+  id: string;
+  displayName: string;
+  score: number;
+  periodKey: string;
+  sortOrder: number;
+};
+
+export type RankingDisplayRow = {
+  key: string;
+  rank: number | null;
+  displayName: string;
+  points: number;
+  isYou: boolean;
+  isDemo: boolean;
+  movement: RankingMovement;
+};
+
 export type RankingQuery = {
   subject: string;
   paper: string;
   cohort: string;
   page: number;
+  period: RankingPeriod;
 };

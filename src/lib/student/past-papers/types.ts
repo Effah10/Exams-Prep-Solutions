@@ -37,6 +37,30 @@ export type PastPaperQuestionItem = PracticeQuestionItem & {
   responses?: TheoryResponseMap;
 };
 
+/** Separately timed Section A/B state from attempt_section_payload. Absent on legacy attempts. */
+export type PastPaperSectionState = {
+  mode: "sectioned";
+  activeSection: "A" | "break" | "B" | "done";
+  sectionAExpiresAt: string | null;
+  sectionBExpiresAt: string | null;
+  sectionAClosedAt: string | null;
+  sectionBClosedAt: string | null;
+  sectionADurationMinutes: number | null;
+  sectionBDurationMinutes: number | null;
+  followOnPaperId: string | null;
+  pairedFromAttemptId: string | null;
+};
+
+export type PastPaperTheoryReviewItem = {
+  attemptQuestionId: string;
+  displayOrder: number;
+  question: Record<string, unknown>;
+  responses: TheoryResponseMap;
+  contentChanged?: boolean;
+  itemType: "theory";
+  markingStatus: "awaiting" | "marked";
+};
+
 export type PastPaperSession = {
   attemptId: string; subjectId: string; learningMode: "past_paper"; delivery: "objective"; status: "in_progress" | "submitted" | "auto_submitted" | "abandoned";
   mode: "practice"; practiceSetup: PracticeSetupSnapshot | null;
@@ -45,6 +69,9 @@ export type PastPaperSession = {
   objectiveScore: number | null; maximumScore: number | null; percentage: number | null;
   questions: PastPaperQuestionItem[];
   review?: PracticeReviewItem[]; counts?: { correct: number; incorrect: number; unanswered: number };
+  theoryReview?: PastPaperTheoryReviewItem[];
+  /** Present when the attempt uses separately timed sections. */
+  section?: PastPaperSectionState | null;
   assetUrls?: Record<string, string>;
 };
 
@@ -143,9 +170,16 @@ export type TheoryPastPaperSession = {
   questions: TheoryPastPaperQuestion[];
   counts: { answered: number; unanswered: number };
   assessment?: TheoryAssessmentResult | null;
+  section?: PastPaperSectionState | null;
   /** Signed URLs for `eps-asset:…` figures in this session (server-built; not refetched client-side). */
   assetUrls?: Record<string, string>;
 };
+
+export function isSectionedPastPaper(
+  session: Pick<PastPaperSession, "section"> | Pick<TheoryPastPaperSession, "section">,
+): session is { section: PastPaperSectionState } {
+  return session.section?.mode === "sectioned";
+}
 
 export type AnyPastPaperSession = PastPaperSession | TheoryPastPaperSession;
 

@@ -385,26 +385,18 @@ export function ExamPaperBulkList({
         </div>
       ) : null}
 
-      <div className={cn(styles.table, selecting && styles.tableSelecting)} role="table" aria-label={t("title")}>
-        <div className={styles.tableHead} role="row">
-          {selecting ? <span className={styles.tableCheck} role="columnheader" /> : null}
-          <span role="columnheader">{t("fields.year")}</span>
-          <span role="columnheader">{t("fields.paperType")}</span>
-          <span role="columnheader">{t("questionsInPaper")}</span>
-          <span role="columnheader">{t("status")}</span>
-          <span role="columnheader">{t("actions")}</span>
-        </div>
+      <div className={styles.paperList} role="list" aria-label={t("title")}>
         {rows.map((row) => (
           <article
             key={row.id}
-            className={cn(styles.tableRow, selecting && styles.tableRowSelecting)}
+            className={cn(styles.paper, selecting && styles.paperSelecting)}
             data-testid="exam-paper-list-row"
             data-status={row.status}
             data-selecting={selecting || undefined}
-            role="row"
+            role="listitem"
           >
             {selecting ? (
-              <label className={styles.paperCheckbox} role="cell">
+              <label className={styles.paperCheckbox}>
                 <input
                   type="checkbox"
                   aria-label={t("selectPaper", { title: row.name })}
@@ -413,49 +405,37 @@ export function ExamPaperBulkList({
                 />
               </label>
             ) : null}
-            <div className={styles.tableYear} role="cell">
+            <div className={styles.paperMain}>
               <Link className={styles.paperTitle} href={row.href}>
-                {row.year ?? "—"}
+                {row.subjectName}
               </Link>
-              <p className={styles.tableSubjectMeta}>{row.subjectName}</p>
-              <p className={styles.tableMobileMeta}>
+              <p className={styles.paperYear}>{row.year ?? "—"}</p>
+              <p className={styles.paperMeta}>
                 {row.typeLabel ? (
                   <span className={styles.typeBadge} data-type={row.paperType ?? undefined}>
                     {row.typeLabel}
                   </span>
                 ) : null}
+                <span className={styles.chip} data-status={row.status}>
+                  {t(`statuses.${row.status}`)}
+                </span>
                 <span>{t("questionCount", { count: row.questionCount })}</span>
               </p>
             </div>
-            <span className={styles.tableFormat} role="cell">
-              {row.typeLabel ? (
-                <span className={styles.typeBadge} data-type={row.paperType ?? undefined}>
-                  {row.typeLabel}
-                </span>
-              ) : (
-                "—"
-              )}
-            </span>
-            <span className={styles.tableQuestions} role="cell">
-              {row.questionCount}
-            </span>
-            <span className={styles.tableStatus} role="cell">
-              <span className={styles.chip} data-status={row.status}>
-                {t(`statuses.${row.status}`)}
-              </span>
-            </span>
-            <div className={styles.paperActions} role="cell">
-              <Button href={row.href} variant="secondary">
-                {t("view")}
-              </Button>
-              <ExamPaperListActions
-                paperId={row.id}
-                status={row.status}
-                href={row.href}
-                canEdit={canChangeStatus}
-                canDelete={row.canDelete}
-                filterQuery={row.filterQuery}
-              />
+            <div className={styles.paperTrailing}>
+              <div className={styles.paperActions}>
+                <Button href={row.href} variant="secondary">
+                  {t("view")}
+                </Button>
+                <ExamPaperListActions
+                  paperId={row.id}
+                  status={row.status}
+                  href={row.href}
+                  canEdit={canChangeStatus}
+                  canDelete={row.canDelete}
+                  filterQuery={row.filterQuery}
+                />
+              </div>
             </div>
           </article>
         ))}

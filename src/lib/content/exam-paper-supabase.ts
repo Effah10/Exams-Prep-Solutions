@@ -22,7 +22,7 @@ type Named = { name: string } | { name: string }[] | null;
 const nameOf = (value: Named) => (Array.isArray(value) ? value[0]?.name : value?.name) ?? "";
 
 const PAPER_SELECT =
-  "id, subject_id, title, exam_body, examination, year, paper_number, paper_type, session, country_code, duration_minutes, instructions, expected_question_count, question_selection_rule, question_selection_config, status, first_published_at, last_published_at, updated_at, ai_theory_marking, subjects(name)";
+  "id, subject_id, title, exam_body, examination, year, paper_number, paper_type, session, country_code, duration_minutes, section_a_duration_minutes, section_b_duration_minutes, instructions, expected_question_count, question_selection_rule, question_selection_config, status, first_published_at, last_published_at, updated_at, ai_theory_marking, subjects(name)";
 
 type PaperRow = {
   id: string;
@@ -36,6 +36,8 @@ type PaperRow = {
   session: ExamPaperListItem["session"];
   country_code: string | null;
   duration_minutes: number | null;
+  section_a_duration_minutes: number | null;
+  section_b_duration_minutes: number | null;
   instructions: string | null;
   expected_question_count: number | null;
   question_selection_rule: string | null;
@@ -254,6 +256,8 @@ export async function getExamPaper(id: string): Promise<{ ok: true; data: ExamPa
     data: {
       ...listItem(row, ready),
       durationMinutes: row.duration_minutes,
+      sectionADurationMinutes: row.section_a_duration_minutes ?? null,
+      sectionBDurationMinutes: row.section_b_duration_minutes ?? null,
       instructions: row.instructions,
       questionSelectionRule: row.question_selection_rule,
       questionSelectionConfig: row.question_selection_config,

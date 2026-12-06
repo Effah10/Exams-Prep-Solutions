@@ -2,8 +2,8 @@ import { notFound } from "next/navigation";
 
 import { StudentRankingsView } from "@/components/student/rankings/student-rankings-view";
 import { StudentShell } from "@/components/student/student-shell";
-import { FIXTURE_MOTIVATION } from "@/app/dev/student-dashboard/motivation-fixture";
 import { parseRankingQuery } from "@/lib/student/rankings/links";
+import type { RankingDemoEntry } from "@/lib/student/rankings/types";
 import { emptyOnboardingRecord } from "@/lib/student/tours/dashboard-tour";
 
 import {
@@ -12,6 +12,12 @@ import {
   fixtureEmptyRankingPage,
   fixtureRankingPage,
 } from "./fixture";
+
+const FIXTURE_DEMO_ENTRIES: RankingDemoEntry[] = [
+  { id: "demo-1", displayName: "Ama Mensah", score: 92, periodKey: "all", sortOrder: 1 },
+  { id: "demo-2", displayName: "Kofi Boateng", score: 88, periodKey: "all", sortOrder: 2 },
+  { id: "demo-3", displayName: "Efua Asante", score: 84, periodKey: "all", sortOrder: 3 },
+];
 
 /** Visual fixture only. It does not read attempts, scores, or the live database. */
 export default async function StudentRankingsFixture({
@@ -22,6 +28,7 @@ export default async function StudentRankingsFixture({
     paper?: string;
     cohort?: string;
     page?: string;
+    period?: string;
     theme?: string;
     empty?: string;
   }>;
@@ -34,6 +41,7 @@ export default async function StudentRankingsFixture({
     paper: params.paper ?? (empty ? "" : FIXTURE_SOCIAL_PAPER),
     cohort: params.cohort ?? (empty ? "" : "cohort-social"),
     page: params.page,
+    period: params.period,
   });
   const initial = empty ? fixtureEmptyRankingPage() : fixtureRankingPage(query.paper, query.cohort);
   return (
@@ -52,8 +60,9 @@ export default async function StudentRankingsFixture({
         status="ok"
         initial={initial}
         query={query}
-        motivation={empty ? null : FIXTURE_MOTIVATION}
         fixture
+        demoEnabled={!empty}
+        demoEntries={empty ? [] : FIXTURE_DEMO_ENTRIES}
         fixtureBoards={empty ? {} : FIXTURE_BOARDS}
       />
     </StudentShell>

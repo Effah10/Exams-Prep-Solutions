@@ -17,15 +17,15 @@ import {
   useQuestionPaging,
   type QuestionCardOption,
 } from "@/components/student/objective/objective-session";
-import { takeFullExamFollowOn } from "@/components/student/past-papers/start-paper-button";
 import {
   flagPastPaperQuestionAction,
   saveTheoryResponseAction,
-  startPastPaperAction,
+  startSectionBAction,
   submitPastPaperAction,
 } from "@/lib/student/past-papers/actions";
 import {
   isMixedPastPaperSession,
+  isSectionedPastPaper,
   mixedPaperSections,
   pastPaperCounts,
   pastPaperQuestionAnswered,
@@ -43,7 +43,16 @@ import styles from "@/components/student/practice/practice.module.css";
 import { cn } from "@/utils/cn";
 
 type Question = PastPaperSession["questions"][number];
-type Phase = "overview" | "answering" | "review";
+type Phase = "overview" | "answering" | "review" | "section_a_complete";
+
+function sectionedActiveFormat(
+  session: PastPaperSession,
+): MixedPaperSection["id"] | null {
+  if (!isSectionedPastPaper(session)) return null;
+  if (session.section.activeSection === "A") return "objective";
+  if (session.section.activeSection === "B") return "theory";
+  return null;
+}
 
 const THEORY_SAVE_DELAY_MS = 700;
 
@@ -83,40 +92,64 @@ export function PastPaperSessionView({
     [initialSession.assetUrls],
   );
   const mixed = useMemo(() => isMixedPastPaperSession(session), [session]);
+  const sectioned = isSectionedPastPaper(session);
   const sections = useMemo(() => mixedPaperSections(session.questions), [session.questions]);
-  const [phase, setPhase] = useState<Phase>(() => (mixed ? "overview" : "answering"));
+  const [phase, setPhase] = useState<Phase>(() => {
+    if (sectioned && session.section.activeSection === "break") return "section_a_complete";
+    if (sectioned) return "answering";
+    return mixed ? "overview" : "answering";
+  });
   const [activeSectionId, setActiveSectionId] = useState<MixedPaperSection["id"] | null>(
-    () => (mixed ? null : sections[0]?.id ?? null),
+    () => sectionedActiveFormat(session) ?? (mixed ? null : sections[0]?.id ?? null),
   );
   const [navOpen, setNavOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [flagError, setFlagError] = useState<string | null>(null);
   const [finishing, startFinish] = useTransition();
+  const [startingB, startBTransition] = useTransition();
   const loadedAt = useRef(0);
+  const timerExpiresAt = sectioned
+    ? session.section.activeSection === "A"
+      ? session.section.sectionAExpiresAt
+      : session.section.activeSection === "B"
+        ? session.section.sectionBExpiresAt
+        : null
+    : session.expiresAt;
   const [remaining, setRemaining] = useState(() =>
-    remainingPastPaperMs(session.expiresAt, session.serverNow, 0),
+    remainingPastPaperMs(timerExpiresAt, session.serverNow, 0),
   );
   const expired = remaining === 0;
-  const counts = useMemo(() => pastPaperCounts(session.questions), [session.questions]);
-
   const activeSection = useMemo(
     () => sections.find((section) => section.id === activeSectionId) ?? null,
     [sections, activeSectionId],
   );
   const visibleIndices = useMemo(() => {
+    if (sectioned) {
+      const format = sectionedActiveFormat(session);
+      const locked = sections.find((section) => section.id === format);
+      return locked?.indices ?? [];
+    }
     if (!mixed || !activeSection) return session.questions.map((_, index) => index);
     return activeSection.indices;
-  }, [mixed, activeSection, session.questions]);
+  }, [sectioned, session, mixed, activeSection, sections]);
+
+  const counts = useMemo(() => {
+    if (sectioned) {
+      const items = visibleIndices.map((index) => session.questions[index]).filter(Boolean);
+      return pastPaperCounts(items);
+    }
+    return pastPaperCounts(session.questions);
+  }, [sectioned, visibleIndices, session.questions]);
 
   const initialVisiblePos = useMemo(() => {
     const firstUnanswered = visibleIndices.findIndex((index) => !pastPaperQuestionAnswered(session.questions[index]));
     return firstUnanswered >= 0 ? firstUnanswered : 0;
   }, [visibleIndices, session.questions]);
 
-  // Always show two consecutive top-level questions (desktop + mobile).
-  // Mixed papers page within the active section, so objective never pairs with theory.
-  const paging = useQuestionPaging(visibleIndices.length, initialVisiblePos, true);
+  // Objective: two per page. Theory / Section B: one top-level question per page.
+  const theoryPaging = activeSection?.format === "theory" || sectionedActiveFormat(session) === "theory";
+  const paging = useQuestionPaging(visibleIndices.length, initialVisiblePos, !theoryPaging, theoryPaging);
   const absoluteIndex = visibleIndices[paging.index] ?? 0;
   const current = session.questions[absoluteIndex];
   const pairAbsolutes = paging.pair
@@ -142,7 +175,16 @@ export function PastPaperSessionView({
         result.data.learningMode === "past_paper" &&
         result.data.delivery === "objective"
       ) {
-        setSession(result.data);
+        const next = result.data;
+        setSession(next);
+        if (next.section?.mode === "sectioned" && next.section.activeSection === "break") {
+          setPhase("section_a_complete");
+          return;
+        }
+        if (next.status === "in_progress") {
+          router.refresh();
+          return;
+        }
       }
       markResultsCelebration(session.attemptId);
       router.replace(result.href);
@@ -169,9 +211,16 @@ export function PastPaperSessionView({
 
   useEffect(() => {
     loadedAt.current = performance.now();
+    const expires = sectioned
+      ? session.section.activeSection === "A"
+        ? session.section.sectionAExpiresAt
+        : session.section.activeSection === "B"
+          ? session.section.sectionBExpiresAt
+          : null
+      : session.expiresAt;
     const timer = setInterval(() => {
       const next = remainingPastPaperMs(
-        session.expiresAt,
+        expires,
         session.serverNow,
         performance.now() - loadedAt.current,
       );
@@ -179,11 +228,22 @@ export function PastPaperSessionView({
       if (next === 0) router.refresh();
     }, 1000);
     return () => clearInterval(timer);
-  }, [router, session.expiresAt, session.serverNow]);
+  }, [router, sectioned, session]);
 
   useEffect(() => {
-    if (session.status !== "in_progress") router.replace(pastPaperResultsHref(session.attemptId));
-  }, [router, session]);
+    if (session.status !== "in_progress") {
+      router.replace(pastPaperResultsHref(session.attemptId));
+      return;
+    }
+    if (!sectioned) return;
+    const active = session.section.activeSection;
+    if (active === "break") {
+      setPhase("section_a_complete");
+      return;
+    }
+    setActiveSectionId(sectionedActiveFormat(session));
+    if (active === "A" || active === "B") setPhase((prev) => (prev === "review" ? prev : "answering"));
+  }, [router, sectioned, session]);
 
   useEffect(() => {
     return () => {
@@ -296,6 +356,7 @@ export function PastPaperSessionView({
   };
 
   const openSection = (section: MixedPaperSection) => {
+    if (sectioned) return;
     setActiveSectionId(section.id);
     setPhase("answering");
     const firstUnanswered = section.indices.findIndex(
@@ -306,9 +367,10 @@ export function PastPaperSessionView({
   };
 
   const openQuestion = (absolute: number) => {
+    if (sectioned && !visibleIndices.includes(absolute)) return;
     const section = sections.find((item) => item.indices.includes(absolute));
-    if (section) setActiveSectionId(section.id);
-    const local = (section?.indices ?? visibleIndices).indexOf(absolute);
+    if (!sectioned && section) setActiveSectionId(section.id);
+    const local = visibleIndices.indexOf(absolute);
     setPhase("answering");
     paging.open(local >= 0 ? local : 0);
     setNavOpen(false);
@@ -319,25 +381,51 @@ export function PastPaperSessionView({
       setSubmitError("");
       await flushTheory();
       const saved = await saves.queue.flush({ retryFailed: true });
-      if (saved.closed) return;
+      if (saved.closed) {
+        if (
+          "data" in saved &&
+          saved.data &&
+          typeof saved.data === "object" &&
+          "section" in (saved.data as object)
+        ) {
+          /* closed via expiry / lock — refresh handles break */
+        }
+        return;
+      }
       if (saved.failed.length > 0) {
         setConfirm(false);
         setSubmitError(tSession("unsavedBeforeSubmit", { count: saved.failed.length }));
         return;
       }
-      const result = await submitPastPaperAction(session.attemptId);
+      const intendedSection =
+        sectioned && session.section.activeSection === "A"
+          ? "A"
+          : sectioned && session.section.activeSection === "B"
+            ? "B"
+            : null;
+      const result = await submitPastPaperAction(session.attemptId, intendedSection);
+      if (result.status === "submit_refresh") {
+        setSession(result.data.delivery === "objective" ? result.data : session);
+        setConfirm(false);
+        setSubmitError(result.message);
+        return;
+      }
+      if (result.status === "section_a_complete" && result.data.delivery === "objective") {
+        setSession(result.data);
+        setConfirm(false);
+        setPhase("section_a_complete");
+        return;
+      }
       if (result.status === "ok") {
-        const followOnTheoryId = takeFullExamFollowOn(session.attemptId);
-        if (followOnTheoryId) {
-          // Full exam: leave Objective without celebrating a final percentage; open Theory next.
-          const next = await startPastPaperAction({
-            paperId: followOnTheoryId,
-            clientRequestId: crypto.randomUUID(),
-          });
-          if (next.status === "ok") {
-            router.push(next.href);
-            return;
-          }
+        if (
+          result.data.delivery === "objective" &&
+          result.data.status === "in_progress" &&
+          result.data.section?.activeSection === "break"
+        ) {
+          setSession(result.data);
+          setConfirm(false);
+          setPhase("section_a_complete");
+          return;
         }
         markResultsCelebration(session.attemptId);
         router.push(result.href);
@@ -347,24 +435,56 @@ export function PastPaperSessionView({
       }
     });
 
+  const startSectionB = () =>
+    startBTransition(async () => {
+      setSubmitError("");
+      const result = await startSectionBAction(session.attemptId);
+      if (result.status === "ok" && result.data.delivery === "objective") {
+        setSession(result.data);
+        setActiveSectionId("theory");
+        setPhase("answering");
+        paging.setIndex(0);
+        return;
+      }
+      setSubmitError(t("startSectionBFailed"));
+    });
+
   const minutes =
     remaining == null
       ? "—"
       : `${Math.floor(remaining / 60000)}:${String(Math.floor((remaining % 60000) / 1000)).padStart(2, "0")}`;
-  const navNumber = (question: Question, index: number) => question.question.sourceNumber ?? index + 1;
+  /** 1-based number within the active section (or paper). */
+  const sectionNumber = (absolute: number) => {
+    const local = visibleIndices.indexOf(absolute);
+    if (local >= 0) return local + 1;
+    const section = sections.find((item) => item.indices.includes(absolute));
+    if (section) return section.indices.indexOf(absolute) + 1;
+    return absolute + 1;
+  };
+  const navNumber = (_question: Question, absolute: number) => sectionNumber(absolute);
   const onLastVisible = !paging.canStep(1);
   const finishedSections = sections.filter((section) => {
     const progress = sectionProgress(session.questions, section.indices);
     return progress.unanswered === 0 && progress.answered > 0;
   }).length;
 
+  const navigatorSections = sectioned
+    ? sections.filter((section) => section.id === activeSectionId)
+    : sections;
+
+  const submitLabel = sectioned
+    ? session.section.activeSection === "A"
+      ? t("submitSectionA")
+      : t("submitSectionB")
+    : t("submit");
+
   const navigatorBlock = (
     <nav className={styles.railSection} aria-label={t("navigator")}>
-      {sections.map((section) => {
-        const title = sectionTitle(section, t);
+      {navigatorSections.map((section) => {
+        const title = section.id === "objective" ? t("sectionA") : t("sectionB");
         return (
           <div key={section.id} className={styles.navSectionGroup} data-testid={`nav-section-${section.id}`}>
-            {mixed ? <p className={styles.navSectionLabel}>{title}</p> : null}
+            {mixed || sectioned ? <p className={styles.navSectionLabel}>{title}</p> : null}
             <ol className={styles.navGrid}>
               {section.indices.map((absolute) => {
                 const question = session.questions[absolute];
@@ -438,7 +558,55 @@ export function PastPaperSessionView({
     </header>
   );
 
-  if (phase === "overview" && mixed) {
+  if (phase === "section_a_complete" && sectioned) {
+    const objectiveSection = sections.find((section) => section.id === "objective");
+    const progress = objectiveSection
+      ? sectionProgress(session.questions, objectiveSection.indices)
+      : { answered: 0, unanswered: 0, flagged: 0, started: false };
+    return (
+      <div className={styles.page} data-testid="section-a-complete">
+        {header}
+        <section className={cn(styles.panel, styles.sectionOverview)}>
+          <p className={styles.sectionEyebrow}>{t("sectionACompleteEyebrow")}</p>
+          <h2 className={styles.title}>{t("sectionACompleteTitle")}</h2>
+          <p className={styles.hint}>{t("sectionACompleteBody")}</p>
+          <p className={styles.progressLine}>
+            {t("counts", {
+              answered: progress.answered,
+              unanswered: progress.unanswered,
+              flagged: progress.flagged,
+            })}
+          </p>
+          <p className={styles.hint}>
+            {t("sectionBDurationNote", {
+              minutes: session.section.sectionBDurationMinutes ?? "—",
+            })}
+          </p>
+          {submitError ? (
+            <p className={styles.error} role="alert">
+              {submitError}
+            </p>
+          ) : null}
+          <div className={styles.actions}>
+            <button
+              type="button"
+              className={styles.primary}
+              disabled={startingB}
+              onClick={startSectionB}
+              data-testid="start-section-b"
+            >
+              {startingB ? t("startingSectionB") : t("startSectionB")}
+            </button>
+            <Link href={subjectHref} className={styles.secondary}>
+              {t("leave")}
+            </Link>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  if (phase === "overview" && mixed && !sectioned) {
     return (
       <div className={styles.page} data-testid="mixed-section-overview">
         {header}
@@ -533,8 +701,13 @@ export function PastPaperSessionView({
           <h2 className={styles.title}>{t("reviewTitle")}</h2>
           <p className={styles.hint}>{t("reviewBody")}</p>
           <p className={styles.progressLine}>{t("counts", counts)}</p>
-          {sections.map((section) => {
-            const title = sectionTitle(section, t);
+          {(sectioned ? navigatorSections : sections).map((section) => {
+            const title =
+              sectioned
+                ? section.id === "objective"
+                  ? t("sectionA")
+                  : t("sectionB")
+                : sectionTitle(section, t);
             const progress = sectionProgress(session.questions, section.indices);
             return (
               <div key={section.id} className={styles.reviewSection} data-testid={`review-section-${section.id}`}>
@@ -583,7 +756,7 @@ export function PastPaperSessionView({
               onClick={() => setConfirm(true)}
               data-testid="exam-submit-from-review"
             >
-              {t("submit")}
+              {submitLabel}
             </button>
           </div>
           {submitError ? (
@@ -595,8 +768,12 @@ export function PastPaperSessionView({
         <Dialog
           open={confirm}
           onClose={() => setConfirm(false)}
-          title={t("submitTitle")}
-          description={t("submitDescription")}
+          title={sectioned && session.section.activeSection === "A" ? t("submitSectionATitle") : t("submitTitle")}
+          description={
+            sectioned && session.section.activeSection === "A"
+              ? t("submitSectionADescription", { unanswered: counts.unanswered })
+              : t("submitDescription")
+          }
         >
           <p>{t("counts", counts)}</p>
           <div className={styles.actions}>
@@ -610,7 +787,7 @@ export function PastPaperSessionView({
                 ? saves.saving
                   ? tSession("savingBeforeSubmit")
                   : t("submitting")
-                : t("submit")}
+                : submitLabel}
             </button>
             <button
               type="button"
@@ -637,7 +814,7 @@ export function PastPaperSessionView({
     <div className={styles.page} data-testid="exam-answering">
       {header}
       <div className={styles.mobileNavBar}>
-        {mixed ? (
+        {mixed && !sectioned ? (
           <button type="button" className={styles.secondary} onClick={() => setPhase("overview")}>
             {t("backToSections")}
           </button>
@@ -675,9 +852,17 @@ export function PastPaperSessionView({
             const question = session.questions[abs];
             if (!question) return null;
             const visiblePos = paging.pair[pairOffset] ?? pairOffset;
-            const position = abs + 1;
+            const position = sectionNumber(abs);
+            const sectionTotal = visibleIndices.length || session.questions.length;
             const original = objectiveOriginalNumber(question.question.sourceNumber, position);
             const active = abs === absoluteIndex;
+            const sectionLabel = sectioned
+              ? session.section.activeSection === "B"
+                ? t("sectionB")
+                : t("sectionA")
+              : mixed && activeSection
+                ? sectionTitle(activeSection, t)
+                : null;
             if (question.itemType === "theory") {
               return (
                 <section
@@ -688,9 +873,9 @@ export function PastPaperSessionView({
                 >
                   <div className={styles.pageHead}>
                     <h2 id={paging.headingId(visiblePos)} className={styles.title} tabIndex={-1}>
-                      {t("progress", { current: position, total: session.questions.length })}
+                      {t("progress", { current: position, total: sectionTotal })}
                       {original != null ? ` · ${tSession("originalNumber", { number: original })}` : ""}
-                      {mixed && activeSection ? ` · ${sectionTitle(activeSection, t)}` : ""}
+                      {sectionLabel ? ` · ${sectionLabel}` : ""}
                     </h2>
                     <button
                       type="button"
@@ -752,10 +937,12 @@ export function PastPaperSessionView({
               <ObjectiveQuestionCard
                 key={question.attemptQuestionId}
                 headingId={paging.headingId(visiblePos)}
-                heading={t("progress", {
-                  current: position,
-                  total: session.questions.length,
-                })}
+                heading={[
+                  t("progress", { current: position, total: sectionTotal }),
+                  sectionLabel,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
                 originalNumberLabel={
                   original == null ? null : tSession("originalNumber", { number: original })
                 }
@@ -870,8 +1057,12 @@ export function PastPaperSessionView({
       <Dialog
         open={confirm}
         onClose={() => setConfirm(false)}
-        title={t("submitTitle")}
-        description={t("submitDescription")}
+        title={sectioned && session.section.activeSection === "A" ? t("submitSectionATitle") : t("submitTitle")}
+        description={
+          sectioned && session.section.activeSection === "A"
+            ? t("submitSectionADescription", { unanswered: counts.unanswered })
+            : t("submitDescription")
+        }
       >
         <p>{t("counts", counts)}</p>
         <div className={styles.actions}>
@@ -880,7 +1071,7 @@ export function PastPaperSessionView({
               ? saves.saving
                 ? tSession("savingBeforeSubmit")
                 : t("submitting")
-              : t("submit")}
+              : submitLabel}
           </button>
           <button
             type="button"

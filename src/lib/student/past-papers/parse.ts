@@ -2,7 +2,9 @@ import { parsePracticeSession } from "../practice/rpc-parse.ts";
 import {
   isTheoryPastPaper,
   type AnyPastPaperSession,
+  type PastPaperSectionState,
   type PastPaperSession,
+  type PastPaperTheoryReviewItem,
   type TheoryAnswerNode,
   type TheoryAssessmentResult,
   type TheoryPastPaperQuestion,
@@ -138,6 +140,45 @@ export function applyScoreBreakdown(
   return enriched ?? assessment;
 }
 
+function parseSectionState(raw: unknown): PastPaperSectionState | null {
+  if (!raw || typeof raw !== "object") return null;
+  const row = raw as Record<string, unknown>;
+  if (row.mode !== "sectioned") return null;
+  const active = row.activeSection;
+  if (active !== "A" && active !== "break" && active !== "B" && active !== "done") return null;
+  return {
+    mode: "sectioned",
+    activeSection: active,
+    sectionAExpiresAt: row.sectionAExpiresAt ? String(row.sectionAExpiresAt) : null,
+    sectionBExpiresAt: row.sectionBExpiresAt ? String(row.sectionBExpiresAt) : null,
+    sectionAClosedAt: row.sectionAClosedAt ? String(row.sectionAClosedAt) : null,
+    sectionBClosedAt: row.sectionBClosedAt ? String(row.sectionBClosedAt) : null,
+    sectionADurationMinutes: numberOrNull(row.sectionADurationMinutes),
+    sectionBDurationMinutes: numberOrNull(row.sectionBDurationMinutes),
+    followOnPaperId: row.followOnPaperId ? String(row.followOnPaperId) : null,
+    pairedFromAttemptId: row.pairedFromAttemptId ? String(row.pairedFromAttemptId) : null,
+  };
+}
+
+function parseTheoryReview(raw: unknown): PastPaperTheoryReviewItem[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  return raw.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const row = item as Record<string, unknown>;
+    return [{
+      attemptQuestionId: String(row.attemptQuestionId ?? ""),
+      displayOrder: Number(row.displayOrder) || 0,
+      question: (row.question && typeof row.question === "object"
+        ? row.question
+        : {}) as Record<string, unknown>,
+      responses: parseResponses(row.responses),
+      contentChanged: row.contentChanged === true,
+      itemType: "theory" as const,
+      markingStatus: row.markingStatus === "marked" ? "marked" as const : "awaiting" as const,
+    }];
+  });
+}
+
 function parseSelectionConfig(value: unknown): TheoryPastPaperSession["paper"]["questionSelectionConfig"] {
   if (!value || typeof value !== "object") return null;
   const row = value as Record<string, unknown>;
@@ -207,6 +248,7 @@ function parseTheoryPastPaper(raw: Record<string, unknown>): TheoryPastPaperSess
       unanswered: Number(counts?.unanswered) || 0,
     },
     assessment: parseTheoryAssessmentResult(raw.assessment),
+    section: parseSectionState(raw.section),
   };
 }
 
@@ -246,6 +288,8 @@ export function parsePastPaperSession(raw: unknown): AnyPastPaperSession {
           : { itemType: "objective" as const }),
       };
     }),
+    theoryReview: parseTheoryReview(row.theoryReview),
+    section: parseSectionState(row.section),
   };
   return session;
 }

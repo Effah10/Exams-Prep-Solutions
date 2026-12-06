@@ -59,3 +59,20 @@
 @media (max-width: 640px) {
   .search { grid-template-columns: 1fr; }
 }
+
+.demoPanel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.9rem;
+  border: 1px solid var(--admin-border, #dde5f1);
+  border-radius: 0.9rem;
+  background: var(--admin-surface, #fff);
+}
+
+.demoPanel h2 {
+  margin: 0;
+  font-size: 1rem;
+}

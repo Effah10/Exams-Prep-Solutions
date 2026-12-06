@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { requireAdminPermission } from "@/lib/admin/access";
 import { rankingReasonProblem } from "@/lib/admin/ranking-moderation";
-import { adminRoutes } from "@/lib/constants/routes";
+import { adminRoutes, studentRoutes } from "@/lib/constants/routes";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export type RankingModerationResult = { status: "ok" } | { status: "error"; code: string };
@@ -52,4 +52,32 @@ export async function redactRankingNicknameAction(entryId: string, reason: strin
 
 export async function restoreRankingNicknameAction(entryId: string, reason: string) {
   return moderate("admin_ranking_restore_nickname", entryId, reason);
+}
+
+export type RankingDemoToggleResult =
+  | { status: "ok"; enabled: boolean }
+  | { status: "error"; code: string };
+
+export async function setRankingDemoAction(enabled: boolean): Promise<RankingDemoToggleResult> {
+  const gate = await requireAdminPermission("rankings.moderate");
+  if (!gate.ok) return { status: "error", code: "forbidden" };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("admin_set_ranking_demo", { p_enabled: enabled });
+    if (error) {
+      if (/does not exist|PGRST202/i.test(error.message)) return { status: "error", code: "unavailable" };
+      if (error.message.includes("FORBIDDEN") || error.message.includes("42501")) {
+        return { status: "error", code: "forbidden" };
+      }
+      return { status: "error", code: "generic" };
+    }
+    const row = data && typeof data === "object" && !Array.isArray(data)
+      ? (data as Record<string, unknown>)
+      : null;
+    revalidatePath(adminRoutes.rankings);
+    revalidatePath(studentRoutes.rankings);
+    return { status: "ok", enabled: row?.enabled === true };
+  } catch {
+    return { status: "error", code: "generic" };
+  }
 }

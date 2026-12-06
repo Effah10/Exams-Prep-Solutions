@@ -339,6 +339,55 @@ export function ExamPaperForm({
             );
           }}
         </Field>
+        {(paper?.paperType === "mixed" || !paper) ? (
+          <>
+            <Field
+              id="sectionADurationMinutes"
+              label={t("fields.sectionADuration")}
+              error={errors.sectionADurationMinutes}
+              hint={t("fields.sectionDurationHint")}
+            >
+              {({ invalid, describedBy }) => (
+                <input
+                  id="sectionADurationMinutes"
+                  name="sectionADurationMinutes"
+                  type="number"
+                  min={1}
+                  max={1440}
+                  step={1}
+                  inputMode="numeric"
+                  className={common.input}
+                  defaultValue={paper?.sectionADurationMinutes ?? ""}
+                  aria-invalid={invalid || undefined}
+                  aria-describedby={describedBy}
+                  data-testid="exam-paper-section-a-duration"
+                />
+              )}
+            </Field>
+            <Field
+              id="sectionBDurationMinutes"
+              label={t("fields.sectionBDuration")}
+              error={errors.sectionBDurationMinutes}
+            >
+              {({ invalid, describedBy }) => (
+                <input
+                  id="sectionBDurationMinutes"
+                  name="sectionBDurationMinutes"
+                  type="number"
+                  min={1}
+                  max={1440}
+                  step={1}
+                  inputMode="numeric"
+                  className={common.input}
+                  defaultValue={paper?.sectionBDurationMinutes ?? ""}
+                  aria-invalid={invalid || undefined}
+                  aria-describedby={describedBy}
+                  data-testid="exam-paper-section-b-duration"
+                />
+              )}
+            </Field>
+          </>
+        ) : null}
         {showExpectedOutsideMore ? (
           <Field
             id="expectedQuestionCount"
