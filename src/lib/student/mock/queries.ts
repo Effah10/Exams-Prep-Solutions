@@ -34,7 +34,10 @@ export async function loadMockCatalogue(): Promise<{ status: "ok"; data: MockCat
   try {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.rpc("student_mock_catalogue");
-    if (error) return { status: error.code === "PGRST202" ? "unavailable" : "error" };
+    if (error) {
+      console.error("student_mock_catalogue failed", { code: error.code });
+      return { status: error.code === "PGRST202" ? "unavailable" : "error" };
+    }
     const row = (data ?? {}) as Record<string, unknown>;
     const parsePools = (value: unknown): MockCatalogue["subjects"][number]["pools"] => {
       const pools = (value ?? {}) as Record<string, unknown>;
@@ -84,7 +87,11 @@ export async function loadMockSession(
   try {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.rpc("student_open_learning_attempt", { p_attempt_id: attemptId });
-    if (error) return { status: error.message.includes("NOT_FOUND") ? "not_found" : "error" };
+    if (error) {
+      if (error.message.includes("NOT_FOUND")) return { status: "not_found" };
+      console.error("student_open_learning_attempt failed", { code: error.code });
+      return { status: "error" };
+    }
     let parsed = parseAnyMockSession(data);
     if (isTheoryMockSession(parsed)) parsed = await signTheorySessionAssets(parsed);
     else parsed = await signObjectiveSessionAssets(parsed);

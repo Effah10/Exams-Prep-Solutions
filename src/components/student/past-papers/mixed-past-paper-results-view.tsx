@@ -8,7 +8,7 @@ import { RichContent } from "@/components/content/rich-content";
 import { PracticeResultsView } from "@/components/student/practice/practice-results-view";
 import { buildResolveAssetUrl } from "@/lib/content/eps-assets";
 import type { PastPaperSession } from "@/lib/student/past-papers/types";
-import { mixedPaperSections, pastPaperQuestionAnswered } from "@/lib/student/past-papers/types";
+import { mixedPaperSections, pastPaperQuestionAnswered, skippedSectionB } from "@/lib/student/past-papers/types";
 import styles from "@/components/student/practice/practice.module.css";
 
 type Props = {
@@ -30,7 +30,12 @@ export function MixedPastPaperResultsView({
 }: Props) {
   const t = useTranslations("student.pastPapers");
   const sections = useMemo(() => mixedPaperSections(session.questions), [session.questions]);
-  const theoryReview = session.theoryReview ?? [];
+  const skipped = skippedSectionB(session);
+  const marked = session.theoryAssessment?.status === "marked" ? session.theoryAssessment : null;
+  const theoryStatus = marked
+    ? t("sectionBResult", { awarded: marked.awarded, maximum: marked.maximum })
+    : t("theoryAwaitingMarking");
+  const theoryReview = skipped ? [] : session.theoryReview ?? [];
   const resolveAssetUrl = useMemo(
     () => (session.assetUrls ? buildResolveAssetUrl(session.assetUrls) : undefined),
     [session.assetUrls],
@@ -52,13 +57,18 @@ export function MixedPastPaperResultsView({
           {t("sectionBreakdownTitle")}
         </h2>
         <p className={styles.hint}>{t("objectiveScoreOnly")}</p>
+        {session.percentage != null ? (
+          <p className={styles.panelTitle}>
+            {session.objectiveScore} / {session.maximumScore} ({session.percentage}%)
+          </p>
+        ) : null}
         {theoryReview.length > 0 ? (
-          <p className={styles.hint} data-testid="theory-awaiting-marking">
-            {t("theoryAwaitingMarking")}
+          <p className={styles.hint} data-testid={marked ? "theory-marked-result" : "theory-awaiting-marking"}>
+            {theoryStatus}
           </p>
         ) : null}
         <ul className={styles.sectionCardList}>
-          {sections.map((section) => {
+          {sections.filter((section) => !skipped || section.format === "objective").map((section) => {
             const items = section.indices.map((i) => session.questions[i]).filter(Boolean);
             const answered = items.filter((item) => pastPaperQuestionAnswered(item)).length;
             const label = section.id === "objective" ? t("sectionA") : t("sectionB");
@@ -70,17 +80,19 @@ export function MixedPastPaperResultsView({
                     {t("sectionQuestionCount", { count: items.length })}
                     {" · "}
                     {section.format === "theory"
-                      ? t("theoryAwaitingMarking")
+                      ? theoryStatus
                       : `${answered} / ${items.length}`}
                   </p>
                 </div>
               </li>
             );
           })}
+          {skipped ? <li className={styles.sectionCard}>{t("sectionB")} · {t("sectionSkipped")}</li> : null}
         </ul>
       </section>
 
-      <div data-testid="review-full-paper">
+      <details data-testid="review-full-paper">
+        <summary className={styles.secondary}>{t("reviewFullPaper")}</summary>
         <PracticeResultsView
           subjectName={subjectName}
           subjectHref={subjectHref}
@@ -90,7 +102,6 @@ export function MixedPastPaperResultsView({
           session={objectiveSession}
           watermarkName={watermarkName}
         />
-      </div>
 
       {theoryReview.length > 0 ? (
         <section className={styles.panel} aria-labelledby="theory-review-heading">
@@ -107,9 +118,7 @@ export function MixedPastPaperResultsView({
                 <li key={item.attemptQuestionId} className={styles.reviewItem}>
                   <p className={styles.meta}>
                     {t("questionLabel", { number: question.sourceNumber ?? index + 1 })}
-                    {" · "}
-                    <MinusCircle size={14} aria-hidden="true" />
-                    {t("theoryAwaitingMarking")}
+                    {!marked ? <>{" · "}<MinusCircle size={14} aria-hidden="true" />{t("theoryAwaitingMarking")}</> : null}
                   </p>
                   <RichContent
                     source={String(question.questionText ?? "")}
@@ -127,6 +136,7 @@ export function MixedPastPaperResultsView({
           </ol>
         </section>
       ) : null}
+      </details>
     </div>
   );
 }

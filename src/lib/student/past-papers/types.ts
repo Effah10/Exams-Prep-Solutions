@@ -70,6 +70,7 @@ export type PastPaperSession = {
   questions: PastPaperQuestionItem[];
   review?: PracticeReviewItem[]; counts?: { correct: number; incorrect: number; unanswered: number };
   theoryReview?: PastPaperTheoryReviewItem[];
+  theoryAssessment?: TheoryAssessmentResult | null;
   /** Present when the attempt uses separately timed sections. */
   section?: PastPaperSectionState | null;
   assetUrls?: Record<string, string>;
@@ -232,6 +233,12 @@ export function isMixedPastPaperSession(session: PastPaperSession) {
   if (session.paper.paperType === "mixed") return true;
   const sections = mixedPaperSections(session.questions);
   return sections.length > 1;
+}
+
+export function skippedSectionB(session: PastPaperSession) {
+  return session.status === "submitted" &&
+    session.section?.activeSection === "done" &&
+    session.section.sectionBExpiresAt === null;
 }
 
 export function sectionProgress(

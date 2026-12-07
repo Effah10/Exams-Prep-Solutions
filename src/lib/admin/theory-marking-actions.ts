@@ -12,6 +12,7 @@ import {
   type TheoryMarkingError,
 } from "@/lib/admin/theory-marking";
 import { adminRoutes } from "@/lib/constants/routes";
+import { pastPaperResultsHref } from "@/lib/student/past-papers/links";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export type SaveTheoryMarksResult = { ok: true; revision: number; changed: boolean } | { ok: false; error: TheoryMarkingError };
@@ -63,6 +64,7 @@ export async function finaliseTheoryAssessmentAction(input: z.input<typeof final
   revalidatePath(adminRoutes.theoryMarking);
   revalidatePath(`${adminRoutes.theoryMarking}/${parsed.data.attemptId}`);
   revalidatePath("/student/progress");
+  revalidatePath(pastPaperResultsHref(parsed.data.attemptId));
   return {
     ok: true,
     changed: row.changed === true,

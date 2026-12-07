@@ -242,10 +242,32 @@ export async function startSectionBAction(attemptId: string) {
     const s = await createSupabaseServerClient();
     const { data, error } = await s.rpc("student_start_section_b", { p_attempt_id: attemptId });
     if (error) return { status: "error" as const, code: mapRpcError(error.message) };
-    const session = parsePastPaperSession(data);
+    let session = parsePastPaperSession(data);
+    if (session.delivery === "objective") {
+      try {
+        const { signObjectiveSessionAssets } = await import("@/lib/content/sign-eps-assets");
+        session = await signObjectiveSessionAssets(session);
+      } catch {
+        // The saved transition remains recoverable by reopening the attempt.
+      }
+    }
     revalidatePath(pastPaperAttemptHref(attemptId));
     return { status: "ok" as const, data: session, href: pastPaperAttemptHref(attemptId) };
   } catch {
     return { status: "error" as const, code: "start_failed" };
+  }
+}
+
+export async function finishSectionAOnlyAction(attemptId: string) {
+  await requireStudent();
+  try {
+    const s = await createSupabaseServerClient();
+    const { error } = await s.rpc("student_finish_section_a_only", { p_attempt_id: attemptId });
+    if (error) return { status: "error" as const };
+    revalidatePath("/student/dashboard");
+    revalidatePath(pastPaperAttemptHref(attemptId));
+    return { status: "ok" as const, href: pastPaperResultsHref(attemptId) };
+  } catch {
+    return { status: "error" as const };
   }
 }

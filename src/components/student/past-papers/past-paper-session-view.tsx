@@ -19,6 +19,7 @@ import {
 } from "@/components/student/objective/objective-session";
 import {
   flagPastPaperQuestionAction,
+  finishSectionAOnlyAction,
   saveTheoryResponseAction,
   startSectionBAction,
   submitPastPaperAction,
@@ -88,8 +89,8 @@ export function PastPaperSessionView({
   const router = useRouter();
   const [session, setSession] = useState(initialSession);
   const resolveAssetUrl = useMemo(
-    () => (initialSession.assetUrls ? buildResolveAssetUrl(initialSession.assetUrls) : undefined),
-    [initialSession.assetUrls],
+    () => (session.assetUrls ? buildResolveAssetUrl(session.assetUrls) : undefined),
+    [session.assetUrls],
   );
   const mixed = useMemo(() => isMixedPastPaperSession(session), [session]);
   const sectioned = isSectionedPastPaper(session);
@@ -104,6 +105,7 @@ export function PastPaperSessionView({
   );
   const [navOpen, setNavOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [confirmSkip, setConfirmSkip] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [flagError, setFlagError] = useState<string | null>(null);
   const [finishing, startFinish] = useTransition();
@@ -152,11 +154,13 @@ export function PastPaperSessionView({
   const paging = useQuestionPaging(visibleIndices.length, initialVisiblePos, !theoryPaging, theoryPaging);
   const absoluteIndex = visibleIndices[paging.index] ?? 0;
   const current = session.questions[absoluteIndex];
-  const pairAbsolutes = paging.pair
+  const pagePositions = theoryPaging ? [paging.index] : paging.pair;
+  const pairAbsolutes = pagePositions
     .map((visiblePos) => visibleIndices[visiblePos])
     .filter((value): value is number => typeof value === "number");
 
   const theoryTimers = useRef(new Map<string, number>());
+  const theoryRevisions = useRef(new Map<string, number>());
   const theoryPending = useRef(
     new Map<string, { questionId: string; nodeKey: string; text: string; revision: number }>(),
   );
@@ -238,6 +242,8 @@ export function PastPaperSessionView({
     if (!sectioned) return;
     const active = session.section.activeSection;
     if (active === "break") {
+      // Session state is refreshed by server actions; mirror that external state.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setPhase("section_a_complete");
       return;
     }
@@ -246,8 +252,9 @@ export function PastPaperSessionView({
   }, [router, sectioned, session]);
 
   useEffect(() => {
+    const timers = theoryTimers.current;
     return () => {
-      for (const timer of theoryTimers.current.values()) window.clearTimeout(timer);
+      for (const timer of timers.values()) window.clearTimeout(timer);
     };
   }, []);
 
@@ -259,7 +266,13 @@ export function PastPaperSessionView({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only re-clamp when section size changes
   }, [visibleIndices.length]);
 
-  if (session.questions.length === 0) return <p role="alert">{t("errors.empty")}</p>;
+  // The section payload intentionally contains no questions while the student is
+  // between sections. Treat an empty active section as an error, but allow the
+  // break screen below to render when Section A has been closed.
+  const isSectionBreak = sectioned && session.section.activeSection === "break";
+  if (session.questions.length === 0 && !isSectionBreak) {
+    return <p role="alert">{t("errors.empty")}</p>;
+  }
 
   const select = (question: Question, option: QuestionCardOption) => {
     if (expired) return;
@@ -271,29 +284,44 @@ export function PastPaperSessionView({
     });
   };
 
-  const persistTheory = (
-    questionId: string,
-    nodeKey: string,
-    text: string,
-    revision: number,
-  ) => {
-    void saveTheoryResponseAction({
-      attemptId: session.attemptId,
-      attemptQuestionId: questionId,
-      nodeKey,
-      text,
-      revision,
-    });
+  const persistTheory = async (token: string) => {
+    const item = theoryPending.current.get(token);
+    if (!item) return true;
+    try {
+      const result = await saveTheoryResponseAction({
+        attemptId: session.attemptId,
+        attemptQuestionId: item.questionId,
+        nodeKey: item.nodeKey,
+        text: item.text,
+        revision: item.revision,
+      });
+      if (result.status === "ok" && result.text === item.text) {
+        theoryRevisions.current.set(token, Math.max(result.revision, theoryRevisions.current.get(token) ?? 0));
+        if (theoryPending.current.get(token) === item) theoryPending.current.delete(token);
+        return true;
+      }
+      if (result.status === "ok" && theoryPending.current.get(token) === item) {
+        theoryPending.current.set(token, { ...item, revision: result.revision + 1 });
+      }
+    } catch {
+      // Keep the local draft queued for retry.
+    }
+    setSubmitError(t("theorySaveRetry"));
+    return false;
   };
 
   const saveTheoryNode = (question: Question, nodeKey: string, text: string) => {
     if (expired) return;
-    const prevRev = question.responses?.[nodeKey]?.revision ?? 0;
+    const token = `${question.attemptQuestionId}:${nodeKey}`;
+    const prevRev = Math.max(
+      question.responses?.[nodeKey]?.revision ?? 0,
+      theoryPending.current.get(token)?.revision ?? 0,
+      theoryRevisions.current.get(token) ?? 0,
+    );
     const nextRev = prevRev + 1;
     updateQuestion(question.attemptQuestionId, {
       responses: { ...(question.responses ?? {}), [nodeKey]: { text, revision: nextRev } },
     });
-    const token = `${question.attemptQuestionId}:${nodeKey}`;
     const existing = theoryTimers.current.get(token);
     if (existing) window.clearTimeout(existing);
     theoryPending.current.set(token, {
@@ -306,11 +334,7 @@ export function PastPaperSessionView({
       token,
       window.setTimeout(() => {
         theoryTimers.current.delete(token);
-        const latest = theoryPending.current.get(token);
-        if (latest) {
-          theoryPending.current.delete(token);
-          persistTheory(latest.questionId, latest.nodeKey, latest.text, latest.revision);
-        }
+        void persistTheory(token);
       }, THEORY_SAVE_DELAY_MS),
     );
   };
@@ -318,19 +342,8 @@ export function PastPaperSessionView({
   const flushTheory = async () => {
     for (const timer of theoryTimers.current.values()) window.clearTimeout(timer);
     theoryTimers.current.clear();
-    const pending = Array.from(theoryPending.current.values());
-    theoryPending.current.clear();
-    await Promise.all(
-      pending.map((item) =>
-        saveTheoryResponseAction({
-          attemptId: session.attemptId,
-          attemptQuestionId: item.questionId,
-          nodeKey: item.nodeKey,
-          text: item.text,
-          revision: item.revision,
-        }),
-      ),
-    );
+    const results = await Promise.all(Array.from(theoryPending.current.keys(), persistTheory));
+    return results.every(Boolean) && theoryPending.current.size === 0;
   };
 
   const toggleFlag = async (question: Question) => {
@@ -370,7 +383,7 @@ export function PastPaperSessionView({
     if (sectioned && !visibleIndices.includes(absolute)) return;
     const section = sections.find((item) => item.indices.includes(absolute));
     if (!sectioned && section) setActiveSectionId(section.id);
-    const local = visibleIndices.indexOf(absolute);
+    const local = (sectioned ? visibleIndices : section?.indices ?? visibleIndices).indexOf(absolute);
     setPhase("answering");
     paging.open(local >= 0 ? local : 0);
     setNavOpen(false);
@@ -379,7 +392,10 @@ export function PastPaperSessionView({
   const finish = () =>
     startFinish(async () => {
       setSubmitError("");
-      await flushTheory();
+      if (!(await flushTheory())) {
+        setConfirm(false);
+        return;
+      }
       const saved = await saves.queue.flush({ retryFailed: true });
       if (saved.closed) {
         if (
@@ -403,7 +419,8 @@ export function PastPaperSessionView({
           : sectioned && session.section.activeSection === "B"
             ? "B"
             : null;
-      const result = await submitPastPaperAction(session.attemptId, intendedSection);
+      const result = await submitPastPaperAction(session.attemptId, intendedSection)
+        .catch(() => ({ status: "error" as const }));
       if (result.status === "submit_refresh") {
         setSession(result.data.delivery === "objective" ? result.data : session);
         setConfirm(false);
@@ -438,7 +455,8 @@ export function PastPaperSessionView({
   const startSectionB = () =>
     startBTransition(async () => {
       setSubmitError("");
-      const result = await startSectionBAction(session.attemptId);
+      const result = await startSectionBAction(session.attemptId)
+        .catch(() => ({ status: "error" as const }));
       if (result.status === "ok" && result.data.delivery === "objective") {
         setSession(result.data);
         setActiveSectionId("theory");
@@ -447,6 +465,20 @@ export function PastPaperSessionView({
         return;
       }
       setSubmitError(t("startSectionBFailed"));
+    });
+
+  const finishSectionAOnly = () =>
+    startFinish(async () => {
+      setSubmitError("");
+      const result = await finishSectionAOnlyAction(session.attemptId)
+        .catch(() => ({ status: "error" as const }));
+      if (result.status === "ok") {
+        markResultsCelebration(session.attemptId);
+        router.push(result.href);
+      } else {
+        setConfirmSkip(false);
+        setSubmitError(t("submitFailedRetry"));
+      }
     });
 
   const minutes =
@@ -558,11 +590,7 @@ export function PastPaperSessionView({
     </header>
   );
 
-  if (phase === "section_a_complete" && sectioned) {
-    const objectiveSection = sections.find((section) => section.id === "objective");
-    const progress = objectiveSection
-      ? sectionProgress(session.questions, objectiveSection.indices)
-      : { answered: 0, unanswered: 0, flagged: 0, started: false };
+  if (isSectionBreak && sectioned) {
     return (
       <div className={styles.page} data-testid="section-a-complete">
         {header}
@@ -570,13 +598,6 @@ export function PastPaperSessionView({
           <p className={styles.sectionEyebrow}>{t("sectionACompleteEyebrow")}</p>
           <h2 className={styles.title}>{t("sectionACompleteTitle")}</h2>
           <p className={styles.hint}>{t("sectionACompleteBody")}</p>
-          <p className={styles.progressLine}>
-            {t("counts", {
-              answered: progress.answered,
-              unanswered: progress.unanswered,
-              flagged: progress.flagged,
-            })}
-          </p>
           <p className={styles.hint}>
             {t("sectionBDurationNote", {
               minutes: session.section.sectionBDurationMinutes ?? "—",
@@ -591,17 +612,26 @@ export function PastPaperSessionView({
             <button
               type="button"
               className={styles.primary}
-              disabled={startingB}
+              disabled={startingB || finishing}
               onClick={startSectionB}
               data-testid="start-section-b"
             >
               {startingB ? t("startingSectionB") : t("startSectionB")}
+            </button>
+            <button type="button" className={styles.secondary} disabled={startingB || finishing} onClick={() => setConfirmSkip(true)}>
+              {t("finishSectionAOnly")}
             </button>
             <Link href={subjectHref} className={styles.secondary}>
               {t("leave")}
             </Link>
           </div>
         </section>
+        <Dialog open={confirmSkip} onClose={() => setConfirmSkip(false)} title={t("finishSectionAOnly")} description={t("skipSectionBConfirm")}>
+          <div className={styles.actions}>
+            <button type="button" className={styles.secondary} disabled={finishing} onClick={() => setConfirmSkip(false)}>{t("keepWorking")}</button>
+            <button type="button" className={styles.finish} disabled={finishing || startingB} onClick={finishSectionAOnly}>{finishing ? t("submitting") : t("finishSectionAOnly")}</button>
+          </div>
+        </Dialog>
       </div>
     );
   }
@@ -813,6 +843,12 @@ export function PastPaperSessionView({
   return (
     <div className={styles.page} data-testid="exam-answering">
       {header}
+      {sectioned ? (
+        <div className={styles.actions}>
+          <button type="button" className={styles.primary} disabled={finishing || expired} onClick={() => setConfirm(true)}>{submitLabel}</button>
+        </div>
+      ) : null}
+      {submitError ? <p className={styles.error} role="alert">{submitError}</p> : null}
       <div className={styles.mobileNavBar}>
         {mixed && !sectioned ? (
           <button type="button" className={styles.secondary} onClick={() => setPhase("overview")}>
@@ -829,7 +865,7 @@ export function PastPaperSessionView({
           {t("openNavigator")}
         </button>
       </div>
-      <div className={styles.layout}>
+      <div className={styles.layout} data-section={sectioned ? session.section.activeSection : undefined}>
         <main className={cn(styles.main, styles.sessionMain)} data-show-pair="true">
           {expired ? (
             <p className={styles.notice} data-tone="info" role="status">
@@ -851,7 +887,7 @@ export function PastPaperSessionView({
           {pairAbsolutes.map((abs, pairOffset) => {
             const question = session.questions[abs];
             if (!question) return null;
-            const visiblePos = paging.pair[pairOffset] ?? pairOffset;
+            const visiblePos = pagePositions[pairOffset] ?? pairOffset;
             const position = sectionNumber(abs);
             const sectionTotal = visibleIndices.length || session.questions.length;
             const original = objectiveOriginalNumber(question.question.sourceNumber, position);
@@ -917,7 +953,7 @@ export function PastPaperSessionView({
                       <textarea
                         id={`theory-${question.attemptQuestionId}-${node.key}`}
                         rows={4}
-                        disabled={expired}
+                        disabled={expired || finishing}
                         value={question.responses?.[node.key]?.text ?? ""}
                         onChange={(event) => saveTheoryNode(question, node.key, event.target.value)}
                         onFocus={() => paging.setIndex(visiblePos)}
@@ -966,7 +1002,7 @@ export function PastPaperSessionView({
                   question.selection?.optionId === optionId ? "selected" : "idle"
                 }
                 checkedOptionId={question.selection?.optionId ?? null}
-                disabled={expired}
+                disabled={expired || finishing}
                 onSelect={(option) => select(question, option)}
                 onActivate={() => paging.setIndex(visiblePos)}
                 resolveAssetUrl={resolveAssetUrl}
@@ -1000,10 +1036,11 @@ export function PastPaperSessionView({
                 className={styles.primary}
                 data-testid="exam-review-answers"
                 onClick={() => {
-                  void flushTheory().then(() => setPhase("review"));
+                  if (sectioned) setConfirm(true);
+                  else void flushTheory().then((saved) => { if (saved) setPhase("review"); });
                 }}
               >
-                {t("reviewAnswers")}
+                {sectioned ? submitLabel : t("reviewAnswers")}
                 <ArrowRight size={16} />
               </button>
             ) : (
@@ -1027,15 +1064,11 @@ export function PastPaperSessionView({
               <button
                 type="button"
                 className={cn(styles.primary, styles.block)}
-                onClick={() => setPhase("review")}
+                disabled={finishing || expired}
+                onClick={() => sectioned ? setConfirm(true) : setPhase("review")}
               >
-                {t("reviewAnswers")}
+                {sectioned ? submitLabel : t("reviewAnswers")}
               </button>
-              {submitError ? (
-                <p className={styles.error} role="alert">
-                  {submitError}
-                </p>
-              ) : null}
               <Link href={subjectHref} className={cn(styles.secondary, styles.block)}>
                 {t("leave")}
               </Link>
@@ -1057,7 +1090,7 @@ export function PastPaperSessionView({
       <Dialog
         open={confirm}
         onClose={() => setConfirm(false)}
-        title={sectioned && session.section.activeSection === "A" ? t("submitSectionATitle") : t("submitTitle")}
+        title={sectioned ? submitLabel : t("submitTitle")}
         description={
           sectioned && session.section.activeSection === "A"
             ? t("submitSectionADescription", { unanswered: counts.unanswered })

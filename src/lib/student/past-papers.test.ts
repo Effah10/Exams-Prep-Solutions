@@ -199,3 +199,35 @@ test("mixed papers group objective and theory without inventing official section
     false,
   );
 });
+
+test("the section session renders the break before treating empty questions as an error", () => {
+  const source = fs.readFileSync(
+    "src/components/student/past-papers/past-paper-session-view.tsx",
+    "utf8",
+  );
+  assert.match(
+    source,
+    /const isSectionBreak = sectioned && session\.section\.activeSection === "break";/,
+  );
+  assert.match(
+    source,
+    /session\.questions\.length === 0 && !isSectionBreak/,
+    "a legitimate empty break payload must reach the Start Section B screen",
+  );
+  assert.match(source, /data-testid="start-section-b"/);
+});
+
+test("migration 140 isolates inconsistent expiry without fabricating completion", () => {
+  const sql = fs.readFileSync(
+    "supabase/migrations/20261206140000_140_mixed_score_finalize_catalogue_safety.sql",
+    "utf8",
+  );
+  assert.match(sql, /question_snapshot ->> 'questionType'[\s\S]*?= 'objective'/);
+  assert.match(sql, /when raise_exception then[\s\S]+sqlerrm = 'PRACTICE_ATTEMPT_INCONSISTENT'/);
+  assert.match(sql, /raise warning 'student_learning_finalize_due skipped inconsistent attempt/);
+  assert.doesNotMatch(sql, /when others then/);
+  assert.match(sql, /revoke all on function public\.student_learning_finalize_due\(uuid\) from public, anon, authenticated;/);
+  assert.doesNotMatch(sql, /grant execute on function public\.student_learning_finalize_due/);
+  const handler = sql.slice(sql.indexOf("exception", sql.indexOf("student_learning_finalize_due")));
+  assert.doesNotMatch(handler, /set status = 'auto_submitted'/);
+});

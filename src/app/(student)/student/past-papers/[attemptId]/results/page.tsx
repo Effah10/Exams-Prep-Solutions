@@ -8,7 +8,7 @@ import { pastPaperAttemptHref } from "@/lib/student/past-papers/links";
 import { MixedPastPaperResultsView } from "@/components/student/past-papers/mixed-past-paper-results-view";
 import { PracticeResultsView } from "@/components/student/practice/practice-results-view";
 import { TheoryResultsView } from "@/components/student/past-papers/theory-results-view";
-import { isMixedPastPaperSession, isTheoryPastPaper } from "@/lib/student/past-papers/types";
+import { isMixedPastPaperSession, isTheoryPastPaper, skippedSectionB } from "@/lib/student/past-papers/types";
 import { studentRoutes } from "@/lib/constants/routes";
 import { studentSubjectDetailHref } from "@/lib/student/subjects-links";
 
@@ -33,7 +33,7 @@ export default async function PastPaperResultsPage({params}:{params:Promise<{att
       />
     );
   }
-  if (isMixedPastPaperSession(result.data) || (result.data.theoryReview?.length ?? 0) > 0) {
+  if (skippedSectionB(result.data) || isMixedPastPaperSession(result.data) || (result.data.theoryReview?.length ?? 0) > 0) {
     return (
       <MixedPastPaperResultsView
         session={result.data}

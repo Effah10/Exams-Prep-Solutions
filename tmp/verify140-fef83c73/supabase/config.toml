@@ -1,0 +1,15 @@
+project_id = "eps-verify140-fef83c73"
+[api]
+port = 55530
+[db]
+port = 55531
+shadow_port = 55532
+major_version = 17
+[studio]
+enabled = false
+[inbucket]
+enabled = false
+[analytics]
+enabled = false
+[auth]
+site_url = "http://127.0.0.1:3000"

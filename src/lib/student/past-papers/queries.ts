@@ -1,7 +1,7 @@
 import "server-only";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { applyScoreBreakdown, parsePastPaperSession } from "./parse";
-import { isTheoryPastPaper, type AnyPastPaperSession, type StudentExamPaper, type StudentPaper } from "./types";
+import { applyScoreBreakdown, parsePastPaperSession, parseTheoryAssessmentResult } from "./parse";
+import { isMixedPastPaperSession, isTheoryPastPaper, skippedSectionB, type AnyPastPaperSession, type StudentExamPaper, type StudentPaper } from "./types";
 export type SubjectPapersResult = {status:"ok"; entitled:boolean; papers:StudentPaper[]}|{status:"unavailable"|"error"};
 
 export async function loadSubjectPapers(subjectId: string): Promise<SubjectPapersResult> {
@@ -36,8 +36,23 @@ export async function loadPastPaperSession(attemptId:string): Promise<{status:"o
   try {
     const supabase=await createSupabaseServerClient();
     const {data,error}=await supabase.rpc("student_open_learning_attempt",{p_attempt_id:attemptId});
-    if(error) return {status:error.message.includes("NOT_FOUND")?"not_found":"error"};
+    if(error) {
+      if (error.message.includes("NOT_FOUND")) return { status: "not_found" };
+      console.error("student_open_learning_attempt failed", { code: error.code });
+      return { status: "error" };
+    }
     let parsed = parsePastPaperSession(data);
+    if (!isTheoryPastPaper(parsed) && parsed.status !== "in_progress" &&
+        isMixedPastPaperSession(parsed) && !skippedSectionB(parsed)) {
+      const { data: assessment, error: assessmentError } = await supabase.rpc(
+        "student_mixed_theory_result", { p_attempt_id: attemptId },
+      );
+      if (assessmentError) {
+        console.error("student_mixed_theory_result failed", { code: assessmentError.code });
+      } else {
+        parsed = { ...parsed, theoryAssessment: parseTheoryAssessmentResult(assessment) };
+      }
+    }
     if (isTheoryPastPaper(parsed) && parsed.assessment?.status === "marked") {
       const { data: breakdown } = await supabase.rpc("student_attempt_score_breakdown", {
         p_attempt_id: attemptId,
@@ -87,7 +102,11 @@ export async function loadExamsCatalogue(): Promise<
   try {
     const s = await createSupabaseServerClient();
     const { data, error } = await s.rpc("student_exams_catalogue");
-    if (error) return { status: error.code === "PGRST202" ? "unavailable" : "error" };
+    if (error) {
+      // Keep the student-facing error generic and avoid logging database detail.
+      console.error("student_exams_catalogue failed", { code: error.code });
+      return { status: error.code === "PGRST202" ? "unavailable" : "error" };
+    }
     const row = (data ?? {}) as Record<string, unknown>;
     const { isSubjectLaunched } = await import("@/lib/student/subject-launch");
     const papers = (Array.isArray(row.papers) ? row.papers : [])
