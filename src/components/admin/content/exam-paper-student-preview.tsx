@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
-import { RichContent, RichInline } from "@/components/content/rich-content";
+import { RichContent } from "@/components/content/rich-content";
 import { Banner, PageHead } from "@/components/admin/content/content-parts";
 import { adminRoutes } from "@/lib/constants/routes";
 import type { ExamPaperRecord } from "@/lib/content/exam-paper-rules";
@@ -8,6 +8,8 @@ import { buildResolveAssetUrl, collectEpsAssetPaths } from "@/lib/content/eps-as
 import { signEpsAssetPaths } from "@/lib/content/sign-eps-assets";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import styles from "@/components/student/practice/practice.module.css";
+import adminStyles from "./exam-paper-preview.module.css";
+import { PreviewObjectiveCard } from "./preview-objective-card";
 
 type Part = { id: string; parent_part_id: string | null; source_label: string; prompt: string; marks: number | null };
 
@@ -38,32 +40,50 @@ export async function ExamPaperStudentPreview({ paper, section, page }: {
   const assets = await signEpsAssetPaths(collectEpsAssetPaths(
     paper.instructions ?? "",
     ...(questions.data ?? []).map((question) => question.question_text),
+    ...(options.data ?? []).map((option) => option.option_text),
     ...(parts.data ?? []).map((part) => part.prompt),
   ));
   const resolveAssetUrl = buildResolveAssetUrl(assets);
   const duration = mixed ? (isTheory ? paper.sectionBDurationMinutes : paper.sectionADurationMinutes) : paper.durationMinutes;
 
   return (
+    <div className={adminStyles.preview}>
     <div className={styles.page}>
-      <PageHead title={admin("studentPaperPreview")} back={{ href, label: admin("back") }} />
-      <Banner tone="info">{admin("studentPaperPreviewNotice")}</Banner>
+      <PageHead title={paper.title || [paper.subjectName, paper.year].filter(Boolean).join(" ")} back={{ href, label: admin("back") }} />
+      <div className={adminStyles.meta}>
+        <strong>{admin("studentPaperPreview")}</strong>
+        <p>{[paper.subjectName, paper.year, paper.paperType ? admin(`types.${paper.paperType}`) : null,
+          student("sectionQuestionCount", { count: paper.members.length }),
+          paper.durationMinutes == null ? null : admin("studentPaperPreviewMinutes", { minutes: paper.durationMinutes })
+        ].filter(Boolean).join(" · ")}</p>
+        <p>{admin("studentPaperPreviewNotice")}</p>
+      </div>
       {mixed ? (
         <nav className={styles.actions} aria-label={admin("sectionsLabel")}>
           <Link aria-current={!isTheory ? "page" : undefined} className={styles.secondary} href={pageHref(false, 1)}>{student("sectionA")}</Link>
           <Link aria-current={isTheory ? "page" : undefined} className={styles.secondary} href={pageHref(true, 1)}>{student("sectionB")}</Link>
         </nav>
       ) : null}
-      <p>{student("sectionQuestionCount", { count: members.length })}{duration == null ? null : ` · ${admin("studentPaperPreviewMinutes", { minutes: duration })}`}</p>
+      {mixed ? <p>{student("sectionQuestionCount", { count: members.length })}{duration == null ? null : ` · ${admin("studentPaperPreviewMinutes", { minutes: duration })}`}</p> : null}
       {mixed && duration == null ? <Banner tone="info">{admin("readiness.section_a_duration_minutes")}</Banner> : null}
       {paper.instructions ? <RichContent source={paper.instructions} resolveAssetUrl={resolveAssetUrl} /> : null}
+      <div className={adminStyles.layout}>
+      <div className={adminStyles.questions}>
       {visible.map((member, index) => {
         const question = questions.data?.find((entry) => entry.id === member.questionId);
+        const heading = student("progress", { current: (current - 1) * size + index + 1, total: members.length });
+        if (!isTheory && question) return (
+          <PreviewObjectiveCard key={member.questionId} id={`preview-${member.questionId}`} heading={heading}
+            text={question.question_text} assets={assets}
+            options={(options.data ?? []).filter((option) => option.question_id === member.questionId)
+              .map((option) => ({ id: option.option_label, label: option.option_label, text: option.option_text }))} />
+        );
         const questionParts = (parts.data ?? []).filter((part) => part.question_id === member.questionId);
         function renderParts(parent: string | null): React.ReactNode {
           const children = questionParts.filter((part) => part.parent_part_id === parent);
           return children.length ? <ol>{children.map((part: Part) => (
             <li key={part.id}>
-              <p>{part.source_label}</p>
+              <p><strong>{part.source_label}</strong>{part.marks == null ? null : ` · ${admin("previewMarks", { count: part.marks })}`}</p>
               <RichContent source={part.prompt} resolveAssetUrl={resolveAssetUrl} />
               {renderParts(part.id)}
             </li>
@@ -71,20 +91,31 @@ export async function ExamPaperStudentPreview({ paper, section, page }: {
         }
         return (
           <section className={styles.panel} key={member.questionId} data-testid="paper-preview-question">
-            <h2>{student("progress", { current: (current - 1) * size + index + 1, total: members.length })}</h2>
+            <h2 className={styles.questionNumber}>{heading}</h2>
+            {member.marks == null ? null : <p>{admin("previewMarks", { count: member.marks })}</p>}
             {question ? <RichContent source={question.question_text} resolveAssetUrl={resolveAssetUrl} /> : <Banner tone="error">{admin("loadError")}</Banner>}
-            {isTheory ? renderParts(null) : (
-              <ol>{options.data?.filter((option) => option.question_id === member.questionId).map((option) => (
-                <li key={option.option_label}>{option.option_label}. <RichInline source={option.option_text} /></li>
-              ))}</ol>
-            )}
+            {isTheory ? renderParts(null) : null}
           </section>
         );
       })}
-      <div className={styles.actions}>
+      <nav className={styles.actions} aria-label={admin("studentPaperPreview")}>
         {current > 1 ? <Link className={styles.secondary} href={pageHref(isTheory, current - 1)}>{student("previous")}</Link> : null}
         {current < pages ? <Link className={styles.primary} href={pageHref(isTheory, current + 1)}>{student("next")}</Link> : null}
+      </nav>
       </div>
+      <nav className={`${styles.panel} ${adminStyles.navigator}`} aria-label={admin("previewNavigator")}>
+        <h2 className={styles.panelTitle}>{admin("previewNavigator")}</h2>
+        <div className={adminStyles.numbers}>
+          {members.map((member, index) => {
+            const target = Math.floor(index / size) + 1;
+            return <Link key={member.questionId} aria-current={index === (current - 1) * size ? "page" : undefined}
+              className={current === target ? styles.primary : styles.secondary}
+              href={pageHref(isTheory, target)}>{index + 1}</Link>;
+          })}
+        </div>
+      </nav>
+      </div>
+    </div>
     </div>
   );
 }

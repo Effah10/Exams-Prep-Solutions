@@ -1,32 +1,75 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { createFilterNavigationProgress } from "@/components/feedback/filter-navigation-progress";
+import { useEffect, useRef, useTransition, type ReactNode } from "react";
 import styles from "./import.module.css";
 
 export function ImportWorkspaceFilters({
-  path, currentHref, label, children,
+  path, destination, label, clearLabel, loadingLabel, children,
 }: {
   path: string;
-  currentHref: string;
+  destination: string | null;
   label: string;
+  clearLabel: string;
+  loadingLabel: string;
   children: ReactNode;
 }) {
   const router = useRouter();
-  const [progress] = useState(() => createFilterNavigationProgress("import-workspaces"));
-  useEffect(() => progress.completeIfMatched(currentHref), [currentHref, progress]);
-  useEffect(() => () => progress.dispose(), [progress]);
+  const form = useRef<HTMLFormElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [pending, startTransition] = useTransition();
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const params = new URLSearchParams();
-    for (const [key, value] of new FormData(event.currentTarget)) {
-      if (typeof value === "string" && value.trim()) params.set(key, value.trim());
+  useEffect(() => {
+    function restore() {
+      if (timer.current) clearTimeout(timer.current);
+      const params = new URLSearchParams(location.search);
+      for (const field of Array.from(form.current?.elements ?? [])) {
+        if ((field instanceof HTMLInputElement || field instanceof HTMLSelectElement) && field.name) {
+          field.value = params.get(field.name) ?? "";
+        }
+      }
     }
+    window.addEventListener("popstate", restore);
+    return () => {
+      window.removeEventListener("popstate", restore);
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, []);
+
+  function navigate(clear = false) {
+    if (timer.current) clearTimeout(timer.current);
+    if (!form.current) return;
+    const values = new FormData(form.current);
+    const params = new URLSearchParams();
+    for (const [key, value] of values) {
+      if (typeof value === "string" && value.trim() && (!clear || key === "size")) {
+        params.set(key, value.trim());
+      }
+    }
+    if (clear) {
+      for (const field of Array.from(form.current.elements)) {
+        if ((field instanceof HTMLInputElement || field instanceof HTMLSelectElement) && field.name !== "size") {
+          field.value = "";
+        }
+      }
+    }
+    if (destination) params.set("paper", destination);
     const href = params.size ? `${path}?${params}` : path;
-    if (href !== currentHref && progress.begin(href).accepted) router.push(href);
+    startTransition(() => router.push(href, { scroll: false }));
   }
 
-  return <form action={path} aria-label={label} className={styles.workspaceFilters} onSubmit={submit}>{children}</form>;
+  return (
+    <form ref={form} action={path} aria-label={label} aria-busy={pending} className={styles.workspaceFilters}
+      onSubmit={(event) => { event.preventDefault(); navigate(); }}
+      onChange={(event) => {
+        if (timer.current) clearTimeout(timer.current);
+        if (event.target instanceof HTMLInputElement) timer.current = setTimeout(navigate, 300);
+        else navigate();
+      }}
+    >
+      {pending ? <div className={styles.workspaceLoading} role="progressbar" aria-label={loadingLabel} /> : null}
+      {children}
+      <button type="button" onClick={() => navigate(true)}>{clearLabel}</button>
+    </form>
+  );
 }

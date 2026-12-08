@@ -2367,11 +2367,17 @@ a.chip {
   flex-wrap: wrap;
   align-items: end;
   gap: 12px;
+  padding: 0.75rem;
+  border: 1px solid var(--admin-border);
+  border-radius: 0.75rem;
+  background: var(--admin-surface);
 }
 
 .workspaceFilters label {
   display: grid;
   gap: 4px;
+  flex: 1 1 8rem;
+  min-width: 0;
 }
 
 .workspaceFilters input,
@@ -2379,8 +2385,46 @@ a.chip {
 .workspaceFilters button {
   font: inherit;
   color: inherit;
-  border: 1px solid currentColor;
+  border: 1px solid var(--admin-border);
   border-radius: 8px;
   padding: 8px 10px;
-  background: transparent;
+  background: var(--admin-surface);
+  min-width: 0;
+  min-height: 2.65rem;
+}
+
+.workspaceDocuments {
+  padding: 0 0.75rem 0.6rem;
+}
+
+.workspaceDocuments > summary {
+  padding: 0.4rem 0;
+  color: var(--admin-muted);
+  cursor: pointer;
+}
+
+.workspaceLoading {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 1000;
+  height: 3px;
+  overflow: hidden;
+  background: var(--admin-border);
+}
+
+.workspaceLoading::before {
+  content: "";
+  display: block;
+  width: 35%;
+  height: 100%;
+  background: var(--admin-green);
+  animation: workspaceLoading 1s ease-in-out infinite alternate;
+}
+
+@keyframes workspaceLoading {
+  to { transform: translateX(185%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspaceLoading::before { animation: none; }
 }

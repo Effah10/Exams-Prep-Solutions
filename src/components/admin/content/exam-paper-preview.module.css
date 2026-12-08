@@ -1,0 +1,61 @@
+.preview {
+  --student-navy: var(--admin-navy);
+  --student-ink: var(--admin-ink);
+  --student-muted: var(--admin-muted);
+  --student-border: var(--admin-border);
+  --student-surface: var(--admin-surface);
+  --student-soft: var(--admin-soft);
+  --student-focus: var(--admin-focus);
+  --student-radius: 0.875rem;
+  --student-shadow: 0 1px 2px rgb(18 35 63 / 6%);
+}
+
+.layout,
+.questions {
+  display: grid;
+  min-width: 0;
+  gap: 1rem;
+}
+
+.navigator {
+  align-self: start;
+  order: -1;
+}
+
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(2.75rem, 1fr));
+  gap: 0.35rem;
+  margin-top: 0.75rem;
+  max-height: 11rem;
+  overflow: auto;
+  padding: 0.15rem;
+}
+
+.numbers a {
+  padding-inline: 0.35rem;
+}
+
+.meta p {
+  margin: 0.35rem 0 0;
+  color: var(--student-muted);
+}
+
+.preview [role="radio"]:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+@media (min-width: 900px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) minmax(14rem, 24%);
+  }
+
+  .navigator {
+    order: 0;
+  }
+
+  .numbers {
+    max-height: 55vh;
+  }
+}

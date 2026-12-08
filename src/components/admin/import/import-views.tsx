@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { getTranslations } from "next-intl/server";
+import { getFormatter, getTranslations } from "next-intl/server";
 
 import { ArrowLeft } from "lucide-react";
 import { Banner } from "@/components/admin/content/content-parts";
@@ -24,6 +24,7 @@ export type ImportWorkspaceListEntry = {
   batchIds: string[];
   paperIds: string[];
   completed: boolean;
+  updatedAt?: string;
   papers?: Array<{
     id: string; subject: string; title: string | null; year: number | null;
     type: string; number: string | null; body: string | null; examination: string | null;
@@ -107,6 +108,7 @@ export async function ImportListView({
 }) {
   const t = await getTranslations("admin.import");
   const papersT = await getTranslations("admin.examPapers");
+  const format = await getFormatter();
   const tutorialSteps = [
     { title: t("tutorial.steps.prepareTitle"), body: t("tutorial.steps.prepareBody") },
     { title: t("tutorial.steps.uploadTitle"), body: t("tutorial.steps.uploadBody") },
@@ -156,7 +158,7 @@ export async function ImportListView({
       </header>
       {!canEdit ? <Banner tone="info">{t("viewOnly")}</Banner> : null}
       {canEdit ? <GuidedImportWizard subjects={subjects} examPaperId={examPaperId} targetPaper={targetPaper} /> : null}
-      <nav className={styles.filters} aria-label={t("archivedFilter")} data-testid="import-archived-filter">
+      {!listControls ? <nav className={styles.filters} aria-label={t("archivedFilter")} data-testid="import-archived-filter">
         <Link
           href={importListFilterHref(filterHref, examPaperId, false)}
           className={styles.chip}
@@ -173,7 +175,7 @@ export async function ImportListView({
         >
           {t("showArchivedImports")}
         </Link>
-      </nav>
+      </nav> : null}
       {listControls}
     </>
   );
@@ -189,6 +191,8 @@ export async function ImportListView({
               return batch ? [batch] : [];
             });
             const paper = documents.find((batch) => batch.paperSubject);
+            const resume = documents.find((batch) => batch.documentRole !== "answers" && batch.status !== "completed") ?? documents[0];
+            const paperType = (workspace.papers?.[0]?.type ?? paper?.paperType) as (typeof PAPER_TYPES)[number] | undefined;
             const counts = documents.reduce((total, batch) => {
               if (batch.documentRole !== "answers") {
                 total.saved += batch.progress?.saved ?? 0;
@@ -197,14 +201,71 @@ export async function ImportListView({
               }
               return total;
             }, { saved: 0, total: 0, needs: 0 });
+            const documentRows = documents.map((batch) => {
+              const progress = batch.progress ?? { total: 0, saved: 0, skipped: 0, ready: 0, needs: 0 };
+              const status = importListStatus(batch.status, progress);
+              const badge = importListBadge(status);
+              const progressKind = importListProgress(progress);
+              const emptyFailure = status === "failed" && progress.total === 0;
+              const rejectionKey = batch.rejectionCode && batch.rejectionCode in REJECTION_KEYS ? REJECTION_KEYS[batch.rejectionCode as keyof typeof REJECTION_KEYS] : null;
+              const typeLabel = batch.documentKind ? papersT(`types.${batch.documentKind}`) : t("notSet");
+              const openLabel = status === "completed" || status === "failed" || status === "abandoned" ? t("openImport") : t("resume");
+              const uploadedAt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(batch.createdAt));
+              return (
+                <article key={batch.id} className={styles.row} data-testid="import-list-row">
+                  <div className={styles.rowMain}>
+                    <Link href={`${importHref}/${batch.id}`} className={common.nameLink}>{batch.sourceFilename}</Link>
+                    <p className={styles.rowMeta}>
+                      <span>{batch.paperSubject || t("notSet")}</span>
+                      <span>{batch.paperYear ? String(batch.paperYear) : t("notSet")}</span>
+                      <span>{typeLabel}</span>
+                      <span>{t("uploadedAt", { date: uploadedAt })}</span>
+                    </p>
+                    {emptyFailure ? <p className={styles.hint}>{rejectionKey ? t(`errors.${rejectionKey}`) : t("failedEmpty")}</p> : null}
+                    {!emptyFailure && progress.total > 0 ? (
+                      <p className={styles.hint} data-testid="import-list-progress-detail">
+                        {t("listProgressDetail", {
+                          saved: progress.saved,
+                          ready: progress.ready,
+                          needs: progress.needs,
+                          total: progress.total,
+                        })}
+                      </p>
+                    ) : null}
+                  </div>
+                  <span className={styles.listBadge} data-status={badge} data-testid="import-list-badge">{t(`listBadges.${badge}`)}</span>
+                  <span className={styles.hint} data-testid="import-list-counts">
+                    {batch.documentRole === "answers" && batch.answerEntryCount != null
+                      ? t("answersReview.entriesCount", { count: batch.answerEntryCount })
+                      : progressKind === "none"
+                        ? "—"
+                      : t(`listProgress.${progressKind}`, {
+                          count: progressKind === "drafts" ? progress.saved : progress[progressKind],
+                        })}
+                  </span>
+                  <div className={styles.rowActions}>
+                    <Link href={`${importHref}/${batch.id}`} className={common.buttonSecondary}>{openLabel}</Link>
+                    <ImportListMenu
+                      batchId={batch.id}
+                      removed={status === "abandoned"}
+                      canEdit={canEdit}
+                      canPermanentlyDelete={!workspaces && canPermanentlyDelete}
+                      staticPreview={removalPreviews?.[batch.id] ?? null}
+                      allowCommit={allowRemovalCommit !== false}
+                    />
+                  </div>
+                </article>
+              );
+            });
             return <section key={workspace.id} className={styles.list} data-testid={workspaces ? "import-workspace-row" : undefined}>
               {workspaces ? (
                 <header className={styles.row}>
                   <div className={styles.rowMain}>
                     <h2>{[workspace.papers?.[0]?.subject ?? paper?.paperSubject, workspace.papers?.[0]?.year ?? paper?.paperYear].filter(Boolean).join(" ") || t("workspaceUnassigned")}</h2>
                     {canEdit && documents.length ? <ImportWorkspaceCheckbox id={workspace.id} name={t("workspaceSelect", { name: documents[0].sourceFilename })} /> : null}
-                    <p>{t("workspaceProgress", { ...counts, documents: documents.length })}</p>
-                    {workspace.paperIds.map((id, index) => {
+                    <p>{paperType && PAPER_TYPES.includes(paperType) ? `${papersT(`types.${paperType}`)} · ` : ""}{t("workspaceProgress", { ...counts, documents: documents.length })}</p>
+                    {workspace.updatedAt ? <p><time dateTime={workspace.updatedAt}>{format.dateTime(new Date(workspace.updatedAt), { dateStyle: "medium", timeStyle: "short" })}</time></p> : null}
+                    {workspace.paperIds.length > 1 ? workspace.paperIds.map((id, index) => {
                       const linkedPaper = workspace.papers?.find((entry) => entry.id === id);
                       const type = linkedPaper?.type as (typeof PAPER_TYPES)[number] | undefined;
                       const identity = linkedPaper && [
@@ -216,67 +277,15 @@ export async function ImportListView({
                           {identity || t("workspacePaperLink", { number: index + 1 })}
                         </Link>
                       );
-                    })}
+                    }) : null}
                   </div>
-                  <span className={styles.listBadge}>{workspace.completed ? t("listBadges.drafts_saved") : t("listBadges.in_review")}</span>
+                  <div className={styles.rowActions}>
+                    <span className={styles.listBadge}>{workspace.completed ? t("listBadges.drafts_saved") : t("listBadges.in_review")}</span>
+                    {resume ? <Link href={`${importHref}/${resume.id}`} className={common.buttonSecondary}>{workspace.completed ? t("openImport") : t("resume")}</Link> : null}
+                  </div>
                 </header>
               ) : null}
-          {documents.map((batch) => {
-            const progress = batch.progress ?? { total: 0, saved: 0, skipped: 0, ready: 0, needs: 0 };
-            const status = importListStatus(batch.status, progress);
-            const badge = importListBadge(status);
-            const progressKind = importListProgress(progress);
-            const emptyFailure = status === "failed" && progress.total === 0;
-            const rejectionKey = batch.rejectionCode && batch.rejectionCode in REJECTION_KEYS ? REJECTION_KEYS[batch.rejectionCode as keyof typeof REJECTION_KEYS] : null;
-            const typeLabel = batch.documentKind ? papersT(`types.${batch.documentKind}`) : t("notSet");
-            const openLabel = status === "completed" || status === "failed" || status === "abandoned" ? t("openImport") : t("resume");
-            const uploadedAt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(batch.createdAt));
-            return (
-              <article key={batch.id} className={styles.row} data-testid="import-list-row">
-                <div className={styles.rowMain}>
-                  <Link href={`${importHref}/${batch.id}`} className={common.nameLink}>{batch.sourceFilename}</Link>
-                  <p className={styles.rowMeta}>
-                    <span>{batch.paperSubject || t("notSet")}</span>
-                    <span>{batch.paperYear ? String(batch.paperYear) : t("notSet")}</span>
-                    <span>{typeLabel}</span>
-                    <span>{t("uploadedAt", { date: uploadedAt })}</span>
-                  </p>
-                  {emptyFailure ? <p className={styles.hint}>{rejectionKey ? t(`errors.${rejectionKey}`) : t("failedEmpty")}</p> : null}
-                  {!emptyFailure && progress.total > 0 ? (
-                    <p className={styles.hint} data-testid="import-list-progress-detail">
-                      {t("listProgressDetail", {
-                        saved: progress.saved,
-                        ready: progress.ready,
-                        needs: progress.needs,
-                        total: progress.total,
-                      })}
-                    </p>
-                  ) : null}
-                </div>
-                <span className={styles.listBadge} data-status={badge} data-testid="import-list-badge">{t(`listBadges.${badge}`)}</span>
-                <span className={styles.hint} data-testid="import-list-counts">
-                  {batch.documentRole === "answers" && batch.answerEntryCount != null
-                    ? t("answersReview.entriesCount", { count: batch.answerEntryCount })
-                    : progressKind === "none"
-                      ? "—"
-                    : t(`listProgress.${progressKind}`, {
-                        count: progressKind === "drafts" ? progress.saved : progress[progressKind],
-                      })}
-                </span>
-                <div className={styles.rowActions}>
-                  <Link href={`${importHref}/${batch.id}`} className={common.buttonSecondary}>{openLabel}</Link>
-                  <ImportListMenu
-                    batchId={batch.id}
-                    removed={status === "abandoned"}
-                    canEdit={canEdit}
-                    canPermanentlyDelete={!workspaces && canPermanentlyDelete}
-                    staticPreview={removalPreviews?.[batch.id] ?? null}
-                    allowCommit={allowRemovalCommit !== false}
-                  />
-                </div>
-              </article>
-            );
-          })}
+              {workspaces ? <details className={styles.workspaceDocuments}><summary>{t("workspaceDocuments", { count: documents.length })}</summary>{documentRows}</details> : documentRows}
             </section>;
           })}
         </div>

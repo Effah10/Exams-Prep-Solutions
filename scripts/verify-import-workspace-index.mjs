@@ -56,11 +56,23 @@ try {
   const page = (search, pageNumber = 1, archived = false, paperId = null) => one(
     "select public.admin_import_workspace_page($1,$2,null,null,null,$3,$4)", [archived,search,paperId,pageNumber],
   );
+  const sizedPage = (size, pageNumber = 1) => one(
+    "select public.admin_import_workspace_page(false,$1,null,null,null,null,$2,$3)", [token,pageNumber,size],
+  );
   await as(owner);
   const first = await page(token);
   assert.equal(first.total,70);
   assert.equal(first.workspaces.length,5);
   assert.equal((await page(token,14)).workspaces.length,5);
+  for (const size of [5, 10, 20]) {
+    const first = await sizedPage(size);
+    const next = await sizedPage(size, 2);
+    assert.equal(first.total, 70);
+    assert.equal(first.workspaces.length, size);
+    assert.equal(next.workspaces.length, size);
+    assert.ok(first.workspaces.every((row) => row.updatedAt && !next.workspaces.some((other) => row.id === other.id)));
+  }
+  assert.equal((await sizedPage(200)).workspaces.length, 5);
   assert.deepEqual((await page(token+" archive of early work")).workspaces[0].batchIds,[ids[0]]);
   const linked = (await page(token,1,false,paper)).workspaces.find((entry)=>entry.batchIds.includes(ids[1]));
   assert.deepEqual(new Set(linked.batchIds.filter((id) => ids.includes(id))),new Set([ids[1],ids[2]]));
@@ -91,10 +103,21 @@ try {
       await tab.getByRole("link", { name: "Next", exact: true }).click();
       await tab.waitForURL("**/admin/questions/import?*page=2");
       const search = tab.getByRole("textbox", { name: "Search imports" });
+      const slow = (url) => url.searchParams.get("q") === token + " slower";
+      let releaseSlow;
+      const waitForRelease = new Promise((resolve) => { releaseSlow = resolve; });
+      await tab.route(slow, async (route) => {
+        await waitForRelease;
+        await route.continue().catch(() => {});
+      });
+      await search.fill(token + " slower");
+      await tab.getByRole("progressbar", { name: "Loading imports" }).waitFor();
+      assert.equal(await rows.count(),5);
       await search.fill(token + " archive of early work");
-      await tab.getByRole("button", { name: "Apply filters" }).click();
       await tab.waitForURL((url) => !url.searchParams.has("page") && url.searchParams.get("q")?.includes("early work"));
       await rows.first().waitFor();
+      releaseSlow();
+      await tab.unroute(slow, undefined);
       assert.equal(await rows.count(),1);
       await tab.getByRole("checkbox", { name: "Select all on this page" }).check({ timeout: 8000 }).catch(async (error) => {
         console.log("Workspace page controls:", await tab.locator("main input").evaluateAll((inputs) =>
@@ -104,13 +127,13 @@ try {
       await tab.getByRole("button", { name: "Archive import", exact: true }).click();
       await tab.getByRole("dialog").getByRole("button", { name: "Archive import", exact: true }).click();
       await tab.getByText("No workspaces match these filters.").waitFor();
-      await tab.getByRole("link", { name: /archived imports/i }).click();
+      await tab.locator('select[name="archived"]').selectOption("1");
       await rows.first().waitFor();
       await tab.getByRole("checkbox", { name: "Select all on this page" }).check();
       await tab.getByRole("button", { name: "Restore import", exact: true }).click();
       await tab.getByRole("dialog").getByRole("button", { name: "Restore import", exact: true }).click();
       await tab.getByText("No workspaces match these filters.").waitFor();
-      assert.equal(await one("select status from public.import_batches where id=$1",[ids[0]]),"in_review");
+      assert.equal(await one("select status from public.import_batches where id=$1",[ids[0]]),"uploaded");
       console.log("PASS: Chrome admin search, pagination, select all, archive, restore");
     } finally {
       await browser.close();

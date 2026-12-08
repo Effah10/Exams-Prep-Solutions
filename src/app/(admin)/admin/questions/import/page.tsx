@@ -27,26 +27,29 @@ export default async function AdminImportListPage({
   const value = (key: string) => typeof query[key] === "string" ? query[key] as string : "";
   const uuid = (key: string) => /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value(key)) ? value(key) : null;
   const paperId = uuid("paper");
+  const historyPaperId = uuid("historyPaper");
   const subjectId = uuid("subject");
   const archivedOnly = value("archived") === "1";
   const year = /^\d{4}$/.test(value("year")) ? Number(value("year")) : null;
   const status = ["completed", "in_review"].includes(value("status")) ? value("status") : null;
   const search = value("q").trim().slice(0, 160);
   const page = /^\d{1,5}$/.test(value("page")) ? Math.max(1, Number(value("page"))) : 1;
+  const size = [10, 20].includes(Number(value("size"))) ? Number(value("size")) : 5;
   const supabase = await createSupabaseServerClient();
   const [index, choices, targetPaper, t] = await Promise.all([
     supabase.rpc("admin_import_workspace_page", {
       p_archived: archivedOnly, p_search: search, p_subject: subjectId, p_year: year,
-      p_status: status, p_paper: paperId, p_page: page,
+      p_status: status, p_paper: historyPaperId, p_page: page, p_size: size,
     }),
     listQuestionChoices(),
     paperId ? getExamPaper(paperId) : Promise.resolve({ ok: true as const, data: null }),
     getTranslations("admin.import"),
   ]);
-  const workspacePage = index.error ? null : index.data as {
+  if (index.error) console.error("[import-history]", index.error.code, index.error.message);
+  const workspacePage = !index.error && Array.isArray(index.data?.workspaces) && Number.isInteger(index.data?.total) ? index.data as {
     total: number;
     workspaces: ImportWorkspaceListEntry[];
-  };
+  } : null;
   const batches = workspacePage
     ? await listImportBatches(supabase, { archivedOnly, ids: workspacePage.workspaces.flatMap((group) => group.batchIds) })
     : null;
@@ -54,10 +57,9 @@ export default async function AdminImportListPage({
   const paper = targetPaper.ok ? targetPaper.data : null;
   const path = "/admin/questions/import";
   const filters = new URLSearchParams();
-  for (const [key, field] of Object.entries({ q: search, year, subject: subjectId, status, paper: paperId })) {
+  for (const [key, field] of Object.entries({ q: search, year, subject: subjectId, status, paper: paperId, historyPaper: historyPaperId, size: size === 5 ? null : size })) {
     if (field) filters.set(key, String(field));
   }
-  const importHref = filters.size ? `${path}?${filters}` : path;
   if (archivedOnly) filters.set("archived", "1");
   const pageHref = (next: number) => {
     const params = new URLSearchParams(filters);
@@ -70,35 +72,51 @@ export default async function AdminImportListPage({
       workspaces={workspacePage?.workspaces}
       selectionKey={pageHref(page)}
       importHref={path}
-      filterHref={importHref}
       listControls={
         <>
-          <ImportWorkspaceFilters key={pageHref(page)} path={path} currentHref={page === 1 ? (filters.size ? `${path}?${filters}` : path) : pageHref(page)} label={t("workspaceFilters")}>
+          <ImportWorkspaceFilters path={path} destination={paperId} label={t("workspaceFilters")} clearLabel={t("workspaceClear")} loadingLabel={t("workspaceLoading")}>
             <label>{t("workspaceSearch")} <input name="q" defaultValue={search} maxLength={160} /></label>
             <label>{t("workspaceSubject")} <select name="subject" defaultValue={subjectId ?? ""}>
               <option value="">{t("workspaceAll")}</option>
               {subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
             </select></label>
-            <label>{t("workspaceYear")} <input name="year" defaultValue={year ?? ""} inputMode="numeric" maxLength={4} /></label>
+            <label>{t("workspaceYear")} <select name="year" defaultValue={year ?? ""}>
+              <option value="">{t("workspaceAll")}</option>
+              {Array.from({ length: new Date().getUTCFullYear() - 1899 }, (_, i) => new Date().getUTCFullYear() - i)
+                .map((entry) => <option key={entry}>{entry}</option>)}
+            </select></label>
             <label>{t("workspaceStatus")} <select name="status" defaultValue={status ?? ""}>
               <option value="">{t("workspaceAll")}</option>
               <option value="in_review">{t("listBadges.in_review")}</option>
               <option value="completed">{t("listBadges.drafts_saved")}</option>
             </select></label>
-            {archivedOnly ? <input type="hidden" name="archived" value="1" /> : null}
-            {paperId ? <input type="hidden" name="paper" value={paperId} /> : null}
-            <button type="submit">{t("workspaceApply")}</button>
+            <label>{t("archivedFilter")} <select name="archived" defaultValue={archivedOnly ? "1" : ""}>
+              <option value="">{t("showActiveImports")}</option>
+              <option value="1">{t("showArchivedImports")}</option>
+            </select></label>
+            <label>{t("workspaceDisplay")} <select name="size" defaultValue={size === 5 ? "" : size}>
+              <option value="">5</option><option>10</option><option>20</option>
+            </select></label>
+            {paperId || historyPaperId ? (
+              <label className="self-center"><span>{t("workspacePaperOnly")}</span>
+                <select name="historyPaper" defaultValue={historyPaperId ?? ""}>
+                  <option value="">{t("workspaceAll")}</option>
+                  <option value={historyPaperId ?? paperId ?? ""}>{t("workspacePaperOnly")}</option>
+                </select>
+              </label>
+            ) : null}
           </ImportWorkspaceFilters>
-          {workspacePage && (page > 1 || workspacePage.total > 5) ? (
+          {workspacePage && workspacePage.total > 0 ? (
             <nav aria-label={t("workspacePages")} className="flex gap-4">
+              <span>{t("workspaceRange", { first: workspacePage.workspaces.length ? (page - 1) * size + 1 : 0, last: Math.min(page * size, workspacePage.total), total: workspacePage.total })}</span>
               {page > 1 ? <Link href={pageHref(page - 1)}>{t("workspacePrevious")}</Link> : null}
-              <span>{t("workspacePage", { page, total: Math.max(1, Math.ceil(workspacePage.total / 5)) })}</span>
-              {page * 5 < workspacePage.total ? <Link href={pageHref(page + 1)}>{t("workspaceNext")}</Link> : null}
+              <span>{t("workspacePage", { page, total: Math.max(1, Math.ceil(workspacePage.total / size)) })}</span>
+              {page * size < workspacePage.total ? <Link href={pageHref(page + 1)}>{t("workspaceNext")}</Link> : null}
             </nav>
           ) : null}
         </>
       }
-      noFilterMatches={Boolean((search || subjectId || year || status || paperId) && workspacePage?.total === 0)}
+      noFilterMatches={Boolean((search || subjectId || year || status || historyPaperId || archivedOnly) && workspacePage?.total === 0)}
       canEdit={hasContentDraftWrite(context.access)}
       canPermanentlyDelete={hasAdminPermission(context.access, "content.edit")}
       examPaperId={paper?.id ?? paperId ?? undefined}
