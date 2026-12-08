@@ -13,7 +13,7 @@ import { ActionMenu, ConfirmDialog } from "@/components/admin/content/exam-paper
 import styles from "@/components/admin/import/import.module.css";
 import { AssetLightbox } from "@/components/admin/import/asset-lightbox";
 import { AttachAnswersForm, ImportAnswersReview } from "@/components/admin/import/import-answers-review";
-import { ImportRemovalButton, ImportRemovalDialog } from "@/components/admin/import/import-removal";
+import { ImportArchiveDialog, ImportRemovalButton } from "@/components/admin/import/import-removal";
 import { ImportSections } from "@/components/admin/import/import-sections";
 import { TheoryReview } from "@/components/admin/import/import-theory-review";
 import { PageTutorial } from "@/components/page-tutorial/page-tutorial";
@@ -150,6 +150,7 @@ function workingSnapshot(working: ImportWorking) {
 
 export function ImportWorkspace({
   batch,
+  initialItemId,
   papers,
   subjects = [],
   topics,
@@ -162,6 +163,7 @@ export function ImportWorkspace({
   externalTimestamps,
 }: {
   batch: ImportBatchRecord;
+  initialItemId?: string;
   papers: PaperOption[];
   subjects?: ImportSubjectOption[];
   topics: TopicOption[];
@@ -177,11 +179,11 @@ export function ImportWorkspace({
   const paperTypesT = useTranslations("admin.examPapers.types");
   const router = useRouter();
   const [filter, setFilter] = useState<ImportListFilter>(
-    () => ((batch.progress?.needs ?? 0) > 0 ? "needs_review" : "all"),
+    () => (!initialItemId && (batch.progress?.needs ?? 0) > 0 ? "needs_review" : "all"),
   );
   const [reviewScope, setReviewScope] = useState<ImportReviewScope>("all");
   const [search, setSearch] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialItemId ?? null);
   const [notice, setNotice] = useState<string | null>(null);
   const [publishIssues, setPublishIssues] = useState<PublishIssue[] | null>(null);
   const [exactReusePreview, setExactReusePreview] = useState<ExactReusePreview | null>(null);
@@ -194,6 +196,11 @@ export function ImportWorkspace({
   const [bulkReport, setBulkReport] = useState<BulkReport | null>(null);
   const [overrides, setOverrides] = useState<Record<string, SavedOverride>>({});
   const [removeOpen, setRemoveOpen] = useState(false);
+  const [confirmScopePrompt, setConfirmScopePrompt] = useState<{
+    visibleIds: string[];
+    allIds: string[];
+    hiddenCount: number;
+  } | null>(null);
   const [reparsePreview, setReparsePreview] = useState<ImportReparsePreview | null>(null);
   const [reparseBusy, setReparseBusy] = useState(false);
   const [theoryReprocessPreview, setTheoryReprocessPreview] = useState<TheoryReprocessPreview | null>(null);
@@ -747,12 +754,6 @@ export function ImportWorkspace({
     });
   };
 
-  const [confirmScopePrompt, setConfirmScopePrompt] = useState<{
-    visibleIds: string[];
-    allIds: string[];
-    hiddenCount: number;
-  } | null>(null);
-
   const executeConfirmAndSave = (targetIds: string[]) => {
     if (writeLockRef.current || !targetIds.length) return;
     writeLockRef.current = true;
@@ -824,7 +825,7 @@ export function ImportWorkspace({
       }) === "awaiting_reuse"
     );
   }).length;
-  const linkedPapersMissingDuration = useMemo(() => {
+  const linkedPapersMissingDuration = (() => {
     const rows: { id: string; label: string }[] = [];
     const seen = new Set<string>();
     for (const section of batch.sections) {
@@ -837,7 +838,7 @@ export function ImportWorkspace({
       });
     }
     return rows;
-  }, [batch.sections]);
+  })();
   const warningBlocked = allItems.some((entry) => {
     const item = entry.item;
     if (item.itemKind === "theory") {
@@ -858,7 +859,7 @@ export function ImportWorkspace({
         typeLabel: linkedPaper.paperType ? paperTypesT(linkedPaper.paperType as "objective") : null,
       })
     : paperName;
-  const canPublish = Boolean(batch.examPaperId) && batchCounts.needs === 0 && batchCounts.ready === 0 && batchCounts.saved > 0;
+  const canPublish = Boolean(batch.examPaperId) && linkedPaper?.status !== "published" && linkedPaper?.status !== "archived";
 
   const filterRow = (value: ImportListFilter, count: number) => (
     <button
@@ -1104,7 +1105,7 @@ export function ImportWorkspace({
           },
         ]
       : []),
-    { key: "remove", label: t("removeImport"), icon: <Trash2 size={16} />, tone: "danger" as const, disabled: busy, onSelect: () => setRemoveOpen(true) },
+    { key: "archive", label: t(batch.status === "abandoned" ? "restoreImport" : "archiveImport"), disabled: busy, onSelect: () => setRemoveOpen(true) },
   ];
 
   return (
@@ -1304,7 +1305,7 @@ export function ImportWorkspace({
           />
         </div>
       </header>
-      <ImportRemovalDialog batchId={batch.id} open={removeOpen} onClose={() => setRemoveOpen(false)} />
+      {removeOpen ? <ImportArchiveDialog batchId={batch.id} mode={batch.status === "abandoned" ? "restore" : "archive"} onClose={() => setRemoveOpen(false)} /> : null}
       <ConfirmDialog
         open={reparsePreview !== null}
         title={t("reparse.title")}
@@ -2079,11 +2080,13 @@ type PublishSummaryProps = {
 
 /** Groups the publish function's per-question issues by their real cause, using the current item states. */
 function PublishSummary({ issues, entries, busy, readyCount, canSave, paperHref, onSaveReady, onReview, onOpen, onDismiss, t, ref }: PublishSummaryProps) {
+  const publicationT = useTranslations("admin.examPapers");
   const byNumber = new Map(entries.map((entry) => [itemNumber(entry.item), entry]));
   const byId = new Map(entries.map((entry) => [entry.item.id, entry.item]));
   const groups = new Map<IssueGroupKey, string[]>();
   const paperIssues: PublishIssue[] = [];
   for (const issue of issues) {
+    if (issue.itemId && issue.batchId) continue;
     const code = issue.code as (typeof ITEM_ISSUE_CODES)[number];
     if (!ITEM_ISSUE_CODES.includes(code) || issue.number == null) {
       paperIssues.push(issue);
@@ -2112,6 +2115,14 @@ function PublishSummary({ issues, entries, busy, readyCount, canSave, paperHref,
         </button>
       </div>
       <ul className={styles.summaryList}>
+        {issues.map((issue) => issue.itemId && issue.batchId && issue.kind && issue.reason ? (
+          <li key={issue.itemId}>
+            <Link href={`${adminRoutes.questionImport}/${issue.batchId}?item=${issue.itemId}`}>
+              {publicationT("importPublicationItem", { kind: publicationT(`types.${issue.kind}`), number: issue.number ?? 0 })}
+            </Link>{" "}
+            {publicationT(`importPublicationReason.${issue.reason}`)}
+          </li>
+        ) : null)}
         {ordered.map((key) => {
           const count = groups.get(key)!.length;
           return (
@@ -2258,6 +2269,7 @@ function ReviewPanel({
   const [localError, setLocalError] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<"answer" | "warning" | "save" | "duplicate" | null>(null);
   const [skipPrompt, setSkipPrompt] = useState(false);
+  const [skipReason, setSkipReason] = useState("");
   const [confirmReviewOpen, setConfirmReviewOpen] = useState(false);
   const [confirmReviewAck, setConfirmReviewAck] = useState(false);
   const [linkPaperPrompt, setLinkPaperPrompt] = useState(false);
@@ -2274,7 +2286,7 @@ function ReviewPanel({
   const [latest, setLatest] = useState<{ updatedAt: string; explanation: string; answerLabel: string; working: ImportWorking; answerConfirmed: boolean } | null>(null);
   const status = importUiStatus(item);
   const busy = pendingKind !== null;
-  const extractedLabel = (item.extracted.answer.label ?? "").trim().toUpperCase();
+  const extractedLabel = (item.extracted.answer?.label ?? "").trim().toUpperCase();
   const selectedLabel = (working.correctOptionLabel ?? "").trim().toUpperCase();
   /** Selection differs from extraction — still requires an explicit confirm tick. */
   const selectionDiffersFromExtracted = selectedLabel !== "" && selectedLabel !== extractedLabel;
@@ -2465,6 +2477,7 @@ function ReviewPanel({
   };
 
   const skipItem = (keepEdits: boolean) => {
+    if (!skipReason.trim()) return;
     const source = keepEdits ? working : item.working;
     setSkipPrompt(false);
     setLocalError(null);
@@ -2472,6 +2485,7 @@ function ReviewPanel({
       workingOverride: source,
       reviewState: "excluded",
       reviewEvent: "excluded",
+      eventRef: skipReason.trim(),
       answerConfirmed: answerContentChanged(item.working, source) ? false : confirmChecked,
     }), "skip", savedHooks(source));
   };
@@ -2934,10 +2948,16 @@ function ReviewPanel({
         cancelLabel={t("unsavedCancel")}
         confirmLabel={t("skipKeepEdits")}
         pending={busy}
-        alternative={{ label: t("skipDiscard"), onSelect: () => skipItem(false) }}
+        confirmDisabled={!skipReason.trim()}
+        alternative={dirty && skipReason.trim() ? { label: t("skipDiscard"), onSelect: () => skipItem(false) } : undefined}
         onCancel={() => setSkipPrompt(false)}
         onConfirm={() => skipItem(true)}
-      />
+      >
+        <label>
+          {t("exclusionReason")}
+          <textarea className={common.textarea} value={skipReason} maxLength={500} onChange={(event) => setSkipReason(event.target.value)} />
+        </label>
+      </ConfirmDialog>
       <ConfirmDialog
         open={confirmReviewOpen}
         title={t("confirmReviewTitle")}
@@ -3046,8 +3066,8 @@ function ReviewPanel({
             <button
               type="button"
               className={common.buttonSecondary}
-              disabled={busy || item.reviewState === "excluded"}
-              onClick={() => (dirty ? setSkipPrompt(true) : skipItem(false))}
+              disabled={busy}
+              onClick={() => { setSkipReason(""); setSkipPrompt(true); }}
             >
               {t("skipItem")}
             </button>

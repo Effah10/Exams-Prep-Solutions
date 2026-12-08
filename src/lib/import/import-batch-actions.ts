@@ -303,10 +303,10 @@ async function uploadImportDocxActionBody(_previous: ImportUploadState, formData
   if (bytes.byteLength > limit) return { error: "file_too_large" };
   const sha256 = sha256Hex(bytes);
   const forceNew = String(formData.get("forceNew") ?? "") === "1";
-  const existing = forceNew ? null : await findOpenImportBatchByHash(session.supabase, sha256, session.adminId);
+  const existing = forceNew ? null : await findOpenImportBatchByHash(session.supabase, sha256, session.adminId, linkedPaperId);
   if (existing?.status === "failed") {
-    await retireEmptyFailedImport(session.supabase, existing.id);
-    const stillOpen = await findOpenImportBatchByHash(session.supabase, sha256, session.adminId);
+    await retireEmptyFailedImport(session.supabase, existing.id, session.adminId);
+    const stillOpen = await findOpenImportBatchByHash(session.supabase, sha256, session.adminId, linkedPaperId);
     if (stillOpen) {
       const duplicateExisting = await duplicateExistingPayload(session.supabase, stillOpen);
       if (queueMode) return { batchId: stillOpen.id, resume: true, role: documentRole, duplicateExisting };
@@ -403,7 +403,7 @@ async function uploadImportDocxActionBody(_previous: ImportUploadState, formData
     });
   if (createError) {
     if (!forceNew && isImportResumeShaConflict(createError)) {
-      const raced = await findOpenImportBatchByHash(session.supabase, sha256, session.adminId);
+      const raced = await findOpenImportBatchByHash(session.supabase, sha256, session.adminId, linkedPaperId);
       if (raced) {
         await removeImportSource(storagePath);
         const duplicateExisting = await duplicateExistingPayload(session.supabase, raced);
@@ -511,54 +511,33 @@ async function stageAnswerDocument(input: {
 
   let matchSummary: ImportUploadState["matchSummary"];
   let answerMatchSummary: ReturnType<typeof matchAnswerKeyToQuestions> | null = null;
-  if (input.matchBatchId) {
-    const targetBatch = await loadImportBatch(input.session.supabase, input.matchBatchId);
-    if (targetBatch) {
-      const objectiveTargets = targetBatch.items.filter((item) => item.itemKind !== "theory");
-      answerMatchSummary = matchAnswerKeyToQuestions(
-        parsed,
-        objectiveTargets.map((item) => ({
-          itemId: item.id,
-          sourceNumber: item.sourceNumber,
-          exam: null,
-          year: targetBatch.paperYear,
-          session: null,
-          paper: null,
-          optionLabels: item.working.options.map((option) => option.label),
-          existingAnswer: item.working.correctOptionLabel,
-        })),
-      );
-      matchSummary = {
-        matched: answerMatchSummary.matched.length,
-        conflicts: answerMatchSummary.conflicts.length + answerMatchSummary.ambiguous.length,
-        unmatchedQuestions: answerMatchSummary.unmatchedQuestions.length,
-        unmatchedAnswers: answerMatchSummary.unmatchedAnswers.length,
-      };
-      // Apply only unambiguous matches; leave confirmation to staff.
-      for (const hit of answerMatchSummary.matched) {
-        const item = targetBatch.items.find((row) => row.id === hit.itemId);
-        if (!item || item.reviewState === "saved") continue;
-        const working = {
-          ...item.working,
-          correctOptionLabel: hit.answerLabel,
-          explanation: hit.explanation ?? item.working.explanation,
-        };
-        await input.session.supabase.rpc("admin_update_import_batch_item", {
-          p_item_id: item.id,
-          p_expected_updated_at: item.updatedAt,
-          p_working: working,
-          p_review_state: item.reviewState === "excluded" ? "excluded" : "pending",
-          p_duplicate_decision: item.duplicateDecision,
-          p_linked_question_id: item.linkedQuestionId,
-          p_answer_confirmed: false,
-          p_review_event: "correction",
-        });
-      }
-      await input.session.supabase
-        .from("import_batches")
-        .update({ answer_match_summary: answerMatchSummary })
-        .eq("id", input.matchBatchId);
-    }
+  const targetBatch = input.matchBatchId
+    ? await loadImportBatch(input.session.supabase, input.matchBatchId)
+    : null;
+  // A visible, explicitly selected question import can link an answer document
+  // to an existing paper. An answer document never creates a paper.
+  const answerPaperId = targetBatch?.examPaperId ?? null;
+  if (targetBatch) {
+    const objectiveTargets = targetBatch.items.filter((item) => item.itemKind !== "theory");
+    answerMatchSummary = matchAnswerKeyToQuestions(
+      parsed,
+      objectiveTargets.map((item) => ({
+        itemId: item.id,
+        sourceNumber: item.sourceNumber,
+        exam: null,
+        year: targetBatch.paperYear,
+        session: null,
+        paper: null,
+        optionLabels: item.working.options.map((option) => option.label),
+        existingAnswer: item.working.correctOptionLabel,
+      })),
+    );
+    matchSummary = {
+      matched: answerMatchSummary.matched.length,
+      conflicts: answerMatchSummary.conflicts.length + answerMatchSummary.ambiguous.length,
+      unmatchedQuestions: answerMatchSummary.unmatchedQuestions.length,
+      unmatchedAnswers: answerMatchSummary.unmatchedAnswers.length,
+    };
   }
 
   if (input.skipInsert) {
@@ -571,7 +550,7 @@ async function stageAnswerDocument(input: {
         document_role: "answers",
         answer_key: parsed,
         answer_match_summary: answerMatchSummary,
-        exam_paper_id: null,
+        exam_paper_id: answerPaperId,
       })
       .eq("id", input.batchId);
     if (updateError) {
@@ -587,7 +566,7 @@ async function stageAnswerDocument(input: {
       source_filename: input.filename,
       source_bytes: input.bytes.byteLength,
       source_sha256: input.sha256,
-      exam_paper_id: null,
+      exam_paper_id: answerPaperId,
       storage_path: input.storagePath,
       source_kind: input.kind,
       document_role: "answers",
@@ -599,6 +578,37 @@ async function stageAnswerDocument(input: {
       await removeImportSource(input.storagePath);
       return { error: "uploadFailed" };
     }
+  }
+
+  // Persist the source before touching question drafts. A rejected or duplicate
+  // document must never make changes to the question import.
+  if (targetBatch && answerMatchSummary && matchSummary) {
+    const items = new Map(targetBatch.items.map((item) => [item.id, item]));
+    let unapplied = 0;
+    for (const hit of answerMatchSummary.matched) {
+      const item = items.get(hit.itemId);
+      if (!item || item.reviewState === "saved" || item.reviewState === "excluded") {
+        unapplied += 1;
+        continue;
+      }
+      const { error } = await input.session.supabase.rpc("admin_update_import_batch_item", {
+        p_item_id: item.id,
+        p_expected_updated_at: item.updatedAt,
+        p_working: {
+          ...item.working,
+          correctOptionLabel: hit.answerLabel,
+          explanation: hit.explanation ?? item.working.explanation,
+        },
+        p_review_state: "pending",
+        p_duplicate_decision: item.duplicateDecision,
+        p_linked_question_id: item.linkedQuestionId,
+        p_answer_confirmed: false,
+        p_review_event: "correction",
+      });
+      if (error) unapplied += 1;
+    }
+    matchSummary.matched -= unapplied;
+    matchSummary.conflicts += unapplied;
   }
 
   await writeAuditLog({
@@ -643,12 +653,13 @@ export async function beginImportPdfSignedUploadAction(input: {
   }
 
   const sha256 = input.contentSha256.toLowerCase();
+  const linkedPaperId = documentRole === "answers" ? null : (input.examPaperId || null);
   if (!input.forceNew) {
-    const existing = await findOpenImportBatchByHash(session.supabase, sha256, session.adminId);
+    const existing = await findOpenImportBatchByHash(session.supabase, sha256, session.adminId, linkedPaperId);
     if (existing?.status === "failed") {
-      await retireEmptyFailedImport(session.supabase, existing.id);
+      await retireEmptyFailedImport(session.supabase, existing.id, session.adminId);
     }
-    const stillOpen = await findOpenImportBatchByHash(session.supabase, sha256, session.adminId);
+    const stillOpen = await findOpenImportBatchByHash(session.supabase, sha256, session.adminId, linkedPaperId);
     if (stillOpen) {
       const duplicateExisting = await duplicateExistingPayload(session.supabase, stillOpen);
       return {
@@ -671,7 +682,6 @@ export async function beginImportPdfSignedUploadAction(input: {
   }
 
   const filename = safeImportFilename(originalName, "pdf");
-  const linkedPaperId = documentRole === "answers" ? null : (input.examPaperId || null);
   const declaredContentKind = parseDeclaredContentKind(input.declaredContentKind);
   const { error: createError } = await session.supabase.from("import_batches").insert({
     id: batchId,
@@ -688,7 +698,7 @@ export async function beginImportPdfSignedUploadAction(input: {
   });
   if (createError) {
     if (!input.forceNew && isImportResumeShaConflict(createError)) {
-      const raced = await findOpenImportBatchByHash(session.supabase, sha256, session.adminId);
+      const raced = await findOpenImportBatchByHash(session.supabase, sha256, session.adminId, linkedPaperId);
       if (raced) {
         await removeImportPdfObject(signed.storagePath);
         const duplicateExisting = await duplicateExistingPayload(session.supabase, raced);
@@ -1883,8 +1893,10 @@ export async function abandonImportBatchAction(formData: FormData) {
   if (!batchId) return { error: "invalid" };
   const { data: batch } = await session.supabase.from("import_batches").select("id, status").eq("id", batchId).maybeSingle();
   if (!batch) return { error: "notFound" };
-  await session.supabase.from("import_batches").update({ status: "abandoned" }).eq("id", batchId);
-  await writeAuditLog({ adminId: session.adminId, action: "import_abandon", entityType: "import_batches", entityId: batchId });
+  const { error } = await session.supabase.rpc("admin_set_import_archive_state", {
+    p_batch_id: batchId, p_archived: true, p_expected_status: batch.status,
+  });
+  if (error) return { error: "saveFailed" };
   revalidatePath(importRoot);
   return { ok: true };
 }
@@ -1897,9 +1909,10 @@ export async function restoreImportBatchAction(batchId: string): Promise<{ ok: t
   const { data: batch } = await session.supabase.from("import_batches").select("id, status").eq("id", batchId).maybeSingle();
   if (!batch) return { error: "notFound" };
   if (batch.status !== "abandoned") return { error: "invalid" };
-  const { error } = await session.supabase.from("import_batches").update({ status: "in_review" }).eq("id", batchId);
+  const { error } = await session.supabase.rpc("admin_set_import_archive_state", {
+    p_batch_id: batchId, p_archived: false, p_expected_status: "abandoned",
+  });
   if (error) return { error: "saveFailed" };
-  await writeAuditLog({ adminId: session.adminId, action: "import_restore", entityType: "import_batches", entityId: batchId });
   revalidatePath(importRoot);
   revalidatePath(importPath(batchId));
   return { ok: true };
@@ -2467,7 +2480,21 @@ export type ImportRemovalPreview = {
   items: ImportRemovalItem[];
 };
 
-export type PublishIssue = { code: string; number?: number; expected?: number; actual?: number };
+export type PublishIssue = { code: string; number?: number; expected?: number; actual?: number }
+  & Partial<import("@/lib/content/exam-paper-rules").ImportPublicationBlocker>;
+
+export async function setTheoryImportExclusionAction(itemId: string, expectedUpdatedAt: string, reason: string | null) {
+  const session = await editor();
+  if (!session) return { error: "permission" } as const;
+  const { data, error } = await session.supabase.rpc("admin_set_theory_import_exclusion", {
+    p_item_id: itemId,
+    p_expected_updated_at: expectedUpdatedAt,
+    p_reason: reason,
+  });
+  if (error) return { error: importSaveError(error) };
+  revalidatePath(importRoot, "layout");
+  return { updatedAt: String(data) };
+}
 
 export async function publishImportPaperAction(batchId: string): Promise<{ ok: true; paperId: string } | { error: "permission" | "blocked" | "saveFailed"; issues?: PublishIssue[] }> {
   const session = await (async () => {
@@ -2485,7 +2512,10 @@ export async function publishImportPaperAction(batchId: string): Promise<{ ok: t
     const ready = message.includes("PAPER_NOT_READY:") ? message.slice(message.indexOf("PAPER_NOT_READY:") + "PAPER_NOT_READY:".length) : "";
     if (ready) {
       try {
-        const parsed = JSON.parse(ready) as { issues?: string[]; missingDetails?: string[] };
+        const parsed = JSON.parse(ready) as { issues?: string[]; missingDetails?: string[]; importBlockers?: PublishIssue[] };
+        if (parsed.importBlockers?.length) {
+          return { error: "blocked", issues: parsed.importBlockers.map((item) => ({ ...item, code: "needs_review" })) };
+        }
         const codes = [
           ...(Array.isArray(parsed.missingDetails) ? parsed.missingDetails : []),
           ...(Array.isArray(parsed.issues) ? parsed.issues : []),
@@ -2508,22 +2538,37 @@ export async function publishImportPaperAction(batchId: string): Promise<{ ok: t
 export async function deleteAbandonedImportAction(batchId: string, deleteDrafts: boolean): Promise<{ ok: true } | { error: "permission" | "storage" | "cleanup" }> {
   const session = await catalogueEditor();
   if (!session) return { error: "permission" };
-  const { data: batch } = await session.supabase.from("import_batches").select("storage_path, status").eq("id", batchId).maybeSingle();
+  const { data: batch } = await session.supabase.from("import_batches").select("storage_path, status").eq("id", batchId).eq("created_by", session.adminId).maybeSingle();
   if (!batch || batch.status !== "abandoned") return { error: "cleanup" };
   const storagePath = (batch.storage_path as string | null) ?? null;
-  if (storagePath) {
-    const removed = await removeImportSource(storagePath);
-    if (!removed.ok) return { error: "storage" };
-  }
   const { error } = await session.supabase.rpc("admin_delete_abandoned_import", {
     p_batch_id: batchId,
     p_delete_drafts: deleteDrafts,
   });
   if (error) return { error: "cleanup" };
+  if (storagePath) {
+    const removed = await removeImportSource(storagePath);
+    if (!removed.ok) return { error: "storage" };
+  }
   revalidatePath(importRoot, "layout");
   revalidatePath(adminRoutes.questions, "layout");
   revalidatePath(adminRoutes.examPapers, "layout");
   return { ok: true };
+}
+
+export async function cleanupImportShellsAction(batchIds: string[], confirmed: boolean) {
+  const session = await catalogueEditor();
+  if (!session) return { error: "permission" as const };
+  if (!Array.isArray(batchIds) || !batchIds.length || batchIds.length > 100 ||
+      batchIds.some((id) => typeof id !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id))) {
+    return { error: "invalid" as const };
+  }
+  const { data, error } = await session.supabase.rpc("admin_cleanup_import_shells", {
+    p_batch_ids: batchIds, p_confirm: confirmed === true,
+  });
+  if (error || !Array.isArray(data)) return { error: "saveFailed" as const };
+  if (confirmed) revalidatePath(importRoot, "layout");
+  return { outcomes: data as Array<{ id: string; outcome: "eligible" | "deleted" | "protected" }> };
 }
 
 async function discardUnsavedImport(supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>, batchId: string) {
@@ -2548,8 +2593,8 @@ async function discardUnsavedImport(supabase: Awaited<ReturnType<typeof createSu
   return !error;
 }
 
-async function retireEmptyFailedImport(supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>, batchId: string) {
-  const { data: batch } = await supabase.from("import_batches").select("status").eq("id", batchId).maybeSingle();
+async function retireEmptyFailedImport(supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>, batchId: string, adminId: string) {
+  const { data: batch } = await supabase.from("import_batches").select("status").eq("id", batchId).eq("created_by", adminId).maybeSingle();
   if (batch?.status !== "failed") return;
   await discardUnsavedImport(supabase, batchId);
 }
@@ -2557,7 +2602,7 @@ async function retireEmptyFailedImport(supabase: Awaited<ReturnType<typeof creat
 export async function removeFailedImportAction(batchId: string): Promise<{ ok: true } | { error: "permission" | "storage" | "cleanup" }> {
   const session = await catalogueEditor();
   if (!session) return { error: "permission" };
-  const { data: batch } = await session.supabase.from("import_batches").select("status, storage_path").eq("id", batchId).maybeSingle();
+  const { data: batch } = await session.supabase.from("import_batches").select("status, storage_path").eq("id", batchId).eq("created_by", session.adminId).maybeSingle();
   if (!batch || batch.status !== "failed") return { error: "cleanup" };
   const { count } = await session.supabase
     .from("import_batch_items")

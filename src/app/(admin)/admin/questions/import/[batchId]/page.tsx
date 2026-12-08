@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
 import { ImportWorkspaceView } from "@/components/admin/import/import-views";
-import { AdminPermissionGate } from "@/components/admin/admin-permission-gate";
+import { AdminAccessState } from "@/components/admin/admin-access-state";
+import { requireAdminPermission } from "@/lib/admin/access";
 import { adminRoutes } from "@/lib/constants/routes";
 import { attachDuplicateMatches, loadImportBatch } from "@/lib/import/import-batch-supabase";
 import { importPrimaryPaperId } from "@/lib/import/mixed-destination";
@@ -19,10 +20,13 @@ export default async function AdminImportWorkspacePage({
   searchParams,
 }: {
   params: Promise<{ batchId: string }>;
-  searchParams: Promise<{ resume?: string }>;
+  searchParams: Promise<{ resume?: string; item?: string }>;
 }) {
   const { batchId } = await params;
-  const { resume } = await searchParams;
+  const { resume, item } = await searchParams;
+  const gate = await requireAdminPermission("content.view");
+  if (!gate.ok) return <AdminAccessState state="forbidden" />;
+  const writeGate = await requireAdminPermission("content.draftWrite");
   const supabase = await createSupabaseServerClient();
   const batch = await loadImportBatch(supabase, batchId);
   if (!batch) notFound();
@@ -68,9 +72,10 @@ export default async function AdminImportWorkspacePage({
   const paperHref = destinationPaperId ? `${adminRoutes.examPapers}/${destinationPaperId}` : undefined;
 
   return (
-    <AdminPermissionGate permission="content.draftWrite">
       <ImportWorkspaceView
         batch={batch}
+        initialItemId={batch.items.find((entry) => entry.id === item)?.id}
+        readOnly={!writeGate.ok}
         papers={(papers ?? []).map((row) => {
           const subjectJoin = Array.isArray(row.subjects) ? row.subjects[0] : row.subjects;
           const subjectName = subjectJoin && typeof subjectJoin === "object" && "name" in subjectJoin
@@ -96,6 +101,5 @@ export default async function AdminImportWorkspacePage({
         paperHref={paperHref}
         resume={resume === "1"}
       />
-    </AdminPermissionGate>
   );
 }

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
 import { ExamPaperDetailView } from "@/components/admin/content/exam-paper-views";
+import { ExamPaperStudentPreview } from "@/components/admin/content/exam-paper-student-preview";
 import { Banner, PageHead } from "@/components/admin/content/content-parts";
 import { getAdminContext } from "@/lib/admin/access";
 import { hasAdminPermission, hasContentDraftWrite } from "@/lib/admin/permissions";
@@ -32,7 +33,7 @@ export default async function ExamPaperDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ notice?: string; from?: string; questionQ?: string; tab?: string; edit?: string; add?: string; show?: string; memberFilter?: string; review?: string }>;
+  searchParams: Promise<{ notice?: string; from?: string; questionQ?: string; tab?: string; edit?: string; add?: string; show?: string; memberFilter?: string; review?: string; section?: string; page?: string }>;
 }) {
   const context = await getAdminContext();
   if (context.state !== "ok") return null;
@@ -46,6 +47,9 @@ export default async function ExamPaperDetailPage({
     return <div className={dash.dashboard}><PageHead title={t("title")} back={{ href: adminRoutes.examPapers, label: t("back") }} /><Banner tone="error">{t("loadError")}</Banner></div>;
   }
   if (!result.data) notFound();
+  if (query.tab === "preview" && hasAdminPermission(context.access, "content.view")) {
+    return <ExamPaperStudentPreview paper={result.data} section={query.section} page={query.page} />;
+  }
   const [subjects, candidates] = await Promise.all([
     listManageSubjects(),
     listExamPaperQuestionCandidates({ subjectId: result.data.subjectId, paperType: result.data.paperType, q: questionQuery }),

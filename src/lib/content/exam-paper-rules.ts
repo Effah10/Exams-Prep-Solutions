@@ -150,7 +150,16 @@ export type ExamPaperPublication = {
   paperIssues: string[];
   draftQuestionIds: string[];
   problems: ExamPaperQuestionProblem[];
+  importBlockers?: ImportPublicationBlocker[];
   publishable: boolean;
+};
+
+export type ImportPublicationBlocker = {
+  batchId: string;
+  itemId: string;
+  number: number;
+  kind: "objective" | "theory";
+  reason: "pending" | "not_attached" | "exclusion_reason";
 };
 
 export type ExamPaperListItem = {

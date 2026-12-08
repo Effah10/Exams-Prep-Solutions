@@ -65,7 +65,7 @@ const ADMIN_ROUTE_RULES: readonly { pattern: RegExp; requires: AdminRouteRequire
   { pattern: /^\/admin\/(subjects|topics)\/new$/, requires: "content.edit" },
   { pattern: /^\/admin\/questions\/new$/, requires: "content.draftWrite" },
   { pattern: /^\/admin\/questions\/batch$/, requires: "content.draftWrite" },
-  { pattern: /^\/admin\/questions\/import(\/[A-Za-z0-9-]+)?$/, requires: "content.draftWrite" },
+  { pattern: /^\/admin\/questions\/import(\/[A-Za-z0-9-]+)?$/, requires: "content.view" },
   { pattern: /^\/admin\/exam-papers\/new$/, requires: "content.draftWrite" },
   { pattern: /^\/admin\/tutor-sources\/new$/, requires: "content.edit" },
   { pattern: /^\/admin\/tutor-sources\/original\/[A-Za-z0-9-]+$/, requires: "content.edit" },

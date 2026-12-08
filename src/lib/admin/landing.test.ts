@@ -77,7 +77,7 @@ test("route table mirrors each page's server gate", () => {
   assert.equal(adminRouteRequirement("/admin/topics/abc"), "content.edit");
   assert.equal(adminRouteRequirement("/admin/questions/new"), "content.draftWrite");
   assert.equal(adminRouteRequirement("/admin/questions/batch"), "content.draftWrite");
-  assert.equal(adminRouteRequirement("/admin/questions/import"), "content.draftWrite");
+  assert.equal(adminRouteRequirement("/admin/questions/import"), "content.view");
   assert.equal(adminRouteRequirement("/admin/exam-papers/new"), "content.draftWrite");
   assert.equal(adminRouteRequirement("/admin/support/tickets/abc"), "support.view");
   assert.equal(adminRouteRequirement("/admin/team"), "team");

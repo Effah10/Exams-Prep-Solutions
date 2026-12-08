@@ -44,7 +44,7 @@ import styles from "@/components/student/practice/practice.module.css";
 import { cn } from "@/utils/cn";
 
 type Question = PastPaperSession["questions"][number];
-type Phase = "overview" | "answering" | "review" | "section_a_complete";
+type Phase = "overview" | "answering" | "section_a_complete";
 
 function sectionedActiveFormat(
   session: PastPaperSession,
@@ -248,7 +248,7 @@ export function PastPaperSessionView({
       return;
     }
     setActiveSectionId(sectionedActiveFormat(session));
-    if (active === "A" || active === "B") setPhase((prev) => (prev === "review" ? prev : "answering"));
+    if (active === "A" || active === "B") setPhase("answering");
   }, [router, sectioned, session]);
 
   useEffect(() => {
@@ -508,7 +508,7 @@ export function PastPaperSessionView({
     ? session.section.activeSection === "A"
       ? t("submitSectionA")
       : t("submitSectionB")
-    : t("submit");
+    : t("submitPaper");
 
   const navigatorBlock = (
     <nav className={styles.railSection} aria-label={t("navigator")}>
@@ -636,6 +636,38 @@ export function PastPaperSessionView({
     );
   }
 
+  const submitConfirmation = (
+      <Dialog
+        open={confirm}
+        onClose={() => setConfirm(false)}
+        title={sectioned ? submitLabel : t("submitTitle")}
+        description={
+          sectioned && session.section.activeSection === "A"
+            ? t("submitSectionADescription", { unanswered: counts.unanswered })
+            : t("submitDescription")
+        }
+      >
+        <p>{t("counts", counts)}</p>
+        <div className={styles.actions}>
+          <button type="button" className={styles.finish} disabled={finishing} onClick={finish}>
+            {finishing
+              ? saves.saving
+                ? tSession("savingBeforeSubmit")
+                : t("submitting")
+              : submitLabel}
+          </button>
+          <button
+            type="button"
+            className={styles.secondary}
+            disabled={finishing}
+            onClick={() => setConfirm(false)}
+          >
+            {t("keepWorking")}
+          </button>
+        </div>
+      </Dialog>
+  );
+
   if (phase === "overview" && mixed && !sectioned) {
     return (
       <div className={styles.page} data-testid="mixed-section-overview">
@@ -708,132 +740,25 @@ export function PastPaperSessionView({
             <button
               type="button"
               className={styles.secondary}
-              onClick={() => setPhase("review")}
+              onClick={() => setConfirm(true)}
               data-testid="mixed-end-paper"
+              disabled={finishing || expired}
             >
               <CheckCircle2 size={16} aria-hidden="true" />
-              {t("endPaper")}
+              {submitLabel}
             </button>
             <Link href={subjectHref} className={styles.secondary}>
               {t("leave")}
             </Link>
           </div>
         </section>
+        {submitError ? <p className={styles.error} role="alert">{submitError}</p> : null}
+        {submitConfirmation}
       </div>
     );
   }
 
-  if (phase === "review") {
-    return (
-      <div className={styles.page} data-testid="exam-review-screen">
-        {header}
-        <section className={cn(styles.panel, styles.sectionOverview)}>
-          <h2 className={styles.title}>{t("reviewTitle")}</h2>
-          <p className={styles.hint}>{t("reviewBody")}</p>
-          <p className={styles.progressLine}>{t("counts", counts)}</p>
-          {(sectioned ? navigatorSections : sections).map((section) => {
-            const title =
-              sectioned
-                ? section.id === "objective"
-                  ? t("sectionA")
-                  : t("sectionB")
-                : sectionTitle(section, t);
-            const progress = sectionProgress(session.questions, section.indices);
-            return (
-              <div key={section.id} className={styles.reviewSection} data-testid={`review-section-${section.id}`}>
-                <h3 className={styles.sectionCardTitle}>
-                  {t("reviewSectionHeading", {
-                    section: title,
-                    answered: progress.answered,
-                    unanswered: progress.unanswered,
-                    flagged: progress.flagged,
-                  })}
-                </h3>
-                <ul className={styles.reviewQuestionList}>
-                  {section.indices.map((absolute) => {
-                    const question = session.questions[absolute];
-                    const answered = pastPaperQuestionAnswered(question);
-                    return (
-                      <li key={question.attemptQuestionId}>
-                        <button
-                          type="button"
-                          className={styles.secondary}
-                          onClick={() => openQuestion(absolute)}
-                        >
-                          {t("reviewGoTo", { number: navNumber(question, absolute) })}
-                          {" — "}
-                          {answered ? t("legendAnswered") : t("legendUnanswered")}
-                          {question.flagged ? ` · ${t("legendFlagged")}` : ""}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            );
-          })}
-          <div className={styles.actions}>
-            <button
-              type="button"
-              className={styles.secondary}
-              onClick={() => setPhase(mixed ? "overview" : "answering")}
-            >
-              {mixed ? t("backToSections") : t("reviewBackToExam")}
-            </button>
-            <button
-              type="button"
-              className={styles.primary}
-              onClick={() => setConfirm(true)}
-              data-testid="exam-submit-from-review"
-            >
-              {submitLabel}
-            </button>
-          </div>
-          {submitError ? (
-            <p className={styles.error} role="alert">
-              {submitError}
-            </p>
-          ) : null}
-        </section>
-        <Dialog
-          open={confirm}
-          onClose={() => setConfirm(false)}
-          title={sectioned && session.section.activeSection === "A" ? t("submitSectionATitle") : t("submitTitle")}
-          description={
-            sectioned && session.section.activeSection === "A"
-              ? t("submitSectionADescription", { unanswered: counts.unanswered })
-              : t("submitDescription")
-          }
-        >
-          <p>{t("counts", counts)}</p>
-          <div className={styles.actions}>
-            <button
-              type="button"
-              className={styles.finish}
-              disabled={finishing}
-              onClick={finish}
-            >
-              {finishing
-                ? saves.saving
-                  ? tSession("savingBeforeSubmit")
-                  : t("submitting")
-                : submitLabel}
-            </button>
-            <button
-              type="button"
-              className={styles.secondary}
-              disabled={finishing}
-              onClick={() => setConfirm(false)}
-            >
-              {t("keepWorking")}
-            </button>
-          </div>
-        </Dialog>
-      </div>
-    );
-  }
-
-  // Answering phase — two consecutive top-level questions per page.
+  // Answering phase.
   if (!current || pairAbsolutes.length === 0) return <p role="alert">{t("errors.empty")}</p>;
 
   const showPaperInstructions =
@@ -843,11 +768,9 @@ export function PastPaperSessionView({
   return (
     <div className={styles.page} data-testid="exam-answering">
       {header}
-      {sectioned ? (
-        <div className={styles.actions}>
-          <button type="button" className={styles.primary} disabled={finishing || expired} onClick={() => setConfirm(true)}>{submitLabel}</button>
-        </div>
-      ) : null}
+      <div className={styles.actions}>
+        <button type="button" className={styles.primary} disabled={finishing || expired} onClick={() => setConfirm(true)}>{submitLabel}</button>
+      </div>
       {submitError ? <p className={styles.error} role="alert">{submitError}</p> : null}
       <div className={styles.mobileNavBar}>
         {mixed && !sectioned ? (
@@ -1034,13 +957,11 @@ export function PastPaperSessionView({
               <button
                 type="button"
                 className={styles.primary}
-                data-testid="exam-review-answers"
-                onClick={() => {
-                  if (sectioned) setConfirm(true);
-                  else void flushTheory().then((saved) => { if (saved) setPhase("review"); });
-                }}
+                data-testid="exam-submit"
+                disabled={finishing || expired}
+                onClick={() => setConfirm(true)}
               >
-                {sectioned ? submitLabel : t("reviewAnswers")}
+                {submitLabel}
                 <ArrowRight size={16} />
               </button>
             ) : (
@@ -1065,9 +986,9 @@ export function PastPaperSessionView({
                 type="button"
                 className={cn(styles.primary, styles.block)}
                 disabled={finishing || expired}
-                onClick={() => sectioned ? setConfirm(true) : setPhase("review")}
+                onClick={() => setConfirm(true)}
               >
-                {sectioned ? submitLabel : t("reviewAnswers")}
+                {submitLabel}
               </button>
               <Link href={subjectHref} className={cn(styles.secondary, styles.block)}>
                 {t("leave")}
@@ -1087,35 +1008,7 @@ export function PastPaperSessionView({
           {t("closeNavigator")}
         </button>
       </Dialog>
-      <Dialog
-        open={confirm}
-        onClose={() => setConfirm(false)}
-        title={sectioned ? submitLabel : t("submitTitle")}
-        description={
-          sectioned && session.section.activeSection === "A"
-            ? t("submitSectionADescription", { unanswered: counts.unanswered })
-            : t("submitDescription")
-        }
-      >
-        <p>{t("counts", counts)}</p>
-        <div className={styles.actions}>
-          <button type="button" className={styles.finish} disabled={finishing} onClick={finish}>
-            {finishing
-              ? saves.saving
-                ? tSession("savingBeforeSubmit")
-                : t("submitting")
-              : submitLabel}
-          </button>
-          <button
-            type="button"
-            className={styles.secondary}
-            disabled={finishing}
-            onClick={() => setConfirm(false)}
-          >
-            {t("keepWorking")}
-          </button>
-        </div>
-      </Dialog>
+      {submitConfirmation}
     </div>
   );
 }

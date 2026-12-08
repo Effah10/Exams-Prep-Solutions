@@ -167,7 +167,7 @@ export function canBulkConfirmAnswer(question: ExtractedQuestion): boolean {
 /** Mirrors public.import_working_matches_extracted_candidate for client eligibility. */
 export function workingMatchesExtractedCandidate(working: ImportWorking, extracted: ExtractedQuestion): boolean {
   if (extracted.reviewStatus !== "needs_confirmation") return false;
-  if (extracted.answer.status !== "candidate") return false;
+  if (extracted.answer?.status !== "candidate") return false;
   const candidate = (extracted.answer.label ?? "").trim().toUpperCase();
   if (!candidate) return false;
   if ((working.correctOptionLabel ?? "").trim().toUpperCase() !== candidate) return false;
@@ -199,8 +199,7 @@ export function canBulkConfirmImportItem(item: ImportBulkConfirmItem): boolean {
   if (item.extracted.options.length < 2) return false;
   if (!optionLabelsUnique(item.working.options) || !optionLabelsUnique(item.extracted.options)) return false;
   if (!selectedOptionUnambiguous(item.working.options, item.working.correctOptionLabel)) return false;
-  if (item.extracted.answer.status !== "candidate") return false;
-  if (item.extracted.reviewStatus !== "needs_confirmation" && item.extracted.answer.status !== "candidate") return false;
+  if (item.extracted.answer?.status !== "candidate") return false;
   if (!workingMatchesExtractedCandidate(item.working, item.extracted)) return false;
   if (hasBlockingImportWarnings(item.warnings, item.resolvedWarnings)) return false;
   return true;

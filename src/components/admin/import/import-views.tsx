@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { getTranslations } from "next-intl/server";
 
 import { ArrowLeft } from "lucide-react";
@@ -7,6 +8,7 @@ import { ImportListMenu } from "@/components/admin/import/import-removal";
 import { GuidedImportWizard, type GuidedImportTargetPaper } from "@/components/admin/import/guided-import-wizard";
 import { PageTutorial } from "@/components/page-tutorial/page-tutorial";
 import { ImportWorkspace } from "@/components/admin/import/import-workspace";
+import { ImportWorkspaceCheckbox, ImportWorkspaceSelection } from "@/components/admin/import/import-workspace-selection";
 import common from "@/components/admin/content/admin-content.module.css";
 import dash from "@/components/admin/admin-dashboard.module.css";
 import styles from "@/components/admin/import/import.module.css";
@@ -17,6 +19,17 @@ import { importListBadge, importListProgress, importListStatus } from "@/lib/imp
 import { paperDisplayName } from "@/lib/content/exam-paper-rules";
 
 const PAPER_TYPES = ["objective", "theory", "mixed", "practical"] as const;
+export type ImportWorkspaceListEntry = {
+  id: string;
+  batchIds: string[];
+  paperIds: string[];
+  completed: boolean;
+  papers?: Array<{
+    id: string; subject: string; title: string | null; year: number | null;
+    type: string; number: string | null; body: string | null; examination: string | null;
+    session: string | null; country: string | null;
+  }>;
+};
 const REJECTION_KEYS = {
   file_too_large: "file_too_large",
   macro_document: "macro_document",
@@ -68,6 +81,11 @@ export async function ImportListView({
   subjects = [],
   targetPaper = null,
   archivedOnly = false,
+  workspaces,
+  listControls,
+  filterHref = importHref,
+  noFilterMatches = false,
+  selectionKey,
 }: {
   batches: ImportBatchListItem[] | null;
   canEdit: boolean;
@@ -81,6 +99,11 @@ export async function ImportListView({
   allowRemovalCommit?: boolean;
   targetPaper?: GuidedImportTargetPaper | null;
   archivedOnly?: boolean;
+  workspaces?: ImportWorkspaceListEntry[];
+  listControls?: ReactNode;
+  filterHref?: string;
+  noFilterMatches?: boolean;
+  selectionKey?: string;
 }) {
   const t = await getTranslations("admin.import");
   const papersT = await getTranslations("admin.examPapers");
@@ -99,8 +122,16 @@ export async function ImportListView({
     { term: t("tutorial.notes.publishedTerm"), body: t("tutorial.notes.publishedBody") },
     { term: t("tutorial.notes.suggestionTerm"), body: t("tutorial.notes.suggestionBody") },
   ];
-  return (
-    <div className={`${dash.dashboard} ${styles.page}`}>
+  const batchesById = new Map((batches ?? []).map((batch) => [batch.id, batch]));
+  const selectableGroups = workspaces?.map((group) => ({
+    id: group.id,
+    documents: group.batchIds.flatMap((id) => {
+      const batch = batchesById.get(id);
+      return batch ? [{ id, name: batch.sourceFilename }] : [];
+    }),
+  })).filter((group) => group.documents.length > 0) ?? [];
+  const header = (
+    <>
       <Link href={backHref} className={common.backLink}>
         <ArrowLeft aria-hidden="true" size={15} />
         {t("backToQuestions")}
@@ -127,7 +158,7 @@ export async function ImportListView({
       {canEdit ? <GuidedImportWizard subjects={subjects} examPaperId={examPaperId} targetPaper={targetPaper} /> : null}
       <nav className={styles.filters} aria-label={t("archivedFilter")} data-testid="import-archived-filter">
         <Link
-          href={importListFilterHref(importHref, examPaperId, false)}
+          href={importListFilterHref(filterHref, examPaperId, false)}
           className={styles.chip}
           data-active={archivedOnly ? undefined : true}
           aria-current={archivedOnly ? undefined : "page"}
@@ -135,7 +166,7 @@ export async function ImportListView({
           {t("showActiveImports")}
         </Link>
         <Link
-          href={importListFilterHref(importHref, examPaperId, true)}
+          href={importListFilterHref(filterHref, examPaperId, true)}
           className={styles.chip}
           data-active={archivedOnly ? true : undefined}
           aria-current={archivedOnly ? "page" : undefined}
@@ -143,11 +174,54 @@ export async function ImportListView({
           {t("showArchivedImports")}
         </Link>
       </nav>
+      {listControls}
+    </>
+  );
+  const workspaceRows = (
+    <>
       {!batches ? (
         <Banner tone="error">{t("loadError")}</Banner>
       ) : batches.length ? (
         <div className={styles.list}>
-          {batches.map((batch) => {
+          {(workspaces ?? [{ id: "documents", batchIds: batches.map((batch) => batch.id), paperIds: [], completed: false }]).map((workspace: ImportWorkspaceListEntry) => {
+            const documents = workspace.batchIds.flatMap((id) => {
+              const batch = batchesById.get(id);
+              return batch ? [batch] : [];
+            });
+            const paper = documents.find((batch) => batch.paperSubject);
+            const counts = documents.reduce((total, batch) => {
+              if (batch.documentRole !== "answers") {
+                total.saved += batch.progress?.saved ?? 0;
+                total.total += batch.progress?.total ?? 0;
+                total.needs += batch.progress?.needs ?? 0;
+              }
+              return total;
+            }, { saved: 0, total: 0, needs: 0 });
+            return <section key={workspace.id} className={styles.list} data-testid={workspaces ? "import-workspace-row" : undefined}>
+              {workspaces ? (
+                <header className={styles.row}>
+                  <div className={styles.rowMain}>
+                    <h2>{[workspace.papers?.[0]?.subject ?? paper?.paperSubject, workspace.papers?.[0]?.year ?? paper?.paperYear].filter(Boolean).join(" ") || t("workspaceUnassigned")}</h2>
+                    {canEdit && documents.length ? <ImportWorkspaceCheckbox id={workspace.id} name={t("workspaceSelect", { name: documents[0].sourceFilename })} /> : null}
+                    <p>{t("workspaceProgress", { ...counts, documents: documents.length })}</p>
+                    {workspace.paperIds.map((id, index) => {
+                      const linkedPaper = workspace.papers?.find((entry) => entry.id === id);
+                      const type = linkedPaper?.type as (typeof PAPER_TYPES)[number] | undefined;
+                      const identity = linkedPaper && [
+                        linkedPaper.title, linkedPaper.body, linkedPaper.examination, linkedPaper.session, linkedPaper.country,
+                        type && PAPER_TYPES.includes(type) ? papersT(`types.${type}`) : null, linkedPaper.number,
+                      ].filter(Boolean).join(" · ");
+                      return (
+                        <Link key={id} href={`${adminRoutes.examPapers}/${id}`} className={common.buttonSecondary}>
+                          {identity || t("workspacePaperLink", { number: index + 1 })}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                  <span className={styles.listBadge}>{workspace.completed ? t("listBadges.drafts_saved") : t("listBadges.in_review")}</span>
+                </header>
+              ) : null}
+          {documents.map((batch) => {
             const progress = batch.progress ?? { total: 0, saved: 0, skipped: 0, ready: 0, needs: 0 };
             const status = importListStatus(batch.status, progress);
             const badge = importListBadge(status);
@@ -195,7 +269,7 @@ export async function ImportListView({
                     batchId={batch.id}
                     removed={status === "abandoned"}
                     canEdit={canEdit}
-                    canPermanentlyDelete={canPermanentlyDelete}
+                    canPermanentlyDelete={!workspaces && canPermanentlyDelete}
                     staticPreview={removalPreviews?.[batch.id] ?? null}
                     allowCommit={allowRemovalCommit !== false}
                   />
@@ -203,29 +277,54 @@ export async function ImportListView({
               </article>
             );
           })}
+            </section>;
+          })}
         </div>
       ) : (
-        <p className={styles.hint}>{t("emptyList")}</p>
+        <p className={styles.hint}>{noFilterMatches ? t("workspaceNoMatches") : t("emptyList")}</p>
       )}
+    </>
+  );
+  return (
+    <div className={`${dash.dashboard} ${styles.page}`}>
+      {header}
+      {canEdit && workspaces ? (
+        <ImportWorkspaceSelection key={selectionKey} groups={selectableGroups} archived={archivedOnly} canDelete={canPermanentlyDelete} labels={{
+          selectAll: t("workspaceSelectAll"),
+          selected: Array.from({ length: selectableGroups.length + 1 }, (_, count) => t("workspaceSelected", { count })),
+          updated: t("workspaceUpdated"),
+          restoreBody: t("workspaceRestoreBody"),
+          deleteBody: t("workspaceDeleteBody"),
+          eligible: t("workspaceDeleteEligible"),
+          protected: t("workspaceDeleteProtected"),
+          clearPage: t("workspaceClearArchivePage"),
+        }}>
+          {workspaceRows}
+        </ImportWorkspaceSelection>
+      ) : workspaceRows}
     </div>
   );
 }
 
 export async function ImportWorkspaceView({
   batch,
+  initialItemId,
   papers,
   subjects = [],
   topics,
   paperHref,
   resume,
+  readOnly = false,
   listHref = `${adminRoutes.questions}/import`,
 }: {
   batch: ImportBatchRecord | null;
+  initialItemId?: string;
   papers: ImportPaperOption[];
   subjects?: ImportSubjectOption[];
   topics: { id: string; name: string }[];
   paperHref?: string;
   resume?: boolean;
+  readOnly?: boolean;
   listHref?: string;
 }) {
   const t = await getTranslations("admin.import");
@@ -246,7 +345,16 @@ export async function ImportWorkspaceView({
         <ArrowLeft aria-hidden="true" size={15} />
         {t("backToList")}
       </Link>
-      <ImportWorkspace batch={batch} papers={papers} subjects={subjects} topics={topics} listHref={listHref} paperHref={paperHref} paperLabel={paperLabel ?? undefined} resume={resume} />
+      {readOnly ? (
+        <section className={styles.list}>
+          <h1 className={dash.dashTitle}>{batch.sourceFilename}</h1>
+          <Banner tone="info">{t("viewOnly")}</Banner>
+          {paperHref && paperLabel ? <Link className={common.nameLink} href={paperHref}>{paperLabel}</Link> : null}
+          <ol>
+            {batch.items.map((item) => <li key={item.id}>{item.working.questionText}</li>)}
+          </ol>
+        </section>
+      ) : <ImportWorkspace key={initialItemId} batch={batch} initialItemId={initialItemId} papers={papers} subjects={subjects} topics={topics} listHref={listHref} paperHref={paperHref} paperLabel={paperLabel ?? undefined} resume={resume} />}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import { useTranslations } from "next-intl";
 import common from "@/components/admin/content/admin-content.module.css";
 import { ActionMenu, ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
 import { ImportItemRemovalDialog } from "@/components/admin/import/import-removal";
+import { setTheoryImportExclusionAction } from "@/lib/import/import-batch-actions";
 import styles from "@/components/admin/import/import.module.css";
 import type { ImportReviewState } from "@/lib/import/batch-rules";
 import type { ImportBatchItemRecord } from "@/lib/import/import-batch-supabase";
@@ -88,6 +89,7 @@ export function TheoryReview({
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [removeOpen, setRemoveOpen] = useState(false);
+  const [exclusionReason, setExclusionReason] = useState<string | null>(null);
   const [granted, setGranted] = useState<Record<string, TheoryApproval>>({});
   const [grantedRubric, setGrantedRubric] = useState<TheoryApproval | null>(null);
   const [resolvedOverride, setResolvedOverride] = useState<string[] | null>(null);
@@ -264,6 +266,19 @@ export function TheoryReview({
     onSaved({ updatedAt: result.updatedAt, reviewState: result.reviewState, resolvedWarnings: result.resolvedWarnings });
   };
 
+  const setExclusion = (reason: string | null) => {
+    setError(null);
+    startTransition(async () => {
+      const result = await setTheoryImportExclusionAction(item.id, getUpdatedAt(), reason);
+      if ("error" in result && result.error) {
+        setError(t(`errors.${result.error}` as "errors.saveFailed"));
+      } else if (result.updatedAt) {
+        adoptVersion(result.updatedAt);
+        onSaved({ updatedAt: result.updatedAt, reviewState: reason === null ? "pending" : "excluded" });
+        setExclusionReason(null);
+      }
+    });
+  };
   return (
     <div className={styles.theoryReview} data-testid="theory-review">
       <div className={styles.reviewHead}>
@@ -525,6 +540,18 @@ export function TheoryReview({
           trigger={<><MoreHorizontal aria-hidden="true" size={16} /> {t("moreActions")}</>}
           items={[
             {
+              key: "exclude",
+              label: t("skipItem"),
+              disabled: pending || savedToBank || dirty,
+              onSelect: () => setExclusionReason(""),
+            },
+            {
+              key: "include",
+              label: t("restoreItem"),
+              disabled: pending || item.reviewState !== "excluded",
+              onSelect: () => setExclusion(null),
+            },
+            {
               key: "restore",
               label: t("restoreExtracted"),
               hint: savedToBank ? t("resetTheorySaved") : t("restoreExtractedHelp"),
@@ -579,6 +606,22 @@ export function TheoryReview({
         }}
       />
       <ImportItemRemovalDialog batchId={batchId} itemId={item.id} open={removeOpen} onClose={() => setRemoveOpen(false)} />
+      <ConfirmDialog
+        open={exclusionReason !== null}
+        title={t("skipItem")}
+        cancelLabel={t("removeCancel")}
+        confirmLabel={t("skipItem")}
+        pending={pending}
+        error={error}
+        confirmDisabled={!exclusionReason?.trim()}
+        onCancel={() => setExclusionReason(null)}
+        onConfirm={() => exclusionReason?.trim() && setExclusion(exclusionReason.trim())}
+      >
+        <label>
+          {t("exclusionReason")}
+          <textarea className={common.textarea} value={exclusionReason ?? ""} maxLength={500} onChange={(event) => setExclusionReason(event.target.value)} />
+        </label>
+      </ConfirmDialog>
     </div>
   );
 }

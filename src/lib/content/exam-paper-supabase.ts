@@ -86,6 +86,7 @@ export function parsePublication(value: unknown): ExamPaperPublication {
     missingDetails: list("missingDetails"),
     paperIssues: list("paperIssues"),
     draftQuestionIds: list("draftQuestionIds"),
+    importBlockers: Array.isArray(row.importBlockers) ? row.importBlockers : [],
     problems: (Array.isArray(row.problems) ? row.problems : []).map((entry) => {
       const problem = (entry ?? {}) as Record<string, unknown>;
       return {

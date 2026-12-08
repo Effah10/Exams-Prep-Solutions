@@ -406,15 +406,18 @@ export async function loadImportSectionMemberships(
 
 export async function listImportBatches(
   supabase: Client,
-  options?: { includeArchived?: boolean; archivedOnly?: boolean },
+  options?: { includeArchived?: boolean; archivedOnly?: boolean; ids?: string[] },
 ): Promise<ImportBatchListItem[] | null> {
   let query = supabase
     .from("import_batches")
     .select(
       "id, status, source_filename, source_bytes, exam_paper_id, summary, rejection_code, created_at, updated_at, document_role, answer_key, answer_match_summary, source_kind",
     )
-    .order("created_at", { ascending: false })
-    .limit(50);
+    .order("updated_at", { ascending: false });
+  if (options?.ids) {
+    if (!options.ids.length) return [];
+    query = query.in("id", options.ids);
+  } else query = query.limit(50);
   if (options?.archivedOnly) query = query.eq("status", "abandoned");
   else if (!options?.includeArchived) query = query.not("status", "eq", "abandoned");
   const { data, error } = await query;
@@ -488,17 +491,19 @@ export async function listImportBatches(
   });
 }
 
-export async function findOpenImportBatchByHash(supabase: Client, sha256: string, adminId: string) {
-  const { data } = await supabase
+export async function findOpenImportBatchByHash(supabase: Client, sha256: string, adminId: string, paperId?: string | null) {
+  const query = supabase
     .from("import_batches")
     .select("id, status, source_filename, created_at, summary")
     .eq("source_sha256", sha256)
-    .eq("created_by", adminId)
     .eq("separate_import", false)
     .not("status", "eq", "abandoned")
     .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .limit(1);
+  const scoped = paperId && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(paperId)
+    ? query.or(`created_by.eq.${adminId},exam_paper_id.eq.${paperId}`)
+    : query.eq("created_by", adminId);
+  const { data } = await scoped.maybeSingle();
   if (!data) return null;
   return {
     id: data.id as string,

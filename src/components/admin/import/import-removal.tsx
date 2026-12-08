@@ -354,7 +354,7 @@ export function ImportItemRemovalDialog({
   );
 }
 
-function ImportArchiveDialog({
+export function ImportArchiveDialog({
   batchId,
   mode,
   onClose,

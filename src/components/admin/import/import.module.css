@@ -2362,3 +2362,25 @@ a.chip {
   gap: 0.5rem;
   margin-top: 0.65rem;
 }
+.workspaceFilters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+
+.workspaceFilters label {
+  display: grid;
+  gap: 4px;
+}
+
+.workspaceFilters input,
+.workspaceFilters select,
+.workspaceFilters button {
+  font: inherit;
+  color: inherit;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: transparent;
+}

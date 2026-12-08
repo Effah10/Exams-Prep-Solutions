@@ -358,12 +358,32 @@ export async function ExamPaperDetailView({
       />
       {notice && notice !== "deleted" ? <Banner tone="success">{t(`notices.${notice}`)}</Banner> : null}
       {!canEdit ? <Banner tone="info">{t("readOnly")}</Banner> : null}
+      {paper.publication.importBlockers?.length ? (
+        <section className={styles.panel} aria-label={t("importPublicationBlockers", { count: paper.publication.importBlockers.length })}>
+          <h2>{t("importPublicationBlockers", { count: paper.publication.importBlockers.length })}</h2>
+          <ul>
+            {paper.publication.importBlockers.map((item) => (
+              <li key={item.itemId}>
+                <Link href={`${adminRoutes.questionImport}/${item.batchId}?item=${item.itemId}`}>
+                  {t("importPublicationItem", { kind: t(`types.${item.kind}`), number: item.number })}
+                </Link>{" "}
+                {t(`importPublicationReason.${item.reason}`)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {canEdit && !canModify ? <Banner tone="info">{t(paper.status === "archived" ? "archivedReadOnly" : "publishedReadOnly")}</Banner> : null}
+      {paper.paperType === "mixed" &&
+        (paper.sectionADurationMinutes == null || paper.sectionBDurationMinutes == null) ? (
+          <Banner tone="info">{t("readiness.section_a_duration_minutes")}</Banner>
+        ) : null}
       <nav className={styles.tabs} aria-label={t("sectionsLabel")}>
         <Link href={withQuery(currentHref, { tab: "questions", edit: null, add: null, memberFilter: null, show: null })} aria-current={tab === "questions" ? "page" : undefined}>
           {t("questionsTab")} <span className={styles.tabCount}>{paper.readiness.memberCount}</span>
         </Link>
         <Link href={withQuery(currentHref, { tab: "details", edit: null, add: null, memberFilter: null, show: null })} aria-current={tab === "details" ? "page" : undefined}>{t("detailsTab")}</Link>
+        <Link href={withQuery(currentHref, { tab: "preview" })}>{t("studentPaperPreview")}</Link>
       </nav>
       {tab === "details" ? (
         <>
