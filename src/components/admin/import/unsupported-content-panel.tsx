@@ -11,12 +11,20 @@ import type { ImportSaveError } from "@/lib/import/rpc-errors";
 import {
   attachTheoryUnsupportedReplacementAction,
   adoptTheoryRecoveredUnsupportedAction,
+  deferImportUnsupportedAction,
   previewTheoryUnsupportedRecoveredAction,
   reassignImportUnsupportedParagraphAction,
+  reopenImportUnsupportedAction,
   resolveTheoryUnsupportedBlankAction,
 } from "@/lib/import/theory-import-actions";
 import { resolveUnsupportedDestination, type UnsupportedField } from "@/lib/import/unsupported-destination";
-import { isImportWarningResolved, unsupportedContentResolutionKey, warningInstanceKey, warningParagraphs } from "@/lib/import/warning-identity";
+import {
+  isImportWarningResolved,
+  isUnsupportedContentDeferred,
+  unsupportedContentResolutionKey,
+  warningInstanceKey,
+  warningParagraphs,
+} from "@/lib/import/warning-identity";
 import { signImportAssetAction } from "@/lib/import/import-batch-actions";
 import { AssetLightbox } from "@/components/admin/import/asset-lightbox";
 
@@ -133,6 +141,7 @@ export function UnsupportedContentPanel({
           const paragraph = paragraphs[0];
           const key = warningInstanceKey(warning, index, "unsupported");
           const resolved = isImportWarningResolved(warning, resolvedWarnings);
+          const deferred = isUnsupportedContentDeferred(warning, resolvedWarnings);
           const preview = paragraph != null ? previews[paragraph] : null;
           const attached = paragraph != null ? assets.find((asset) => asset.paragraph === paragraph) : null;
           const destination =
@@ -143,12 +152,14 @@ export function UnsupportedContentPanel({
               : destination?.field === "prompt"
                 ? t("unsupportedFieldPrompt")
                 : t("unsupportedFieldQuestion");
+          const blankResolved = resolved && !preview && !attached?.storagePath;
           return (
             <li
               key={key}
               className={styles.assetCard}
               data-testid={`${item.itemKind === "theory" ? "theory" : "import"}-unsupported-${paragraph ?? index}`}
               data-warning-key={key}
+              data-media-state={resolved ? (blankResolved ? "blank" : "resolved") : deferred ? "later" : "open"}
             >
               {paragraph != null ? (
                 <h4
@@ -172,17 +183,26 @@ export function UnsupportedContentPanel({
                   {destination.preview ? ` · ${destination.preview}` : null}
                 </p>
               ) : null}
-              {!resolved ? (
+              {!resolved && !deferred ? (
                 <p className={styles.error} role="alert">
                   {warning.message || warning.code}
                 </p>
               ) : null}
               {resolved ? (
                 <p className={styles.theoryNote}>
-                  <span className={styles.statusTag} data-status="saved">
-                    {t("unsupportedResolved")}
+                  <span className={styles.statusTag} data-status="saved" data-testid={blankResolved ? "unsupported-reviewed-without-image" : "unsupported-resolved"}>
+                    {blankResolved ? t("unsupportedReviewedWithoutImage") : t("unsupportedResolved")}
                   </span>
                   {attached?.staffReplacement ? ` · ${t("assetReplaced")}` : attached?.recovered ? ` · ${t("assetRecovered")}` : null}
+                </p>
+              ) : null}
+              {deferred ? (
+                <p className={styles.theoryNote}>
+                  <span className={styles.statusTag} data-status="pending" data-testid="unsupported-add-later">
+                    {t("unsupportedAddedLater")}
+                  </span>
+                  {" · "}
+                  {t("unsupportedLaterStillRequired")}
                 </p>
               ) : null}
               {preview ? (
@@ -198,26 +218,43 @@ export function UnsupportedContentPanel({
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={preview} alt={attached?.alt || t("assetsTitle")} />
                 </button>
-              ) : (
+              ) : !resolved && !deferred ? (
                 <p className={styles.hint}>{t("unsupportedPreviewPending")}</p>
-              )}
+              ) : null}
               {paragraph != null && !locked ? (
                 <div className={styles.sectionActions}>
-                  {resolved ? (
-                    <label className={styles.confirmCheck}>
-                      <span>{t("unsupportedReplaceAgain")}</span>
-                      <input
-                        type="file"
-                        accept="image/png,image/jpeg,image/gif,image/bmp,image/webp,.png,.jpg,.jpeg,.gif,.bmp,.webp"
+                  {resolved || deferred ? (
+                    <>
+                      <button
+                        type="button"
+                        className={common.buttonSecondary}
                         disabled={pending}
-                        data-testid={`${item.itemKind === "theory" ? "theory" : "import"}-unsupported-replace-${paragraph}`}
-                        onChange={(event) => {
-                          const file = event.currentTarget.files?.[0];
-                          event.currentTarget.value = "";
-                          if (file && destination) uploadReplacement(paragraph, file, destination.field);
+                        data-testid={`${item.itemKind === "theory" ? "theory" : "import"}-unsupported-reopen-${paragraph}`}
+                        onClick={() => {
+                          startTransition(async () => {
+                            const result = await reopenImportUnsupportedAction(item.id, getUpdatedAt(), paragraph);
+                            if ("error" in result) onError(result.error);
+                            else onResolved(result);
+                          });
                         }}
-                      />
-                    </label>
+                      >
+                        {t("unsupportedReopen")}
+                      </button>
+                      <label className={styles.confirmCheck}>
+                        <span>{t("unsupportedReplaceAgain")}</span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/gif,image/bmp,image/webp,.png,.jpg,.jpeg,.gif,.bmp,.webp"
+                          disabled={pending}
+                          data-testid={`${item.itemKind === "theory" ? "theory" : "import"}-unsupported-replace-${paragraph}`}
+                          onChange={(event) => {
+                            const file = event.currentTarget.files?.[0];
+                            event.currentTarget.value = "";
+                            if (file && destination) uploadReplacement(paragraph, file, destination.field);
+                          }}
+                        />
+                      </label>
+                    </>
                   ) : (
                     <>
                       <button
@@ -285,6 +322,21 @@ export function UnsupportedContentPanel({
                         }}
                       >
                         {t("unsupportedNoImageNeeded")}
+                      </button>
+                      <button
+                        type="button"
+                        className={common.buttonSecondary}
+                        disabled={pending}
+                        data-testid={`${item.itemKind === "theory" ? "theory" : "import"}-unsupported-later-${paragraph}`}
+                        onClick={() => {
+                          startTransition(async () => {
+                            const result = await deferImportUnsupportedAction(item.id, getUpdatedAt(), paragraph);
+                            if ("error" in result) onError(result.error);
+                            else onResolved(result);
+                          });
+                        }}
+                      >
+                        {t("unsupportedAddLater")}
                       </button>
                       {destination?.suggestedItemId && destination.suggestedField ? (
                         <button

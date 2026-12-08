@@ -36,6 +36,10 @@ export type ImportWorking = {
   topicId: string | null;
   difficulty: QuestionDifficulty | null;
   sourceLabel: string | null;
+  /** Staff-only label; answer-key matching always uses source_number. */
+  displayNumber?: number | null;
+  /** Section or item instructions prepended in review (working-only). */
+  sectionPreamble?: string | null;
   assets?: ImportWorkingAsset[];
 };
 
@@ -275,7 +279,154 @@ export function importListStatus(
   return stored;
 }
 
-export type ImportListBadge = "in_review" | "drafts_saved" | "failed" | "removed";
+/**
+ * Shared Import Centre lifecycle. Badges, filters, totals and primary actions must
+ * all derive from this definition — never from stored batch.status alone.
+ *
+ * - in_review: unfinished review work remains
+ * - saved_unlinked: drafts saved but no destination paper
+ * - saved_linked: saved questions attached to the intended draft paper
+ * - published: destination paper is published (a newer unfinished import may coexist)
+ * - failed / archived: terminal list states
+ * - answers_only / awaiting_extraction / no_questions / extraction_failed: empty-progress labels
+ */
+export type ImportWorkspaceLifecycle =
+  | "in_review"
+  | "saved_unlinked"
+  | "saved_linked"
+  | "published"
+  | "failed"
+  | "archived"
+  | "answers_only"
+  | "awaiting_extraction"
+  | "no_questions"
+  | "extraction_failed";
+
+export type ImportLifecycleInput = {
+  archived?: boolean;
+  storedStatus: ImportBatchStatus | string;
+  documentRole?: "questions" | "answers" | "mixed" | string | null;
+  answerEntryCount?: number | null;
+  progress: { total: number; saved: number; skipped: number; ready: number; needs: number };
+  /**
+   * True only when every saved question (including reused bank items) is attached
+   * to its intended batch/section paper. Partial attachment is false.
+   */
+  questionsAttachedToPaper?: boolean;
+  hasPaperLink?: boolean;
+  paperStatus?: string | null;
+  /** True when any linked destination paper is already published. */
+  hasPublishedPaper?: boolean;
+  rejectionCode?: string | null;
+  extractedAt?: string | null;
+};
+
+/** Every saved item must sit on its intended paper (section first, else batch). */
+export function importSavedQuestionsFullyAttached(input: {
+  batchPaperId: string | null;
+  items: ReadonlyArray<{
+    reviewState: string;
+    savedQuestionId: string | null;
+    linkedQuestionId?: string | null;
+    sectionId: string | null;
+  }>;
+  sectionPapers: ReadonlyMap<string, string | null>;
+  membersByPaper: ReadonlyMap<string, ReadonlySet<string>>;
+}): boolean {
+  const saved = input.items.filter((item) => item.reviewState === "saved");
+  if (!saved.length) return false;
+  return saved.every((item) => {
+    const questionId = item.savedQuestionId ?? item.linkedQuestionId ?? null;
+    if (!questionId) return false;
+    const paperId =
+      (item.sectionId ? input.sectionPapers.get(item.sectionId) ?? null : null) ?? input.batchPaperId;
+    if (!paperId) return false;
+    return input.membersByPaper.get(paperId)?.has(questionId) === true;
+  });
+}
+
+export type ImportLifecycleAction =
+  | "resume"
+  | "link_paper"
+  | "open_paper"
+  | "view_paper"
+  | "open_import"
+  | "recover";
+
+export function importWorkspaceLifecycle(input: ImportLifecycleInput): ImportWorkspaceLifecycle {
+  if (input.archived || input.storedStatus === "abandoned") return "archived";
+  if (input.storedStatus === "failed") {
+    if (input.progress.total === 0 && input.extractedAt) return "extraction_failed";
+    return "failed";
+  }
+  if (input.documentRole === "answers") return "answers_only";
+  if (input.storedStatus === "uploaded" && input.progress.total === 0 && !input.extractedAt) {
+    return "awaiting_extraction";
+  }
+  if (input.progress.total === 0) {
+    if (input.storedStatus === "failed") return "extraction_failed";
+    return "no_questions";
+  }
+  if (input.progress.needs + input.progress.ready > 0) return "in_review";
+  const allSaved =
+    input.progress.saved + input.progress.skipped === input.progress.total && input.progress.saved > 0;
+  if (!allSaved) return "in_review";
+  if (
+    (input.paperStatus === "published" || input.hasPublishedPaper) &&
+    input.questionsAttachedToPaper
+  ) {
+    return "published";
+  }
+  if (input.hasPaperLink && input.questionsAttachedToPaper) return "saved_linked";
+  if (input.hasPaperLink && !input.questionsAttachedToPaper) return "saved_unlinked";
+  return "saved_unlinked";
+}
+
+/** Filter bucket used by the history status control (and SQL p_status). */
+export function importLifecycleFilterBucket(
+  lifecycle: ImportWorkspaceLifecycle,
+): "in_review" | "completed" | "other" {
+  if (lifecycle === "in_review" || lifecycle === "awaiting_extraction") return "in_review";
+  if (
+    lifecycle === "saved_unlinked" ||
+    lifecycle === "saved_linked" ||
+    lifecycle === "published" ||
+    lifecycle === "answers_only"
+  ) {
+    return "completed";
+  }
+  return "other";
+}
+
+export function importLifecyclePrimaryAction(lifecycle: ImportWorkspaceLifecycle): ImportLifecycleAction {
+  switch (lifecycle) {
+    case "in_review":
+    case "awaiting_extraction":
+      return "resume";
+    case "saved_unlinked":
+      return "link_paper";
+    case "saved_linked":
+      return "open_paper";
+    case "published":
+      return "view_paper";
+    case "failed":
+    case "extraction_failed":
+      return "recover";
+    default:
+      return "open_import";
+  }
+}
+
+export type ImportListBadge =
+  | "in_review"
+  | "drafts_saved"
+  | "saved_linked"
+  | "published"
+  | "failed"
+  | "removed"
+  | "answers_only"
+  | "awaiting_extraction"
+  | "no_questions";
 export type ImportDocumentKind = "objective" | "theory" | "mixed";
 
 /** Short list badge. “Drafts saved” means bank drafts exist — not published to students. */
@@ -284,6 +435,46 @@ export function importListBadge(status: ImportBatchStatus): ImportListBadge {
   if (status === "failed") return "failed";
   if (status === "completed") return "drafts_saved";
   return "in_review";
+}
+
+export function importLifecycleBadge(lifecycle: ImportWorkspaceLifecycle): ImportListBadge {
+  switch (lifecycle) {
+    case "archived":
+      return "removed";
+    case "failed":
+    case "extraction_failed":
+      return "failed";
+    case "published":
+      return "published";
+    case "saved_linked":
+      return "saved_linked";
+    case "saved_unlinked":
+      return "drafts_saved";
+    case "answers_only":
+      return "answers_only";
+    case "awaiting_extraction":
+      return "awaiting_extraction";
+    case "no_questions":
+      return "no_questions";
+    default:
+      return "in_review";
+  }
+}
+
+/** Empty-progress copy for answer sheets and failed/empty extracts. */
+export function importEmptyProgressKind(
+  input: ImportLifecycleInput,
+): "answers_only" | "awaiting_extraction" | "no_questions" | "extraction_failed" | null {
+  const lifecycle = importWorkspaceLifecycle(input);
+  if (
+    lifecycle === "answers_only" ||
+    lifecycle === "awaiting_extraction" ||
+    lifecycle === "no_questions" ||
+    lifecycle === "extraction_failed"
+  ) {
+    return lifecycle;
+  }
+  return null;
 }
 
 /** Objective, theory, or both. A linked paper type is only a fallback when no items were staged. */

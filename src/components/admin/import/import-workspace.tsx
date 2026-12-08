@@ -86,6 +86,7 @@ import { bulkReviewTheoryAction, saveReadyTheoryItemsAction, type TheoryBulkSkip
 import { theoryDisplayStatus, theoryReviewBlocked, theorySuggestionRevision } from "@/lib/import/theory-review-status";
 import type { TheoryApproval } from "@/lib/import/theory-stage";
 import { cn } from "@/utils/cn";
+import { ImportExtractionRepairPanel } from "@/components/admin/import/import-extraction-repair-panel";
 
 type ImportListFilter = ImportUiStatus | "blocked" | "all";
 
@@ -2264,6 +2265,7 @@ function ReviewPanel({
   }) => void;
   t: ReturnType<typeof useTranslations<"admin.import">>;
 }) {
+  const router = useRouter();
   const [working, setWorking] = useState(item.working);
   const [baseline, setBaseline] = useState(() => workingSnapshot(item.working));
   const [localError, setLocalError] = useState<string | null>(null);
@@ -2515,6 +2517,9 @@ function ReviewPanel({
       <fieldset className={styles.reviewBody} disabled={locked}>
         <div className={styles.sectionBlock}>
           <h4 className={styles.sectionLabel}>{t("sectionQuestion")}</h4>
+          {(working.sectionPreamble ?? "").trim() ? (
+            <p className={styles.hint} data-testid="import-section-preamble">{working.sectionPreamble}</p>
+          ) : null}
           <label>
             <span className="sr-only">{t("questionText")}</span>
             <textarea
@@ -3077,6 +3082,18 @@ function ReviewPanel({
               </button>
             ) : null}
             <ImportRemovalButton batchId={batchId} itemId={item.id} label={t("removeItem")} />
+            <ImportExtractionRepairPanel
+              batchId={batchId}
+              item={item}
+              siblings={siblings}
+              getUpdatedAt={getUpdatedAt}
+              adoptVersion={adoptVersion}
+              disabled={busy || locked}
+              onApplied={(result) => {
+                adoptVersion(result.updatedAt);
+                if (result.excluded) router.refresh();
+              }}
+            />
           </div>
         </details>
         <button type="button" className={common.buttonSecondary} disabled={!canPrevious || busy} onClick={onPrevious}>

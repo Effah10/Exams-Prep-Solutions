@@ -16,7 +16,14 @@ import styles from "@/components/admin/import/import.module.css";
 import { adminRoutes } from "@/lib/constants/routes";
 import type { ImportBatchListItem, ImportBatchRecord, ImportPaperOption, ImportSubjectOption } from "@/lib/import/import-batch-supabase";
 import type { ImportRemovalPreview } from "@/lib/import/import-batch-actions";
-import { importListBadge, importListProgress, importListStatus } from "@/lib/import/batch-rules";
+import {
+  importEmptyProgressKind,
+  importLifecycleBadge,
+  importLifecyclePrimaryAction,
+  importListProgress,
+  importWorkspaceLifecycle,
+  type ImportWorkspaceLifecycle,
+} from "@/lib/import/batch-rules";
 import { paperDisplayName } from "@/lib/content/exam-paper-rules";
 
 const PAPER_TYPES = ["objective", "theory", "mixed", "practical"] as const;
@@ -25,13 +32,51 @@ export type ImportWorkspaceListEntry = {
   batchIds: string[];
   paperIds: string[];
   completed: boolean;
+  lifecycle?: ImportWorkspaceLifecycle;
+  hasPublishedPaper?: boolean;
   updatedAt?: string;
   papers?: Array<{
     id: string; subject: string; title: string | null; year: number | null;
     type: string; number: string | null; body: string | null; examination: string | null;
-    session: string | null; country: string | null;
+    session: string | null; country: string | null; status?: string | null;
   }>;
 };
+
+function batchLifecycleInput(batch: ImportBatchListItem, archivedOnly: boolean) {
+  const progress = batch.progress ?? { total: 0, saved: 0, skipped: 0, ready: 0, needs: 0 };
+  return {
+    archived: archivedOnly || batch.status === "abandoned",
+    storedStatus: batch.status,
+    documentRole: batch.documentRole,
+    answerEntryCount: batch.answerEntryCount,
+    progress,
+    questionsAttachedToPaper: batch.questionsAttachedToPaper,
+    hasPaperLink: batch.hasPaperLink,
+    paperStatus: batch.paperStatus,
+    rejectionCode: batch.rejectionCode,
+    extractedAt: batch.extractedAt,
+  };
+}
+
+function primaryActionLabel(
+  action: ReturnType<typeof importLifecyclePrimaryAction>,
+  t: Awaited<ReturnType<typeof getTranslations<"admin.import">>>,
+) {
+  switch (action) {
+    case "resume":
+      return t("resume");
+    case "link_paper":
+      return t("lifecycleActions.linkPaper");
+    case "open_paper":
+      return t("lifecycleActions.openPaper");
+    case "view_paper":
+      return t("lifecycleActions.viewPaper");
+    case "recover":
+      return t("lifecycleActions.recover");
+    default:
+      return t("openImport");
+  }
+}
 const REJECTION_KEYS = {
   file_too_large: "file_too_large",
   macro_document: "macro_document",
@@ -197,7 +242,35 @@ export async function ImportListView({
               return batch ? [batch] : [];
             });
             const paper = documents.find((batch) => batch.paperSubject);
-            const resume = documents.find((batch) => batch.documentRole !== "answers" && batch.status !== "completed") ?? documents[0];
+            const documentLifecycles = documents.map((batch) => importWorkspaceLifecycle(batchLifecycleInput(batch, archivedOnly)));
+            const workspaceLifecycle =
+              workspace.lifecycle ??
+              (archivedOnly
+                ? "archived"
+                : documentLifecycles.includes("in_review") || documentLifecycles.includes("awaiting_extraction")
+                  ? documentLifecycles.includes("in_review")
+                    ? "in_review"
+                    : "awaiting_extraction"
+                  : documentLifecycles.includes("published") && documentLifecycles.every((life) => life === "published" || life === "answers_only")
+                    ? "published"
+                    : documentLifecycles.includes("saved_linked") && !documentLifecycles.includes("saved_unlinked")
+                      ? "saved_linked"
+                      : documentLifecycles.includes("saved_unlinked") || documentLifecycles.includes("saved_linked") || documentLifecycles.includes("published")
+                        ? "saved_unlinked"
+                        : documentLifecycles.includes("failed") || documentLifecycles.includes("extraction_failed")
+                          ? "failed"
+                          : documentLifecycles[0] ?? "no_questions");
+            const publishedLive =
+              workspace.hasPublishedPaper === true ||
+              workspace.papers?.some((entry) => entry.status === "published") === true ||
+              documents.some((batch) => batch.paperStatus === "published");
+            const resume =
+              documents.find((batch) => {
+                const life = importWorkspaceLifecycle(batchLifecycleInput(batch, archivedOnly));
+                return life === "in_review" || life === "awaiting_extraction" || life === "failed" || life === "extraction_failed";
+              }) ??
+              documents.find((batch) => batch.documentRole !== "answers") ??
+              documents[0];
             const paperType = (workspace.papers?.[0]?.type ?? paper?.paperType) as (typeof PAPER_TYPES)[number] | undefined;
             const counts = documents.reduce((total, batch) => {
               if (batch.documentRole !== "answers") {
@@ -209,16 +282,28 @@ export async function ImportListView({
             }, { saved: 0, total: 0, needs: 0 });
             const documentRows = documents.map((batch) => {
               const progress = batch.progress ?? { total: 0, saved: 0, skipped: 0, ready: 0, needs: 0 };
-              const status = importListStatus(batch.status, progress);
-              const badge = importListBadge(status);
+              const lifecycle = importWorkspaceLifecycle(batchLifecycleInput(batch, archivedOnly));
+              const badge = importLifecycleBadge(lifecycle);
+              const action = importLifecyclePrimaryAction(lifecycle);
               const progressKind = importListProgress(progress);
-              const emptyFailure = status === "failed" && progress.total === 0;
+              const emptyKind = importEmptyProgressKind(batchLifecycleInput(batch, archivedOnly));
               const rejectionKey = batch.rejectionCode && batch.rejectionCode in REJECTION_KEYS ? REJECTION_KEYS[batch.rejectionCode as keyof typeof REJECTION_KEYS] : null;
               const typeLabel = batch.documentKind ? papersT(`types.${batch.documentKind}`) : t("notSet");
-              const openLabel = status === "completed" || status === "failed" || status === "abandoned" ? t("openImport") : t("resume");
+              const paperTarget = batch.examPaperId ? `${adminRoutes.examPapers}/${batch.examPaperId}` : `${importHref}/${batch.id}`;
+              const actionHref =
+                action === "open_paper" || action === "view_paper" || action === "link_paper"
+                  ? paperTarget
+                  : `${importHref}/${batch.id}`;
               const uploadedAt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(batch.createdAt));
+              const duplicatePeers = documents.filter(
+                (peer) =>
+                  peer.id !== batch.id &&
+                  peer.sourceSha256 &&
+                  batch.sourceSha256 &&
+                  peer.sourceSha256 === batch.sourceSha256,
+              );
               return (
-                <article key={batch.id} className={styles.row} data-testid="import-list-row">
+                <article key={batch.id} className={styles.row} data-testid="import-list-row" data-lifecycle={lifecycle}>
                   <div className={styles.rowMain}>
                     <Link href={`${importHref}/${batch.id}`} className={common.nameLink}>{batch.sourceFilename}</Link>
                     <p className={styles.rowMeta}>
@@ -227,8 +312,21 @@ export async function ImportListView({
                       <span>{typeLabel}</span>
                       <span>{t("uploadedAt", { date: uploadedAt })}</span>
                     </p>
-                    {emptyFailure ? <p className={styles.hint}>{rejectionKey ? t(`errors.${rejectionKey}`) : t("failedEmpty")}</p> : null}
-                    {!emptyFailure && progress.total > 0 ? (
+                    {emptyKind === "extraction_failed" || lifecycle === "failed" ? (
+                      <p className={styles.hint}>{rejectionKey ? t(`errors.${rejectionKey}`) : t("failedEmpty")}</p>
+                    ) : null}
+                    {emptyKind === "answers_only" ? (
+                      <p className={styles.hint} data-testid="import-list-empty-progress">
+                        {t("emptyProgress.answers_only", { count: batch.answerEntryCount ?? 0 })}
+                      </p>
+                    ) : null}
+                    {emptyKind === "awaiting_extraction" ? (
+                      <p className={styles.hint} data-testid="import-list-empty-progress">{t("emptyProgress.awaiting_extraction")}</p>
+                    ) : null}
+                    {emptyKind === "no_questions" ? (
+                      <p className={styles.hint} data-testid="import-list-empty-progress">{t("emptyProgress.no_questions")}</p>
+                    ) : null}
+                    {!emptyKind && progress.total > 0 ? (
                       <p className={styles.hint} data-testid="import-list-progress-detail">
                         {t("listProgressDetail", {
                           saved: progress.saved,
@@ -238,11 +336,18 @@ export async function ImportListView({
                         })}
                       </p>
                     ) : null}
+                    {duplicatePeers.length ? (
+                      <p className={styles.hint} data-testid="import-duplicate-hint">
+                        {t("duplicateCompareHint", { count: duplicatePeers.length })}
+                      </p>
+                    ) : null}
                   </div>
                   <span className={styles.listBadge} data-status={badge} data-testid="import-list-badge">{t(`listBadges.${badge}`)}</span>
                   <span className={styles.hint} data-testid="import-list-counts">
-                    {batch.documentRole === "answers" && batch.answerEntryCount != null
-                      ? t("answersReview.entriesCount", { count: batch.answerEntryCount })
+                    {emptyKind === "answers_only"
+                      ? t("emptyProgress.answers_only", { count: batch.answerEntryCount ?? 0 })
+                      : emptyKind
+                        ? t(`emptyProgress.${emptyKind}`)
                       : progressKind === "none"
                         ? "—"
                       : t(`listProgress.${progressKind}`, {
@@ -250,10 +355,10 @@ export async function ImportListView({
                         })}
                   </span>
                   <div className={styles.rowActions}>
-                    <Link href={`${importHref}/${batch.id}`} className={common.buttonSecondary}>{openLabel}</Link>
+                    <Link href={actionHref} className={common.buttonSecondary}>{primaryActionLabel(action, t)}</Link>
                     <ImportListMenu
                       batchId={batch.id}
-                      removed={status === "abandoned"}
+                      removed={lifecycle === "archived"}
                       canEdit={canEdit}
                       canPermanentlyDelete={!workspaces && canPermanentlyDelete}
                       staticPreview={removalPreviews?.[batch.id] ?? null}
@@ -265,20 +370,41 @@ export async function ImportListView({
             });
             if (!workspaces) return <section key={workspace.id} className={styles.list}>{documentRows}</section>;
             if (!resume) return null;
-            const badge = archivedOnly ? "removed" : workspace.completed ? "drafts_saved"
-              : documents.every((batch) => batch.status === "failed") ? "failed" : "in_review";
+            const badge = importLifecycleBadge(workspaceLifecycle);
+            const action = importLifecyclePrimaryAction(workspaceLifecycle);
+            const actionHref =
+              (action === "open_paper" || action === "view_paper" || action === "link_paper") && (workspace.paperIds[0] || resume.examPaperId)
+                ? `${adminRoutes.examPapers}/${workspace.paperIds[0] || resume.examPaperId}`
+                : `${importHref}/${resume.id}`;
             const combined = new Set(workspace.papers?.map((entry) => entry.type)).size > 1;
             const type = combined ? t("centrePaired")
               : paperType && PAPER_TYPES.includes(paperType) ? papersT(`types.${paperType}`) : null;
+            const emptyWorkspace =
+              counts.total === 0 &&
+              documents.every((batch) => batch.documentRole === "answers" || (batch.progress?.total ?? 0) === 0);
             return (
-              <section key={workspace.id} className={styles.centreRow} data-testid="import-workspace-row">
+              <section key={workspace.id} className={styles.centreRow} data-testid="import-workspace-row" data-lifecycle={workspaceLifecycle}>
                 {canEdit ? <ImportWorkspaceCheckbox id={workspace.id} name={t("workspaceSelect", { name: resume.sourceFilename })} /> : null}
                 <span className={styles.centreRowIcon}><FileText size={23} aria-hidden="true" /></span>
                 <div className={styles.centreRowMain}>
                   <h2>{[workspace.papers?.[0]?.subject ?? paper?.paperSubject, workspace.papers?.[0]?.year ?? paper?.paperYear].filter(Boolean).join(" ") || resume.sourceFilename}</h2>
                   <div className={styles.centreRowMeta}>
                     {type ? <span>{type}</span> : null}
-                    <span>{t("centreSaved", counts)}</span>
+                    {emptyWorkspace ? (
+                      <span data-testid="import-workspace-empty-progress">
+                        {documents.some((batch) => batch.documentRole === "answers")
+                          ? t("emptyProgress.answers_only", {
+                              count: documents.reduce((sum, batch) => sum + (batch.answerEntryCount ?? 0), 0),
+                            })
+                          : workspaceLifecycle === "awaiting_extraction"
+                            ? t("emptyProgress.awaiting_extraction")
+                            : workspaceLifecycle === "extraction_failed"
+                              ? t("emptyProgress.extraction_failed")
+                              : t("emptyProgress.no_questions")}
+                      </span>
+                    ) : (
+                      <span>{t("centreSaved", counts)}</span>
+                    )}
                     {counts.needs > 0 ? <span className={styles.centreAttention}>{t("centreAttention", { count: counts.needs })}</span> : null}
                     <details className={styles.centreDocuments}>
                       <summary>{t("workspaceDocuments", { count: documents.length })}<ChevronDown size={15} aria-hidden="true" /></summary>
@@ -290,9 +416,18 @@ export async function ImportListView({
                   </time> : null}
                 </div>
                 <div className={styles.centreRowActions}>
-                  <span className={styles.listBadge} data-status={badge}>{archivedOnly ? t("centreArchived") : t(`listBadges.${badge}`)}</span>
-                  <Link href={`${importHref}/${resume.id}`} className={common.buttonSecondary}>
-                    {badge === "in_review" ? t("resume") : t("openImport")}
+                  <span className={styles.listBadge} data-status={badge} data-testid="import-workspace-badge">
+                    {archivedOnly ? t("centreArchived") : t(`listBadges.${badge}`)}
+                  </span>
+                  {publishedLive && workspaceLifecycle === "in_review" ? (
+                    <span className={styles.hint} data-testid="import-published-revision-note">{t("publishedRevisionNote")}</span>
+                  ) : null}
+                  <Link
+                    href={actionHref}
+                    className={common.buttonSecondary}
+                    data-testid="import-workspace-primary-action"
+                  >
+                    {primaryActionLabel(action, t)}
                   </Link>
                 </div>
               </section>

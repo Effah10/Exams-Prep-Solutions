@@ -460,7 +460,16 @@ function PermanentImportDelete({ batchId, onClose }: { batchId: string; onClose:
   const t = useTranslations("admin.import");
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<ImportRemovalPreview | null>(null);
   const [pending, startTransition] = useTransition();
+  useEffect(() => {
+    startTransition(async () => {
+      const result = await previewImportRemovalAction(batchId);
+      if ("error" in result) setError(t("errors.saveFailed"));
+      else setPreview(result.preview);
+    });
+  }, [batchId, startTransition, t]);
+  const protectedItems = (preview?.items ?? []).filter((item) => item.reason);
   return (
     <ConfirmDialog
       open
@@ -471,6 +480,7 @@ function PermanentImportDelete({ batchId, onClose }: { batchId: string; onClose:
       pendingLabel={t("deleteWorking")}
       tone="danger"
       pending={pending}
+      confirmDisabled={pending || !preview}
       error={error}
       onCancel={onClose}
       onConfirm={() => {
@@ -478,14 +488,29 @@ function PermanentImportDelete({ batchId, onClose }: { batchId: string; onClose:
         startTransition(async () => {
           const result = await deleteAbandonedImportAction(batchId, false);
           if ("error" in result) {
-            setError(result.error === "storage" ? t("deleteStorageError") : t("deleteCleanupError"));
+            setError(
+              result.error === "storage"
+                ? t("deleteStorageError")
+                : result.error === "cleanup"
+                  ? `${t("deleteCleanupError")} ${t("deleteUnavailableUseArchive")}`
+                  : t("deleteCleanupError"),
+            );
             return;
           }
           onClose();
           router.refresh();
         });
       }}
-    />
+    >
+      {!preview && !error ? <p className={styles.hint}>{t("removeLoading")}</p> : null}
+      {protectedItems.length ? (
+        <p className={styles.hint} data-testid="import-delete-protected">
+          {t("workspaceDeleteProtected")}: {t("deleteUnavailableUseArchive")}
+        </p>
+      ) : (
+        <p className={styles.hint}>{t("deleteKeepsBank")}</p>
+      )}
+    </ConfirmDialog>
   );
 }
 

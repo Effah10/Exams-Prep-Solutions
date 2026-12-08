@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { isImportWarningResolved, unsupportedContentResolutionKey, warningInstanceKey } from "./warning-identity.ts";
+import {
+  isImportWarningResolved,
+  isUnsupportedContentDeferred,
+  unsupportedContentResolutionKey,
+  warningInstanceKey,
+} from "./warning-identity.ts";
 
 test("warning identities stay unique for repeated codes with different locations", () => {
   const a = warningInstanceKey({ code: "ambiguous_boundary", paragraphs: [12] }, 0);
@@ -25,4 +30,7 @@ test("unsupported content resolves per paragraph without clearing siblings", () 
   assert.equal(isImportWarningResolved(b, ["unsupported_content:435"]), false);
   assert.equal(isImportWarningResolved(b, ["unsupported_content:490"]), true);
   assert.equal(isImportWarningResolved(a, ["unsupported_content"]), true);
+  assert.equal(isUnsupportedContentDeferred(a, ["unsupported_later:435"]), true);
+  assert.equal(isUnsupportedContentDeferred(a, ["unsupported_content:435"]), false);
+  assert.equal(isUnsupportedContentDeferred(b, ["unsupported_later:435"]), false);
 });

@@ -1036,3 +1036,49 @@ test("combined English-style mixed paper extracts standalone Question N, underli
   assert.equal(th[1]?.sourceLabel, "Summary");
   assert.equal(th[1]?.parts.length, 1);
 });
+
+test("soil-air Roman and sub-numbered instructions stay under the open stem", () => {
+  const SOIL_AIR_LISTS = numberingXml(
+    [
+      { id: 30, levels: [["decimal", "%1."]] },
+      { id: 40, levels: [["decimal", "%1."]] },
+      { id: 31, levels: [["upperLetter", "%1."]] },
+      { id: 32, levels: [["upperRoman", "%1."]] },
+    ],
+    [
+      { id: 7, abstract: 30, start: [0, 31] },
+      { id: 8, abstract: 40 },
+      { id: 11, abstract: 31 },
+      { id: 12, abstract: 32 },
+    ],
+  );
+  const body = [
+    p("The composition of soil air by volume is best described by which of the following?", [7, 0]),
+    p("Nitrogen occupies about four-fifths of soil air.", [8, 0]),
+    p("Oxygen occupies about one-fifth.", [8, 0]),
+    p("Carbon dioxide is present in small amounts.", [8, 0]),
+    p({ t: "I only", b: true }, [11, 0]),
+    p("II only", [11, 0]),
+    p("I and III only", [11, 0]),
+    p("I, II and III", [11, 0]),
+    p("Answer: A"),
+    p("Which gas is fixed by bacteria in the soil?", [7, 0]),
+    p({ t: "Nitrogen", b: true }, [11, 0]),
+    p("Oxygen", [11, 0]),
+    p("Carbon dioxide", [11, 0]),
+    p("Hydrogen", [11, 0]),
+    p("Answer: A"),
+  ].join("");
+  const result = extract(docx(body, SOIL_AIR_LISTS));
+  assert.equal(result.questions.length, 2, `expected 2 questions, got ${result.questions.length}`);
+  const [q31, q32] = result.questions;
+  assert.equal(q31.sourceNumber, 31);
+  assert.equal(q32.sourceNumber, 32);
+  assert.ok(
+    q31.stem.includes("Nitrogen") || q31.statements.length >= 3,
+    "sub-numbered instruction lines belong to Q31",
+  );
+  assert.equal(q31.options.length, 4);
+  assert.equal(q31.answer.label, "A");
+  assert.equal(q32.options.length, 4);
+});

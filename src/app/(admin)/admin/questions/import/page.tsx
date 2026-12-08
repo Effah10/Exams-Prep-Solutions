@@ -32,7 +32,7 @@ export default async function AdminImportListPage({
   const subjectId = uuid("subject");
   const archivedOnly = value("archived") === "1";
   const year = /^\d{4}$/.test(value("year")) ? Number(value("year")) : null;
-  const status = ["completed", "in_review"].includes(value("status")) ? value("status") : null;
+  const status = ["completed", "in_review", "saved_linked", "published"].includes(value("status")) ? value("status") : null;
   const search = value("q").trim().slice(0, 160);
   const page = /^\d{1,5}$/.test(value("page")) ? Math.max(1, Number(value("page"))) : 1;
   const size = [10, 20].includes(Number(value("size"))) ? Number(value("size")) : 5;
@@ -70,7 +70,18 @@ export default async function AdminImportListPage({
   const chips = [
     subjectId ? { key: "subject", label: subjects.find((subject) => subject.id === subjectId)?.name ?? t("workspaceSubject") } : null,
     year ? { key: "year", label: String(year) } : null,
-    status ? { key: "status", label: t(status === "completed" ? "listBadges.drafts_saved" : "listBadges.in_review") } : null,
+    status ? {
+      key: "status",
+      label: t(
+        status === "completed"
+          ? "listBadges.drafts_saved"
+          : status === "saved_linked"
+            ? "listBadges.saved_linked"
+            : status === "published"
+              ? "listBadges.published"
+              : "listBadges.in_review",
+      ),
+    } : null,
     historyPaperId ? { key: "historyPaper", label: t("workspacePaperOnly") } : null,
   ].filter((chip) => chip !== null);
   const totalPages = Math.max(1, Math.ceil((workspacePage?.total ?? 0) / size));
@@ -95,6 +106,8 @@ export default async function AdminImportListPage({
               <option value="">{t("workspaceAll")}</option>
               <option value="in_review">{t("listBadges.in_review")}</option>
               <option value="completed">{t("listBadges.drafts_saved")}</option>
+              <option value="saved_linked">{t("listBadges.saved_linked")}</option>
+              <option value="published">{t("listBadges.published")}</option>
             </select></label>
             {paperId || historyPaperId ? (
               <label><span>{t("workspacePaperOnly")}</span>

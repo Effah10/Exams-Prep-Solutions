@@ -5945,6 +5945,28 @@
       "duplicateIntro": "Possible duplicates:",
       "duplicateNew": "Create as new question",
       "duplicateLink": "Link existing: {preview}",
+      "extractionRepair": {
+        "mergePrevious": "Merge with previous question",
+        "convertInstruction": "Convert to instruction",
+        "removeFromImport": "Remove from import",
+        "editQuestionNumber": "Edit question number",
+        "displayNumberLabel": "Display number",
+        "sourceNumberNote": "Source number for answer-key matching stays {source}.",
+        "reasonLabel": "Reason (required for audit)",
+        "cancel": "Cancel",
+        "apply": "Apply correction",
+        "applying": "Applying…",
+        "previewFailed": "Could not build a preview for this correction.",
+        "applyFailed": "Could not apply this correction.",
+        "staleEdit": "This item changed elsewhere. Reload and try again.",
+        "answerConflict": "The answer key still matches the original source number; confirm any answer conflict before saving.",
+        "titles": {
+          "merge_previous": "Merge with previous question",
+          "convert_instruction": "Convert to instruction",
+          "exclude": "Remove from import",
+          "edit_question_number": "Edit display number"
+        }
+      },
       "skipItem": "Skip item",
       "markReady": "Mark ready",
       "markingReady": "Marking ready…",
@@ -6083,9 +6105,28 @@
       "listBadges": {
         "in_review": "In review",
         "drafts_saved": "Drafts saved",
+        "saved_linked": "Saved and linked",
+        "published": "Published",
         "failed": "Failed",
-        "removed": "Removed"
+        "removed": "Removed",
+        "answers_only": "Answer sheet",
+        "awaiting_extraction": "Awaiting extraction",
+        "no_questions": "No questions detected"
       },
+      "lifecycleActions": {
+        "linkPaper": "Link to paper",
+        "openPaper": "Open paper",
+        "viewPaper": "View paper",
+        "recover": "Recover"
+      },
+      "emptyProgress": {
+        "answers_only": "Answer sheet · {count, plural, one {# entry} other {# entries}}",
+        "awaiting_extraction": "Awaiting extraction",
+        "no_questions": "No questions detected",
+        "extraction_failed": "Extraction failed"
+      },
+      "publishedRevisionNote": "Published paper on file — this revision is not live yet",
+      "duplicateCompareHint": "{count, plural, one {# same-hash document in this workspace — compare before archiving} other {# same-hash documents in this workspace — compare before archiving}}",
       "listProgress": {
         "needs": "{count, plural, one {# needs review} other {# need review}}",
         "ready": "{count, plural, one {# ready to save as drafts} other {# ready to save as drafts}}",
@@ -6146,6 +6187,7 @@
       "deleteImportTitle": "Delete this upload?",
       "deleteImpact": "Removes {filename} and its {count} staged items from the import list. Stored upload files and batch records for this upload go away.",
       "deleteKeepsBank": "Question Bank entries, exam paper memberships, and student-facing assets stay as they are.",
+      "deleteUnavailableUseArchive": "Permanent deletion is unavailable while Question Bank, publication, or audit links remain. Archive the import from active history instead.",
       "deleteReimportNote": "The same DOCX file can be imported again after this—the upload fingerprint is cleared so a fresh import can start.",
       "deleteWorking": "Deleting…",
       "deleteConfirm": "Delete upload",
@@ -6281,6 +6323,11 @@
       "unsupportedAdoptRecovered": "Use recovered embed",
       "unsupportedBlankSheet": "Reviewed: no image needed",
       "unsupportedNoImageNeeded": "Reviewed: no image needed",
+      "unsupportedReviewedWithoutImage": "Reviewed without image",
+      "unsupportedAddLater": "Add later",
+      "unsupportedAddedLater": "Marked add later",
+      "unsupportedLaterStillRequired": "Still required before publication",
+      "unsupportedReopen": "Reopen",
       "unsupportedPreviewPending": "Preview unavailable until a figure is recovered or uploaded.",
       "unsupportedResolved": "Resolved",
       "unsupportedDestination": "Destination: Q{question} · {field}",

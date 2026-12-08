@@ -2478,7 +2478,8 @@ a.chip {
   z-index: 5;
   top: calc(100% + 0.45rem);
   right: 0;
-  width: 16rem;
+  width: min(22rem, calc(100vw - 1.5rem));
+  max-width: calc(100vw - 1.5rem);
   display: grid;
   gap: 0.65rem;
   padding: 0.9rem;
@@ -2486,10 +2487,27 @@ a.chip {
   border-radius: 0.75rem;
   background: var(--admin-surface);
   box-shadow: 0 10px 30px rgb(0 27 60 / 16%);
+  overflow: auto;
+  max-height: min(70vh, 28rem);
 }
 
-.centreFilterPanel label { display: grid; gap: 0.2rem; }
-.centreFilterPanel button { justify-self: end; }
+.centreFilterPanel label {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.centreFilterPanel select {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.centreFilterPanel button {
+  justify-self: stretch;
+  width: 100%;
+}
 
 .centreChips {
   display: flex;

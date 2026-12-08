@@ -5945,6 +5945,28 @@
       "duplicateIntro": "Doublons possibles :",
       "duplicateNew": "Créer une nouvelle question",
       "duplicateLink": "Lier l’existante : {preview}",
+      "extractionRepair": {
+        "mergePrevious": "Fusionner avec la question précédente",
+        "convertInstruction": "Convertir en consigne",
+        "removeFromImport": "Retirer de l'import",
+        "editQuestionNumber": "Modifier le numéro affiché",
+        "displayNumberLabel": "Numéro affiché",
+        "sourceNumberNote": "Le numéro source pour la correspondance des réponses reste {source}.",
+        "reasonLabel": "Motif (obligatoire pour l'audit)",
+        "cancel": "Annuler",
+        "apply": "Appliquer la correction",
+        "applying": "Application…",
+        "previewFailed": "Impossible de préparer l'aperçu.",
+        "applyFailed": "Impossible d'appliquer la correction.",
+        "staleEdit": "Cet élément a changé ailleurs. Rechargez puis réessayez.",
+        "answerConflict": "La clé de réponses correspond toujours au numéro source d'origine.",
+        "titles": {
+          "merge_previous": "Fusionner avec la question précédente",
+          "convert_instruction": "Convertir en consigne",
+          "exclude": "Retirer de l'import",
+          "edit_question_number": "Modifier le numéro affiché"
+        }
+      },
       "skipItem": "Ignorer",
       "markReady": "Marquer prêt",
       "markingReady": "Marquage…",
@@ -6082,10 +6104,29 @@
       "workspaceClearArchivePage": "Supprimer les imports admissibles sur cette page",
       "listBadges": {
         "in_review": "En révision",
+        "drafts_saved": "Brouillons enregistrés",
+        "saved_linked": "Enregistré et lié",
+        "published": "Publié",
         "failed": "Échec",
         "removed": "Retiré",
-        "drafts_saved": "Brouillons enregistrés"
+        "answers_only": "Feuille de réponses",
+        "awaiting_extraction": "Extraction en attente",
+        "no_questions": "Aucune question détectée"
       },
+      "lifecycleActions": {
+        "linkPaper": "Lier à l’épreuve",
+        "openPaper": "Ouvrir l’épreuve",
+        "viewPaper": "Voir l’épreuve",
+        "recover": "Récupérer"
+      },
+      "emptyProgress": {
+        "answers_only": "Feuille de réponses · {count, plural, one {# entrée} other {# entrées}}",
+        "awaiting_extraction": "Extraction en attente",
+        "no_questions": "Aucune question détectée",
+        "extraction_failed": "Échec de l’extraction"
+      },
+      "publishedRevisionNote": "Épreuve publiée au dossier — cette révision n’est pas encore en ligne",
+      "duplicateCompareHint": "{count, plural, one {# document au même hash dans cet espace — comparez avant d’archiver} other {# documents au même hash dans cet espace — comparez avant d’archiver}}",
       "listProgress": {
         "needs": "{count, plural, one {# à vérifier} other {# à vérifier}}",
         "ready": "{count, plural, one {# prête à enregistrer} other {# prêtes à enregistrer}}",
@@ -6146,6 +6187,7 @@
       "deleteImportTitle": "Supprimer cet import ?",
       "deleteImpact": "{filename} et ses {count} questions de travail quitteront la liste. Le fichier téléversé sera retiré.",
       "deleteKeepsBank": "Les questions déjà dans la banque restent, sauf si vous retirez les brouillons admissibles. Les questions publiées, partagées, les épreuves publiées et les tentatives passées sont conservées.",
+      "deleteUnavailableUseArchive": "La suppression définitive est indisponible tant que des liens banque, publication ou audit restent. Archivez plutôt l’import de l’historique actif.",
       "deleteWorking": "Suppression…",
       "deleteConfirm": "Supprimer l'import",
       "deleteStorageError": "Le fichier n'a pas pu être retiré. L'import reste dans la liste pour réessayer.",
@@ -6280,6 +6322,11 @@
       "unsupportedAdoptRecovered": "Utiliser l’élément récupéré",
       "unsupportedBlankSheet": "Revue : aucune image nécessaire",
       "unsupportedNoImageNeeded": "Revue : aucune image nécessaire",
+      "unsupportedReviewedWithoutImage": "Revue sans image",
+      "unsupportedAddLater": "Ajouter plus tard",
+      "unsupportedAddedLater": "Marqué pour plus tard",
+      "unsupportedLaterStillRequired": "Toujours requis avant publication",
+      "unsupportedReopen": "Rouvrir",
       "unsupportedPreviewPending": "Aperçu indisponible tant qu’aucune figure n’est récupérée ou téléversée.",
       "unsupportedResolved": "Résolu",
       "unsupportedDestination": "Destination : Q{question} · {field}",

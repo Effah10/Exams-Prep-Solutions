@@ -190,8 +190,8 @@ export function PastPaperSessionView({
           return;
         }
       }
-      markResultsCelebration(session.attemptId);
-      router.replace(result.href);
+    markResultsCelebration(session.attemptId);
+    router.replace(result.href);
     },
     [router, session.attemptId],
   );
@@ -391,12 +391,12 @@ export function PastPaperSessionView({
 
   const finish = () =>
     startFinish(async () => {
-      setSubmitError("");
+    setSubmitError("");
       if (!(await flushTheory())) {
         setConfirm(false);
         return;
       }
-      const saved = await saves.queue.flush({ retryFailed: true });
+    const saved = await saves.queue.flush({ retryFailed: true });
       if (saved.closed) {
         if (
           "data" in saved &&
@@ -408,11 +408,11 @@ export function PastPaperSessionView({
         }
         return;
       }
-      if (saved.failed.length > 0) {
-        setConfirm(false);
-        setSubmitError(tSession("unsavedBeforeSubmit", { count: saved.failed.length }));
-        return;
-      }
+    if (saved.failed.length > 0) {
+      setConfirm(false);
+      setSubmitError(tSession("unsavedBeforeSubmit", { count: saved.failed.length }));
+      return;
+    }
       const intendedSection =
         sectioned && session.section.activeSection === "A"
           ? "A"
@@ -433,7 +433,7 @@ export function PastPaperSessionView({
         setPhase("section_a_complete");
         return;
       }
-      if (result.status === "ok") {
+    if (result.status === "ok") {
         if (
           result.data.delivery === "objective" &&
           result.data.status === "in_progress" &&
@@ -444,10 +444,10 @@ export function PastPaperSessionView({
           setPhase("section_a_complete");
           return;
         }
-        markResultsCelebration(session.attemptId);
-        router.push(result.href);
-      } else {
-        setConfirm(false);
+      markResultsCelebration(session.attemptId);
+      router.push(result.href);
+    } else {
+      setConfirm(false);
         setSubmitError(t("submitFailedRetry"));
       }
     });
@@ -813,7 +813,7 @@ export function PastPaperSessionView({
             const visiblePos = pagePositions[pairOffset] ?? pairOffset;
             const position = sectionNumber(abs);
             const sectionTotal = visibleIndices.length || session.questions.length;
-            const original = objectiveOriginalNumber(question.question.sourceNumber, position);
+          const original = objectiveOriginalNumber(question.question.sourceNumber, position);
             const active = abs === absoluteIndex;
             const sectionLabel = sectioned
               ? session.section.activeSection === "B"
@@ -894,7 +894,7 @@ export function PastPaperSessionView({
             }
             return (
               <ObjectiveQuestionCard
-                key={question.attemptQuestionId}
+            key={question.attemptQuestionId}
                 headingId={paging.headingId(visiblePos)}
                 heading={[
                   t("progress", { current: position, total: sectionTotal }),
@@ -906,7 +906,7 @@ export function PastPaperSessionView({
                   original == null ? null : tSession("originalNumber", { number: original })
                 }
                 active={active}
-                watermarkName={watermarkName}
+            watermarkName={watermarkName}
                 headExtra={
                   <button
                     type="button"
@@ -918,15 +918,15 @@ export function PastPaperSessionView({
                     {question.flagged ? t("flagged") : t("flag")}
                   </button>
                 }
-                questionText={question.question.questionText}
-                groupLabel={t("questionLabel", { number: position })}
-                options={question.question.options}
+            questionText={question.question.questionText}
+            groupLabel={t("questionLabel", { number: position })}
+            options={question.question.options}
                 optionState={(optionId) =>
                   question.selection?.optionId === optionId ? "selected" : "idle"
                 }
                 checkedOptionId={question.selection?.optionId ?? null}
                 disabled={expired || finishing}
-                onSelect={(option) => select(question, option)}
+            onSelect={(option) => select(question, option)}
                 onActivate={() => paging.setIndex(visiblePos)}
                 resolveAssetUrl={resolveAssetUrl}
               >
@@ -952,7 +952,7 @@ export function PastPaperSessionView({
               <ArrowLeft size={16} />
               {t("previous")}
             </button>
-            <SessionSaveStatus queue={saves.queue} states={saves.states} />
+          <SessionSaveStatus queue={saves.queue} states={saves.states} />
             {onLastVisible ? (
               <button
                 type="button"
@@ -971,7 +971,7 @@ export function PastPaperSessionView({
               </button>
             )}
           </div>
-        </main>
+      </main>
         <aside className={cn(styles.rail, styles.desktopRail)}>
           <section className={styles.panel}>
             <div className={styles.railSection}>

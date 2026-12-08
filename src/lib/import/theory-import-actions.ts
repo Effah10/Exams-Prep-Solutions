@@ -800,6 +800,56 @@ export async function resolveTheoryUnsupportedBlankAction(
   };
 }
 
+export async function reopenImportUnsupportedAction(
+  itemId: string,
+  expectedUpdatedAt: string,
+  paragraph: number,
+): Promise<TheoryUnsupportedResult> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  if (!itemId || !expectedUpdatedAt || !Number.isFinite(paragraph) || paragraph < 0) return { error: "invalid" };
+  const { data, error } = await session.supabase.rpc("admin_reopen_import_unsupported", {
+    p_item_id: itemId,
+    p_expected_updated_at: expectedUpdatedAt,
+    p_paragraph: paragraph,
+  });
+  if (error) return { error: importSaveError(error) };
+  const stamp = await itemStamp(session.supabase, itemId);
+  const { data: refreshed } = await session.supabase.from("import_batch_items").select("resolved_warnings").eq("id", itemId).maybeSingle();
+  revalidatePath(importRoot, "layout");
+  return {
+    ok: true,
+    updatedAt: data ? String(data) : stamp.updatedAt,
+    reviewState: stamp.reviewState,
+    resolvedWarnings: resolvedWarningList(refreshed?.resolved_warnings),
+  };
+}
+
+export async function deferImportUnsupportedAction(
+  itemId: string,
+  expectedUpdatedAt: string,
+  paragraph: number,
+): Promise<TheoryUnsupportedResult> {
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  if (!itemId || !expectedUpdatedAt || !Number.isFinite(paragraph) || paragraph < 0) return { error: "invalid" };
+  const { data, error } = await session.supabase.rpc("admin_defer_import_unsupported", {
+    p_item_id: itemId,
+    p_expected_updated_at: expectedUpdatedAt,
+    p_paragraph: paragraph,
+  });
+  if (error) return { error: importSaveError(error) };
+  const stamp = await itemStamp(session.supabase, itemId);
+  const { data: refreshed } = await session.supabase.from("import_batch_items").select("resolved_warnings").eq("id", itemId).maybeSingle();
+  revalidatePath(importRoot, "layout");
+  return {
+    ok: true,
+    updatedAt: data ? String(data) : stamp.updatedAt,
+    reviewState: stamp.reviewState,
+    resolvedWarnings: resolvedWarningList(refreshed?.resolved_warnings),
+  };
+}
+
 export type ReassignUnsupportedResult =
   | {
       ok: true;

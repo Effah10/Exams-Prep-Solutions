@@ -172,6 +172,52 @@ const INLINE_ANSWER_TAIL = /\s+(?:\*\*)?(?:correct\s+)?(?:ans(?:wer)?)\s*[:\-–
 const BARE_ANSWER_LETTER = /^\s*\(?([A-Ha-h])\)?\s*[.)]?\s*$/;
 const EXPLANATION_LABEL = /^\s*explanation\s*[:\-–]\s*/i;
 const META_LINE = /^\s*(topic|difficulty)\s*[:\-–]\s*(.+?)\s*$/i;
+const ROMAN_LIST_CORE = /^(I{1,3}|IV|V|VI{0,3}|IX|X)$/i;
+
+/** Word list label rendered as I / II even when numFmt is decimal. */
+export function listLabelLooksRoman(label: string) {
+  const core = label.replace(/[.)(\s]/g, "");
+  return Boolean(core && ROMAN_LIST_CORE.test(core));
+}
+
+/**
+ * True when a newly classified question should continue the open draft instead of
+ * starting a false split (Roman or sub-numbered instructions under an open stem).
+ */
+export function falseSplitQuestionContinuation(
+  current: {
+    phase: "stem" | "options" | "after";
+    options: unknown[];
+    explicitAnswer: unknown | null;
+    role: Extract<Role, { kind: "question" }>;
+  },
+  role: Extract<Role, { kind: "question" }>,
+  paragraphText: string,
+) {
+  // Stem phase covers Roman/instruction lines that arrive before any option block.
+  if (current.phase !== "stem") return false;
+  if (current.options.length > 0 || current.explicitAnswer) return false;
+  const currentNumber = current.role.number;
+  const nextNumber = role.number;
+  if (currentNumber != null && nextNumber != null && nextNumber === currentNumber + 1) return false;
+  if (currentNumber != null && nextNumber != null && nextNumber <= currentNumber) return true;
+  if (listLabelLooksRoman(role.label ?? "")) return true;
+  if (TYPED_STATEMENT.exec(paragraphText)) return true;
+  const body = paragraphText.trim();
+  if (body && !TYPED_QUESTION.exec(body) && !STANDALONE_QUESTION_HEADING.test(body)) {
+    if (currentNumber != null && nextNumber != null && nextNumber < currentNumber) return true;
+    if (
+      currentNumber != null &&
+      nextNumber != null &&
+      nextNumber <= 3 &&
+      currentNumber >= 10 &&
+      body.split(/\s+/).filter(Boolean).length >= 4
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
 
 /** Removes the first `count` characters from a run list, keeping formatting of the remainder. */
 function dropChars(runs: Run[], count: number): Run[] {
@@ -197,9 +243,14 @@ function classify(p: Paragraph): Role {
   if (p.list) {
     const f = p.list.format;
     if (f === "decimal" || f === "decimalZero") {
-      return p.list.level === 0
-        ? { kind: "question", number: p.list.value, label: p.list.label, runs: p.runs, typed: false }
-        : { kind: "statement", label: p.list.label, runs: p.runs };
+      if (p.list.level === 0) {
+        const body = text;
+        if (listLabelLooksRoman(p.list.label) || TYPED_STATEMENT.exec(body)) {
+          return { kind: "statement", label: p.list.label, runs: p.runs };
+        }
+        return { kind: "question", number: p.list.value, label: p.list.label, runs: p.runs, typed: false };
+      }
+      return { kind: "statement", label: p.list.label, runs: p.runs };
     }
     if (f === "upperLetter" || f === "lowerLetter") {
       const listLabel = p.list.label.replace(/[.)(\s]/g, "").toUpperCase();
@@ -626,6 +677,35 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
     }
 
     if (role.kind === "question") {
+      if (current && falseSplitQuestionContinuation(current, role, plain(role.runs))) {
+        current.all.push(block.index);
+        if (block.unsupported.length) {
+          current.unsupported.push(...block.unsupported);
+          warn(
+            current,
+            "unsupported_content",
+            "error",
+            `Paragraph ${block.index} contains ${describe(block.unsupported)} that cannot be imported.`,
+            { paragraphs: [block.index] },
+          );
+        }
+        const body = plain(role.runs);
+        const typedStatement = TYPED_STATEMENT.exec(body);
+        if (typedStatement || listLabelLooksRoman(role.label ?? "")) {
+          current.statements.push({
+            label: typedStatement?.[1] ?? role.label ?? String(current.statements.length + 1),
+            runs: typedStatement ? dropChars(role.runs, typedStatement[0].length) : role.runs,
+            paragraph: block.index,
+          });
+        } else if (role.runs.length) {
+          current.stemRuns.push(role.runs);
+        } else if (role.label) {
+          current.stemRuns.push([
+            { text: `${role.label} `, bold: false, italic: false, underline: false, highlight: null, color: null },
+          ]);
+        }
+        continue;
+      }
       let sharedPassage: Draft["sharedPassage"] = null;
       if (activePassage) {
         const inRange =

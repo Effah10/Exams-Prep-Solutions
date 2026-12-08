@@ -1,9 +1,10 @@
 import type { ImportBatchItemRecord, ImportSectionRecord } from "@/lib/import/import-batch-supabase";
+import { displayNumberForItem } from "@/lib/import/import-extraction-repair";
 
 export type ImportReviewScope = "all" | "objective" | "theory";
 
-export function itemSourceNumber(item: Pick<ImportBatchItemRecord, "sourceNumber" | "sequence">) {
-  return item.sourceNumber ?? item.sequence;
+export function itemSourceNumber(item: Pick<ImportBatchItemRecord, "sourceNumber" | "sequence" | "working">) {
+  return displayNumberForItem(item);
 }
 
 /** Prefer the theory extraction section string (e.g. SECTION A — …). */

@@ -17,6 +17,12 @@ import {
   importListProgress,
   importListStatus,
   importUiStatus,
+  importWorkspaceLifecycle,
+  importLifecycleBadge,
+  importLifecyclePrimaryAction,
+  importLifecycleFilterBucket,
+  importEmptyProgressKind,
+  importSavedQuestionsFullyAttached,
   normalizeImportText,
   workingFromExtracted,
 } from "./batch-rules.ts";
@@ -212,6 +218,96 @@ test("a batch with items still in review is not shown as completed", () => {
   assert.equal(importListStatus("completed", { total: 50, saved: 48, skipped: 0, ready: 0, needs: 2 }), "in_review");
   assert.equal(importListStatus("in_review", { total: 2, saved: 2, skipped: 0, ready: 0, needs: 0 }), "completed");
   assert.equal(importListStatus("abandoned", { total: 2, saved: 0, skipped: 0, ready: 0, needs: 2 }), "abandoned");
+});
+
+test("shared workspace lifecycle drives badge, filter and primary action", () => {
+  const saved = { total: 50, saved: 50, skipped: 0, ready: 0, needs: 0 };
+  assert.equal(
+    importWorkspaceLifecycle({
+      storedStatus: "completed",
+      progress: saved,
+      hasPaperLink: true,
+      questionsAttachedToPaper: false,
+    }),
+    "saved_unlinked",
+  );
+  assert.equal(importLifecycleBadge("saved_unlinked"), "drafts_saved");
+  assert.equal(importLifecyclePrimaryAction("saved_unlinked"), "link_paper");
+  assert.equal(importLifecycleFilterBucket("saved_unlinked"), "completed");
+
+  assert.equal(
+    importWorkspaceLifecycle({
+      storedStatus: "completed",
+      progress: saved,
+      hasPaperLink: true,
+      questionsAttachedToPaper: true,
+      paperStatus: "draft",
+    }),
+    "saved_linked",
+  );
+  assert.equal(importLifecyclePrimaryAction("saved_linked"), "open_paper");
+
+  assert.equal(
+    importWorkspaceLifecycle({
+      storedStatus: "completed",
+      progress: saved,
+      hasPaperLink: true,
+      questionsAttachedToPaper: true,
+      paperStatus: "published",
+    }),
+    "published",
+  );
+  assert.equal(importLifecyclePrimaryAction("published"), "view_paper");
+
+  assert.equal(
+    importWorkspaceLifecycle({
+      storedStatus: "completed",
+      progress: { total: 50, saved: 48, skipped: 0, ready: 0, needs: 2 },
+      hasPaperLink: true,
+      questionsAttachedToPaper: true,
+      paperStatus: "published",
+    }),
+    "in_review",
+  );
+  assert.equal(importLifecyclePrimaryAction("in_review"), "resume");
+
+  assert.equal(
+    importEmptyProgressKind({
+      storedStatus: "in_review",
+      documentRole: "answers",
+      answerEntryCount: 50,
+      progress: { total: 0, saved: 0, skipped: 0, ready: 0, needs: 0 },
+    }),
+    "answers_only",
+  );
+
+  assert.equal(
+    importSavedQuestionsFullyAttached({
+      batchPaperId: "paper-a",
+      sectionPapers: new Map(),
+      membersByPaper: new Map([["paper-a", new Set(["q1"])]]),
+      items: [
+        { reviewState: "saved", savedQuestionId: "q1", linkedQuestionId: null, sectionId: null },
+        { reviewState: "saved", savedQuestionId: "q2", linkedQuestionId: null, sectionId: null },
+      ],
+    }),
+    false,
+  );
+  assert.equal(
+    importSavedQuestionsFullyAttached({
+      batchPaperId: "paper-a",
+      sectionPapers: new Map([["sec-t", "paper-t"]]),
+      membersByPaper: new Map([
+        ["paper-a", new Set(["q1"])],
+        ["paper-t", new Set(["q2"])],
+      ]),
+      items: [
+        { reviewState: "saved", savedQuestionId: "q1", linkedQuestionId: null, sectionId: null },
+        { reviewState: "saved", savedQuestionId: null, linkedQuestionId: "q2", sectionId: "sec-t" },
+      ],
+    }),
+    true,
+  );
 });
 
 test("import list badges, document kind and progress stay short", () => {

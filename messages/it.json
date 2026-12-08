@@ -5945,6 +5945,28 @@
       "duplicateIntro": "Possibili duplicati:",
       "duplicateNew": "Crea come nuova domanda",
       "duplicateLink": "Collega esistente: {preview}",
+      "extractionRepair": {
+        "mergePrevious": "Unisci alla domanda precedente",
+        "convertInstruction": "Converti in istruzione",
+        "removeFromImport": "Rimuovi dall'importazione",
+        "editQuestionNumber": "Modifica numero domanda",
+        "displayNumberLabel": "Numero visualizzato",
+        "sourceNumberNote": "Il numero sorgente per l'abbinamento delle risposte resta {source}.",
+        "reasonLabel": "Motivo (obbligatorio per l'audit)",
+        "cancel": "Annulla",
+        "apply": "Applica correzione",
+        "applying": "Applicazione…",
+        "previewFailed": "Impossibile preparare l'anteprima.",
+        "applyFailed": "Impossibile applicare la correzione.",
+        "staleEdit": "Questa voce è cambiata altrove. Ricarica e riprova.",
+        "answerConflict": "La chiave risposte corrisponde ancora al numero sorgente originale.",
+        "titles": {
+          "merge_previous": "Unisci alla domanda precedente",
+          "convert_instruction": "Converti in istruzione",
+          "exclude": "Rimuovi dall'importazione",
+          "edit_question_number": "Modifica numero visualizzato"
+        }
+      },
       "skipItem": "Salta",
       "markReady": "Segna pronta",
       "markingReady": "Segnalazione…",
@@ -6082,10 +6104,29 @@
       "workspaceClearArchivePage": "Elimina le importazioni idonee in questa pagina",
       "listBadges": {
         "in_review": "In revisione",
+        "drafts_saved": "Bozze salvate",
+        "saved_linked": "Salvato e collegato",
+        "published": "Pubblicato",
         "failed": "Non riuscito",
         "removed": "Rimosso",
-        "drafts_saved": "Bozze salvate"
+        "answers_only": "Foglio risposte",
+        "awaiting_extraction": "Estrazione in attesa",
+        "no_questions": "Nessuna domanda rilevata"
       },
+      "lifecycleActions": {
+        "linkPaper": "Collega alla prova",
+        "openPaper": "Apri prova",
+        "viewPaper": "Vedi prova",
+        "recover": "Recupera"
+      },
+      "emptyProgress": {
+        "answers_only": "Foglio risposte · {count, plural, one {# voce} other {# voci}}",
+        "awaiting_extraction": "Estrazione in attesa",
+        "no_questions": "Nessuna domanda rilevata",
+        "extraction_failed": "Estrazione non riuscita"
+      },
+      "publishedRevisionNote": "Prova pubblicata in archivio — questa revisione non è ancora attiva",
+      "duplicateCompareHint": "{count, plural, one {# documento con lo stesso hash in questo spazio — confronta prima di archiviare} other {# documenti con lo stesso hash in questo spazio — confronta prima di archiviare}}",
       "listProgress": {
         "needs": "{count, plural, one {# da verificare} other {# da verificare}}",
         "ready": "{count, plural, one {# pronta da salvare} other {# pronte da salvare}}",
@@ -6146,6 +6187,7 @@
       "deleteImportTitle": "Eliminare questa importazione?",
       "deleteImpact": "{filename} e le sue {count} domande di lavoro usciranno dall'elenco. Il file caricato sarà rimosso.",
       "deleteKeepsBank": "Le domande già in banca restano, salvo che tu rimuova le bozze ammesse. Domande pubblicate, condivise, prove pubblicate e tentativi passati sono conservati.",
+      "deleteUnavailableUseArchive": "L’eliminazione permanente non è disponibile finché restano collegamenti a banca, pubblicazione o audit. Archivia invece l’importazione dalla cronologia attiva.",
       "deleteWorking": "Eliminazione…",
       "deleteConfirm": "Elimina importazione",
       "deleteStorageError": "Il file non è stato rimosso. L'importazione resta in elenco per riprovare.",
@@ -6280,6 +6322,11 @@
       "unsupportedAdoptRecovered": "Usa incorporamento recuperato",
       "unsupportedBlankSheet": "Revisionato: nessuna immagine necessaria",
       "unsupportedNoImageNeeded": "Revisionato: nessuna immagine necessaria",
+      "unsupportedReviewedWithoutImage": "Revisionato senza immagine",
+      "unsupportedAddLater": "Aggiungi più tardi",
+      "unsupportedAddedLater": "Segnato per più tardi",
+      "unsupportedLaterStillRequired": "Ancora richiesto prima della pubblicazione",
+      "unsupportedReopen": "Riapri",
       "unsupportedPreviewPending": "Anteprima non disponibile finché non viene recuperata o caricata una figura.",
       "unsupportedResolved": "Risolto",
       "unsupportedDestination": "Destinazione: Q{question} · {field}",

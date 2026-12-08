@@ -27,7 +27,17 @@ import {
   importBatchProgressSummary,
   loadImportBatch,
   mapImportItemRow,
+  type ImportBatchItemRecord,
 } from "@/lib/import/import-batch-supabase";
+import type { ImportExtractionRepairAction, ImportExtractionRepairPreview } from "@/lib/import/import-extraction-repair";
+import {
+  answerMatchWouldChangeWorking,
+  applyDisplayNumberToWorking,
+  convertImportTextToInstructionPreamble,
+  mergeImportWorkingIntoPrevious,
+  previewImportExtractionRepair,
+  revalidateItemAnswerMatch,
+} from "@/lib/import/import-extraction-repair";
 import { downloadImportSource, removeImportSource, safeImportFilename, sha256Hex, uploadImportSource } from "@/lib/import/import-storage";
 import {
   createImportPdfSignedUpload,
@@ -461,17 +471,17 @@ async function uploadImportDocxActionBody(_previous: ImportUploadState, formData
   // Batch rows already exist. Never throw from linking/duplicate refresh — that left admins on the
   // Documents page with a teal dead-end while Retry + forceNew created a duplicate batch.
   try {
-    const batch = await loadImportBatch(session.supabase, batchId);
-    if (batch?.examPaperId) {
+  const batch = await loadImportBatch(session.supabase, batchId);
+  if (batch?.examPaperId) {
       await linkCompatibleSectionPaper(session.supabase, batch, batch.examPaperId);
-      const { data: paper } = await session.supabase.from("exam_papers").select("subject_id").eq("id", batch.examPaperId).maybeSingle();
-      if (paper?.subject_id) await attachDuplicateMatches(session.supabase, batch);
-    }
+    const { data: paper } = await session.supabase.from("exam_papers").select("subject_id").eq("id", batch.examPaperId).maybeSingle();
+    if (paper?.subject_id) await attachDuplicateMatches(session.supabase, batch);
+  }
   } catch (error) {
     logImportUploadFailure("review", error);
   }
   try {
-    revalidatePath(importRoot);
+  revalidatePath(importRoot);
   } catch (error) {
     logImportUploadFailure("review", error);
   }
@@ -2213,13 +2223,13 @@ export async function applyImportReparseAction(
   if ((itemCount ?? 0) === 0) {
     const legacy = extractDocx(await downloadImportSource(loaded.storagePath));
     if (legacy.status !== "ok") return { error: legacy.status === "rejected" ? legacy.code ?? "rejected" : "invalid" };
-    await session.supabase.rpc("admin_reset_import_batch_items", { p_batch_id: batchId });
+  await session.supabase.rpc("admin_reset_import_batch_items", { p_batch_id: batchId });
     await finalizeExtractedBatch(session.supabase, {
       batchId,
       storagePath: loaded.storagePath,
       result: legacy.result,
     });
-    revalidatePath(importPath(batchId));
+  revalidatePath(importPath(batchId));
     return { ok: true, updated: legacy.result.questions.length, keptEdits: 0, inserted: 0, missingFlagged: 0, draftNeedsReview: 0 };
   }
 
@@ -2483,6 +2493,150 @@ export type ImportRemovalPreview = {
 export type PublishIssue = { code: string; number?: number; expected?: number; actual?: number }
   & Partial<import("@/lib/content/exam-paper-rules").ImportPublicationBlocker>;
 
+function objectiveSiblings(items: ImportBatchItemRecord[], itemId: string) {
+  const objective = items
+    .filter((row) => row.itemKind !== "theory")
+    .sort((left, right) => (left.sourceNumber ?? left.sequence) - (right.sourceNumber ?? right.sequence));
+  const index = objective.findIndex((row) => row.id === itemId);
+  return { objective, previous: index > 0 ? objective[index - 1] : null };
+}
+
+async function loadObjectiveRepairContext(itemId: string) {
+  const session = await editor();
+  if (!session) return { error: "permission" as const };
+  const { data: row } = await session.supabase
+    .from("import_batch_items")
+    .select("batch_id")
+    .eq("id", itemId)
+    .maybeSingle();
+  if (!row?.batch_id) return { error: "notFound" as const };
+  const batch = await loadImportBatch(session.supabase, String(row.batch_id));
+  if (!batch) return { error: "notFound" as const };
+  const current = batch.items.find((item) => item.id === itemId);
+  if (!current) return { error: "notFound" as const };
+  const { previous } = objectiveSiblings(batch.items, itemId);
+  return { session, batch, current, previous };
+}
+
+export async function previewImportExtractionRepairAction(
+  itemId: string,
+  action: ImportExtractionRepairAction,
+  displayNumber?: number | null,
+): Promise<{ error: "permission" | "notFound" | "invalid" } | { ok: true; preview: ImportExtractionRepairPreview }> {
+  const ctx = await loadObjectiveRepairContext(itemId);
+  if ("error" in ctx) return { error: ctx.error as "permission" | "notFound" };
+  const preview = previewImportExtractionRepair({
+    action,
+    item: ctx.current,
+    previous: ctx.previous,
+    displayNumber,
+    answerKey: ctx.batch.answerKey,
+    paperYear: ctx.batch.paperYear,
+  });
+  if (!preview.ok) return { error: "invalid" };
+  return { ok: true, preview: preview.preview };
+}
+
+export async function applyImportExtractionRepairAction(input: {
+  itemId: string;
+  expectedUpdatedAt: string;
+  action: ImportExtractionRepairAction;
+  reason: string;
+  displayNumber?: number | null;
+}): Promise<
+  | { error: "permission" | "notFound" | "invalid" | "conflict" | ImportSaveError }
+  | { ok: true; updatedAt: string; previousUpdatedAt?: string }
+> {
+  const ctx = await loadObjectiveRepairContext(input.itemId);
+  if ("error" in ctx) return { error: ctx.error as "permission" | "notFound" };
+  if (ctx.current.updatedAt !== input.expectedUpdatedAt) return { error: "conflict" };
+  const reason = input.reason.trim();
+  if (!reason || reason.length > 500) return { error: "invalid" };
+  if (ctx.current.reviewState === "saved" || ctx.current.savedQuestionId) return { error: "invalid" };
+
+  const draft = previewImportExtractionRepair({
+    action: input.action,
+    item: ctx.current,
+    previous: ctx.previous,
+    displayNumber: input.displayNumber,
+    answerKey: ctx.batch.answerKey,
+    paperYear: ctx.batch.paperYear,
+  });
+  if (!draft.ok) return { error: "invalid" };
+
+  const patchItem = async (
+    item: (typeof ctx)["current"],
+    working: ImportWorking,
+    reviewState: string,
+    reviewEvent: string,
+    expectedUpdatedAt: string,
+  ) => {
+    const { data, error } = await ctx.session.supabase.rpc("admin_update_import_batch_item", {
+      p_item_id: item.id,
+      p_expected_updated_at: expectedUpdatedAt,
+      p_working: working,
+      p_review_state: reviewState,
+      p_duplicate_decision: item.duplicateDecision,
+      p_linked_question_id: item.linkedQuestionId,
+      p_answer_confirmed: false,
+      p_review_event: reviewEvent,
+      p_event_ref: reason,
+    });
+    if (error) return { error: importSaveError(error) };
+    return { updatedAt: String(data) };
+  };
+
+  if (input.action === "edit_question_number") {
+    let working = applyDisplayNumberToWorking(ctx.current.working, input.displayNumber ?? null);
+    if (ctx.batch.answerKey) {
+      const hit = revalidateItemAnswerMatch(ctx.batch.answerKey, ctx.current, ctx.batch.paperYear);
+      if (hit?.status === "matched" && answerMatchWouldChangeWorking(working, hit)) {
+        working = {
+          ...working,
+          correctOptionLabel: hit.answerLabel,
+          explanation: hit.explanation ?? working.explanation,
+        };
+      }
+    }
+    const result = await patchItem(ctx.current, working, ctx.current.reviewState, "correction", ctx.current.updatedAt);
+    if ("error" in result) return { error: result.error as ImportSaveError };
+    revalidatePath(importPath(ctx.batch.id));
+    return { ok: true, updatedAt: result.updatedAt };
+  }
+
+  if (input.action === "exclude") {
+    const result = await patchItem(ctx.current, ctx.current.working, "excluded", "excluded", ctx.current.updatedAt);
+    if ("error" in result) return { error: result.error as ImportSaveError };
+    revalidatePath(importPath(ctx.batch.id));
+    return { ok: true, updatedAt: result.updatedAt };
+  }
+
+  const previous = ctx.previous;
+  if (!previous || previous.reviewState === "saved" || previous.reviewState === "excluded") {
+    return { error: "invalid" };
+  }
+
+  const mergedWorking =
+    input.action === "merge_previous"
+      ? mergeImportWorkingIntoPrevious(previous.working, ctx.current.working)
+      : convertImportTextToInstructionPreamble(previous.working, ctx.current.working.questionText);
+
+  const previousResult = await patchItem(previous, mergedWorking, previous.reviewState, "correction", previous.updatedAt);
+  if ("error" in previousResult) return { error: previousResult.error as ImportSaveError };
+
+  const excludeResult = await patchItem(
+    ctx.current,
+    ctx.current.working,
+    "excluded",
+    "excluded",
+    ctx.current.updatedAt,
+  );
+  if ("error" in excludeResult) return { error: excludeResult.error as ImportSaveError };
+
+  revalidatePath(importPath(ctx.batch.id));
+  return { ok: true, updatedAt: excludeResult.updatedAt, previousUpdatedAt: previousResult.updatedAt };
+}
+
 export async function setTheoryImportExclusionAction(itemId: string, expectedUpdatedAt: string, reason: string | null) {
   const session = await editor();
   if (!session) return { error: "permission" } as const;
@@ -2541,15 +2695,15 @@ export async function deleteAbandonedImportAction(batchId: string, deleteDrafts:
   const { data: batch } = await session.supabase.from("import_batches").select("storage_path, status").eq("id", batchId).eq("created_by", session.adminId).maybeSingle();
   if (!batch || batch.status !== "abandoned") return { error: "cleanup" };
   const storagePath = (batch.storage_path as string | null) ?? null;
+  if (storagePath) {
+    const removed = await removeImportSource(storagePath);
+    if (!removed.ok) return { error: "storage" };
+  }
   const { error } = await session.supabase.rpc("admin_delete_abandoned_import", {
     p_batch_id: batchId,
     p_delete_drafts: deleteDrafts,
   });
   if (error) return { error: "cleanup" };
-  if (storagePath) {
-    const removed = await removeImportSource(storagePath);
-    if (!removed.ok) return { error: "storage" };
-  }
   revalidatePath(importRoot, "layout");
   revalidatePath(adminRoutes.questions, "layout");
   revalidatePath(adminRoutes.examPapers, "layout");
