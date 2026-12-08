@@ -2628,3 +2628,16 @@ a.chip {
 @media (prefers-reduced-motion: reduce) {
   .workspaceLoading::before { animation: none; }
 }
+
+.spin {
+  animation: importSpin 0.85s linear infinite;
+  vertical-align: -0.15em;
+}
+
+@keyframes importSpin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin { animation: none; }
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import { MoreHorizontal } from "lucide-react";
+import { Loader2, MoreHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
@@ -147,9 +147,11 @@ export function DeleteAbandonedImportButton({ batchId }: { batchId: string }) {
 
 function useRemoval(batchId: string, itemId?: string) {
   const t = useTranslations("admin.import");
+  const router = useRouter();
   const [preview, setPreview] = useState<ImportRemovalPreview | null>(null);
   const [deleteDrafts, setDeleteDrafts] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
   const [pending, startTransition] = useTransition();
 
   const load = useCallback(() => {
@@ -163,17 +165,27 @@ function useRemoval(batchId: string, itemId?: string) {
     });
   }, [batchId, startTransition, t]);
 
-  const confirm = useCallback((deleteDraft = deleteDrafts) => {
+  const confirm = useCallback((deleteDraft = deleteDrafts, onRemoved?: () => void) => {
     setError(null);
+    setRemoving(true);
     startTransition(async () => {
-      const result = itemId
-        ? await removeImportItemAction(itemId, deleteDraft)
-        : await removeImportBatchAction(batchId, deleteDraft);
-      if (result && "error" in result) setError(t("errors.saveFailed"));
+      try {
+        const result = itemId
+          ? await removeImportItemAction(itemId, deleteDraft)
+          : await removeImportBatchAction(batchId, deleteDraft);
+        if (result && "error" in result) {
+          setError(t("errors.saveFailed"));
+          return;
+        }
+        onRemoved?.();
+        if (itemId) router.refresh();
+      } finally {
+        setRemoving(false);
+      }
     });
-  }, [batchId, deleteDrafts, itemId, startTransition, t]);
+  }, [batchId, deleteDrafts, itemId, router, startTransition, t]);
 
-  return { preview, deleteDrafts, setDeleteDrafts, error, pending, load, confirm };
+  return { preview, deleteDrafts, setDeleteDrafts, error, pending, removing, load, confirm };
 }
 
 function removalCounts(removal: ReturnType<typeof useRemoval>, itemId?: string) {
@@ -344,11 +356,17 @@ export function ImportItemRemovalDialog({
       confirmLabel={t("removeConfirm")}
       pendingLabel={t("removeWorking")}
       tone="danger"
-      pending={removal.pending && Boolean(removal.preview)}
-      confirmDisabled={removal.pending || !removal.preview}
-      onCancel={onClose}
-      onConfirm={() => removal.confirm()}
+      pending={removal.removing}
+      confirmDisabled={removal.pending || removal.removing || !removal.preview}
+      error={removal.error}
+      onCancel={() => { if (!removal.removing) onClose(); }}
+      onConfirm={() => removal.confirm(removal.deleteDrafts, onClose)}
     >
+      {removal.removing ? (
+        <p className={styles.hint} role="status">
+          <Loader2 aria-hidden="true" size={16} className={styles.spin} /> {t("removeWorking")}
+        </p>
+      ) : null}
       <RemovalImpact removal={removal} itemId={itemId} />
     </ConfirmDialog>
   );
@@ -437,7 +455,7 @@ export function ImportListMenu({
           ...(canPermanentlyDelete
             ? [{
                 key: "delete",
-                label: t("deleteImport"),
+                label: removed ? t("deleteImportPermanent") : t("deleteImport"),
                 hint: removed ? t("deleteKeepsBank") : t("deleteChoicesBody"),
                 tone: "danger" as const,
                 onSelect: () => {
@@ -473,10 +491,10 @@ function PermanentImportDelete({ batchId, onClose }: { batchId: string; onClose:
   return (
     <ConfirmDialog
       open
-      title={t("deleteImportTitle")}
+      title={t("deleteImportPermanentTitle")}
       description={`${t("deleteKeepsBank")} ${t("deleteReimportNote")}`}
       cancelLabel={t("removeCancel")}
-      confirmLabel={t("deleteConfirm")}
+      confirmLabel={t("deleteImportPermanentConfirm")}
       pendingLabel={t("deleteWorking")}
       tone="danger"
       pending={pending}
@@ -504,9 +522,18 @@ function PermanentImportDelete({ batchId, onClose }: { batchId: string; onClose:
     >
       {!preview && !error ? <p className={styles.hint}>{t("removeLoading")}</p> : null}
       {protectedItems.length ? (
-        <p className={styles.hint} data-testid="import-delete-protected">
-          {t("workspaceDeleteProtected")}: {t("deleteUnavailableUseArchive")}
-        </p>
+        <ul className={styles.warnings} data-testid="import-delete-protected">
+          {protectedItems.map((item) => (
+            <li key={`${item.itemId}-kept`}>
+              {t("impactKept", {
+                number: item.sourceNumber ?? item.sequence,
+                reason: REASONS.includes(item.reason as (typeof REASONS)[number])
+                  ? t(`keepReasons.${item.reason as (typeof REASONS)[number]}`)
+                  : t("keepReasons.missing"),
+              })}
+            </li>
+          ))}
+        </ul>
       ) : (
         <p className={styles.hint}>{t("deleteKeepsBank")}</p>
       )}
@@ -518,30 +545,50 @@ export function ImportRemovalButton({
   batchId,
   itemId,
   label,
+  onRemoved,
 }: {
   batchId: string;
   itemId?: string;
-  label: string;
+  label?: string;
+  onRemoved?: () => void;
 }) {
   const t = useTranslations("admin.import");
   const [open, setOpen] = useState(false);
   const removal = useRemoval(batchId, itemId);
+  const buttonLabel = label ?? t("removeFromImport");
 
   return (
     <>
-      <button type="button" className={common.buttonSecondary} onClick={() => { setOpen(true); removal.load(); }}>{label}</button>
+      <button
+        type="button"
+        className={common.buttonSecondary}
+        disabled={removal.removing}
+        onClick={() => { setOpen(true); removal.load(); }}
+      >
+        {buttonLabel}
+      </button>
       <ConfirmDialog
         open={open}
-        title={t("removeImpactTitle")}
+        title={itemId ? t("removeFromImport") : t("removeImpactTitle")}
+        description={itemId ? t("removeFromImportHelp") : undefined}
         cancelLabel={t("removeCancel")}
         confirmLabel={t("removeConfirm")}
         pendingLabel={t("removeWorking")}
         tone="danger"
-        pending={removal.pending && Boolean(removal.preview)}
-        confirmDisabled={removal.pending || !removal.preview}
-        onCancel={() => setOpen(false)}
-        onConfirm={() => removal.confirm()}
+        pending={removal.removing}
+        confirmDisabled={removal.pending || removal.removing || !removal.preview}
+        error={removal.error}
+        onCancel={() => { if (!removal.removing) setOpen(false); }}
+        onConfirm={() => removal.confirm(removal.deleteDrafts, () => {
+          onRemoved?.();
+          setOpen(false);
+        })}
       >
+        {removal.removing ? (
+          <p className={styles.hint} role="status">
+            <Loader2 aria-hidden="true" size={16} className={styles.spin} /> {t("removeWorking")}
+          </p>
+        ) : null}
         <RemovalImpact removal={removal} itemId={itemId} />
       </ConfirmDialog>
     </>

@@ -51,6 +51,8 @@ export type ImportBatchListItem = {
   paperSubject: string | null;
   paperYear: number | null;
   paperType: string | null;
+  /** Stored exam_papers.session for the linked paper; never inferred from the filename. */
+  paperSession: string | null;
   paperStatus: string | null;
   documentKind: ImportDocumentKind | null;
   documentRole: "questions" | "answers" | "combined" | null;
@@ -117,6 +119,7 @@ export type ImportLinkedPaper = {
   paperType: string | null;
   paperNumber: string | null;
   examBody: string | null;
+  session: string | null;
   durationMinutes: number | null;
   expectedQuestionCount: number | null;
   questionCount: number | null;
@@ -181,6 +184,7 @@ type PaperFact = {
   paperType: string | null;
   paperNumber: string | null;
   examBody: string | null;
+  session: string | null;
   durationMinutes: number | null;
   expectedQuestionCount: number | null;
   questionCount: number | null;
@@ -232,7 +236,7 @@ async function loadPaperFacts(supabase: Client, ids: string[]) {
   if (!unique.length) return facts;
   const { data } = await supabase
     .from("exam_papers")
-    .select("id, title, year, paper_type, paper_number, exam_body, duration_minutes, expected_question_count, status, subjects(name)")
+    .select("id, title, year, paper_type, paper_number, exam_body, session, duration_minutes, expected_question_count, status, subjects(name)")
     .in("id", unique);
   const { data: members, error: membersError } = await supabase
     .from("exam_paper_questions")
@@ -255,6 +259,7 @@ async function loadPaperFacts(supabase: Client, ids: string[]) {
       paperType: row.paper_type ? String(row.paper_type) : null,
       paperNumber: row.paper_number ? String(row.paper_number).trim() || null : null,
       examBody: row.exam_body ? String(row.exam_body).trim() || null : null,
+      session: row.session === "may_june" || row.session === "nov_dec" ? String(row.session) : null,
       durationMinutes: row.duration_minutes == null ? null : Number(row.duration_minutes),
       expectedQuestionCount: row.expected_question_count == null ? null : Number(row.expected_question_count),
       questionCount: membersError ? null : counts.get(id) ?? 0,
@@ -533,6 +538,7 @@ export async function listImportBatches(
       paperSubject: paper?.subject ?? null,
       paperYear: paper?.year ?? null,
       paperType: paper?.paperType ?? null,
+      paperSession: paper?.session ?? null,
       paperStatus: paper?.status ?? (hasPublishedPaper ? "published" : null),
       documentKind: importDocumentKind(kinds.get(row.id) ?? [], paper?.paperType ?? null),
       documentRole,
@@ -756,6 +762,7 @@ export async function loadImportBatch(supabase: Client, batchId: string): Promis
     paperSubject: paper?.subject ?? null,
     paperYear: paper?.year ?? null,
     paperType: paper?.paperType ?? null,
+    paperSession: paper?.session ?? null,
     paperStatus: paper?.status ?? (hasPublishedPaper ? "published" : null),
     documentKind: importDocumentKind(withOccupancy.map((item) => item.itemKind), paper?.paperType ?? null),
     documentRole,

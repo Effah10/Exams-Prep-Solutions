@@ -2722,7 +2722,24 @@ export async function cleanupImportShellsAction(batchIds: string[], confirmed: b
   });
   if (error || !Array.isArray(data)) return { error: "saveFailed" as const };
   if (confirmed) revalidatePath(importRoot, "layout");
-  return { outcomes: data as Array<{ id: string; outcome: "eligible" | "deleted" | "protected" }> };
+  return {
+    outcomes: data as Array<{ id: string; outcome: "eligible" | "deleted" | "protected"; reason?: string }>,
+  };
+}
+
+export async function hideImportsFromHistoryAction(batchIds: string[]) {
+  const session = await catalogueEditor();
+  if (!session) return { error: "permission" as const };
+  if (!Array.isArray(batchIds) || !batchIds.length || batchIds.length > 100 ||
+      batchIds.some((id) => typeof id !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id))) {
+    return { error: "invalid" as const };
+  }
+  const { error } = await session.supabase.rpc("admin_hide_imports_from_history", {
+    p_batch_ids: batchIds,
+  });
+  if (error) return { error: "saveFailed" as const };
+  revalidatePath(importRoot, "layout");
+  return { ok: true as const };
 }
 
 async function discardUnsavedImport(supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>, batchId: string) {

@@ -119,7 +119,7 @@ export function ImportWorkspaceFilters({
               {chip.label}<X size={14} aria-hidden="true" />
             </button>
           ))}
-          <button type="button" onClick={() => navigate("all")}>{t("centreClearAll")}</button>
+          <button type="button" onClick={() => navigate("all")}>{t("workspaceClear")}</button>
         </div>
       ) : null}
     </form>

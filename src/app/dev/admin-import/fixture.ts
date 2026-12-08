@@ -42,6 +42,7 @@ export const DEV_IMPORT_FIXTURE: ImportBatchRecord = {
   paperSubject: "Social Studies",
   paperYear: 2022,
   paperType: "objective",
+  paperSession: "may_june",
   paperStatus: "draft",
   documentKind: "objective",
   documentRole: null,

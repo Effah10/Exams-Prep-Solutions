@@ -25,6 +25,8 @@ export type BulkPaperRow = {
   year: number | null;
   paperType: string | null;
   typeLabel: string | null;
+  /** Translated session label; null/empty omits the session chip. */
+  sessionLabel: string | null;
   questionCount: number;
   status: QuestionState;
   href: string;
@@ -419,6 +421,7 @@ export function ExamPaperBulkList({
                 <span className={styles.chip} data-status={row.status}>
                   {t(`statuses.${row.status}`)}
                 </span>
+                {row.sessionLabel ? <span data-testid="exam-paper-session">{row.sessionLabel}</span> : null}
                 <span>{t("questionCount", { count: row.questionCount })}</span>
               </p>
             </div>

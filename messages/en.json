@@ -5346,7 +5346,7 @@
       },
       "sessions": {
         "may_june": "May/June",
-        "nov_dec": "November/December"
+        "nov_dec": "Nov/Dec"
       },
       "statuses": {
         "draft": "Draft",
@@ -6072,7 +6072,7 @@
       "centreFilters": "Filters",
       "centreSelect": "Select",
       "centreDone": "Done",
-      "centreClearAll": "Clear all",
+      "centreClearAll": "Clear filters",
       "centreRemoveFilter": "Remove filter: {filter}",
       "centreSaved": "{saved}/{total} saved",
       "centreAttention": "{count} need attention",
@@ -6098,9 +6098,23 @@
       "workspaceSelected": "{count} selected",
       "workspaceUpdated": "Updated",
       "workspaceRestoreBody": "The listed imports will return to the active list.",
-      "workspaceDeleteBody": "Only empty, unassigned imports can be deleted. The items below are checked again when you confirm.",
+      "workspaceDeleteBody": "Only empty, unassigned imports can be deleted permanently. The items below are checked again when you confirm.",
+      "workspaceDeleteEligibleCount": "{eligible} of {total} eligible for permanent deletion",
       "workspaceDeleteEligible": "Eligible",
       "workspaceDeleteProtected": "Protected",
+      "removeFromHistory": "Remove from history",
+      "removeFromHistoryTitle": "Remove from history?",
+      "removeFromHistoryBody": "These imports leave your archived history. Uploads and saved questions are not deleted.",
+      "shellProtectReasons": {
+        "has_items": "import items remain",
+        "has_answers": "answer data remains",
+        "has_paper": "linked to an exam paper",
+        "has_storage": "stored upload file remains",
+        "has_sections": "document sections remain",
+        "not_abandoned": "not archived",
+        "not_owner": "not your import",
+        "unknown": "protected by review or linkage rules"
+      },
       "workspaceClearArchivePage": "Clear eligible imports on this page",
       "listBadges": {
         "in_review": "In review",
@@ -6184,6 +6198,9 @@
       "restoreImportTitle": "Restore this import?",
       "restoreImportConfirm": "Restore import",
       "deleteImport": "Delete upload",
+      "deleteImportPermanent": "Delete upload permanently",
+      "deleteImportPermanentTitle": "Delete upload permanently?",
+      "deleteImportPermanentConfirm": "Delete permanently",
       "deleteImportTitle": "Delete this upload?",
       "deleteImpact": "Removes {filename} and its {count} staged items from the import list. Stored upload files and batch records for this upload go away.",
       "deleteKeepsBank": "Question Bank entries, exam paper memberships, and student-facing assets stay as they are.",
@@ -6209,6 +6226,10 @@
       "restoreExtractedAction": "Restore",
       "removeFromImport": "Remove from this import",
       "removeFromImportHelp": "Removes this item from the import. The bank question stays unless you choose to delete an eligible draft.",
+      "questionRemovedFromImport": "Question removed from this import.",
+      "reopenForEditing": "Reopen for editing",
+      "saveCorrections": "Save corrections",
+      "savedLockedHint": "This question is already saved. Reopen it to edit, or remove it from this import.",
       "deleteChoicesTitle": "Delete this upload?",
       "deleteChoicesBody": "Delete upload removes the batch, staging workspace, and stored files only. Question Bank entries, paper memberships, and student assets stay unless you opt in below.",
       "deletePreviewItems": "{count, plural, one {# import item} other {# import items}}",

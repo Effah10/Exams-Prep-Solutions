@@ -5044,7 +5044,7 @@
       },
       "sessions": {
         "may_june": "Mai/Juin",
-        "nov_dec": "Novembre/Décembre"
+        "nov_dec": "Nov/Déc"
       },
       "statuses": {
         "draft": "Brouillon",
@@ -6072,7 +6072,7 @@
       "centreFilters": "Filtres",
       "centreSelect": "Sélectionner",
       "centreDone": "Terminé",
-      "centreClearAll": "Tout effacer",
+      "centreClearAll": "Effacer les filtres",
       "centreRemoveFilter": "Retirer le filtre : {filter}",
       "centreSaved": "{saved}/{total} enregistrées",
       "centreAttention": "{count} à vérifier",
@@ -6098,9 +6098,23 @@
       "workspaceSelected": "{count} sélectionnés",
       "workspaceUpdated": "Mis à jour",
       "workspaceRestoreBody": "Les imports ci-dessous reviendront dans la liste active.",
-      "workspaceDeleteBody": "Seuls les imports vides et non affectés peuvent être supprimés. La liste est vérifiée à nouveau à la confirmation.",
+      "workspaceDeleteBody": "Seuls les imports vides et non affectés peuvent être supprimés définitivement. La liste est vérifiée à nouveau à la confirmation.",
+      "workspaceDeleteEligibleCount": "{eligible} sur {total} admissibles à la suppression définitive",
       "workspaceDeleteEligible": "Admissible",
       "workspaceDeleteProtected": "Protégé",
+      "removeFromHistory": "Retirer de l'historique",
+      "removeFromHistoryTitle": "Retirer de l'historique ?",
+      "removeFromHistoryBody": "Ces imports quittent votre historique archivé. Les fichiers importés et les questions enregistrées ne sont pas supprimés.",
+      "shellProtectReasons": {
+        "has_items": "des éléments d'import restent",
+        "has_answers": "des données de réponses restent",
+        "has_paper": "lié à une épreuve",
+        "has_storage": "un fichier importé reste stocké",
+        "has_sections": "des sections du document restent",
+        "not_abandoned": "pas archivé",
+        "not_owner": "pas votre import",
+        "unknown": "protégé par les règles de liaison ou de révision"
+      },
       "workspaceClearArchivePage": "Supprimer les imports admissibles sur cette page",
       "listBadges": {
         "in_review": "En révision",
@@ -6184,6 +6198,9 @@
       "restoreImportTitle": "Restaurer cet import ?",
       "restoreImportConfirm": "Restaurer l’import",
       "deleteImport": "Supprimer l'import",
+      "deleteImportPermanent": "Supprimer l'import définitivement",
+      "deleteImportPermanentTitle": "Supprimer l'import définitivement ?",
+      "deleteImportPermanentConfirm": "Supprimer définitivement",
       "deleteImportTitle": "Supprimer cet import ?",
       "deleteImpact": "{filename} et ses {count} questions de travail quitteront la liste. Le fichier téléversé sera retiré.",
       "deleteKeepsBank": "Les questions déjà dans la banque restent, sauf si vous retirez les brouillons admissibles. Les questions publiées, partagées, les épreuves publiées et les tentatives passées sont conservées.",
@@ -6208,6 +6225,10 @@
       "restoreExtractedAction": "Restaurer",
       "removeFromImport": "Retirer de cet import",
       "removeFromImportHelp": "Retire cet élément de l'import. La question de la banque reste, sauf si vous choisissez de supprimer un brouillon admissible.",
+      "questionRemovedFromImport": "Question retirée de cet import.",
+      "reopenForEditing": "Rouvrir pour modification",
+      "saveCorrections": "Enregistrer les corrections",
+      "savedLockedHint": "Cette question est déjà enregistrée. Rouvrez-la pour la modifier, ou retirez-la de cet import.",
       "deleteChoicesTitle": "Supprimer cet import ?",
       "deleteChoicesBody": "Choisissez ce qui arrive aux questions déjà enregistrées depuis cet import.",
       "deletePreviewItems": "{count, plural, one {# élément d'import} other {# éléments d'import}}",

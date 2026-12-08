@@ -184,10 +184,28 @@ test("paper workspace filters and return paths are constrained", () => {
   assert.equal(nextPaperQueueQuestionId(queue, Q3), null);
 });
 
-test("paper display names use subject, year and paper type", () => {
+test("paper display names use subject, year, optional session and paper type", () => {
   assert.equal(
     paperDisplayName({ subjectName: "Social Studies", year: 2022, typeLabel: "Objective" }),
     "Social Studies · 2022 · Objective",
+  );
+  assert.equal(
+    paperDisplayName({
+      subjectName: "Integrated Science",
+      year: 2020,
+      sessionLabel: "Nov/Dec",
+      typeLabel: "Objective",
+    }),
+    "Integrated Science · 2020 · Nov/Dec · Objective",
+  );
+  assert.equal(
+    paperDisplayName({
+      subjectName: "Integrated Science",
+      year: 2020,
+      sessionLabel: "",
+      typeLabel: "Objective",
+    }),
+    "Integrated Science · 2020 · Objective",
   );
   assert.equal(paperDisplayName({ subjectName: "Social Studies" }), "Social Studies");
   assert.equal(paperDisplayName({}), "Untitled paper");

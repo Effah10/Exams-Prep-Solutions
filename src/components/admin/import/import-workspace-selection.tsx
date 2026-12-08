@@ -4,11 +4,28 @@ import { createContext, useContext, useState, useTransition, type ReactNode } fr
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
-import { archiveImportBatchAction, cleanupImportShellsAction, restoreImportBatchAction } from "@/lib/import/import-batch-actions";
+import {
+  archiveImportBatchAction,
+  cleanupImportShellsAction,
+  hideImportsFromHistoryAction,
+  restoreImportBatchAction,
+} from "@/lib/import/import-batch-actions";
 import common from "@/components/admin/content/admin-content.module.css";
 import styles from "./import.module.css";
 
 type Document = { id: string; name: string };
+const SHELL_PROTECT_REASONS = ["has_items", "has_answers", "has_paper", "has_storage", "has_sections", "not_abandoned", "not_owner", "unknown"] as const;
+
+function shellProtectLabel(
+  t: ReturnType<typeof useTranslations<"admin.import">>,
+  reason?: string,
+  fallback?: string,
+) {
+  if (reason && SHELL_PROTECT_REASONS.includes(reason as (typeof SHELL_PROTECT_REASONS)[number])) {
+    return t(`shellProtectReasons.${reason as (typeof SHELL_PROTECT_REASONS)[number]}`);
+  }
+  return fallback ?? t("shellProtectReasons.unknown");
+}
 const Selection = createContext<{
   chosen: Set<string>;
   toggle: (id: string) => void;
@@ -50,7 +67,8 @@ export function ImportWorkspaceSelection({
   const [enabled, setEnabled] = useState(false);
   const [open, setOpen] = useState(false);
   const [results, setResults] = useState<Array<Document & { ok: boolean }>>([]);
-  const [deletePreview, setDeletePreview] = useState<Array<Document & { eligible: boolean }> | null>(null);
+  const [deletePreview, setDeletePreview] = useState<Array<Document & { eligible: boolean; reason?: string }> | null>(null);
+  const [hideOpen, setHideOpen] = useState(false);
   const [error, setError] = useState(false);
   const [scope, setScope] = useState(pageKey);
   const [pending, submit] = useTransition();
@@ -76,9 +94,30 @@ export function ImportWorkspaceSelection({
         setError(true);
         return;
       }
-      setDeletePreview(targets.map((doc) => ({
-        ...doc, eligible: result.outcomes.some((entry) => entry.id === doc.id && entry.outcome === "eligible"),
-      })));
+      setDeletePreview(targets.map((doc) => {
+        const entry = result.outcomes.find((row) => row.id === doc.id);
+        return {
+          ...doc,
+          eligible: entry?.outcome === "eligible",
+          reason: entry?.outcome === "protected" ? entry.reason : undefined,
+        };
+      }));
+    });
+  }
+
+  function hideFromHistory() {
+    setError(false);
+    submit(async () => {
+      const result = await hideImportsFromHistoryAction(documents.map((doc) => doc.id))
+        .catch(() => ({ error: "saveFailed" as const }));
+      if ("error" in result) {
+        setError(true);
+        return;
+      }
+      setResults(documents.map((doc) => ({ ...doc, ok: true })));
+      setChosen(new Set());
+      setHideOpen(false);
+      router.refresh();
     });
   }
 
@@ -141,9 +180,18 @@ export function ImportWorkspaceSelection({
           {documents.length ? <button type="button" className={common.buttonSecondary} disabled={pending} onClick={() => setOpen(true)}>
             {label}
           </button> : null}
+          {archived && documents.length ? (
+            <button type="button" className={common.buttonSecondary} disabled={pending} onClick={() => setHideOpen(true)}>
+              {t("removeFromHistory")}
+            </button>
+          ) : null}
           {archived && canDelete ? (
             <>
-              {documents.length ? <button type="button" className={common.buttonSecondary} disabled={pending} onClick={() => previewDelete(documents)}>{t("deleteImport")}</button> : null}
+              {documents.length ? (
+                <button type="button" className={common.buttonSecondary} disabled={pending} onClick={() => previewDelete(documents)}>
+                  {t("deleteImportPermanent")}
+                </button>
+              ) : null}
               <button type="button" className={common.buttonSecondary} disabled={pending} onClick={() => previewDelete(groups.flatMap((group) => group.documents))}>{labels.clearPage}</button>
             </>
           ) : null}
@@ -163,12 +211,28 @@ export function ImportWorkspaceSelection({
         onCancel={() => setOpen(false)} onConfirm={apply}>
         <ul>{documents.map((doc) => <li key={doc.id}>{doc.name}</li>)}</ul>
       </ConfirmDialog>
-      <ConfirmDialog open={deletePreview !== null} title={t("deleteImportTitle")} description={labels.deleteBody}
-        tone="danger" cancelLabel={t("removeCancel")} confirmLabel={t("deleteConfirm")} pending={pending}
+      <ConfirmDialog open={hideOpen} title={t("removeFromHistoryTitle")} description={t("removeFromHistoryBody")}
+        cancelLabel={t("removeCancel")} confirmLabel={t("removeFromHistory")} pending={pending}
+        confirmDisabled={!documents.length}
+        onCancel={() => setHideOpen(false)} onConfirm={hideFromHistory}>
+        <ul>{documents.map((doc) => <li key={doc.id}>{doc.name}</li>)}</ul>
+      </ConfirmDialog>
+      <ConfirmDialog open={deletePreview !== null} title={t("deleteImportPermanentTitle")} description={labels.deleteBody}
+        tone="danger" cancelLabel={t("removeCancel")} confirmLabel={t("deleteImportPermanentConfirm")} pending={pending}
         error={error ? t("errors.saveFailed") : null}
         confirmDisabled={!deletePreview?.some((doc) => doc.eligible)}
         onCancel={() => { setDeletePreview(null); setError(false); }} onConfirm={confirmDelete}>
-        <ul>{deletePreview?.map((doc) => <li key={doc.id}>{doc.name} · {doc.eligible ? labels.eligible : labels.protected}</li>)}</ul>
+        {deletePreview ? (
+          <p>{t("workspaceDeleteEligibleCount", {
+            eligible: deletePreview.filter((doc) => doc.eligible).length,
+            total: deletePreview.length,
+          })}</p>
+        ) : null}
+        <ul>{deletePreview?.map((doc) => (
+          <li key={doc.id}>
+            {doc.name} · {doc.eligible ? labels.eligible : shellProtectLabel(t, doc.reason, labels.protected)}
+          </li>
+        ))}</ul>
       </ConfirmDialog>
     </Selection.Provider>
   );

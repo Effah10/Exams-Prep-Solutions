@@ -147,6 +147,10 @@ export async function ExamPaperListView({
                 year: paper.year,
                 paperType: paper.paperType,
                 typeLabel,
+                sessionLabel:
+                  paper.session === "may_june" || paper.session === "nov_dec"
+                    ? t(`sessions.${paper.session}`)
+                    : null,
                 questionCount: paper.readiness.memberCount,
                 status: paper.status,
                 href,

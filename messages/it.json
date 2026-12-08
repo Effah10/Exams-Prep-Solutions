@@ -5044,7 +5044,7 @@
       },
       "sessions": {
         "may_june": "Maggio/Giugno",
-        "nov_dec": "Novembre/Dicembre"
+        "nov_dec": "Nov/Dic"
       },
       "statuses": {
         "draft": "Bozza",
@@ -6072,7 +6072,7 @@
       "centreFilters": "Filtri",
       "centreSelect": "Seleziona",
       "centreDone": "Fine",
-      "centreClearAll": "Cancella tutto",
+      "centreClearAll": "Cancella filtri",
       "centreRemoveFilter": "Rimuovi filtro: {filter}",
       "centreSaved": "{saved}/{total} salvate",
       "centreAttention": "{count} da verificare",
@@ -6098,9 +6098,23 @@
       "workspaceSelected": "{count} selezionati",
       "workspaceUpdated": "Aggiornato",
       "workspaceRestoreBody": "Le importazioni elencate torneranno nell’elenco attivo.",
-      "workspaceDeleteBody": "È possibile eliminare solo le importazioni vuote e non assegnate. L’elenco viene ricontrollato alla conferma.",
+      "workspaceDeleteBody": "È possibile eliminare definitivamente solo le importazioni vuote e non assegnate. L’elenco viene ricontrollato alla conferma.",
+      "workspaceDeleteEligibleCount": "{eligible} su {total} ammissibili all'eliminazione definitiva",
       "workspaceDeleteEligible": "Eliminabile",
       "workspaceDeleteProtected": "Protetta",
+      "removeFromHistory": "Rimuovi dalla cronologia",
+      "removeFromHistoryTitle": "Rimuovere dalla cronologia?",
+      "removeFromHistoryBody": "Questi import escono dalla cronologia archiviata. I file caricati e le domande salvate non vengono eliminati.",
+      "shellProtectReasons": {
+        "has_items": "restano elementi dell'import",
+        "has_answers": "restano dati delle risposte",
+        "has_paper": "collegato a una prova d'esame",
+        "has_storage": "resta un file caricato",
+        "has_sections": "restano sezioni del documento",
+        "not_abandoned": "non archiviato",
+        "not_owner": "non è il tuo import",
+        "unknown": "protetto da regole di collegamento o revisione"
+      },
       "workspaceClearArchivePage": "Elimina le importazioni idonee in questa pagina",
       "listBadges": {
         "in_review": "In revisione",
@@ -6177,6 +6191,9 @@
         "question_problem": "La domanda {number} deve essere corretta."
       },
       "deleteImport": "Elimina importazione",
+      "deleteImportPermanent": "Elimina importazione definitivamente",
+      "deleteImportPermanentTitle": "Eliminare definitivamente l'importazione?",
+      "deleteImportPermanentConfirm": "Elimina definitivamente",
       "archiveImport": "Archivia importazione",
       "archiveImportTitle": "Archiviare questa importazione?",
       "archiveImportBody": "L’importazione esce dall’elenco attivo. Le domande già salvate nella banca non vengono eliminate.",
@@ -6208,6 +6225,10 @@
       "restoreExtractedAction": "Ripristina",
       "removeFromImport": "Rimuovi da questo import",
       "removeFromImportHelp": "Rimuove questo elemento dall'import. La domanda in banca resta, salvo che tu scelga di eliminare una bozza ammessa.",
+      "questionRemovedFromImport": "Domanda rimossa da questo import.",
+      "reopenForEditing": "Riapri per modificare",
+      "saveCorrections": "Salva correzioni",
+      "savedLockedHint": "Questa domanda è già salvata. Riapri per modificarla oppure rimuovila da questo import.",
       "deleteChoicesTitle": "Eliminare questo import?",
       "deleteChoicesBody": "Scegli cosa succede alle domande già salvate da questo import.",
       "deletePreviewItems": "{count, plural, one {# elemento di import} other {# elementi di import}}",

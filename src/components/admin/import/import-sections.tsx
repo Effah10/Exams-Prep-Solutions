@@ -547,6 +547,10 @@ function CreatePaper({
   );
   const [subjectId, setSubjectId] = useState(matchedSubject?.id ?? "");
   const [year, setYear] = useState(section.detected.year ?? "");
+  const linkedSession = section.linkedPaper?.session;
+  const [paperSession, setPaperSession] = useState(
+    linkedSession === "may_june" || linkedSession === "nov_dec" ? linkedSession : "",
+  );
   const [paperNumber, setPaperNumber] = useState(section.detected.paperNumber ?? "");
   const [examBody, setExamBody] = useState(section.detected.examBody ?? "");
   const [expectedCount, setExpectedCount] = useState(detectedItemCount ? String(detectedItemCount) : "");
@@ -573,6 +577,7 @@ function CreatePaper({
               paperNumber,
               examBody,
               expectedQuestionCount: expectedCount,
+              session: paperSession === "may_june" || paperSession === "nov_dec" ? paperSession : null,
             });
             if ("error" in result) {
               onChanged(result.error);
@@ -618,6 +623,19 @@ function CreatePaper({
           onChange={(event) => setYear(event.target.value)}
           data-testid={`import-create-year-${section.ordinal}`}
         />
+      </label>
+      <label>
+        <span className={common.label}>{papersT("fields.session")}</span>
+        <select
+          className={common.input}
+          value={paperSession}
+          onChange={(event) => setPaperSession(event.target.value)}
+          data-testid={`import-create-session-${section.ordinal}`}
+        >
+          <option value="">{papersT("placeholders.session")}</option>
+          <option value="may_june">{papersT("sessions.may_june")}</option>
+          <option value="nov_dec">{papersT("sessions.nov_dec")}</option>
+        </select>
       </label>
       <label>
         <span className={common.label}>{t("detectedPaperType")}</span>

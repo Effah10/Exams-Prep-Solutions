@@ -598,7 +598,11 @@ export function draftFromExamPaper(record: ExamPaperRecord): ExamPaperDraft {
 export function paperDisplayName(paper: {
   subjectName?: string | null;
   year?: number | null;
+  /** Already-translated session label (e.g. May/June). Omitted when blank. */
+  sessionLabel?: string | null;
   typeLabel?: string | null;
 }) {
-  return [paper.subjectName, paper.year, paper.typeLabel].filter((part) => part !== null && part !== undefined && String(part) !== "").join(" · ") || "Untitled paper";
+  return [paper.subjectName, paper.year, paper.sessionLabel, paper.typeLabel]
+    .filter((part) => part !== null && part !== undefined && String(part).trim() !== "")
+    .join(" · ") || "Untitled paper";
 }

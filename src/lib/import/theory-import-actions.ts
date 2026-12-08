@@ -192,12 +192,14 @@ export async function createImportMixedPaperAction(input: {
   paperNumber: string;
   examBody: string;
   expectedQuestionCount?: string;
+  session?: "may_june" | "nov_dec" | null;
 }): Promise<TheoryActionResult & { paperId?: string }> {
   const session = await editor();
   if (!session) return { error: "permission" };
   const year = input.year.trim();
   if (!input.batchId || !input.subjectId || !/^\d{4}$/.test(year)) return { error: "invalid" };
   const paperNumber = input.paperNumber.trim();
+  const paperSession = input.session === "may_june" || input.session === "nov_dec" ? input.session : null;
   const expectedRaw = String(input.expectedQuestionCount ?? "").trim();
   const expectedQuestionCount = expectedRaw ? Number(expectedRaw) : null;
   if (expectedRaw && (!Number.isInteger(expectedQuestionCount) || expectedQuestionCount! < 1 || expectedQuestionCount! > 500)) {
@@ -205,11 +207,15 @@ export async function createImportMixedPaperAction(input: {
   }
   const { data: existing } = await session.supabase
     .from("exam_papers")
-    .select("id, paper_number")
+    .select("id, paper_number, session")
     .eq("subject_id", input.subjectId)
     .eq("paper_type", "mixed")
     .eq("year", Number(year));
-  const duplicate = (existing ?? []).find((paper) => String(paper.paper_number ?? "") === paperNumber);
+  const duplicate = (existing ?? []).find((paper) => {
+    if (String(paper.paper_number ?? "") !== paperNumber) return false;
+    const existingSession = paper.session === "may_june" || paper.session === "nov_dec" ? paper.session : null;
+    return existingSession === paperSession;
+  });
   if (duplicate) return { error: "duplicatePaper", paperId: String(duplicate.id) };
   const { data: created, error } = await session.supabase.rpc("admin_save_exam_paper", {
     payload: {
@@ -222,7 +228,7 @@ export async function createImportMixedPaperAction(input: {
       instructions: null,
       expected_question_count: expectedQuestionCount,
       country_code: null,
-      session: null,
+      session: paperSession,
     },
   });
   if (error || !created) return { error: error ? importSaveError(error) : "saveFailed" };
@@ -238,6 +244,8 @@ export async function createImportSectionPaperAction(input: {
   paperNumber: string;
   examBody: string;
   expectedQuestionCount?: string;
+  /** Stored exam session only — never inferred from the filename. */
+  session?: "may_june" | "nov_dec" | null;
 }): Promise<TheoryActionResult & { paperId?: string }> {
   const session = await editor();
   if (!session) return { error: "permission" };
@@ -246,6 +254,7 @@ export async function createImportSectionPaperAction(input: {
   const { data: section } = await session.supabase.from("import_batch_sections").select("id, batch_id, kind").eq("id", input.sectionId).maybeSingle();
   if (!section || (section.kind !== "objective" && section.kind !== "theory")) return { error: "invalid" };
   const paperNumber = input.paperNumber.trim();
+  const paperSession = input.session === "may_june" || input.session === "nov_dec" ? input.session : null;
   const expectedRaw = String(input.expectedQuestionCount ?? "").trim();
   const expectedQuestionCount = expectedRaw ? Number(expectedRaw) : null;
   if (expectedRaw && (!Number.isInteger(expectedQuestionCount) || expectedQuestionCount! < 1 || expectedQuestionCount! > 500)) {
@@ -253,11 +262,15 @@ export async function createImportSectionPaperAction(input: {
   }
   const { data: existing } = await session.supabase
     .from("exam_papers")
-    .select("id, title, status, paper_number")
+    .select("id, title, status, paper_number, session")
     .eq("subject_id", input.subjectId)
     .eq("paper_type", section.kind)
     .eq("year", Number(year));
-  const duplicate = (existing ?? []).find((paper) => String(paper.paper_number ?? "") === paperNumber);
+  const duplicate = (existing ?? []).find((paper) => {
+    if (String(paper.paper_number ?? "") !== paperNumber) return false;
+    const existingSession = paper.session === "may_june" || paper.session === "nov_dec" ? paper.session : null;
+    return existingSession === paperSession;
+  });
   if (duplicate) return { error: "duplicatePaper", paperId: String(duplicate.id) };
   const { data: created, error } = await session.supabase.rpc("admin_save_exam_paper", {
     payload: {
@@ -270,7 +283,7 @@ export async function createImportSectionPaperAction(input: {
       instructions: null,
       expected_question_count: expectedQuestionCount,
       country_code: null,
-      session: null,
+      session: paperSession,
     },
   });
   if (error || !created) return { error: error ? importSaveError(error) : "saveFailed" };
@@ -284,19 +297,25 @@ export async function prepareImportPaperAction(input: {
   year: string;
   paperType: "objective" | "theory";
   paperNumber: string;
+  session?: "may_june" | "nov_dec" | null;
 }): Promise<TheoryActionResult & { paperId?: string }> {
   const session = await editor();
   if (!session) return { error: "permission" };
   const year = input.year.trim();
   if (!input.subjectId || (input.paperType !== "objective" && input.paperType !== "theory") || !/^\d{4}$/.test(year)) return { error: "invalid" };
   const paperNumber = input.paperNumber.trim();
+  const paperSession = input.session === "may_june" || input.session === "nov_dec" ? input.session : null;
   const { data: existing } = await session.supabase
     .from("exam_papers")
-    .select("id, paper_number")
+    .select("id, paper_number, session")
     .eq("subject_id", input.subjectId)
     .eq("paper_type", input.paperType)
     .eq("year", Number(year));
-  const duplicate = (existing ?? []).find((paper) => String(paper.paper_number ?? "") === paperNumber);
+  const duplicate = (existing ?? []).find((paper) => {
+    if (String(paper.paper_number ?? "") !== paperNumber) return false;
+    const existingSession = paper.session === "may_june" || paper.session === "nov_dec" ? paper.session : null;
+    return existingSession === paperSession;
+  });
   if (duplicate) return { error: "duplicatePaper", paperId: String(duplicate.id) };
   const { data: created, error } = await session.supabase.rpc("admin_save_exam_paper", {
     payload: {
@@ -309,7 +328,7 @@ export async function prepareImportPaperAction(input: {
       instructions: null,
       expected_question_count: null,
       country_code: null,
-      session: null,
+      session: paperSession,
     },
   });
   if (error || !created) return { error: error ? importSaveError(error) : "saveFailed" };

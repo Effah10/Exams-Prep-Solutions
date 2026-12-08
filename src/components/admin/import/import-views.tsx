@@ -90,14 +90,22 @@ const REJECTION_KEYS = {
 
 /** The same generated name the exam paper pages show; the stored title only when details are missing. */
 export function linkedPaperLabel(
-  batch: Pick<ImportBatchListItem, "examPaperId" | "paperTitle" | "paperSubject" | "paperYear">,
+  batch: Pick<ImportBatchListItem, "examPaperId" | "paperTitle" | "paperSubject" | "paperYear" | "paperSession">,
   typeLabel: string | null,
+  sessionLabel: string | null,
   noPaper: string,
   unknown: string,
 ) {
   if (!batch.examPaperId) return noPaper;
-  const hasDetails = Boolean(batch.paperSubject || batch.paperYear || typeLabel);
-  if (hasDetails) return paperDisplayName({ subjectName: batch.paperSubject, year: batch.paperYear, typeLabel });
+  const hasDetails = Boolean(batch.paperSubject || batch.paperYear || sessionLabel || typeLabel);
+  if (hasDetails) {
+    return paperDisplayName({
+      subjectName: batch.paperSubject,
+      year: batch.paperYear,
+      sessionLabel,
+      typeLabel,
+    });
+  }
   return batch.paperTitle || unknown;
 }
 
@@ -387,9 +395,26 @@ export async function ImportListView({
                 {canEdit ? <ImportWorkspaceCheckbox id={workspace.id} name={t("workspaceSelect", { name: resume.sourceFilename })} /> : null}
                 <span className={styles.centreRowIcon}><FileText size={23} aria-hidden="true" /></span>
                 <div className={styles.centreRowMain}>
-                  <h2>{[workspace.papers?.[0]?.subject ?? paper?.paperSubject, workspace.papers?.[0]?.year ?? paper?.paperYear].filter(Boolean).join(" ") || resume.sourceFilename}</h2>
+                  <h2>{(() => {
+                    const sessionKey = workspace.papers?.[0]?.session ?? paper?.paperSession ?? null;
+                    const sessionLabel =
+                      sessionKey === "may_june" || sessionKey === "nov_dec"
+                        ? papersT(`sessions.${sessionKey}`)
+                        : null;
+                    const title = [
+                      workspace.papers?.[0]?.subject ?? paper?.paperSubject,
+                      workspace.papers?.[0]?.year ?? paper?.paperYear,
+                      sessionLabel,
+                    ].filter(Boolean).join(" · ");
+                    return title || resume.sourceFilename;
+                  })()}</h2>
                   <div className={styles.centreRowMeta}>
                     {type ? <span>{type}</span> : null}
+                    {(() => {
+                      const sessionKey = workspace.papers?.[0]?.session ?? paper?.paperSession ?? null;
+                      if (sessionKey !== "may_june" && sessionKey !== "nov_dec") return null;
+                      return <span data-testid="import-workspace-session">{papersT(`sessions.${sessionKey}`)}</span>;
+                    })()}
                     {emptyWorkspace ? (
                       <span data-testid="import-workspace-empty-progress">
                         {documents.some((batch) => batch.documentRole === "answers")
@@ -483,8 +508,13 @@ export async function ImportWorkspaceView({
   listHref?: string;
 }) {
   const t = await getTranslations("admin.import");
+  const sessionsT = await getTranslations("admin.examPapers.sessions");
+  const sessionLabel =
+    batch?.paperSession === "may_june" || batch?.paperSession === "nov_dec"
+      ? sessionsT(batch.paperSession)
+      : null;
   const paperLabel = batch
-    ? linkedPaperLabel(batch, await paperTypeLabel(batch.paperType), t("noPaper"), t("linkedPaperUnknown"))
+    ? linkedPaperLabel(batch, await paperTypeLabel(batch.paperType), sessionLabel, t("noPaper"), t("linkedPaperUnknown"))
     : null;
   if (!batch) {
     return (

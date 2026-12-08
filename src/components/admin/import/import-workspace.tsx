@@ -178,6 +178,7 @@ export function ImportWorkspace({
 }) {
   const t = useTranslations("admin.import");
   const paperTypesT = useTranslations("admin.examPapers.types");
+  const paperSessionsT = useTranslations("admin.examPapers.sessions");
   const router = useRouter();
   const [filter, setFilter] = useState<ImportListFilter>(
     () => (!initialItemId && (batch.progress?.needs ?? 0) > 0 ? "needs_review" : "all"),
@@ -186,6 +187,7 @@ export function ImportWorkspace({
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(initialItemId ?? null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [removedItemIds, setRemovedItemIds] = useState<Set<string>>(() => new Set());
   const [publishIssues, setPublishIssues] = useState<PublishIssue[] | null>(null);
   const [exactReusePreview, setExactReusePreview] = useState<ExactReusePreview | null>(null);
   const [navOpen, setNavOpen] = useState(false);
@@ -228,6 +230,15 @@ export function ImportWorkspace({
   const [, startTransition] = useTransition();
 
   useEffect(() => {
+    setRemovedItemIds(new Set());
+  }, [batch.id]);
+
+  const workspaceItems = useMemo(
+    () => batch.items.filter((item) => !removedItemIds.has(item.id)),
+    [batch.items, removedItemIds],
+  );
+
+  useEffect(() => {
     setItemTimestamps((previous) => {
       const next = { ...previous };
       for (const item of batch.items) {
@@ -246,7 +257,7 @@ export function ImportWorkspace({
   /** Bulk results are shown at once; a later page load replaces them as soon as it carries the same or a newer version. */
   const allItems = useMemo(
     () =>
-      batch.items.map((item) => {
+      workspaceItems.map((item) => {
         const override = overrides[item.id];
         const order = override ? compareImportStamps(override.updatedAt, item.updatedAt) : null;
         let effective = override && order != null && order >= 0
@@ -294,7 +305,7 @@ export function ImportWorkspace({
           : importUiStatus(effective);
         return { item: effective, status, display: status };
       }),
-    [approvalPatches, batch.items, batch.sections, overrides],
+    [approvalPatches, batch.sections, overrides, workspaceItems],
   );
 
   const scopeTotals = useMemo(() => {
@@ -853,10 +864,15 @@ export function ImportWorkspace({
   const showPaperBar = Boolean(batch.sections.length) || needsPaperLink || (hasObjective && !answersOnly);
   const allEligibleInFilterSelected =
     eligibleInFilter.length > 0 && eligibleInFilter.every((entry) => selectedIds.includes(entry.item.id));
+  const linkedSessionKey = linkedPaper?.session ?? batch.paperSession;
   const linkedPaperRichLabel = linkedPaper
     ? paperDisplayName({
         subjectName: subjects.find((subject) => subject.id === linkedPaper.subjectId)?.name ?? batch.paperSubject,
         year: linkedPaper.year ?? batch.paperYear,
+        sessionLabel:
+          linkedSessionKey === "may_june" || linkedSessionKey === "nov_dec"
+            ? paperSessionsT(linkedSessionKey)
+            : null,
         typeLabel: linkedPaper.paperType ? paperTypesT(linkedPaper.paperType as "objective") : null,
       })
     : paperName;
@@ -1908,14 +1924,14 @@ export function ImportWorkspace({
               onContinue={() => { if (nextId) requestNavigate(nextId); }}
               onDirtyChange={(dirty) => { dirtyRef.current = dirty; setEditorDirty(dirty); }}
               registerSave={(fn) => { saveCurrentRef.current = fn; }}
-              siblings={batch.items}
+              siblings={workspaceItems}
             />
           ) : current ? (
             <ReviewPanel
               key={current.id}
               batchId={batch.id}
               item={current}
-              siblings={batch.items}
+              siblings={workspaceItems}
               sections={batch.sections}
               sectionLinked={Boolean(linkedPaperId(batch, current))}
               itemUpdatedAt={itemTimestamps[current.id] ?? current.updatedAt}
@@ -1950,6 +1966,17 @@ export function ImportWorkspace({
                 if (result.reassignedToItemId) router.refresh();
               }}
               t={t}
+              onItemRemoved={(removedId) => {
+                const visible = listFor(filter, search, reviewScope).map((entry) => entry.item.id);
+                const position = visible.indexOf(removedId);
+                const nextId =
+                  position >= 0
+                    ? (visible[position + 1] ?? visible[position - 1] ?? null)
+                    : (visible[0] ?? null);
+                setRemovedItemIds((previous) => new Set(previous).add(removedId));
+                setSelectedId(nextId);
+                setNotice(t("questionRemovedFromImport"));
+              }}
             />
           ) : <p className={styles.hint}>{t("emptyFilter")}</p>}
         </div>
@@ -2171,11 +2198,13 @@ function paperRichLabel(
   paper: PaperOption,
   subjects: ImportSubjectOption[],
   typeLabel: (type: string | null) => string,
+  sessionLabel?: (session: string | null | undefined) => string,
 ) {
   const subject = subjects.find((entry) => entry.id === paper.subjectId)?.name ?? "";
   const year = paper.year != null ? String(paper.year) : "";
+  const session = sessionLabel?.(paper.session) || "";
   const type = paper.paperType ? typeLabel(paper.paperType) : "";
-  const rich = [subject, year, type].filter(Boolean).join(" · ");
+  const rich = [subject, year, session, type].filter(Boolean).join(" · ");
   return rich || paper.title;
 }
 
@@ -2195,6 +2224,7 @@ function PaperAttach({
   onAttached: () => void;
 }) {
   const t = useTranslations("admin.import");
+  const sessionsT = useTranslations("admin.examPapers.sessions");
   return (
     <form action={async (formData) => { await attachImportPaperAction(formData); onAttached(); }} className={styles.attachForm}>
       <input type="hidden" name="batchId" value={batchId} />
@@ -2207,7 +2237,12 @@ function PaperAttach({
           defaultValue={linkedPaperId ?? ""}
           options={[
             { value: "", label: t("choosePaperPlaceholder") },
-            ...papers.map((paper) => ({ value: paper.id, label: paperRichLabel(paper, subjects, typeLabel) })),
+            ...papers.map((paper) => ({
+              value: paper.id,
+              label: paperRichLabel(paper, subjects, typeLabel, (session) =>
+                session === "may_june" || session === "nov_dec" ? sessionsT(session) : "",
+              ),
+            })),
           ]}
         />
         <span className={styles.hint}>{t("linkedPaperLabel")}</span>
@@ -2237,6 +2272,7 @@ function ReviewPanel({
   onDirtyChange,
   registerSave,
   onUnsupportedResolved,
+  onItemRemoved,
   t,
 }: {
   batchId: string;
@@ -2263,6 +2299,7 @@ function ReviewPanel({
     resolvedWarnings: string[];
     reassignedToItemId?: string;
   }) => void;
+  onItemRemoved?: (itemId: string) => void;
   t: ReturnType<typeof useTranslations<"admin.import">>;
 }) {
   const router = useRouter();
@@ -2284,6 +2321,7 @@ function ReviewPanel({
   const [duplicateDecision, setDuplicateDecision] = useState(item.duplicateDecision);
   const [linkedQuestionId, setLinkedQuestionId] = useState(item.linkedQuestionId);
   const [protectedEdit, setProtectedEdit] = useState(false);
+  const [reopened, setReopened] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [latest, setLatest] = useState<{ updatedAt: string; explanation: string; answerLabel: string; working: ImportWorking; answerConfirmed: boolean } | null>(null);
   const status = importUiStatus(item);
@@ -2319,6 +2357,7 @@ function ReviewPanel({
       setDuplicateDecision(item.duplicateDecision);
       setLinkedQuestionId(item.linkedQuestionId);
       setProtectedEdit(false);
+      setReopened(false);
       setLocalError(null);
       setFieldError(null);
       setConflict(false);
@@ -2357,6 +2396,7 @@ function ReviewPanel({
     (warning) => !isImportWarningResolved(warning, acknowledged) && !isImportWarningResolved(warning, item.resolvedWarnings),
   );
   const savedToBank = item.reviewState === "saved" || Boolean(item.savedQuestionId);
+  const editingLocked = savedToBank && item.reviewState === "saved" && !reopened;
   const unsupportedPanelWarnings = savedToBank ? hardContentErrors : unsupportedAll;
 
   const buildForm = (patch: {
@@ -2422,6 +2462,7 @@ function ReviewPanel({
       setConfirmReviewOpen(false);
       setConfirmReviewAck(false);
       setLinkPaperPrompt(false);
+      setReopened(false);
     },
     onError: (error) => {
       setProtectedEdit(error === "protected");
@@ -2514,7 +2555,10 @@ function ReviewPanel({
         </span>
         <span data-testid="import-review-stamp" hidden aria-hidden="true">{itemUpdatedAt}</span>
       </div>
-      <fieldset className={styles.reviewBody} disabled={locked}>
+      {editingLocked ? (
+        <p className={styles.hint} data-testid="import-saved-locked-hint">{t("savedLockedHint")}</p>
+      ) : null}
+      <fieldset className={styles.reviewBody} disabled={locked || editingLocked}>
         <div className={styles.sectionBlock}>
           <h4 className={styles.sectionLabel}>{t("sectionQuestion")}</h4>
           {(working.sectionPreamble ?? "").trim() ? (
@@ -2777,7 +2821,7 @@ function ReviewPanel({
               resolvedWarnings={acknowledged}
               assets={working.assets ?? item.working.assets ?? []}
               siblings={siblings}
-              locked={busy || locked || savedToBank}
+              locked={busy || locked || editingLocked}
               getUpdatedAt={getUpdatedAt}
               onError={(code) => {
                 setFieldError("warning");
@@ -3081,7 +3125,7 @@ function ReviewPanel({
                 {t("restoreItem")}
               </button>
             ) : null}
-            <ImportRemovalButton batchId={batchId} itemId={item.id} label={t("removeItem")} />
+            <ImportRemovalButton batchId={batchId} itemId={item.id} onRemoved={() => onItemRemoved?.(item.id)} />
             <ImportExtractionRepairPanel
               batchId={batchId}
               item={item}
@@ -3102,16 +3146,33 @@ function ReviewPanel({
         <button type="button" className={common.buttonSecondary} disabled={!canNext || busy} onClick={onNext}>
           {t("next")} <ChevronRight aria-hidden="true" size={16} />
         </button>
-        <button
-          type="button"
-          className={common.button}
-          disabled={busy}
-          aria-busy={pendingKind === "save" || undefined}
-          data-testid="import-save"
-          onClick={saveChanges}
-        >
-          <Save aria-hidden="true" size={16} /> {pendingKind === "save" ? t("saving") : t("save")}
-        </button>
+        {editingLocked ? (
+          <button
+            type="button"
+            className={common.button}
+            disabled={busy}
+            data-testid="import-reopen-saved"
+            onClick={() => setReopened(true)}
+          >
+            {t("reopenForEditing")}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={common.button}
+            disabled={busy}
+            aria-busy={pendingKind === "save" || undefined}
+            data-testid="import-save"
+            onClick={saveChanges}
+          >
+            <Save aria-hidden="true" size={16} />{" "}
+            {pendingKind === "save"
+              ? t("saving")
+              : reopened || (savedToBank && item.reviewState !== "saved")
+                ? t("saveCorrections")
+                : t("save")}
+          </button>
+        )}
       </div>
     </section>
   );
