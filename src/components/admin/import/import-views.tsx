@@ -2,11 +2,12 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { getFormatter, getTranslations } from "next-intl/server";
 
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ChevronDown, FileText } from "lucide-react";
 import { Banner } from "@/components/admin/content/content-parts";
 import { ImportListMenu } from "@/components/admin/import/import-removal";
 import { GuidedImportWizard, type GuidedImportTargetPaper } from "@/components/admin/import/guided-import-wizard";
 import { PageTutorial } from "@/components/page-tutorial/page-tutorial";
+import { ImportCentreHeading } from "./import-centre-heading";
 import { ImportWorkspace } from "@/components/admin/import/import-workspace";
 import { ImportWorkspaceCheckbox, ImportWorkspaceSelection } from "@/components/admin/import/import-workspace-selection";
 import common from "@/components/admin/content/admin-content.module.css";
@@ -84,6 +85,7 @@ export async function ImportListView({
   archivedOnly = false,
   workspaces,
   listControls,
+  listFooter,
   filterHref = importHref,
   noFilterMatches = false,
   selectionKey,
@@ -102,6 +104,7 @@ export async function ImportListView({
   archivedOnly?: boolean;
   workspaces?: ImportWorkspaceListEntry[];
   listControls?: ReactNode;
+  listFooter?: ReactNode;
   filterHref?: string;
   noFilterMatches?: boolean;
   selectionKey?: string;
@@ -132,7 +135,11 @@ export async function ImportListView({
       return batch ? [{ id, name: batch.sourceFilename }] : [];
     }),
   })).filter((group) => group.documents.length > 0) ?? [];
-  const header = (
+  const wizard = canEdit ? <GuidedImportWizard subjects={subjects} examPaperId={examPaperId} targetPaper={targetPaper} /> : undefined;
+  const header = listControls ? (
+    <ImportCentreHeading title={t("centreTitle")} description={t("centreDescription")} newLabel={t("centreNew")}
+      closeLabel={t("centreHideWizard")} initialOpen={Boolean(examPaperId)} wizard={wizard} />
+  ) : (
     <>
       <Link href={backHref} className={common.backLink}>
         <ArrowLeft aria-hidden="true" size={15} />
@@ -157,8 +164,8 @@ export async function ImportListView({
         </div>
       </header>
       {!canEdit ? <Banner tone="info">{t("viewOnly")}</Banner> : null}
-      {canEdit ? <GuidedImportWizard subjects={subjects} examPaperId={examPaperId} targetPaper={targetPaper} /> : null}
-      {!listControls ? <nav className={styles.filters} aria-label={t("archivedFilter")} data-testid="import-archived-filter">
+      {wizard}
+      <nav className={styles.filters} aria-label={t("archivedFilter")} data-testid="import-archived-filter">
         <Link
           href={importListFilterHref(filterHref, examPaperId, false)}
           className={styles.chip}
@@ -175,8 +182,7 @@ export async function ImportListView({
         >
           {t("showArchivedImports")}
         </Link>
-      </nav> : null}
-      {listControls}
+      </nav>
     </>
   );
   const workspaceRows = (
@@ -184,7 +190,7 @@ export async function ImportListView({
       {!batches ? (
         <Banner tone="error">{t("loadError")}</Banner>
       ) : batches.length ? (
-        <div className={styles.list}>
+        <div className={workspaces ? styles.centreRows : styles.list}>
           {(workspaces ?? [{ id: "documents", batchIds: batches.map((batch) => batch.id), paperIds: [], completed: false }]).map((workspace: ImportWorkspaceListEntry) => {
             const documents = workspace.batchIds.flatMap((id) => {
               const batch = batchesById.get(id);
@@ -257,48 +263,49 @@ export async function ImportListView({
                 </article>
               );
             });
-            return <section key={workspace.id} className={styles.list} data-testid={workspaces ? "import-workspace-row" : undefined}>
-              {workspaces ? (
-                <header className={styles.row}>
-                  <div className={styles.rowMain}>
-                    <h2>{[workspace.papers?.[0]?.subject ?? paper?.paperSubject, workspace.papers?.[0]?.year ?? paper?.paperYear].filter(Boolean).join(" ") || t("workspaceUnassigned")}</h2>
-                    {canEdit && documents.length ? <ImportWorkspaceCheckbox id={workspace.id} name={t("workspaceSelect", { name: documents[0].sourceFilename })} /> : null}
-                    <p>{paperType && PAPER_TYPES.includes(paperType) ? `${papersT(`types.${paperType}`)} · ` : ""}{t("workspaceProgress", { ...counts, documents: documents.length })}</p>
-                    {workspace.updatedAt ? <p><time dateTime={workspace.updatedAt}>{format.dateTime(new Date(workspace.updatedAt), { dateStyle: "medium", timeStyle: "short" })}</time></p> : null}
-                    {workspace.paperIds.length > 1 ? workspace.paperIds.map((id, index) => {
-                      const linkedPaper = workspace.papers?.find((entry) => entry.id === id);
-                      const type = linkedPaper?.type as (typeof PAPER_TYPES)[number] | undefined;
-                      const identity = linkedPaper && [
-                        linkedPaper.title, linkedPaper.body, linkedPaper.examination, linkedPaper.session, linkedPaper.country,
-                        type && PAPER_TYPES.includes(type) ? papersT(`types.${type}`) : null, linkedPaper.number,
-                      ].filter(Boolean).join(" · ");
-                      return (
-                        <Link key={id} href={`${adminRoutes.examPapers}/${id}`} className={common.buttonSecondary}>
-                          {identity || t("workspacePaperLink", { number: index + 1 })}
-                        </Link>
-                      );
-                    }) : null}
+            if (!workspaces) return <section key={workspace.id} className={styles.list}>{documentRows}</section>;
+            if (!resume) return null;
+            const badge = archivedOnly ? "removed" : workspace.completed ? "drafts_saved"
+              : documents.every((batch) => batch.status === "failed") ? "failed" : "in_review";
+            const combined = new Set(workspace.papers?.map((entry) => entry.type)).size > 1;
+            const type = combined ? t("centrePaired")
+              : paperType && PAPER_TYPES.includes(paperType) ? papersT(`types.${paperType}`) : null;
+            return (
+              <section key={workspace.id} className={styles.centreRow} data-testid="import-workspace-row">
+                {canEdit ? <ImportWorkspaceCheckbox id={workspace.id} name={t("workspaceSelect", { name: resume.sourceFilename })} /> : null}
+                <span className={styles.centreRowIcon}><FileText size={23} aria-hidden="true" /></span>
+                <div className={styles.centreRowMain}>
+                  <h2>{[workspace.papers?.[0]?.subject ?? paper?.paperSubject, workspace.papers?.[0]?.year ?? paper?.paperYear].filter(Boolean).join(" ") || resume.sourceFilename}</h2>
+                  <div className={styles.centreRowMeta}>
+                    {type ? <span>{type}</span> : null}
+                    <span>{t("centreSaved", counts)}</span>
+                    {counts.needs > 0 ? <span className={styles.centreAttention}>{t("centreAttention", { count: counts.needs })}</span> : null}
+                    <details className={styles.centreDocuments}>
+                      <summary>{t("workspaceDocuments", { count: documents.length })}<ChevronDown size={15} aria-hidden="true" /></summary>
+                      <div className={styles.centreDocumentRows}>{documentRows}</div>
+                    </details>
                   </div>
-                  <div className={styles.rowActions}>
-                    <span className={styles.listBadge}>{workspace.completed ? t("listBadges.drafts_saved") : t("listBadges.in_review")}</span>
-                    {resume ? <Link href={`${importHref}/${resume.id}`} className={common.buttonSecondary}>{workspace.completed ? t("openImport") : t("resume")}</Link> : null}
-                  </div>
-                </header>
-              ) : null}
-              {workspaces ? <details className={styles.workspaceDocuments}><summary>{t("workspaceDocuments", { count: documents.length })}</summary>{documentRows}</details> : documentRows}
-            </section>;
+                  {workspace.updatedAt ? <time className={styles.centreDate} dateTime={workspace.updatedAt}>
+                    {t("centreUpdated", { date: format.dateTime(new Date(workspace.updatedAt), { dateStyle: "medium", timeStyle: "short" }) })}
+                  </time> : null}
+                </div>
+                <div className={styles.centreRowActions}>
+                  <span className={styles.listBadge} data-status={badge}>{archivedOnly ? t("centreArchived") : t(`listBadges.${badge}`)}</span>
+                  <Link href={`${importHref}/${resume.id}`} className={common.buttonSecondary}>
+                    {badge === "in_review" ? t("resume") : t("openImport")}
+                  </Link>
+                </div>
+              </section>
+            );
           })}
         </div>
       ) : (
-        <p className={styles.hint}>{noFilterMatches ? t("workspaceNoMatches") : t("emptyList")}</p>
+        <p className={listControls ? styles.centreEmpty : styles.hint}>{noFilterMatches ? t("workspaceNoMatches") : t("emptyList")}</p>
       )}
     </>
   );
-  return (
-    <div className={`${dash.dashboard} ${styles.page}`}>
-      {header}
-      {canEdit && workspaces ? (
-        <ImportWorkspaceSelection key={selectionKey} groups={selectableGroups} archived={archivedOnly} canDelete={canPermanentlyDelete} labels={{
+  const history = canEdit && workspaces ? (
+        <ImportWorkspaceSelection pageKey={selectionKey} groups={selectableGroups} archived={archivedOnly} canDelete={canPermanentlyDelete} labels={{
           selectAll: t("workspaceSelectAll"),
           selected: Array.from({ length: selectableGroups.length + 1 }, (_, count) => t("workspaceSelected", { count })),
           updated: t("workspaceUpdated"),
@@ -307,10 +314,14 @@ export async function ImportListView({
           eligible: t("workspaceDeleteEligible"),
           protected: t("workspaceDeleteProtected"),
           clearPage: t("workspaceClearArchivePage"),
-        }}>
+        }} toolbar={listControls}>
           {workspaceRows}
         </ImportWorkspaceSelection>
-      ) : workspaceRows}
+  ) : <>{listControls}{workspaceRows}</>;
+  return (
+    <div className={`${dash.dashboard} ${styles.page}`}>
+      {header}
+      {listControls ? <div className={styles.centreHistory}>{history}{listFooter}</div> : history}
     </div>
   );
 }

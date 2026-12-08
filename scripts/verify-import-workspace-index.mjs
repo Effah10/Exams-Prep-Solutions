@@ -119,6 +119,7 @@ try {
       releaseSlow();
       await tab.unroute(slow, undefined);
       assert.equal(await rows.count(),1);
+      await tab.getByRole("button", { name: "Select", exact: true }).click();
       await tab.getByRole("checkbox", { name: "Select all on this page" }).check({ timeout: 8000 }).catch(async (error) => {
         console.log("Workspace page controls:", await tab.locator("main input").evaluateAll((inputs) =>
           inputs.map((input) => ({ type: input.type, label: input.getAttribute("aria-label") }))));
@@ -127,8 +128,9 @@ try {
       await tab.getByRole("button", { name: "Archive import", exact: true }).click();
       await tab.getByRole("dialog").getByRole("button", { name: "Archive import", exact: true }).click();
       await tab.getByText("No workspaces match these filters.").waitFor();
-      await tab.locator('select[name="archived"]').selectOption("1");
+      await tab.getByText("Archived", { exact: true }).click();
       await rows.first().waitFor();
+      await tab.getByRole("button", { name: "Select", exact: true }).click();
       await tab.getByRole("checkbox", { name: "Select all on this page" }).check();
       await tab.getByRole("button", { name: "Restore import", exact: true }).click();
       await tab.getByRole("dialog").getByRole("button", { name: "Restore import", exact: true }).click();

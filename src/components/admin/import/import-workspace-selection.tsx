@@ -13,17 +13,27 @@ const Selection = createContext<{
   chosen: Set<string>;
   toggle: (id: string) => void;
   pending: boolean;
+  enabled: boolean;
+  toggleMode: () => void;
 } | null>(null);
 
 export function ImportWorkspaceCheckbox({ id, name }: { id: string; name: string }) {
   const selection = useContext(Selection);
-  if (!selection) return null;
+  if (!selection?.enabled) return null;
   return <input type="checkbox" aria-label={name} checked={selection.chosen.has(id)}
     onChange={() => selection.toggle(id)} disabled={selection.pending} />;
 }
 
+export function ImportWorkspaceSelectButton() {
+  const selection = useContext(Selection);
+  const t = useTranslations("admin.import");
+  if (!selection) return null;
+  return <button type="button" className={common.buttonQuiet} aria-pressed={selection.enabled} disabled={selection.pending}
+    onClick={selection.toggleMode}>{selection.enabled ? t("centreDone") : t("centreSelect")}</button>;
+}
+
 export function ImportWorkspaceSelection({
-  groups, archived, canDelete, labels, children,
+  groups, archived, canDelete, labels, toolbar, pageKey, children,
 }: {
   groups: Array<{ id: string; documents: Document[] }>;
   archived: boolean;
@@ -31,15 +41,28 @@ export function ImportWorkspaceSelection({
   labels: { selectAll: string; selected: string[]; updated: string; restoreBody: string;
     deleteBody: string; eligible: string; protected: string; clearPage: string };
   children: ReactNode;
+  toolbar?: ReactNode;
+  pageKey?: string;
 }) {
   const t = useTranslations("admin.import");
   const router = useRouter();
   const [chosen, setChosen] = useState(new Set<string>());
+  const [enabled, setEnabled] = useState(false);
   const [open, setOpen] = useState(false);
   const [results, setResults] = useState<Array<Document & { ok: boolean }>>([]);
   const [deletePreview, setDeletePreview] = useState<Array<Document & { eligible: boolean }> | null>(null);
   const [error, setError] = useState(false);
+  const [scope, setScope] = useState(pageKey);
   const [pending, submit] = useTransition();
+  if (scope !== pageKey) {
+    setScope(pageKey);
+    setChosen(new Set());
+    setEnabled(false);
+    setOpen(false);
+    setDeletePreview(null);
+    setResults([]);
+    setError(false);
+  }
   const selected = groups.filter((group) => chosen.has(group.id));
   const documents = [...new Map(selected.flatMap((group) => group.documents).map((doc) => [doc.id, doc])).values()];
   const label = archived ? t("restoreImport") : t("archiveImport");
@@ -102,21 +125,25 @@ export function ImportWorkspaceSelection({
   }
 
   return (
-    <Selection.Provider value={{ chosen, toggle, pending }}>
-      {groups.length > 0 ? (
-        <div className={styles.filters}>
+    <Selection.Provider value={{ chosen, toggle, pending, enabled, toggleMode: () => {
+      setEnabled(!enabled);
+      setChosen(new Set());
+    } }}>
+      {toolbar}
+      {enabled && groups.length > 0 ? (
+        <div className={styles.centreBulk}>
           <label>
             <input type="checkbox" aria-label={labels.selectAll} checked={selected.length === groups.length} disabled={pending}
               onChange={(event) => setChosen(event.target.checked ? new Set(groups.map((group) => group.id)) : new Set())} />
             {labels.selectAll}
           </label>
           <span aria-live="polite">{labels.selected[selected.length]}</span>
-          <button type="button" className={common.buttonSecondary} disabled={pending || !documents.length} onClick={() => setOpen(true)}>
+          {documents.length ? <button type="button" className={common.buttonSecondary} disabled={pending} onClick={() => setOpen(true)}>
             {label}
-          </button>
+          </button> : null}
           {archived && canDelete ? (
             <>
-              <button type="button" className={common.buttonSecondary} disabled={pending || !documents.length} onClick={() => previewDelete(documents)}>{t("deleteImport")}</button>
+              {documents.length ? <button type="button" className={common.buttonSecondary} disabled={pending} onClick={() => previewDelete(documents)}>{t("deleteImport")}</button> : null}
               <button type="button" className={common.buttonSecondary} disabled={pending} onClick={() => previewDelete(groups.flatMap((group) => group.documents))}>{labels.clearPage}</button>
             </>
           ) : null}

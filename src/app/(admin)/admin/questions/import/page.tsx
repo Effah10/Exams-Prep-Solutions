@@ -3,7 +3,8 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 
 import { ImportListView, type ImportWorkspaceListEntry } from "@/components/admin/import/import-views";
-import { ImportWorkspaceFilters } from "@/components/admin/import/import-workspace-filters";
+import { ImportWorkspaceDisplay, ImportWorkspaceFilters } from "@/components/admin/import/import-workspace-filters";
+import styles from "@/components/admin/import/import.module.css";
 import { getAdminContext } from "@/lib/admin/access";
 import { hasAdminPermission, hasContentDraftWrite } from "@/lib/admin/permissions";
 import { getExamPaper } from "@/lib/content/exam-paper-supabase";
@@ -66,6 +67,13 @@ export default async function AdminImportListPage({
     params.set("page", String(next));
     return `${path}?${params}`;
   };
+  const chips = [
+    subjectId ? { key: "subject", label: subjects.find((subject) => subject.id === subjectId)?.name ?? t("workspaceSubject") } : null,
+    year ? { key: "year", label: String(year) } : null,
+    status ? { key: "status", label: t(status === "completed" ? "listBadges.drafts_saved" : "listBadges.in_review") } : null,
+    historyPaperId ? { key: "historyPaper", label: t("workspacePaperOnly") } : null,
+  ].filter((chip) => chip !== null);
+  const totalPages = Math.max(1, Math.ceil((workspacePage?.total ?? 0) / size));
   return (
     <ImportListView
       batches={batches}
@@ -73,9 +81,7 @@ export default async function AdminImportListPage({
       selectionKey={pageHref(page)}
       importHref={path}
       listControls={
-        <>
-          <ImportWorkspaceFilters path={path} destination={paperId} label={t("workspaceFilters")} clearLabel={t("workspaceClear")} loadingLabel={t("workspaceLoading")}>
-            <label>{t("workspaceSearch")} <input name="q" defaultValue={search} maxLength={160} /></label>
+          <ImportWorkspaceFilters path={path} destination={paperId} search={search} archived={archivedOnly} chips={chips}>
             <label>{t("workspaceSubject")} <select name="subject" defaultValue={subjectId ?? ""}>
               <option value="">{t("workspaceAll")}</option>
               {subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
@@ -90,15 +96,8 @@ export default async function AdminImportListPage({
               <option value="in_review">{t("listBadges.in_review")}</option>
               <option value="completed">{t("listBadges.drafts_saved")}</option>
             </select></label>
-            <label>{t("archivedFilter")} <select name="archived" defaultValue={archivedOnly ? "1" : ""}>
-              <option value="">{t("showActiveImports")}</option>
-              <option value="1">{t("showArchivedImports")}</option>
-            </select></label>
-            <label>{t("workspaceDisplay")} <select name="size" defaultValue={size === 5 ? "" : size}>
-              <option value="">5</option><option>10</option><option>20</option>
-            </select></label>
             {paperId || historyPaperId ? (
-              <label className="self-center"><span>{t("workspacePaperOnly")}</span>
+              <label><span>{t("workspacePaperOnly")}</span>
                 <select name="historyPaper" defaultValue={historyPaperId ?? ""}>
                   <option value="">{t("workspaceAll")}</option>
                   <option value={historyPaperId ?? paperId ?? ""}>{t("workspacePaperOnly")}</option>
@@ -106,16 +105,18 @@ export default async function AdminImportListPage({
               </label>
             ) : null}
           </ImportWorkspaceFilters>
-          {workspacePage && workspacePage.total > 0 ? (
-            <nav aria-label={t("workspacePages")} className="flex gap-4">
-              <span>{t("workspaceRange", { first: workspacePage.workspaces.length ? (page - 1) * size + 1 : 0, last: Math.min(page * size, workspacePage.total), total: workspacePage.total })}</span>
-              {page > 1 ? <Link href={pageHref(page - 1)}>{t("workspacePrevious")}</Link> : null}
-              <span>{t("workspacePage", { page, total: Math.max(1, Math.ceil(workspacePage.total / size)) })}</span>
-              {page * size < workspacePage.total ? <Link href={pageHref(page + 1)}>{t("workspaceNext")}</Link> : null}
-            </nav>
-          ) : null}
-        </>
       }
+      listFooter={workspacePage ? (
+        <nav aria-label={t("workspacePages")} className={styles.centreFooter}>
+          <span>{t("workspaceRange", { first: workspacePage.workspaces.length ? (page - 1) * size + 1 : 0, last: workspacePage.workspaces.length ? Math.min(page * size, workspacePage.total) : 0, total: workspacePage.total })}</span>
+          <div>
+            <ImportWorkspaceDisplay size={size} label={t("workspaceDisplay")} />
+            {page > 1 ? <Link href={pageHref(page - 1)} scroll={false}>{t("workspacePrevious")}</Link> : <button disabled>{t("workspacePrevious")}</button>}
+            <span>{t("workspacePage", { page, total: totalPages })}</span>
+            {page < totalPages ? <Link className={styles.centreNext} href={pageHref(page + 1)} scroll={false}>{t("workspaceNext")}</Link> : <button disabled>{t("workspaceNext")}</button>}
+          </div>
+        </nav>
+      ) : null}
       noFilterMatches={Boolean((search || subjectId || year || status || historyPaperId || archivedOnly) && workspacePage?.total === 0)}
       canEdit={hasContentDraftWrite(context.access)}
       canPermanentlyDelete={hasAdminPermission(context.access, "content.edit")}
