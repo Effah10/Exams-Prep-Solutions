@@ -29,6 +29,10 @@ const migration = [
   "20261017120000_050_academic_rankings.sql",
   "20261017140000_051_ranking_overview.sql",
   "20261124140000_114_content_contribute_permission.sql",
+  "20261209120000_157_content_delete_and_draft_reset.sql",
+  "20261209133000_158_draft_reset_storage_paths_fix.sql",
+  "20261209150000_159_draft_reset_safety.sql",
+  "20261209160000_160_cleanup_shells_cross_uploader.sql",
 ]
   .map((file) => fs.readFileSync(path.join(process.cwd(), "supabase", "migrations", file), "utf8"))
   .join("\n");
@@ -77,12 +81,17 @@ test("TypeScript registry matches the migration registry exactly", () => {
 
 test("dependencies are added when ticking and dependents removed when unticking", () => {
   assert.deepEqual(withDependencies(["content.publish"]), ["content.view", "content.edit", "content.publish"]);
+  assert.deepEqual(withDependencies(["content.delete"]), ["content.view", "content.edit", "content.delete"]);
   assert.deepEqual(withDependencies(["support.close"]), ["support.view", "support.close"]);
   assert.deepEqual(
     withoutDependents(["support.view", "support.reply", "support.notes"], "support.view"),
     [],
   );
   assert.deepEqual(withoutDependents(["content.view", "content.edit", "content.publish"], "content.edit"), ["content.view"]);
+  assert.deepEqual(
+    withoutDependents(["content.view", "content.edit", "content.delete", "content.publish"], "content.edit"),
+    ["content.view"],
+  );
   assert.deepEqual(prunePermissions(["support.reply", "content.view"]), ["content.view"]);
 });
 

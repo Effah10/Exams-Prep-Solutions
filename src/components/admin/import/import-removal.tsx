@@ -10,6 +10,7 @@ import common from "@/components/admin/content/admin-content.module.css";
 import { ActionMenu, AdminDialog, ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
 import styles from "@/components/admin/import/import.module.css";
 import { adminRoutes } from "@/lib/constants/routes";
+import { DraftResetDialog } from "@/components/admin/import/draft-reset-dialog";
 import {
   archiveImportBatchAction,
   deleteAbandonedImportAction,
@@ -418,20 +419,20 @@ export function ImportListMenu({
   batchId,
   removed,
   canEdit,
-  canPermanentlyDelete = canEdit,
-  staticPreview = null,
-  allowCommit = true,
+  canPermanentlyDelete = false,
+  paperId,
+  paperHref,
 }: {
   batchId: string;
   removed: boolean;
   canEdit: boolean;
   canPermanentlyDelete?: boolean;
-  staticPreview?: ImportRemovalPreview | null;
-  allowCommit?: boolean;
+  paperId?: string;
+  paperHref?: string;
 }) {
   const t = useTranslations("admin.import");
-  const [open, setOpen] = useState(false);
-  const [permanent, setPermanent] = useState(false);
+  const draftResetT = useTranslations("admin.import.draftReset");
+  const [draftResetOpen, setDraftResetOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
   if (!canEdit) return null;
@@ -455,19 +456,23 @@ export function ImportListMenu({
           ...(canPermanentlyDelete
             ? [{
                 key: "delete",
-                label: removed ? t("deleteImportPermanent") : t("deleteImport"),
-                hint: removed ? t("deleteKeepsBank") : t("deleteChoicesBody"),
+                label: removed ? draftResetT("menuPermanent") : draftResetT("menuDeleteReupload"),
+                hint: draftResetT("menuHint"),
                 tone: "danger" as const,
-                onSelect: () => {
-                  if (removed) setPermanent(true);
-                  else setOpen(true);
-                },
+                onSelect: () => setDraftResetOpen(true),
               }]
             : []),
         ]}
       />
-      <ImportRemovalDialog batchId={batchId} open={open} onClose={() => setOpen(false)} staticPreview={staticPreview} allowCommit={allowCommit} />
-      {permanent ? <PermanentImportDelete batchId={batchId} onClose={() => setPermanent(false)} /> : null}
+      <DraftResetDialog
+        open={draftResetOpen}
+        onClose={() => setDraftResetOpen(false)}
+        mode="import"
+        batchId={batchId}
+        paperId={paperId}
+        canChoosePaperReset={Boolean(paperId)}
+        paperHref={paperHref}
+      />
       {archiveOpen ? <ImportArchiveDialog batchId={batchId} mode="archive" onClose={() => setArchiveOpen(false)} /> : null}
       {restoreOpen ? <ImportArchiveDialog batchId={batchId} mode="restore" onClose={() => setRestoreOpen(false)} /> : null}
     </>

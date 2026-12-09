@@ -62,6 +62,7 @@ export async function ExamPaperListView({
   yearOptions = [],
   canEdit,
   canChangeStatus = canEdit,
+  canPermanentlyDelete = false,
   notice,
   paperHref,
   newHref = `${adminRoutes.examPapers}/new`,
@@ -77,6 +78,7 @@ export async function ExamPaperListView({
   yearOptions?: number[];
   canEdit: boolean;
   canChangeStatus?: boolean;
+  canPermanentlyDelete?: boolean;
   notice?: ExamPaperNotice;
   paperHref?: (id: string) => string;
   newHref?: string;
@@ -135,11 +137,11 @@ export async function ExamPaperListView({
               const href = paperHref
                 ? paperHref(paper.id)
                 : `${adminRoutes.examPapers}/${paper.id}${from ? `?from=${encodeURIComponent(from)}` : ""}`;
-              const canDeleteEmptyDraft =
-                canChangeStatus &&
+              const canDeleteDraft =
+                canPermanentlyDelete &&
                 paper.status === "draft" &&
-                paper.readiness.deleteBlocker === null &&
-                paper.readiness.memberCount === 0;
+                paper.readiness.deleteBlocker !== "published" &&
+                paper.readiness.deleteBlocker !== "archived";
               return {
                 id: paper.id,
                 name,
@@ -154,7 +156,7 @@ export async function ExamPaperListView({
                 questionCount: paper.readiness.memberCount,
                 status: paper.status,
                 href,
-                canDelete: canDeleteEmptyDraft,
+                canDelete: canDeleteDraft,
                 filterQuery: from,
               } satisfies BulkPaperRow;
             })}

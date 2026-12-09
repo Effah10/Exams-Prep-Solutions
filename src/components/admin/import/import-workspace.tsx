@@ -13,6 +13,7 @@ import { ActionMenu, ConfirmDialog } from "@/components/admin/content/exam-paper
 import styles from "@/components/admin/import/import.module.css";
 import { AssetLightbox } from "@/components/admin/import/asset-lightbox";
 import { AttachAnswersForm, ImportAnswersReview } from "@/components/admin/import/import-answers-review";
+import { DraftResetDialog } from "@/components/admin/import/draft-reset-dialog";
 import { ImportArchiveDialog, ImportRemovalButton } from "@/components/admin/import/import-removal";
 import { ImportSections } from "@/components/admin/import/import-sections";
 import { TheoryReview } from "@/components/admin/import/import-theory-review";
@@ -159,6 +160,8 @@ export function ImportWorkspace({
   paperHref,
   paperLabel,
   resume = false,
+  canPermanentlyDelete = false,
+  destinationPaperId,
   updateItemAction = updateImportItemAction,
   saveItemAction = saveImportItemAction,
   externalTimestamps,
@@ -172,11 +175,14 @@ export function ImportWorkspace({
   paperHref?: string;
   paperLabel?: string;
   resume?: boolean;
+  canPermanentlyDelete?: boolean;
+  destinationPaperId?: string;
   updateItemAction?: UpdateImportItemFn;
   saveItemAction?: UpdateImportItemFn;
   externalTimestamps?: Record<string, string>;
 }) {
   const t = useTranslations("admin.import");
+  const draftResetT = useTranslations("admin.import.draftReset");
   const paperTypesT = useTranslations("admin.examPapers.types");
   const paperSessionsT = useTranslations("admin.examPapers.sessions");
   const router = useRouter();
@@ -204,6 +210,7 @@ export function ImportWorkspace({
     allIds: string[];
     hiddenCount: number;
   } | null>(null);
+  const [draftResetOpen, setDraftResetOpen] = useState(false);
   const [reparsePreview, setReparsePreview] = useState<ImportReparsePreview | null>(null);
   const [reparseBusy, setReparseBusy] = useState(false);
   const [theoryReprocessPreview, setTheoryReprocessPreview] = useState<TheoryReprocessPreview | null>(null);
@@ -1122,6 +1129,16 @@ export function ImportWorkspace({
           },
         ]
       : []),
+    ...(canPermanentlyDelete
+      ? [{
+          key: "draft-reset",
+          label: destinationPaperId || batch.examPaperId ? draftResetT("menuDeleteReupload") : draftResetT("menuDeleteImport"),
+          hint: draftResetT("menuHint"),
+          tone: "danger" as const,
+          disabled: busy,
+          onSelect: () => setDraftResetOpen(true),
+        }]
+      : []),
     { key: "archive", label: t(batch.status === "abandoned" ? "restoreImport" : "archiveImport"), disabled: busy, onSelect: () => setRemoveOpen(true) },
   ];
 
@@ -1323,6 +1340,16 @@ export function ImportWorkspace({
         </div>
       </header>
       {removeOpen ? <ImportArchiveDialog batchId={batch.id} mode={batch.status === "abandoned" ? "restore" : "archive"} onClose={() => setRemoveOpen(false)} /> : null}
+      <DraftResetDialog
+        open={draftResetOpen}
+        onClose={() => setDraftResetOpen(false)}
+        onDeleted={() => router.push(listHref)}
+        mode="import"
+        batchId={batch.id}
+        paperId={destinationPaperId ?? batch.examPaperId ?? undefined}
+        canChoosePaperReset={Boolean(destinationPaperId ?? batch.examPaperId)}
+        paperHref={paperHref}
+      />
       <ConfirmDialog
         open={reparsePreview !== null}
         title={t("reparse.title")}

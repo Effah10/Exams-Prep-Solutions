@@ -4689,7 +4689,11 @@
           },
           "edit": {
             "label": "Edit content",
-            "hint": "Create and edit subjects, topics and draft questions, and manage draft papers including deletion."
+            "hint": "Create and edit subjects, topics and draft questions, and manage draft papers."
+          },
+          "delete": {
+            "label": "Delete content",
+            "hint": "Permanently delete eligible imports, empty draft exam papers, draft papers with their exclusive imports, and exclusive draft bank questions. Includes Delete and reupload. Does not grant publish or withdraw."
           },
           "publish": {
             "label": "Publish questions",
@@ -5148,6 +5152,10 @@
       "removedNotice": "Question removed from this paper. It stays in the Question Bank.",
       "deleteTitle": "Delete this paper?",
       "deleteBody": "Its questions will remain in the Question Bank.",
+      "draftReset": {
+        "menuLabel": "Delete and re-upload",
+        "menuHint": "Deletes this draft paper, linked imports, and stored files so you can import again."
+      },
       "deleteMenuHint": "Its questions stay in the Question Bank.",
       "deleteNeedsPublish": "Publication permission is required to delete a paper that has been published before.",
       "publishConfirmTitle": "Publish this paper?",
@@ -6253,6 +6261,51 @@
       "savedLockedHint": "This question is already saved. Reopen it to edit, or remove it from this import.",
       "deleteChoicesTitle": "Delete this upload?",
       "deleteChoicesBody": "Delete upload removes the batch, staging workspace, and stored files only. Question Bank entries, paper memberships, and student assets stay unless you opt in below.",
+      "draftReset": {
+        "menuDeleteReupload": "Delete and re-upload",
+        "menuDeleteImport": "Delete this import",
+        "menuPermanent": "Delete permanently",
+        "menuHint": "Removes stored files and eligible draft data so you can import again.",
+        "titleImport": "Delete import and re-upload?",
+        "titlePaper": "Delete draft paper and re-upload?",
+        "lede": "Review what will be removed. The same file can be imported again after deletion.",
+        "loading": "Loading preview…",
+        "modeLegend": "Deletion scope",
+        "choiceImportOnly": "Delete this import only",
+        "choicePaperAndImports": "Delete draft paper and its imports",
+        "paperLine": "{subject} · {year} · {session} · {type}",
+        "paperId": "Paper ID: {id}",
+        "sessionUnspecified": "Session not specified",
+        "importLine": "{filename} — {count, plural, one {# item} other {# items}} · {status} · {id}",
+        "sharedImport": "{filename} — {reason}",
+        "sharedImportReason": "shared with another paper; kept",
+        "countsHeading": "Summary",
+        "countsLine": "{uploads, plural, one {# stored file} other {# stored files}} · {imports, plural, one {# import} other {# imports}} · {memberships, plural, one {# paper membership} other {# paper memberships}} · {questionsToDelete, plural, one {# draft question to delete} other {# draft questions to delete}} · {questionsToKeep, plural, one {# question kept} other {# questions kept}}",
+        "questionDelete": "Q{number} — delete draft {id}",
+        "questionKeep": "Q{number} — kept ({reason})",
+        "moreQuestions": "…and {count} more",
+        "withdrawFirst": "Withdraw published content first, then delete and re-upload.",
+        "liveQuestion": "Q{number} — {status}",
+        "openPaper": "Open exam paper",
+        "notFound": "This import or paper is already gone.",
+        "confirm": "Delete and clear for re-upload",
+        "deleting": "Deleting…",
+        "cancel": "Cancel",
+        "close": "Close",
+        "resultSummary": "Removed {imports, plural, one {# import} other {# imports}}, {uploads, plural, one {# file} other {# files}}, deleted {deleteQuestions, plural, one {# draft question} other {# draft questions}}, kept {keepQuestions, plural, one {# question} other {# questions}} in the bank.",
+        "alreadyDeleted": "It was already deleted.",
+        "storagePending": "Some stored files could not be removed yet. They stay queued for cleanup; you can re-upload now.",
+        "uploadReplacement": "Upload replacement",
+        "errors": {
+          "loadFailed": "Could not load the deletion preview.",
+          "stale_preview": "The preview changed. Review the updated summary and try again.",
+          "not_found": "Nothing matched this deletion request.",
+          "withdraw_first": "Withdraw published content first.",
+          "not_draft_paper": "Only draft papers can be deleted this way.",
+          "referenced": "This paper is still referenced elsewhere.",
+          "saveFailed": "Deletion could not be completed."
+        }
+      },
       "deletePreviewItems": "{count, plural, one {# import item} other {# import items}}",
       "deletePreviewDrafts": "{count, plural, one {# draft question can be deleted} other {# draft questions can be deleted}}",
       "deletePreviewKept": "{count, plural, one {# question will be kept} other {# questions will be kept}}",
@@ -6289,13 +6342,15 @@
       "keepReasons": {
         "linked_existing": "it was linked to a question that already existed",
         "not_draft": "it is published or archived",
+        "published_owned": "it is a published bank question created from this import — withdraw it first",
         "used_in_attempt": "a student attempt uses it",
         "other_paper": "another exam paper includes it",
         "other_import": "another import references it",
         "exam_linked": "an exam includes it",
         "paper_published": "its exam paper is published",
         "paper_archived": "its exam paper is archived",
-        "missing": "it could not be matched safely"
+        "missing": "it could not be matched safely",
+        "not_saved_here": "it was not saved from this import"
       },
       "sectionsTitle": "Document sections",
       "sectionsHint": "Link each section to a draft paper of the same type. Duration, marks and selection rules stay unknown until you set them on the paper.",

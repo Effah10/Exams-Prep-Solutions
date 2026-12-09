@@ -8,6 +8,7 @@ import { useActionState, useEffect, useId, useState, useTransition, type ReactNo
 
 import { AdminSelect, AdminSelectField } from "@/components/admin/content/admin-select";
 import { ActionMenu, AdminDialog, DetailsToggle, type ActionMenuItem } from "@/components/admin/content/exam-paper-ui";
+import { DraftResetDialog } from "@/components/admin/import/draft-reset-dialog";
 import { displayCountryName } from "@/i18n/display";
 import { COUNTRIES } from "@/lib/constants/countries";
 import {
@@ -589,7 +590,7 @@ export function ExamPaperHeader({
   editing,
   pageHref,
   statusAction,
-  deleteAction,
+  deleteAction: _deleteAction,
 }: {
   title: string;
   backHref: string;
@@ -619,7 +620,6 @@ export function ExamPaperHeader({
     if (result.error) setConfirmOpen(false);
     return result;
   }, {});
-  const [deleteState, deleteForm, deletePending] = useActionState(deleteAction, {});
   const formId = useId();
   const issuesId = useId();
   const readiness: ExamPaperReadiness = paper.readiness;
@@ -724,11 +724,16 @@ export function ExamPaperHeader({
     !publicationHasBlockingIssues(publication) &&
     publication.paperIssues.includes("confirm_questions");
   const history = Boolean(paper.firstPublishedAt || paper.lastPublishedAt);
-  const canDelete = Boolean(canDeletePaper) && paper.status === "draft" && readiness.deleteBlocker === null && (!history || publishPermission);
+  // "referenced" used to block when imports pointed at the paper; draft reset clears exclusive imports.
+  // Still block published/archived here; hard non-import refs are re-checked in the draft-reset preview.
+  const deleteBlocked =
+    readiness.deleteBlocker === "published" ||
+    readiness.deleteBlocker === "archived" ||
+    paper.status !== "draft";
+  const canDelete = Boolean(canDeletePaper) && !deleteBlocked && (!history || publishPermission);
   const deleteHint =
-    readiness.deleteBlocker === "published" ? t("deleteWithdrawFirst")
-    : readiness.deleteBlocker === "referenced" ? t("deleteReferenced")
-    : readiness.deleteBlocker === "archived" ? t("deleteArchived")
+    readiness.deleteBlocker === "published" || paper.status === "published" ? t("deleteWithdrawFirst")
+    : readiness.deleteBlocker === "archived" || paper.status === "archived" ? t("deleteArchived")
     : !canDelete ? t("deleteNeedsPublish")
     : t("deleteMenuHint");
 
@@ -940,19 +945,13 @@ export function ExamPaperHeader({
         </form>
       </AdminDialog>
 
-      <AdminDialog open={deleteOpen} title={t("deleteTitle")} description={t("deleteBody")} onClose={() => setDeleteOpen(false)}>
-        <form action={deleteForm} className={styles.dialogStack}>
-          <input type="hidden" name="id" value={paper.id} />
-          {returnQuery ? <input type="hidden" name="from" value={returnQuery} /> : null}
-          {deleteState.error ? <p className={cn(common.banner, common.bannerError)} role="alert">{t(`deleteErrors.${deleteState.error}`)}</p> : null}
-          <div className={cn(styles.dialogFoot, styles.dialogFootCenter)}>
-            <button type="button" className={cn(styles.btn, styles.btnSecondary)} onClick={() => setDeleteOpen(false)}>{t("cancel")}</button>
-            <button type="submit" className={cn(styles.btn, styles.btnDanger)} disabled={deletePending} aria-busy={deletePending || undefined}>
-              <Trash2 aria-hidden="true" size={16} /> {t("deletePaper")}
-            </button>
-          </div>
-        </form>
-      </AdminDialog>
+      <DraftResetDialog
+        open={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        onDeleted={() => router.push(backHref)}
+        mode="paper"
+        paperId={paper.id}
+      />
     </header>
   );
 }

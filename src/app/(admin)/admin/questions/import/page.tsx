@@ -132,7 +132,7 @@ export default async function AdminImportListPage({
       ) : null}
       noFilterMatches={Boolean((search || subjectId || year || status || historyPaperId || archivedOnly) && workspacePage?.total === 0)}
       canEdit={hasContentDraftWrite(context.access)}
-      canPermanentlyDelete={hasAdminPermission(context.access, "content.edit")}
+      canPermanentlyDelete={hasAdminPermission(context.access, "content.delete")}
       examPaperId={paper?.id ?? paperId ?? undefined}
       subjects={subjects}
       archivedOnly={archivedOnly}

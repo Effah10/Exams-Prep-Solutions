@@ -4689,7 +4689,11 @@
           },
           "edit": {
             "label": "Modifier le contenu",
-            "hint": "Créer et modifier matières, thèmes et questions en brouillon, et gérer les épreuves en brouillon y compris la suppression."
+            "hint": "Créer et modifier matières, thèmes et questions en brouillon, et gérer les épreuves en brouillon."
+          },
+          "delete": {
+            "label": "Supprimer le contenu",
+            "hint": "Supprimer définitivement les imports admissibles, les épreuves brouillon vides, les épreuves brouillon avec leurs imports exclusifs et les questions brouillon exclusives. Inclut Supprimer et réimporter. N’accorde pas la publication ni le retrait."
           },
           "publish": {
             "label": "Publier des questions",
@@ -4846,6 +4850,10 @@
       "removedNotice": "Question retirée de cette épreuve. Elle reste dans la banque de questions.",
       "deleteTitle": "Supprimer cette épreuve ?",
       "deleteBody": "Ses questions resteront dans la banque de questions.",
+      "draftReset": {
+        "menuLabel": "Supprimer et réimporter",
+        "menuHint": "Supprime cette épreuve brouillon, les imports liés et les fichiers stockés pour permettre un nouvel import."
+      },
       "deleteMenuHint": "Ses questions restent dans la banque de questions.",
       "deleteNeedsPublish": "L’autorisation de publication est requise pour supprimer une épreuve déjà publiée.",
       "publishConfirmTitle": "Publier cette épreuve ?",
@@ -6252,6 +6260,51 @@
       "savedLockedHint": "Cette question est déjà enregistrée. Rouvrez-la pour la modifier, ou retirez-la de cet import.",
       "deleteChoicesTitle": "Supprimer cet import ?",
       "deleteChoicesBody": "Choisissez ce qui arrive aux questions déjà enregistrées depuis cet import.",
+      "draftReset": {
+        "menuDeleteReupload": "Supprimer et réimporter",
+        "menuDeleteImport": "Supprimer cet import",
+        "menuPermanent": "Supprimer définitivement",
+        "menuHint": "Retire les fichiers stockés et les brouillons admissibles pour permettre un nouvel import.",
+        "titleImport": "Supprimer l'import et réimporter ?",
+        "titlePaper": "Supprimer l'épreuve brouillon et réimporter ?",
+        "lede": "Vérifiez ce qui sera supprimé. Le même fichier pourra être importé à nouveau ensuite.",
+        "loading": "Chargement de l'aperçu…",
+        "modeLegend": "Portée de la suppression",
+        "choiceImportOnly": "Supprimer cet import seulement",
+        "choicePaperAndImports": "Supprimer l'épreuve brouillon et ses imports",
+        "paperLine": "{subject} · {year} · {session} · {type}",
+        "paperId": "ID épreuve : {id}",
+        "sessionUnspecified": "Session non précisée",
+        "importLine": "{filename} — {count, plural, one {# élément} other {# éléments}} · {status} · {id}",
+        "sharedImport": "{filename} — {reason}",
+        "sharedImportReason": "partagé avec une autre épreuve ; conservé",
+        "countsHeading": "Résumé",
+        "countsLine": "{uploads, plural, one {# fichier stocké} other {# fichiers stockés}} · {imports, plural, one {# import} other {# imports}} · {memberships, plural, one {# rattachement} other {# rattachements}} · {questionsToDelete, plural, one {# brouillon à supprimer} other {# brouillons à supprimer}} · {questionsToKeep, plural, one {# question conservée} other {# questions conservées}}",
+        "questionDelete": "Q{number} — supprimer le brouillon {id}",
+        "questionKeep": "Q{number} — conservée ({reason})",
+        "moreQuestions": "…et {count} de plus",
+        "withdrawFirst": "Retirez d'abord le contenu publié, puis supprimez et réimportez.",
+        "liveQuestion": "Q{number} — {status}",
+        "openPaper": "Ouvrir l'épreuve",
+        "notFound": "Cet import ou cette épreuve a déjà été supprimé.",
+        "confirm": "Supprimer et préparer la réimportation",
+        "deleting": "Suppression…",
+        "cancel": "Annuler",
+        "close": "Fermer",
+        "resultSummary": "{imports, plural, one {# import retiré} other {# imports retirés}}, {uploads, plural, one {# fichier retiré} other {# fichiers retirés}}, {deleteQuestions, plural, one {# brouillon supprimé} other {# brouillons supprimés}}, {keepQuestions, plural, one {# question conservée} other {# questions conservées}} dans la banque.",
+        "alreadyDeleted": "C'était déjà supprimé.",
+        "storagePending": "Certains fichiers n'ont pas pu être retirés tout de suite. Ils restent en file d'attente ; vous pouvez réimporter maintenant.",
+        "uploadReplacement": "Importer un remplacement",
+        "errors": {
+          "loadFailed": "Impossible de charger l'aperçu de suppression.",
+          "stale_preview": "L'aperçu a changé. Vérifiez le nouveau résumé et réessayez.",
+          "not_found": "Aucun élément ne correspond à cette demande.",
+          "withdraw_first": "Retirez d'abord le contenu publié.",
+          "not_draft_paper": "Seules les épreuves brouillon peuvent être supprimées ainsi.",
+          "referenced": "Cette épreuve est encore référencée ailleurs.",
+          "saveFailed": "La suppression n'a pas abouti."
+        }
+      },
       "deletePreviewItems": "{count, plural, one {# élément d'import} other {# éléments d'import}}",
       "deletePreviewDrafts": "{count, plural, one {# question brouillon peut être supprimée} other {# questions brouillon peuvent être supprimées}}",
       "deletePreviewKept": "{count, plural, one {# question sera conservée} other {# questions seront conservées}}",
@@ -6288,13 +6341,15 @@
       "keepReasons": {
         "linked_existing": "liée à une question déjà existante",
         "not_draft": "publiée ou archivée",
+        "published_owned": "question publiée créée depuis cet import — retirez-la d’abord",
         "used_in_attempt": "utilisée dans une tentative",
         "other_paper": "présente sur une autre épreuve",
         "other_import": "référencée par un autre import",
         "exam_linked": "incluse dans un examen",
         "paper_published": "épreuve publiée",
         "paper_archived": "épreuve archivée",
-        "missing": "correspondance incertaine"
+        "missing": "correspondance incertaine",
+        "not_saved_here": "non enregistrée depuis cet import"
       },
       "sectionsTitle": "Sections du document",
       "sectionsHint": "Reliez chaque section à une épreuve brouillon du même type. La durée, les points et la règle de sélection restent inconnus tant que vous ne les indiquez pas sur l’épreuve.",

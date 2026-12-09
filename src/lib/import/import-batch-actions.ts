@@ -153,6 +153,17 @@ async function catalogueEditor(): Promise<{ supabase: Awaited<ReturnType<typeof 
   return { supabase, adminId: gate.auth.profile.id };
 }
 
+async function contentDeleter(): Promise<{ supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>; adminId: string } | null> {
+  if (isImportHarnessActive()) {
+    const { harnessEditor } = await loadHarnessDb();
+    return harnessEditor() as unknown as { supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>; adminId: string };
+  }
+  const gate = await requireAdminPermission("content.delete");
+  if (!gate.ok) return null;
+  const supabase = await createSupabaseServerClient();
+  return { supabase, adminId: gate.auth.profile.id };
+}
+
 function parseWorking(raw: FormData): ImportWorking {
   const options = JSON.parse(String(raw.get("optionsJson") ?? "[]")) as ImportWorking["options"];
   let assets: ImportWorking["assets"];
@@ -464,7 +475,7 @@ async function uploadImportDocxActionBody(_previous: ImportUploadState, formData
     logImportUploadFailure("stage", error);
     const code = classifyImportUploadFailure(error);
     await removeImportSource(storagePath);
-    await discardUnsavedImport(session.supabase, batchId);
+    await discardUnsavedImport(batchId);
     return { error: code, failureStage: "stage", referenceId: batchId };
   }
 
@@ -776,14 +787,14 @@ export async function finalizeImportPdfSignedUploadAction(input: {
 
   const downloaded = await downloadImportPdfForFinalize(storagePath);
   if (!downloaded.ok) {
-    await discardUnsavedImport(session.supabase, input.batchId);
+    await discardUnsavedImport(input.batchId);
     await removeImportPdfObject(storagePath);
     return { error: downloaded.error === "file_too_large" ? "file_too_large" : "storageFailed" };
   }
   const bytes = downloaded.bytes;
   const sha256 = sha256Hex(bytes);
   if (typeof batch.source_sha256 === "string" && batch.source_sha256.toLowerCase() !== sha256) {
-    await discardUnsavedImport(session.supabase, input.batchId);
+    await discardUnsavedImport(input.batchId);
     await removeImportPdfObject(storagePath);
     return { error: "uploadFailed" };
   }
@@ -801,7 +812,7 @@ export async function finalizeImportPdfSignedUploadAction(input: {
       skipInsert: true,
     });
     if (answerResult.error) {
-      await discardUnsavedImport(session.supabase, input.batchId);
+      await discardUnsavedImport(input.batchId);
       await removeImportPdfObject(storagePath);
       return { error: answerResult.error };
     }
@@ -812,13 +823,13 @@ export async function finalizeImportPdfSignedUploadAction(input: {
   const pdf = await extractImportPdf(bytes);
   if (pdf.status === "rejected") {
     logImportUploadFailure("parse", new Error(pdf.code));
-    await discardUnsavedImport(session.supabase, input.batchId);
+    await discardUnsavedImport(input.batchId);
     await removeImportPdfObject(storagePath);
     return { error: pdf.code === "scanned" ? "needsOcr" : pdf.code };
   }
   const objective = extractQuestions(blocksFromPlainText(pdf.text));
   if (objective.questions.length === 0) {
-    await discardUnsavedImport(session.supabase, input.batchId);
+    await discardUnsavedImport(input.batchId);
     await removeImportPdfObject(storagePath);
     return { error: "unreadable" };
   }
@@ -851,7 +862,7 @@ export async function finalizeImportPdfSignedUploadAction(input: {
   } catch (error) {
     logImportUploadFailure("stage", error);
     const code = classifyImportUploadFailure(error);
-    await discardUnsavedImport(session.supabase, input.batchId);
+    await discardUnsavedImport(input.batchId);
     await removeImportPdfObject(storagePath);
     return { error: code };
   }
@@ -886,7 +897,7 @@ export async function abortImportPdfSignedUploadAction(batchId: string): Promise
   if (!batch || batch.created_by !== session.adminId) return { error: "permission" };
   if (batch.status !== "uploaded") return { error: "invalid" };
   const storagePath = typeof batch.storage_path === "string" ? batch.storage_path : null;
-  await discardUnsavedImport(session.supabase, batchId);
+  await discardUnsavedImport(batchId);
   await removeImportPdfObject(storagePath);
   revalidatePath(importRoot);
   return { ok: true };
@@ -2690,7 +2701,7 @@ export async function publishImportPaperAction(batchId: string): Promise<{ ok: t
 }
 
 export async function deleteAbandonedImportAction(batchId: string, deleteDrafts: boolean): Promise<{ ok: true } | { error: "permission" | "storage" | "cleanup" }> {
-  const session = await catalogueEditor();
+  const session = await contentDeleter();
   if (!session) return { error: "permission" };
   const { data: batch } = await session.supabase.from("import_batches").select("storage_path, status").eq("id", batchId).eq("created_by", session.adminId).maybeSingle();
   if (!batch || batch.status !== "abandoned") return { error: "cleanup" };
@@ -2711,7 +2722,7 @@ export async function deleteAbandonedImportAction(batchId: string, deleteDrafts:
 }
 
 export async function cleanupImportShellsAction(batchIds: string[], confirmed: boolean) {
-  const session = await catalogueEditor();
+  const session = await contentDeleter();
   if (!session) return { error: "permission" as const };
   if (!Array.isArray(batchIds) || !batchIds.length || batchIds.length > 100 ||
       batchIds.some((id) => typeof id !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id))) {
@@ -2751,7 +2762,10 @@ export async function hideImportsFromHistoryAction(batchIds: string[]) {
   };
 }
 
-async function discardUnsavedImport(supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>, batchId: string) {
+async function discardUnsavedImport(batchId: string) {
+  const session = await contentDeleter();
+  if (!session) return false;
+  const supabase = session.supabase;
   const { count } = await supabase
     .from("import_batch_items")
     .select("id", { count: "exact", head: true })
@@ -2776,11 +2790,11 @@ async function discardUnsavedImport(supabase: Awaited<ReturnType<typeof createSu
 async function retireEmptyFailedImport(supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>, batchId: string, adminId: string) {
   const { data: batch } = await supabase.from("import_batches").select("status").eq("id", batchId).eq("created_by", adminId).maybeSingle();
   if (batch?.status !== "failed") return;
-  await discardUnsavedImport(supabase, batchId);
+  await discardUnsavedImport(batchId);
 }
 
 export async function removeFailedImportAction(batchId: string): Promise<{ ok: true } | { error: "permission" | "storage" | "cleanup" }> {
-  const session = await catalogueEditor();
+  const session = await contentDeleter();
   if (!session) return { error: "permission" };
   const { data: batch } = await session.supabase.from("import_batches").select("status, storage_path").eq("id", batchId).eq("created_by", session.adminId).maybeSingle();
   if (!batch || batch.status !== "failed") return { error: "cleanup" };
@@ -2821,7 +2835,7 @@ export async function previewImportRemovalAction(batchId: string): Promise<{ err
 }
 
 export async function removeImportItemAction(itemId: string, deleteDraft: boolean) {
-  const session = await catalogueEditor();
+  const session = await contentDeleter();
   if (!session) return { error: "permission" as const };
   const { data: row } = await session.supabase.from("import_batch_items").select("item_kind").eq("id", itemId).maybeSingle();
   const { error } = row?.item_kind === "theory"
@@ -2841,7 +2855,7 @@ export async function removeImportItemAction(itemId: string, deleteDraft: boolea
 }
 
 export async function removeImportBatchAction(batchId: string, deleteDrafts: boolean) {
-  const session = await catalogueEditor();
+  const session = await contentDeleter();
   if (!session) return { error: "permission" as const };
   const { data, error } = await session.supabase.rpc("admin_remove_import_batch", {
     p_batch_id: batchId,
@@ -2860,4 +2874,366 @@ export async function removeImportBatchAction(batchId: string, deleteDrafts: boo
   revalidatePath(adminRoutes.questions, "layout");
   revalidatePath(adminRoutes.examPapers, "layout");
   redirect(importHome());
+}
+
+export type DraftResetMode = "import" | "paper";
+
+export type DraftResetCounts = {
+  uploads: number;
+  imports: number;
+  memberships: number;
+  questionsToDelete: number;
+  questionsToKeep: number;
+};
+
+export type DraftResetPaperSummary = {
+  id: string;
+  subjectId: string | null;
+  subjectName: string | null;
+  year: number | null;
+  session: string | null;
+  paperType: string | null;
+  status: string;
+  title: string | null;
+};
+
+export type DraftResetImportSummary = {
+  id: string;
+  filename: string;
+  status: string;
+  itemCount: number;
+  storagePath: string | null;
+};
+
+export type DraftResetQuestionRow = {
+  questionId: string;
+  itemId: string | null;
+  batchId: string | null;
+  sourceNumber: string | null;
+  reason?: string;
+};
+
+export type DraftResetLive = {
+  paper: { id: string; status: string; title: string | null; year: number | null; session: string | null } | null;
+  questions: Array<{ id: string; status: string; sourceNumber: string | null }>;
+};
+
+export type DraftResetExpected = {
+  mode: DraftResetMode;
+  batchIds: string[];
+  paperId: string | null;
+  deletePaper?: boolean;
+  counts: DraftResetCounts;
+};
+
+export type DraftResetPreview = {
+  mode: DraftResetMode;
+  block: string | null;
+  paper: DraftResetPaperSummary | null;
+  imports: DraftResetImportSummary[];
+  sharedImports: Array<{ id: string; filename: string; reason: string }>;
+  counts: DraftResetCounts;
+  questionsToDelete: DraftResetQuestionRow[];
+  questionsToKeep: DraftResetQuestionRow[];
+  live: DraftResetLive | null;
+  expected: DraftResetExpected;
+};
+
+export type DraftResetConfirmResult = {
+  ok: true;
+  alreadyDeleted: boolean;
+  mode: DraftResetMode;
+  counts: DraftResetCounts;
+  deletedPaperId: string | null;
+  deletedBatchIds: string[];
+  deletedQuestionIds: string[];
+  storageCleanupPending: boolean;
+};
+
+export type DraftResetConfirmError =
+  | "permission"
+  | "invalid"
+  | "not_found"
+  | "stale_preview"
+  | "withdraw_first"
+  | "not_draft_paper"
+  | "referenced"
+  | "saveFailed";
+
+function parseDraftResetCounts(raw: unknown): DraftResetCounts {
+  const counts = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  return {
+    uploads: Number(counts.uploads ?? 0),
+    imports: Number(counts.imports ?? 0),
+    memberships: Number(counts.memberships ?? 0),
+    questionsToDelete: Number(counts.questionsToDelete ?? 0),
+    questionsToKeep: Number(counts.questionsToKeep ?? 0),
+  };
+}
+
+function parseDraftResetPreview(payload: Record<string, unknown>): DraftResetPreview {
+  const paperRaw = payload.paper;
+  const paper =
+    paperRaw && typeof paperRaw === "object"
+      ? {
+          id: String((paperRaw as { id?: string }).id ?? ""),
+          subjectId: (paperRaw as { subjectId?: string | null }).subjectId
+            ? String((paperRaw as { subjectId?: string }).subjectId)
+            : null,
+          subjectName: (paperRaw as { subjectName?: string | null }).subjectName
+            ? String((paperRaw as { subjectName?: string }).subjectName)
+            : null,
+          year:
+            (paperRaw as { year?: number | null }).year == null
+              ? null
+              : Number((paperRaw as { year?: number }).year),
+          session: (paperRaw as { session?: string | null }).session
+            ? String((paperRaw as { session?: string }).session)
+            : null,
+          paperType: (paperRaw as { paperType?: string | null }).paperType
+            ? String((paperRaw as { paperType?: string }).paperType)
+            : null,
+          status: String((paperRaw as { status?: string }).status ?? ""),
+          title: (paperRaw as { title?: string | null }).title ? String((paperRaw as { title?: string }).title) : null,
+        }
+      : null;
+
+  const imports = Array.isArray(payload.imports)
+    ? payload.imports.flatMap((row) => {
+        if (!row || typeof row !== "object") return [];
+        const entry = row as Record<string, unknown>;
+        return [{
+          id: String(entry.id ?? ""),
+          filename: String(entry.filename ?? ""),
+          status: String(entry.status ?? ""),
+          itemCount: Number(entry.itemCount ?? 0),
+          storagePath: entry.storagePath ? String(entry.storagePath) : null,
+        }];
+      })
+    : [];
+
+  const sharedImports = Array.isArray(payload.sharedImports)
+    ? payload.sharedImports.flatMap((row) => {
+        if (!row || typeof row !== "object") return [];
+        const entry = row as Record<string, unknown>;
+        return [{
+          id: String(entry.id ?? ""),
+          filename: String(entry.filename ?? ""),
+          reason: String(entry.reason ?? ""),
+        }];
+      })
+    : [];
+
+  const mapQuestionRows = (rows: unknown): DraftResetQuestionRow[] =>
+    Array.isArray(rows)
+      ? rows.flatMap((row) => {
+          if (!row || typeof row !== "object") return [];
+          const entry = row as Record<string, unknown>;
+          return [{
+            questionId: String(entry.questionId ?? ""),
+            itemId: entry.itemId ? String(entry.itemId) : null,
+            batchId: entry.batchId ? String(entry.batchId) : null,
+            sourceNumber: entry.sourceNumber == null ? null : String(entry.sourceNumber),
+            reason: entry.reason ? String(entry.reason) : undefined,
+          }];
+        })
+      : [];
+
+  const expectedRaw = payload.expected && typeof payload.expected === "object" ? (payload.expected as Record<string, unknown>) : {};
+  const batchIds = Array.isArray(expectedRaw.batchIds)
+    ? expectedRaw.batchIds.map((id) => String(id)).filter(Boolean)
+  : [];
+  const expected: DraftResetExpected = {
+    mode: (expectedRaw.mode === "paper" ? "paper" : "import") as DraftResetMode,
+    batchIds,
+    paperId: expectedRaw.paperId ? String(expectedRaw.paperId) : null,
+    deletePaper: expectedRaw.deletePaper === true,
+    counts: parseDraftResetCounts(expectedRaw.counts),
+  };
+
+  const liveRaw = payload.live;
+  let live: DraftResetLive | null = null;
+  if (liveRaw && typeof liveRaw === "object") {
+    const liveObj = liveRaw as Record<string, unknown>;
+    const paperLive = liveObj.paper && typeof liveObj.paper === "object" ? (liveObj.paper as Record<string, unknown>) : null;
+    live = {
+      paper: paperLive
+        ? {
+            id: String(paperLive.id ?? ""),
+            status: String(paperLive.status ?? ""),
+            title: paperLive.title ? String(paperLive.title) : null,
+            year: paperLive.year == null ? null : Number(paperLive.year),
+            session: paperLive.session ? String(paperLive.session) : null,
+          }
+        : null,
+      questions: Array.isArray(liveObj.questions)
+        ? liveObj.questions.flatMap((row) => {
+            if (!row || typeof row !== "object") return [];
+            const entry = row as Record<string, unknown>;
+            return [{
+              id: String(entry.id ?? ""),
+              status: String(entry.status ?? ""),
+              sourceNumber: entry.sourceNumber == null ? null : String(entry.sourceNumber),
+            }];
+          })
+        : [],
+    };
+  }
+
+  return {
+    mode: payload.mode === "paper" ? "paper" : "import",
+    block: payload.block == null ? null : String(payload.block),
+    paper,
+    imports,
+    sharedImports,
+    counts: parseDraftResetCounts(payload.counts),
+    questionsToDelete: mapQuestionRows(payload.questionsToDelete),
+    questionsToKeep: mapQuestionRows(payload.questionsToKeep),
+    live,
+    expected,
+  };
+}
+
+function draftResetRpcIds(input: { mode: DraftResetMode; batchId?: string; paperId?: string }) {
+  if (input.mode === "import") {
+    if (!input.batchId || !/^[0-9a-f-]{36}$/i.test(input.batchId)) return null;
+    return { p_mode: input.mode, p_batch_id: input.batchId, p_paper_id: null };
+  }
+  if (!input.paperId || !/^[0-9a-f-]{36}$/i.test(input.paperId)) return null;
+  return { p_mode: input.mode, p_batch_id: null, p_paper_id: input.paperId };
+}
+
+function revalidateDraftResetPaths() {
+  revalidatePath(importRoot, "layout");
+  revalidatePath(adminRoutes.examPapers, "layout");
+  revalidatePath(adminRoutes.questions, "layout");
+}
+
+export async function previewDraftResetAction(input: {
+  mode: DraftResetMode;
+  batchId?: string;
+  paperId?: string;
+}): Promise<{ error: "permission" | "invalid" | "saveFailed" } | { ok: true; preview: DraftResetPreview }> {
+  const session = await contentDeleter();
+  if (!session) return { error: "permission" };
+  const rpcArgs = draftResetRpcIds(input);
+  if (!rpcArgs) return { error: "invalid" };
+  const { data, error } = await session.supabase.rpc("admin_preview_draft_reset", rpcArgs);
+  if (error || !data || typeof data !== "object") return { error: "saveFailed" };
+  return { ok: true, preview: parseDraftResetPreview(data as Record<string, unknown>) };
+}
+
+export async function confirmDraftResetAction(input: {
+  mode: DraftResetMode;
+  batchId?: string;
+  paperId?: string;
+  expected: DraftResetExpected;
+}): Promise<{ error: DraftResetConfirmError } | DraftResetConfirmResult> {
+  const session = await contentDeleter();
+  if (!session) return { error: "permission" };
+  const rpcArgs = draftResetRpcIds(input);
+  if (!rpcArgs) return { error: "invalid" };
+  const { data, error } = await session.supabase.rpc("admin_confirm_draft_reset", {
+    ...rpcArgs,
+    p_expected: input.expected,
+  });
+  if (error) {
+    if (error.code === "42501") return { error: "permission" };
+    return { error: "saveFailed" };
+  }
+  if (!data || typeof data !== "object") return { error: "saveFailed" };
+  const payload = data as Record<string, unknown>;
+  if (payload.ok !== true) {
+    const code = String(payload.error ?? "saveFailed");
+    if (
+      code === "not_found" ||
+      code === "stale_preview" ||
+      code === "withdraw_first" ||
+      code === "not_draft_paper" ||
+      code === "referenced"
+    ) {
+      return { error: code };
+    }
+    return { error: "saveFailed" };
+  }
+
+  const storagePaths = Array.isArray(payload.storagePaths)
+    ? [...new Set(payload.storagePaths.map((path) => String(path)).filter(Boolean))]
+    : [];
+  const clearedPaths: string[] = [];
+  let storageCleanupPending = false;
+  for (const objectPath of storagePaths) {
+    const removed = await removeImportSource(objectPath);
+    if (!removed.ok) {
+      storageCleanupPending = true;
+      await session.supabase.rpc("admin_fail_import_storage_cleanup", {
+        p_path: objectPath,
+        p_error: "storage_remove_failed",
+      });
+    } else {
+      clearedPaths.push(objectPath);
+    }
+  }
+  if (clearedPaths.length) {
+    await session.supabase.rpc("admin_clear_import_storage_cleanup", { p_paths: clearedPaths });
+  }
+
+  revalidateDraftResetPaths();
+
+  const deletedBatchIds = Array.isArray(payload.deletedBatchIds)
+    ? payload.deletedBatchIds.map((id) => String(id)).filter(Boolean)
+    : [];
+  const deletedQuestionIds = Array.isArray(payload.deletedQuestionIds)
+    ? payload.deletedQuestionIds.map((id) => String(id)).filter(Boolean)
+    : [];
+
+  return {
+    ok: true,
+    alreadyDeleted: payload.alreadyDeleted === true,
+    mode: payload.mode === "paper" ? "paper" : input.mode,
+    counts: parseDraftResetCounts(payload.counts ?? input.expected.counts),
+    deletedPaperId: payload.deletedPaperId ? String(payload.deletedPaperId) : null,
+    deletedBatchIds,
+    deletedQuestionIds,
+    storageCleanupPending,
+  };
+}
+
+export async function retryImportStorageCleanupAction(): Promise<
+  | { error: "permission" }
+  | { ok: true; pending: number; cleared: number; failed: number; deferred: number }
+> {
+  const session = await contentDeleter();
+  if (!session) return { error: "permission" };
+  const { data, error } = await session.supabase.rpc("admin_claim_import_storage_cleanup", { p_limit: 100 });
+  if (error || !Array.isArray(data)) return { ok: true, pending: 0, cleared: 0, failed: 0, deferred: 0 };
+  const rows = data as Array<{ object_path?: string; deferred?: boolean; reason?: string }>;
+  let cleared = 0;
+  let failed = 0;
+  let deferred = 0;
+  const clearedPaths: string[] = [];
+  for (const row of rows) {
+    const objectPath = row.object_path ? String(row.object_path) : "";
+    if (!objectPath) continue;
+    if (row.deferred) {
+      deferred += 1;
+      continue;
+    }
+    const removed = await removeImportSource(objectPath);
+    if (!removed.ok) {
+      failed += 1;
+      await session.supabase.rpc("admin_fail_import_storage_cleanup", {
+        p_path: objectPath,
+        p_error: "storage_remove_failed",
+      });
+    } else {
+      cleared += 1;
+      clearedPaths.push(objectPath);
+    }
+  }
+  if (clearedPaths.length) {
+    await session.supabase.rpc("admin_clear_import_storage_cleanup", { p_paths: clearedPaths });
+  }
+  const pending = Math.max(0, rows.length - cleared - deferred);
+  return { ok: true, pending, cleared, failed, deferred };
 }

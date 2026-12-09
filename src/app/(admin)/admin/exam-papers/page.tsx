@@ -44,6 +44,7 @@ export default async function AdminExamPapersPage({
       yearOptions={papers.ok ? papers.yearOptions : []}
       canEdit={hasContentDraftWrite(context.access)}
       canChangeStatus={hasAdminPermission(context.access, "content.edit")}
+      canPermanentlyDelete={hasAdminPermission(context.access, "content.delete")}
       notice={parseExamPaperNotice(query.notice) ?? undefined}
       deleteAction={deleteExamPaperAction}
     />

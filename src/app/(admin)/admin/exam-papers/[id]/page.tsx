@@ -68,7 +68,7 @@ export default async function ExamPaperDetailPage({
       returnQuery={from}
       questionQuery={questionQuery}
       canEdit={hasContentDraftWrite(context.access)}
-      canDeletePaper={hasAdminPermission(context.access, "content.edit")}
+      canDeletePaper={hasAdminPermission(context.access, "content.delete")}
       canPublish={hasAdminPermission(context.access, "content.publish")}
       saveAction={saveExamPaperAction}
       statusAction={setExamPaperStatusAction}

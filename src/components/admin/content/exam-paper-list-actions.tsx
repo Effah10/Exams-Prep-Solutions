@@ -5,15 +5,15 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 
-import { ActionMenu, AdminDialog, ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
-import { deleteExamPaperAction, setExamPaperStatusAction } from "@/lib/content/exam-paper-actions";
-import type { ExamPaperDeleteState, ExamPaperStatusState } from "@/lib/content/exam-paper-rules";
+import { ActionMenu, ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
+import { DraftResetDialog } from "@/components/admin/import/draft-reset-dialog";
+import { adminRoutes } from "@/lib/constants/routes";
+import { setExamPaperStatusAction } from "@/lib/content/exam-paper-actions";
+import type { ExamPaperStatusState } from "@/lib/content/exam-paper-rules";
 import type { QuestionState } from "@/lib/content/question-rules";
-import { cn } from "@/utils/cn";
 import styles from "@/components/admin/content/exam-paper.module.css";
 
 type StatusAction = (state: ExamPaperStatusState, formData: FormData) => Promise<ExamPaperStatusState>;
-type DeleteAction = (state: ExamPaperDeleteState, formData: FormData) => Promise<ExamPaperDeleteState>;
 
 export function ExamPaperListActions({
   paperId,
@@ -23,7 +23,6 @@ export function ExamPaperListActions({
   canDelete = false,
   filterQuery = "",
   statusAction = setExamPaperStatusAction,
-  deleteAction = deleteExamPaperAction,
 }: {
   paperId: string;
   status: QuestionState;
@@ -32,7 +31,6 @@ export function ExamPaperListActions({
   canDelete?: boolean;
   filterQuery?: string;
   statusAction?: StatusAction;
-  deleteAction?: DeleteAction;
 }) {
   const t = useTranslations("admin.examPapers");
   const router = useRouter();
@@ -40,9 +38,7 @@ export function ExamPaperListActions({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [blockers, setBlockers] = useState<ExamPaperStatusState["blockers"]>([]);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const [deletePending, startDelete] = useTransition();
   const publishing = mode === "publish";
   const restoring = mode === "restore";
 
@@ -95,10 +91,7 @@ export function ExamPaperListActions({
                 key: "delete",
                 label: t("deletePaper"),
                 tone: "danger" as const,
-                onSelect: () => {
-                  setDeleteError(null);
-                  setDeleteOpen(true);
-                },
+                onSelect: () => setDeleteOpen(true),
               }]
             : []),
         ]}
@@ -158,45 +151,19 @@ export function ExamPaperListActions({
           </ul>
         ) : null}
       </ConfirmDialog>
-      <AdminDialog
+      <DraftResetDialog
         open={deleteOpen}
-        title={t("deleteTitle")}
-        description={t("deleteBody")}
-        onClose={() => {
-          if (!deletePending) setDeleteOpen(false);
+        onClose={() => setDeleteOpen(false)}
+        onDeleted={() => {
+          setDeleteOpen(false);
+          const target = filterQuery
+            ? `${adminRoutes.examPapers}?notice=deleted&from=${encodeURIComponent(filterQuery)}`
+            : `${adminRoutes.examPapers}?notice=deleted`;
+          router.push(target);
         }}
-      >
-        <form
-          className={styles.dialogStack}
-          data-testid="exam-paper-list-delete-dialog"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setDeleteError(null);
-            startDelete(async () => {
-              const formData = new FormData();
-              formData.set("id", paperId);
-              if (filterQuery) formData.set("from", filterQuery);
-              const result = await deleteAction({}, formData);
-              if (result?.error) setDeleteError(t(`deleteErrors.${result.error}` as "deleteErrors.deleteFailed"));
-            });
-          }}
-        >
-          {deleteError ? <p className={styles.error} role="alert">{deleteError}</p> : null}
-          <div className={cn(styles.dialogFoot, styles.dialogFootCenter)}>
-            <button
-              type="button"
-              className={cn(styles.btn, styles.btnSecondary)}
-              disabled={deletePending}
-              onClick={() => setDeleteOpen(false)}
-            >
-              {t("cancel")}
-            </button>
-            <button type="submit" className={cn(styles.btn, styles.btnDanger)} disabled={deletePending} data-testid="exam-paper-list-delete-confirm">
-              {deletePending ? t("saving") : t("deletePaper")}
-            </button>
-          </div>
-        </form>
-      </AdminDialog>
+        mode="paper"
+        paperId={paperId}
+      />
     </div>
   );
 }

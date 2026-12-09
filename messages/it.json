@@ -4689,7 +4689,11 @@
           },
           "edit": {
             "label": "Modificare i contenuti",
-            "hint": "Creare e modificare materie, argomenti e domande in bozza, e gestire le prove in bozza inclusa la cancellazione."
+            "hint": "Creare e modificare materie, argomenti e domande in bozza, e gestire le prove in bozza."
+          },
+          "delete": {
+            "label": "Eliminare i contenuti",
+            "hint": "Eliminare definitivamente import eleggibili, prove bozza vuote, prove bozza con i relativi import esclusivi e domande bozza esclusive. Include Elimina e ricarica. Non concede pubblicazione o ritiro."
           },
           "publish": {
             "label": "Pubblicare domande",
@@ -4846,6 +4850,10 @@
       "removedNotice": "Domanda rimossa da questa prova. Resta nella banca domande.",
       "deleteTitle": "Eliminare questa prova?",
       "deleteBody": "Le sue domande resteranno nella banca domande.",
+      "draftReset": {
+        "menuLabel": "Elimina e reimporta",
+        "menuHint": "Elimina questa prova bozza, gli import collegati e i file archiviati per consentire un nuovo import."
+      },
       "deleteMenuHint": "Le sue domande restano nella banca domande.",
       "deleteNeedsPublish": "Serve il permesso di pubblicazione per eliminare una prova già pubblicata in precedenza.",
       "publishConfirmTitle": "Pubblicare questa prova?",
@@ -6252,6 +6260,51 @@
       "savedLockedHint": "Questa domanda è già salvata. Riapri per modificarla oppure rimuovila da questo import.",
       "deleteChoicesTitle": "Eliminare questo import?",
       "deleteChoicesBody": "Scegli cosa succede alle domande già salvate da questo import.",
+      "draftReset": {
+        "menuDeleteReupload": "Elimina e reimporta",
+        "menuDeleteImport": "Elimina questo import",
+        "menuPermanent": "Elimina definitivamente",
+        "menuHint": "Rimuove i file archiviati e le bozze ammissibili per consentire un nuovo import.",
+        "titleImport": "Eliminare l'import e reimportare?",
+        "titlePaper": "Eliminare la prova bozza e reimportare?",
+        "lede": "Controlla cosa verrà rimosso. Lo stesso file potrà essere importato di nuovo dopo.",
+        "loading": "Caricamento anteprima…",
+        "modeLegend": "Ambito di eliminazione",
+        "choiceImportOnly": "Elimina solo questo import",
+        "choicePaperAndImports": "Elimina la prova bozza e i suoi import",
+        "paperLine": "{subject} · {year} · {session} · {type}",
+        "paperId": "ID prova: {id}",
+        "sessionUnspecified": "Sessione non specificata",
+        "importLine": "{filename} — {count, plural, one {# elemento} other {# elementi}} · {status} · {id}",
+        "sharedImport": "{filename} — {reason}",
+        "sharedImportReason": "condiviso con un'altra prova; conservato",
+        "countsHeading": "Riepilogo",
+        "countsLine": "{uploads, plural, one {# file archiviato} other {# file archiviati}} · {imports, plural, one {# import} other {# import}} · {memberships, plural, one {# collegamento} other {# collegamenti}} · {questionsToDelete, plural, one {# bozza da eliminare} other {# bozze da eliminare}} · {questionsToKeep, plural, one {# domanda conservata} other {# domande conservate}}",
+        "questionDelete": "Q{number} — elimina bozza {id}",
+        "questionKeep": "Q{number} — conservata ({reason})",
+        "moreQuestions": "…e altre {count}",
+        "withdrawFirst": "Ritira prima i contenuti pubblicati, poi elimina e reimporta.",
+        "liveQuestion": "Q{number} — {status}",
+        "openPaper": "Apri prova d'esame",
+        "notFound": "Questo import o prova è già stato eliminato.",
+        "confirm": "Elimina e prepara la reimportazione",
+        "deleting": "Eliminazione…",
+        "cancel": "Annulla",
+        "close": "Chiudi",
+        "resultSummary": "Rimossi {imports, plural, one {# import} other {# import}}, {uploads, plural, one {# file} other {# file}}, eliminate {deleteQuestions, plural, one {# bozza} other {# bozze}}, {keepQuestions, plural, one {# domanda conservata} other {# domande conservate}} in banca.",
+        "alreadyDeleted": "Era già stato eliminato.",
+        "storagePending": "Alcuni file non sono stati rimossi subito. Restano in coda; puoi reimportare ora.",
+        "uploadReplacement": "Carica sostituto",
+        "errors": {
+          "loadFailed": "Impossibile caricare l'anteprima di eliminazione.",
+          "stale_preview": "L'anteprima è cambiata. Controlla il nuovo riepilogo e riprova.",
+          "not_found": "Nessun elemento corrisponde a questa richiesta.",
+          "withdraw_first": "Ritira prima i contenuti pubblicati.",
+          "not_draft_paper": "Solo le prove bozza possono essere eliminate così.",
+          "referenced": "Questa prova è ancora referenziata altrove.",
+          "saveFailed": "L'eliminazione non è riuscita."
+        }
+      },
       "deletePreviewItems": "{count, plural, one {# elemento di import} other {# elementi di import}}",
       "deletePreviewDrafts": "{count, plural, one {# domanda bozza può essere eliminata} other {# domande bozza possono essere eliminate}}",
       "deletePreviewKept": "{count, plural, one {# domanda sarà conservata} other {# domande saranno conservate}}",
@@ -6288,13 +6341,15 @@
       "keepReasons": {
         "linked_existing": "collegata a una domanda già esistente",
         "not_draft": "pubblicata o archiviata",
+        "published_owned": "domanda pubblicata creata da questo import — ritirala prima",
         "used_in_attempt": "usata in un tentativo",
         "other_paper": "presente in un'altra prova",
         "other_import": "citata da un'altra importazione",
         "exam_linked": "inclusa in un esame",
         "paper_published": "prova pubblicata",
         "paper_archived": "prova archiviata",
-        "missing": "corrispondenza non sicura"
+        "missing": "corrispondenza non sicura",
+        "not_saved_here": "non salvata da questo import"
       },
       "sectionsTitle": "Sezioni del documento",
       "sectionsHint": "Collega ogni sezione a una prova bozza dello stesso tipo. Durata, punteggio e regola di selezione restano sconosciuti finché non li imposti sulla prova.",

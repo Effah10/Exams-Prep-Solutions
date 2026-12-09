@@ -368,9 +368,9 @@ export async function ImportListView({
                       batchId={batch.id}
                       removed={lifecycle === "archived"}
                       canEdit={canEdit}
-                      canPermanentlyDelete={!workspaces && canPermanentlyDelete}
-                      staticPreview={removalPreviews?.[batch.id] ?? null}
-                      allowCommit={allowRemovalCommit !== false}
+                      canPermanentlyDelete={canPermanentlyDelete}
+                      paperId={batch.examPaperId ?? undefined}
+                      paperHref={batch.examPaperId ? `${adminRoutes.examPapers}/${batch.examPaperId}` : undefined}
                     />
                   </div>
                 </article>
@@ -495,6 +495,8 @@ export async function ImportWorkspaceView({
   paperHref,
   resume,
   readOnly = false,
+  canPermanentlyDelete = false,
+  destinationPaperId,
   listHref = `${adminRoutes.questions}/import`,
 }: {
   batch: ImportBatchRecord | null;
@@ -505,6 +507,8 @@ export async function ImportWorkspaceView({
   paperHref?: string;
   resume?: boolean;
   readOnly?: boolean;
+  canPermanentlyDelete?: boolean;
+  destinationPaperId?: string;
   listHref?: string;
 }) {
   const t = await getTranslations("admin.import");
@@ -539,7 +543,22 @@ export async function ImportWorkspaceView({
             {batch.items.map((item) => <li key={item.id}>{item.working.questionText}</li>)}
           </ol>
         </section>
-      ) : <ImportWorkspace key={initialItemId} batch={batch} initialItemId={initialItemId} papers={papers} subjects={subjects} topics={topics} listHref={listHref} paperHref={paperHref} paperLabel={paperLabel ?? undefined} resume={resume} />}
+      ) : (
+        <ImportWorkspace
+          key={initialItemId}
+          batch={batch}
+          initialItemId={initialItemId}
+          papers={papers}
+          subjects={subjects}
+          topics={topics}
+          listHref={listHref}
+          paperHref={paperHref}
+          paperLabel={paperLabel ?? undefined}
+          resume={resume}
+          canPermanentlyDelete={canPermanentlyDelete}
+          destinationPaperId={destinationPaperId}
+        />
+      )}
     </div>
   );
 }

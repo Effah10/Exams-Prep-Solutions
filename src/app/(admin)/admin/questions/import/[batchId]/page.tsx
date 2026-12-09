@@ -27,6 +27,7 @@ export default async function AdminImportWorkspacePage({
   const gate = await requireAdminPermission("content.view");
   if (!gate.ok) return <AdminAccessState state="forbidden" />;
   const writeGate = await requireAdminPermission("content.draftWrite");
+  const deleteGate = await requireAdminPermission("content.delete");
   const supabase = await createSupabaseServerClient();
   const batch = await loadImportBatch(supabase, batchId);
   if (!batch) notFound();
@@ -100,6 +101,8 @@ export default async function AdminImportWorkspacePage({
         topics={(topics ?? []).map((row) => ({ id: row.id as string, name: row.name as string }))}
         paperHref={paperHref}
         resume={resume === "1"}
+        canPermanentlyDelete={deleteGate.ok}
+        destinationPaperId={destinationPaperId ?? undefined}
       />
   );
 }

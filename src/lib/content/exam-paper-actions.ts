@@ -48,7 +48,7 @@ type Client = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 
 /** The real client, or the isolated database the harness runs the same RPCs against. */
 async function client(
-  permission: "content.edit" | "content.publish" | "content.draftWrite",
+  permission: "content.edit" | "content.publish" | "content.draftWrite" | "content.delete",
 ): Promise<Client | null> {
   if (harness()) {
     const { harnessEditor } = await loadHarnessDb();
