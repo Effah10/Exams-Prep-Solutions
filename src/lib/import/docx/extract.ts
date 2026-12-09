@@ -723,6 +723,7 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
         const typedStatement = TYPED_STATEMENT.exec(body);
         if (typedStatement || listLabelLooksRoman(role.label ?? "")) {
           current.statements.push({
+            stemOffset: current.stemRuns.length,
             label: typedStatement?.[1] ?? role.label ?? String(current.statements.length + 1),
             runs: typedStatement ? dropChars(role.runs, typedStatement[0].length) : role.runs,
             paragraph: block.index,
