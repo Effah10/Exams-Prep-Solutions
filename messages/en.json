@@ -6097,6 +6097,27 @@
       "workspaceSelectAll": "Select all on this page",
       "workspaceSelected": "{count} selected",
       "workspaceUpdated": "Updated",
+      "bulkSummary": {
+        "removed_from_history": "{count} removed from history",
+        "permanently_deleted": "{count} permanently deleted",
+        "archived": "{count} archived",
+        "restored": "{count} restored",
+        "protected": "{count} protected",
+        "failed": "{count} failed",
+        "unchanged": "{count} unchanged",
+        "nothingChanged": "Nothing changed"
+      },
+      "bulkOutcomes": {
+        "removed_from_history": "Removed from history",
+        "permanently_deleted": "Permanently deleted",
+        "archived": "Archived",
+        "restored": "Restored",
+        "unchanged": "Unchanged"
+      },
+      "bulkUnchanged": {
+        "notEligibleForHistoryHide": "Not eligible to leave archived history.",
+        "stillProtected": "Still protected; left visible."
+      },
       "workspaceRestoreBody": "The listed imports will return to the active list.",
       "workspaceDeleteBody": "Only empty, unassigned imports can be deleted permanently. The items below are checked again when you confirm.",
       "workspaceDeleteEligibleCount": "{eligible} of {total} eligible for permanent deletion",

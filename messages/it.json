@@ -6097,6 +6097,27 @@
       "workspaceSelectAll": "Seleziona tutti in questa pagina",
       "workspaceSelected": "{count} selezionati",
       "workspaceUpdated": "Aggiornato",
+      "bulkSummary": {
+        "removed_from_history": "{count} rimossi dalla cronologia",
+        "permanently_deleted": "{count} eliminati definitivamente",
+        "archived": "{count} archiviati",
+        "restored": "{count} ripristinati",
+        "protected": "{count} protetti",
+        "failed": "{count} non riusciti",
+        "unchanged": "{count} invariati",
+        "nothingChanged": "Nessuna modifica"
+      },
+      "bulkOutcomes": {
+        "removed_from_history": "Rimosso dalla cronologia",
+        "permanently_deleted": "Eliminato definitivamente",
+        "archived": "Archiviato",
+        "restored": "Ripristinato",
+        "unchanged": "Invariato"
+      },
+      "bulkUnchanged": {
+        "notEligibleForHistoryHide": "Non idoneo a uscire dalla cronologia archiviata.",
+        "stillProtected": "Ancora protetto; lasciato visibile."
+      },
       "workspaceRestoreBody": "Le importazioni elencate torneranno nell’elenco attivo.",
       "workspaceDeleteBody": "È possibile eliminare definitivamente solo le importazioni vuote e non assegnate. L’elenco viene ricontrollato alla conferma.",
       "workspaceDeleteEligibleCount": "{eligible} su {total} ammissibili all'eliminazione definitiva",

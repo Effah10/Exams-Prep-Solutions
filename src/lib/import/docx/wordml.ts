@@ -4,6 +4,7 @@ import { child, children, isElement, parseXml, type XmlElement } from "./xml.ts"
 export type { ShapePiece };
 
 export type Run = {
+  equation?: boolean;
   text: string;
   bold: boolean;
   italic: boolean;
@@ -299,7 +300,7 @@ function collectRuns(
       case "m:oMathPara": {
         const equation = ommlText(node);
         if (equation) {
-          runs.push({ text: equation, bold: false, italic: false, underline: false, highlight: null, color: null });
+          runs.push({ equation: true, text: equation, bold: false, italic: false, underline: false, highlight: null, color: null });
         } else {
           unsupported.push({ kind: "equation", detail: "Unsupported native Word equation structure" });
         }

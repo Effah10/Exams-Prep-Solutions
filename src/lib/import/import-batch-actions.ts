@@ -2734,12 +2734,21 @@ export async function hideImportsFromHistoryAction(batchIds: string[]) {
       batchIds.some((id) => typeof id !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id))) {
     return { error: "invalid" as const };
   }
-  const { error } = await session.supabase.rpc("admin_hide_imports_from_history", {
+  const { data, error } = await session.supabase.rpc("admin_hide_imports_from_history", {
     p_batch_ids: batchIds,
   });
   if (error) return { error: "saveFailed" as const };
   revalidatePath(importRoot, "layout");
-  return { ok: true as const };
+  const payload = data && typeof data === "object" ? (data as { outcomes?: Array<{ id: string; outcome: string }> }) : null;
+  return {
+    ok: true as const,
+    outcomes: Array.isArray(payload?.outcomes)
+      ? payload.outcomes.map((row) => ({
+          id: String(row.id),
+          outcome: row.outcome === "hidden" || row.outcome === "skipped" ? row.outcome : "failed",
+        }))
+      : batchIds.map((id) => ({ id, outcome: "hidden" as const })),
+  };
 }
 
 async function discardUnsavedImport(supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>, batchId: string) {

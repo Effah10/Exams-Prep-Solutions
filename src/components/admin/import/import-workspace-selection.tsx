@@ -14,6 +14,18 @@ import common from "@/components/admin/content/admin-content.module.css";
 import styles from "./import.module.css";
 
 type Document = { id: string; name: string };
+type BulkOutcome =
+  | "removed_from_history"
+  | "permanently_deleted"
+  | "archived"
+  | "restored"
+  | "protected"
+  | "failed"
+  | "unchanged";
+type BulkResult = {
+  kind: "hide" | "delete" | "archive" | "restore";
+  items: Array<Document & { outcome: BulkOutcome; reason?: string; detail?: string }>;
+};
 const SHELL_PROTECT_REASONS = ["has_items", "has_answers", "has_paper", "has_storage", "has_sections", "not_abandoned", "not_owner", "unknown"] as const;
 
 function shellProtectLabel(
@@ -25,6 +37,47 @@ function shellProtectLabel(
     return t(`shellProtectReasons.${reason as (typeof SHELL_PROTECT_REASONS)[number]}`);
   }
   return fallback ?? t("shellProtectReasons.unknown");
+}
+
+function outcomeLabel(
+  t: ReturnType<typeof useTranslations<"admin.import">>,
+  outcome: BulkOutcome,
+  reason?: string,
+  protectedFallback?: string,
+) {
+  switch (outcome) {
+    case "removed_from_history":
+      return t("bulkOutcomes.removed_from_history");
+    case "permanently_deleted":
+      return t("bulkOutcomes.permanently_deleted");
+    case "archived":
+      return t("bulkOutcomes.archived");
+    case "restored":
+      return t("bulkOutcomes.restored");
+    case "protected":
+      return shellProtectLabel(t, reason, protectedFallback);
+    case "failed":
+      return t("errors.saveFailed");
+    default:
+      return t("bulkOutcomes.unchanged");
+  }
+}
+
+function summarizeBulk(result: BulkResult, t: ReturnType<typeof useTranslations<"admin.import">>) {
+  const counts = {
+    removed_from_history: 0,
+    permanently_deleted: 0,
+    archived: 0,
+    restored: 0,
+    protected: 0,
+    failed: 0,
+    unchanged: 0,
+  };
+  for (const item of result.items) counts[item.outcome] += 1;
+  const parts = (Object.keys(counts) as Array<keyof typeof counts>)
+    .filter((key) => counts[key] > 0)
+    .map((key) => t(`bulkSummary.${key}`, { count: counts[key] }));
+  return parts.length ? parts.join(" · ") : t("bulkSummary.nothingChanged");
 }
 const Selection = createContext<{
   chosen: Set<string>;
@@ -66,7 +119,7 @@ export function ImportWorkspaceSelection({
   const [chosen, setChosen] = useState(new Set<string>());
   const [enabled, setEnabled] = useState(false);
   const [open, setOpen] = useState(false);
-  const [results, setResults] = useState<Array<Document & { ok: boolean }>>([]);
+  const [results, setResults] = useState<BulkResult | null>(null);
   const [deletePreview, setDeletePreview] = useState<Array<Document & { eligible: boolean; reason?: string }> | null>(null);
   const [hideOpen, setHideOpen] = useState(false);
   const [error, setError] = useState(false);
@@ -78,7 +131,7 @@ export function ImportWorkspaceSelection({
     setEnabled(false);
     setOpen(false);
     setDeletePreview(null);
-    setResults([]);
+    setResults(null);
     setError(false);
   }
   const selected = groups.filter((group) => chosen.has(group.id));
@@ -108,13 +161,30 @@ export function ImportWorkspaceSelection({
   function hideFromHistory() {
     setError(false);
     submit(async () => {
-      const result = await hideImportsFromHistoryAction(documents.map((doc) => doc.id))
+      const targets = documents;
+      const result = await hideImportsFromHistoryAction(targets.map((doc) => doc.id))
         .catch(() => ({ error: "saveFailed" as const }));
       if ("error" in result) {
         setError(true);
         return;
       }
-      setResults(documents.map((doc) => ({ ...doc, ok: true })));
+      const outcomes = Array.isArray(result.outcomes) ? result.outcomes : [];
+      setResults({
+        kind: "hide",
+        items: targets.map((doc) => {
+          const entry = outcomes.find((row) => row.id === doc.id);
+          const code = entry?.outcome;
+          if (code === "hidden") return { ...doc, outcome: "removed_from_history" as const };
+          if (code === "skipped") {
+            return {
+              ...doc,
+              outcome: "unchanged" as const,
+              detail: t("bulkUnchanged.notEligibleForHistoryHide"),
+            };
+          }
+          return { ...doc, outcome: "failed" as const };
+        }),
+      });
       setChosen(new Set());
       setHideOpen(false);
       router.refresh();
@@ -122,18 +192,39 @@ export function ImportWorkspaceSelection({
   }
 
   function confirmDelete() {
-    const eligible = (deletePreview ?? []).filter((doc) => doc.eligible);
+    const selectedPreview = deletePreview ?? [];
+    const eligible = selectedPreview.filter((doc) => doc.eligible);
+    const protectedRows = selectedPreview.filter((doc) => !doc.eligible);
     setError(false);
     submit(async () => {
-      const result = await cleanupImportShellsAction(eligible.map((doc) => doc.id), true)
-        .catch(() => ({ error: "saveFailed" as const }));
+      const result = eligible.length
+        ? await cleanupImportShellsAction(eligible.map((doc) => doc.id), true)
+            .catch(() => ({ error: "saveFailed" as const }))
+        : { outcomes: [] as Array<{ id: string; outcome: "eligible" | "deleted" | "protected"; reason?: string }> };
       if ("error" in result) {
         setError(true);
         return;
       }
-      setResults(eligible.map((doc) => ({
-        ...doc, ok: result.outcomes.some((entry) => entry.id === doc.id && entry.outcome === "deleted"),
-      })));
+      const deleted = new Map(result.outcomes.map((entry) => [entry.id, entry]));
+      setResults({
+        kind: "delete",
+        items: [
+          ...eligible.map((doc) => {
+            const entry = deleted.get(doc.id);
+            if (entry?.outcome === "deleted") return { ...doc, outcome: "permanently_deleted" as const };
+            if (entry?.outcome === "protected") {
+              return { ...doc, outcome: "protected" as const, reason: entry.reason };
+            }
+            return { ...doc, outcome: "failed" as const };
+          }),
+          ...protectedRows.map((doc) => ({
+            ...doc,
+            outcome: "protected" as const,
+            reason: doc.reason,
+            detail: t("bulkUnchanged.stillProtected"),
+          })),
+        ],
+      });
       setDeletePreview(null);
       setChosen(new Set());
       router.refresh();
@@ -151,12 +242,19 @@ export function ImportWorkspaceSelection({
   function apply() {
     submit(async () => {
       const action = archived ? restoreImportBatchAction : archiveImportBatchAction;
-      const outcomes = [];
+      const items = [];
       for (const doc of documents) {
         const result = await action(doc.id).catch(() => ({ error: "saveFailed" }));
-        outcomes.push({ ...doc, ok: "ok" in result });
+        items.push({
+          ...doc,
+          outcome: ("ok" in result
+            ? archived
+              ? "restored"
+              : "archived"
+            : "failed") as BulkOutcome,
+        });
       }
-      setResults(outcomes);
+      setResults({ kind: archived ? "restore" : "archive", items });
       setChosen(new Set());
       setOpen(false);
       router.refresh();
@@ -198,10 +296,18 @@ export function ImportWorkspaceSelection({
         </div>
       ) : null}
       {error && !deletePreview ? <p role="alert">{t("errors.saveFailed")}</p> : null}
-      {results.length ? (
-        <ul aria-live="polite">
-          {results.map((result) => <li key={result.id}>{result.name} · {result.ok ? labels.updated : t("errors.saveFailed")}</li>)}
-        </ul>
+      {results ? (
+        <details className={styles.centreBulkResult} data-testid="import-bulk-result" open>
+          <summary aria-live="polite">{summarizeBulk(results, t)}</summary>
+          <ul>
+            {results.items.map((item) => (
+              <li key={item.id}>
+                {item.name} · {outcomeLabel(t, item.outcome, item.reason, labels.protected)}
+                {item.detail ? ` — ${item.detail}` : ""}
+              </li>
+            ))}
+          </ul>
+        </details>
       ) : null}
       {children}
       <ConfirmDialog open={open} title={label}

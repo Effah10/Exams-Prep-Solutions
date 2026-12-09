@@ -2402,6 +2402,26 @@ a.chip {
 .centreBulk { border-bottom: 1px solid var(--admin-border); }
 .centreFooter { border-top: 1px solid var(--admin-border); }
 
+.centreBulkResult {
+  margin: 0.75rem 1rem 0;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--admin-border);
+  border-radius: 0.55rem;
+  background: color-mix(in srgb, var(--admin-surface, #fff) 92%, var(--admin-border));
+}
+
+.centreBulkResult > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.centreBulkResult ul {
+  margin: 0.55rem 0 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.25rem;
+}
+
 .centreSearch {
   display: flex;
   align-items: center;

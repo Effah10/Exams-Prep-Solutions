@@ -301,7 +301,7 @@ function classify(p: Paragraph): Role {
     if (q) return { kind: "question", number: Number(q[1]), label: q[0].trim(), runs: dropChars(p.runs, q[0].length), typed: true };
     const s = TYPED_STATEMENT.exec(text);
     if (s) return { kind: "statement", label: s[0].trim(), runs: dropChars(p.runs, s[0].length) };
-    const o = TYPED_OPTION.exec(text);
+    const o = TYPED_OPTION.exec(text.replace(/^([АВСЕН])(?=[.)]\s)/, c => ({ А: "A", В: "B", С: "C", Е: "E", Н: "H" })[c] ?? c));
     if (o) return { kind: "option", label: o[1].toUpperCase(), runs: dropChars(p.runs, o[0].length) };
   }
 
@@ -389,7 +389,7 @@ type Draft = {
   stemRuns: Run[][];
   sectionContext?: SectionContext | null;
   sharedPassage?: { title: string; body: string } | null;
-  statements: { label: string; runs: Run[]; paragraph: number }[];
+  statements: { label: string; runs: Run[]; paragraph: number; stemOffset: number }[];
   options: { label: string; runs: Run[]; paragraph: number }[];
   explanation: { runs: Run[]; paragraph: number }[];
   explicitAnswer: { label: string; paragraph: number } | null;
@@ -611,7 +611,7 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
   let sectionInstructions: string[] = [];
   let activePassage: SharedPassageContext | null = null;
 
-  for (const block of blocks) {
+  for (const [offset, block] of blocks.entries()) {
     if (block.kind === "table") {
       const target = current ?? document;
       if (current) {
@@ -622,7 +622,37 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
       continue;
     }
 
-    const role = classify(block);
+    let role = classify(block);
+    if (current) {
+      let next = offset + 1;
+      while (next < blocks.length && blocks[next].kind === "paragraph" && !blocks[next].text.trim()) next++;
+      const following = blocks[next];
+      const nextRole = following?.kind === "paragraph" ? classify(following) : null;
+      if (role.kind === "question" && role.number === 1 && current.phase === "stem"
+          && nextRole?.kind === "statement" && normaliseLabel(nextRole.label) === "II") {
+        // Document often types Roman I as "1."; keep the I/II/III sequence for staff preview.
+        role = { kind: "statement", label: "I", runs: role.runs };
+      } else if (role.kind === "question" && !role.typed && current.options.length >= expectedOptions
+          && role.number !== (current.role.number ?? 0) + 1 && block.runs.some(r => r.equation)
+          && block.text.includes("=") && !block.text.includes("?") && nextRole?.kind !== "option") {
+        role = { kind: "explanation_label", runs: block.runs };
+      } else if (role.kind === "text" && current.role.number !== null && current.options.length >= expectedOptions) {
+        const heading = /^\s*(\d{1,3})\s+(?=[A-Z])/.exec(block.text);
+        if (heading && Number(heading[1]) === current.role.number + 1
+            && (nextRole?.kind === "statement" || nextRole?.kind === "option" || (following && /^A\s+\S/.test(following.text) && block.text.trimEnd().endsWith("?")))) {
+          role = { kind: "question", number: Number(heading[1]), label: heading[1], typed: true, runs: dropChars(block.runs, heading[0].length) };
+        }
+      }
+    }
+    // Accept unpunctuated option labels only in a corroborated A, B, C sequence.
+    if (current && role.kind === "text" && current.phase !== "after") {
+      const loose = /^([A-H])\s+(?=\S)/.exec(block.text);
+      const following = blocks[offset + 1];
+      if (loose && loose[1] === String.fromCharCode(65 + current.options.length)
+          && (current.options.length > 0 || (following && /^B[.)]?\s/.test(following.text)))) {
+        role = { kind: "option", label: loose[1], runs: dropChars(block.runs, loose[0].length) };
+      }
+    }
     if (role.kind === "empty") {
       if (block.unsupported.length) {
         const target = current ?? document;
@@ -844,7 +874,7 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
       }
       case "statement":
         if (current.phase !== "stem") warn(current, "statement_after_options", "warning", `A numbered statement appears after the options (paragraph ${block.index}).`, { paragraphs: [block.index] });
-        current.statements.push({ label: role.label, runs: role.runs, paragraph: block.index });
+        current.statements.push({ stemOffset: current.stemRuns.length, label: role.label, runs: role.runs, paragraph: block.index });
         break;
       case "answer_line":
         current.explicitAnswer = { label: role.label, paragraph: block.index };
@@ -983,7 +1013,13 @@ function finalise(d: Draft, expectedOptions: number): ExtractedQuestion {
     (d.sharedPassage ? `Choose the word that is most suitable to fill numbered gap ${d.role.number ?? d.sequence}.` : "");
   const stem = [...contextBlocks, stemBody].filter(Boolean).join("\n\n");
   const statements = d.statements.map((s) => ({ label: normaliseLabel(s.label), text: runsToRich(s.runs), paragraph: s.paragraph }));
-  const questionText = [stem, statements.map((s) => `${s.label}. ${s.text}`).join("\n")].filter(Boolean).join("\n\n");
+  const ordered: string[] = [];
+  for (let n = 0; n <= d.stemRuns.length; n++) {
+    const group = statements.filter((_, i) => d.statements[i].stemOffset === n);
+    if (group.length) ordered.push(group.map(s => `${s.label}. ${s.text}`).join("\n"));
+    if (n < d.stemRuns.length) ordered.push(runsToRich(d.stemRuns[n]));
+  }
+  const questionText = statements.length ? [...contextBlocks, ...ordered].filter(Boolean).join("\n\n") : stem;
 
   const opts: ExtractedOption[] = d.options.map((o) => {
     const evidence: AnswerEvidence[] = [];
