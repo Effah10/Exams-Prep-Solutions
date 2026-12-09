@@ -73,6 +73,16 @@ import {
   type ExactReuseRejectReason,
   type TheoryReuseDetails,
 } from "@/lib/import/exact-reuse";
+import {
+  DraftResetPreviewParseError,
+  parseDraftResetCounts,
+  parseDraftResetExpected,
+  parseDraftResetPreview,
+  type DraftResetCounts,
+  type DraftResetExpected,
+  type DraftResetMode,
+  type DraftResetPreview,
+} from "@/lib/import/draft-reset-preview";
 import { writeAuditLog } from "@/lib/security/audit";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -2876,68 +2886,16 @@ export async function removeImportBatchAction(batchId: string, deleteDrafts: boo
   redirect(importHome());
 }
 
-export type DraftResetMode = "import" | "paper";
-
-export type DraftResetCounts = {
-  uploads: number;
-  imports: number;
-  memberships: number;
-  questionsToDelete: number;
-  questionsToKeep: number;
-};
-
-export type DraftResetPaperSummary = {
-  id: string;
-  subjectId: string | null;
-  subjectName: string | null;
-  year: number | null;
-  session: string | null;
-  paperType: string | null;
-  status: string;
-  title: string | null;
-};
-
-export type DraftResetImportSummary = {
-  id: string;
-  filename: string;
-  status: string;
-  itemCount: number;
-  storagePath: string | null;
-};
-
-export type DraftResetQuestionRow = {
-  questionId: string;
-  itemId: string | null;
-  batchId: string | null;
-  sourceNumber: string | null;
-  reason?: string;
-};
-
-export type DraftResetLive = {
-  paper: { id: string; status: string; title: string | null; year: number | null; session: string | null } | null;
-  questions: Array<{ id: string; status: string; sourceNumber: string | null }>;
-};
-
-export type DraftResetExpected = {
-  mode: DraftResetMode;
-  batchIds: string[];
-  paperId: string | null;
-  deletePaper?: boolean;
-  counts: DraftResetCounts;
-};
-
-export type DraftResetPreview = {
-  mode: DraftResetMode;
-  block: string | null;
-  paper: DraftResetPaperSummary | null;
-  imports: DraftResetImportSummary[];
-  sharedImports: Array<{ id: string; filename: string; reason: string }>;
-  counts: DraftResetCounts;
-  questionsToDelete: DraftResetQuestionRow[];
-  questionsToKeep: DraftResetQuestionRow[];
-  live: DraftResetLive | null;
-  expected: DraftResetExpected;
-};
+export type {
+  DraftResetCounts,
+  DraftResetExpected,
+  DraftResetImportSummary,
+  DraftResetLive,
+  DraftResetMode,
+  DraftResetPaperSummary,
+  DraftResetPreview,
+  DraftResetQuestionRow,
+} from "@/lib/import/draft-reset-preview";
 
 export type DraftResetConfirmResult = {
   ok: true;
@@ -2959,140 +2917,6 @@ export type DraftResetConfirmError =
   | "not_draft_paper"
   | "referenced"
   | "saveFailed";
-
-function parseDraftResetCounts(raw: unknown): DraftResetCounts {
-  const counts = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
-  return {
-    uploads: Number(counts.uploads ?? 0),
-    imports: Number(counts.imports ?? 0),
-    memberships: Number(counts.memberships ?? 0),
-    questionsToDelete: Number(counts.questionsToDelete ?? 0),
-    questionsToKeep: Number(counts.questionsToKeep ?? 0),
-  };
-}
-
-function parseDraftResetPreview(payload: Record<string, unknown>): DraftResetPreview {
-  const paperRaw = payload.paper;
-  const paper =
-    paperRaw && typeof paperRaw === "object"
-      ? {
-          id: String((paperRaw as { id?: string }).id ?? ""),
-          subjectId: (paperRaw as { subjectId?: string | null }).subjectId
-            ? String((paperRaw as { subjectId?: string }).subjectId)
-            : null,
-          subjectName: (paperRaw as { subjectName?: string | null }).subjectName
-            ? String((paperRaw as { subjectName?: string }).subjectName)
-            : null,
-          year:
-            (paperRaw as { year?: number | null }).year == null
-              ? null
-              : Number((paperRaw as { year?: number }).year),
-          session: (paperRaw as { session?: string | null }).session
-            ? String((paperRaw as { session?: string }).session)
-            : null,
-          paperType: (paperRaw as { paperType?: string | null }).paperType
-            ? String((paperRaw as { paperType?: string }).paperType)
-            : null,
-          status: String((paperRaw as { status?: string }).status ?? ""),
-          title: (paperRaw as { title?: string | null }).title ? String((paperRaw as { title?: string }).title) : null,
-        }
-      : null;
-
-  const imports = Array.isArray(payload.imports)
-    ? payload.imports.flatMap((row) => {
-        if (!row || typeof row !== "object") return [];
-        const entry = row as Record<string, unknown>;
-        return [{
-          id: String(entry.id ?? ""),
-          filename: String(entry.filename ?? ""),
-          status: String(entry.status ?? ""),
-          itemCount: Number(entry.itemCount ?? 0),
-          storagePath: entry.storagePath ? String(entry.storagePath) : null,
-        }];
-      })
-    : [];
-
-  const sharedImports = Array.isArray(payload.sharedImports)
-    ? payload.sharedImports.flatMap((row) => {
-        if (!row || typeof row !== "object") return [];
-        const entry = row as Record<string, unknown>;
-        return [{
-          id: String(entry.id ?? ""),
-          filename: String(entry.filename ?? ""),
-          reason: String(entry.reason ?? ""),
-        }];
-      })
-    : [];
-
-  const mapQuestionRows = (rows: unknown): DraftResetQuestionRow[] =>
-    Array.isArray(rows)
-      ? rows.flatMap((row) => {
-          if (!row || typeof row !== "object") return [];
-          const entry = row as Record<string, unknown>;
-          return [{
-            questionId: String(entry.questionId ?? ""),
-            itemId: entry.itemId ? String(entry.itemId) : null,
-            batchId: entry.batchId ? String(entry.batchId) : null,
-            sourceNumber: entry.sourceNumber == null ? null : String(entry.sourceNumber),
-            reason: entry.reason ? String(entry.reason) : undefined,
-          }];
-        })
-      : [];
-
-  const expectedRaw = payload.expected && typeof payload.expected === "object" ? (payload.expected as Record<string, unknown>) : {};
-  const batchIds = Array.isArray(expectedRaw.batchIds)
-    ? expectedRaw.batchIds.map((id) => String(id)).filter(Boolean)
-  : [];
-  const expected: DraftResetExpected = {
-    mode: (expectedRaw.mode === "paper" ? "paper" : "import") as DraftResetMode,
-    batchIds,
-    paperId: expectedRaw.paperId ? String(expectedRaw.paperId) : null,
-    deletePaper: expectedRaw.deletePaper === true,
-    counts: parseDraftResetCounts(expectedRaw.counts),
-  };
-
-  const liveRaw = payload.live;
-  let live: DraftResetLive | null = null;
-  if (liveRaw && typeof liveRaw === "object") {
-    const liveObj = liveRaw as Record<string, unknown>;
-    const paperLive = liveObj.paper && typeof liveObj.paper === "object" ? (liveObj.paper as Record<string, unknown>) : null;
-    live = {
-      paper: paperLive
-        ? {
-            id: String(paperLive.id ?? ""),
-            status: String(paperLive.status ?? ""),
-            title: paperLive.title ? String(paperLive.title) : null,
-            year: paperLive.year == null ? null : Number(paperLive.year),
-            session: paperLive.session ? String(paperLive.session) : null,
-          }
-        : null,
-      questions: Array.isArray(liveObj.questions)
-        ? liveObj.questions.flatMap((row) => {
-            if (!row || typeof row !== "object") return [];
-            const entry = row as Record<string, unknown>;
-            return [{
-              id: String(entry.id ?? ""),
-              status: String(entry.status ?? ""),
-              sourceNumber: entry.sourceNumber == null ? null : String(entry.sourceNumber),
-            }];
-          })
-        : [],
-    };
-  }
-
-  return {
-    mode: payload.mode === "paper" ? "paper" : "import",
-    block: payload.block == null ? null : String(payload.block),
-    paper,
-    imports,
-    sharedImports,
-    counts: parseDraftResetCounts(payload.counts),
-    questionsToDelete: mapQuestionRows(payload.questionsToDelete),
-    questionsToKeep: mapQuestionRows(payload.questionsToKeep),
-    live,
-    expected,
-  };
-}
 
 function draftResetRpcIds(input: { mode: DraftResetMode; batchId?: string; paperId?: string }) {
   if (input.mode === "import") {
@@ -3120,7 +2944,12 @@ export async function previewDraftResetAction(input: {
   if (!rpcArgs) return { error: "invalid" };
   const { data, error } = await session.supabase.rpc("admin_preview_draft_reset", rpcArgs);
   if (error || !data || typeof data !== "object") return { error: "saveFailed" };
-  return { ok: true, preview: parseDraftResetPreview(data as Record<string, unknown>) };
+  try {
+    return { ok: true, preview: parseDraftResetPreview(data as Record<string, unknown>) };
+  } catch (parseError) {
+    if (parseError instanceof DraftResetPreviewParseError) return { error: "saveFailed" };
+    throw parseError;
+  }
 }
 
 export async function confirmDraftResetAction(input: {
@@ -3133,9 +2962,15 @@ export async function confirmDraftResetAction(input: {
   if (!session) return { error: "permission" };
   const rpcArgs = draftResetRpcIds(input);
   if (!rpcArgs) return { error: "invalid" };
+  let expected: DraftResetExpected;
+  try {
+    expected = parseDraftResetExpected(input.expected);
+  } catch {
+    return { error: "invalid" };
+  }
   const { data, error } = await session.supabase.rpc("admin_confirm_draft_reset", {
     ...rpcArgs,
-    p_expected: input.expected,
+    p_expected: expected,
   });
   if (error) {
     if (error.code === "42501") return { error: "permission" };
@@ -3191,7 +3026,7 @@ export async function confirmDraftResetAction(input: {
     ok: true,
     alreadyDeleted: payload.alreadyDeleted === true,
     mode: payload.mode === "paper" ? "paper" : input.mode,
-    counts: parseDraftResetCounts(payload.counts ?? input.expected.counts),
+    counts: parseDraftResetCounts(payload.counts ?? expected.counts),
     deletedPaperId: payload.deletedPaperId ? String(payload.deletedPaperId) : null,
     deletedBatchIds,
     deletedQuestionIds,

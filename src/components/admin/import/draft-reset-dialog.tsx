@@ -64,24 +64,27 @@ export function DraftResetDialog({
   const [pending, startTransition] = useTransition();
   const loadedKey = useRef<string | null>(null);
 
-  const loadPreview = useCallback(() => {
-    setLoadError(null);
-    setPreview(null);
-    setConfirmError(null);
-    setResult(null);
-    startTransition(async () => {
-      const response = await previewDraftResetAction({
-        mode,
-        batchId,
-        paperId,
+  const loadPreview = useCallback(
+    (options?: { keepConfirmError?: boolean }) => {
+      setLoadError(null);
+      setPreview(null);
+      if (!options?.keepConfirmError) setConfirmError(null);
+      setResult(null);
+      startTransition(async () => {
+        const response = await previewDraftResetAction({
+          mode,
+          batchId,
+          paperId,
+        });
+        if ("error" in response) {
+          setLoadError(t("errors.loadFailed"));
+          return;
+        }
+        setPreview(response.preview);
       });
-      if ("error" in response) {
-        setLoadError(t("errors.loadFailed"));
-        return;
-      }
-      setPreview(response.preview);
-    });
-  }, [batchId, mode, paperId, startTransition, t]);
+    },
+    [batchId, mode, paperId, startTransition, t],
+  );
 
   useEffect(() => {
     if (!open) {
@@ -105,11 +108,13 @@ export function DraftResetDialog({
 
   const blocked = Boolean(preview?.block);
   const paper = preview?.paper;
+  const expectedPaperId =
+    typeof preview?.expected.paperId === "string" && preview.expected.paperId ? preview.expected.paperId : null;
   const uploadHref =
     result && (result.mode === "paper" || result.deletedPaperId)
       ? `${adminRoutes.questions}/import`
-      : preview?.expected.paperId
-        ? `${adminRoutes.questions}/import?paper=${preview.expected.paperId}`
+      : expectedPaperId
+        ? `${adminRoutes.questions}/import?paper=${expectedPaperId}`
         : `${adminRoutes.questions}/import`;
 
   const sessionLabel =
@@ -128,12 +133,15 @@ export function DraftResetDialog({
       if ("error" in response) {
         setConfirmError(t(`errors.${response.error}` as "errors.stale_preview"));
         if (response.error === "stale_preview") {
-          loadedKey.current = null;
-          loadPreview();
+          // Reload once so the user can review the new snapshot; never auto-retry delete.
+          loadedKey.current = `${mode}:${batchId ?? ""}:${paperId ?? ""}`;
+          loadPreview({ keepConfirmError: true });
         }
         return;
       }
       setResult(response);
+      onDeleted?.();
+      router.refresh();
     });
   };
 

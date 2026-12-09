@@ -12,27 +12,17 @@ import { fileURLToPath } from "node:url";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { Client: PgClient } = createRequire(path.join(root, "scripts/local-016-ticket-reads-verify/package.json"))("pg");
+const { requireLocalSupabaseEnv } = await import("./local-supabase-env.mjs");
 
-function statusEnv() {
-  const out = spawnSync("npx", ["supabase", "status", "-o", "env"], {
-    cwd: root,
-    shell: true,
-    encoding: "utf8",
-  });
-  if (out.status !== 0) throw new Error(out.stderr || "supabase status failed");
-  for (const line of out.stdout.split(/\r?\n/)) {
-    const m = /^([A-Z0-9_]+)="?(.*?)"?$/.exec(line.trim());
-    if (!m) continue;
-    process.env[m[1]] = m[2];
-  }
-  if (process.env.API_URL) process.env.NEXT_PUBLIC_SUPABASE_URL = process.env.API_URL;
-  if (process.env.ANON_KEY) process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = process.env.ANON_KEY;
-  if (process.env.SERVICE_ROLE_KEY) process.env.SUPABASE_SERVICE_ROLE_KEY = process.env.SERVICE_ROLE_KEY;
-}
-
-statusEnv();
-const dbUrl = process.env.DB_URL;
-if (!dbUrl) throw new Error("DB_URL missing");
+const local = requireLocalSupabaseEnv(root);
+process.env.API_URL = local.API_URL;
+process.env.DB_URL = local.DB_URL;
+process.env.ANON_KEY = local.ANON_KEY;
+process.env.SERVICE_ROLE_KEY = local.SERVICE_ROLE_KEY;
+process.env.NEXT_PUBLIC_SUPABASE_URL = local.API_URL;
+process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = local.ANON_KEY;
+process.env.SUPABASE_SERVICE_ROLE_KEY = local.SERVICE_ROLE_KEY;
+const dbUrl = local.DB_URL;
 
 /** Exact production body from diagnostic (CRLF + content.delete + not_owner). */
 const productionCleanupShells = String.raw`CREATE OR REPLACE FUNCTION public.admin_cleanup_import_shells(p_batch_ids uuid[], p_confirm boolean DEFAULT false)

@@ -5,7 +5,6 @@
  */
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,21 +17,11 @@ function sha(label) {
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { Client: PgClient } = createRequire(path.join(root, "scripts/local-016-ticket-reads-verify/package.json"))("pg");
+const { requireLocalSupabaseEnv } = await import("./local-supabase-env.mjs");
 
-function envFromStatus() {
-  const raw = execSync("npx supabase status -o env", { encoding: "utf8", cwd: root });
-  const out = {};
-  for (const line of raw.split(/\r?\n/)) {
-    const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
-    if (!m) continue;
-    out[m[1]] = m[2].replace(/^"|"$/g, "");
-  }
-  return out;
-}
-
-const status = envFromStatus();
-const API = status.API_URL || "http://127.0.0.1:55430";
-const DB_URL = status.DB_URL || "postgresql://postgres:postgres@127.0.0.1:55431/postgres";
+const status = requireLocalSupabaseEnv(root);
+const API = status.API_URL;
+const DB_URL = status.DB_URL;
 const SERVICE = status.SERVICE_ROLE_KEY;
 const ANON = status.ANON_KEY;
 

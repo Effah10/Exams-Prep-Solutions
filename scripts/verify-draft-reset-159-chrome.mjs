@@ -2,36 +2,27 @@
  * Chrome walkthrough: draft paper delete / draft reset (3114 + local Supabase).
  *   npx supabase start + npm run dev:local (port 3114)
  *   node scripts/verify-draft-reset-159-chrome.mjs
+ * Aborts unless supabase status reports a local disposable stack — never reads .env.local.
  */
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
-import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { createClient } from "@supabase/supabase-js";
 
+import { assertLocalUrl, requireLocalSupabaseEnv } from "./local-supabase-env.mjs";
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { Client: PgClient } = createRequire(path.join(root, "scripts/local-016-ticket-reads-verify/package.json"))("pg");
 const { chromium } = createRequire(path.join(root, "scripts/local-023-browser/package.json"))("playwright-core");
 
-const statusOut = spawnSync("npx", ["supabase", "status", "-o", "env"], {
-  cwd: root,
-  shell: true,
-  encoding: "utf8",
-}).stdout;
-const envMap = Object.fromEntries(
-  statusOut
-    .split(/\r?\n/)
-    .map((line) => /^([A-Z0-9_]+)=\"?(.*?)\"?$/.exec(line.trim()))
-    .filter(Boolean)
-    .map((m) => [m[1], m[2]]),
-);
-
-const DB = envMap.DB_URL;
-const url = envMap.API_URL;
-const serviceKey = envMap.SERVICE_ROLE_KEY;
+const local = requireLocalSupabaseEnv(root);
+const DB = local.DB_URL;
+const url = local.API_URL;
+const serviceKey = local.SERVICE_ROLE_KEY;
 const APP = process.env.EPS_LOCAL_APP || "http://127.0.0.1:3114";
+assertLocalUrl(APP, "EPS_LOCAL_APP");
 const password = "Local!DraftReset-159";
 const token = randomUUID().slice(0, 8);
 

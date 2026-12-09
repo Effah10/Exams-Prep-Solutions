@@ -2,35 +2,34 @@
 /**
  * Disposable local verification for migrations 157–159: content.delete + draft reset safety.
  * Uses @supabase/supabase-js (service role + authenticated RPC).
+ * Aborts unless supabase status reports a local disposable stack — never reads .env.local.
  */
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 
 import { createClient } from "@supabase/supabase-js";
 
+import { requireLocalSupabaseEnv } from "./local-supabase-env.mjs";
+
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const { Client: PgClient } = createRequire(join(root, "scripts/local-016-ticket-reads-verify/package.json"))("pg");
-loadEnvFile(join(root, ".env.local"));
-applySupabaseStatusEnv();
+const local = requireLocalSupabaseEnv(root);
 
 const password = "Local!DraftReset-157";
 const token = randomUUID().slice(0, 8);
 const results = [];
 
-const url = env("NEXT_PUBLIC_SUPABASE_URL", () => process.env.API_URL);
-const anonKey = env("NEXT_PUBLIC_SUPABASE_ANON_KEY", () => process.env.ANON_KEY);
-const serviceKey = env("SUPABASE_SERVICE_ROLE_KEY", () => process.env.SERVICE_ROLE_KEY);
+const url = local.API_URL;
+const anonKey = local.ANON_KEY;
+const serviceKey = local.SERVICE_ROLE_KEY;
 
 const service = createClient(url, serviceKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
 
-const dbUrl = process.env.DB_URL;
-if (!dbUrl) throw new Error("DB_URL missing from supabase status");
+const dbUrl = local.DB_URL;
 const pg = new PgClient({ connectionString: dbUrl });
 await pg.connect();
 await pg.query(`select set_config('eps.import_item_internal', '1', false)`);
@@ -696,44 +695,6 @@ function printResults() {
   for (const row of results) {
     console.log(`${row.pass ? "PASS" : "FAIL"}  ${row.name}  ${row.detail}`);
   }
-}
-
-function loadEnvFile(filePath) {
-  try {
-    for (const line of readFileSync(filePath, "utf8").split(/\r?\n/)) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith("#")) continue;
-      const i = trimmed.indexOf("=");
-      if (i === -1) continue;
-      const key = trimmed.slice(0, i).trim();
-      let value = trimmed.slice(i + 1).trim();
-      if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
-        value = value.slice(1, -1);
-      }
-      if (!process.env[key]) process.env[key] = value;
-    }
-  } catch {
-    /* optional */
-  }
-}
-
-function applySupabaseStatusEnv() {
-  const out = spawnSync("npx", ["supabase", "status", "-o", "env"], { cwd: root, shell: true, encoding: "utf8" });
-  if (out.status !== 0) return;
-  for (const line of out.stdout.split(/\r?\n/)) {
-    const m = /^([A-Z0-9_]+)=\"?(.*?)\"?$/.exec(line.trim());
-    if (!m) continue;
-    process.env[m[1]] = m[2];
-  }
-  if (process.env.API_URL) process.env.NEXT_PUBLIC_SUPABASE_URL = process.env.API_URL;
-  if (process.env.ANON_KEY) process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = process.env.ANON_KEY;
-  if (process.env.SERVICE_ROLE_KEY) process.env.SUPABASE_SERVICE_ROLE_KEY = process.env.SERVICE_ROLE_KEY;
-}
-
-function env(name, fallback) {
-  const v = process.env[name] ?? fallback?.();
-  if (!v) throw new Error(`Missing ${name} (set .env.local or run supabase start)`);
-  return v;
 }
 
 async function seedStaff() {
