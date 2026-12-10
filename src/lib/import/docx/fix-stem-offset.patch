@@ -1,0 +1,12 @@
+diff --git a/src/lib/import/docx/extract.ts b/src/lib/import/docx/extract.ts
+index 3afcfa5..e7131f1 100644
+--- a/src/lib/import/docx/extract.ts
++++ b/src/lib/import/docx/extract.ts
+@@ -723,6 +723,7 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
+         const typedStatement = TYPED_STATEMENT.exec(body);
+         if (typedStatement || listLabelLooksRoman(role.label ?? "")) {
+           current.statements.push({
++            stemOffset: current.stemRuns.length,
+             label: typedStatement?.[1] ?? role.label ?? String(current.statements.length + 1),
+             runs: typedStatement ? dropChars(role.runs, typedStatement[0].length) : role.runs,
+             paragraph: block.index,
