@@ -12,15 +12,18 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function StudentPlanReviewPage({
   searchParams,
 }: {
-  searchParams: Promise<{ plan?: string | string[] }>;
+  searchParams: Promise<{ plan?: string | string[]; campaign?: string | string[] }>;
 }) {
   const { user, profile } = await requireStudent();
   const params = await searchParams;
   const planSlug = typeof params.plan === "string" ? params.plan : null;
+  const campaign = typeof params.campaign === "string" ? params.campaign : undefined;
 
   return (
     <StudentPlanReviewView
       planSlug={planSlug}
+      studentId={profile.id}
+      campaign={campaign}
       account={{ name: profile.fullName, email: user.email ?? null }}
     />
   );

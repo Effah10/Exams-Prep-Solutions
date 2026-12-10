@@ -59,7 +59,9 @@ export function getSafeRedirectPath(value: string | null | undefined, fallback: 
     return fallback;
   }
 
-  const pathname = decoded.split("?")[0]?.split("#")[0] ?? "";
+  const queryIndex = decoded.indexOf("?");
+  const pathname = (queryIndex >= 0 ? decoded.slice(0, queryIndex) : decoded).split("#")[0] ?? "";
+  const query = queryIndex >= 0 ? (decoded.slice(queryIndex + 1).split("#")[0] ?? "") : "";
 
   if (
     !pathname.startsWith("/") ||
@@ -77,6 +79,10 @@ export function getSafeRedirectPath(value: string | null | undefined, fallback: 
 
   if (!pathname.startsWith("/student") && !pathname.startsWith("/admin")) {
     return fallback;
+  }
+
+  if (pathname.startsWith("/student") && query && /^[A-Za-z0-9._~=&%-]+$/.test(query)) {
+    return `${pathname}?${query}`;
   }
 
   return pathname;

@@ -93,7 +93,8 @@ export async function updateSession(request: NextRequest) {
   const loginPath = getAnonymousLoginPath(pathname);
 
   if (!user && loginPath) {
-    const next = new URLSearchParams({ next: pathname });
+    const nextTarget = request.nextUrl.search ? `${pathname}${request.nextUrl.search}` : pathname;
+    const next = new URLSearchParams({ next: nextTarget });
     // Loopback requests stay relative so a hosted APP_URL in .env.local cannot yank
     // local browsers to production. Non-loopback keeps absolute APP_URL redirects.
     const location = middlewareLoginRedirectLocation(

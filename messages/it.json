@@ -309,7 +309,14 @@
         "lede": "Trova risposte su accesso e pagamenti, oppure contattaci con la tua domanda.",
         "faqs": "Leggi le FAQ",
         "contact": "Contattaci"
-      }
+      },
+      "chooseWeekly": "Scegli settimanale",
+      "chooseMonthly": "Scegli mensile",
+      "chooseYearly": "Scegli annuale",
+      "noRenewal": "Nessun rinnovo automatico.",
+      "checkoutReadyNote": "Scegli un piano per rivedere il prezzo, l’eventuale sconto e l’importo che verrà addebitato.",
+      "feeAbsorb": "La commissione di elaborazione è a nostro carico. Paghi il prezzo del piano dopo l’eventuale sconto.",
+      "feeStudent": "Una commissione di elaborazione si aggiunge dopo lo sconto. Il pulsante mostra l’importo esatto addebitato."
     },
     "faq": {
       "metaDescription": "Trova risposte su account Exam Prep Solutions, materie WASSCE, pratica, piani e supporto con IA.",
@@ -1859,11 +1866,58 @@
         "total": "Totale",
         "payAmount": "Paga {amount}",
         "paymentsUnavailable": "I pagamenti non sono ancora disponibili.",
-        "supportPrompt": "Domande sul tuo ordine?"
+        "supportPrompt": "Domande sul tuo ordine?",
+        "summaryPrice": "Plan price",
+        "summaryDiscount": "Discount",
+        "summaryFee": "Processing fee",
+        "promoLabel": "Discount code",
+        "applyPromo": "Apply code",
+        "promoApplied": "Discount applied.",
+        "noRenewal": "No automatic renewal.",
+        "accessPeriod": "Access period: {period}",
+        "starting": "Starting checkout…",
+        "approveAmount": "Approve {amount}",
+        "quoteChanged": "The total changed. Review the new amount before paying.",
+        "pendingBlock": "A payment is already waiting for confirmation. Check that payment before starting another.",
+        "checkStatus": "Check payment status",
+        "payError": "The payment could not be started.",
+        "feeUnconfirmed": "Checkout is waiting for the confirmed processing fee rate.",
+        "waitingTitle": "Waiting for payment confirmation",
+        "waitingBody": "Waiting for payment confirmation. Do not start another payment while this one may still succeed.",
+        "paymentNotCompleted": "Payment was not completed",
+        "cancelled": "Checkout was cancelled.",
+        "failed": "The payment failed.",
+        "backToPlans": "Back to plans",
+        "promo": {
+          "invalid": "That discount code is not valid.",
+          "expired": "That discount code has expired.",
+          "exhausted": "That discount code has no uses left.",
+          "ineligible": "That discount code does not apply to this plan."
+        }
       },
       "invalidTitle": "Quel piano non è disponibile",
       "invalidBody": "Il link del piano manca o non è riconosciuto. Scegli un piano dall’elenco.",
-      "chooseAnother": "Scegli un piano"
+      "chooseAnother": "Scegli un piano",
+      "historyTitle": "Payment history",
+      "historyEmpty": "No payments yet.",
+      "viewReceipt": "View receipt",
+      "checkStatus": "Check payment status",
+      "noRenewal": "No automatic renewal.",
+      "extensionNote": "Il tempo di prova o pagato non usato viene mantenuto. Il periodo acquistato si aggiunge dopo la scadenza attuale. Se cambi piano, i vantaggi del nuovo piano valgono dalla conferma.",
+      "receipt": {
+        "title": "Payment receipt",
+        "plan": "Plan",
+        "price": "Plan price",
+        "discount": "Discount",
+        "fee": "Processing fee",
+        "total": "Total paid",
+        "reference": "Reference",
+        "starts": "Access starts",
+        "expires": "Access expires",
+        "noRenewal": "No automatic renewal.",
+        "back": "Back to plans",
+        "missing": "This receipt is not available."
+      }
     },
     "shell": {
       "portal": "Portale studente",
@@ -2878,7 +2932,8 @@
         "operations": "Operazioni",
         "system": "Sistema"
       },
-      "tutorAnswer": "Risposta del tutor"
+      "tutorAnswer": "Risposta del tutor",
+      "promotions": "Promozioni"
     },
     "tutorSources": {
       "title": "Fonti del tutor",
@@ -4889,7 +4944,11 @@
       "questionsTab": "Domande",
       "importPublicationBlockers": "{count, plural, one {# elemento importato blocca la pubblicazione} other {# elementi importati bloccano la pubblicazione}}",
       "importPublicationItem": "{kind} ? Domanda {number}",
-      "importPublicationReason": {"pending":"Verifica e salva la domanda oppure indica il motivo dell?esclusione.","not_attached":"Aggiungi la domanda salvata a questa prova.","exclusion_reason":"Indica il motivo dell?esclusione."},
+      "importPublicationReason": {
+        "pending": "Verifica e salva la domanda oppure indica il motivo dell?esclusione.",
+        "not_attached": "Aggiungi la domanda salvata a questa prova.",
+        "exclusion_reason": "Indica il motivo dell?esclusione."
+      },
       "previewNavigator": "Navigazione domande",
       "previewMarks": "{count, plural, one {# punto} other {# punti}}",
       "studentPaperPreview": "Anteprima studente",
@@ -5316,7 +5375,6 @@
         "eligibleCount": "{count, plural, one {# domanda teorica richiede attenzione} other {# domande teoriche richiedono attenzione}}",
         "aiCoveredNote": "{count, plural, one {# domanda valida è coperta dalla valutazione IA della prova} other {# domande valide sono coperte dalla valutazione IA della prova}} e resta distinta dalla revisione strutturale.",
         "approvalNothingFailed": "Nessun errore. Le guide approvate non sono state modificate.",
-
         "prepareRepairsFound": "Trovate {clear} riparazioni chiare e {exceptions} eccezioni.",
         "prepareMissing": "Prepare missing answers and marks",
         "prepareResult": "Prepared {prepared}. Already complete {complete}. Blocked {blocked}. Failed {failed}. Unreadable diagrams {flagged}. Approve each draft before use.",
@@ -7282,6 +7340,39 @@
         "insufficient_passage_support": "È stata trovata una nota, ma non supporta una risposta affidabile a questa domanda."
       },
       "supplementaryNotice": "Spiegazione IA · Non verificata rispetto alle note didattiche approvate"
+    },
+    "payments": {
+      "title": "Payments",
+      "search": "Search",
+      "status": "Status",
+      "all": "All",
+      "reference": "Reference",
+      "total": "Total",
+      "environment": "Environment",
+      "promo": "Code",
+      "action": "Action",
+      "checkStatus": "Check status"
+    },
+    "promotions": {
+      "title": "Promotions",
+      "name": "Name",
+      "code": "Code",
+      "type": "Discount type",
+      "percent": "Percentage",
+      "fixed": "Fixed GHS",
+      "percentOff": "Percent off",
+      "amountOff": "Amount off (GHS)",
+      "starts": "Starts",
+      "ends": "Ends",
+      "usageLimit": "Overall usage limit",
+      "perStudent": "Per student limit",
+      "create": "Create code",
+      "pause": "Pause",
+      "expire": "Expire",
+      "activate": "Activate",
+      "redemptions": "Redemptions",
+      "discountTotal": "Total discount",
+      "sales": "Successful sales"
     }
   },
   "validation": {

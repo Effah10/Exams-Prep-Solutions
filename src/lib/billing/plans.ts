@@ -122,6 +122,16 @@ export function isCheckoutEnabled() {
   return CHECKOUT_ENABLED;
 }
 
+/**
+ * Plan changes keep unused trial, paid or admin time.
+ * The purchased period is added after the current expiry.
+ * The purchased plan's benefits, including its AI and retake allowances,
+ * apply from payment confirmation.
+ * Each payment buys one access period. Plans do not renew automatically.
+ */
+export const ACCESS_EXTENSION_RULE =
+  "Unused access is kept. A purchased period is added after the current expiry, and the new plan's benefits apply from confirmation.";
+
 export type PaidPlan = (typeof PAID_PLANS)[number];
 
 export function isPaidPlanSlug(value: string | null | undefined): value is PaidPlanSlug {

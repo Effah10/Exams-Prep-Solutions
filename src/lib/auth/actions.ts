@@ -21,6 +21,7 @@ import {
 import { clearPasswordUpdated, clearRecoveryIntent, markPasswordUpdated, markRecoveryIntent, readPasswordUpdated, readRecoveryIntent } from "@/lib/auth/recovery-intent";
 import { isSilentSignupOutcome, signupDisposition } from "@/lib/auth/register-flow";
 import { getPostAuthPath } from "@/lib/auth/safe-redirect";
+import { pathAfterAuth } from "@/lib/billing/pending-plan";
 import { getPublicEnv } from "@/lib/env";
 import { adminRoutes, authRoutes, publicRoutes, studentRoutes } from "@/lib/constants/routes";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -128,7 +129,7 @@ export async function registerStudentAction(
     return { error: "registerProfileMissing" };
   }
 
-  redirect(getPostAuthPath(lookup.profile.role));
+  redirect(await pathAfterAuth(lookup.profile.role));
 }
 
 export async function resendConfirmationAction(

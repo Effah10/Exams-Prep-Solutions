@@ -309,7 +309,14 @@
         "lede": "Find answers about access and payments, or contact us with your question.",
         "faqs": "Read FAQs",
         "contact": "Contact us"
-      }
+      },
+      "chooseWeekly": "Choose weekly",
+      "chooseMonthly": "Choose monthly",
+      "chooseYearly": "Choose yearly",
+      "noRenewal": "No automatic renewal.",
+      "checkoutReadyNote": "Choose a plan to review the price, any discount and the amount that will be collected.",
+      "feeAbsorb": "The processing fee is paid by us. You pay the plan price after any discount.",
+      "feeStudent": "A processing fee is added after any discount. The pay button shows the exact amount collected."
     },
     "faq": {
       "metaDescription": "Find answers about Exam Prep Solutions accounts, WASSCE subjects, practice, plans and AI support.",
@@ -1859,11 +1866,58 @@
         "total": "Total",
         "payAmount": "Pay {amount}",
         "paymentsUnavailable": "Payments are not available yet.",
-        "supportPrompt": "Questions about your order?"
+        "supportPrompt": "Questions about your order?",
+        "summaryPrice": "Plan price",
+        "summaryDiscount": "Discount",
+        "summaryFee": "Processing fee",
+        "promoLabel": "Discount code",
+        "applyPromo": "Apply code",
+        "promoApplied": "Discount applied.",
+        "noRenewal": "No automatic renewal.",
+        "accessPeriod": "Access period: {period}",
+        "starting": "Starting checkout…",
+        "approveAmount": "Approve {amount}",
+        "quoteChanged": "The total changed. Review the new amount before paying.",
+        "pendingBlock": "A payment is already waiting for confirmation. Check that payment before starting another.",
+        "checkStatus": "Check payment status",
+        "payError": "The payment could not be started.",
+        "feeUnconfirmed": "Checkout is waiting for the confirmed processing fee rate.",
+        "waitingTitle": "Waiting for payment confirmation",
+        "waitingBody": "Waiting for payment confirmation. Do not start another payment while this one may still succeed.",
+        "paymentNotCompleted": "Payment was not completed",
+        "cancelled": "Checkout was cancelled.",
+        "failed": "The payment failed.",
+        "backToPlans": "Back to plans",
+        "promo": {
+          "invalid": "That discount code is not valid.",
+          "expired": "That discount code has expired.",
+          "exhausted": "That discount code has no uses left.",
+          "ineligible": "That discount code does not apply to this plan."
+        }
       },
       "invalidTitle": "That plan is not available",
       "invalidBody": "The plan link is missing or not recognised. Choose a plan from the list.",
-      "chooseAnother": "Choose a plan"
+      "chooseAnother": "Choose a plan",
+      "historyTitle": "Payment history",
+      "historyEmpty": "No payments yet.",
+      "viewReceipt": "View receipt",
+      "checkStatus": "Check payment status",
+      "noRenewal": "No automatic renewal.",
+      "extensionNote": "Unused trial or paid time is kept. The purchased period is added after the current expiry. If you change plan, the new plan benefits apply from confirmation.",
+      "receipt": {
+        "title": "Payment receipt",
+        "plan": "Plan",
+        "price": "Plan price",
+        "discount": "Discount",
+        "fee": "Processing fee",
+        "total": "Total paid",
+        "reference": "Reference",
+        "starts": "Access starts",
+        "expires": "Access expires",
+        "noRenewal": "No automatic renewal.",
+        "back": "Back to plans",
+        "missing": "This receipt is not available."
+      }
     },
     "shell": {
       "portal": "Student portal",
@@ -2878,7 +2932,8 @@
         "operations": "Operations",
         "system": "System"
       },
-      "tutorAnswer": "Tutor answer"
+      "tutorAnswer": "Tutor answer",
+      "promotions": "Promotions"
     },
     "tutorSources": {
       "title": "Tutor sources",
@@ -4956,7 +5011,6 @@
         "eligibleCount": "{count, plural, one {# theory question needs attention} other {# theory questions need attention}}",
         "aiCoveredNote": "{count, plural, one {# valid question is covered by paper AI marking} other {# valid questions are covered by paper AI marking}} and stays separate from structural review.",
         "approvalNothingFailed": "Nothing failed. Approved guides were left unchanged.",
-
         "prepareRepairsFound": "Found {clear} clear repair(s) and {exceptions} exception(s).",
         "prepareMissing": "Prepare missing answers and marks",
         "prepareResult": "Prepared {prepared}. Already complete {complete}. Blocked {blocked}. Failed {failed}. Unreadable diagrams {flagged}. Approve each draft before use.",
@@ -5191,7 +5245,11 @@
       "questionsTab": "Questions",
       "importPublicationBlockers": "{count, plural, one {# import item blocks publication} other {# import items block publication}}",
       "importPublicationItem": "{kind} question {number}",
-      "importPublicationReason": {"pending":"Review and save this question, or exclude it with a reason.","not_attached":"Attach the saved question to this paper.","exclusion_reason":"Record why this question was excluded."},
+      "importPublicationReason": {
+        "pending": "Review and save this question, or exclude it with a reason.",
+        "not_attached": "Attach the saved question to this paper.",
+        "exclusion_reason": "Record why this question was excluded."
+      },
       "previewNavigator": "Question navigator",
       "previewMarks": "{count, plural, one {# mark} other {# marks}}",
       "studentPaperPreview": "Student preview",
@@ -7282,6 +7340,39 @@
         "out_of_subject": "That question looks outside the selected subject.",
         "insufficient_passage_support": "A teaching note was found, but it does not support a reliable answer to this question."
       }
+    },
+    "payments": {
+      "title": "Payments",
+      "search": "Search",
+      "status": "Status",
+      "all": "All",
+      "reference": "Reference",
+      "total": "Total",
+      "environment": "Environment",
+      "promo": "Code",
+      "action": "Action",
+      "checkStatus": "Check status"
+    },
+    "promotions": {
+      "title": "Promotions",
+      "name": "Name",
+      "code": "Code",
+      "type": "Discount type",
+      "percent": "Percentage",
+      "fixed": "Fixed GHS",
+      "percentOff": "Percent off",
+      "amountOff": "Amount off (GHS)",
+      "starts": "Starts",
+      "ends": "Ends",
+      "usageLimit": "Overall usage limit",
+      "perStudent": "Per student limit",
+      "create": "Create code",
+      "pause": "Pause",
+      "expire": "Expire",
+      "activate": "Activate",
+      "redemptions": "Redemptions",
+      "discountTotal": "Total discount",
+      "sales": "Successful sales"
     }
   },
   "validation": {

@@ -309,7 +309,14 @@
         "lede": "Trouvez des réponses sur l’accès et les paiements, ou contactez-nous avec votre question.",
         "faqs": "Lire la FAQ",
         "contact": "Nous contacter"
-      }
+      },
+      "chooseWeekly": "Choisir l’hebdomadaire",
+      "chooseMonthly": "Choisir le mensuel",
+      "chooseYearly": "Choisir l’annuel",
+      "noRenewal": "Pas de renouvellement automatique.",
+      "checkoutReadyNote": "Choisissez une formule pour vérifier le prix, la remise éventuelle et le montant prélevé.",
+      "feeAbsorb": "Les frais de traitement sont à notre charge. Vous payez le prix de la formule après remise.",
+      "feeStudent": "Des frais de traitement s’ajoutent après remise. Le bouton indique le montant exact prélevé."
     },
     "faq": {
       "metaDescription": "Trouvez des réponses sur les comptes Exam Prep Solutions, les matières WASSCE, l’entraînement, les formules et le soutien par IA.",
@@ -1859,11 +1866,58 @@
         "total": "Total",
         "payAmount": "Payer {amount}",
         "paymentsUnavailable": "Les paiements ne sont pas encore disponibles.",
-        "supportPrompt": "Une question sur votre commande ?"
+        "supportPrompt": "Une question sur votre commande ?",
+        "summaryPrice": "Plan price",
+        "summaryDiscount": "Discount",
+        "summaryFee": "Processing fee",
+        "promoLabel": "Discount code",
+        "applyPromo": "Apply code",
+        "promoApplied": "Discount applied.",
+        "noRenewal": "No automatic renewal.",
+        "accessPeriod": "Access period: {period}",
+        "starting": "Starting checkout…",
+        "approveAmount": "Approve {amount}",
+        "quoteChanged": "The total changed. Review the new amount before paying.",
+        "pendingBlock": "A payment is already waiting for confirmation. Check that payment before starting another.",
+        "checkStatus": "Check payment status",
+        "payError": "The payment could not be started.",
+        "feeUnconfirmed": "Checkout is waiting for the confirmed processing fee rate.",
+        "waitingTitle": "Waiting for payment confirmation",
+        "waitingBody": "Waiting for payment confirmation. Do not start another payment while this one may still succeed.",
+        "paymentNotCompleted": "Payment was not completed",
+        "cancelled": "Checkout was cancelled.",
+        "failed": "The payment failed.",
+        "backToPlans": "Back to plans",
+        "promo": {
+          "invalid": "That discount code is not valid.",
+          "expired": "That discount code has expired.",
+          "exhausted": "That discount code has no uses left.",
+          "ineligible": "That discount code does not apply to this plan."
+        }
       },
       "invalidTitle": "Cette formule n’est pas disponible",
       "invalidBody": "Le lien de formule est manquant ou non reconnu. Choisissez une formule dans la liste.",
-      "chooseAnother": "Choisir une formule"
+      "chooseAnother": "Choisir une formule",
+      "historyTitle": "Payment history",
+      "historyEmpty": "No payments yet.",
+      "viewReceipt": "View receipt",
+      "checkStatus": "Check payment status",
+      "noRenewal": "No automatic renewal.",
+      "extensionNote": "Le temps d’essai ou payé non utilisé est conservé. La période achetée s’ajoute après l’expiration en cours. En cas de changement de formule, les avantages de la nouvelle formule s’appliquent dès la confirmation.",
+      "receipt": {
+        "title": "Payment receipt",
+        "plan": "Plan",
+        "price": "Plan price",
+        "discount": "Discount",
+        "fee": "Processing fee",
+        "total": "Total paid",
+        "reference": "Reference",
+        "starts": "Access starts",
+        "expires": "Access expires",
+        "noRenewal": "No automatic renewal.",
+        "back": "Back to plans",
+        "missing": "This receipt is not available."
+      }
     },
     "shell": {
       "portal": "Espace élève",
@@ -2878,7 +2932,8 @@
         "operations": "Opérations",
         "system": "Système"
       },
-      "tutorAnswer": "Réponse du tuteur"
+      "tutorAnswer": "Réponse du tuteur",
+      "promotions": "Promotions"
     },
     "tutorSources": {
       "title": "Sources du tuteur",
@@ -4889,7 +4944,11 @@
       "questionsTab": "Questions",
       "importPublicationBlockers": "{count, plural, one {# ?l?ment import? bloque la publication} other {# ?l?ments import?s bloquent la publication}}",
       "importPublicationItem": "{kind} ? Question {number}",
-      "importPublicationReason": {"pending":"V?rifiez et enregistrez cette question ou indiquez le motif de son exclusion.","not_attached":"Ajoutez la question enregistr?e ? cette ?preuve.","exclusion_reason":"Indiquez le motif de l?exclusion."},
+      "importPublicationReason": {
+        "pending": "V?rifiez et enregistrez cette question ou indiquez le motif de son exclusion.",
+        "not_attached": "Ajoutez la question enregistr?e ? cette ?preuve.",
+        "exclusion_reason": "Indiquez le motif de l?exclusion."
+      },
       "previewNavigator": "Navigation des questions",
       "previewMarks": "{count, plural, one {# point} other {# points}}",
       "studentPaperPreview": "Aperçu élève",
@@ -5316,7 +5375,6 @@
         "eligibleCount": "{count, plural, one {# question théorique nécessite une attention} other {# questions théoriques nécessitent une attention}}",
         "aiCoveredNote": "{count, plural, one {# question valide est couverte par le marquage IA de l’épreuve} other {# questions valides sont couvertes par le marquage IA de l’épreuve}} et reste séparée de la revue structurelle.",
         "approvalNothingFailed": "Rien n’a échoué. Les guides approuvés n’ont pas été modifiés.",
-
         "prepareRepairsFound": "{clear} réparation(s) claire(s) et {exceptions} exception(s) trouvée(s).",
         "prepareMissing": "Prepare missing answers and marks",
         "prepareResult": "Prepared {prepared}. Already complete {complete}. Blocked {blocked}. Failed {failed}. Unreadable diagrams {flagged}. Approve each draft before use.",
@@ -7282,6 +7340,39 @@
         "out_of_subject": "Cette question semble hors de la matière sélectionnée.",
         "insufficient_passage_support": "Une note a été trouvée, mais elle ne permet pas de répondre de façon fiable."
       }
+    },
+    "payments": {
+      "title": "Payments",
+      "search": "Search",
+      "status": "Status",
+      "all": "All",
+      "reference": "Reference",
+      "total": "Total",
+      "environment": "Environment",
+      "promo": "Code",
+      "action": "Action",
+      "checkStatus": "Check status"
+    },
+    "promotions": {
+      "title": "Promotions",
+      "name": "Name",
+      "code": "Code",
+      "type": "Discount type",
+      "percent": "Percentage",
+      "fixed": "Fixed GHS",
+      "percentOff": "Percent off",
+      "amountOff": "Amount off (GHS)",
+      "starts": "Starts",
+      "ends": "Ends",
+      "usageLimit": "Overall usage limit",
+      "perStudent": "Per student limit",
+      "create": "Create code",
+      "pause": "Pause",
+      "expire": "Expire",
+      "activate": "Activate",
+      "redemptions": "Redemptions",
+      "discountTotal": "Total discount",
+      "sales": "Successful sales"
     }
   },
   "validation": {

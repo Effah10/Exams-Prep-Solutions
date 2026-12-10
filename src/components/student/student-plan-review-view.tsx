@@ -1,11 +1,13 @@
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Ban, Check, ChevronDown, Lock, MessageCircle, UserRound } from "lucide-react";
+import { ArrowLeft, ArrowRight, Ban, Check, ChevronDown, MessageCircle, UserRound } from "lucide-react";
 import { getLocale, getTranslations } from "next-intl/server";
 
-import { CheckoutPaymentMethods } from "@/components/student/checkout-payment-methods";
+import { CheckoutReviewForm } from "@/components/student/checkout-review-form";
 import { planCopy } from "@/components/student/plan-copy";
 import { PlanIcon } from "@/components/student/student-plans-view";
-import { isCheckoutEnabled, resolvePaidPlan } from "@/lib/billing/plans";
+import { isNewCheckoutEnabled } from "@/lib/billing/paystack-config";
+import { buildServerQuote } from "@/lib/billing/quote";
+import { resolvePaidPlan } from "@/lib/billing/plans";
 import { studentRoutes } from "@/lib/constants/routes";
 import { studentPlansHref } from "@/lib/student/plans-links";
 import { cn } from "@/utils/cn";
@@ -20,9 +22,11 @@ export type CheckoutAccount = {
 type StudentPlanReviewViewProps = {
   planSlug: string | null | undefined;
   account: CheckoutAccount;
+  studentId: string;
+  campaign?: string;
 };
 
-export async function StudentPlanReviewView({ planSlug, account }: StudentPlanReviewViewProps) {
+export async function StudentPlanReviewView({ planSlug, account, studentId, campaign }: StudentPlanReviewViewProps) {
   const t = await getTranslations("student.plans");
   const tc = await getTranslations("student.plans.checkout");
   const tPricing = await getTranslations("public.pricing.plans");
@@ -50,7 +54,8 @@ export async function StudentPlanReviewView({ planSlug, account }: StudentPlanRe
   }
 
   const copy = planCopy(tPricing, plan, locale);
-  const checkoutEnabled = isCheckoutEnabled();
+  const checkoutEnabled = isNewCheckoutEnabled();
+  const quoted = await buildServerQuote({ planSlug: plan.slug, studentId });
 
   return (
     <div className={styles.page}>
@@ -92,8 +97,6 @@ export async function StudentPlanReviewView({ planSlug, account }: StudentPlanRe
               </Link>
             </div>
           </section>
-
-          <CheckoutPaymentMethods />
         </div>
 
         <aside className={styles.sideCol} aria-label={tc("summaryTitle")}>
@@ -139,29 +142,28 @@ export async function StudentPlanReviewView({ planSlug, account }: StudentPlanRe
             <h2 id="checkout-summary" className={styles.cardTitle}>
               {tc("summaryTitle")}
             </h2>
-            <dl className={styles.summaryList}>
-              <div>
-                <dt>{tc("summaryPlan", { plan: copy.name })}</dt>
-                <dd>{copy.price}</dd>
-              </div>
-              <div>
-                <dt>{tc("summaryAccess")}</dt>
-                <dd>{copy.duration}</dd>
-              </div>
-              <div className={styles.totalRow}>
-                <dt>{tc("total")}</dt>
-                <dd>{copy.price}</dd>
-              </div>
-            </dl>
-            {checkoutEnabled ? null : (
+            <p>{tc("accessPeriod", { period: copy.duration })}</p>
+            {quoted.ok ? (
+              <CheckoutReviewForm
+                planSlug={plan.slug}
+                checkoutEnabled={checkoutEnabled}
+                campaign={campaign}
+                initialQuote={{
+                  planSlug: quoted.quote.planSlug,
+                  planPricePesewas: quoted.quote.planPricePesewas,
+                  discountPesewas: quoted.quote.discountPesewas,
+                  feePesewas: quoted.quote.feePesewas,
+                  totalPesewas: quoted.quote.totalPesewas,
+                  fingerprint: quoted.quote.fingerprint,
+                  promoCode: quoted.quote.promoCode,
+                  promoProblem: quoted.quote.promoProblem,
+                }}
+              />
+            ) : (
               <p className={styles.gateNotice} role="status">
-                {tc("paymentsUnavailable")}
+                {quoted.reason === "fee_rate_unconfirmed" ? tc("feeUnconfirmed") : tc("paymentsUnavailable")}
               </p>
             )}
-            <button type="button" className={styles.payButton} disabled aria-disabled="true">
-              <Lock size={16} aria-hidden="true" />
-              {tc("payAmount", { amount: copy.price })}
-            </button>
             <p className={plansStyles.supportLine}>
               <MessageCircle size={15} aria-hidden="true" />
               <span>{tc("supportPrompt")}</span>

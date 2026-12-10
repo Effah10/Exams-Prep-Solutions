@@ -24,11 +24,19 @@ import { studentRoutes } from "@/lib/constants/routes";
 import { cn } from "@/utils/cn";
 import styles from "@/components/student/student-plans.module.css";
 
-type StudentPlansViewProps = {
-  access: StudentAccessSummaryResult;
+export type StudentPaymentHistoryItem = {
+  reference: string;
+  status: string;
+  totalPesewas: number | null;
+  createdAt: string;
 };
 
-export async function StudentPlansView({ access }: StudentPlansViewProps) {
+type StudentPlansViewProps = {
+  access: StudentAccessSummaryResult;
+  history?: StudentPaymentHistoryItem[];
+};
+
+export async function StudentPlansView({ access, history = [] }: StudentPlansViewProps) {
   const t = await getTranslations("student.plans");
   const tPricing = await getTranslations("public.pricing.plans");
   const locale = await getLocale();
@@ -67,6 +75,30 @@ export async function StudentPlansView({ access }: StudentPlansViewProps) {
             );
           })}
         </div>
+      </section>
+
+      <section aria-labelledby="payment-history-heading">
+        <h2 id="payment-history-heading">{t("historyTitle")}</h2>
+        <p>{t("noRenewal")}</p>
+        <p>{t("extensionNote")}</p>
+        {history.length === 0 ? (
+          <p>{t("historyEmpty")}</p>
+        ) : (
+          <ul>
+            {history.map((item) => (
+              <li key={item.reference}>
+                <span>{item.reference}</span>{" "}
+                <span>{item.status}</span>{" "}
+                <span>{item.totalPesewas === null ? "" : `GHS ${(item.totalPesewas / 100).toFixed(2)}`}</span>{" "}
+                {item.status === "success" ? (
+                  <Link href={`/student/payments/receipt/${encodeURIComponent(item.reference)}`}>{t("viewReceipt")}</Link>
+                ) : item.status === "pending" ? (
+                  <Link href={`/student/payments/pending?reference=${encodeURIComponent(item.reference)}`}>{t("checkStatus")}</Link>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <footer className={styles.pageFoot}>
@@ -212,17 +244,14 @@ function PlanCard({
           </li>
         ))}
       </ul>
-      {isCurrent ? (
-        <span className={styles.planCtaCurrent}>{currentLabel}</span>
-      ) : (
-        <Link
-          href={studentPlanReviewHref(plan.slug)}
-          className={cn(styles.planCta, plan.featured ? styles.planCtaPrimary : styles.planCtaGhost)}
-        >
-          {chooseLabel}
-          <ArrowRight size={14} aria-hidden="true" />
-        </Link>
-      )}
+      {isCurrent ? <span className={styles.planCtaCurrent}>{currentLabel}</span> : null}
+      <Link
+        href={studentPlanReviewHref(plan.slug)}
+        className={cn(styles.planCta, plan.featured ? styles.planCtaPrimary : styles.planCtaGhost)}
+      >
+        {chooseLabel}
+        <ArrowRight size={14} aria-hidden="true" />
+      </Link>
     </article>
   );
 }

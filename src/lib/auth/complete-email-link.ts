@@ -16,6 +16,7 @@ import {
 } from "@/lib/auth/recovery";
 import { clearRecoveryIntent, markRecoveryIntent, readRecoveryIntent } from "@/lib/auth/recovery-intent";
 import { getPostAuthPath } from "@/lib/auth/safe-redirect";
+import { pathAfterAuth } from "@/lib/billing/pending-plan";
 import { authRoutes } from "@/lib/constants/routes";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -134,5 +135,5 @@ export async function completeEmailLinkAction(formData: FormData) {
     redirect(withAuthNotice(authRoutes.login, "confirmed"));
   }
 
-  redirect(getPostAuthPath(lookup.profile.role));
+  redirect(await pathAfterAuth(lookup.profile.role));
 }

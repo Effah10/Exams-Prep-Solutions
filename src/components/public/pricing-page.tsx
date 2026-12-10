@@ -39,14 +39,25 @@ import styles from "@/components/public/pricing-page.module.css";
 
 type PricingViewProps = {
   signedInHref?: string;
+  signedInStudent?: boolean;
+  checkoutEnabled?: boolean;
+  feePolicy?: "absorb" | "student";
 };
 
 function registerHrefForPlan(slug?: PaidPlanSlug) {
-  return slug ? `${authRoutes.register}?plan=${slug}` : authRoutes.register;
+  return slug ? `/auth/plan?plan=${slug}&to=register` : authRoutes.register;
 }
 
-function planActionHref(slug: PaidPlanSlug, signedInHref?: string) {
-  return signedInHref ?? registerHrefForPlan(slug);
+function planActionHref(slug: PaidPlanSlug, signedInHref?: string, signedInStudent?: boolean) {
+  if (signedInStudent) return `/student/plans/review?plan=${slug}`;
+  if (signedInHref) return signedInHref;
+  return registerHrefForPlan(slug);
+}
+
+function chooseLabel(slug: PaidPlanSlug, t: ReturnType<typeof useTranslations<"public.pricing">>) {
+  if (slug === "weekly") return t("chooseWeekly");
+  if (slug === "monthly") return t("chooseMonthly");
+  return t("chooseYearly");
 }
 
 function trialActionHref(signedInHref?: string) {
@@ -62,11 +73,16 @@ const INCLUDE_ITEMS: { key: "practice" | "questions" | "explanations" | "mocks" 
   { key: "ai", icon: Bot },
 ];
 
-export function PricingPage({ signedInHref }: PricingViewProps) {
+export function PricingPage({ signedInHref, signedInStudent, checkoutEnabled, feePolicy }: PricingViewProps) {
   return (
     <>
       <PricingHero />
-      <PricingPlans signedInHref={signedInHref} />
+      <PricingPlans
+        signedInHref={signedInHref}
+        signedInStudent={signedInStudent}
+        checkoutEnabled={checkoutEnabled}
+        feePolicy={feePolicy}
+      />
       <PricingIncludes />
       <PricingFaq />
       <PricingClose />
@@ -143,7 +159,7 @@ function PricingCalendar({ label }: { label: string }) {
   );
 }
 
-function PricingPlans({ signedInHref }: PricingViewProps) {
+function PricingPlans({ signedInHref, signedInStudent, checkoutEnabled, feePolicy }: PricingViewProps) {
   const t = useTranslations("public.pricing");
   const tPlans = useTranslations("public.pricing.plans");
   const locale = useLocale();
@@ -209,18 +225,20 @@ function PricingPlans({ signedInHref }: PricingViewProps) {
                 </li>
               </ul>
               <Button
-                href={planActionHref(plan.slug, signedInHref)}
+                href={planActionHref(plan.slug, signedInHref, signedInStudent)}
                 variant={plan.featured ? "brandLight" : "brand"}
                 shape="pill"
                 className={styles.cardCta}
               >
-                {guest ? t("choosePlan") : t("continueAccount")}
+                {guest || signedInStudent ? chooseLabel(plan.slug, t) : t("continueAccount")}
                 <ArrowRight className={styles.cardCtaIcon} size={16} aria-hidden="true" />
               </Button>
             </article>
           ))}
         </div>
-        <p className={styles.checkoutNote}>{t("checkoutNote")}</p>
+        <p className={styles.checkoutNote}>{checkoutEnabled ? t("checkoutReadyNote") : t("checkoutNote")}</p>
+        <p className={styles.checkoutNote}>{t("noRenewal")}</p>
+        <p className={styles.checkoutNote}>{feePolicy === "student" ? t("feeStudent") : t("feeAbsorb")}</p>
         <p className={styles.checkoutNote}>{t("currencyNote")}</p>
         <PlanCompare locale={locale} />
       </div>

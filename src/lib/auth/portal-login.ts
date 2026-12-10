@@ -5,6 +5,7 @@ import { lookupProfile } from "@/lib/auth/profile";
 import { decidePortalLogin, portalMismatchMessageCode } from "@/lib/auth/portal-policy";
 import { clearRecoveryIntent } from "@/lib/auth/recovery-intent";
 import { getPostAuthPath } from "@/lib/auth/safe-redirect";
+import { pathAfterAuth } from "@/lib/billing/pending-plan";
 import { createStagedAuthClient } from "@/lib/auth/staged-session";
 import { getAuthErrorMessage } from "@/lib/auth/errors";
 import { logAuthEvent } from "@/lib/auth/diagnostics";
@@ -70,7 +71,7 @@ export async function signInForPortal(input: {
   const redirectTo =
     decision.role === "admin"
       ? await adminLandingForSession(supabase, input.next)
-      : getPostAuthPath(decision.role, input.next);
+      : await pathAfterAuth(decision.role, input.next);
 
   commit();
   await clearRecoveryIntent();
