@@ -556,26 +556,143 @@ export async function listImportBatches(
   });
 }
 
-export async function findOpenImportBatchByHash(supabase: Client, sha256: string, adminId: string, paperId?: string | null) {
-  const query = supabase
+export type ImportBatchHashLookup =
+  | {
+      outcome: "resume";
+      id: string;
+      status: ImportBatchStatus;
+      sourceFilename: string;
+      createdAt: string;
+      summary: Record<string, unknown>;
+      documentRole: ImportBatchListItem["documentRole"];
+    }
+  | {
+      outcome: "published";
+      batchId: string;
+      paperId: string;
+      paperTitle: string;
+      sourceFilename: string;
+      createdAt: string;
+      documentRole: ImportBatchListItem["documentRole"];
+    };
+
+function importBatchPaperIdFilter(paperId?: string | null) {
+  return paperId && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(paperId) ? paperId : null;
+}
+
+async function findPublishedImportBatchByHash(
+  supabase: Client,
+  sha256: string,
+  paperId: string | null,
+  documentRole?: ImportBatchListItem["documentRole"] | null,
+): Promise<Extract<ImportBatchHashLookup, { outcome: "published" }> | null> {
+  const base = () => {
+    let query = supabase
+      .from("import_batches")
+      .select("id, source_filename, created_at, document_role, exam_paper_id")
+      .eq("source_sha256", sha256)
+      .eq("separate_import", false)
+      .not("status", "eq", "abandoned")
+      .order("created_at", { ascending: false })
+      .limit(20);
+    if (documentRole) query = query.eq("document_role", documentRole);
+    if (paperId) query = query.eq("exam_paper_id", paperId);
+    return query;
+  };
+
+  const { data: batchRows } = await base();
+  const paperIds = new Set<string>();
+  const batchByPaper = new Map<string, (typeof batchRows extends (infer R)[] | null ? R : never)>();
+  for (const row of batchRows ?? []) {
+    const linked = row.exam_paper_id ? String(row.exam_paper_id) : "";
+    if (!linked) continue;
+    paperIds.add(linked);
+    if (!batchByPaper.has(linked)) batchByPaper.set(linked, row);
+  }
+
+  if (!paperId) {
+    const { data: sectionRows } = await (() => {
+      let query = supabase
+        .from("import_batch_sections")
+        .select("batch_id, exam_paper_id, import_batches!inner(id, source_filename, created_at, document_role, source_sha256, separate_import, status)")
+        .eq("import_batches.source_sha256", sha256)
+        .eq("import_batches.separate_import", false)
+        .not("import_batches.status", "eq", "abandoned");
+      if (documentRole) query = query.eq("import_batches.document_role", documentRole);
+      return query;
+    })();
+    for (const row of sectionRows ?? []) {
+      const linked = row.exam_paper_id ? String(row.exam_paper_id) : "";
+      const nested = row.import_batches as unknown;
+      const batchRow = Array.isArray(nested) ? nested[0] : nested;
+      const batch =
+        batchRow && typeof batchRow === "object" ? (batchRow as Record<string, unknown>) : null;
+      if (!linked || !batch || batchByPaper.has(linked)) continue;
+      paperIds.add(linked);
+      batchByPaper.set(linked, {
+        id: String(batch.id),
+        source_filename: batch.source_filename,
+        created_at: batch.created_at,
+        document_role: batch.document_role,
+        exam_paper_id: linked,
+      });
+    }
+  }
+
+  if (!paperIds.size) return null;
+  const { data: papers } = await supabase
+    .from("exam_papers")
+    .select("id, title, status")
+    .in("id", [...paperIds])
+    .eq("status", "published");
+  const published = (papers ?? [])[0];
+  if (!published) return null;
+  const batch = batchByPaper.get(String(published.id));
+  if (!batch) return null;
+  return {
+    outcome: "published",
+    batchId: String(batch.id),
+    paperId: String(published.id),
+    paperTitle: String(published.title ?? "").trim() || "Published paper",
+    sourceFilename: String(batch.source_filename ?? ""),
+    createdAt: String(batch.created_at ?? ""),
+    documentRole: parseDocumentRole(batch.document_role),
+  };
+}
+
+export async function findOpenImportBatchByHash(
+  supabase: Client,
+  sha256: string,
+  adminId: string,
+  paperId?: string | null,
+  documentRole?: ImportBatchListItem["documentRole"] | null,
+): Promise<ImportBatchHashLookup | null> {
+  const scopedPaperId = importBatchPaperIdFilter(paperId);
+  const published = await findPublishedImportBatchByHash(supabase, sha256, scopedPaperId, documentRole);
+  if (published) return published;
+
+  let query = supabase
     .from("import_batches")
-    .select("id, status, source_filename, created_at, summary")
+    .select("id, status, source_filename, created_at, summary, document_role")
     .eq("source_sha256", sha256)
     .eq("separate_import", false)
     .not("status", "eq", "abandoned")
     .order("created_at", { ascending: false })
     .limit(1);
-  const scoped = paperId && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(paperId)
-    ? query.or(`created_by.eq.${adminId},exam_paper_id.eq.${paperId}`)
+  if (documentRole) query = query.eq("document_role", documentRole);
+  const scoped = scopedPaperId
+    ? query.or(`created_by.eq.${adminId},exam_paper_id.eq.${scopedPaperId}`)
     : query.eq("created_by", adminId);
   const { data } = await scoped.maybeSingle();
   if (!data) return null;
   return {
+    outcome: "resume",
     id: data.id as string,
     status: data.status as ImportBatchStatus,
     sourceFilename: String(data.source_filename ?? ""),
     createdAt: String(data.created_at ?? ""),
     summary: (data.summary as Record<string, unknown>) ?? {},
+    documentRole: parseDocumentRole(data.document_role),
   };
 }
 

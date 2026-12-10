@@ -17,6 +17,7 @@ export const KNOWN_AUDIT_ACTIONS = [
   "publish_question",
   "archive_question",
   "draft_question",
+  "delete_draft_question",
   "create_support_reply",
   "create_support_internal_note",
   "update_support_ticket",
@@ -79,4 +80,12 @@ export function auditActionLabel(
 ) {
   if (isKnownAuditAction(action)) return translate(`actions.${action}`);
   return humanizeAuditAction(action) || translate("unknownAction");
+}
+
+/** `admin.overview` activity labels; bridges KNOWN_AUDIT_ACTIONS to next-intl keys. */
+export function overviewAuditActionLabel(
+  action: string,
+  tOverview: (key: `activity.actions.${KnownAuditAction}` | "activity.unknownAction") => string,
+) {
+  return auditActionLabel(action, (key) => tOverview(`activity.${key}`));
 }

@@ -3919,6 +3919,7 @@
           "publish_question": "A publié une question",
           "archive_question": "A archivé une question",
           "draft_question": "A remis une question en brouillon",
+          "delete_draft_question": "A supprimé un brouillon de question inutilisé",
           "create_admin_team": "A créé une équipe client",
           "create_admin_invitation": "A invité un administrateur",
           "revoke_admin_invitation": "A révoqué une invitation",
@@ -5066,7 +5067,8 @@
         "withdrawn": "Épreuve retirée et remise en brouillon.",
         "archived": "Épreuve archivée.",
         "restored": "Épreuve restaurée en brouillon.",
-        "deleted": "Épreuve supprimée. Ses questions restent dans la banque de questions."
+        "deleted": "Épreuve supprimée. Ses questions restent dans la banque de questions.",
+        "deletedShort": "Épreuve supprimée."
       },
       "deleteErrors": {
         "invalid": "Cette épreuve n’a pas pu être supprimée.",
@@ -5929,7 +5931,7 @@
       "resumeNotice": "Un import ouvert existe déjà pour ce fichier. Poursuivez dans l’espace ci-dessous ou depuis la liste des imports.",
       "duplicateUploadTitle": "Ce document a déjà été téléversé.",
       "duplicateUploadBody": "{name} a été téléversé le {date}.",
-      "duplicateUploadOpen": "Ouvrir l’import existant",
+      "duplicateUploadOpen": "Reprendre l’import existant",
       "duplicateUploadChooseOther": "Choisir un autre fichier",
       "duplicateUploadCancel": "Annuler",
       "duplicateUploadProgress": "{saved} enregistrées · {ready} prêtes · {needs} à revoir · {total} au total",
@@ -6169,6 +6171,9 @@
         "extraction_failed": "Échec de l’extraction"
       },
       "publishedRevisionNote": "Épreuve publiée au dossier — cette révision n’est pas encore en ligne",
+      "peerCompareTitle": "Épreuves liées possibles dans cette liste",
+      "peerCompareHint": "Comparaison en lecture seule des identifiants, empreintes, sessions, statut de publication et liens enregistrés. Les épreuves publiées restent intactes.",
+      "peerCompareIds": "épreuve {paper} · import {batch} · hash {hash} · enregistrés/liens {links}",
       "duplicateCompareHint": "{count, plural, one {# document au même hash dans cet espace — comparez avant d’archiver} other {# documents au même hash dans cet espace — comparez avant d’archiver}}",
       "listProgress": {
         "needs": "{count, plural, one {# à vérifier} other {# à vérifier}}",
@@ -6302,6 +6307,8 @@
           "withdraw_first": "Retirez d'abord le contenu publié.",
           "not_draft_paper": "Seules les épreuves brouillon peuvent être supprimées ainsi.",
           "referenced": "Cette épreuve est encore référencée ailleurs.",
+          "permission": "Vous n’avez pas l’autorisation de supprimer ce contenu.",
+          "invalid": "Cette demande de suppression n’est pas valide.",
           "saveFailed": "La suppression n'a pas abouti."
         }
       },
@@ -6639,6 +6646,7 @@
         "scope": "Cet élément a encore un avertissement non résolu sur la portée de l’énoncé et de la réponse.",
         "marks": "Chaque point de correction doit avoir des points supérieurs à zéro.",
         "duplicatePaper": "Une épreuve avec cette matière, cette année, ce numéro et ce type existe déjà. Liez cette épreuve.",
+        "possiblePaperMatch": "Une épreuve liée existe déjà pour cet examen. Vérifiez la correspondance avant d’en créer une autre.",
         "needsOcr": "Ce PDF n’a pas de texte sélectionnable. OCR ou relecture manuelle requis.",
         "scanned": "Ce PDF semble scanné. OCR ou relecture manuelle requis.",
         "encrypted": "Les PDF chiffrés ne sont pas acceptés.",
@@ -6704,7 +6712,8 @@
         "notApproved": "Approuvez d’abord l’élément de théorie.",
         "scope": "La portée de l’énoncé et de la réponse n’est pas résolue.",
         "marks": "Les points du guide de correction manquent.",
-        "duplicatePaper": "Cette épreuve existe déjà."
+        "duplicatePaper": "Cette épreuve existe déjà.",
+        "possiblePaperMatch": "Vérifiez l’épreuve liée avant d’en créer une autre."
       },
       "journeyHint": "Parcours : Téléverser → Extraire → Relire → Enregistrer les brouillons → Publier via les contrôles autorisés.",
       "defaultRoleLabel": "Rôle du document par défaut",
@@ -6769,8 +6778,13 @@
         "paperRequired": "épreuve requise",
         "paperTypeConflict": "conflit de type d'épreuve",
         "stale": "modifié ailleurs",
-        "notReady": "non prêt à enregistrer"
-      }
+        "notReady": "non prêt à enregistrer",
+        "paperLink": "Une autre question utilise déjà ce numéro dans l’épreuve."
+      },
+      "duplicatePublishedPaperTitle": "Ce fichier est déjà sur une épreuve publiée",
+      "duplicatePublishedPaperBody": "{filename} a déjà été importé pour {paper}. Ouvrez l’épreuve publiée au lieu de téléverser à nouveau.",
+      "duplicatePublishedPaperView": "Voir l’épreuve publiée",
+      "duplicatePublishedPaperDismiss": "Choisir un autre fichier"
     },
     "questionBank": {
       "untitledPaper": "Épreuve sans titre",
@@ -6859,7 +6873,36 @@
         "questionUpdatedLive": "Modifications enregistrées et visibles par les élèves.",
         "questionUnpublished": "Question dépubliée et remise dans les brouillons.",
         "questionArchived": "Question archivée. Elle est masquée aux élèves et conservée avec son historique.",
-        "questionRestored": "Question restaurée dans les brouillons."
+        "questionRestored": "Question restaurée dans les brouillons.",
+        "questionDeleted": "Brouillon de question supprimé définitivement."
+      },
+      "delete": {
+        "button": "Supprimer le brouillon",
+        "title": "Supprimer ce brouillon de question ?",
+        "body": "Suppression définitive : {preview}. Cette action est irréversible.",
+        "loadingBody": "Vérification de la possibilité de supprimer ce brouillon…",
+        "cancel": "Annuler",
+        "confirm": "Supprimer définitivement",
+        "papersHint": "Ouvrez les épreuves pour retirer les liens ou dépublier d’abord.",
+        "errors": {
+          "permission": "Vous n’avez pas la permission de supprimer des questions.",
+          "invalid": "Cette demande est incomplète.",
+          "not_found": "Cette question n’existe plus.",
+          "not_draft": "Seuls les brouillons peuvent être supprimés ainsi.",
+          "in_use": "Ce brouillon est encore lié ou a un historique élève. Résolvez d’abord les éléments ci-dessous.",
+          "saveFailed": "Impossible de supprimer cette question. Réessayez."
+        },
+        "usageKinds": {
+          "exam_paper": "Épreuve",
+          "import_item": "Élément d’import",
+          "attempt": "Tentative élève",
+          "exam": "Examen d’entraînement"
+        },
+        "usageActions": {
+          "remove_draft_paper_link": "Retirez d’abord de l’épreuve brouillon ou l’import",
+          "withdraw_published": "Dépubliez d’abord l’épreuve ou la question",
+          "retain_history": "Conservé pour l’historique élève — suppression impossible"
+        }
       },
       "states": {
         "draft": "Brouillon",

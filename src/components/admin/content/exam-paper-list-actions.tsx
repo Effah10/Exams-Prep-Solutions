@@ -10,6 +10,7 @@ import { DraftResetDialog } from "@/components/admin/import/draft-reset-dialog";
 import { adminRoutes } from "@/lib/constants/routes";
 import { setExamPaperStatusAction } from "@/lib/content/exam-paper-actions";
 import type { ExamPaperStatusState } from "@/lib/content/exam-paper-rules";
+import type { DraftResetConfirmResult } from "@/lib/import/import-batch-actions";
 import type { QuestionState } from "@/lib/content/question-rules";
 import styles from "@/components/admin/content/exam-paper.module.css";
 
@@ -23,6 +24,7 @@ export function ExamPaperListActions({
   canDelete = false,
   filterQuery = "",
   statusAction = setExamPaperStatusAction,
+  onPaperDeleted,
 }: {
   paperId: string;
   status: QuestionState;
@@ -31,6 +33,7 @@ export function ExamPaperListActions({
   canDelete?: boolean;
   filterQuery?: string;
   statusAction?: StatusAction;
+  onPaperDeleted?: (paperId: string, result: DraftResetConfirmResult) => void;
 }) {
   const t = useTranslations("admin.examPapers");
   const router = useRouter();
@@ -154,11 +157,21 @@ export function ExamPaperListActions({
       <DraftResetDialog
         open={deleteOpen}
         onClose={() => setDeleteOpen(false)}
-        onDeleted={() => {
+        onSuccess={(result) => {
           setDeleteOpen(false);
+          if (onPaperDeleted) {
+            onPaperDeleted(paperId, result);
+            return;
+          }
+          // Detail fallback: return to list once without sticky notice=deleted URL.
+          try {
+            sessionStorage.setItem("eps.examPaperDeletedFlash", JSON.stringify(result.counts));
+          } catch {
+            /* private mode */
+          }
           const target = filterQuery
-            ? `${adminRoutes.examPapers}?notice=deleted&from=${encodeURIComponent(filterQuery)}`
-            : `${adminRoutes.examPapers}?notice=deleted`;
+            ? `${adminRoutes.examPapers}?from=${encodeURIComponent(filterQuery)}`
+            : adminRoutes.examPapers;
           router.push(target);
         }}
         mode="paper"

@@ -1380,3 +1380,15 @@
   color: var(--admin-muted);
   font-size: 0.82rem;
 }
+
+.deleteUsageList {
+  margin: 0.75rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.deleteUsageMeta {
+  color: var(--admin-muted);
+  font-size: 0.82rem;
+}

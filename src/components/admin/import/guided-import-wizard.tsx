@@ -17,6 +17,7 @@ import {
   finalizeImportPdfSignedUploadAction,
   uploadImportDocxAction,
   type ImportDuplicateExisting,
+  type ImportDuplicatePublished,
   type ImportUploadState,
 } from "@/lib/import/import-batch-actions";
 import {
@@ -212,6 +213,11 @@ export function GuidedImportWizard({
     paperId: string;
     slot: SlotKind;
   } | null>(null);
+  const [publishedDuplicatePrompt, setPublishedDuplicatePrompt] = useState<{
+    published: ImportDuplicatePublished;
+    paperId: string;
+    slot: SlotKind;
+  } | null>(null);
   const [pending, startTransition] = useTransition();
   const fileInputs = useRef<Record<string, HTMLInputElement | null>>({});
   const uploadLock = useRef(false);
@@ -350,7 +356,12 @@ export function GuidedImportWizard({
         declaredContentKind: role === "answers" ? null : declaredContentKind || null,
         forceNew: forceNewImport,
       });
-      if (begun.status !== "ok") return { error: begun.error };
+      if (begun.status !== "ok") {
+        return {
+          error: begun.error,
+          ...(begun.duplicatePublished ? { duplicatePublished: begun.duplicatePublished } : {}),
+        };
+      }
       if (!forceNewImport && (begun.resume || begun.duplicateExisting)) {
         return {
           batchId: begun.batchId,
@@ -454,6 +465,11 @@ export function GuidedImportWizard({
             setFailureDetail(t("reviewOpenFailed"));
             return;
           }
+          if (result.duplicatePublished) {
+            setSlot(entry.kind, { file: slot.file, status: "ready", errorCode: null, batchId: null });
+            setPublishedDuplicatePrompt({ published: result.duplicatePublished, paperId: active.id, slot: entry.kind });
+            return;
+          }
           if (result.error || !result.batchId) {
             setSlot(entry.kind, {
               file: slot.file,
@@ -510,7 +526,7 @@ export function GuidedImportWizard({
   const summary = [subjectName, active.exam, active.year, active.session || null, active.paperNumber || null, active.paperType]
     .filter(Boolean)
     .join(" · ");
-  const interactionLocked = pending || duplicatePrompt != null;
+  const interactionLocked = pending || duplicatePrompt != null || publishedDuplicatePrompt != null;
 
   return (
     <section className={styles.wizard} aria-labelledby="guided-import-title" data-testid="guided-import-wizard">
@@ -881,6 +897,37 @@ export function GuidedImportWizard({
           )}
         </div>
       </div>
+      <ConfirmDialog
+        open={publishedDuplicatePrompt != null}
+        title={tImport("duplicatePublishedPaperTitle")}
+        cancelLabel={tImport("duplicatePublishedPaperDismiss")}
+        confirmLabel={tImport("duplicatePublishedPaperView")}
+        onCancel={() => setPublishedDuplicatePrompt(null)}
+        onConfirm={() => {
+          const paperId = publishedDuplicatePrompt?.published.paperId;
+          setPublishedDuplicatePrompt(null);
+          if (paperId) router.push(`${adminRoutes.examPapers}/${paperId}`);
+        }}
+        alternative={{
+          label: tImport("duplicatePublishedPaperDismiss"),
+          testId: "import-published-duplicate-dismiss",
+          onSelect: () => {
+            if (publishedDuplicatePrompt) clearPaperSlot(publishedDuplicatePrompt.paperId, publishedDuplicatePrompt.slot);
+            setPublishedDuplicatePrompt(null);
+          },
+        }}
+        testId="import-published-duplicate-dialog"
+        confirmTestId="import-published-duplicate-view"
+      >
+        {publishedDuplicatePrompt ? (
+          <p className={styles.fileName}>
+            {tImport("duplicatePublishedPaperBody", {
+              filename: publishedDuplicatePrompt.published.sourceFilename,
+              paper: publishedDuplicatePrompt.published.paperTitle,
+            })}
+          </p>
+        ) : null}
+      </ConfirmDialog>
       <ConfirmDialog
         open={duplicatePrompt != null}
         title={tImport("duplicateUploadTitle")}

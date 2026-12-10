@@ -31,6 +31,7 @@ export default async function AdminImportListPage({
   const historyPaperId = uuid("historyPaper");
   const subjectId = uuid("subject");
   const archivedOnly = value("archived") === "1";
+  const openUploadWizard = value("upload") === "1";
   const year = /^\d{4}$/.test(value("year")) ? Number(value("year")) : null;
   const status = ["completed", "in_review", "saved_linked", "published"].includes(value("status")) ? value("status") : null;
   const search = value("q").trim().slice(0, 160);
@@ -136,6 +137,7 @@ export default async function AdminImportListPage({
       examPaperId={paper?.id ?? paperId ?? undefined}
       subjects={subjects}
       archivedOnly={archivedOnly}
+      openUploadWizard={openUploadWizard}
       targetPaper={
         paper
           ? {

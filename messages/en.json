@@ -3919,6 +3919,7 @@
           "publish_question": "Published a question",
           "archive_question": "Archived a question",
           "draft_question": "Moved a question to draft",
+          "delete_draft_question": "Deleted an unused draft question",
           "create_admin_team": "Created a client team",
           "create_admin_invitation": "Invited an administrator",
           "revoke_admin_invitation": "Revoked an invitation",
@@ -5368,7 +5369,8 @@
         "withdrawn": "Paper withdrawn to draft.",
         "archived": "Paper archived.",
         "restored": "Paper restored as a draft.",
-        "deleted": "Paper deleted. Its questions remain in the Question Bank."
+        "deleted": "Paper deleted. Its questions remain in the Question Bank.",
+        "deletedShort": "Paper deleted."
       },
       "deleteErrors": {
         "invalid": "That paper could not be deleted.",
@@ -5929,7 +5931,7 @@
       "resumeNotice": "An open import for this file already exists. Continue in the workspace below or from the import list.",
       "duplicateUploadTitle": "This document has already been uploaded.",
       "duplicateUploadBody": "{name} was uploaded on {date}.",
-      "duplicateUploadOpen": "Open existing import",
+      "duplicateUploadOpen": "Resume existing import",
       "duplicateUploadChooseOther": "Choose another file",
       "duplicateUploadCancel": "Cancel",
       "duplicateUploadProgress": "{saved} saved · {ready} ready · {needs} need attention · {total} total",
@@ -6169,6 +6171,9 @@
         "extraction_failed": "Extraction failed"
       },
       "publishedRevisionNote": "Published paper on file — this revision is not live yet",
+      "peerCompareTitle": "Possible related papers in this list",
+      "peerCompareHint": "Read-only comparison of IDs, file hashes, sessions, publication status and saved links. Published papers stay untouched.",
+      "peerCompareIds": "paper {paper} · import {batch} · hash {hash} · saved/links {links}",
       "duplicateCompareHint": "{count, plural, one {# same-hash document in this workspace — compare before archiving} other {# same-hash documents in this workspace — compare before archiving}}",
       "listProgress": {
         "needs": "{count, plural, one {# needs review} other {# need review}}",
@@ -6303,6 +6308,8 @@
           "withdraw_first": "Withdraw published content first.",
           "not_draft_paper": "Only draft papers can be deleted this way.",
           "referenced": "This paper is still referenced elsewhere.",
+          "permission": "You do not have permission to delete this content.",
+          "invalid": "That deletion request was not valid.",
           "saveFailed": "Deletion could not be completed."
         }
       },
@@ -6650,6 +6657,7 @@
         "scope": "This item still has an unresolved prompt and answer scope warning.",
         "marks": "Each marking point needs marks greater than zero.",
         "duplicatePaper": "A paper with this subject, year, number and type already exists. Link that paper instead.",
+        "possiblePaperMatch": "A related paper already exists for this exam. Review the match before creating another paper.",
         "needsOcr": "This PDF has no selectable text on one or more pages. Those pages need OCR or manual review.",
         "scanned": "This PDF has no selectable text on one or more pages. Those pages need OCR or manual review.",
         "encrypted": "Encrypted PDFs are not accepted.",
@@ -6715,7 +6723,8 @@
         "notApproved": "Approve the theory item first.",
         "scope": "The prompt and answer scope is still unresolved.",
         "marks": "Marking point marks are missing.",
-        "duplicatePaper": "That paper already exists."
+        "duplicatePaper": "That paper already exists.",
+        "possiblePaperMatch": "Review the related paper before creating another."
       },
       "journeyHint": "Journey: Upload → Extract → Review questions and answers → Save drafts → Publish through authorised controls. Import completion is not publication.",
       "defaultRoleLabel": "Default document role",
@@ -6769,8 +6778,13 @@
         "paperRequired": "paper required",
         "paperTypeConflict": "paper type conflict",
         "stale": "changed by another edit",
-        "notReady": "not ready to save"
-      }
+        "notReady": "not ready to save",
+        "paperLink": "Another question already uses this number on the paper."
+      },
+      "duplicatePublishedPaperTitle": "This file is already on a published paper",
+      "duplicatePublishedPaperBody": "{filename} was already imported for {paper}. Open the published paper instead of uploading again.",
+      "duplicatePublishedPaperView": "View published paper",
+      "duplicatePublishedPaperDismiss": "Choose another file"
     },
     "questionBank": {
       "untitledPaper": "Untitled paper",
@@ -6871,7 +6885,36 @@
         "questionUpdatedLive": "Changes saved and live for students.",
         "questionUnpublished": "Question unpublished and moved back to drafts.",
         "questionArchived": "Question archived. It is hidden from students and kept with its history.",
-        "questionRestored": "Question restored to drafts."
+        "questionRestored": "Question restored to drafts.",
+        "questionDeleted": "Draft question permanently deleted."
+      },
+      "delete": {
+        "button": "Delete draft",
+        "title": "Delete this draft question?",
+        "body": "Permanently delete: {preview}. This cannot be undone.",
+        "loadingBody": "Checking whether this draft can be deleted…",
+        "cancel": "Cancel",
+        "confirm": "Delete permanently",
+        "papersHint": "Open exam papers to remove links or withdraw publication first.",
+        "errors": {
+          "permission": "You do not have permission to delete questions.",
+          "invalid": "That request was incomplete.",
+          "not_found": "This question no longer exists.",
+          "not_draft": "Only draft questions can be deleted this way.",
+          "in_use": "This draft is still linked or has student history. Resolve the items below first.",
+          "saveFailed": "Could not delete this question. Try again."
+        },
+        "usageKinds": {
+          "exam_paper": "Exam paper",
+          "import_item": "Import item",
+          "attempt": "Student attempt",
+          "exam": "Practice exam"
+        },
+        "usageActions": {
+          "remove_draft_paper_link": "Remove from draft paper or unlink import item first",
+          "withdraw_published": "Withdraw the published paper or question first",
+          "retain_history": "Kept for student history — cannot delete"
+        }
       },
       "states": {
         "draft": "Draft",

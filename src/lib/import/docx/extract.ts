@@ -606,6 +606,7 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
   const preamble: { paragraph: number; text: string }[] = [];
   const document = { warnings: [] as ExtractionWarning[] };
   let current: Draft | null = null;
+  let pendingAfterOptions: Draft["statements"] = [];
   let activePart: string | null = null;
   let activeSection: string | null = null;
   let sectionInstructions: string[] = [];
@@ -774,6 +775,17 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
         phase: "stem",
       };
       if (block.unsupported.length) warn(current, "unsupported_content", "error", `Paragraph ${block.index} contains ${describe(block.unsupported)} that cannot be imported.`, { paragraphs: [block.index] });
+      if (pendingAfterOptions.length) {
+        current.statements.push(...pendingAfterOptions);
+        warn(
+          current,
+          "statement_after_options",
+          "warning",
+          "Numbered statements that appeared after the previous question's options were attached here for review.",
+          { paragraphs: pendingAfterOptions.map((row) => row.paragraph) },
+        );
+        pendingAfterOptions = [];
+      }
       drafts.push(current);
       continue;
     }
@@ -874,7 +886,11 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
         break;
       }
       case "statement":
-        if (current.phase !== "stem") warn(current, "statement_after_options", "warning", `A numbered statement appears after the options (paragraph ${block.index}).`, { paragraphs: [block.index] });
+        if (current.phase !== "stem") {
+          // Statements printed after options usually introduce the next item (for example Q24 then Q25).
+          pendingAfterOptions.push({ stemOffset: 0, label: role.label, runs: role.runs, paragraph: block.index });
+          break;
+        }
         current.statements.push({ stemOffset: current.stemRuns.length, label: role.label, runs: role.runs, paragraph: block.index });
         break;
       case "answer_line":
@@ -959,6 +975,14 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
         break;
       }
     }
+  }
+
+  if (pendingAfterOptions.length && current) {
+    current.statements.push(...pendingAfterOptions);
+    warn(current, "statement_after_options", "warning", "A numbered statement appears after the options.", {
+      paragraphs: pendingAfterOptions.map((row) => row.paragraph),
+    });
+    pendingAfterOptions = [];
   }
 
   const questions = drafts.map((d) => finalise(d, expectedOptions));

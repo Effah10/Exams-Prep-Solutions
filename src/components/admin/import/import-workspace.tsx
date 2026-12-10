@@ -119,6 +119,53 @@ type SavedOverride = {
 const ITEM_ISSUE_CODES = ["needs_review", "unconfirmed", "explanation", "not_publishable"] as const;
 type IssueGroupKey = "unsaved_ready" | (typeof ITEM_ISSUE_CODES)[number];
 
+const CONFIRM_SAVE_REASON_KEYS = new Set([
+  "missing_figure",
+  "blocking_warning",
+  "missing_or_ambiguous_answer",
+  "theory_separate",
+  "excluded",
+  "confirm_failed",
+  "save_failed",
+  "duplicate",
+  "paperRequired",
+  "paperTypeConflict",
+  "stale",
+  "notReady",
+  "paperLink",
+]);
+
+const BULK_ERROR_KEYS = new Set([
+  "permission",
+  "invalid",
+  "conflict",
+  "saveFailed",
+  "answer",
+  "warnings",
+  "duplicate",
+  "paperRequired",
+  "paperTypeConflict",
+  "locked",
+  "protected",
+  "paperLink",
+  "mixedCapacity",
+  "busy",
+  "notApproved",
+  "scope",
+  "marks",
+  "duplicatePaper",
+]);
+
+function confirmSaveReasonLabel(t: ReturnType<typeof useTranslations<"admin.import">>, reason: string) {
+  if (CONFIRM_SAVE_REASON_KEYS.has(reason)) {
+    return t(`confirmSaveReason.${reason}` as "confirmSaveReason.blocking_warning");
+  }
+  if (BULK_ERROR_KEYS.has(reason)) {
+    return t(`bulkErrors.${reason}` as "bulkErrors.saveFailed");
+  }
+  return reason;
+}
+
 function itemPreview(item: ImportBatchItemRecord) {
   if (item.itemKind !== "theory") return item.working.questionText;
   const prompt = item.theory?.prompt?.trim() || "";
@@ -482,7 +529,6 @@ export function ImportWorkspace({
     const theoryTargets = targets.filter((item) => item.itemKind === "theory");
     if (!targets.length || (objectiveLinked.length === 0 && theoryTargets.length === 0)) return;
     const savedBefore = batchCounts.saved;
-    const needsBefore = batchCounts.needs;
     writeLockRef.current = true;
     setPendingKind("bulkSave");
     setBulkReport(null);
@@ -544,7 +590,7 @@ export function ImportWorkspace({
         const failed = results
           .filter((result) => result.outcome === "failed")
           .map((result) => ({ itemId: result.itemId, number: numbers.get(result.itemId) ?? 0, error: result.error ?? "saveFailed" }));
-        const report = { saved: savedCount, alreadySaved: savedBefore + already, needsReview: needsBefore + held, failed };
+        const report = { saved: savedCount, alreadySaved: savedBefore + already, needsReview: held, failed };
         setBulkReport(report);
         setBulkProgress(null);
         if (savedCount > 0) setPublishIssues(null);
@@ -789,7 +835,7 @@ export function ImportWorkspace({
         const doneIds = new Set([...result.saved.map((r) => r.itemId), ...result.alreadySaved.map((r) => r.itemId)]);
         setSelectedIds((prev) => prev.filter((id) => !doneIds.has(id)));
         const blockerList = result.needsReview
-          .map((row) => `Q${row.sourceNumber ?? "?"} (${t(`confirmSaveReason.${row.reason}` as "confirmSaveReason.blocking_warning")})`)
+          .map((row) => `Q${row.sourceNumber ?? "?"} (${confirmSaveReasonLabel(t, row.reason)})`)
           .join(", ");
         setNotice(
           blockerList
@@ -1343,7 +1389,10 @@ export function ImportWorkspace({
       <DraftResetDialog
         open={draftResetOpen}
         onClose={() => setDraftResetOpen(false)}
-        onDeleted={() => router.push(listHref)}
+        onSuccess={() => {
+          router.push(listHref);
+          router.refresh();
+        }}
         mode="import"
         batchId={batch.id}
         paperId={destinationPaperId ?? batch.examPaperId ?? undefined}

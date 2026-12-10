@@ -15,6 +15,8 @@ import { TheoryAutoGuideForm } from "@/components/admin/theory-marking/theory-au
 import { QuestionPreview } from "@/components/admin/content/question-preview";
 import { buildResolveAssetUrl, collectEpsAssetPaths, previewQuestionAssetTexts } from "@/lib/content/eps-assets";
 import { signEpsAssetPaths } from "@/lib/content/sign-eps-assets";
+import { QuestionDeleteControl } from "@/components/admin/content/question-delete-dialog";
+import { QuestionDeletedFlash } from "@/components/admin/content/question-deleted-flash";
 import { QuestionStatusControls } from "@/components/admin/content/question-status-controls";
 import { Button } from "@/components/ui/button";
 import type { TheoryAutoGuideView } from "@/lib/admin/theory-auto-guide";
@@ -136,6 +138,7 @@ export async function QuestionBankView({
   return (
     <div className={dash.dashboard}>
       <PageHead title={t("title")} subtitle={t("subtitle")} actions={actions} />
+      <QuestionDeletedFlash />
       {!canEdit ? <Banner tone="info">{t("viewOnly")}</Banner> : null}
 
       {summary ? (
@@ -506,10 +509,12 @@ export async function QuestionDetailView({
   autoGuideUnavailable = false,
   autoProcessing = null,
   autoSetupHref = null,
+  canDelete = false,
 }: {
   record: QuestionEditorRecord;
   choices: Choices | null;
   permissions: Permissions;
+  canDelete?: boolean;
   notice: QuestionNotice | null;
   from: string;
   paperReturn?: string;
@@ -567,6 +572,14 @@ export async function QuestionDetailView({
               canArchive={can.canArchive}
               canRestore={can.canRestore}
             />
+            {canDelete ? (
+              <QuestionDeleteControl
+                questionId={record.id}
+                questionStatus={record.status}
+                from={from}
+                backHref={paperReturn || routes.bank(from)}
+              />
+            ) : null}
           </>
         }
       />

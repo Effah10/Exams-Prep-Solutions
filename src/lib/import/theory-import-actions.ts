@@ -38,9 +38,63 @@ async function itemStamp(supabase: NonNullable<Awaited<ReturnType<typeof editor>
   };
 }
 
+export type PossiblePaperMatch = {
+  id: string;
+  title: string;
+  status: string;
+  session: string | null;
+  paperNumber: string;
+  questionCount: number;
+};
+
 export type TheoryActionResult =
   | { ok: true; updatedAt: string; savedQuestionId?: string | null; reviewState?: string }
-  | { error: ImportSaveError };
+  | { error: ImportSaveError; paperId?: string; possibleMatches?: PossiblePaperMatch[] };
+
+async function loadPossiblePaperMatches(
+  supabase: NonNullable<Awaited<ReturnType<typeof editor>>>["supabase"],
+  input: {
+    subjectId: string;
+    year: number;
+    paperType: string;
+    paperNumber: string;
+    session: "may_june" | "nov_dec" | null;
+  },
+): Promise<{ exactId: string | null; possible: PossiblePaperMatch[] }> {
+  const { data: existing } = await supabase
+    .from("exam_papers")
+    .select("id, title, status, paper_number, session")
+    .eq("subject_id", input.subjectId)
+    .eq("paper_type", input.paperType)
+    .eq("year", input.year);
+  const rows = existing ?? [];
+  let exactId: string | null = null;
+  const possible: PossiblePaperMatch[] = [];
+  for (const paper of rows) {
+    const existingSession = paper.session === "may_june" || paper.session === "nov_dec" ? paper.session : null;
+    const sameNumber = String(paper.paper_number ?? "") === input.paperNumber;
+    if (sameNumber && existingSession === input.session) {
+      exactId = String(paper.id);
+      continue;
+    }
+    // Same exam identity with a missing or different session / number — staff must review before creating another paper.
+    if (sameNumber || existingSession === null || input.session === null || existingSession === input.session) {
+      const { count } = await supabase
+        .from("exam_paper_questions")
+        .select("question_id", { count: "exact", head: true })
+        .eq("paper_id", paper.id);
+      possible.push({
+        id: String(paper.id),
+        title: String(paper.title ?? "").trim() || "Untitled paper",
+        status: String(paper.status ?? ""),
+        session: existingSession,
+        paperNumber: String(paper.paper_number ?? ""),
+        questionCount: count ?? 0,
+      });
+    }
+  }
+  return { exactId, possible };
+}
 
 async function theoryCall(
   itemId: string,
@@ -193,7 +247,9 @@ export async function createImportMixedPaperAction(input: {
   examBody: string;
   expectedQuestionCount?: string;
   session?: "may_june" | "nov_dec" | null;
-}): Promise<TheoryActionResult & { paperId?: string }> {
+  /** Staff reviewed possibleMatches and still want a distinct paper. */
+  acknowledgePossible?: boolean;
+}): Promise<TheoryActionResult & { paperId?: string; possibleMatches?: PossiblePaperMatch[] }> {
   const session = await editor();
   if (!session) return { error: "permission" };
   const year = input.year.trim();
@@ -205,18 +261,17 @@ export async function createImportMixedPaperAction(input: {
   if (expectedRaw && (!Number.isInteger(expectedQuestionCount) || expectedQuestionCount! < 1 || expectedQuestionCount! > 500)) {
     return { error: "invalid" };
   }
-  const { data: existing } = await session.supabase
-    .from("exam_papers")
-    .select("id, paper_number, session")
-    .eq("subject_id", input.subjectId)
-    .eq("paper_type", "mixed")
-    .eq("year", Number(year));
-  const duplicate = (existing ?? []).find((paper) => {
-    if (String(paper.paper_number ?? "") !== paperNumber) return false;
-    const existingSession = paper.session === "may_june" || paper.session === "nov_dec" ? paper.session : null;
-    return existingSession === paperSession;
+  const matches = await loadPossiblePaperMatches(session.supabase, {
+    subjectId: input.subjectId,
+    year: Number(year),
+    paperType: "mixed",
+    paperNumber,
+    session: paperSession,
   });
-  if (duplicate) return { error: "duplicatePaper", paperId: String(duplicate.id) };
+  if (matches.exactId) return { error: "duplicatePaper", paperId: matches.exactId };
+  if (matches.possible.length && input.acknowledgePossible !== true) {
+    return { error: "possiblePaperMatch", possibleMatches: matches.possible };
+  }
   const { data: created, error } = await session.supabase.rpc("admin_save_exam_paper", {
     payload: {
       subject_id: input.subjectId,
@@ -246,7 +301,8 @@ export async function createImportSectionPaperAction(input: {
   expectedQuestionCount?: string;
   /** Stored exam session only — never inferred from the filename. */
   session?: "may_june" | "nov_dec" | null;
-}): Promise<TheoryActionResult & { paperId?: string }> {
+  acknowledgePossible?: boolean;
+}): Promise<TheoryActionResult & { paperId?: string; possibleMatches?: PossiblePaperMatch[] }> {
   const session = await editor();
   if (!session) return { error: "permission" };
   const year = input.year.trim();
@@ -260,18 +316,17 @@ export async function createImportSectionPaperAction(input: {
   if (expectedRaw && (!Number.isInteger(expectedQuestionCount) || expectedQuestionCount! < 1 || expectedQuestionCount! > 500)) {
     return { error: "invalid" };
   }
-  const { data: existing } = await session.supabase
-    .from("exam_papers")
-    .select("id, title, status, paper_number, session")
-    .eq("subject_id", input.subjectId)
-    .eq("paper_type", section.kind)
-    .eq("year", Number(year));
-  const duplicate = (existing ?? []).find((paper) => {
-    if (String(paper.paper_number ?? "") !== paperNumber) return false;
-    const existingSession = paper.session === "may_june" || paper.session === "nov_dec" ? paper.session : null;
-    return existingSession === paperSession;
+  const matches = await loadPossiblePaperMatches(session.supabase, {
+    subjectId: input.subjectId,
+    year: Number(year),
+    paperType: String(section.kind),
+    paperNumber,
+    session: paperSession,
   });
-  if (duplicate) return { error: "duplicatePaper", paperId: String(duplicate.id) };
+  if (matches.exactId) return { error: "duplicatePaper", paperId: matches.exactId };
+  if (matches.possible.length && input.acknowledgePossible !== true) {
+    return { error: "possiblePaperMatch", possibleMatches: matches.possible };
+  }
   const { data: created, error } = await session.supabase.rpc("admin_save_exam_paper", {
     payload: {
       subject_id: input.subjectId,
@@ -298,25 +353,25 @@ export async function prepareImportPaperAction(input: {
   paperType: "objective" | "theory";
   paperNumber: string;
   session?: "may_june" | "nov_dec" | null;
-}): Promise<TheoryActionResult & { paperId?: string }> {
+  acknowledgePossible?: boolean;
+}): Promise<TheoryActionResult & { paperId?: string; possibleMatches?: PossiblePaperMatch[] }> {
   const session = await editor();
   if (!session) return { error: "permission" };
   const year = input.year.trim();
   if (!input.subjectId || (input.paperType !== "objective" && input.paperType !== "theory") || !/^\d{4}$/.test(year)) return { error: "invalid" };
   const paperNumber = input.paperNumber.trim();
   const paperSession = input.session === "may_june" || input.session === "nov_dec" ? input.session : null;
-  const { data: existing } = await session.supabase
-    .from("exam_papers")
-    .select("id, paper_number, session")
-    .eq("subject_id", input.subjectId)
-    .eq("paper_type", input.paperType)
-    .eq("year", Number(year));
-  const duplicate = (existing ?? []).find((paper) => {
-    if (String(paper.paper_number ?? "") !== paperNumber) return false;
-    const existingSession = paper.session === "may_june" || paper.session === "nov_dec" ? paper.session : null;
-    return existingSession === paperSession;
+  const matches = await loadPossiblePaperMatches(session.supabase, {
+    subjectId: input.subjectId,
+    year: Number(year),
+    paperType: input.paperType,
+    paperNumber,
+    session: paperSession,
   });
-  if (duplicate) return { error: "duplicatePaper", paperId: String(duplicate.id) };
+  if (matches.exactId) return { error: "duplicatePaper", paperId: matches.exactId };
+  if (matches.possible.length && input.acknowledgePossible !== true) {
+    return { error: "possiblePaperMatch", possibleMatches: matches.possible };
+  }
   const { data: created, error } = await session.supabase.rpc("admin_save_exam_paper", {
     payload: {
       subject_id: input.subjectId,

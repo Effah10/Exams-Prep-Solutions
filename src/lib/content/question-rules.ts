@@ -96,6 +96,7 @@ export const QUESTION_NOTICES = [
   "questionUnpublished",
   "questionArchived",
   "questionRestored",
+  "questionDeleted",
 ] as const;
 
 export type QuestionNotice = (typeof QUESTION_NOTICES)[number];

@@ -48,6 +48,7 @@ export default async function AdminQuestionPage({
       autoProcessing={canMark ? theoryAutoProcessingStatus() : null}
       autoSetupHref={canMark ? `${adminRoutes.theoryMarking}?tab=setup` : null}
       permissions={{ edit: hasContentDraftWrite(context.access), publish: hasAdminPermission(context.access, "content.publish") }}
+      canDelete={hasAdminPermission(context.access, "content.delete")}
       notice={parseQuestionNotice(query.notice)}
       from={from}
       paperReturn={paperReturn}

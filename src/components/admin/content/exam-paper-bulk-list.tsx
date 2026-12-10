@@ -6,12 +6,14 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
+import { adminRoutes } from "@/lib/constants/routes";
 import { bulkPublishExamPapersAction, bulkSetExamPaperStatusAction } from "@/lib/content/exam-paper-actions";
 import {
   applyPaperTheoryGuideRepairsAction,
   reviewPaperTheoryGuideRepairsAction,
 } from "@/lib/content/paper-answers-actions";
 import type { TheoryGuideRepairProposal } from "@/lib/content/theory-guide-repair";
+import type { DraftResetConfirmResult } from "@/lib/import/import-batch-actions";
 import type { QuestionState } from "@/lib/content/question-rules";
 import { cn } from "@/utils/cn";
 import { ActionMenu, ConfirmDialog } from "./exam-paper-ui";
@@ -48,6 +50,7 @@ export function ExamPaperBulkList({
   onSelectingChange?: (next: boolean) => void;
 }) {
   const t = useTranslations("admin.examPapers");
+  const draftResetT = useTranslations("admin.import.draftReset");
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams().toString();
@@ -55,6 +58,8 @@ export function ExamPaperBulkList({
   const selecting = selectingProp ?? internalSelecting;
   const setSelecting = onSelectingChange ?? setInternalSelecting;
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set());
+  const [deleteFlash, setDeleteFlash] = useState<DraftResetConfirmResult["counts"] | null>(null);
   const [confirmMode, setConfirmMode] = useState<null | "archiveOrRestore" | "publish">(null);
   const [result, setResult] = useState<Awaited<ReturnType<typeof bulkSetExamPaperStatusAction>> | null>(null);
   const [publishResult, setPublishResult] = useState<Awaited<ReturnType<typeof bulkPublishExamPapersAction>> | null>(null);
@@ -62,7 +67,9 @@ export function ExamPaperBulkList({
   const [repairSummary, setRepairSummary] = useState<string | null>(null);
   const [replaceApprovedIds, setReplaceApprovedIds] = useState<Set<string>>(() => new Set());
   const [pending, startTransition] = useTransition();
-  const archived = rows.length > 0 && rows.every((row) => row.status === "archived");
+  const visibleRows = useMemo(() => rows.filter((row) => !hiddenIds.has(row.id)), [hiddenIds, rows]);
+  const visibleTotal = Math.max(0, total - hiddenIds.size);
+  const archived = visibleRows.length > 0 && visibleRows.every((row) => row.status === "archived");
 
   useEffect(() => {
     setSelected(new Set());
@@ -73,15 +80,47 @@ export function ExamPaperBulkList({
   }, [pathname, search, setSelecting]);
 
   useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem("eps.examPaperDeletedFlash");
+      if (!raw) return;
+      sessionStorage.removeItem("eps.examPaperDeletedFlash");
+      const parsed = JSON.parse(raw) as DraftResetConfirmResult["counts"] & {
+        deleteQuestions?: number;
+        keepQuestions?: number;
+      };
+      if (parsed && typeof parsed.imports === "number") {
+        setDeleteFlash({
+          ...parsed,
+          questionsToDelete: parsed.questionsToDelete ?? parsed.deleteQuestions ?? 0,
+          questionsToKeep: parsed.questionsToKeep ?? parsed.keepQuestions ?? 0,
+        });
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  useEffect(() => {
     if (!selecting) {
       setSelected(new Set());
       setConfirmMode(null);
     }
   }, [selecting]);
 
-  const chosen = useMemo(() => rows.filter((row) => selected.has(row.id)), [rows, selected]);
+  const chosen = useMemo(() => visibleRows.filter((row) => selected.has(row.id)), [visibleRows, selected]);
   const chosenDrafts = useMemo(() => chosen.filter((row) => row.status === "draft"), [chosen]);
-  const allSelected = rows.length > 0 && rows.every((row) => selected.has(row.id));
+  const allSelected = visibleRows.length > 0 && visibleRows.every((row) => selected.has(row.id));
+
+  const onPaperDeleted = (paperId: string, deleted: DraftResetConfirmResult) => {
+    setHiddenIds((prev) => new Set(prev).add(paperId));
+    setSelected((prev) => {
+      const next = new Set(prev);
+      next.delete(paperId);
+      return next;
+    });
+    setDeleteFlash(deleted.counts);
+    router.refresh();
+  };
 
   const toggle = (id: string) =>
     setSelected((old) => {
@@ -151,7 +190,7 @@ export function ExamPaperBulkList({
                 type="checkbox"
                 checked={allSelected}
                 onChange={(event) =>
-                  setSelected(event.target.checked ? new Set(rows.map((row) => row.id)) : new Set())
+                  setSelected(event.target.checked ? new Set(visibleRows.map((row) => row.id)) : new Set())
                 }
               />{" "}
               {t("selectAllPage")}
@@ -387,8 +426,31 @@ export function ExamPaperBulkList({
         </div>
       ) : null}
 
+      {deleteFlash ? (
+        <div className={styles.bulkResults} role="status" data-testid="exam-paper-deleted-toast">
+          <p>
+            <strong>{t("notices.deletedShort")}</strong>{" "}
+            {draftResetT("resultSummary", {
+              imports: deleteFlash.imports,
+              uploads: deleteFlash.uploads,
+              deleteQuestions: deleteFlash.questionsToDelete,
+              keepQuestions: deleteFlash.questionsToKeep,
+            })}
+          </p>
+          <p>
+            <Link href={`${adminRoutes.questions}/import?upload=1`} className={styles.bulkLink}>
+              {draftResetT("uploadReplacement")}
+            </Link>
+            {" · "}
+            <button type="button" className={styles.bulkLink} onClick={() => setDeleteFlash(null)}>
+              {t("cancel")}
+            </button>
+          </p>
+        </div>
+      ) : null}
+
       <div className={styles.paperList} role="list" aria-label={t("title")}>
-        {rows.map((row) => (
+        {visibleRows.map((row) => (
           <article
             key={row.id}
             className={cn(styles.paper, selecting && styles.paperSelecting)}
@@ -437,6 +499,7 @@ export function ExamPaperBulkList({
                   canEdit={canChangeStatus}
                   canDelete={row.canDelete}
                   filterQuery={row.filterQuery}
+                  onPaperDeleted={onPaperDeleted}
                 />
               </div>
             </div>

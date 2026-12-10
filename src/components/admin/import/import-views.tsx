@@ -42,6 +42,11 @@ export type ImportWorkspaceListEntry = {
   }>;
 };
 
+function workspaceLifecycleFallback(workspace: ImportWorkspaceListEntry) {
+  if (workspace.hasPublishedPaper) return "published";
+  return workspace.lifecycle ?? "in_review";
+}
+
 function batchLifecycleInput(batch: ImportBatchListItem, archivedOnly: boolean) {
   const progress = batch.progress ?? { total: 0, saved: 0, skipped: 0, ready: 0, needs: 0 };
   return {
@@ -142,6 +147,7 @@ export async function ImportListView({
   filterHref = importHref,
   noFilterMatches = false,
   selectionKey,
+  openUploadWizard = false,
 }: {
   batches: ImportBatchListItem[] | null;
   canEdit: boolean;
@@ -161,6 +167,7 @@ export async function ImportListView({
   filterHref?: string;
   noFilterMatches?: boolean;
   selectionKey?: string;
+  openUploadWizard?: boolean;
 }) {
   const t = await getTranslations("admin.import");
   const papersT = await getTranslations("admin.examPapers");
@@ -189,9 +196,10 @@ export async function ImportListView({
     }),
   })).filter((group) => group.documents.length > 0) ?? [];
   const wizard = canEdit ? <GuidedImportWizard subjects={subjects} examPaperId={examPaperId} targetPaper={targetPaper} /> : undefined;
+  const openWizard = Boolean(examPaperId) || openUploadWizard;
   const header = listControls ? (
     <ImportCentreHeading title={t("centreTitle")} description={t("centreDescription")} newLabel={t("centreNew")}
-      closeLabel={t("centreHideWizard")} initialOpen={Boolean(examPaperId)} wizard={wizard} />
+      closeLabel={t("centreHideWizard")} initialOpen={openWizard} wizard={wizard} />
   ) : (
     <>
       <Link href={backHref} className={common.backLink}>
@@ -238,8 +246,79 @@ export async function ImportListView({
       </nav>
     </>
   );
+  const peerCompareGroups = (() => {
+    if (!workspaces?.length) return [] as Array<{ key: string; rows: Array<{
+      workspaceId: string;
+      paperId: string;
+      subject: string;
+      year: number | null;
+      session: string | null;
+      status: string;
+      hash: string;
+      batchId: string;
+      membershipHint: number;
+    }> }>;
+    const buckets = new Map<string, Array<{
+      workspaceId: string;
+      paperId: string;
+      subject: string;
+      year: number | null;
+      session: string | null;
+      status: string;
+      hash: string;
+      batchId: string;
+      membershipHint: number;
+    }>>();
+    for (const workspace of workspaces) {
+      const documents = workspace.batchIds.flatMap((id) => {
+        const batch = batchesById.get(id);
+        return batch ? [batch] : [];
+      });
+      const paper = workspace.papers?.[0];
+      const subject = paper?.subject ?? documents.find((batch) => batch.paperSubject)?.paperSubject ?? "";
+      const year = paper?.year ?? documents.find((batch) => batch.paperYear != null)?.paperYear ?? null;
+      if (!subject || year == null) continue;
+      const key = `${subject.toLowerCase()}::${year}`;
+      const primary = documents.find((batch) => batch.documentRole !== "answers") ?? documents[0];
+      const list = buckets.get(key) ?? [];
+      list.push({
+        workspaceId: workspace.id,
+        paperId: paper?.id ?? workspace.paperIds[0] ?? "",
+        subject,
+        year,
+        session: paper?.session ?? primary?.paperSession ?? null,
+        status: paper?.status ?? primary?.paperStatus ?? workspaceLifecycleFallback(workspace),
+        hash: primary?.sourceSha256 ? `${primary.sourceSha256.slice(0, 12)}…` : "—",
+        batchId: primary?.id ?? "",
+        membershipHint: primary?.progress?.saved ?? 0,
+      });
+      buckets.set(key, list);
+    }
+    return [...buckets.entries()]
+      .filter(([, rows]) => rows.length > 1)
+      .map(([key, rows]) => ({ key, rows }));
+  })();
+
   const workspaceRows = (
     <>
+      {peerCompareGroups.length ? (
+        <section className={styles.notice} data-testid="import-peer-compare" aria-label={t("peerCompareTitle")}>
+          <p><strong>{t("peerCompareTitle")}</strong></p>
+          <p className={styles.hint}>{t("peerCompareHint")}</p>
+          {peerCompareGroups.map((group) => (
+            <ul key={group.key} className={styles.centreDocumentRows}>
+              {group.rows.map((row) => (
+                <li key={`${row.workspaceId}-${row.paperId || row.batchId}`}>
+                  {row.subject} · {row.year}
+                  {row.session === "may_june" || row.session === "nov_dec" ? ` · ${papersT(`sessions.${row.session}`)}` : " · —"}
+                  {" · "}{row.status || "—"}
+                  {" · "}{t("peerCompareIds", { paper: row.paperId || "—", batch: row.batchId || "—", hash: row.hash, links: row.membershipHint })}
+                </li>
+              ))}
+            </ul>
+          ))}
+        </section>
+      ) : null}
       {!batches ? (
         <Banner tone="error">{t("loadError")}</Banner>
       ) : batches.length ? (

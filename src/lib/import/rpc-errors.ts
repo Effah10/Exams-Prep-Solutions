@@ -25,6 +25,7 @@ export type ImportSaveError =
   | "scope"
   | "marks"
   | "duplicatePaper"
+  | "possiblePaperMatch"
   | "mixedCapacity"
   | "notFound"
   | "storageFailed";

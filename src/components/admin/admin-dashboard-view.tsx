@@ -21,7 +21,7 @@ import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 
 import type { DashboardResult } from "@/lib/admin/dashboard";
-import { auditActionArea, auditActionLabel, type AuditActionArea } from "@/lib/admin/audit-labels";
+import { auditActionArea, overviewAuditActionLabel, type AuditActionArea } from "@/lib/admin/audit-labels";
 import {
   DASHBOARD_ACTIVITY_LIMIT,
   contentStatus,
@@ -463,7 +463,7 @@ function ActivityPanel({
                         </span>
                         <span className={styles.activityText}>
                           <span className={styles.activityLabel}>
-                            {auditActionLabel(entry.action, (key) => t(`activity.${key}`))}
+                            {overviewAuditActionLabel(entry.action, t)}
                           </span>
                           <span className={cn(styles.activityMeta, styles.narrowOnly)}>
                             {actor} · <time dateTime={entry.createdAt}>{when}</time>

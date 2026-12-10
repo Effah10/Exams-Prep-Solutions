@@ -22,6 +22,7 @@ import {
 import {
   attachDuplicateMatches,
   findOpenImportBatchByHash,
+  type ImportBatchHashLookup,
   finalizeExtractedBatch,
   finalizePaperBatch,
   importBatchProgressSummary,
@@ -220,12 +221,21 @@ export type ImportDuplicateExisting = {
   progress: { total: number; saved: number; ready: number; needs: number };
 };
 
+export type ImportDuplicatePublished = {
+  batchId: string;
+  paperId: string;
+  paperTitle: string;
+  sourceFilename: string;
+};
+
 export type ImportUploadState = {
   error?: string;
   batchId?: string;
   resume?: boolean;
   /** Present when an identical file hash already has an open import — show the dialog instead of creating another. */
   duplicateExisting?: ImportDuplicateExisting;
+  /** Same source file already imported onto a published exam paper. */
+  duplicatePublished?: ImportDuplicatePublished;
   role?: string;
   /** Which step failed when error is set — upload vs opening Review. */
   failureStage?: "storage" | "parse" | "batch" | "stage" | "review";
@@ -241,7 +251,7 @@ export type ImportUploadState = {
 
 async function duplicateExistingPayload(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
-  existing: NonNullable<Awaited<ReturnType<typeof findOpenImportBatchByHash>>>,
+  existing: Extract<ImportBatchHashLookup, { outcome: "resume" }>,
 ): Promise<ImportDuplicateExisting> {
   const progress = await importBatchProgressSummary(supabase, existing.id);
   return {
@@ -258,6 +268,34 @@ async function duplicateExistingPayload(
   };
 }
 
+function duplicatePublishedPayload(existing: Extract<ImportBatchHashLookup, { outcome: "published" }>): ImportDuplicatePublished {
+  return {
+    batchId: existing.batchId,
+    paperId: existing.paperId,
+    paperTitle: existing.paperTitle,
+    sourceFilename: existing.sourceFilename,
+  };
+}
+
+async function importUploadHashCollisionState(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  lookup: ImportBatchHashLookup | null,
+  documentRole: string,
+  queueMode: boolean,
+): Promise<ImportUploadState | null> {
+  if (!lookup) return null;
+  if (lookup.outcome === "published") {
+    return {
+      error: "duplicatePublishedPaper",
+      duplicatePublished: duplicatePublishedPayload(lookup),
+      role: documentRole,
+    };
+  }
+  const duplicateExisting = await duplicateExistingPayload(supabase, lookup);
+  if (queueMode) return { batchId: lookup.id, resume: true, role: documentRole, duplicateExisting };
+  redirect(importPath(lookup.id, { resume: "1" }));
+}
+
 export type ImportPdfSignedBegin =
   | {
       status: "ok";
@@ -267,8 +305,9 @@ export type ImportPdfSignedBegin =
       bucket: string;
       resume?: boolean;
       duplicateExisting?: ImportDuplicateExisting;
+      duplicatePublished?: ImportDuplicatePublished;
     }
-  | { status: "error"; error: string };
+  | { status: "error"; error: string; duplicatePublished?: ImportDuplicatePublished };
 
 export type ImportPdfSignedFinalize = ImportUploadState;
 
@@ -334,20 +373,15 @@ async function uploadImportDocxActionBody(_previous: ImportUploadState, formData
   if (bytes.byteLength > limit) return { error: "file_too_large" };
   const sha256 = sha256Hex(bytes);
   const forceNew = String(formData.get("forceNew") ?? "") === "1";
-  const existing = forceNew ? null : await findOpenImportBatchByHash(session.supabase, sha256, session.adminId, linkedPaperId);
-  if (existing?.status === "failed") {
-    await retireEmptyFailedImport(session.supabase, existing.id, session.adminId);
-    const stillOpen = await findOpenImportBatchByHash(session.supabase, sha256, session.adminId, linkedPaperId);
-    if (stillOpen) {
-      const duplicateExisting = await duplicateExistingPayload(session.supabase, stillOpen);
-      if (queueMode) return { batchId: stillOpen.id, resume: true, role: documentRole, duplicateExisting };
-      redirect(importPath(stillOpen.id, { resume: "1" }));
-    }
-  } else if (existing) {
-    const duplicateExisting = await duplicateExistingPayload(session.supabase, existing);
-    if (queueMode) return { batchId: existing.id, resume: true, role: documentRole, duplicateExisting };
-    redirect(importPath(existing.id, { resume: "1" }));
+  let lookup = forceNew
+    ? null
+    : await findOpenImportBatchByHash(session.supabase, sha256, session.adminId, linkedPaperId, documentRole);
+  if (lookup?.outcome === "resume" && lookup.status === "failed") {
+    await retireEmptyFailedImport(session.supabase, lookup.id, session.adminId);
+    lookup = await findOpenImportBatchByHash(session.supabase, sha256, session.adminId, linkedPaperId, documentRole);
   }
+  const collision = await importUploadHashCollisionState(session.supabase, lookup, documentRole, queueMode);
+  if (collision) return collision;
 
   const batchId = randomUUID();
   let storagePath = "";
@@ -434,12 +468,11 @@ async function uploadImportDocxActionBody(_previous: ImportUploadState, formData
     });
   if (createError) {
     if (!forceNew && isImportResumeShaConflict(createError)) {
-      const raced = await findOpenImportBatchByHash(session.supabase, sha256, session.adminId, linkedPaperId);
+      const raced = await findOpenImportBatchByHash(session.supabase, sha256, session.adminId, linkedPaperId, documentRole);
       if (raced) {
         await removeImportSource(storagePath);
-        const duplicateExisting = await duplicateExistingPayload(session.supabase, raced);
-        if (queueMode) return { batchId: raced.id, resume: true, role: documentRole, duplicateExisting };
-        redirect(importPath(raced.id, { resume: "1" }));
+        const collision = await importUploadHashCollisionState(session.supabase, raced, documentRole, queueMode);
+        if (collision) return collision;
       }
     }
     logImportUploadFailure("batch", createError);
@@ -686,16 +719,19 @@ export async function beginImportPdfSignedUploadAction(input: {
   const sha256 = input.contentSha256.toLowerCase();
   const linkedPaperId = documentRole === "answers" ? null : (input.examPaperId || null);
   if (!input.forceNew) {
-    const existing = await findOpenImportBatchByHash(session.supabase, sha256, session.adminId, linkedPaperId);
-    if (existing?.status === "failed") {
-      await retireEmptyFailedImport(session.supabase, existing.id, session.adminId);
+    let lookup = await findOpenImportBatchByHash(session.supabase, sha256, session.adminId, linkedPaperId, documentRole);
+    if (lookup?.outcome === "resume" && lookup.status === "failed") {
+      await retireEmptyFailedImport(session.supabase, lookup.id, session.adminId);
+      lookup = await findOpenImportBatchByHash(session.supabase, sha256, session.adminId, linkedPaperId, documentRole);
     }
-    const stillOpen = await findOpenImportBatchByHash(session.supabase, sha256, session.adminId, linkedPaperId);
-    if (stillOpen) {
-      const duplicateExisting = await duplicateExistingPayload(session.supabase, stillOpen);
+    if (lookup?.outcome === "published") {
+      return { status: "error", error: "duplicatePublishedPaper", duplicatePublished: duplicatePublishedPayload(lookup) };
+    }
+    if (lookup?.outcome === "resume") {
+      const duplicateExisting = await duplicateExistingPayload(session.supabase, lookup);
       return {
         status: "ok",
-        batchId: stillOpen.id,
+        batchId: lookup.id,
         storagePath: "",
         token: "",
         bucket: IMPORT_BUCKET,
@@ -729,8 +765,12 @@ export async function beginImportPdfSignedUploadAction(input: {
   });
   if (createError) {
     if (!input.forceNew && isImportResumeShaConflict(createError)) {
-      const raced = await findOpenImportBatchByHash(session.supabase, sha256, session.adminId, linkedPaperId);
-      if (raced) {
+      const raced = await findOpenImportBatchByHash(session.supabase, sha256, session.adminId, linkedPaperId, documentRole);
+      if (raced?.outcome === "published") {
+        await removeImportPdfObject(signed.storagePath);
+        return { status: "error", error: "duplicatePublishedPaper", duplicatePublished: duplicatePublishedPayload(raced) };
+      }
+      if (raced?.outcome === "resume") {
         await removeImportPdfObject(signed.storagePath);
         const duplicateExisting = await duplicateExistingPayload(session.supabase, raced);
         return {
@@ -2918,6 +2958,11 @@ export type DraftResetConfirmError =
   | "referenced"
   | "saveFailed";
 
+export type DraftResetConfirmFailure = {
+  error: DraftResetConfirmError;
+  detail?: string;
+};
+
 function draftResetRpcIds(input: { mode: DraftResetMode; batchId?: string; paperId?: string }) {
   if (input.mode === "import") {
     if (!input.batchId || !/^[0-9a-f-]{36}$/i.test(input.batchId)) return null;
@@ -2957,7 +3002,7 @@ export async function confirmDraftResetAction(input: {
   batchId?: string;
   paperId?: string;
   expected: DraftResetExpected;
-}): Promise<{ error: DraftResetConfirmError } | DraftResetConfirmResult> {
+}): Promise<DraftResetConfirmFailure | DraftResetConfirmResult> {
   const session = await contentDeleter();
   if (!session) return { error: "permission" };
   const rpcArgs = draftResetRpcIds(input);
@@ -2974,7 +3019,10 @@ export async function confirmDraftResetAction(input: {
   });
   if (error) {
     if (error.code === "42501") return { error: "permission" };
-    return { error: "saveFailed" };
+    return {
+      error: "saveFailed",
+      detail: [error.code, error.message].filter(Boolean).join(": ").slice(0, 240) || undefined,
+    };
   }
   if (!data || typeof data !== "object") return { error: "saveFailed" };
   const payload = data as Record<string, unknown>;
@@ -2989,7 +3037,15 @@ export async function confirmDraftResetAction(input: {
     ) {
       return { error: code };
     }
-    return { error: "saveFailed" };
+    const detail =
+      typeof payload.detail === "string"
+        ? payload.detail
+        : typeof payload.message === "string"
+          ? payload.message
+          : code !== "saveFailed"
+            ? code
+            : undefined;
+    return { error: "saveFailed", detail: detail?.slice(0, 240) };
   }
 
   const storagePaths = Array.isArray(payload.storagePaths)

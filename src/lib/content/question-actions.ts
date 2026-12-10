@@ -5,11 +5,13 @@ import { redirect } from "next/navigation";
 
 import { requireAdminPermission } from "@/lib/admin/access";
 import { hasAdminPermission } from "@/lib/admin/permissions";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { adminRoutes } from "@/lib/constants/routes";
 import { nextPaperQueueQuestionId, sanitizePaperQueue, sanitizePaperReturnPath } from "@/lib/content/exam-paper-rules";
 import { questionStatusFlow, saveQuestionDraftFlow, saveQuestionFlow, type QuestionPermissions, type QuestionStore } from "@/lib/content/question-flows";
 import {
   draftToFormData,
+  isUuid,
   questionPath,
   readQuestionForm,
   sanitizeReturnQuery,
@@ -18,7 +20,6 @@ import {
   type QuestionStatusState,
 } from "@/lib/content/question-rules";
 import { supabaseQuestionStore } from "@/lib/content/question-supabase";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 /**
  * Early, friendly permission check from the live membership. The database enforces the same rules
@@ -35,6 +36,12 @@ async function editor(): Promise<{ store: QuestionStore; permissions: QuestionPe
       publish: hasAdminPermission(gate.access, "content.publish"),
     },
   };
+}
+
+async function deleter() {
+  const gate = await requireAdminPermission("content.delete");
+  if (!gate.ok) return null;
+  return { supabase: await createSupabaseServerClient(), adminId: gate.auth.profile.id };
 }
 
 function revalidateQuestions(id?: string) {
@@ -151,4 +158,105 @@ export async function uploadQuestionFigureAction(
   } catch {
     return { error: "storageFailed" };
   }
+}
+
+export type DraftQuestionDeleteUsageAction = "remove_draft_paper_link" | "withdraw_published" | "retain_history";
+
+export type DraftQuestionDeleteUsage = {
+  kind: string;
+  id: string;
+  title: string;
+  status: string;
+  action: DraftQuestionDeleteUsageAction;
+};
+
+export type DraftQuestionDeletePreviewResult =
+  | { ok: true; question: { id: string; preview: string; status: string; questionType: string; version: number } }
+  | { ok: false; error: "permission" | "invalid" | "not_found" | "not_draft" | "in_use" | "saveFailed"; usages?: DraftQuestionDeleteUsage[]; status?: string };
+
+export type DraftQuestionDeleteConfirmResult =
+  | { ok: true; questionId: string; alreadyDeleted?: boolean }
+  | { ok: false; error: "permission" | "invalid" | "not_found" | "not_draft" | "in_use" | "saveFailed"; usages?: DraftQuestionDeleteUsage[]; status?: string };
+
+function parseDraftQuestionDeleteUsages(value: unknown): DraftQuestionDeleteUsage[] {
+  if (!Array.isArray(value)) return [];
+  const actions = new Set<DraftQuestionDeleteUsageAction>(["remove_draft_paper_link", "withdraw_published", "retain_history"]);
+  return value.flatMap((entry) => {
+    if (!entry || typeof entry !== "object") return [];
+    const row = entry as Record<string, unknown>;
+    const action = String(row.action ?? "") as DraftQuestionDeleteUsageAction;
+    if (!actions.has(action)) return [];
+    const id = String(row.id ?? "");
+    if (!isUuid(id)) return [];
+    return [{
+      kind: String(row.kind ?? "unknown"),
+      id,
+      title: String(row.title ?? ""),
+      status: String(row.status ?? ""),
+      action,
+    }];
+  });
+}
+
+function parseDraftQuestionDeleteRpc(data: unknown): DraftQuestionDeletePreviewResult | DraftQuestionDeleteConfirmResult {
+  if (!data || typeof data !== "object") return { ok: false, error: "saveFailed" };
+  const payload = data as Record<string, unknown>;
+  if (payload.ok === true) {
+    if (payload.alreadyDeleted === true) {
+      return { ok: true, questionId: String(payload.questionId ?? ""), alreadyDeleted: true };
+    }
+    const question = payload.question;
+    if (question && typeof question === "object") {
+      const row = question as Record<string, unknown>;
+      return {
+        ok: true,
+        question: {
+          id: String(row.id ?? ""),
+          preview: String(row.preview ?? ""),
+          status: String(row.status ?? "draft"),
+          questionType: String(row.questionType ?? ""),
+          version: Number(row.version ?? 0),
+        },
+      };
+    }
+    const questionId = String(payload.questionId ?? "");
+    if (isUuid(questionId)) return { ok: true, questionId };
+    return { ok: false, error: "saveFailed" };
+  }
+  const error = String(payload.error ?? "saveFailed");
+  const usages = parseDraftQuestionDeleteUsages(payload.usages);
+  if (error === "in_use") return { ok: false, error, usages };
+  if (error === "not_draft") return { ok: false, error, status: String(payload.status ?? "") };
+  if (error === "not_found" || error === "invalid") return { ok: false, error };
+  return { ok: false, error: "saveFailed" };
+}
+
+export async function previewDraftQuestionDeleteAction(questionId: string): Promise<DraftQuestionDeletePreviewResult> {
+  if (!isUuid(questionId)) return { ok: false, error: "invalid" };
+  const session = await deleter();
+  if (!session) return { ok: false, error: "permission" };
+  const { data, error } = await session.supabase.rpc("admin_preview_draft_question_delete", { p_question_id: questionId });
+  if (error) {
+    if (error.code === "42501") return { ok: false, error: "permission" };
+    return { ok: false, error: "saveFailed" };
+  }
+  return parseDraftQuestionDeleteRpc(data) as DraftQuestionDeletePreviewResult;
+}
+
+export async function confirmDraftQuestionDeleteAction(questionId: string, from: string): Promise<DraftQuestionDeleteConfirmResult> {
+  if (!isUuid(questionId)) return { ok: false, error: "invalid" };
+  const session = await deleter();
+  if (!session) return { ok: false, error: "permission" };
+  const { data, error } = await session.supabase.rpc("admin_confirm_draft_question_delete", { p_question_id: questionId });
+  if (error) {
+    if (error.code === "42501") return { ok: false, error: "permission" };
+    return { ok: false, error: "saveFailed" };
+  }
+  const result = parseDraftQuestionDeleteRpc(data) as DraftQuestionDeleteConfirmResult;
+  if (result.ok) {
+    revalidateQuestions(questionId);
+    // Client shows a one-shot toast and navigates; avoid sticky ?notice= that replays on refresh.
+    void from;
+  }
+  return result;
 }

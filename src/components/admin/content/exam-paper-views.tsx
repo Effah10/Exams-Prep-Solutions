@@ -119,6 +119,7 @@ export async function ExamPaperListView({
           ) : null
         }
       />
+      {/* Sticky ?notice=deleted is no longer used for draft-reset (client toast). Keep for legacy redirects only. */}
       {notice === "deleted" ? <Banner tone="success">{t("notices.deleted")}</Banner> : null}
       {!papers || !subjects ? (
         <Banner tone="error">{t("loadError")}</Banner>

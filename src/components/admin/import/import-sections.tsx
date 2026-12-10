@@ -578,8 +578,12 @@ function CreatePaper({
               examBody,
               expectedQuestionCount: expectedCount,
               session: paperSession === "may_june" || paperSession === "nov_dec" ? paperSession : null,
+              acknowledgePossible: forceCreate,
             });
             if ("error" in result) {
+              if (result.error === "possiblePaperMatch") {
+                setForceCreate(false);
+              }
               onChanged(result.error);
               return;
             }
@@ -704,7 +708,12 @@ function CreateMixedPaper({
   const [examBody, setExamBody] = useState(detected.examBody ?? "");
   const [expectedCount, setExpectedCount] = useState(detectedItemCount ? String(detectedItemCount) : "");
   const [submitting, setSubmitting] = useState(false);
+  const [forceCreate, setForceCreate] = useState(false);
+  const [possibleMatches, setPossibleMatches] = useState<
+    Array<{ id: string; title: string; status: string; session: string | null; paperNumber: string; questionCount: number }>
+  >([]);
   const busy = pending || submitting;
+  const needsConfirm = possibleMatches.length > 0 && !forceCreate;
 
   return (
     <form
@@ -712,7 +721,7 @@ function CreateMixedPaper({
       data-testid="import-create-mixed-paper"
       onSubmit={(event) => {
         event.preventDefault();
-        if (busy || !subjectId) return;
+        if (busy || !subjectId || needsConfirm) return;
         setSubmitting(true);
         startTransition(async () => {
           try {
@@ -723,8 +732,13 @@ function CreateMixedPaper({
               paperNumber,
               examBody,
               expectedQuestionCount: expectedCount,
+              acknowledgePossible: forceCreate,
             });
             if ("error" in result) {
+              if (result.error === "possiblePaperMatch" && result.possibleMatches?.length) {
+                setPossibleMatches(result.possibleMatches);
+                setForceCreate(false);
+              }
               onChanged(result.error);
               return;
             }
@@ -737,6 +751,22 @@ function CreateMixedPaper({
       }}
     >
       <p className={styles.hint}>{t("createMixedPaperHint")}</p>
+      {possibleMatches.length ? (
+        <div className={styles.notice} data-testid="import-create-mixed-possible">
+          <p>{t("similarPapersBeforeCreate", { count: possibleMatches.length })}</p>
+          <ul data-testid="import-possible-paper-matches">
+            {possibleMatches.map((match) => (
+              <li key={match.id}>
+                {match.title} · {match.status} · {match.questionCount} · {match.id}
+              </li>
+            ))}
+          </ul>
+          <label>
+            <input type="checkbox" checked={forceCreate} onChange={(event) => setForceCreate(event.target.checked)} />{" "}
+            {t("createSeparatePaperAnyway")}
+          </label>
+        </div>
+      ) : null}
       <div>
         <span className={common.label} id="import-create-mixed-subject-label">{t("detectedSubject")}</span>
         <AdminSelect
@@ -778,7 +808,7 @@ function CreateMixedPaper({
       </label>
       <div className={styles.createPaperActions}>
         <button type="button" className={common.buttonSecondary} disabled={busy} onClick={onClose}>{t("createPaperCancel")}</button>
-        <button type="submit" className={common.button} disabled={busy || !subjectId} data-testid="import-create-mixed-submit">
+        <button type="submit" className={common.button} disabled={busy || !subjectId || needsConfirm} data-testid="import-create-mixed-submit">
           {t("createAndLink")}
         </button>
       </div>

@@ -948,7 +948,14 @@ export function ExamPaperHeader({
       <DraftResetDialog
         open={deleteOpen}
         onClose={() => setDeleteOpen(false)}
-        onDeleted={() => router.push(backHref)}
+        onSuccess={(result) => {
+          try {
+            sessionStorage.setItem("eps.examPaperDeletedFlash", JSON.stringify(result.counts));
+          } catch {
+            /* private mode */
+          }
+          router.push(backHref);
+        }}
         mode="paper"
         paperId={paper.id}
       />

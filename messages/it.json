@@ -3919,6 +3919,7 @@
           "publish_question": "Ha pubblicato una domanda",
           "archive_question": "Ha archiviato una domanda",
           "draft_question": "Ha riportato una domanda in bozza",
+          "delete_draft_question": "Ha eliminato una bozza di domanda non utilizzata",
           "create_admin_team": "Ha creato un team cliente",
           "create_admin_invitation": "Ha invitato un amministratore",
           "revoke_admin_invitation": "Ha revocato un invito",
@@ -5066,7 +5067,8 @@
         "withdrawn": "Prova ritirata e riportata in bozza.",
         "archived": "Prova archiviata.",
         "restored": "Prova ripristinata come bozza.",
-        "deleted": "Prova eliminata. Le sue domande restano nella banca delle domande."
+        "deleted": "Prova eliminata. Le sue domande restano nella banca delle domande.",
+        "deletedShort": "Prova eliminata."
       },
       "deleteErrors": {
         "invalid": "Questa prova non può essere eliminata.",
@@ -5929,7 +5931,7 @@
       "resumeNotice": "Esiste già un import aperto per questo file. Continua nell’area di revisione sotto o dall’elenco import.",
       "duplicateUploadTitle": "Questo documento è già stato caricato.",
       "duplicateUploadBody": "{name} è stato caricato il {date}.",
-      "duplicateUploadOpen": "Apri l’importazione esistente",
+      "duplicateUploadOpen": "Riprendi l’importazione esistente",
       "duplicateUploadChooseOther": "Scegli un altro file",
       "duplicateUploadCancel": "Annulla",
       "duplicateUploadProgress": "{saved} salvate · {ready} pronte · {needs} da rivedere · {total} in totale",
@@ -6169,6 +6171,9 @@
         "extraction_failed": "Estrazione non riuscita"
       },
       "publishedRevisionNote": "Prova pubblicata in archivio — questa revisione non è ancora attiva",
+      "peerCompareTitle": "Prove correlate possibili in questo elenco",
+      "peerCompareHint": "Confronto in sola lettura di ID, hash, sessioni, stato di pubblicazione e collegamenti salvati. Le prove pubblicate restano intatte.",
+      "peerCompareIds": "prova {paper} · import {batch} · hash {hash} · salvati/collegamenti {links}",
       "duplicateCompareHint": "{count, plural, one {# documento con lo stesso hash in questo spazio — confronta prima di archiviare} other {# documenti con lo stesso hash in questo spazio — confronta prima di archiviare}}",
       "listProgress": {
         "needs": "{count, plural, one {# da verificare} other {# da verificare}}",
@@ -6302,6 +6307,8 @@
           "withdraw_first": "Ritira prima i contenuti pubblicati.",
           "not_draft_paper": "Solo le prove bozza possono essere eliminate così.",
           "referenced": "Questa prova è ancora referenziata altrove.",
+          "permission": "Non hai l’autorizzazione per eliminare questo contenuto.",
+          "invalid": "La richiesta di eliminazione non è valida.",
           "saveFailed": "L'eliminazione non è riuscita."
         }
       },
@@ -6639,6 +6646,7 @@
         "scope": "Questo elemento ha ancora un avviso irrisolto sull'ambito di domanda e risposta.",
         "marks": "Ogni punto di correzione richiede un punteggio maggiore di zero.",
         "duplicatePaper": "Esiste già una prova con questa materia, anno, numero e tipo. Collega quella prova.",
+        "possiblePaperMatch": "Esiste già una prova correlata per questo esame. Controlla la corrispondenza prima di crearne un’altra.",
         "needsOcr": "Questo PDF non ha testo selezionabile. Serve OCR o revisione manuale.",
         "scanned": "Questo PDF sembra scansionato. Serve OCR o revisione manuale.",
         "encrypted": "I PDF crittografati non sono accettati.",
@@ -6704,7 +6712,8 @@
         "notApproved": "Approva prima l'elemento di teoria.",
         "scope": "L'ambito di domanda e risposta non è risolto.",
         "marks": "Mancano i punteggi della guida alla correzione.",
-        "duplicatePaper": "Questa prova esiste già."
+        "duplicatePaper": "Questa prova esiste già.",
+        "possiblePaperMatch": "Controlla la prova correlata prima di crearne un’altra."
       },
       "journeyHint": "Percorso: Carica → Estrai → Rivedi → Salva bozze → Pubblica con i controlli autorizzati.",
       "defaultRoleLabel": "Ruolo documento predefinito",
@@ -6769,8 +6778,13 @@
         "paperRequired": "prova richiesta",
         "paperTypeConflict": "conflitto tipo prova",
         "stale": "modificata altrove",
-        "notReady": "non pronta per il salvataggio"
-      }
+        "notReady": "non pronta per il salvataggio",
+        "paperLink": "Un’altra domanda usa già questo numero nella prova."
+      },
+      "duplicatePublishedPaperTitle": "Questo file è già su una prova pubblicata",
+      "duplicatePublishedPaperBody": "{filename} è già stato importato per {paper}. Apri la prova pubblicata invece di caricarlo di nuovo.",
+      "duplicatePublishedPaperView": "Vedi prova pubblicata",
+      "duplicatePublishedPaperDismiss": "Scegli un altro file"
     },
     "questionBank": {
       "untitledPaper": "Prova senza titolo",
@@ -6859,7 +6873,36 @@
         "questionUpdatedLive": "Modifiche salvate e visibili agli studenti.",
         "questionUnpublished": "Pubblicazione ritirata: la domanda è tornata tra le bozze.",
         "questionArchived": "Domanda archiviata. È nascosta agli studenti e conservata con la sua cronologia.",
-        "questionRestored": "Domanda ripristinata tra le bozze."
+        "questionRestored": "Domanda ripristinata tra le bozze.",
+        "questionDeleted": "Bozza eliminata definitivamente."
+      },
+      "delete": {
+        "button": "Elimina bozza",
+        "title": "Eliminare questa bozza?",
+        "body": "Eliminazione definitiva: {preview}. Non si può annullare.",
+        "loadingBody": "Verifica se questa bozza può essere eliminata…",
+        "cancel": "Annulla",
+        "confirm": "Elimina definitivamente",
+        "papersHint": "Apri le prove per rimuovere i collegamenti o ritirare la pubblicazione prima.",
+        "errors": {
+          "permission": "Non hai il permesso di eliminare domande.",
+          "invalid": "Richiesta incompleta.",
+          "not_found": "Questa domanda non esiste più.",
+          "not_draft": "Solo le bozze possono essere eliminate così.",
+          "in_use": "La bozza è ancora collegata o ha cronologia studenti. Risolvi prima gli elementi sotto.",
+          "saveFailed": "Impossibile eliminare la domanda. Riprova."
+        },
+        "usageKinds": {
+          "exam_paper": "Prova",
+          "import_item": "Elemento import",
+          "attempt": "Tentativo studente",
+          "exam": "Esame di esercitazione"
+        },
+        "usageActions": {
+          "remove_draft_paper_link": "Rimuovi prima dalla prova bozza o dall’import",
+          "withdraw_published": "Ritira prima la prova o la domanda pubblicata",
+          "retain_history": "Conservato per la cronologia studenti — non eliminabile"
+        }
       },
       "states": {
         "draft": "Bozza",
