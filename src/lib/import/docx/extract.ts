@@ -1076,7 +1076,8 @@ function finalise(d: Draft, expectedOptions: number): ExtractedQuestion {
     reviewStatus: "needs_attention",
   };
 
-  if (d.role.typed) warn(q, "manual_numbering", "info", "The question number is typed text rather than Word numbering.");
+  // Typed question numbers are a supported source convention. Keep the numbering
+  // mode on the extracted audit copy, but do not manufacture a review warning.
   if (!hasContent(stem)) warn(q, "missing_question_text", "error", "No question text was found.", { paragraphs: [d.paragraph] });
   if (opts.length < 2) warn(q, "too_few_options", "error", `Only ${opts.length} option(s) were found; at least two are required.`);
   else if (opts.length !== expectedOptions) warn(q, "unexpected_option_count", "warning", `${opts.length} options were found; ${expectedOptions} were expected.`);
@@ -1094,8 +1095,8 @@ function finalise(d: Draft, expectedOptions: number): ExtractedQuestion {
       warn(
         q,
         "theory_prompt_in_option",
-        "error",
-        `Option ${option.label} reads like a theory question prompt, not a multiple-choice answer. Confirm section boundaries or move this content to theory review.`,
+        "warning",
+        `Option ${option.label} resembles a theory prompt. Review the option in this objective section, then edit it or confirm that it is a valid multiple-choice answer.`,
         { paragraphs: [option.paragraph] },
       );
     }

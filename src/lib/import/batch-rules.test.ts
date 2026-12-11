@@ -381,9 +381,14 @@ test("ui statuses use the same readiness as the save function", () => {
   assert.equal(importUiStatus(statusItem({ working: { correctOptionLabel: " " } })), "needs_review");
   const missingExplanation = [{ code: "missing_explanation", severity: "info" }];
   assert.equal(importUiStatus(statusItem({ warnings: missingExplanation })), "ready");
+  assert.equal(importUiStatus(statusItem({ warnings: [{ code: "manual_numbering", severity: "info" }] })), "ready");
+  assert.equal(importUiStatus(statusItem({ warnings: [{ code: "explanation_reused", severity: "info" }] })), "ready");
   const displaced = [{ code: "explanation_possibly_displaced", severity: "warning" }];
   assert.equal(importUiStatus(statusItem({ warnings: displaced })), "needs_review");
   assert.equal(importUiStatus(statusItem({ warnings: displaced, resolvedWarnings: ["explanation_possibly_displaced"] })), "ready");
+  const theoryLikeOption = [{ code: "theory_prompt_in_option", severity: "warning" }];
+  assert.equal(importUiStatus(statusItem({ warnings: theoryLikeOption })), "needs_review");
+  assert.equal(importUiStatus(statusItem({ warnings: theoryLikeOption, resolvedWarnings: ["theory_prompt_in_option"] })), "ready");
   assert.equal(importUiStatus(statusItem({ warnings: [{ code: "style_note", severity: "warning" }] })), "ready");
   const matches = [{ targetType: "bank_question", questionId: "q1" }];
   assert.equal(importUiStatus(statusItem({ duplicateMatches: matches })), "needs_review");

@@ -32,6 +32,7 @@ import {
   importUiStatus,
   isExplanationMismatchWarning,
   isExplanationWarning,
+  isReviewConfirmationWarning,
   type ImportUiStatus,
   type ImportWorking,
 } from "@/lib/import/batch-rules";
@@ -2461,7 +2462,7 @@ function ReviewPanel({
 
   const pendingReviewWarnings = item.warnings.filter(
     (warning) =>
-      isExplanationMismatchWarning(warning.code) &&
+      isReviewConfirmationWarning(warning.code, warning.severity) &&
       !acknowledged.includes(warning.code) &&
       !item.resolvedWarnings.includes(warning.code),
   );
@@ -2578,7 +2579,6 @@ function ReviewPanel({
       ...new Set([
         ...acknowledged,
         ...pendingReviewWarnings.map((warning) => warning.code),
-        ...explanationWarnings.map((warning) => warning.code),
       ]),
     ];
     if (!codes.length && !pendingReviewWarnings.length) return;

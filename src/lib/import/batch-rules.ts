@@ -123,7 +123,8 @@ export function importItemReadyToSave(item: ImportStatusInput) {
     (warning) =>
       !isImportWarningResolved(warning, item.resolvedWarnings) &&
       !(warning.code === "missing_answer_candidate" && hasAnswer) &&
-      (warning.severity === "error" || (warning.severity === "warning" && isExplanationMismatchWarning(warning.code))),
+      warning.code !== "manual_numbering" &&
+      (warning.severity === "error" || isReviewConfirmationWarning(warning.code, warning.severity)),
   );
   if (blocked) return false;
   if (item.duplicateMatches.length > 0) {
@@ -154,8 +155,8 @@ export function hasBlockingImportWarnings(
     (warning) =>
       !isImportWarningResolved(warning, resolvedWarnings) &&
       warning.code !== "missing_answer_candidate" &&
-      (warning.severity === "error" ||
-        (warning.severity === "warning" && isExplanationMismatchWarning(warning.code))),
+      warning.code !== "manual_numbering" &&
+      (warning.severity === "error" || isReviewConfirmationWarning(warning.code, warning.severity)),
   );
 }
 
@@ -240,6 +241,11 @@ export function isExplanationWarning(code: string) {
 /** Explanation exists but may belong to another question — still needs acknowledgement. */
 export function isExplanationMismatchWarning(code: string) {
   return code.startsWith("explanation_") && code !== "missing_explanation";
+}
+
+/** Warnings that need an explicit staff review before an objective item can save. */
+export function isReviewConfirmationWarning(code: string, severity: string) {
+  return code === "theory_prompt_in_option" || (severity === "warning" && isExplanationMismatchWarning(code));
 }
 
 /** Blank / missing explanation must not block confirmation, save or publication. */

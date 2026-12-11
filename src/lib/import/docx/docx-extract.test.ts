@@ -217,7 +217,8 @@ test("typed numbering variations are recognised and flagged as typed", () => {
   assert.equal(q1.stem, "First typed stem");
   assert.equal(q1.answer.label, "B");
   assert.equal(q1.options[1].text, "two");
-  assert.ok(codes(q1).includes("manual_numbering"));
+  assert.equal(q1.numbering, "typed");
+  assert.ok(!codes(q1).includes("manual_numbering"));
   assert.equal(q2.sourceNumber, 2);
   assert.deepEqual(q2.statements.map((s) => s.label), ["I", "II"]);
   assert.deepEqual(q2.options.map((o) => o.label), ["A", "B", "C", "D"]);

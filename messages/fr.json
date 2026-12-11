@@ -6326,6 +6326,7 @@
       "scopeStillConflicts": "Le texte de travail utilise encore des portées différentes.",
       "scopeUnchanged": "Modifiez le texte de travail ou l'intitulé de la réponse suggérée avant d'enregistrer cette correction.",
       "scopeCorrection": "Enregistrer la correction de portée",
+      "scopeConfirmAssociation": "Confirmer l'association vérifiée",
       "exclusionReason": "Motif de l?exclusion",
       "skipUnsaved": "Cet élément a des modifications non enregistrées.",
       "skipDiscard": "Abandonner et ignorer",

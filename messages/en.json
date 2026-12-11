@@ -6327,6 +6327,7 @@
       "scopeStillConflicts": "The working copy still uses different scopes.",
       "scopeUnchanged": "Change the working prompt or the suggested-answer heading before saving this correction.",
       "scopeCorrection": "Save scope correction",
+      "scopeConfirmAssociation": "Confirm reviewed association",
       "exclusionReason": "Reason for exclusion",
       "skipUnsaved": "This item has unsaved edits. Skip can keep them or discard them.",
       "skipDiscard": "Discard and skip",

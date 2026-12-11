@@ -6326,6 +6326,7 @@
       "scopeStillConflicts": "Il testo di lavoro usa ancora ambiti diversi.",
       "scopeUnchanged": "Modifica il testo di lavoro o l'intestazione della risposta suggerita prima di salvare questa correzione.",
       "scopeCorrection": "Salva la correzione dell'ambito",
+      "scopeConfirmAssociation": "Conferma l'associazione verificata",
       "exclusionReason": "Motivo dell?esclusione",
       "skipUnsaved": "Questo elemento ha modifiche non salvate.",
       "skipDiscard": "Scarta e salta",
