@@ -123,6 +123,120 @@ try {
   const subject = await one("select subject_id from public.exam_papers where id=$1",[paper]);
   const newPaper = await one(`insert into public.exam_papers(subject_id,year,title,paper_type,duration_minutes,status,questions_confirmed,exam_body,examination,session,country_code)
     values ($1,2001,$2,'objective',45,'draft',true,'Fixture Board','WASSCE','may_june','GH') returning id`,[subject,"Readiness fixture "+randomUUID()]);
+  if (process.env.VERIFY_IMPORT_WARNING_RESOLUTION === "1") {
+    const warningFixture = randomUUID();
+    await db.query("select set_config('eps.import_item_internal','1',true)");
+    const batch = await insert(owner,newPaper,true);
+    const working = draft(`Which fixture choice should be selected? ${warningFixture}`);
+    const stage = (sequence, kind, content, warnings, section = null) => one(`
+      insert into public.import_batch_items(batch_id,sequence,source_number,item_kind,section_id,extracted,working,warnings)
+      values ($1,$2,$2,$3,$4,$5,$5,$6) returning id`,
+      [batch,sequence,kind,section,content,JSON.stringify(warnings)]);
+    const objective = await stage(1,"objective",working,[{code:"theory_prompt_in_option",severity:"error"},{code:"manual_numbering",severity:"info"}]);
+    const structural = await stage(2,"objective",working,[{code:"unsupported_content",severity:"error"}]);
+    const theoryPaper = await one(`insert into public.exam_papers(subject_id,year,title,paper_type,status,exam_body,examination,session,country_code)
+      values ($1,2001,$2,'theory','draft','Fixture Board','WASSCE','may_june','GH') returning id`,[subject,"Theory warning fixture "+randomUUID()]);
+    const section = await one(`insert into public.import_batch_sections(batch_id,kind,ordinal,exam_paper_id)
+      values ($1,'theory',1,$2) returning id`,[batch,theoryPaper]);
+    const tree = {prompt:"Discuss effects on the individual.",parts:[],suggestion:{blocks:[{text:"Effects on the nation"},{text:"A suitable fixture answer."}]}};
+    const theory = await stage(3,"theory",tree,[{code:"prompt_answer_scope_mismatch",severity:"warning"}],section);
+    await db.query("select set_config('eps.import_item_internal','0',true)");
+    const stamp = (id) => one("select updated_at::text from public.import_batch_items where id=$1",[id]);
+    const save = async (id, payload, codes = null) => one("select public.admin_save_import_item($1,$2,$3,true,$4)",[id,await stamp(id),payload,codes]);
+    const resolve = async (id, mode) => one("select public.admin_resolve_theory_scope_review($1,$2,$3)",[id,await stamp(id),mode]);
+    await as(viewer);
+    await rejects(()=>resolve(theory,"confirmed"),"42501");
+    await rejects(()=>save(objective,working,["theory_prompt_in_option"]),"42501");
+    await as(contributor);
+    await rejects(()=>resolve(theory,null),"22023");
+    await rejects(()=>resolve(theory,"junk"),"22023");
+    await rejects(()=>resolve(theory,"corrected"),"23514");
+    await rejects(async()=>one("select public.admin_resolve_import_item_warning($1,$2,'unsupported_content',null)",[structural,await stamp(structural)]),"23514");
+    assert.equal((await save(structural,working,["unsupported_content"])).savedQuestionId,null);
+    const first = await save(objective,working,["theory_prompt_in_option"]);
+    assert.ok(first.savedQuestionId);
+    assert.equal((await save(objective,working)).savedQuestionId,first.savedQuestionId);
+    assert.equal(await one("select count(*)::int from public.exam_paper_questions where paper_id=$1",[newPaper]),1);
+    const changed = await save(objective,{...working,questionText:`A revised fixture question? ${warningFixture}`},["theory_prompt_in_option"]);
+    assert.ok(!changed.resolvedWarnings.includes("theory_prompt_in_option"));
+    assert.ok((await resolve(theory,"confirmed")).resolvedWarnings.includes("prompt_answer_scope_mismatch"));
+    await one("select public.admin_correct_theory_import_item($1,$2,$3)",[theory,await stamp(theory),{...tree,prompt:"Discuss two effects on the individual."}]);
+    assert.equal(await one("select resolved_warnings ? 'prompt_answer_scope_mismatch' from public.import_batch_items where id=$1",[theory]),false);
+    console.log("PASS: migration 163 shared role, RPC guards, objective save/repeat, theory confirmation and edit invalidation");
+    if (useBrowser) {
+      await db.query("reset role");
+      await db.query("select set_config('eps.import_item_internal','1',true)");
+      const browserObjective = await stage(4,"objective",draft(`Which browser fixture choice is correct? ${warningFixture}`),[{code:"theory_prompt_in_option",severity:"error"}]);
+      await db.query("commit");
+      const { chromium } = createRequire(new URL("./local-023-browser/package.json", import.meta.url))("playwright-core");
+      const browser = await chromium.launch({ executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true });
+      try {
+        const page = await browser.newPage();
+        page.setDefaultTimeout(30000);
+        const base = "http://127.0.0.1:3114";
+        await page.goto(base+"/admin/login");
+        await page.locator('input[type=email]').fill(accounts.get(contributor));
+        await page.locator('input[type=password]').fill(localPassword);
+        await page.locator('button[type=submit]').click();
+        await page.waitForURL((url) => url.pathname.startsWith("/admin/") && url.pathname !== "/admin/login");
+        await page.goto(base+"/admin/questions/import/"+batch);
+        await page.getByTestId("import-item-objective-4").click();
+        await page.getByTestId("import-confirm-answer").check();
+        await page.getByTestId("import-save").click();
+        await page.getByTestId("import-confirm-review-ack").check();
+        const objectiveSave = page.waitForResponse((response)=>response.request().method()==="POST" && response.url().endsWith(batch));
+        await page.getByTestId("import-confirm-review-save").click();
+        const objectiveResponse = await objectiveSave;
+        assert.ok(objectiveResponse.ok());
+        const browserQuestion = await one("select saved_question_id from public.import_batch_items where id=$1",[browserObjective]);
+        const sentVersion = objectiveResponse.request().postData()?.match(/name="[^"]*expectedUpdatedAt"\r?\n\r?\n([^\r\n]+)/)?.[1];
+        assert.ok(browserQuestion,JSON.stringify({sentVersion,actualVersion:await stamp(browserObjective),body:(await objectiveResponse.text()).slice(0,300)}));
+        await page.reload();
+        await page.getByTestId("import-filter-saved").click();
+        await page.getByTestId("import-item-objective-4").click();
+        await page.getByTestId("import-saved-bank").waitFor();
+        const beforeObjectiveRepeat = await one("select count(*)::int from public.questions");
+        await page.getByTestId("import-reopen-saved").click();
+        const objectiveRepeat = page.waitForResponse((response)=>response.request().method()==="POST" && response.url().endsWith(batch));
+        await page.getByTestId("import-save").click();
+        assert.match(await (await objectiveRepeat).text(),/"ok":true/);
+        await page.getByTestId("import-saved-bank").waitFor();
+        assert.equal(await one("select count(*)::int from public.questions"),beforeObjectiveRepeat);
+        assert.equal(await one("select saved_question_id from public.import_batch_items where id=$1",[browserObjective]),browserQuestion);
+        assert.equal(await one("select count(*)::int from public.exam_paper_questions where paper_id=$1",[newPaper]),2);
+        await page.getByTestId("import-filter-all").click();
+        await page.getByTestId("import-item-theory-3").click();
+        await page.getByTestId("theory-scope-confirm").click();
+        await page.getByTestId("theory-scope-confirm").waitFor({state:"hidden"});
+        await page.getByTestId("theory-approve-suggestion-root").click();
+        await page.getByTestId("theory-save").click();
+        await page.getByTestId("import-filter-saved").click();
+        await page.getByTestId("import-item-theory-3").waitFor();
+        const theoryQuestion = await one("select saved_question_id from public.import_batch_items where id=$1",[theory]);
+        assert.ok(theoryQuestion);
+        await page.reload();
+        await page.getByTestId("import-filter-saved").click();
+        await page.getByTestId("import-item-theory-3").click();
+        await page.getByTestId("theory-scope-review").waitFor({state:"hidden"});
+        assert.match(await page.getByTestId("import-filter-saved").innerText(),/\b2\b/);
+        assert.match(await page.getByTestId("import-filter-all").innerText(),/\b4\b/);
+        const beforeTheoryRepeat = await one("select count(*)::int from public.questions");
+        const repeatedSave = page.waitForResponse((response)=>response.request().method()==="POST" && response.url().endsWith(batch));
+        await page.getByTestId("theory-save").click();
+        assert.match(await (await repeatedSave).text(),/"ok":true/);
+        assert.equal(await one("select count(*)::int from public.questions"),beforeTheoryRepeat);
+        assert.equal(await one("select saved_question_id from public.import_batch_items where id=$1",[theory]),theoryQuestion);
+        assert.equal(await one("select count(*)::int from public.exam_paper_questions where paper_id=$1",[theoryPaper]),1);
+        console.log("PASS: authenticated shared editor saved, refreshed and resaved both items with stable IDs and memberships");
+      } finally {
+        await browser.close();
+      }
+      await db.end();
+      process.exit(0);
+    }
+    await db.query("rollback");
+    process.exit(0);
+  }
   const question = await one(`insert into public.questions(subject_id,question_type,question_text,explanation,status)
     values ($1,'objective','Which option is correct in this fixture?','The first option is correct.','draft') returning id`,[subject]);
   await db.query(`insert into public.question_options(question_id,option_label,option_text,is_correct,display_order)

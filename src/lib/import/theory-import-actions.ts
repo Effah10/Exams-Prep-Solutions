@@ -48,7 +48,7 @@ export type PossiblePaperMatch = {
 };
 
 export type TheoryActionResult =
-  | { ok: true; updatedAt: string; savedQuestionId?: string | null; reviewState?: string }
+  | { ok: true; updatedAt: string; savedQuestionId?: string | null; reviewState?: string; resolvedWarnings?: string[] }
   | { error: ImportSaveError; paperId?: string; possibleMatches?: PossiblePaperMatch[] };
 
 async function loadPossiblePaperMatches(
@@ -178,16 +178,26 @@ export async function resetTheoryImportItemAction(itemId: string, expectedUpdate
   return { ok: true, updatedAt: data ? String(data) : "", reviewState: "pending", savedQuestionId: null };
 }
 
-export async function recordTheoryScopeCorrectionAction(itemId: string, expectedUpdatedAt: string): Promise<TheoryActionResult> {
+export async function resolveTheoryScopeReviewAction(
+  itemId: string,
+  expectedUpdatedAt: string,
+  resolution: "corrected" | "confirmed",
+): Promise<TheoryActionResult> {
   const session = await editor();
-  if (!session || !itemId || !expectedUpdatedAt) return { error: "permission" };
-  const { data, error } = await session.supabase.rpc("admin_record_theory_scope_correction", {
+  if (!session || !itemId || !expectedUpdatedAt || !["corrected", "confirmed"].includes(resolution)) return { error: "permission" };
+  const { data, error } = await session.supabase.rpc("admin_resolve_theory_scope_review", {
     p_item_id: itemId,
     p_expected_updated_at: expectedUpdatedAt,
+    p_resolution: resolution,
   });
   if (error) return { error: importSaveError(error) };
   revalidatePath(importRoot, "layout");
-  return { ok: true, updatedAt: data ? String(data) : "" };
+  const result = data && typeof data === "object" ? data as Record<string, unknown> : {};
+  return {
+    ok: true,
+    updatedAt: String(result.updatedAt ?? ""),
+    resolvedWarnings: Array.isArray(result.resolvedWarnings) ? result.resolvedWarnings.map(String) : [],
+  };
 }
 
 export async function linkImportSectionPaperAction(sectionId: string, paperId: string): Promise<TheoryActionResult> {

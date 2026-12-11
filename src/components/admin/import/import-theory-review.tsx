@@ -18,7 +18,7 @@ import {
   approveTheoryImportItemAction,
   approveTheorySuggestionAction,
   correctTheoryImportItemAction,
-  recordTheoryScopeCorrectionAction,
+  resolveTheoryScopeReviewAction,
   resetTheoryImportItemAction,
   saveTheoryImportItemAction,
   setTheoryImportRubricAction,
@@ -30,7 +30,6 @@ import {
   marksConflict,
   setPartMarks,
   theoryScopeMismatch,
-  theoryScopeText,
   type TheoryApproval,
   type TheoryContentPart,
   type TheoryContentTree,
@@ -95,7 +94,11 @@ export function TheoryReview({
   const [resolvedOverride, setResolvedOverride] = useState<string[] | null>(null);
   const [assetOverride, setAssetOverride] = useState<ImportWorkingAsset[] | null>(null);
   const [pending, startTransition] = useTransition();
-  const resolvedWarnings = resolvedOverride ?? item.resolvedWarnings;
+  const scopeContentChanged = stored ? scopeContent(tree) !== scopeContent(stored) : false;
+  const savedResolutions = resolvedOverride ?? item.resolvedWarnings;
+  const resolvedWarnings = scopeContentChanged
+    ? savedResolutions.filter((code) => code !== "prompt_answer_scope_mismatch")
+    : savedResolutions;
   const scopeBlocked = item.warnings.some(
     (warning) => (warning.code as string) === "prompt_answer_scope_mismatch" && !isImportWarningResolved(warning, resolvedWarnings),
   );
@@ -218,7 +221,6 @@ export function TheoryReview({
     (warning) => String(warning.code) === "prompt_answer_scope_mismatch" && !isImportWarningResolved(warning, resolvedWarnings),
   );
   const scopeConflict = theoryScopeMismatch(tree);
-  const scopeChanged = extracted ? theoryScopeText(tree) !== theoryScopeText(extracted) : false;
   const savedToBank = item.reviewState === "saved" || Boolean(item.savedQuestionId);
   // Keep resolved figure cards visible with Replace until the item is saved to the bank.
   const unsupportedPanelWarnings = savedToBank ? unsupportedOpenList : unsupportedAll;
@@ -498,12 +500,11 @@ export function TheoryReview({
           </header>
           <p className={styles.hint}>{t("scopeReviewHelp")}</p>
           {scopeConflict ? <p className={styles.theoryWarn} role="status">{t("scopeStillConflicts")}</p> : null}
-          {!scopeConflict && !scopeChanged ? <p className={styles.theoryNote}>{t("scopeUnchanged")}</p> : null}
           <div className={styles.sectionActions}>
             <button
               type="button"
               className={common.buttonSecondary}
-              disabled={pending || scopeConflict || !scopeChanged}
+              disabled={pending || scopeConflict || invalidMarks}
               data-testid="theory-scope-correction"
               onClick={() => {
                 setError(null);
@@ -513,16 +514,38 @@ export function TheoryReview({
                     fail(staged.error);
                     return;
                   }
-                  const recorded = await recordTheoryScopeCorrectionAction(item.id, staged.updatedAt);
+                  const recorded = await resolveTheoryScopeReviewAction(item.id, staged.updatedAt, "corrected");
                   if ("error" in recorded) {
                     fail(recorded.error);
                     return;
                   }
-                  onSaved({ updatedAt: recorded.updatedAt, reviewState: staged.reviewState });
+                  setResolvedOverride(recorded.resolvedWarnings ?? []);
+                  onSaved({ updatedAt: recorded.updatedAt, reviewState: staged.reviewState, resolvedWarnings: recorded.resolvedWarnings });
                 });
               }}
             >
               {t("scopeCorrection")}
+            </button>
+            <button
+              type="button"
+              className={common.buttonSecondary}
+              disabled={pending || dirty}
+              data-testid="theory-scope-confirm"
+              title={dirty ? t("saveBeforeReady") : undefined}
+              onClick={() => {
+                setError(null);
+                startTransition(async () => {
+                  const recorded = await resolveTheoryScopeReviewAction(item.id, getUpdatedAt(), "confirmed");
+                  if ("error" in recorded) {
+                    fail(recorded.error);
+                    return;
+                  }
+                  setResolvedOverride(recorded.resolvedWarnings ?? []);
+                  onSaved({ updatedAt: recorded.updatedAt, reviewState: item.reviewState, resolvedWarnings: recorded.resolvedWarnings });
+                });
+              }}
+            >
+              {t("scopeConfirmAssociation")}
             </button>
           </div>
         </section>
@@ -632,6 +655,12 @@ function markDraftsInvalid(totalText: string, partText: Record<string, string>) 
 
 function markText(value: number | null | undefined) {
   return value == null ? "" : String(value);
+}
+
+function scopeContent(tree: TheoryContentTree) {
+  return JSON.stringify(correctionTree(tree), (key, value) =>
+    key === "marks" || key === "totalMarks" ? undefined : value,
+  );
 }
 
 function PartEditor({
