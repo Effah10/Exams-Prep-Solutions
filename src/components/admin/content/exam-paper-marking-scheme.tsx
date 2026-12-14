@@ -434,7 +434,7 @@ export function ExamPaperMarkingSchemePanel({
           {isMixed ? (
             <div className={styles.wide} data-testid="mixed-selection-sections">
               <p className={styles.hint}>{t("mixedSelectionHint")}</p>
-              <div className={styles.markingPointRow}>
+              <div className={styles.mixedSelectionObjective}>
                 <label className={common.label}>
                   {t("sections.objective")}
                   <input
@@ -445,7 +445,7 @@ export function ExamPaperMarkingSchemePanel({
                   />
                 </label>
               </div>
-              <div className={styles.markingPointRow}>
+              <div className={styles.mixedTheoryControls} data-count-visible={theoryMode === "choose"}>
                 <label className={common.label}>
                   {t("sections.theoryMode")}
                   <select
@@ -480,7 +480,14 @@ export function ExamPaperMarkingSchemePanel({
                 ) : null}
               </div>
               <p className={styles.hint} data-testid="mixed-selection-plain">
-                {selectionSummary.plain}
+                {objectiveSection && theorySection && rules.selection.sections?.length === 2 &&
+                objectiveSection.pick === objectiveMembers.length
+                  ? t("sections.mixedSummary", {
+                      objective: objectiveMembers.length,
+                      theory: theorySection.pick,
+                      total: theorySection.questionIds.length,
+                    })
+                  : selectionSummary.plain}
               </p>
             </div>
           ) : (

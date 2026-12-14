@@ -1129,6 +1129,22 @@ a.chip[data-active] {
   min-width: 0;
 }
 
+.mixedSelectionObjective {
+  margin-block: 0.75rem;
+}
+
+.mixedTheoryControls {
+  display: grid;
+  gap: 0.75rem;
+  align-items: start;
+}
+
+@media (min-width: 700px) {
+  .mixedTheoryControls[data-count-visible="true"] {
+    grid-template-columns: minmax(0, 1fr) minmax(13rem, 24%);
+  }
+}
+
 .markingPointRow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 6.5rem;

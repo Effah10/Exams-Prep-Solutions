@@ -5425,7 +5425,8 @@
           "theoryMode": "Theory",
           "theoryAll": "Rispondi a tutte le domande Theory",
           "theoryChoose": "Scegli un numero preciso di domande di teoria",
-          "theoryCount": "Numero di domande di teoria a cui gli studenti devono rispondere",
+          "theoryCount": "Domande a cui rispondere",
+          "mixedSummary": "Rispondi a tutte le {objective} domande oggettive e a {theory} delle {total} domande di teoria.",
           "answerAll": "Rispondi a tutte ({count})"
         },
         "calculate": {
