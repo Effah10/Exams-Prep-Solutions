@@ -195,8 +195,8 @@ test("password requirements follow the composition policy without trimming or a 
   assert.equal(loginSchema.safeParse({ email: "ama@example.com", password: "short" }).success, true);
 });
 
-const renderedSuccess = 'bg-success-soft text-success">Password updated successfully. Sign in with your new password.';
-const renderedMissing = 'bg-danger-soft text-danger">This reset link is missing, expired, or already used.';
+const renderedSuccess = /<div\b[^>]*role="status"[^>]*>Your new password has been saved\. Sign in with your new password\.<\/div>/;
+const renderedMissing = /<div\b[^>]*role="alert"[^>]*>This reset link is missing, expired, or already used\. Request another reset email\.<\/div>/;
 
 test("rendered login pages do not write cookies", { skip: !process.env.PASSWORD_PAGE_BASE_URL }, async () => {
   const base = process.env.PASSWORD_PAGE_BASE_URL ?? "";
@@ -205,33 +205,36 @@ test("rendered login pages do not write cookies", { skip: !process.env.PASSWORD_
     const response = await fetch(new URL(path, base), { redirect: "manual", ...init });
     const text = await response.text();
     assert.equal(text.includes("Cookies can only be modified"), false, path);
+    if (response.status === 200) {
+      assert.equal(response.headers.get("set-cookie"), null, path);
+    }
     return { response, text };
   }
 
   const student = await body("/login?notice=passwordUpdated");
   assert.equal(student.response.status, 200);
-  assert.equal(student.text.includes(renderedSuccess), true);
+  assert.match(student.text, renderedSuccess);
   assert.equal(student.text.includes('id="password-requirements-label"'), false);
   const refreshed = await body("/login?notice=passwordUpdated");
   assert.equal(refreshed.response.status, 200);
-  assert.equal(refreshed.text.includes(renderedSuccess), true);
+  assert.match(refreshed.text, renderedSuccess);
 
   const admin = await body("/admin/login?notice=passwordUpdated");
   assert.equal(admin.response.status, 200);
-  assert.equal(admin.text.includes(renderedSuccess), true);
+  assert.match(admin.text, renderedSuccess);
 
   const plain = await body("/login");
   assert.equal(plain.response.status, 200);
   assert.equal(plain.text.includes('for="email"'), true);
-  assert.equal(plain.text.includes(renderedSuccess), false);
+  assert.doesNotMatch(plain.text, renderedSuccess);
   assert.equal(plain.text.includes('id="password-requirements-label"'), false);
 
   const missing = await body("/reset-password");
   assert.equal(missing.response.status, 200);
-  assert.equal(missing.text.includes(renderedMissing), true);
+  assert.match(missing.text, renderedMissing);
   const expired = await body("/reset-password?error=access_denied&error_code=otp_expired");
   assert.equal(expired.response.status, 200);
-  assert.equal(expired.text.includes(renderedMissing), true);
+  assert.match(expired.text, renderedMissing);
 
   function assertLoginLocation(location: string | null, path: string) {
     assert.ok(location);
