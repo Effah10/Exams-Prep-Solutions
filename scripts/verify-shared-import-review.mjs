@@ -4,7 +4,14 @@ import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 
 const { Client } = createRequire(new URL("./local-016-ticket-reads-verify/package.json", import.meta.url))("pg");
-const db = new Client({ connectionString: "postgresql://postgres:postgres@127.0.0.1:55531/postgres" });
+const connectionString = process.env.EPS_LOCAL_DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:55531/postgres";
+const authOrigin = new URL(process.env.IMPORT_WORKSPACE_AUTH_URL ?? "http://127.0.0.1:55530");
+const dbUrl = new URL(connectionString);
+if (!["127.0.0.1", "localhost"].includes(dbUrl.hostname) || dbUrl.search ||
+    !["127.0.0.1", "localhost"].includes(authOrigin.hostname)) {
+  throw new Error("This verification script requires disposable local Supabase endpoints.");
+}
+const db = new Client({ connectionString });
 await db.connect();
 const one = async (sql, params) => Object.values((await db.query(sql, params)).rows[0])[0];
 const as = async (id) => {
@@ -21,8 +28,17 @@ try {
   await db.query("begin");
   const useBrowser = process.env.IMPORT_HANDOVER_BROWSER === "1";
   const localPassword = "Local!Import-Handover-Fixture";
-  const student = await one("select id from public.profiles where role='student' and is_active and public.has_active_entitlement(id) limit 1");
-  const paper = await one("select p.id from public.exam_papers p where exists (select 1 from public.exam_paper_questions q where q.paper_id=p.id) limit 1");
+  const fixtureStudent = randomUUID();
+  await db.query("insert into auth.users(id,email,raw_user_meta_data) values ($1,$2,'{\"full_name\":\"Local import student\"}')",
+    [fixtureStudent, fixtureStudent + "@example.test"]);
+  await db.query("update public.profiles set role='student',is_active=true,country_code='GH' where id=$1", [fixtureStudent]);
+  await db.query(`insert into public.subscriptions(student_id,plan_id,status,source,starts_at,expires_at)
+    select $1,id,'trial','trial',now()-interval '1 day',now()+interval '1 day'
+    from public.subscription_plans order by id limit 1`, [fixtureStudent]);
+  const student = fixtureStudent;
+  const paper = await one(`insert into public.exam_papers(subject_id,year,title,paper_type,status,exam_body,examination,session,country_code)
+    select id,2001,$1,'objective','draft','Fixture Board','WASSCE','may_june','GH' from public.subjects order by id limit 1 returning id`,
+    ["Shared import fixture " + randomUUID()]);
   const team = await one("insert into public.admin_teams(name) values ($1) returning id", ["Import handover " + randomUUID()]);
   const accounts = new Map();
   async function staff(permissions, level = "client_admin") {
@@ -31,7 +47,7 @@ try {
     if (useBrowser) {
       const key = process.env.IMPORT_WORKSPACE_SERVICE_KEY;
       assert.ok(key);
-      const result = await fetch("http://127.0.0.1:55530/auth/v1/admin/users", {
+      const result = await fetch(new URL("/auth/v1/admin/users", authOrigin), {
         method: "POST",
         headers: { apikey: key, Authorization: "Bearer "+key, "Content-Type": "application/json" },
         body: JSON.stringify({ email, password: localPassword, email_confirm: true, user_metadata: { full_name: "Import Review Fixture" } }),
@@ -228,6 +244,151 @@ try {
         assert.equal(await one("select saved_question_id from public.import_batch_items where id=$1",[theory]),theoryQuestion);
         assert.equal(await one("select count(*)::int from public.exam_paper_questions where paper_id=$1",[theoryPaper]),1);
         console.log("PASS: authenticated shared editor saved, refreshed and resaved both items with stable IDs and memberships");
+        await db.query("begin");
+        await db.query("select set_config('eps.import_item_internal','1',true)");
+        const objectiveSection = await one(`insert into public.import_batch_sections(batch_id,kind,ordinal,exam_paper_id)
+          values ($1,'objective',2,$2) returning id`,[batch,newPaper]);
+        const bulkItem = await stage(5,"objective",draft("Bulk retry fixture " + randomUUID()),[],objectiveSection);
+        await db.query("update public.import_batch_items set answer_confirmed=true,review_state='approved' where id=$1",[bulkItem]);
+        await db.query("commit");
+        await page.reload();
+        await page.getByTestId("import-save-all").click();
+        await page.getByTestId("bulk-newly-saved").waitFor();
+        const bulkQuestion = await one("select saved_question_id from public.import_batch_items where id=$1",[bulkItem]);
+        assert.ok(bulkQuestion,await page.getByTestId("import-bulk-report").innerText());
+        await page.reload();
+        assert.equal(await page.getByTestId("import-save-all").isEnabled(),false);
+        assert.equal(await one("select count(*)::int from public.exam_paper_questions where paper_id=$1 and question_id=$2",
+          [newPaper,bulkQuestion]),1);
+        console.log("PASS: authenticated bulk save linked the ready item and refresh left no duplicate save available");
+        const mixedPaper = await one(`insert into public.exam_papers(subject_id,year,title,paper_type,duration_minutes,status,exam_body,examination,session,country_code)
+          values ($1,2001,$2,'mixed',60,'draft','Fixture Board','WASSCE','may_june','GH') returning id`,
+          [subject,"Mixed acceptance " + randomUUID()]);
+        await db.query(`with bank as (
+          insert into public.questions(subject_id,question_type,question_text)
+          select $1,'theory','Local theory question ' || n from generate_series(1,8) n
+          returning id,question_text
+        )
+        insert into public.exam_paper_questions(paper_id,question_id,display_order,source_number)
+        select $2,id,249+row_number() over (order by question_text),249+row_number() over (order by question_text) from bank`,
+          [subject,mixedPaper]);
+        await db.query(`insert into public.exam_paper_questions(paper_id,question_id,display_order,source_number)
+          values ($1,$2,1,1)`, [mixedPaper,browserQuestion]);
+        const admin = await browser.newPage();
+        await admin.goto(base+"/admin/login");
+        await admin.locator('input[type=email]').fill(accounts.get(owner));
+        await admin.locator('input[type=password]').fill(localPassword);
+        await admin.locator('button[type=submit]').click();
+        await admin.waitForURL((url) => url.pathname.startsWith("/admin/") && url.pathname !== "/admin/login");
+        await admin.goto(base+"/admin/exam-papers/"+mixedPaper+"?tab=details&edit=1");
+        const schemePanel = admin.getByTestId("paper-marking-scheme");
+        const mode = schemePanel.getByRole("combobox",{name:"Theory",exact:true});
+        const pick = schemePanel.getByRole("combobox",{name:"Number of theory questions students must answer"});
+        await mode.selectOption("choose");
+        await pick.selectOption("8");
+        assert.equal(await pick.inputValue(),"8");
+        await pick.selectOption("5");
+        await schemePanel.getByTestId("approve-marking-scheme").click();
+        await schemePanel.getByTestId("marking-scheme-status").getByText("Approved",{exact:true}).waitFor();
+        await admin.reload();
+        await pick.waitFor();
+        assert.equal(await pick.inputValue(),"5");
+        console.log("PASS: authenticated administrator selected and approved five of eight theory questions, then reopened the same configuration");
+        const studentEmail = randomUUID() + "@example.test";
+        const serviceKey = process.env.IMPORT_WORKSPACE_SERVICE_KEY;
+        const created = await fetch(new URL("/auth/v1/admin/users", authOrigin), {
+          method:"POST",
+          headers:{ apikey:serviceKey, Authorization:"Bearer " + serviceKey, "Content-Type":"application/json" },
+          body:JSON.stringify({ email:studentEmail,password:localPassword,email_confirm:true,user_metadata:{full_name:"Mixed acceptance student"} }),
+        });
+        assert.ok(created.ok);
+        const browserStudentId = (await created.json()).id;
+        await db.query("update public.profiles set role='student',is_active=true,country_code='GH' where id=$1",[browserStudentId]);
+        await db.query(`insert into public.subscriptions(student_id,plan_id,status,source,starts_at,expires_at)
+          select $1,id,'trial','trial',now()-interval '1 day',now()+interval '1 day'
+          from public.subscription_plans order by id limit 1`,[browserStudentId]);
+        const attempt = await one(`insert into public.exam_attempts(student_id,subject_id,mode,learning_mode,exam_paper_id,paper_snapshot,practice_setup,expires_at)
+          values ($1,$2,'practice','past_paper',$3,jsonb_build_object('paperId',$3::uuid,'paperType','mixed','title','Mixed acceptance','year',2001),
+            '{"questionType":"mixed","actualCount":9}',now()+interval '1 hour') returning id`,[browserStudentId,subject,mixedPaper]);
+        await db.query(`insert into public.attempt_questions(attempt_id,question_id,display_order,question_snapshot,maximum_marks)
+          select $1,q.id,m.display_order,jsonb_build_object('questionId',q.id,'questionType',q.question_type,'questionText',q.question_text,'options',
+            coalesce((select jsonb_agg(jsonb_build_object('id',o.id,'label',o.option_label,'text',o.option_text))
+              from public.question_options o where o.question_id=q.id),'[]'::jsonb)),
+            case when q.question_type='theory' then 20 else 1 end
+          from public.exam_paper_questions m join public.questions q on q.id=m.question_id where m.paper_id=$2`,[attempt,mixedPaper]);
+        await db.query(`insert into public.attempt_answer_keys(attempt_question_id,answer_key_snapshot)
+          select aq.id,jsonb_build_object('correctOptionId',o.id,'correctLabel',o.option_label)
+          from public.attempt_questions aq join public.question_options o on o.question_id=aq.question_id and o.is_correct
+          where aq.attempt_id=$1`,[attempt]);
+        const studentPage = await browser.newPage();
+        await studentPage.goto(base+"/login");
+        await studentPage.locator('input[type=email]').fill(studentEmail);
+        await studentPage.locator('input[type=password]').fill(localPassword);
+        await studentPage.locator('button[type=submit]').click();
+        await studentPage.waitForURL((url) => url.pathname.startsWith("/student/"));
+        await studentPage.goto(base+"/student/past-papers/"+attempt);
+        const theoryTab = studentPage.getByTestId("section-card-theory").getByRole("button");
+        await theoryTab.click();
+        const chooseQuestion = studentPage.getByRole("button",{name:"Select for submission",exact:true}).first();
+        await chooseQuestion.click();
+        await studentPage.getByText("1 of 5 selected",{exact:true}).first().waitFor();
+        await studentPage.reload();
+        await theoryTab.click();
+        await studentPage.getByText("1 of 5 selected",{exact:true}).first().waitFor();
+        await studentPage.getByRole("button",{name:"Selected for submission",exact:true}).first().click();
+        await studentPage.getByText("0 of 5 selected",{exact:true}).first().waitFor();
+        console.log("PASS: authenticated student selected a theory question, resumed the frozen attempt, and deselected the question");
+        const activeTheory = studentPage.locator('[data-testid="mixed-theory-question-card"][data-active="true"]');
+        const selectActive = activeTheory.getByRole("button",{name:"Select for submission",exact:true});
+        for (let count=1;count<=5;count++) {
+          await selectActive.click();
+          await activeTheory.getByText(count+" of 5 selected",{exact:true}).waitFor();
+          await studentPage.getByRole("button",{name:"Next",exact:true}).click();
+        }
+        await selectActive.click();
+        await activeTheory.getByRole("alert").filter({hasText:"Deselect one before choosing another"}).waitFor();
+        for (let i=0;i<2;i++) await studentPage.getByRole("button",{name:"Next",exact:true}).click();
+        await studentPage.getByTestId("exam-submit").click();
+        await studentPage.getByRole("dialog").getByRole("button",{name:"Submit paper",exact:true}).click();
+        await studentPage.waitForURL((url) => url.pathname.endsWith("/"+attempt+"/results"));
+        assert.equal(await one(`select count(*)::int from public.attempt_questions
+          where attempt_id=$1 and question_snapshot->>'questionType'='theory' and selected_for_submission`,[attempt]),5);
+        const frozenScheme = await one("select paper_snapshot->'markingScheme' from public.exam_attempts where id=$1",[attempt]);
+        await pick.selectOption("4");
+        await schemePanel.getByTestId("approve-marking-scheme").click();
+        await schemePanel.getByRole("status").filter({hasText:/approved/i}).waitFor();
+        assert.deepEqual(await one("select paper_snapshot->'markingScheme' from public.exam_attempts where id=$1",[attempt]),frozenScheme);
+        await studentPage.reload();
+        await studentPage.waitForURL((url) => url.pathname.endsWith("/"+attempt+"/results"));
+        console.log("PASS: authenticated student hit the selection limit, submitted five questions, and reopened results after the approved scheme changed");
+        const sections = frozenScheme.rules.selection.sections;
+        const theoryPool = sections.find((entry)=>entry.key==="theory");
+        const compulsoryScheme = structuredClone(frozenScheme);
+        compulsoryScheme.rules.selection.sections = [
+          ...sections.filter((entry)=>entry.key!=="theory"),
+          {key:"required",label:"Compulsory",questionIds:theoryPool.questionIds.slice(0,1),pick:1},
+          {...theoryPool,questionIds:theoryPool.questionIds.slice(1),pick:4},
+        ];
+        const timedAttempt = await one(`insert into public.exam_attempts(student_id,subject_id,mode,learning_mode,exam_paper_id,paper_snapshot,practice_setup,expires_at)
+          select student_id,subject_id,mode,learning_mode,exam_paper_id,
+            jsonb_set(paper_snapshot,'{markingScheme}',$2::jsonb),practice_setup,now()+interval '1 hour'
+          from public.exam_attempts where id=$1 returning id`,[attempt,compulsoryScheme]);
+        await db.query(`insert into public.attempt_questions(attempt_id,question_id,display_order,question_snapshot,maximum_marks)
+          select $2,question_id,display_order,question_snapshot,maximum_marks from public.attempt_questions where attempt_id=$1`,[attempt,timedAttempt]);
+        await db.query(`insert into public.attempt_answer_keys(attempt_question_id,answer_key_snapshot)
+          select new_q.id,k.answer_key_snapshot from public.attempt_questions old_q
+          join public.attempt_answer_keys k on k.attempt_question_id=old_q.id
+          join public.attempt_questions new_q on new_q.question_id=old_q.question_id and new_q.attempt_id=$2
+          where old_q.attempt_id=$1`,[attempt,timedAttempt]);
+        await studentPage.goto(base+"/student/past-papers/"+timedAttempt);
+        await theoryTab.click();
+        assert.equal(await studentPage.getByRole("button",{name:"Required",exact:true}).first().isDisabled(),true);
+        await db.query(`update public.exam_attempts set started_at=now()-interval '2 minutes',expires_at=now()-interval '1 minute'
+          where id=$1`,[timedAttempt]);
+        await studentPage.reload();
+        await studentPage.waitForURL((url)=>url.pathname.endsWith("/"+timedAttempt+"/results"));
+        assert.equal(await one("select status::text from public.exam_attempts where id=$1",[timedAttempt]),"auto_submitted");
+        console.log("PASS: compulsory theory question stayed selected and timeout finalised an incomplete attempt");
       } finally {
         await browser.close();
       }
@@ -256,7 +417,7 @@ try {
   console.log("PASS: authored draft stayed hidden until publication; published paper reached Exams and its eligible question entered Mock");
   if (useBrowser) {
     await db.query("commit");
-    const waiter = new Client({ connectionString: "postgresql://postgres:postgres@127.0.0.1:55531/postgres", application_name: "import-archive-lock-fixture" });
+    const waiter = new Client({ connectionString, application_name: "import-archive-lock-fixture" });
     await waiter.connect();
     try {
       const racedBatch = await one(`insert into public.import_batches(created_by,status,source_filename,source_bytes,source_sha256,exam_paper_id)
@@ -285,7 +446,7 @@ try {
     }
     const raceDigest = randomUUID().replaceAll("-","").repeat(2);
     const race = await Promise.all([owner, contributor].map(async (actor) => {
-      const connection = new Client({ connectionString: "postgresql://postgres:postgres@127.0.0.1:55531/postgres" });
+      const connection = new Client({ connectionString });
       await connection.connect();
       try {
         await connection.query("begin");

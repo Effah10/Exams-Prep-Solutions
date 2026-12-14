@@ -5424,7 +5424,8 @@
           "objective": "Objective",
           "theoryMode": "Theory",
           "theoryAll": "Répondre à toutes les questions de Theory",
-          "theoryChoose": "Choisir N questions de Theory",
+          "theoryChoose": "Choisir un nombre précis de questions de théorie",
+          "theoryCount": "Nombre de questions de théorie auxquelles les élèves doivent répondre",
           "answerAll": "Répondre à toutes ({count})"
         },
         "calculate": {

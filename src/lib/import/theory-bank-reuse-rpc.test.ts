@@ -44,8 +44,60 @@ async function withLocalClient<T>(run: (client: SqlClient) => Promise<T>): Promi
   const client = createLocalClient();
   await client.connect();
   try {
-    return await run(client);
+    await client.query("begin");
+    await client.query(`
+      insert into auth.users(id,email,raw_user_meta_data)
+      values ($1::uuid, ($1::uuid)::text || '@example.test', '{"full_name":"Theory reuse fixture"}');
+    `, [OWNER_ID]);
+    await client.query("update public.profiles set role='admin',is_active=true where id=$1", [OWNER_ID]);
+    await client.query("select public.admin_bootstrap_membership($1,'super_admin',null,null,'{}'::text[])", [OWNER_ID]);
+    await client.query(`
+      insert into public.exam_papers(id,subject_id,year,title,paper_type,status,exam_body,examination,session,country_code)
+      select $1,id,1993,'Disposable Government theory paper','theory','draft','Fixture Board','WASSCE','may_june','GH'
+      from public.subjects order by id limit 1
+    `, [PAPER_ID]);
+    await client.query(`
+      insert into public.import_batches(id,created_by,status,source_filename,source_bytes,source_sha256,exam_paper_id,source_kind,document_role)
+      values ($1,$2,'in_review','fixture.docx',12,repeat('b',64),$3,'docx','combined')
+    `, [BATCH_ID, OWNER_ID, PAPER_ID]);
+    await client.query("select public.theory_import_open_write()");
+    await client.query(`
+      insert into public.import_batch_sections(id,batch_id,kind,ordinal,exam_paper_id)
+      values ($1,$2,'theory',1,$3)
+    `, [SECTION_ID, BATCH_ID, PAPER_ID]);
+    await client.query(`
+      with fixtures as (
+        select n, case when n=1 then $1::uuid else gen_random_uuid() end as question_id,
+          'Explain the function of government institution ' || n || '.' as prompt
+        from generate_series(1,10) n
+      ), bank as (
+        insert into public.questions(id,subject_id,question_type,question_text)
+        select f.question_id,p.subject_id,'theory',f.prompt from fixtures f
+        cross join public.exam_papers p where p.id=$2
+        returning id,question_text
+      )
+      insert into public.import_batch_items(id,batch_id,section_id,item_kind,sequence,source_number,extracted,working,review_state,saved_question_id)
+      select case when f.n=1 then $3::uuid else gen_random_uuid() end,$4,$5,'theory',f.n,f.n,
+        jsonb_build_object('prompt',b.question_text,'parts','[]'::jsonb,'suggestion','{"blocks":[{"text":"A representative model answer."}]}'::jsonb),
+        jsonb_build_object('prompt',b.question_text,'parts','[]'::jsonb,'suggestion','{"blocks":[{"text":"A representative model answer."}]}'::jsonb),'saved',b.id
+      from fixtures f join bank b on b.id=f.question_id
+    `, [Q1_BANK_ID, PAPER_ID, Q1_ITEM_ID, BATCH_ID, SECTION_ID]);
+    await client.query(`
+      insert into public.theory_suggested_solutions(question_id,stable_key,extracted_content,working_content)
+      select saved_question_id,'',extracted->'suggestion',working->'suggestion'
+      from public.import_batch_items where batch_id=$1
+    `, [BATCH_ID]);
+    const fixtureClient: SqlClient = {
+      connect: () => client.connect(),
+      end: () => client.end(),
+      query: (sql, params) => client.query(
+        sql === "begin" ? "savepoint test_body" : sql === "rollback" ? "rollback to savepoint test_body" : sql,
+        params,
+      ),
+    };
+    return await run(fixtureClient);
   } finally {
+    await client.query("rollback");
     await client.end();
   }
 }
@@ -91,7 +143,7 @@ test("assert rejects same-prompt theory mismatches without writing", async () =>
       {
         label: "parts",
         mutate: `jsonb_set($1::jsonb, '{parts}', coalesce($1::jsonb -> 'parts', '[]'::jsonb) || jsonb_build_array(jsonb_build_object(
-          'stableKey', 'z-extra', 'label', 'z', 'prompt', 'Extra mismatched part', 'order', 99, 'marks', 1, 'parts', '[]'::jsonb
+          'stableKey', 'z', 'label', 'z', 'prompt', 'Extra mismatched part', 'order', 99, 'marks', 1, 'parts', '[]'::jsonb
         )))`,
       },
       {
@@ -115,6 +167,7 @@ test("assert rejects same-prompt theory mismatches without writing", async () =>
     for (const entry of cases) {
       const mutated = await client.query(`select ${entry.mutate} as working`, [working]);
       const mutatedWorking = mutated.rows[0]?.working;
+      await client.query("savepoint fingerprint_mismatch");
       await assert.rejects(
         () => client.query(`select public.theory_import_assert_bank_reuse_match($1::uuid, $2::jsonb, null)`, [Q1_BANK_ID, mutatedWorking]),
         (error: unknown) => {
@@ -124,6 +177,7 @@ test("assert rejects same-prompt theory mismatches without writing", async () =>
         },
         entry.label,
       );
+      await client.query("rollback to savepoint fingerprint_mismatch");
     }
 
     const after = await snapshot(client);

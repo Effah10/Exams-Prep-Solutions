@@ -20,6 +20,7 @@ import {
 import {
   flagPastPaperQuestionAction,
   finishSectionAOnlyAction,
+  mixedTheorySelectionAction,
   saveTheoryResponseAction,
   startSectionBAction,
   submitPastPaperAction,
@@ -88,6 +89,17 @@ export function PastPaperSessionView({
   const tSession = useTranslations("student.objectiveSession");
   const router = useRouter();
   const [session, setSession] = useState(initialSession);
+  const [choices, setChoices] = useState<NonNullable<Awaited<ReturnType<typeof mixedTheorySelectionAction>>["choices"]>>([]);
+  const [selectionPending, startSelection] = useTransition();
+  const [selectionError, setSelectionError] = useState("");
+  useEffect(() => {
+    if (!isMixedPastPaperSession(initialSession)) return;
+    let active = true;
+    void mixedTheorySelectionAction(initialSession.attemptId).then((result) => {
+      if (active && result.choices) setChoices(result.choices);
+    });
+    return () => { active = false; };
+  }, [initialSession]);
   const resolveAssetUrl = useMemo(
     () => (session.assetUrls ? buildResolveAssetUrl(session.assetUrls) : undefined),
     [session.assetUrls],
@@ -448,7 +460,15 @@ export function PastPaperSessionView({
       router.push(result.href);
     } else {
       setConfirm(false);
-        setSubmitError(t("submitFailedRetry"));
+      const incomplete = choices.find((choice) =>
+        choices.filter((row) => row.section === choice.section && row.selected).length < choice.target,
+      );
+      setSubmitError("code" in result && result.code === "selection_incomplete" && incomplete
+        ? t("selectionShort", {
+            selected: choices.filter((row) => row.section === incomplete.section && row.selected).length,
+            target: incomplete.target,
+          })
+        : t("submitFailedRetry"));
       }
     });
 
@@ -823,6 +843,10 @@ export function PastPaperSessionView({
                 ? sectionTitle(activeSection, t)
                 : null;
             if (question.itemType === "theory") {
+              const choice = choices.find((row) => row.id === question.attemptQuestionId);
+              const selectedCount = choice
+                ? choices.filter((row) => row.section === choice.section && row.selected).length
+                : 0;
               return (
                 <section
                   key={question.attemptQuestionId}
@@ -847,6 +871,31 @@ export function PastPaperSessionView({
                     </button>
                   </div>
                   <RichContent source={question.question.questionText} resolveAssetUrl={resolveAssetUrl} />
+                  {choice ? (
+                    <div>
+                      <button
+                        type="button"
+                        className={styles.secondary}
+                        aria-pressed={choice.selected}
+                        disabled={choice.required || selectionPending || expired}
+                        onClick={() => startSelection(async () => {
+                          setSelectionError("");
+                          const result = await mixedTheorySelectionAction(session.attemptId, {
+                            id: choice.id,
+                            selected: !choice.selected,
+                          });
+                          if (result.choices) setChoices(result.choices);
+                          else setSelectionError(result.error === "limit"
+                            ? t("selectionLimit", { count: choice.target })
+                            : t("errors.selection"));
+                        })}
+                      >
+                        {choice.required ? t("requiredQuestion") : choice.selected ? t("selectedQuestion") : t("selectQuestion")}
+                      </button>
+                      {!choice.required ? <p aria-live="polite">{t("selectionProgress", { selected: selectedCount, target: choice.target })}</p> : null}
+                      {selectionError ? <p role="alert">{selectionError}</p> : null}
+                    </div>
+                  ) : null}
                   {(
                     (question.theoryNodes ?? []).filter((node) => node.answerable).length
                       ? (question.theoryNodes ?? []).filter((node) => node.answerable)
