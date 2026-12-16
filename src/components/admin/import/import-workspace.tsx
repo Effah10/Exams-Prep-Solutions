@@ -35,6 +35,7 @@ import {
   importPaperTypeConflict,
   importResolvedPaperTypeConflict,
   importUiStatus,
+  objectiveSaveAcknowledgements,
   isExplanationMismatchWarning,
   isExplanationWarning,
   isReviewConfirmationWarning,
@@ -2542,11 +2543,11 @@ function ReviewPanel({
     fd.set(
       "acknowledgeWarnings",
       JSON.stringify(
-        mergeOptionStructureAcknowledgements(patch.acknowledgeOverride ?? acknowledged, {
+        objectiveSaveAcknowledgements(mergeOptionStructureAcknowledgements(patch.acknowledgeOverride ?? acknowledged, {
           options: nextWorking.options,
           correctOptionLabel: nextWorking.correctOptionLabel,
           warningCodes: item.warnings.map((warning) => warning.code),
-        }),
+        })),
       ),
     );
     if (patch.reviewEvent) {
@@ -3415,23 +3416,17 @@ function ImportAssetGallery({
                 {t("assetRole", { role: t(`assetRoles.${asset.role}` as "assetRoles.question") })}
                 {asset.staffReplacement ? ` · ${t("assetReplaced")}` : asset.recovered ? ` · ${t("assetRecovered")}` : null}
               </p>
-              <label>
-                <span className={common.label}>{t("assetRoleControl")}</span>
-                <select
-                  className={common.select}
-                  value={asset.role}
+              {asset.role !== "shared" ? (
+                <button
+                  type="button"
+                  className={common.buttonSecondary}
                   disabled={disabled || !onRoleChange}
                   data-testid={`import-asset-role-${asset.id}`}
-                  onChange={(event) => {
-                    const role = event.currentTarget.value;
-                    if (role === "question" || role === "explanation" || role === "shared") onRoleChange?.(asset.id, role);
-                  }}
+                  onClick={() => onRoleChange?.(asset.id, asset.role === "explanation" ? "question" : "explanation")}
                 >
-                  <option value="question">{t("assetRoles.question")}</option>
-                  <option value="explanation">{t("assetRoles.explanation")}</option>
-                  <option value="shared">{t("assetRoles.shared")}</option>
-                </select>
-              </label>
+                  {t(asset.role === "explanation" ? "assetMoveToQuestion" : "assetMoveToExplanation")}
+                </button>
+              ) : null}
               {url ? (
                 <button type="button" className={styles.assetThumb} onClick={() => setEnlarged(url)} aria-label={t("assetEnlarge")}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}

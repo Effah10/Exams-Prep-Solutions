@@ -25,12 +25,20 @@ import {
   importAssetObjectPath,
   importSavedQuestionsFullyAttached,
   normalizeImportText,
+  objectiveSaveAcknowledgements,
   relocateImportAsset,
   replaceStatementLabel,
   statementLabelInQuestion,
   workingFromExtracted,
 } from "./batch-rules.ts";
 import type { ExtractedQuestion } from "./docx/extract.ts";
+
+test("objective save leaves stored figure and paragraph resolutions out of acknowledgement requests", () => {
+  assert.deepEqual(objectiveSaveAcknowledgements([
+    "unsupported_content:143", "unsupported_content", "manual_numbering:89",
+    "theory_prompt_in_option", " theory_prompt_in_option ", "too_few_options",
+  ]), ["theory_prompt_in_option", "too_few_options"]);
+});
 
 function question(partial: Partial<ExtractedQuestion>): ExtractedQuestion {
   return {

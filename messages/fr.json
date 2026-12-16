@@ -6416,6 +6416,8 @@
       "assetEnlarge": "Agrandir la figure",
       "assetClose": "Fermer",
       "assetRoleControl": "Afficher cette figure avec",
+      "assetMoveToQuestion": "D?placer vers la question",
+      "assetMoveToExplanation": "D?placer vers l?explication",
       "statementLabelsHelp": "Ces étiquettes d’énoncé sont irrégulières. Corrigez chacune ici, puis confirmez la réponse. Les autres questions peuvent quand même être enregistrées.",
       "tableBroken": "Ce tableau n’a pas pu être affiché. Il a été laissé inchangé.",
       "tableHeading": "Ligne d’en-tête",

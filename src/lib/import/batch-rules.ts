@@ -298,6 +298,13 @@ function stripAssetMarker(text: string, storagePath: string) {
     .trim();
 }
 
+/** Structural resolutions are stored by the figure recovery workflow, not acknowledged by a save. */
+export function objectiveSaveAcknowledgements(codes: string[]): string[] {
+  return [...new Set(codes.map((code) => code.trim()))].filter(
+    (code) => code && code !== "unsupported_content" && !code.includes(":"),
+  );
+}
+
 /** Move one figure between the question and the explanation without changing its file or the answer. */
 export function relocateImportAsset(
   working: ImportWorking,

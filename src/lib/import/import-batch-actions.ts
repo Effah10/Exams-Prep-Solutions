@@ -18,6 +18,7 @@ import {
   importResolvedPaperTypeConflict,
   importSectionPaperCompatible,
   importUiStatus,
+  objectiveSaveAcknowledgements,
   type ImportWorking,
 } from "@/lib/import/batch-rules";
 import {
@@ -1005,7 +1006,9 @@ function acknowledgeCodes(raw: FormData) {
   if (!text) return null;
   try {
     const parsed = JSON.parse(text) as unknown;
-    return Array.isArray(parsed) ? parsed.map(String) : null;
+    if (!Array.isArray(parsed)) return null;
+    const codes = objectiveSaveAcknowledgements(parsed.filter((code): code is string => typeof code === "string"));
+    return codes.length ? codes : null;
   } catch {
     return null;
   }

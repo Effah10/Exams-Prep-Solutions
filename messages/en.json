@@ -6417,6 +6417,8 @@
       "assetEnlarge": "Enlarge figure",
       "assetClose": "Close",
       "assetRoleControl": "Show this figure with",
+      "assetMoveToQuestion": "Move to question",
+      "assetMoveToExplanation": "Move to explanation",
       "statementLabelsHelp": "These statement labels are irregular. Correct each one here, then confirm the answer. Other questions can still be saved.",
       "tableBroken": "This table could not be displayed. It was left unchanged.",
       "tableHeading": "Heading row",

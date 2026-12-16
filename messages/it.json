@@ -6416,6 +6416,8 @@
       "assetEnlarge": "Ingrandisci figura",
       "assetClose": "Chiudi",
       "assetRoleControl": "Mostra questa figura con",
+      "assetMoveToQuestion": "Sposta nella domanda",
+      "assetMoveToExplanation": "Sposta nella spiegazione",
       "statementLabelsHelp": "Queste etichette degli enunciati sono irregolari. Correggile qui, poi conferma la risposta. Le altre domande possono comunque essere salvate.",
       "tableBroken": "Questa tabella non può essere mostrata. È stata lasciata invariata.",
       "tableHeading": "Riga di intestazione",
