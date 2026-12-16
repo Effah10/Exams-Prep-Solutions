@@ -401,6 +401,9 @@ const GREEK_KEY_MAP: Record<string, string> = {
   "α": "alpha",
   "β": "beta",
   "γ": "gamma",
+  // Some science papers use Latin gamma (U+0263) instead of Greek gamma.
+  "ɣ": "gamma",
+  "ɤ": "gamma",
   "δ": "delta",
 };
 
@@ -439,7 +442,7 @@ function cleanMultilinePrompt(value: string) {
   return value
     .replace(/\r\n?/g, "\n")
     .split("\n")
-    .map((line) => line.replace(/[ \t]+/g, " ").trim())
+    .map((line) => line.startsWith(":::eps-table ") ? line : line.replace(/[ \t]+/g, " ").trim())
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();

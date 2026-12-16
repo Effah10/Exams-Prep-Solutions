@@ -33,6 +33,7 @@ import {
   sectionProgress,
   type MixedPaperSection,
   type PastPaperSession,
+  type TheoryAnswerNode,
 } from "@/lib/student/past-papers/types";
 import { pastPaperResultsHref } from "@/lib/student/past-papers/links";
 import { remainingPastPaperMs } from "@/lib/student/past-papers/parse";
@@ -71,6 +72,72 @@ function sectionStatusLabel(
   if (progress.unanswered === 0 && progress.answered > 0) return t("sectionComplete");
   if (progress.started) return t("sectionInProgress");
   return t("sectionNotStarted");
+}
+
+function theoryChildren(nodes: TheoryAnswerNode[], parentKey: string | null) {
+  return nodes
+    .filter((node) => node.parentKey === parentKey)
+    .sort((left, right) => left.displayOrder - right.displayOrder || left.key.localeCompare(right.key));
+}
+
+function TheoryNodes({
+  nodes,
+  questionText,
+  attemptQuestionId,
+  responses,
+  disabled,
+  resolveAssetUrl,
+  answerLabel,
+  onChange,
+  onFocus,
+}: {
+  nodes: TheoryAnswerNode[];
+  questionText: string;
+  attemptQuestionId: string;
+  responses?: Record<string, { text: string; revision: number }>;
+  disabled: boolean;
+  resolveAssetUrl?: (src: string) => string | null;
+  answerLabel: (part: string) => string;
+  onChange: (key: string, value: string) => void;
+  onFocus: () => void;
+}) {
+  const render = (node: TheoryAnswerNode) => (
+    <div key={node.key || "root"} className={styles.theoryPart} data-depth={node.depth > 1 ? node.depth : undefined}>
+      {node.label ? <p className={styles.theoryLabel}>({node.label})</p> : null}
+      {node.prompt && node.prompt !== questionText ? (
+        <RichContent source={node.prompt} className={styles.theoryPrompt} resolveAssetUrl={resolveAssetUrl} />
+      ) : null}
+      {node.answerable ? (
+        <textarea
+          id={`theory-${attemptQuestionId}-${node.key}`}
+          rows={4}
+          disabled={disabled}
+          value={responses?.[node.key]?.text ?? ""}
+          onChange={(event) => onChange(node.key, event.target.value)}
+          onFocus={onFocus}
+          className={styles.theoryInput}
+          aria-label={answerLabel(node.label || node.key || "question")}
+        />
+      ) : null}
+      {theoryChildren(nodes, node.key).map(render)}
+    </div>
+  );
+  const roots = theoryChildren(nodes, null);
+  if (!roots.length) {
+    return (
+      <textarea
+        id={`theory-${attemptQuestionId}-`}
+        rows={4}
+        disabled={disabled}
+        value={responses?.[""]?.text ?? ""}
+        onChange={(event) => onChange("", event.target.value)}
+        onFocus={onFocus}
+        className={styles.theoryInput}
+        aria-label={answerLabel("question")}
+      />
+    );
+  }
+  return <>{roots.map(render)}</>;
 }
 
 export function PastPaperSessionView({
@@ -847,43 +914,17 @@ export function PastPaperSessionView({
                     </button>
                   </div>
                   <RichContent source={question.question.questionText} resolveAssetUrl={resolveAssetUrl} />
-                  {(
-                    (question.theoryNodes ?? []).filter((node) => node.answerable).length
-                      ? (question.theoryNodes ?? []).filter((node) => node.answerable)
-                      : [
-                          {
-                            key: "",
-                            label: null,
-                            prompt: "",
-                            marks: null,
-                            answerable: true,
-                            depth: 0,
-                            displayOrder: 0,
-                            parentKey: null,
-                          },
-                        ]
-                  ).map((node) => (
-                    <div key={node.key || "root"} style={{ marginTop: "0.75rem" }}>
-                      {node.label || node.prompt ? (
-                        <label
-                          htmlFor={`theory-${question.attemptQuestionId}-${node.key}`}
-                          style={{ display: "block", fontWeight: 600, marginBottom: "0.35rem" }}
-                        >
-                          {node.label ? `(${node.label}) ` : ""}
-                          {node.prompt && node.prompt !== question.question.questionText ? node.prompt : ""}
-                        </label>
-                      ) : null}
-                      <textarea
-                        id={`theory-${question.attemptQuestionId}-${node.key}`}
-                        rows={4}
-                        disabled={expired || finishing}
-                        value={question.responses?.[node.key]?.text ?? ""}
-                        onChange={(event) => saveTheoryNode(question, node.key, event.target.value)}
-                        onFocus={() => paging.setIndex(visiblePos)}
-                        className={styles.theoryInput}
-                      />
-                    </div>
-                  ))}
+                  <TheoryNodes
+                    nodes={question.theoryNodes ?? []}
+                    questionText={question.question.questionText}
+                    attemptQuestionId={question.attemptQuestionId}
+                    responses={question.responses}
+                    disabled={expired || finishing}
+                    resolveAssetUrl={resolveAssetUrl}
+                    answerLabel={(part) => t("answerLabel", { part })}
+                    onChange={(key, value) => saveTheoryNode(question, key, value)}
+                    onFocus={() => paging.setIndex(visiblePos)}
+                  />
                   {flagError === question.attemptQuestionId ? (
                     <p className={styles.error} role="alert">
                       {t("errors.flag")}

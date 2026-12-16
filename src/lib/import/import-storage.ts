@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-import { IMPORT_BUCKET, MAX_IMPORT_BYTES, MAX_IMPORT_PDF_BYTES } from "@/lib/import/batch-rules";
+import { IMPORT_BUCKET, MAX_IMPORT_BYTES, MAX_IMPORT_PDF_BYTES, importAssetObjectPath } from "@/lib/import/batch-rules";
 import { isImportHarnessActive } from "@/lib/import/harness-flags";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -101,24 +101,14 @@ export function safeImportFilename(name: string, kind: "docx" | "pdf") {
   return lower.endsWith(".docx") ? base : `${base}.docx`;
 }
 
-export function importAssetObjectPath(batchId: string, itemId: string, assetId: string, mime: string) {
-  const ext =
-    mime === "image/png"
-      ? "png"
-      : mime === "image/jpeg"
-        ? "jpg"
-        : mime === "image/gif"
-          ? "gif"
-          : mime === "image/bmp"
-            ? "bmp"
-            : mime === "image/svg+xml"
-              ? "svg"
-              : "bin";
-  const safeId = assetId.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 120);
-  return `${batchId}/assets/${itemId}/${safeId}.${ext}`;
-}
+export { importAssetObjectPath };
 
-export async function uploadImportAsset(objectPath: string, bytes: Uint8Array, contentType: string) {
+export async function uploadImportAsset(
+  objectPath: string,
+  bytes: Uint8Array,
+  contentType: string,
+  recovery?: { id: string; paragraph: number; role: string; sourcePath: string },
+) {
   if (harnessStorageEnabled()) {
     const target = harnessFile(objectPath);
     fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -129,6 +119,7 @@ export async function uploadImportAsset(objectPath: string, bytes: Uint8Array, c
   const { error } = await admin.storage.from(IMPORT_BUCKET).upload(objectPath, bytes, {
     contentType,
     upsert: true,
+    ...(recovery ? { metadata: { importRecovery: recovery } } : {}),
   });
   if (error) throw new Error(error.message);
   return objectPath;

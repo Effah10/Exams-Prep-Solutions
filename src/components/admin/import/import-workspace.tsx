@@ -12,6 +12,8 @@ import paperStyles from "@/components/admin/content/exam-paper.module.css";
 import { ActionMenu, ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
 import styles from "@/components/admin/import/import.module.css";
 import { AssetLightbox } from "@/components/admin/import/asset-lightbox";
+import { RichContent } from "@/components/content/rich-content";
+import { RichSourceEditor } from "@/components/content/rich-source-editor";
 import { AttachAnswersForm, ImportAnswersReview } from "@/components/admin/import/import-answers-review";
 import { DraftResetDialog } from "@/components/admin/import/draft-reset-dialog";
 import { ImportArchiveDialog, ImportRemovalButton } from "@/components/admin/import/import-removal";
@@ -25,6 +27,9 @@ import {
   answerContentChanged,
   canBulkConfirmImportItem,
   confirmationText,
+  relocateImportAsset,
+  replaceStatementLabel,
+  statementLabelInQuestion,
   hasBlockingImportWarnings,
   importDocumentKind,
   importPaperTypeConflict,
@@ -52,6 +57,7 @@ import {
   proposeStemOptionSplit,
 } from "@/lib/import/option-correction";
 import { isImportWarningResolved, warningInstanceKey } from "@/lib/import/warning-identity";
+import { optionLabelsUnique } from "@/lib/import/mixed-recovery";
 import { importSharesMixedPaper } from "@/lib/import/mixed-destination";
 
 function linkedPaperId(batch: ImportBatchRecord, item: ImportBatchItemRecord) {
@@ -190,7 +196,15 @@ function itemNumber(item: Pick<ImportBatchItemRecord, "sourceNumber" | "sequence
 }
 
 type SaveHooks = {
-  onOk?: (updatedAt: string) => void;
+  onOk?: (
+    updatedAt: string,
+    meta?: {
+      held?: boolean;
+      savedQuestionId?: string | null;
+      reviewState?: string;
+      resolvedWarnings?: string[];
+    },
+  ) => void;
   onError?: (error: string) => void;
 };
 
@@ -498,7 +512,12 @@ export function ImportWorkspace({
             } else {
               setNotice(null);
             }
-            hooks?.onOk?.(result.updatedAt);
+            hooks?.onOk?.(result.updatedAt, {
+              held: Boolean(result.held),
+              savedQuestionId: result.savedQuestionId ?? null,
+              reviewState: nextState,
+              resolvedWarnings: result.resolvedWarnings,
+            });
             router.refresh();
             if (pendingNavRef.current != null) {
               setSelectedId(pendingNavRef.current);
@@ -807,6 +826,23 @@ export function ImportWorkspace({
       try {
         const result = await bulkConfirmImportAnswersAction(formData, ids.length ? ids : undefined);
         if (result && "items" in result) {
+          const confirmed = new Map(result.items.map((item) => [item.id, item.updatedAt]));
+          setOverrides((previous) => {
+            const next = { ...previous };
+            for (const item of batch.items) {
+              const updatedAt = confirmed.get(item.id);
+              if (!updatedAt) continue;
+              next[item.id] = {
+                updatedAt,
+                reviewState: "approved",
+                savedQuestionId: item.savedQuestionId,
+                heldForReview: false,
+                answerConfirmed: true,
+                resolvedWarnings: item.resolvedWarnings,
+              };
+            }
+            return next;
+          });
           for (const item of result.items) mergeStamp(item.id, item.updatedAt);
           setNotice(t("bulkConfirmed", { count: result.count }));
         } else if (result && "error" in result) {
@@ -1604,7 +1640,7 @@ export function ImportWorkspace({
               <ul className={styles.durationLinks}>
                 {linkedPapersMissingDuration.map((paper) => (
                   <li key={paper.id}>
-                    <Link href={`${adminRoutes.examPapers}/${paper.id}?edit=duration`} className={styles.metaLink}>
+                    <Link href={`${adminRoutes.examPapers}/${paper.id}?tab=details&edit=1#durationMinutes`} className={styles.metaLink}>
                       {t("addTimeAllowed", { label: paper.label })}
                     </Link>
                   </li>
@@ -2561,6 +2597,11 @@ function ReviewPanel({
       setLinkPaperPrompt(true);
       return;
     }
+    if (item.duplicateMatches.length > 0 && !duplicateDecision && !item.duplicateDecision) {
+      setFieldError("duplicate");
+      setLocalError(t("bulkErrors.duplicate"));
+      return;
+    }
     if (hardContentErrors.length) {
       onSave(buildForm({ answerConfirmed: answerConfirmedNow }), "save", savedHooks(working));
       return;
@@ -2591,7 +2632,30 @@ function ReviewPanel({
         acknowledgeOverride: codes,
       }),
       "save",
-      savedHooks(working),
+      {
+        onOk: (updatedAt, meta) => {
+          const banked =
+            Boolean(meta?.savedQuestionId) ||
+            meta?.reviewState === "saved" ||
+            (meta?.reviewState === "approved" && !meta?.held);
+          if (!banked) {
+            // Acknowledge+save returned "held" — keep the dialog open with a clear reason.
+            const unresolvedDuplicate =
+              item.duplicateMatches.length > 0 && !duplicateDecision && !item.duplicateDecision;
+            const errorKey = unresolvedDuplicate ? "bulkErrors.duplicate" : "errors.warnings";
+            setFieldError(unresolvedDuplicate ? "duplicate" : "warning");
+            setLocalError(t(errorKey as "errors.warnings"));
+            setConfirmReviewAck(true);
+            return;
+          }
+          savedHooks(working).onOk?.(updatedAt, meta);
+        },
+        onError: (error) => {
+          // Keep the dialog open with a readable error instead of an endless save spinner.
+          setConfirmReviewAck(true);
+          savedHooks(working).onError?.(error);
+        },
+      },
     );
   };
 
@@ -2642,12 +2706,14 @@ function ReviewPanel({
           ) : null}
           <label>
             <span className="sr-only">{t("questionText")}</span>
-            <textarea
+            <RichSourceEditor
               className={`${common.textarea} ${styles.compactField}`}
               rows={Math.min(6, Math.max(2, working.questionText.split("\n").length || 2))}
               value={working.questionText}
-              onChange={(event) => {
-                const questionText = event.currentTarget.value;
+              brokenLabel={t("tableBroken")}
+              headingLabel={t("tableHeading")}
+              testId="import-question-text"
+              onChange={(questionText) => {
                 applyWorking(
                   { ...working, questionText },
                   {
@@ -2658,6 +2724,33 @@ function ReviewPanel({
               }}
             />
           </label>
+          {item.warnings.some((warning) => warning.code === "statement_labels_irregular") && item.extracted.statements?.length ? (
+            <div id="import-statement-labels" className={styles.fieldGrid} data-testid="import-statement-labels">
+              <p className={styles.hint}>{t("statementLabelsHelp")}</p>
+              {item.extracted.statements.map((statement) => {
+                const currentLabel = statementLabelInQuestion(working.questionText, statement.text, statement.label);
+                return (
+                  <label key={`${statement.paragraph}-${statement.label}`}>
+                    <span className={common.label}>{statement.text.slice(0, 90)}</span>
+                    <input
+                      className={common.input}
+                      value={currentLabel}
+                      data-testid={`import-statement-label-${statement.paragraph}`}
+                      onChange={(event) => {
+                        const questionText = replaceStatementLabel(
+                          working.questionText,
+                          statement.text,
+                          currentLabel,
+                          event.currentTarget.value,
+                        );
+                        applyWorking({ ...working, questionText });
+                      }}
+                    />
+                  </label>
+                );
+              })}
+            </div>
+          ) : null}
         </div>
         <div className={styles.sectionBlock}>
           <h4 className={styles.sectionLabel}>{t("sectionAnswers")}</h4>
@@ -2870,12 +2963,14 @@ function ReviewPanel({
           <div className={styles.explanationBox} data-expanded={explanationExpanded || undefined}>
             <label>
               <span className="sr-only">{t("explanation")}</span>
-              <textarea
+              <RichSourceEditor
                 className={`${common.textarea} ${styles.compactField}`}
                 rows={explanationExpanded ? 12 : Math.min(6, Math.max(3, (working.explanation ?? "").split("\n").length || 3))}
                 value={working.explanation ?? ""}
-                data-testid="import-explanation"
-                onChange={(event) => applyWorking({ ...working, explanation: event.currentTarget.value }, { clearConfirm: false })}
+                testId="import-explanation"
+                brokenLabel={t("tableBroken")}
+                headingLabel={t("tableHeading")}
+                onChange={(explanation) => applyWorking({ ...working, explanation }, { clearConfirm: false })}
               />
             </label>
             <button type="button" className={styles.textButton} onClick={() => setExplanationExpanded((value) => !value)}>
@@ -2889,7 +2984,12 @@ function ReviewPanel({
               <p className={styles.extractedExplanation}>{item.extracted.explanation}</p>
             </details>
           ) : null}
-          <ImportAssetGallery assets={working.assets ?? item.working.assets ?? []} t={t} />
+          <ImportAssetGallery
+            assets={working.assets ?? item.working.assets ?? []}
+            disabled={busy || locked || editingLocked}
+            t={t}
+            onRoleChange={(assetId, role) => applyWorking(relocateImportAsset(working, assetId, role), { clearConfirm: false })}
+          />
           {unsupportedPanelWarnings.length ? (
             <UnsupportedContentPanel
               item={item}
@@ -2954,7 +3054,7 @@ function ReviewPanel({
             selectedAnswer={working.correctOptionLabel}
             t={t}
           />
-          {item.heldForReview && !dirty && status === "needs_review" ? (
+          {!dirty && status === "needs_review" ? (
             <SaveReviewReasons
               item={item}
               working={working}
@@ -3046,7 +3146,9 @@ function ReviewPanel({
         </details>
         <details className={styles.source}>
           <summary>{t("sourceExtract")}</summary>
-          <pre>{item.extracted.questionText}</pre>
+          <div className={styles.theoryOriginal} data-testid="import-extracted-question">
+            <RichContent source={item.extracted.questionText} />
+          </div>
           {item.extracted.statements?.length ? (
             <pre>{item.extracted.statements.map((statement) => `${statement.label}. ${statement.text}`).join("\n")}</pre>
           ) : null}
@@ -3059,7 +3161,9 @@ function ReviewPanel({
             </pre>
           ) : null}
           {(item.extracted.explanation ?? "").trim() ? (
-            <pre data-testid="import-extracted-explanation">{item.extracted.explanation}</pre>
+            <div className={styles.theoryOriginal} data-testid="import-extracted-explanation">
+              <RichContent source={item.extracted.explanation ?? ""} />
+            </div>
           ) : null}
           {item.extracted.warnings?.length ? (
             <WarningList warnings={item.extracted.warnings} resolvedWarnings={[]} extractedOnly t={t} />
@@ -3123,6 +3227,11 @@ function ReviewPanel({
             />
             <span>{t("confirmReviewAck")}</span>
           </label>
+          {(fieldError === "save" || fieldError === "duplicate" || fieldError === "warning") && localError ? (
+            <p className={styles.error} role="alert" data-testid="import-confirm-review-error">
+              {localError}
+            </p>
+          ) : null}
         </div>
       </ConfirmDialog>
       <ConfirmDialog
@@ -3267,10 +3376,14 @@ function explanationIssueText(
 
 function ImportAssetGallery({
   assets,
+  disabled,
   t,
+  onRoleChange,
 }: {
   assets: NonNullable<ImportWorking["assets"]>;
+  disabled?: boolean;
   t: ReturnType<typeof useTranslations<"admin.import">>;
+  onRoleChange?: (assetId: string, role: NonNullable<ImportWorking["assets"]>[number]["role"]) => void;
 }) {
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [enlarged, setEnlarged] = useState<string | null>(null);
@@ -3302,6 +3415,23 @@ function ImportAssetGallery({
                 {t("assetRole", { role: t(`assetRoles.${asset.role}` as "assetRoles.question") })}
                 {asset.staffReplacement ? ` · ${t("assetReplaced")}` : asset.recovered ? ` · ${t("assetRecovered")}` : null}
               </p>
+              <label>
+                <span className={common.label}>{t("assetRoleControl")}</span>
+                <select
+                  className={common.select}
+                  value={asset.role}
+                  disabled={disabled || !onRoleChange}
+                  data-testid={`import-asset-role-${asset.id}`}
+                  onChange={(event) => {
+                    const role = event.currentTarget.value;
+                    if (role === "question" || role === "explanation" || role === "shared") onRoleChange?.(asset.id, role);
+                  }}
+                >
+                  <option value="question">{t("assetRoles.question")}</option>
+                  <option value="explanation">{t("assetRoles.explanation")}</option>
+                  <option value="shared">{t("assetRoles.shared")}</option>
+                </select>
+              </label>
               {url ? (
                 <button type="button" className={styles.assetThumb} onClick={() => setEnlarged(url)} aria-label={t("assetEnlarge")}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -3432,6 +3562,23 @@ function SaveReviewReasons({
       !item.resolvedWarnings.includes(warning.code),
   );
   if (openExplanation) reasons.push({ id: "explanation", label: t("saveReasonExplanation"), href: "#import-explanation-review" });
+  const openTheoryOption = item.warnings.some(
+    (warning) =>
+      warning.code === "theory_prompt_in_option" &&
+      !acknowledged.includes(warning.code) &&
+      !item.resolvedWarnings.includes(warning.code),
+  );
+  if (openTheoryOption) {
+    reasons.push({ id: "theory-option", label: t("saveReasonTheoryOption"), href: "#import-answer-options" });
+  }
+  if (
+    item.warnings.some((warning) => warning.code === "statement_labels_irregular" && !isImportWarningResolved(warning, acknowledged))
+  ) {
+    reasons.push({ id: "statement-labels", label: t("saveReasonStatementLabels"), href: "#import-statement-labels" });
+  }
+  if (!optionLabelsUnique(working.options)) {
+    reasons.push({ id: "ambiguous-options", label: t("saveReasonAmbiguousOptions"), href: "#import-answer-options" });
+  }
   if (!sectionLinked) reasons.push({ id: "paper", label: t("saveReasonLinkPaper"), href: "#import-sections" });
   if (item.duplicateMatches.length && !item.duplicateDecision) {
     reasons.push({ id: "duplicate", label: t("saveReasonDuplicate") });

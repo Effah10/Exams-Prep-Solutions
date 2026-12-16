@@ -176,7 +176,7 @@ export function workingMatchesExtractedCandidate(working: ImportWorking, extract
   const candidate = (extracted.answer.label ?? "").trim().toUpperCase();
   if (!candidate) return false;
   if ((working.correctOptionLabel ?? "").trim().toUpperCase() !== candidate) return false;
-  if (confirmationText(working.questionText) !== confirmationText(extracted.questionText)) return false;
+  if (confirmationTextWithoutAssetMarkers(working.questionText) !== confirmationTextWithoutAssetMarkers(extracted.questionText)) return false;
   if (working.options.length !== extracted.options.length) return false;
   for (const extOpt of extracted.options) {
     const label = extOpt.label.toUpperCase();
@@ -256,6 +256,93 @@ export function isAbsentExplanationWarning(code: string) {
 /** Matches public.import_confirmation_text: case and whitespace only. Signs such as + and − stay. */
 export function confirmationText(value: string) {
   return value.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+/** Figure markers are attached after extraction and are not wording changes. */
+export function confirmationTextWithoutAssetMarkers(value: string) {
+  return confirmationText(value.replace(/(^|\n)[ \t]*!\[[^\]]*\]\(eps-asset:[^)]+\)[ \t]*/g, "$1"));
+}
+
+const FIGURE_MARKER_LINE = /^!\[[^\]]*\]\(eps-asset:[^)]+\)$/;
+
+/** Storage object name for one recovered figure. A key that already ends in the mime extension is not doubled. */
+export function importAssetObjectPath(batchId: string, itemId: string, assetId: string, mime: string) {
+  const ext =
+    mime === "image/png"
+      ? "png"
+      : mime === "image/jpeg"
+        ? "jpg"
+        : mime === "image/gif"
+          ? "gif"
+          : mime === "image/bmp"
+            ? "bmp"
+            : mime === "image/svg+xml"
+              ? "svg"
+              : mime === "image/webp"
+                ? "webp"
+                : "bin";
+  const safeId = assetId.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 120);
+  const suffix = `.${ext}`;
+  const base = safeId.toLowerCase().endsWith(suffix) ? safeId.slice(0, -suffix.length) : safeId;
+  return `${batchId}/assets/${itemId}/${base}${suffix}`;
+}
+
+function stripAssetMarker(text: string, storagePath: string) {
+  return text
+    .split(/\n+/)
+    .filter((line) => {
+      const trimmed = line.trim();
+      return !(FIGURE_MARKER_LINE.test(trimmed) && trimmed.includes(`eps-asset:${storagePath}`));
+    })
+    .join("\n\n")
+    .trim();
+}
+
+/** Move one figure between the question and the explanation without changing its file or the answer. */
+export function relocateImportAsset(
+  working: ImportWorking,
+  assetId: string,
+  role: ImportWorkingAsset["role"],
+): ImportWorking {
+  const current = (working.assets ?? []).find((asset) => asset.id === assetId);
+  if (!current || current.role === role) return working;
+  const assets = (working.assets ?? []).map((asset) => (asset.id === assetId ? { ...asset, role } : asset));
+  const moved = assets.find((asset) => asset.id === assetId)!;
+  let questionText = current.storagePath ? stripAssetMarker(working.questionText, current.storagePath) : working.questionText;
+  let explanation = current.storagePath ? stripAssetMarker(working.explanation ?? "", current.storagePath) : (working.explanation ?? "");
+  const marker = moved.storagePath ? `![${moved.alt || "Figure"}](eps-asset:${moved.storagePath})` : "";
+  if (marker) {
+    if (role === "explanation") explanation = [explanation, marker].filter(Boolean).join("\n\n");
+    else questionText = [questionText, marker].filter(Boolean).join("\n\n");
+  }
+  return { ...working, assets, questionText, explanation: explanation || null };
+}
+
+/** Label currently written on a statement line inside the working question. */
+export function statementLabelInQuestion(questionText: string, statementText: string, fallback: string) {
+  const needle = statementText.trim().slice(0, 48);
+  if (!needle) return fallback;
+  const line = questionText.split("\n").find((entry) => entry.includes(needle));
+  const match = line?.trimStart().match(/^([A-Za-z0-9]+)\.\s/);
+  return match?.[1] ?? fallback;
+}
+
+/** Replace one irregular statement label in the working question. Other lines stay as they are. */
+export function replaceStatementLabel(questionText: string, statementText: string, fromLabel: string, toLabel: string) {
+  const needle = statementText.trim().slice(0, 48);
+  const nextLabel = toLabel.replace(/[^A-Za-z0-9]/g, "").slice(0, 8);
+  if (!needle || !fromLabel || !nextLabel || fromLabel === nextLabel) return questionText;
+  let changed = false;
+  const prefix = `${fromLabel}.`;
+  const lines = questionText.split("\n").map((line) => {
+    if (changed || !line.includes(needle)) return line;
+    const trimmed = line.trimStart();
+    if (!trimmed.startsWith(prefix)) return line;
+    const start = line.indexOf(prefix);
+    changed = true;
+    return `${line.slice(0, start)}${nextLabel}.${line.slice(start + prefix.length)}`;
+  });
+  return changed ? lines.join("\n") : questionText;
 }
 
 /** Question text, options or the selected label changed. Explanation-only edits do not. */

@@ -22,8 +22,12 @@ import {
   importLifecyclePrimaryAction,
   importLifecycleFilterBucket,
   importEmptyProgressKind,
+  importAssetObjectPath,
   importSavedQuestionsFullyAttached,
   normalizeImportText,
+  relocateImportAsset,
+  replaceStatementLabel,
+  statementLabelInQuestion,
   workingFromExtracted,
 } from "./batch-rules.ts";
 import type { ExtractedQuestion } from "./docx/extract.ts";
@@ -74,6 +78,20 @@ test("working match requires unchanged extracted candidate content", () => {
   assert.equal(
     workingMatchesExtractedCandidate(
       { ...working, options: working.options.map((option) => option.label === "A" ? { ...option, text: "Changed" } : option) },
+      extracted,
+    ),
+    false,
+  );
+  assert.equal(
+    workingMatchesExtractedCandidate(
+      { ...working, questionText: `${working.questionText}\n\n![Diagram for Q20](eps-asset:batch/assets/item/image.png)` },
+      extracted,
+    ),
+    true,
+  );
+  assert.equal(
+    workingMatchesExtractedCandidate(
+      { ...working, questionText: `${working.questionText}\n\nThe stem was rewritten.` },
       extracted,
     ),
     false,
@@ -390,6 +408,10 @@ test("ui statuses use the same readiness as the save function", () => {
   assert.equal(importUiStatus(statusItem({ warnings: theoryLikeOption })), "needs_review");
   assert.equal(importUiStatus(statusItem({ warnings: theoryLikeOption, resolvedWarnings: ["theory_prompt_in_option"] })), "ready");
   assert.equal(importUiStatus(statusItem({ warnings: [{ code: "style_note", severity: "warning" }] })), "ready");
+  assert.equal(
+    importUiStatus(statusItem({ warnings: [{ code: "statement_labels_irregular", severity: "warning" }] })),
+    "ready",
+  );
   const matches = [{ targetType: "bank_question", questionId: "q1" }];
   assert.equal(importUiStatus(statusItem({ duplicateMatches: matches })), "needs_review");
   assert.equal(importUiStatus(statusItem({ duplicateMatches: matches, duplicateDecision: "new" })), "ready");
@@ -407,4 +429,52 @@ test("batch progress counts every item exactly once", () => {
   const progress = batchProgress(items);
   assert.deepEqual(progress, { total: 5, needs: 2, ready: 1, saved: 1, skipped: 1 });
   assert.equal(progress.needs + progress.ready + progress.saved + progress.skipped, progress.total);
+});
+
+test("recovered asset paths do not double the file extension", () => {
+  const batch = "11111111-1111-1111-1111-111111111111";
+  const item = "22222222-2222-2222-2222-222222222222";
+  assert.equal(
+    importAssetObjectPath(batch, item, "143:rId9:word/media/image1.png", "image/png"),
+    `${batch}/assets/${item}/143_rId9_word_media_image1.png`,
+  );
+  assert.equal(importAssetObjectPath(batch, item, "photo", "image/jpeg").endsWith("/photo.jpg"), true);
+});
+
+test("statement labels can be corrected in the working question without touching other lines", () => {
+  const text = "Soil air\n\nI1. It is for respiration\nIII. It contains nitrogen";
+  assert.equal(statementLabelInQuestion(text, "It is for respiration", "I1"), "I1");
+  const next = replaceStatementLabel(text, "It is for respiration", "I1", "II");
+  assert.match(next, /^Soil air\n\nII\. It is for respiration\nIII\. It contains nitrogen$/);
+  assert.equal(replaceStatementLabel(next, "It contains nitrogen", "III", "III"), next);
+});
+
+test("an image role change moves only that figure marker", () => {
+  const working = {
+    questionText: "The diagram below illustrates a mirror.",
+    options: [{ label: "A", text: "20" }, { label: "B", text: "40" }],
+    correctOptionLabel: "B",
+    explanation: "Angle of reflection.",
+    topicId: null,
+    difficulty: null,
+    sourceLabel: "20",
+    assets: [{
+      id: "mirror",
+      paragraph: 143,
+      role: "explanation" as const,
+      alt: "Diagram for Q20",
+      mime: "image/png",
+      sourcePath: "word/media/image1.png",
+      storagePath: "batch/assets/item/image1.png",
+      recovered: true,
+    }],
+  };
+  const moved = relocateImportAsset(working, "mirror", "question");
+  assert.equal(moved.assets?.[0]?.role, "question");
+  assert.match(moved.questionText, /eps-asset:batch\/assets\/item\/image1\.png/);
+  assert.equal(moved.explanation, "Angle of reflection.");
+  assert.equal(moved.correctOptionLabel, "B");
+  const back = relocateImportAsset(moved, "mirror", "explanation");
+  assert.equal(back.questionText, working.questionText);
+  assert.match(back.explanation ?? "", /eps-asset:batch\/assets\/item\/image1\.png/);
 });

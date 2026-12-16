@@ -7,9 +7,77 @@ import { useMemo } from "react";
 import { RichContent } from "@/components/content/rich-content";
 import { PracticeResultsView } from "@/components/student/practice/practice-results-view";
 import { buildResolveAssetUrl } from "@/lib/content/eps-assets";
-import type { PastPaperSession } from "@/lib/student/past-papers/types";
+import type { PastPaperSession, TheoryAnswerNode, TheoryResponseMap } from "@/lib/student/past-papers/types";
 import { mixedPaperSections, pastPaperQuestionAnswered, skippedSectionB } from "@/lib/student/past-papers/types";
 import styles from "@/components/student/practice/practice.module.css";
+
+function reviewNodes(raw: unknown): TheoryAnswerNode[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const node = item as Record<string, unknown>;
+    return [{
+      key: String(node.key ?? ""),
+      parentKey: node.parentKey == null ? null : String(node.parentKey),
+      label: node.label == null ? null : String(node.label),
+      prompt: String(node.prompt ?? ""),
+      marks: typeof node.marks === "number" ? node.marks : null,
+      answerable: node.answerable === true,
+      depth: Number(node.depth) || 0,
+      displayOrder: Number(node.displayOrder) || 0,
+    }];
+  });
+}
+
+function reviewChildren(nodes: TheoryAnswerNode[], parentKey: string | null) {
+  return nodes
+    .filter((node) => node.parentKey === parentKey)
+    .sort((left, right) => left.displayOrder - right.displayOrder || left.key.localeCompare(right.key));
+}
+
+function TheoryReviewNodes({
+  nodes,
+  questionText,
+  responses,
+  resolveAssetUrl,
+  yourAnswer,
+  noResponse,
+}: {
+  nodes: TheoryAnswerNode[];
+  questionText: string;
+  responses: TheoryResponseMap;
+  resolveAssetUrl?: (src: string) => string | null;
+  yourAnswer: string;
+  noResponse: string;
+}) {
+  const render = (node: TheoryAnswerNode) => (
+    <div key={node.key || "root"} style={{ marginTop: "0.75rem" }}>
+      {node.label ? <p className={styles.theoryLabel}>({node.label})</p> : null}
+      {node.prompt && node.prompt !== questionText ? (
+        <RichContent source={node.prompt} className={styles.theoryPrompt} resolveAssetUrl={resolveAssetUrl} />
+      ) : null}
+      {node.answerable ? (
+        <>
+          <p className={styles.hint}>{yourAnswer}</p>
+          <p>{responses[node.key]?.text.trim() || noResponse}</p>
+        </>
+      ) : null}
+      {reviewChildren(nodes, node.key).map(render)}
+    </div>
+  );
+  const roots = reviewChildren(nodes, null);
+  if (roots.length) return <>{roots.map(render)}</>;
+  return (
+    <>
+      {Object.entries(responses).map(([key, response]) => (
+        <div key={key || "root"} style={{ marginTop: "0.75rem" }}>
+          <p className={styles.hint}>{yourAnswer}</p>
+          <p>{response.text.trim() || noResponse}</p>
+        </div>
+      ))}
+    </>
+  );
+}
 
 type Props = {
   session: PastPaperSession;
@@ -113,6 +181,7 @@ export function MixedPastPaperResultsView({
               const question = item.question as {
                 questionText?: string;
                 sourceNumber?: number | null;
+                nodes?: unknown;
               };
               return (
                 <li key={item.attemptQuestionId} className={styles.reviewItem}>
@@ -124,12 +193,14 @@ export function MixedPastPaperResultsView({
                     source={String(question.questionText ?? "")}
                     resolveAssetUrl={resolveAssetUrl}
                   />
-                  {Object.entries(item.responses).map(([key, response]) => (
-                    <div key={key || "root"} style={{ marginTop: "0.75rem" }}>
-                      <p className={styles.hint}>{t("yourAnswer")}</p>
-                      <p>{response.text.trim() || t("noResponse")}</p>
-                    </div>
-                  ))}
+                  <TheoryReviewNodes
+                    nodes={reviewNodes(question.nodes)}
+                    questionText={String(question.questionText ?? "")}
+                    responses={item.responses}
+                    resolveAssetUrl={resolveAssetUrl}
+                    yourAnswer={t("yourAnswer")}
+                    noResponse={t("noResponse")}
+                  />
                 </li>
               );
             })}

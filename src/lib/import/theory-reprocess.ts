@@ -1,6 +1,6 @@
 import type { ExtractedTheoryQuestion } from "@/lib/import/docx/theory";
 import type { ImportWorkingAsset } from "@/lib/import/batch-rules";
-import { assetMarker, withAssetMarkers } from "@/lib/import/import-asset-recovery";
+import { assetMarker } from "@/lib/import/import-asset-recovery";
 import type { TheoryStageItem, TheoryWorkingTree } from "@/lib/import/theory-stage";
 import { theoryTreeFromQuestion } from "@/lib/import/theory-stage";
 
@@ -34,18 +34,33 @@ export function theoryTreeWithAssets(
   assets: ImportWorkingAsset[],
 ): TheoryWorkingTree {
   const tree = theoryTreeFromQuestion(question) as TheoryWorkingTree;
-  const questionAssets = assets.filter((asset) => asset.role === "question" || asset.role === "shared");
-  const explanationAssets = assets.filter((asset) => asset.role === "explanation");
-  tree.prompt = withAssetMarkers(tree.prompt, questionAssets, ["question", "shared"]);
-  if (tree.suggestion && explanationAssets.length) {
-    const markers = explanationAssets.map((asset) => assetMarker(asset)).filter(Boolean);
-    if (markers.length) {
-      tree.suggestion = {
-        blocks: [...tree.suggestion.blocks, ...markers.map((text) => ({ text }))],
-      };
+  const placed = new Set<string>();
+  const attach = (node: Pick<TheoryWorkingTree, "prompt" | "parts" | "suggestion">,
+    source: Pick<ExtractedTheoryQuestion, "promptParagraphs" | "parts" | "suggestedAnswer">) => {
+    source.parts.forEach((part, index) => attach(node.parts[index], part));
+    const append = (role: "question" | "explanation", paragraphs: number[]) => assets
+      .filter((asset) => !placed.has(asset.id) && asset.role === role && paragraphs.includes(asset.paragraph))
+      .sort((left, right) => left.paragraph - right.paragraph)
+      .flatMap((asset) => {
+        const marker = assetMarker(asset);
+        if (!marker) return [];
+        placed.add(asset.id);
+        return [marker];
+      });
+    const promptFigures = append("question", source.promptParagraphs);
+    if (promptFigures.length) node.prompt = [node.prompt, ...promptFigures].filter(Boolean).join("\n\n");
+    const answer = source.suggestedAnswer;
+    if (answer) {
+      const blocks = [answer.heading, ...answer.blocks].flatMap((block) => block ? [
+        ...(block.text.trim() ? [{ text: block.text.trim() }] : []),
+        ...append("explanation", [block.paragraph]).map((text) => ({ text })),
+      ] : []);
+      if (blocks.length) node.suggestion = { blocks };
     }
-  }
-  if (assets.length) tree.assets = assets;
+  };
+  attach(tree, question);
+  const attached = assets.filter((asset) => placed.has(asset.id));
+  if (attached.length) tree.assets = attached;
   tree.approvals = {};
   tree.rubric = [];
   tree.rubricApproval = null;
@@ -77,18 +92,15 @@ export function enrichTheoryStageItem(
     return { ...item, working: { ...item.extracted, approvals: {}, rubric: [], rubricApproval: null } };
   }
   const working = theoryTreeWithAssets(question, assets);
-  const warnings = theoryWarningsAfterAssets(
-    [
-      ...question.warnings.map((warning) => ({
-        code: warning.code,
-        severity: warning.severity,
-        message: warning.message,
-        paragraphs: warning.paragraphs,
-      })),
-      ...item.warnings.filter((warning) => warning.code.startsWith("missing_")),
-    ],
-    assets,
-  );
+  const attached = new Set((working.assets ?? []).map((asset) => asset.id));
+  const unresolved = new Set((question.assets ?? []).filter((asset) => !attached.has(asset.key)).map((asset) => asset.paragraph));
+  const warnings = [
+    ...question.warnings.filter((warning) => warning.code !== "unsupported_content" ||
+      !warning.paragraphs?.length || warning.paragraphs.some((paragraph) =>
+        unresolved.has(paragraph) || !(working.assets ?? []).some((asset) => asset.paragraph === paragraph)) ||
+      !/^Recover or replace the embedded figures at paragraph \d+\.$/.test(warning.message)),
+    ...item.warnings.filter((warning) => warning.code.startsWith("missing_")),
+  ];
   return {
     ...item,
     extracted: {

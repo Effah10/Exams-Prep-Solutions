@@ -1,3 +1,5 @@
+import { decodeRichTable, type RichTableRow } from "./rich-table.ts";
+
 /**
  * Lightweight formatting for question content. Parses a small, documented syntax into a tree that is
  * rendered as React elements, so authored text can never inject HTML.
@@ -37,7 +39,9 @@ export type Block =
   | { type: "paragraph"; children: Inline[] }
   | { type: "list"; ordered: boolean; start: number; items: Inline[][] }
   | { type: "math"; nodes: MathNode[]; raw?: string }
-  | { type: "figure"; alt: string; src: string };
+  | { type: "figure"; alt: string; src: string }
+  | { type: "table"; rows: RichTableRow[] }
+  | { type: "table-warning" };
 
 const ESCAPED_STAR = "\uE000";
 const MAX_DEPTH = 12;
@@ -469,6 +473,14 @@ export function parseRichText(source: string): Block[] {
       continue;
     }
 
+    if (trimmed.startsWith(":::eps-table ")) {
+      flushParagraph();
+      flushList();
+      const table = decodeRichTable(trimmed);
+      blocks.push(table ? { type: "table", rows: table } : { type: "table-warning" });
+      continue;
+    }
+
     const figure = FIGURE.exec(trimmed);
     if (figure) {
       flushParagraph();
@@ -603,6 +615,8 @@ export function richTextToPlain(source: string): string {
       if (block.type === "paragraph") return inlinePlain(block.children);
       if (block.type === "math") return block.raw ?? mathPlain(block.nodes);
       if (block.type === "figure") return block.alt || "Figure";
+      if (block.type === "table") return block.rows.flatMap((row) => row.cells.map((cell) => inlinePlain(parseInline(cell.text)))).join(" ");
+      if (block.type === "table-warning") return "";
       return block.items.map((item, index) => `${block.ordered ? `${block.start + index}.` : "•"} ${inlinePlain(item)}`).join(" ");
     })
     .join(" ")

@@ -178,6 +178,14 @@ function contentBlock(block: Block, kind?: TheoryContentBlock["kind"], runs?: Ru
   };
 }
 
+function unsupportedParagraphMessage(block: Paragraph) {
+  if (block.unsupported.every((item) => item.kind === "image" && item.embedId)) {
+    return `Recover or replace the embedded figures at paragraph ${block.index}.`;
+  }
+  const details = block.unsupported.map((item) => item.detail ?? item.kind);
+  return `Review paragraph ${block.index} in Word for missing content (${[...new Set(details)].join(", ")}).`;
+}
+
 /**
  * Distinguishes numbered acceptable answers (e.g. `(i) **Discovery of weakness:** The individual...`
  * under `(b) Justify any four reasons...`) from genuine student subquestions (`(i) What is self-identity?`).
@@ -225,7 +233,7 @@ function leadingMarkers(text: string): Marker[] {
   for (let count = 0; count < 3; count += 1) {
     const roman = /^\s*(?:\((i{1,3}|iv|v|vi{0,3}|ix|x)\)|((?:i{1,3}|iv|v|vi{0,3}|ix|x))[.)])\s*/i.exec(rest);
     const letter = /^\s*(?:\(([a-h])\)|([a-h])[.)])\s*/i.exec(rest);
-    const greek = /^\s*(?:\(([αβγδ])\)|([αβγδ])[.)])\s*/i.exec(rest);
+    const greek = /^\s*(?:\(([αβγɣɤδ])\)|([αβγɣɤδ])[.)])\s*/i.exec(rest);
     const match = roman ?? letter ?? greek;
     if (!match) break;
     const label = (match[1] ?? match[2]).toLowerCase();
@@ -425,6 +433,7 @@ function findMainQuestions(blocks: Block[]): MainQuestion[] {
           Boolean(plain(block)) &&
           !QUESTION_HEADING.test(block.text) &&
           !/^SUGGESTED\s+SOLUTION\b/i.test(plain(block)) &&
+          !/^MODEL\s+ANSWERS?\s*:?\s*$/i.test(plain(block)) &&
           (COMMAND.test(plain(block)) || plain(block).length >= 40),
       );
       if (start) {
@@ -512,9 +521,16 @@ function parseQuestion(
     if (block.kind === "table") {
       const tableBody = contentBlock(block);
       const tableText = String(block.text ?? "").trim();
+      unsupported.push(...block.unsupported);
+      if (block.unsupported.length || !tableText) {
+        questionWarnings.push({
+          code: "unsupported_content",
+          severity: "error",
+          message: `Review table at paragraph ${block.index}. Some cell content or merges could not be reproduced.`,
+          paragraphs: [block.index],
+        });
+      }
       if (answerMode) {
-        // Marking-key tables stay with the suggested solution.
-        unsupported.push(...block.unsupported);
         addAnswer(active ?? { answer: rootAnswer, lastParagraph: rootLast }, tableBody);
       } else if (tableText) {
         // Student stimulus: keep a readable table in the question prompt.
@@ -527,28 +543,27 @@ function parseQuestion(
           rootPrompt = `${rootPrompt || ""}${tableBlock}`.trim();
           rootPromptParagraphs.push(block.index);
         }
-      } else {
-        unsupported.push(...block.unsupported);
-        questionWarnings.push({
-          code: "unsupported_content",
-          severity: "error",
-          message: `A table at paragraph ${block.index} requires manual review.`,
-          paragraphs: [block.index],
-        });
       }
       continue;
     }
     if (!plain(block)) {
       unsupported.push(...block.unsupported);
-      // Empty image paragraphs inside the answer key are usually blank graph sheets.
-      if (!answerMode && block.unsupported.length) {
-        questionWarnings.push({ code: "unsupported_content", severity: "error", message: `Paragraph ${block.index} contains unsupported content.`, paragraphs: [block.index] });
+      if (block.mediaRefs.length && answerMode) {
+        addAnswer(active ?? { answer: rootAnswer, lastParagraph: rootLast }, contentBlock(block, "list_item"));
+      } else if (block.mediaRefs.length && active) {
+        active.promptParagraphs.push(block.index);
+        active.lastParagraph = block.index;
+      } else if (block.mediaRefs.length) {
+        rootPromptParagraphs.push(block.index);
+      }
+      if (block.unsupported.length) {
+        questionWarnings.push({ code: "unsupported_content", severity: "error", message: unsupportedParagraphMessage(block), paragraphs: [block.index] });
       }
       continue;
     }
     unsupported.push(...block.unsupported);
-    if (block.unsupported.length && !answerMode) {
-      questionWarnings.push({ code: "unsupported_content", severity: "error", message: `Paragraph ${block.index} contains unsupported content.`, paragraphs: [block.index] });
+    if (block.unsupported.length) {
+      questionWarnings.push({ code: "unsupported_content", severity: "error", message: unsupportedParagraphMessage(block), paragraphs: [block.index] });
     }
 
     let workingRuns = block.runs;
@@ -565,9 +580,19 @@ function parseQuestion(
     const markerText = runsToRich(consumed ? dropChars(workingRuns, consumed) : workingRuns);
     const targetHasAnswer = Boolean(active ? active.answer.heading || active.answer.blocks.length : rootAnswer.heading || rootAnswer.blocks.length);
 
-    if (/^SUGGESTED\s+SOLUTION\b/i.test(plain(block))) {
+    const answerHeadingText = plain(block).trim();
+    if (/^SUGGESTED\s+SOLUTION\b/i.test(answerHeadingText)) {
       answerMode = true;
       explicitAnswerSection = true;
+      addAnswer(active ?? { answer: rootAnswer, lastParagraph: rootLast }, contentBlock(block, "heading"));
+      continue;
+    }
+    // "Model Answer:" is a per-part heading in some science papers. It must not
+    // lock the rest of the question the way SUGGESTED SOLUTION does, or later
+    // lettered parts collapse into the previous answer.
+    if (/^MODEL\s+ANSWERS?\s*:?\s*$/i.test(answerHeadingText)) {
+      answerMode = true;
+      if (activeLetter && activeLetter.parts.length > 1) active = activeLetter;
       addAnswer(active ?? { answer: rootAnswer, lastParagraph: rootLast }, contentBlock(block, "heading"));
       continue;
     }
@@ -627,7 +652,9 @@ function parseQuestion(
         continue;
       }
       if (!existing && (!answerMode || !targetHasAnswer || COMMAND.test(markerText) || !allFormatted(block))) {
-        const child = newPart(marker.label, markerText, block.index);
+        const prefix = /^(?:state|list|give|name|mention|identify|describe|explain|calculate)\.?$/i.test(activeLetter.prompt.trim())
+          ? activeLetter.prompt.trim().replace(/\.$/, "") : "";
+        const child = newPart(marker.label, prefix ? `${prefix} ${markerText}` : markerText, block.index);
         activeLetter.parts.push(child);
         active = child;
         continue;
@@ -646,8 +673,17 @@ function parseQuestion(
     }
 
     if (marker?.level === "letter" && answerMode) {
-      // After inferred marking points (not SUGGESTED SOLUTION), a command-led letter resumes parts.
-      if (!explicitAnswerSection && (COMMAND.test(markerText) || looksLikeTheoryPrompt(markerText))) {
+      // After inferred marking points (not SUGGESTED SOLUTION), a new lettered
+      // stem resumes parts. Science papers put "Model Answer:" between (a) and
+      // (b) without a command verb on the next stem ("A 100 W heater… Calculate").
+      const resumesParts =
+        !explicitAnswerSection &&
+        (COMMAND.test(markerText) ||
+          looksLikeTheoryPrompt(markerText) ||
+          /[?]/.test(markerText) ||
+          /\b(?:calculate|find|determine|what|which|why|how|give|name|describe)\b/i.test(markerText) ||
+          markerText.trim().length >= 25);
+      if (resumesParts) {
         answerMode = false;
         const label = nextFreeLetterLabel(parts, marker.label);
         activeLetter = newPart(label, markerText, block.index);
@@ -691,6 +727,31 @@ function parseQuestion(
     addAnswer(answerTarget, contentBlock(block));
   }
 
+  for (const part of parts) {
+    const prefix = part.prompt.trim().replace(/\.$/, "");
+    if (prefix && part.parts.length && part.parts.every((child) => child.prompt.startsWith(`${prefix} `))) {
+      part.prompt = "";
+    }
+    const answer = part.answer;
+    if (!/^model answers?\s*:?$/i.test(answer.heading?.text.trim() ?? "") ||
+        part.parts.length < 2 || part.parts.some((child) => child.answer.heading || child.answer.blocks.length)) continue;
+    // Unnumbered model answers can name each subpart verbatim in separate headings.
+    // Split only when every child has a unique heading and the headings cover the whole answer.
+    const normalize = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    const headings = part.parts.map((child) => answer.blocks.flatMap((block, index) => {
+      const heading = normalize(block.text);
+      return /:\s*$/.test(block.text) && heading.split(" ").length >= 3 &&
+        ` ${normalize(child.prompt)} `.includes(` ${heading} `) ? [index] : [];
+    }));
+    const starts = headings.map(([index]) => index);
+    if (headings.some((indices) => indices.length !== 1) || starts[0] !== 0 ||
+        starts.some((start, index) => index > 0 && start <= starts[index - 1])) continue;
+    part.parts.forEach((child, index) => {
+      const [heading, ...blocks] = answer.blocks.slice(starts[index], starts[index + 1]);
+      child.answer = { heading, blocks };
+    });
+    part.answer = { heading: null, blocks: [] };
+  }
   const frozenParts = parts.map(freezePart);
   const rootSuggestedAnswer = answerFrom(rootAnswer);
   const allAnswers = [rootSuggestedAnswer, ...frozenParts.flatMap(function collect(part): SuggestedAnswer[] {
@@ -779,9 +840,8 @@ function parseQuestion(
 /** Collect paragraph indexes covered by a suggested-answer span. */
 function answerParagraphs(answer: SuggestedAnswer | null, into: Set<number>) {
   if (!answer) return;
-  for (let index = answer.source.startParagraph; index <= answer.source.endParagraph; index += 1) {
-    into.add(index);
-  }
+  if (answer.heading) into.add(answer.heading.paragraph);
+  for (const block of answer.blocks) into.add(block.paragraph);
 }
 
 /** Attach recoverable prompt figures and suggested-solution diagrams. */

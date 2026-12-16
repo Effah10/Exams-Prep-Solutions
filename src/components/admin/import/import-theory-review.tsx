@@ -6,6 +6,8 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 
 import common from "@/components/admin/content/admin-content.module.css";
+import { RichContent } from "@/components/content/rich-content";
+import { RichSourceEditor } from "@/components/content/rich-source-editor";
 import { ActionMenu, ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
 import { ImportItemRemovalDialog } from "@/components/admin/import/import-removal";
 import { setTheoryImportExclusionAction } from "@/lib/import/import-batch-actions";
@@ -759,10 +761,20 @@ function PromptFields({
   return (
     <div className={styles.theoryFields}>
       <p className={styles.fieldLabel}>{t("originalPrompt")}</p>
-      <pre className={styles.theoryOriginal}>{extracted}</pre>
+      <div className={styles.theoryOriginal} data-testid={`${testId}-original`}>
+        <RichContent source={extracted} />
+      </div>
       <label>
         <span className={common.label}>{label}</span>
-        <textarea className={common.textarea} value={value} onChange={(event) => onChange(event.target.value)} data-testid={testId} rows={3} />
+        <RichSourceEditor
+          className={common.textarea}
+          value={value}
+          onChange={onChange}
+          testId={testId}
+          rows={3}
+          brokenLabel={t("tableBroken")}
+          headingLabel={t("tableHeading")}
+        />
       </label>
     </div>
   );
@@ -809,21 +821,31 @@ function SuggestionFields({
           {approval?.by ? <ApprovalMeta approval={approval} reviewerNames={reviewerNames} /> : null}
         </div>
       </header>
-      {extractedText && extractedText !== workingText ? <pre className={styles.theoryOriginal}>{extractedText}</pre> : null}
+      {extractedText && extractedText !== workingText ? (
+        <div className={styles.theoryOriginal}>
+          <RichContent source={extractedText} />
+        </div>
+      ) : null}
       <div className={styles.theoryFields}>
         {(value?.blocks ?? []).map((block, index) => (
-          <textarea
+          <RichSourceEditor
             key={index}
             className={common.textarea}
             value={block.text}
-            onChange={(event) => onChange({
-              blocks: (value?.blocks ?? []).map((entry, entryIndex) => entryIndex === index ? { text: event.target.value } : entry),
+            onChange={(text) => onChange({
+              blocks: (value?.blocks ?? []).map((entry, entryIndex) => entryIndex === index ? { text } : entry),
             })}
-            data-testid={`theory-suggestion-text-${label}-${index}`}
+            testId={`theory-suggestion-text-${label}-${index}`}
             rows={4}
+            brokenLabel={t("tableBroken")}
+            headingLabel={t("tableHeading")}
           />
         ))}
-        {!value?.blocks.length && extractedText ? <pre className={styles.theoryOriginal}>{extractedText}</pre> : null}
+        {!value?.blocks.length && extractedText ? (
+          <div className={styles.theoryOriginal}>
+            <RichContent source={extractedText} />
+          </div>
+        ) : null}
       </div>
       {extracted && !approval ? (
         <button type="button" className={common.buttonSecondary} disabled={disabled} title={disabled ? disabledReason : undefined} data-testid={`theory-approve-suggestion-${label}`} onClick={onApprove}>

@@ -2,7 +2,7 @@ import "server-only";
 
 import type { ExtractedQuestion } from "@/lib/import/docx/extract";
 import { extractPaperDocx, recoverDocxAssets } from "@/lib/import/docx";
-import type { ImportWorkingAsset } from "@/lib/import/batch-rules";
+import type { ImportWorking, ImportWorkingAsset } from "@/lib/import/batch-rules";
 import { downloadImportSource, importAssetObjectPath, signImportAsset, uploadImportAsset } from "@/lib/import/import-storage";
 
 export function assetMarker(asset: Pick<ImportWorkingAsset, "alt" | "storagePath">) {
@@ -16,10 +16,13 @@ export function withAssetMarkers(text: string, assets: ImportWorkingAsset[], rol
     .map((asset) => assetMarker(asset))
     .filter(Boolean);
   if (!markers.length) return text;
+  // Keep the original line breaks. Collapsing every gap to a blank line makes
+  // the recovery RPC treat the wording as changed and reject the figure.
   const without = text
-    .split(/\n+/)
+    .split("\n")
     .filter((line) => !/^!\[[^\]]*\]\(eps-asset:[^)]+\)$/.test(line.trim()))
-    .join("\n\n")
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
     .trim();
   return [without, ...markers].filter(Boolean).join("\n\n");
 }
@@ -31,7 +34,7 @@ export async function materializeDocxAssets(input: {
     id: string;
     sourceNumber: number | null;
     sequence: number;
-    working: { questionText: string; explanation: string | null; assets?: ImportWorkingAsset[] };
+    working: ImportWorking;
     warnings: { code: string; severity: string; message?: string; paragraphs?: number[] }[];
     resolvedWarnings: string[];
   }[];
@@ -54,7 +57,7 @@ export async function materializeDocxAssets(input: {
   const signed: Record<string, string> = {};
   const updates: {
     itemId: string;
-    working: { questionText: string; explanation: string | null; assets: ImportWorkingAsset[] };
+    working: ImportWorking;
     warnings: (typeof input.items)[number]["warnings"];
     resolvedWarnings: string[];
   }[] = [];
@@ -74,7 +77,9 @@ export async function materializeDocxAssets(input: {
         mime = "image/png";
       }
       const objectPath = importAssetObjectPath(input.batchId, item.id, asset.key, mime);
-      await uploadImportAsset(objectPath, payload, mime);
+      await uploadImportAsset(objectPath, payload, mime, {
+        id: asset.key, paragraph: asset.paragraph, role: asset.role, sourcePath: asset.path,
+      });
       signed[objectPath] = await signImportAsset(objectPath);
       assets.push({
         id: asset.key,
@@ -87,21 +92,10 @@ export async function materializeDocxAssets(input: {
         recovered: true,
       });
     }
-    const nextWorking = {
-      questionText: withAssetMarkers(
-        item.working.questionText.includes("Use the diagram below to answer question")
-          ? item.working.questionText
-          : extracted.questionText.includes("Use the diagram below to answer question")
-            ? extracted.questionText
-            : item.working.questionText,
-        assets,
-        ["question", "shared"],
-      ),
-      explanation: withAssetMarkers(
-        stripBridgeFromExplanation(item.working.explanation ?? extracted.explanation ?? ""),
-        assets,
-        ["explanation"],
-      ) || null,
+    const nextWorking: ImportWorking = {
+      ...item.working,
+      questionText: withAssetMarkers(item.working.questionText, assets, ["question", "shared"]),
+      explanation: withAssetMarkers(item.working.explanation ?? "", assets, ["explanation"]) || null,
       assets: mergeAssets(item.working.assets ?? [], assets),
     };
     const recoveredParas = new Set<number>();
@@ -137,14 +131,6 @@ export async function materializeDocxAssets(input: {
   }
 
   return { updates, signed };
-}
-
-function stripBridgeFromExplanation(text: string) {
-  return text
-    .split(/\n+/)
-    .filter((line) => !/Use the diagram below to answer question\s+\d+/i.test(line.trim()))
-    .join("\n\n")
-    .trim();
 }
 
 function mergeAssets(existing: ImportWorkingAsset[], recovered: ImportWorkingAsset[]) {
