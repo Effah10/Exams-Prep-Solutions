@@ -5066,7 +5066,8 @@
           "objective": "Objective",
           "theoryMode": "Theory",
           "theoryAll": "Answer all theory questions",
-          "theoryChoose": "Choose N theory questions",
+          "theoryChoose": "Choose a specific number of theory questions",
+          "theoryCount": "Number of theory questions students must answer",
           "answerAll": "Answer all {count}"
         },
         "modes": {

@@ -75,6 +75,34 @@ test("mixed paper with unequal component weights totals 100 and scores contribut
   assert.ok(score.issues.includes("practice_scheme_in_use"));
 });
 
+test("mixed 50 + choose 5 of 8 scores only the required theory marks", () => {
+  const rules = emptyMarkingSchemeRules();
+  const objective = Array.from({ length: 50 }, (_, i) => q(`o${i}`, 1, i < 40 ? 1 : 0, true, "objective"));
+  const theory = Array.from({ length: 8 }, (_, i) => q(`t${i}`, 20, 15, i < 5));
+  rules.selection = {
+    mode: "sections",
+    sections: [
+      { key: "objective", label: "Objective", questionIds: objective.map((item) => item.questionId), pick: 50 },
+      { key: "theory", label: "Theory", questionIds: theory.map((item) => item.questionId), pick: 5 },
+    ],
+  };
+  const score = () => scorePaperAttempt([...objective, ...theory], { rules, verified: false, source: "practice" });
+  const raw = score();
+  assert.equal(raw.earned, 115);
+  assert.equal(raw.attainable, 150);
+  assert.equal(raw.percentage, 76.67);
+  rules.weighting = {
+    mode: "components",
+    components: [
+      { key: "objective", label: "Objective", weightPercent: 40, questionKinds: ["objective"] },
+      { key: "theory", label: "Theory", weightPercent: 60, questionKinds: ["theory"] },
+    ],
+  };
+  const weighted = score();
+  assert.deepEqual(weighted.components.map((component) => component.contribution), [32, 45]);
+  assert.equal(weighted.percentage, 77);
+});
+
 test("weights must total 100%", () => {
   const rules = emptyMarkingSchemeRules();
   rules.weighting = {

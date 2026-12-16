@@ -11,6 +11,23 @@ import { pastPaperAttemptHref, pastPaperResultsHref } from "./links";
 import type { AnyPastPaperSession } from "./types";
 import { loadExamsCatalogue } from "./queries";
 
+type MixedTheoryChoice = { id: string; section: string; target: number; required: boolean; selected: boolean };
+
+export async function mixedTheorySelectionAction(attemptId: string, change?: { id: string; selected: boolean }) {
+  await requireStudent();
+  const supabase = await createSupabaseServerClient();
+  if (change) {
+    const { error } = await supabase.rpc("student_set_mixed_theory_selection", {
+      p_attempt_id: attemptId,
+      p_attempt_question_id: change.id,
+      p_selected: change.selected,
+    });
+    if (error) return { error: error.message.includes("THEORY_SELECTION_LIMIT") ? "limit" : "failed" } as const;
+  }
+  const { data, error } = await supabase.rpc("student_mixed_theory_selection", { p_attempt_id: attemptId });
+  return error ? { error: "failed" } as const : { choices: data as MixedTheoryChoice[] };
+}
+
 function parseClosedTheorySession(raw: unknown): {
   session: AnyPastPaperSession;
   attemptHref: string;

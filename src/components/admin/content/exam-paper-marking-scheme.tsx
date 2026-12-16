@@ -67,6 +67,7 @@ export function ExamPaperMarkingSchemePanel({
   const t = useTranslations("admin.examPapers.markingScheme");
   const [scheme, setScheme] = useState<PaperMarkingScheme | null>(null);
   const [rules, setRules] = useState<PaperMarkingSchemeRules>(() => emptyMarkingSchemeRules());
+  const [theoryModeOverride, setTheoryModeOverride] = useState<"all" | "choose" | null>(null);
   const [source, setSource] = useState("practice");
   const [verified, setVerified] = useState(false);
   const [label, setLabel] = useState("Paper marking scheme");
@@ -90,7 +91,6 @@ export function ExamPaperMarkingSchemePanel({
   const paperQuestionIds = members.map((m) => m.questionId);
   const isMixed = paperType === "mixed" || (members.some((m) => m.questionType === "objective") && members.some((m) => m.questionType === "theory"));
   const objectiveMembers = members.filter((m) => m.questionType === "objective");
-  const theoryMembers = members.filter((m) => m.questionType === "theory");
   const weighted = rules.weighting.mode === "components";
   const weightComponents = weighted
     ? isMixed
@@ -148,6 +148,7 @@ export function ExamPaperMarkingSchemePanel({
         return;
       }
       if (current.scheme) {
+        setTheoryModeOverride(null);
         setScheme(current.scheme);
         let nextRules = current.scheme.rules;
         if (
@@ -258,6 +259,7 @@ export function ExamPaperMarkingSchemePanel({
   const applyTemplate = (templateId: string) => {
     const template = templates.find((row) => row.id === templateId);
     if (!template) return;
+    setTheoryModeOverride(null);
     setRules(template.rules);
     setSource(template.source);
     setVerified(template.verified);
@@ -383,6 +385,7 @@ export function ExamPaperMarkingSchemePanel({
   };
 
   const theorySection = rules.selection.sections?.find((s) => s.key === "theory" || /theory/i.test(s.label));
+  const theoryMode = theoryModeOverride ?? (theorySection && theorySection.pick < theorySection.questionIds.length ? "choose" : "all");
   const objectiveSection = rules.selection.sections?.find((s) => s.key === "objective" || /objective/i.test(s.label));
 
   return (
@@ -447,36 +450,32 @@ export function ExamPaperMarkingSchemePanel({
                   {t("sections.theoryMode")}
                   <select
                     className={common.input}
-                    disabled={readOnly || pending || !theoryMembers.length}
-                    value={
-                      !theorySection
-                        ? "all"
-                        : theorySection.pick >= theorySection.questionIds.length
-                          ? "all"
-                          : "choose"
-                    }
+                    disabled={readOnly || pending || !theorySection}
+                    value={theoryMode}
                     onChange={(e) => {
-                      if (e.target.value === "all") updateTheoryPick(theoryMembers.length);
-                      else updateTheoryPick(Math.min(4, theoryMembers.length) || 1);
-                      setMode("sections");
+                      if (!theorySection) return;
+                      const mode = e.target.value === "all" ? "all" : "choose";
+                      setTheoryModeOverride(mode);
+                      updateTheoryPick(mode === "all" ? theorySection.questionIds.length : 1);
                     }}
                   >
                     <option value="all">{t("sections.theoryAll")}</option>
                     <option value="choose">{t("sections.theoryChoose")}</option>
                   </select>
                 </label>
-                {theorySection && theorySection.pick < theorySection.questionIds.length ? (
+                {theorySection && theoryMode === "choose" ? (
                   <label className={common.label}>
-                    {t("fields.sectionPick")}
-                    <input
+                    {t("sections.theoryCount")}
+                    <select
                       className={common.input}
-                      type="number"
-                      min={1}
-                      max={theoryMembers.length}
                       value={theorySection.pick}
                       disabled={readOnly || pending}
-                      onChange={(e) => updateTheoryPick(Number(e.target.value) || 1)}
-                    />
+                      onChange={(e) => updateTheoryPick(Number(e.target.value))}
+                    >
+                      {theorySection.questionIds.map((id, index) => (
+                        <option key={id} value={index + 1}>{index + 1}</option>
+                      ))}
+                    </select>
                   </label>
                 ) : null}
               </div>
