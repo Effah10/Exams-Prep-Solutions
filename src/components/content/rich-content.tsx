@@ -39,9 +39,34 @@ export function RichContent({
           return (
             <figure key={index} className={styles.figure}>
               {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URLs are runtime-only */}
-              <img src={href} alt={block.alt} loading="lazy" />
+              <img src={href} alt={block.alt} />
               {block.alt ? <figcaption>{block.alt}</figcaption> : null}
             </figure>
+          );
+        }
+        if (block.type === "table-warning") {
+          return (
+            <p key={index} className={styles.tableWarning} role="status">
+              This table could not be displayed. The rest of the question is unchanged.
+            </p>
+          );
+        }
+        if (block.type === "table") {
+          return (
+            <div key={index} className={styles.tableScroll} tabIndex={0} role="region" aria-label="Table">
+              <table>
+                <tbody>
+                  {block.rows.map((row, rowIndex) => (
+                    <tr key={rowIndex}>
+                      {row.cells.map((cell, cellIndex) => {
+                        const Cell = row.heading ? "th" : "td";
+                        return <Cell key={cellIndex} colSpan={cell.columns} rowSpan={cell.rows}>{renderInline(parseInline(cell.text))}</Cell>;
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           );
         }
         const items = block.items.map((item, itemIndex) => <li key={itemIndex}>{renderInline(item)}</li>);

@@ -1,6 +1,7 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -17,6 +18,7 @@ import {
   importResolvedPaperTypeConflict,
   importSectionPaperCompatible,
   importUiStatus,
+  objectiveSaveAcknowledgements,
   type ImportWorking,
 } from "@/lib/import/batch-rules";
 import {
@@ -1004,7 +1006,9 @@ function acknowledgeCodes(raw: FormData) {
   if (!text) return null;
   try {
     const parsed = JSON.parse(text) as unknown;
-    return Array.isArray(parsed) ? parsed.map(String) : null;
+    if (!Array.isArray(parsed)) return null;
+    const codes = objectiveSaveAcknowledgements(parsed.filter((code): code is string => typeof code === "string"));
+    return codes.length ? codes : null;
   } catch {
     return null;
   }
@@ -1036,17 +1040,38 @@ export async function saveImportItemAction(_previous: unknown, formData: FormDat
   const session = await editor();
   if (!session) return { error: "permission" };
   const itemId = String(formData.get("itemId") ?? "");
-  const expectedUpdatedAt = String(formData.get("expectedUpdatedAt") ?? "");
+  let expectedUpdatedAt = String(formData.get("expectedUpdatedAt") ?? "");
   if (!itemId || !expectedUpdatedAt) return { error: "invalid" };
   const working = parseWorking(formData);
   const duplicateDecision = String(formData.get("duplicateDecision") ?? "") || null;
   const linkedQuestionId = String(formData.get("linkedQuestionId") ?? "") || null;
+  const reviewCodes = acknowledgeCodes(formData);
+  // Persist review acknowledgements first so Confirm and save cannot hang when the
+  // generic update path silently skips theory_prompt_in_option (or legacy null item_kind).
+  if (reviewCodes?.length) {
+    const acknowledged = await session.supabase.rpc("admin_acknowledge_objective_review_warnings", {
+      p_item_id: itemId,
+      p_expected_updated_at: expectedUpdatedAt,
+      p_warning_codes: reviewCodes,
+    });
+    if (acknowledged.error) {
+      const message = acknowledged.error.message ?? "";
+      const missingRpc =
+        acknowledged.error.code === "PGRST202" ||
+        /could not find the function|schema cache/i.test(message);
+      if (!missingRpc) return { error: importSaveError(acknowledged.error) };
+      // Migration not applied yet — fall through to admin_save_import_item acknowledgements.
+    } else {
+      const payload = (acknowledged.data ?? {}) as { updatedAt?: string; resolvedWarnings?: string[] };
+      if (payload.updatedAt) expectedUpdatedAt = String(payload.updatedAt);
+    }
+  }
   const { data, error } = await session.supabase.rpc("admin_save_import_item", {
     p_item_id: itemId,
     p_expected_updated_at: expectedUpdatedAt,
     p_working: working,
     p_answer_confirmed: formData.get("answerConfirmed") === "true",
-    p_acknowledge_warnings: acknowledgeCodes(formData),
+    p_acknowledge_warnings: reviewCodes,
     p_duplicate_decision: duplicateDecision,
     p_linked_question_id: linkedQuestionId,
   });
@@ -2462,7 +2487,10 @@ export async function applyReprocessTheoryAction(
   type AssetRow = NonNullable<ImportWorking["assets"]>[number];
 
   for (const row of theoryRows ?? []) {
-    if (row.saved_question_id || row.review_state === "saved") continue;
+    if (row.saved_question_id || row.review_state !== "pending" || !row.working) continue;
+    const { approvals, rubric, rubricApproval, ...content } = row.working;
+    if (Object.keys(approvals ?? {}).length || rubric?.length || rubricApproval ||
+        !isDeepStrictEqual(content, row.extracted)) continue;
     const sourceNumber = row.source_number == null ? null : Number(row.source_number);
     if (sourceNumber == null) continue;
     const question = loaded.theoryQuestions.get(sourceNumber);
@@ -2520,7 +2548,10 @@ export async function applyReprocessTheoryAction(
         updated_at: new Date().toISOString(),
       })
       .eq("id", row.id)
-      .eq("batch_id", batchId);
+      .eq("batch_id", batchId)
+      .eq("updated_at", row.updated_at)
+      .eq("review_state", "pending")
+      .is("saved_question_id", null);
   }
 
   const result = (applied.data ?? {}) as Record<string, unknown>;

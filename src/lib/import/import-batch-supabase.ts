@@ -21,6 +21,7 @@ import type { AnswerKeyParseResult } from "@/lib/import/answer-key";
 import type { AnswerMatchSummary } from "@/lib/import/answer-match";
 import type { ExtractionResult, ExtractedQuestion } from "@/lib/import/docx/extract";
 import type { PaperExtractionResult } from "@/lib/import/docx/paper";
+import type { ExtractedTheoryQuestion } from "@/lib/import/docx/theory";
 import {
   normalizeTheoryPrompt,
   type PaperNumberOccupancy,
@@ -1126,7 +1127,7 @@ async function materializeRecoverableObjectiveAssets(supabase: Client, batchId: 
     Boolean(working?.assets?.some((asset) => asset.recovered && !asset.storagePath));
   const { data: rows, error } = await supabase
     .from("import_batch_items")
-    .select("id, source_number, sequence, working, warnings, resolved_warnings, item_kind")
+    .select("id, source_number, sequence, updated_at, working, warnings, resolved_warnings, item_kind")
     .eq("batch_id", batchId)
     .eq("item_kind", "objective");
   if (error) throw new Error(error.message);
@@ -1135,6 +1136,7 @@ async function materializeRecoverableObjectiveAssets(supabase: Client, batchId: 
       const working = (row.working ?? {}) as ImportWorking;
       return {
         id: String(row.id),
+        updatedAt: String(row.updated_at),
         sourceNumber: row.source_number == null ? null : Number(row.source_number),
         sequence: Number(row.sequence ?? 0),
         working,
@@ -1160,14 +1162,13 @@ async function materializeRecoverableObjectiveAssets(supabase: Client, batchId: 
     })),
   });
   for (const update of updates) {
-    const { error: updateError } = await supabase
-      .from("import_batch_items")
-      .update({
-        working: update.working,
-        warnings: update.warnings,
-        resolved_warnings: update.resolvedWarnings,
-      })
-      .eq("id", update.itemId);
+    const expected = candidates.find((row) => row.id === update.itemId)?.updatedAt;
+    if (!expected) throw new Error("import_asset_recovery_stamp_missing");
+    const { error: updateError } = await supabase.rpc("admin_record_import_asset_recovery", {
+      p_item_id: update.itemId,
+      p_expected_updated_at: expected,
+      p_working: update.working,
+    });
     if (updateError) throw new Error(updateError.message);
   }
 }
@@ -1188,13 +1189,13 @@ export async function finalizePaperBatch(
     p_items: plan.theoryItems,
   });
   if (staged.error) throw new Error(staged.error.message);
+  await materializeNewTheoryAssets(supabase, input);
   if (plan.objectiveItems.length) {
     const { error: itemsError } = await supabase.rpc("admin_insert_import_batch_items", {
       p_batch_id: input.batchId,
       p_items: plan.objectiveItems,
     });
     if (itemsError) throw new Error("import_items_create_failed");
-    await materializeRecoverableObjectiveAssets(supabase, input.batchId, input.storagePath);
     const bySection = new Map<number, number[]>();
     for (const item of plan.objectiveItems) {
       const ordinal = item.sectionOrdinal;
@@ -1210,6 +1211,9 @@ export async function finalizePaperBatch(
       });
       if (attached.error) throw new Error(attached.error.message);
     }
+    // Attach stamps item_kind = 'objective'. Materialise after that, or the
+    // item_kind filter matches nothing and figures never reach storage.
+    await materializeRecoverableObjectiveAssets(supabase, input.batchId, input.storagePath);
   }
   const objective = input.result.sections.find((section) => section.kind === "objective");
   const summary = {
@@ -1236,4 +1240,65 @@ export async function finalizePaperBatch(
     })
     .eq("id", input.batchId);
   if (error) throw new Error("import_batch_update_failed");
+}
+
+async function materializeNewTheoryAssets(
+  supabase: Client,
+  input: { batchId: string; storagePath: string; result: PaperExtractionResult },
+) {
+  const questions = input.result.sections.flatMap<{ question: ExtractedTheoryQuestion | null }>((section) => section.kind === "theory"
+    ? section.extraction.questions.map((question) => ({ question }))
+    : section.extraction.questions.map(() => ({ question: null })));
+  if (!questions.some(({ question }) => question?.assets?.some((asset) => asset.recoverable))) return;
+
+  const { downloadImportSource, importAssetObjectPath, uploadImportAsset } = await import("@/lib/import/import-storage");
+  const { recoverDocxAssets } = await import("@/lib/import/docx");
+  const { enrichTheoryStageItem } = await import("@/lib/import/theory-reprocess");
+  const recovered = recoverDocxAssets(await downloadImportSource(input.storagePath));
+  if (recovered.status !== "ok") throw new Error(recovered.code);
+  const byKey = new Map(recovered.assets.map((asset) => [asset.key, asset]));
+  const { data, error } = await supabase.from("import_batch_items")
+    .select("id, sequence, updated_at, extracted, warnings, resolved_warnings")
+    .eq("batch_id", input.batchId)
+    .eq("item_kind", "theory");
+  if (error) throw new Error(error.message);
+
+  for (const row of data ?? []) {
+    const question = questions[Number(row.sequence) - 1]?.question;
+    if (!question?.assets?.length) continue;
+    const assets: NonNullable<ImportWorking["assets"]> = [];
+    for (const asset of question.assets) {
+      if (!asset.recoverable) continue;
+      const recoveredAsset = byKey.get(asset.key);
+      if (!recoveredAsset) continue;
+      let bytes = recoveredAsset.bytes;
+      let mime = asset.mime;
+      try {
+        if (mime === "image/svg+xml") {
+          const { rasterizeSvgToPng } = await import("@/lib/import/docx/rasterize-svg");
+          bytes = await rasterizeSvgToPng(bytes);
+          mime = "image/png";
+        }
+        const storagePath = importAssetObjectPath(input.batchId, String(row.id), asset.key, mime);
+        await uploadImportAsset(storagePath, bytes, mime, {
+          id: asset.key, paragraph: asset.paragraph, role: asset.role, sourcePath: asset.path,
+        });
+        assets.push({ id: asset.key, paragraph: asset.paragraph, role: asset.role, alt: asset.alt,
+          mime, sourcePath: asset.path, storagePath, recovered: true });
+      } catch {
+        // The source paragraph warning stays open if any asset could not be materialized.
+      }
+    }
+    if (!assets.length) continue;
+    const enriched = enrichTheoryStageItem({
+      sequence: Number(row.sequence), sourceNumber: question.sourceNumber, sectionOrdinal: 1,
+      extracted: row.extracted, warnings: row.warnings,
+    }, question, assets);
+    const update = await supabase.rpc("admin_record_import_asset_recovery", {
+      p_item_id: row.id,
+      p_expected_updated_at: row.updated_at,
+      p_working: enriched.working,
+    });
+    if (update.error) throw new Error(update.error.message);
+  }
 }

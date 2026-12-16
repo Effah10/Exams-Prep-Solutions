@@ -315,17 +315,50 @@ const allWith = (runs: Run[], pick: (r: Run) => boolean) => {
 };
 const someWith = (runs: Run[], pick: (r: Run) => boolean) => runs.some((r) => hasContent(r.text) && pick(r));
 
+const SCRIPT_CHARS: Record<"superscript" | "subscript", Record<string, string>> = {
+  superscript: {
+    "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹",
+    "+": "⁺", "-": "⁻", "−": "⁻", "=": "⁼", "(": "⁽", ")": "⁾",
+    n: "ⁿ", i: "ⁱ",
+  },
+  subscript: {
+    "0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄", "5": "₅", "6": "₆", "7": "₇", "8": "₈", "9": "₉",
+    "+": "₊", "-": "₋", "−": "₋", "=": "₌", "(": "₍", ")": "₎",
+    a: "ₐ", e: "ₑ", o: "ₒ", x: "ₓ", h: "ₕ", k: "ₖ", l: "ₗ", m: "ₘ", n: "ₙ", p: "ₚ", s: "ₛ", t: "ₜ",
+  },
+};
+
+/** Prefer Unicode for chemical charges and indices so formulas stay readable outside math mode. */
+function scriptRichText(text: string, script: "superscript" | "subscript") {
+  const map = SCRIPT_CHARS[script];
+  let out = "";
+  for (const char of text) {
+    const mapped = map[char];
+    if (!mapped) return null;
+    out += mapped;
+  }
+  return out;
+}
+
 /**
  * Converts runs to the app's rich-text syntax. Formatting that covers the whole paragraph is
  * treated as styling (or answer marking) rather than emphasis, so it is not repeated in the text.
  */
 export function runsToRich(runs: Run[]): string {
+  if (runs.length === 1 && runs[0].text.startsWith(":::eps-table ")) return runs[0].text;
   const wholeBold = allWith(runs, (r) => r.bold);
   const wholeItalic = allWith(runs, (r) => r.italic);
   const wholeUnderline = allWith(runs, (r) => r.underline);
   const groups: { text: string; bold: boolean; italic: boolean; underline: boolean }[] = [];
   for (const run of runs) {
-    const text = run.text.replace(/\t/g, " ").replace(/\\/g, "\\\\").replace(/\*/g, "\\*");
+    const escaped = run.text.replace(/\t/g, " ").replace(/\\/g, "\\\\").replace(/\*/g, "\\*");
+    let text = escaped;
+    if (run.equation) {
+      text = `\\(${run.text}\\)`;
+    } else if (run.text.trim() && (run.script === "superscript" || run.script === "subscript")) {
+      text = scriptRichText(run.text, run.script)
+        ?? `\\(${run.script === "superscript" ? "^" : "_"}{${escaped}}\\)`;
+    }
     const bold = run.bold && !wholeBold;
     const italic = run.italic && !wholeItalic;
     const underline = run.underline && !wholeUnderline;
@@ -618,8 +651,13 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
       if (current) {
         current.unsupported.push(...block.unsupported);
         current.all.push(block.index);
+        const runs = [{ text: block.text, bold: false, italic: false, underline: false, highlight: null, color: null }];
+        if (current.phase === "after") current.explanation.push({ runs, paragraph: block.index });
+        else current.stemRuns.push(runs);
       }
-      warn(target, "unsupported_content", "error", `A table at paragraph ${block.index} was not imported. Its text begins: "${block.text.slice(0, 80)}"`, { paragraphs: [block.index] });
+      if (!current || block.unsupported.length) {
+        warn(target, "unsupported_content", "error", `Review the table at paragraph ${block.index}. Confirm its association and any missing cell content.`, { paragraphs: [block.index] });
+      }
       continue;
     }
 
@@ -1474,14 +1512,21 @@ function attachRecoverableAssets(questions: ExtractedQuestion[], blocks: Block[]
   for (const q of questions) {
     const assets: ExtractedAsset[] = [];
     const recoveredParagraphs = new Set<number>();
+    const optionParas = optionParagraphSet(q);
+    const firstOption = q.options.reduce((min, option) => Math.min(min, option.paragraph), Number.POSITIVE_INFINITY);
     for (const index of q.paragraphs.all) {
       const block = blockByIndex.get(index);
       if (!block?.mediaRefs.length) continue;
-      const inExplanation = q.explanation != null && index > q.paragraphs.question && !q.stem.includes(`paragraph ${index}`);
-      const role: ExtractedAsset["role"] = DIAGRAM_BRIDGE.test(q.stem.split("\n")[0] ?? "") && index > q.paragraphs.question - 5
-        ? "shared"
-        : inExplanation
-          ? "explanation"
+      // A figure between the stem and the first option belongs to the question, even when
+      // an explanation exists later. Only figures after the options are explanation material.
+      // "Use the diagram below to answer question(s) N" stays a shared diagram.
+      const afterOptions = Number.isFinite(firstOption) && index > firstOption && !optionParas.has(index);
+      const beforeOptions = !optionParas.has(index) && (!Number.isFinite(firstOption) || index < firstOption);
+      const bridge = DIAGRAM_BRIDGE.test(q.stem) && beforeOptions;
+      const role: ExtractedAsset["role"] = q.explanation != null && afterOptions
+        ? "explanation"
+        : bridge
+          ? "shared"
           : "question";
       for (const ref of block.mediaRefs) {
         const path = ref.target ? (ref.target.startsWith("word/") ? ref.target : `word/${ref.target}`) : "";

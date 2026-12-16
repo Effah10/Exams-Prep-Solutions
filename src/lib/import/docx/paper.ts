@@ -5,6 +5,7 @@ import {
   THEORY_SECTION_HEADING,
   type PaperContentKind,
 } from "./content-kinds.ts";
+import { buildExtractionDiagnostics, type ExtractionDiagnostics } from "./extraction-diagnostics.ts";
 import { extractQuestions, type ExtractionResult } from "./extract.ts";
 import { extractTheory, type TheoryExtractionResult } from "./theory.ts";
 import type { Block, Paragraph } from "./wordml.ts";
@@ -23,7 +24,12 @@ export type PaperExtractionResult = {
   sections: PaperSection[];
   warnings: { code: PaperSectionWarningCode; message: string; paragraphs?: number[] }[];
   contentKind: PaperContentKind | null;
-  summary: { objectiveQuestions: number; theoryQuestions: number; sectionKinds: PaperSection["kind"][] };
+  summary: {
+    objectiveQuestions: number;
+    theoryQuestions: number;
+    sectionKinds: PaperSection["kind"][];
+    diagnostics?: ExtractionDiagnostics;
+  };
 };
 
 const objectiveHeading = (block: Block): block is Paragraph =>
@@ -167,8 +173,7 @@ export function extractPaperSections(blocks: Block[]): PaperExtractionResult {
   }
 
   const sectionKinds = sections.map((section) => section.kind);
-
-  return {
+  const result: PaperExtractionResult = {
     format: "paper-sections-prototype-v1",
     sections,
     warnings,
@@ -179,4 +184,6 @@ export function extractPaperSections(blocks: Block[]): PaperExtractionResult {
       sectionKinds,
     },
   };
+  result.summary.diagnostics = buildExtractionDiagnostics(blocks, result);
+  return result;
 }

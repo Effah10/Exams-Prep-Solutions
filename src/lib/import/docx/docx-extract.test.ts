@@ -2,8 +2,39 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { deflateRawSync } from "node:zlib";
 
+import { decodeRichTable } from "../../content/rich-table.ts";
 import { extractDocx, extractPaperDocx } from "./index.ts";
 import { runsToRich } from "./extract.ts";
+
+test("part-level model answers stay with their parent and a split command completes both nested prompts", () => {
+  const source = [
+    p("THEORY"),
+    p("1. (a) Define atmospheric pressure."),
+    p("(b) State"),
+    p("(i) two effects of air masses on the environment"),
+    p("(ii) three ways by which global warming can be reduced"),
+    p("Model Answer:"),
+    p("Effects of air masses on the environment:"),
+    p("They bring changes in temperature and humidity."),
+    p("Ways by which global warming can be reduced:"),
+    p("Reducing deforestation and planting more trees."),
+    p("2. Explain the water cycle."),
+  ].join("");
+  const result = extractPaperDocx(docx(source, WORD_LISTS));
+  assert.equal(result.status, "ok");
+  const section = result.result.sections.find((item) => item.kind === "theory");
+  assert.ok(section);
+  const part = section.extraction.questions[0].parts.find((item) => item.label === "b");
+  assert.ok(part);
+  assert.equal(part.prompt, "");
+  assert.deepEqual(part.parts.map((item) => item.prompt), [
+    "State two effects of air masses on the environment",
+    "State three ways by which global warming can be reduced",
+  ]);
+  assert.equal(part.suggestedAnswer, null);
+  assert.match(part.parts[0].suggestedAnswer?.blocks[0]?.text ?? "", /humidity/);
+  assert.match(part.parts[1].suggestedAnswer?.blocks[0]?.text ?? "", /deforestation/);
+});
 
 // ---------------------------------------------------------------- Synthetic DOCX builder
 
@@ -61,12 +92,26 @@ function zip(files: Record<string, string>, deflate = true): Buffer {
 const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"';
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
-type R = string | { t: string; b?: boolean; i?: boolean; hl?: string };
+type R = string | { t: string; b?: boolean; i?: boolean; hl?: string; sup?: boolean; sub?: boolean };
 const run = (r: R) => {
-  const { t, b, i, hl } = typeof r === "string" ? { t: r } : r;
-  const props = `${b ? "<w:b/>" : ""}${i ? "<w:i/>" : ""}${hl ? `<w:highlight w:val="${hl}"/>` : ""}`;
+  const { t, b, i, hl, sup, sub } = typeof r === "string" ? { t: r } : r;
+  const script = sup ? '<w:vertAlign w:val="superscript"/>' : sub ? '<w:vertAlign w:val="subscript"/>' : "";
+  const props = `${b ? "<w:b/>" : ""}${i ? "<w:i/>" : ""}${hl ? `<w:highlight w:val="${hl}"/>` : ""}${script}`;
   return `<w:r>${props ? `<w:rPr>${props}</w:rPr>` : ""}<w:t xml:space="preserve">${esc(t)}</w:t></w:r>`;
 };
+
+const structuredTable = (rows: { heading?: boolean; cells: { text: string; span?: number }[] }[]) =>
+  `<w:tbl>${rows
+    .map(
+      (row) =>
+        `<w:tr>${row.heading ? "<w:trPr><w:tblHeader/></w:trPr>" : ""}${row.cells
+          .map((cell) => {
+            const span = cell.span && cell.span > 1 ? `<w:gridSpan w:val="${cell.span}"/>` : "";
+            return `<w:tc>${span ? `<w:tcPr>${span}</w:tcPr>` : ""}<w:p>${run(cell.text)}</w:p></w:tc>`;
+          })
+          .join("")}</w:tr>`,
+    )
+    .join("")}</w:tbl>`;
 /** A paragraph; `num` is [numId, ilvl] for Word list numbering. */
 const p = (runs: R[] | R, num?: [number, number], extra = "") =>
   `<w:p>${num ? `<w:pPr><w:numPr><w:ilvl w:val="${num[1]}"/><w:numId w:val="${num[0]}"/></w:numPr></w:pPr>` : ""}${(Array.isArray(runs) ? runs : [runs]).map(run).join("")}${extra}</w:p>`;
@@ -258,6 +303,81 @@ test("continued option lists and numbering gaps are flagged, not corrected", () 
   assert.ok(codes(q2).includes("option_labels_irregular"));
 });
 
+test("one drawing with multiple embedded images records each embed separately", () => {
+  const multiEmbed =
+    '<w:r><w:drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+    '<a:blip r:embed="rId7"/><a:blip r:embed="rId8"/>' +
+    "</w:drawing></w:r>";
+  const body = [
+    p("1. Identify the labelled structures", undefined, multiEmbed),
+    p("A. nucleus"),
+    p("B. mitochondrion"),
+    p("C. ribosome"),
+    p("D. chloroplast"),
+    p("Answer: B"),
+  ].join("");
+  const [q] = extract(docx(body)).questions;
+  const images = q.unsupported.filter((item) => item.kind === "image");
+  assert.equal(images.length, 2);
+  assert.deepEqual(images.map((item) => item.embedId).sort(), ["rId7", "rId8"]);
+});
+
+test("structured tables are encoded for rich rendering instead of flattened pipe text", () => {
+  const table = structuredTable([
+    { heading: true, cells: [{ text: "Gas", span: 2 }] },
+    { cells: [{ text: "Nitrogen" }, { text: "78%" }] },
+  ]);
+  const body = [
+    p("31. According to the table, which gas is most abundant?"),
+    table,
+    p("A. Nitrogen"),
+    p("B. Oxygen"),
+    p("C. Argon"),
+    p("D. Carbon dioxide"),
+    p("Answer: A"),
+  ].join("");
+  const [q] = extract(docx(body)).questions;
+  assert.match(q.questionText, /:::eps-table /);
+  assert.equal(q.questionText.includes("Nitrogen | 78%"), false, "cells are not lossily joined with pipes");
+  const line = q.questionText.split("\n").find((part) => part.startsWith(":::eps-table "))!;
+  const rows = decodeRichTable(line);
+  assert.ok(rows);
+  assert.equal(rows![0].heading, true);
+  assert.equal(rows![0].cells[0].columns, 2);
+  assert.equal(rows![1].cells.length, 2);
+});
+
+test("tables after the answer line attach to the explanation, not the stem", () => {
+  const table = structuredTable([{ cells: [{ text: "Workings", span: 2 }] }, { cells: [{ text: "n" }, { text: "0.4" }] }]);
+  const body = [
+    p("9. How many moles are in 14.6 g of HCl?"),
+    p("A. 0.4 mol"),
+    p("B. 0.04 mol"),
+    p("C. 0.004 mol"),
+    p("D. 4.0 mol"),
+    p("Answer: A"),
+    table,
+  ].join("");
+  const [q] = extract(docx(body)).questions;
+  assert.equal(q.stem.includes(":::eps-table"), false);
+  assert.match(q.explanation ?? "", /^:::eps-table /);
+});
+
+test("Word run superscript and subscript are preserved in rich text", () => {
+  const body = [
+    p("1. The formula for water is ", undefined, run("H") + run({ t: "2", sub: true }) + run("O")),
+    p("A. CO"),
+    p("B. H2O"),
+    p("C. O2"),
+    p("D. NaCl"),
+    p("Answer: B"),
+    p("Explanation: Reactants include Fe", undefined, run({ t: "3+", sup: true })),
+  ].join("");
+  const [q] = extract(docx(body)).questions;
+  assert.match(q.stem, /H₂O/);
+  assert.match(q.explanation ?? "", /Fe³⁺/);
+});
+
 test("tables and images are flagged while supported native Word equations remain text", () => {
   const drawing = '<w:r><w:drawing><wp:inline xmlns:wp="x"/></w:drawing></w:r>';
   const body = [
@@ -271,7 +391,7 @@ test("tables and images are flagged while supported native Word equations remain
   ].join("");
   const result = extract(docx(body, WORD_LISTS));
   assert.equal(result.documentWarnings[0].code, "unsupported_content");
-  assert.match(result.documentWarnings[0].message, /Cell text/);
+  assert.match(result.documentWarnings[0].message, /table at paragraph 1/);
   const [q1, q2] = result.questions;
   assert.equal(q1.unsupported[0].kind, "image");
   assert.equal(q1.reviewStatus, "blocked");
@@ -290,7 +410,7 @@ test("native Word fractions, powers and subscripts preserve order in explanation
   ].join("");
   const q9 = extract(docx(body, WORD_LISTS)).questions[0];
   assert.equal(q9.questionText.includes("14.6"), false, "calculation stays out of the student prompt");
-  assert.equal(q9.explanation, "n = (14.6 g)/(36.5 g mol^(-1)); molecule H_(2)");
+  assert.equal(q9.explanation, String.raw`n = \(\frac{14.6 g}{36.5 g mol^{-1}}\); molecule \(H_{2}\)`);
   assert.equal(q9.unsupported.length, 0);
 });
 
@@ -309,7 +429,7 @@ test("Science-style paired Word fractions keep units in the explanation only", (
   const q9 = extract(docx(body, WORD_LISTS)).questions[0];
   assert.equal(q9.options[0].text, "0.4 mol");
   assert.equal(q9.questionText.includes("14.6g"), false);
-  assert.equal(q9.explanation, "n = (m)/(M) (14.6g)/(36.5g/mol) = 0.4 mol");
+  assert.equal(q9.explanation, String.raw`n = \(\frac{m}{M}\) \(\frac{14.6g}{36.5g/mol}\) = 0.4 mol`);
   assert.equal(q9.unsupported.length, 0);
 });
 
@@ -549,7 +669,10 @@ test("mixed papers keep objective and theory sections separate with nested parts
   const out = extractPaperDocx(docx(body, numbering));
   assert.equal(out.status, "ok");
   const result = (out as Extract<typeof out, { status: "ok" }>).result;
-  assert.deepEqual(result.summary, { objectiveQuestions: 1, theoryQuestions: 3, sectionKinds: ["objective", "theory"] });
+  assert.equal(result.summary.objectiveQuestions, 1);
+  assert.equal(result.summary.theoryQuestions, 3);
+  assert.deepEqual(result.summary.sectionKinds, ["objective", "theory"]);
+  assert.ok(result.summary.diagnostics);
   const objective = result.sections[0];
   assert.equal(objective.kind, "objective");
   if (objective.kind === "objective") {
@@ -604,6 +727,46 @@ test("QUESTION headings and SECTION A suffix recover data-response theory items"
   assert.deepEqual(theory.extraction.questions[0].parts.map((part) => part.label), ["a", "b"]);
   assert.deepEqual(theory.extraction.questions[1].parts.map((part) => part.label), ["a", "b"]);
   assert.ok(theory.extraction.questions[3].parts.some((part) => part.label === "a"));
+});
+
+test("MODEL ANSWER headings put the following table into the suggested answer", () => {
+  const stimulus = structuredTable([
+    { cells: [{ text: "Substance" }, { text: "Source" }] },
+    { cells: [{ text: "i. Ammonia" }, { text: "lime water" }] },
+  ]);
+  const model = structuredTable([
+    { cells: [{ text: "Substance" }, { text: "Source" }] },
+    { cells: [{ text: "Ammonia" }, { text: "Decomposed organic matter" }] },
+  ]);
+  const body = [
+    p({ t: "2020 THEORY", b: true }),
+    p("SECTION A"),
+    p("5. (a) (i) What is germination?"),
+    p("(ii) State one condition."),
+    p("(d) Match each chemical substance with its source."),
+    stimulus,
+    p("Model Answer:"),
+    model,
+    p("6. (a) (i) What is meant by insanitary condition?"),
+  ].join("");
+  const out = extractPaperDocx(docx(body));
+  assert.equal(out.status, "ok");
+  if (out.status !== "ok") return;
+  const theory = out.result.sections.find((section) => section.kind === "theory");
+  assert.ok(theory && theory.kind === "theory");
+  if (!theory || theory.kind !== "theory") return;
+  const question = theory.extraction.questions.find((item) => item.sourceNumber === 5);
+  assert.ok(question);
+  const partD = question!.parts.find((part) => part.label === "d");
+  assert.ok(partD);
+  assert.match(partD!.prompt, /:::eps-table /);
+  assert.match(partD!.prompt, /lime water/);
+  assert.equal(partD!.prompt.includes("Decomposed organic matter"), false);
+  const answerText = JSON.stringify(partD!.suggestedAnswer ?? question!.suggestedAnswer);
+  assert.match(answerText, /:::eps-table /);
+  assert.match(answerText, /Decomposed organic matter/);
+  assert.equal(out.result.summary.diagnostics?.tablesDetected, 2);
+  assert.equal(out.result.summary.diagnostics?.tablesExtracted, 2);
 });
 
 test("year-prefixed objective and theory headings split a mixed document", () => {
@@ -1082,4 +1245,71 @@ test("soil-air Roman and sub-numbered instructions stay under the open stem", ()
   assert.equal(q31.options.length, 4);
   assert.equal(q31.answer.label, "A");
   assert.equal(q32.options.length, 4);
+});
+
+test("a mirror diagram before the options is question content, and a later figure stays an explanation", () => {
+  const image =
+    '<w:r><w:drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><a:blip r:embed="rId9"/></w:drawing></w:r>';
+  const rels =
+    '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/></Relationships>';
+  const extra = { "word/_rels/document.xml.rels": rels, "word/media/image1.png": "png" };
+  const stem = [
+    p("20. The diagram below illustrates a ray of light incident on a plane mirror."),
+    p("", undefined, image),
+    p("A. 20 degrees"),
+    p("B. 40 degrees"),
+    p("C. 50 degrees"),
+    p("D. 70 degrees"),
+    p("Answer: B"),
+    p("Explanation: The angle of reflection equals the angle of incidence."),
+  ].join("");
+  const q20 = extract(docx(stem, undefined, extra)).questions[0];
+  assert.equal(q20.assets?.[0]?.role, "question");
+  assert.match(q20.assets?.[0]?.path ?? "", /image1\.png$/);
+
+  const answer = [
+    p("21. Which ray is reflected?"),
+    p("A. P"),
+    p("B. Q"),
+    p("C. R"),
+    p("D. S"),
+    p("Answer: C"),
+    p("Explanation: The reflected ray is shown below."),
+    p("", undefined, image),
+  ].join("");
+  const q21 = extract(docx(answer, undefined, extra)).questions[0];
+  assert.equal(q21.assets?.[0]?.role, "explanation");
+});
+
+test("synthetic core mathematics keeps fractions, indices, roots, equations and a graph table", () => {
+  // This is not the representative Core Mathematics paper. It only guards the notation the extractor already understands.
+  const frac =
+    '<m:oMath><m:f><m:num><m:r><m:t>3</m:t></m:r></m:num><m:den><m:r><m:t>4</m:t></m:r></m:den></m:f></m:oMath>';
+  const power =
+    '<m:oMath><m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup></m:oMath>';
+  const table = structuredTable([
+    { heading: true, cells: [{ text: "x" }, { text: "y" }] },
+    { cells: [{ text: "1" }, { text: "1" }] },
+    { cells: [{ text: "2" }, { text: "4" }] },
+  ]);
+  const body = [
+    p("1. The graph of y = ", undefined, `${power}<w:r><w:t> passes through which point? Use √9 = 3 and </w:t></w:r>${frac}`),
+    table,
+    p("A. (1, 1)"),
+    p("B. (2, 2)"),
+    p("C. (2, 8)"),
+    p("D. (3, 6)"),
+    p("Answer: A"),
+    p("Explanation: At x = 2, y = 4."),
+  ].join("");
+  const [question] = extract(docx(body)).questions;
+  assert.match(question.questionText, /\\frac\{3\}\{4\}/);
+  assert.match(question.questionText, /x\^\{2\}/);
+  assert.match(question.questionText, /√9/);
+  const line = question.questionText.split("\n").find((part) => part.startsWith(":::eps-table "));
+  const decoded = line ? decodeRichTable(line) : null;
+  assert.equal(decoded?.[0]?.heading, true);
+  assert.equal(decoded?.[2]?.cells[1]?.text, "4");
+  assert.equal(question.answer.label, "A");
+  assert.equal(question.explanation?.includes(":::eps-table"), false);
 });

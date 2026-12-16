@@ -55,12 +55,12 @@ test("Q30 keeps Ca(NO3)2 statements in order and does not steal the working as a
     question.statements?.map((row) => row.label),
     ["I", "II", "III"],
   );
-  assert.match(question.questionText, /Ca\(NO3\)2 is the salt produced/i);
-  assert.match(question.questionText, /I\.\s*CaCO3 and HNO3/);
-  assert.match(question.questionText, /II\.\s*CaO and HNO3/);
-  assert.match(question.questionText, /III\.\s*Ca\(OH\)2 and HCl/);
-  const stemIndex = question.questionText.indexOf("Ca(NO3)2 is the salt produced");
-  const iIndex = question.questionText.indexOf("I. CaCO3");
+  assert.match(question.questionText, /Ca\(NO₃\)₂ is the salt produced/i);
+  assert.match(question.questionText, /I\.\s*CaCO₃ and HNO₃/);
+  assert.match(question.questionText, /II\.\s*CaO and HNO₃/);
+  assert.match(question.questionText, /III\.\s*Ca\(OH\)₂ and HCl/);
+  const stemIndex = question.questionText.search(/Ca\(NO₃\)₂ is the salt produced/i);
+  const iIndex = question.questionText.search(/I\.\s*CaCO₃/);
   const whichIndex = question.questionText.indexOf("Which of the statements");
   assert.ok(stemIndex >= 0 && iIndex > stemIndex && whichIndex > iIndex);
   assert.equal(question.answer?.label, "B");

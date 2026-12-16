@@ -103,6 +103,22 @@ function mixedPaper(): PaperExtractionResult {
   };
 }
 
+test("latin gamma sub-parts stage as gamma instead of rejecting the document", () => {
+  const question = theoryQuestion();
+  question.parts[0]!.parts.push({
+    label: "ɤ",
+    prompt: "red and blue",
+    promptParagraphs: [6],
+    parts: [],
+    suggestedAnswer: null,
+    warnings: [],
+    source: { startParagraph: 6, endParagraph: 6 },
+  });
+  const tree = theoryTreeFromQuestion(question);
+  assert.equal(tree.parts[0]?.parts[1]?.stableKey, "a/gamma");
+  assert.equal(tree.parts[0]?.parts[1]?.label, "ɤ");
+});
+
 test("a part-only question keeps its source label and warns instead of rejecting the document", () => {
   const question = theoryQuestion();
   question.prompt = "";

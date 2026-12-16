@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 
 import { RichContent, RichInline } from "@/components/content/rich-content";
+import { RichSourceEditor } from "@/components/content/rich-source-editor";
 import { AdminSelect } from "@/components/admin/content/admin-select";
 import { QuestionFiguresField } from "@/components/admin/content/question-figures";
 import { QuestionPreview } from "@/components/admin/content/question-preview";
@@ -284,15 +285,17 @@ export function QuestionContentFields({
             <>
               {/* Visible body omits figure markers; hidden field keeps eps-asset lines for save. */}
               <input type="hidden" name="questionText" value={draft.questionText} />
-              <textarea
+              <RichSourceEditor
                 id="questionText"
                 className={cn(c.textarea, styles.textareaTall)}
                 maxLength={QUESTION_LIMITS.text}
                 value={stripQuestionFigureLines(draft.questionText)}
-                onChange={(event) =>
-                  update({ questionText: withPreservedQuestionFigures(draft.questionText, event.target.value) }, "questionText")
+                brokenLabel={t("tableBroken")}
+                headingLabel={t("tableHeading")}
+                onChange={(next) =>
+                  update({ questionText: withPreservedQuestionFigures(draft.questionText, next) }, "questionText")
                 }
-                {...aria}
+                aria={aria}
               />
             </>
           )}
@@ -402,15 +405,17 @@ export function QuestionContentFields({
             {(aria) => (
               <>
                 <input type="hidden" name="explanation" value={draft.explanation} />
-                <textarea
+                <RichSourceEditor
                   id="explanation"
                   className={c.textarea}
                   maxLength={QUESTION_LIMITS.explanation}
                   value={stripQuestionFigureLines(draft.explanation)}
-                  onChange={(event) =>
-                    update({ explanation: withPreservedQuestionFigures(draft.explanation, event.target.value) }, "explanation")
+                  brokenLabel={t("tableBroken")}
+                  headingLabel={t("tableHeading")}
+                  onChange={(next) =>
+                    update({ explanation: withPreservedQuestionFigures(draft.explanation, next) }, "explanation")
                   }
-                  {...aria}
+                  aria={aria}
                 />
               </>
             )}
@@ -423,15 +428,17 @@ export function QuestionContentFields({
             {(aria) => (
               <>
                 <input type="hidden" name="modelAnswer" value={draft.modelAnswer} />
-                <textarea
+                <RichSourceEditor
                   id="modelAnswer"
                   className={cn(c.textarea, styles.textareaTall)}
                   maxLength={QUESTION_LIMITS.modelAnswer}
                   value={stripQuestionFigureLines(draft.modelAnswer)}
-                  onChange={(event) =>
-                    update({ modelAnswer: withPreservedQuestionFigures(draft.modelAnswer, event.target.value) }, "modelAnswer")
+                  brokenLabel={t("tableBroken")}
+                  headingLabel={t("tableHeading")}
+                  onChange={(next) =>
+                    update({ modelAnswer: withPreservedQuestionFigures(draft.modelAnswer, next) }, "modelAnswer")
                   }
-                  {...aria}
+                  aria={aria}
                 />
               </>
             )}

@@ -1,3 +1,4 @@
+import { encodeRichTable, type RichTableCell, type RichTableRow } from "../../content/rich-table.ts";
 import { collectShapePieces, type ShapePiece } from "./shape-diagram.ts";
 import { child, children, isElement, parseXml, type XmlElement } from "./xml.ts";
 
@@ -5,6 +6,7 @@ export type { ShapePiece };
 
 export type Run = {
   equation?: boolean;
+  script?: "superscript" | "subscript" | "baseline";
   text: string;
   bold: boolean;
   italic: boolean;
@@ -96,6 +98,8 @@ function readRunProps(rPr: XmlElement | undefined): RunProps {
   if (shd && shd.attrs["w:fill"] && !["auto", "FFFFFF"].includes(shd.attrs["w:fill"])) props.highlight = `shading:${shd.attrs["w:fill"]}`;
   const c = child(rPr, "w:color");
   if (c) props.color = ["auto", "000000"].includes(val(c) ?? "auto") ? null : (val(c) ?? null);
+  const script = val(child(rPr, "w:vertAlign"));
+  if (script === "superscript" || script === "subscript" || script === "baseline") props.script = script;
   return props;
 }
 
@@ -269,17 +273,21 @@ function collectRuns(
           else if (part.name === "w:sym") unsupported.push({ kind: "symbol", detail: `${part.attrs["w:font"] ?? ""} ${part.attrs["w:char"] ?? ""}`.trim() });
           else if (part.name === "w:drawing" || part.name === "w:pict") {
             const textBox = descendantsNamed(part, "w:txbxContent");
-            const embedId = drawingEmbedId(part);
-            // Prefer a real media embed when Word supplies one; shape recovery runs separately.
-            unsupported.push({ kind: textBox ? "text_box" : "image", embedId: embedId ?? undefined });
+            const embedIds = drawingEmbedIds(part);
+            for (const embedId of embedIds.length ? embedIds : [undefined]) {
+              unsupported.push({ kind: textBox ? "text_box" : "image", embedId });
+            }
           }
           else if (part.name === "w:object") unsupported.push({ kind: "embedded_object" });
           else if (part.name === "mc:AlternateContent") {
             const choice = part.children.find((c) => isElement(c) && c.name === "mc:Choice");
             const source = isElement(choice) ? choice : part;
             const textBox = descendantsNamed(source, "w:txbxContent") || descendantsNamed(part, "w:txbxContent");
-            const embedId = drawingEmbedId(source) ?? drawingEmbedId(part);
-            unsupported.push({ kind: textBox ? "text_box" : "image", embedId: embedId ?? undefined });
+            const primary = drawingEmbedIds(source);
+            const embeds = primary.length ? primary : drawingEmbedIds(part);
+            for (const embedId of embeds.length ? embeds : [undefined]) {
+              unsupported.push({ kind: textBox ? "text_box" : "image", embedId });
+            }
           }
           else if (part.name === "w:instrText") unsupported.push({ kind: "field", detail: part.children.filter((c) => typeof c === "string").join("").trim().slice(0, 60) });
           else if (part.name === "w:footnoteReference" || part.name === "w:endnoteReference") unsupported.push({ kind: "footnote" });
@@ -288,6 +296,7 @@ function collectRuns(
         }
         runs.push({
           text,
+          script: props.script,
           bold: props.bold ?? false,
           italic: props.italic ?? false,
           underline: props.underline ?? false,
@@ -339,23 +348,23 @@ function ommlText(node: XmlElement): string | null {
       case "m:f": {
         const numerator = argument(el, "m:num");
         const denominator = argument(el, "m:den");
-        return numerator != null && denominator != null ? `(${numerator})/(${denominator})` : "";
+        return numerator != null && denominator != null ? `\\frac{${numerator}}{${denominator}}` : "";
       }
       case "m:sSup": {
         const base = argument(el, "m:e");
         const sup = argument(el, "m:sup");
-        return base != null && sup != null ? `${base}^(${sup})` : "";
+        return base != null && sup != null ? `${base}^{${sup}}` : "";
       }
       case "m:sSub": {
         const base = argument(el, "m:e");
         const sub = argument(el, "m:sub");
-        return base != null && sub != null ? `${base}_(${sub})` : "";
+        return base != null && sub != null ? `${base}_{${sub}}` : "";
       }
       case "m:sSubSup": {
         const base = argument(el, "m:e");
         const sub = argument(el, "m:sub");
         const sup = argument(el, "m:sup");
-        return base != null && sub != null && sup != null ? `${base}_(${sub})^(${sup})` : "";
+        return base != null && sub != null && sup != null ? `${base}_{${sub}}^{${sup}}` : "";
       }
       case "m:d": {
         const dPr = child(el, "m:dPr");
@@ -391,35 +400,63 @@ function descendantsNamed(el: XmlElement, name: string): boolean {
   return false;
 }
 
-function drawingEmbedId(el: XmlElement): string | null {
-  const walk = (node: XmlElement): string | null => {
-    const embed = node.attrs["r:embed"] ?? node.attrs["r:link"];
-    if (embed) return embed;
+function drawingEmbedIds(el: XmlElement): string[] {
+  const embeds: string[] = [];
+  const walk = (node: XmlElement) => {
+    const embed = node.attrs["r:embed"] ?? (node.name === "v:imagedata" ? node.attrs["r:id"] : undefined);
+    if (embed) embeds.push(embed);
     for (const childNode of node.children) {
-      if (!isElement(childNode)) continue;
-      const found = walk(childNode);
-      if (found) return found;
-    }
-    return null;
-  };
-  return walk(el);
-}
-
-function tableText(el: XmlElement): string {
-  const parts: string[] = [];
-  const walk = (e: XmlElement) => {
-    for (const c of e.children) {
-      if (!isElement(c)) continue;
-      if (c.name === "w:t") parts.push(c.children.filter((x) => typeof x === "string").join(""));
-      else {
-        walk(c);
-        if (c.name === "w:tc") parts.push(" | ");
-        if (c.name === "w:tr") parts.push("\n");
-      }
+      if (isElement(childNode)) walk(childNode);
     }
   };
   walk(el);
-  return parts.join("").replace(/[ |]+\n/g, "\n").trim();
+  return embeds;
+}
+
+function readTable(el: XmlElement, index: number, styles: Map<string, Style>): TableBlock {
+  const rows: RichTableRow[] = [];
+  const unsupported: Unsupported[] = [];
+  let previousMerges = new Map<number, RichTableCell>();
+  for (const row of children(el, "w:tr")) {
+    const rowProperties = child(row, "w:trPr");
+    const cells: RichTableCell[] = [];
+    const nextMerges = new Map<number, RichTableCell>();
+    let column = 0;
+    for (const cell of children(row, "w:tc")) {
+      const properties = child(cell, "w:tcPr");
+      const span = Number(val(child(properties, "w:gridSpan")) ?? 1);
+      const columns = Number.isInteger(span) && span > 0 && span <= 100 ? span : 1;
+      const merge = child(properties, "w:vMerge");
+      const runs: Run[] = [];
+      const text = children(cell, "w:p").map((paragraph) => {
+        runs.length = 0;
+        collectRuns(paragraph, {}, styles, runs, unsupported);
+        return runs.map((run) => run.equation ? `\\(${run.text}\\)` : run.text).join("");
+      }).join("\n").trim();
+      const origin = merge && val(merge) !== "restart" ? previousMerges.get(column) : undefined;
+      if (origin && origin.columns === columns && !text) {
+        origin.rows += 1;
+        nextMerges.set(column, origin);
+      } else {
+        if ((merge && val(merge) !== "restart") || descendantsNamed(cell, "w:tbl") ||
+            child(properties, "w:hMerge") || span !== columns) {
+          unsupported.push({ kind: "table", detail: "Review nested tables or unsupported cell merges in Word." });
+        }
+        const item = { text, columns, rows: 1 };
+        cells.push(item);
+        if (merge && val(merge) === "restart") nextMerges.set(column, item);
+      }
+      column += columns;
+    }
+    previousMerges = nextMerges;
+    const heading = child(rowProperties, "w:tblHeader");
+    rows.push({ heading: Boolean(heading && !["0", "false", "off"].includes(val(heading) ?? "")), cells });
+  }
+  if (!rows.length) unsupported.push({ kind: "table", detail: "The Word table has no readable rows." });
+  return {
+    kind: "table", index, text: encodeRichTable(rows), unsupported,
+    mediaRefs: unsupported.flatMap((item) => item.embedId ? [{ paragraph: index, embedId: item.embedId }] : []),
+  };
 }
 
 export type DocxParts = { document: string; styles: string | null; numbering: string | null };
@@ -443,7 +480,7 @@ export function readBlocks(parts: DocxParts): Block[] {
       }
       if (node.name === "w:tbl") {
         index += 1;
-        blocks.push({ kind: "table", index, text: tableText(node), unsupported: [{ kind: "table" }], mediaRefs: [], shapePieces: [] });
+        blocks.push(readTable(node, index, styles));
         continue;
       }
       if (node.name !== "w:p") continue;
@@ -488,7 +525,7 @@ export function resolveDocumentRelationships(relsXml: string | null): Map<string
     for (const rel of children(root, "Relationship")) {
       const id = rel.attrs.Id;
       const target = rel.attrs.Target;
-      if (id && target) map.set(id, target.replace(/^\//, "").replace(/\\/g, "/"));
+      if (id && target && rel.attrs.TargetMode !== "External") map.set(id, target.replace(/^\//, "").replace(/\\/g, "/"));
     }
   } catch {
     return map;

@@ -150,3 +150,64 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.tableScroll {
+  max-inline-size: 100%;
+  overflow-x: auto;
+  margin-block: 0.75rem;
+}
+
+.tableScroll table {
+  border-collapse: collapse;
+}
+
+.tableScroll :is(th, td) {
+  border: 1px solid currentColor;
+  padding: 0.4rem 0.65rem;
+  text-align: start;
+  vertical-align: top;
+}
+
+.tableWarning {
+  margin: 0.35rem 0;
+  padding: 0.7rem 0.85rem;
+  border: 1px dashed var(--admin-border, #d5dde7);
+  border-radius: 0.4rem;
+  color: var(--admin-muted, #5b6b7c);
+  background: color-mix(in srgb, var(--admin-soft, #f3f6f9) 80%, #fff);
+  font-size: 0.9em;
+}
+
+.tableEditor {
+  display: grid;
+  gap: 0.35rem;
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+
+.tableEditor table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.tableEditor :is(th, td) {
+  border: 1px solid var(--admin-border, #d5dde7);
+  padding: 0.15rem;
+  vertical-align: top;
+}
+
+.tableEditor input[type="text"] {
+  width: 100%;
+  min-width: 4.5rem;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  padding: 0.35rem 0.45rem;
+}
+
+.tableEditorHead {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  color: var(--admin-muted, #5b6b7c);
+}
