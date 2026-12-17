@@ -1,4 +1,4 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "@/components/ui/server-icons";
 import { getTranslations } from "next-intl/server";
 
 import { Button } from "@/components/ui/button";

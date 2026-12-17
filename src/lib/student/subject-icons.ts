@@ -14,7 +14,7 @@ import {
   Sprout,
   Wrench,
   type LucideIcon,
-} from "lucide-react";
+} from "../../components/ui/server-icons.ts";
 
 export const STUDENT_SUBJECT_ICON_BY_KIND: Record<GhanaWassceIconKind, LucideIcon> = {
   language: BookOpenText,

@@ -1,4 +1,4 @@
-import { Flame, Crown, Target, Medal } from "lucide-react";
+import { Flame, Crown, Target, Medal } from "@/components/ui/server-icons";
 import { getTranslations } from "next-intl/server";
 
 import type { MotivationSummary } from "@/lib/student/motivation/types";

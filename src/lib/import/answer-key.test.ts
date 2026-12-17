@@ -9,8 +9,15 @@ import { matchAnswerKeyToQuestions } from "./answer-match.ts";
 const FIXTURE =
   "C:/Users/Effah/Downloads/EXAMS PREP QUESTIONS/1993 - 2021 EXPLANATION OF OBJECTIVE ANSWERS.docx";
 
-test("answer key parser keeps SSSCE 1997 Q27 as a conflict", () => {
-  const bytes = new Uint8Array(readFileSync(FIXTURE));
+test("answer key parser keeps SSSCE 1997 Q27 as a conflict", (context) => {
+  let bytes: Uint8Array;
+  try {
+    bytes = new Uint8Array(readFileSync(FIXTURE));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    context.skip("Original external SSSCE answer-key DOCX is unavailable");
+    return;
+  }
   const extracted = extractDocx(bytes);
   assert.equal(extracted.status, "ok");
   if (extracted.status !== "ok") return;

@@ -7,7 +7,7 @@ import {
   MessageCircle,
   Timer,
   UserRound,
-} from "lucide-react";
+} from "@/components/ui/server-icons";
 import { getLocale, getTranslations } from "next-intl/server";
 
 import { planCopy, type PlanCopy } from "@/components/student/plan-copy";
@@ -24,14 +24,35 @@ import { studentRoutes } from "@/lib/constants/routes";
 import { cn } from "@/utils/cn";
 import styles from "@/components/student/student-plans.module.css";
 
-type StudentPlansViewProps = {
-  access: StudentAccessSummaryResult;
+export type StudentPaymentHistoryItem = {
+  reference: string;
+  status: string;
+  totalPesewas: number | null;
+  createdAt: string;
+  method?: string | null;
+  plan?: string;
+  environment?: string;
 };
 
-export async function StudentPlansView({ access }: StudentPlansViewProps) {
+type StudentPlansViewProps = {
+  access: StudentAccessSummaryResult;
+  history?: StudentPaymentHistoryItem[];
+  historyPage?: number;
+  historyPages?: number;
+  historyFilter?: string;
+  historyError?: boolean;
+};
+
+const historyStatuses = ["success", "pending", "failed", "abandoned", "refunded", "reversed"] as const;
+
+export async function StudentPlansView({ access, history = [], historyPage = 1, historyPages = 1, historyFilter, historyError }: StudentPlansViewProps) {
   const t = await getTranslations("student.plans");
   const tPricing = await getTranslations("public.pricing.plans");
   const locale = await getLocale();
+  const receipt = await getTranslations("student.plans.receipt");
+  const historyHref = (page: number, status?: string) => "/student/plans?" +
+    new URLSearchParams({paymentPage: String(page), ...(status ? {paymentStatus: status} : {})}) +
+    "#payment-history-heading";
   const currentSlug =
     access.status === "ok" && access.access.kind === "active" ? access.access.planSlug : null;
 
@@ -59,7 +80,7 @@ export async function StudentPlansView({ access }: StudentPlansViewProps) {
                 plan={plan}
                 copy={copy}
                 period={t(`period.${paidPlanPeriodKey(plan.slug)}`)}
-                chooseLabel={t("choosePlan", { plan: copy.name })}
+                chooseLabel={currentSlug === plan.slug ? t("renewPlan", { plan: copy.name }) : t("choosePlan", { plan: copy.name })}
                 currentLabel={t("currentPlan")}
                 recommendedLabel={tPricing("recommended")}
                 isCurrent={currentSlug === plan.slug}
@@ -67,6 +88,53 @@ export async function StudentPlansView({ access }: StudentPlansViewProps) {
             );
           })}
         </div>
+      </section>
+
+      <section className={styles.history} aria-labelledby="payment-history-heading">
+        <h2 id="payment-history-heading" className={styles.statusTitle}>{t("historyTitle")}</h2>
+        <p>{t("noRenewal")}</p>
+        <p>{t("extensionNote")}</p>
+        <div className={styles.historyFilters}>
+          <Link href={historyHref(1)} aria-current={!historyFilter ? "page" : undefined}>{receipt("allStatuses")}</Link>
+          {historyStatuses.map((status) => (
+            <Link key={status} href={historyHref(1, status)} aria-current={historyFilter === status ? "page" : undefined}>
+              {receipt(`status.${status}`)}
+            </Link>
+          ))}
+        </div>
+        {historyError ? <p role="alert">{receipt("historyUnavailable")}</p> : history.length === 0 ? (
+          <p>{t("historyEmpty")}</p>
+        ) : (
+          <ul className={styles.historyList}>
+            {history.map((item) => (
+              <li key={item.reference} className={styles.historyRow}>
+                <div>
+                  <time dateTime={item.createdAt}>{new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Accra" }).format(new Date(item.createdAt))}</time>
+                  <p className={styles.historyReference}>{item.reference}</p>
+                </div>
+                <div>{item.plan ?? "—"} <p>{item.method ? receipt(item.method === "card" ? "card" : item.method === "mobile_money" ? "momo" : "provider") : "—"}</p></div>
+                <span>{item.totalPesewas === null ? "—" : `GHS ${(item.totalPesewas / 100).toFixed(2)}`}</span>
+                <span className={styles.historyStatus} data-status={item.status}>{receipt(`status.${historyStatuses.find((entry) => entry === item.status) ?? "pending"}`)}{item.environment === "test" ? " · TEST" : ""}</span>
+                {["success", "refunded", "reversed"].includes(item.status) ? (
+                  <div>
+                    <Link href={`/student/payments/receipt/${encodeURIComponent(item.reference)}`}>{t("viewReceipt")}</Link>
+                    {" · "}
+                    <a href={`/student/payments/receipt/${encodeURIComponent(item.reference)}/pdf`}>{receipt("downloadPdf")}</a>
+                  </div>
+                ) : item.status === "pending" ? (
+                  <Link href={`/student/payments/pending?reference=${encodeURIComponent(item.reference)}`}>{t("checkStatus")}</Link>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+        {historyPages > 1 ? (
+          <div className={styles.historyFilters}>
+            {historyPage > 1 ? <Link href={historyHref(historyPage - 1, historyFilter)}>{receipt("previousPage")}</Link> : null}
+            <span>{historyPage} / {historyPages}</span>
+            {historyPage < historyPages ? <Link href={historyHref(historyPage + 1, historyFilter)}>{receipt("nextPage")}</Link> : null}
+          </div>
+        ) : null}
       </section>
 
       <footer className={styles.pageFoot}>
@@ -103,6 +171,9 @@ async function AccessStatusCard({ access }: { access: StudentAccessSummaryResult
   }
 
   if (access.access.kind === "active") {
+    const active = access.access;
+    const left = Math.max(0, Date.parse(active.expiresAt) - Date.now());
+    const duration = active.startsAt ? Date.parse(active.expiresAt) - Date.parse(active.startsAt) : 0;
     return (
       <section className={cn(styles.statusCard, styles.statusActive)} aria-live="polite">
         <span className={styles.statusIcon} aria-hidden="true">
@@ -114,6 +185,11 @@ async function AccessStatusCard({ access }: { access: StudentAccessSummaryResult
           <p className={styles.statusBody}>
             {t("statusActive", { date: formatDate(access.access.expiresAt, locale) })}
           </p>
+          {active.startsAt ? <p>{formatDate(active.startsAt, locale)} – {formatDate(active.expiresAt, locale)}</p> : null}
+          <p>{t("remainingDays", { days: Math.ceil(left / 86400000) })}</p>
+          {duration > 0 ? <progress aria-label={t("remainingDays", { days: Math.ceil(left / 86400000) })} value={Math.min(left, duration)} max={duration} /> : null}
+          {active.planSlug ? <p><Link href={studentPlanReviewHref(active.planSlug)}>{t("renewPlan", { plan: active.planName })}</Link></p> : null}
+          <p>{t("noRenewal")}</p>
         </div>
       </section>
     );
@@ -212,17 +288,13 @@ function PlanCard({
           </li>
         ))}
       </ul>
-      {isCurrent ? (
-        <span className={styles.planCtaCurrent}>{currentLabel}</span>
-      ) : (
-        <Link
-          href={studentPlanReviewHref(plan.slug)}
-          className={cn(styles.planCta, plan.featured ? styles.planCtaPrimary : styles.planCtaGhost)}
-        >
-          {chooseLabel}
-          <ArrowRight size={14} aria-hidden="true" />
-        </Link>
-      )}
+      <Link
+        href={studentPlanReviewHref(plan.slug)}
+        className={cn(styles.planCta, plan.featured ? styles.planCtaPrimary : styles.planCtaGhost)}
+      >
+        {chooseLabel}
+        <ArrowRight size={14} aria-hidden="true" />
+      </Link>
     </article>
   );
 }

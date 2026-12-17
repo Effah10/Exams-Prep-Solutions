@@ -15,10 +15,10 @@ const METHODS: { id: Method; icon: LucideIcon }[] = [
   { id: "momo", icon: Smartphone },
 ];
 
-/** Presentation-only method picker; selecting a method never starts a transaction. */
-export function CheckoutPaymentMethods() {
+/** Method preference only. Card numbers and Mobile Money PINs are never collected here. */
+export function CheckoutPaymentMethods({ onMethodChange, formId }: { onMethodChange?: (method: "card" | "mobile_money") => void; formId?: string }) {
   const t = useTranslations("student.plans.checkout");
-  const [method, setMethod] = useState<Method>("card");
+  const [method, setMethod] = useState<Method>("momo");
   const name = useId();
   const panelId = useId();
 
@@ -33,10 +33,14 @@ export function CheckoutPaymentMethods() {
           <label key={id} className={styles.method} data-selected={method === id ? "true" : "false"}>
             <input
               type="radio"
-              name={name}
-              value={id}
+              form={formId}
+              name={formId ? "method" : name}
+              value={id === "momo" ? "mobile_money" : id}
               checked={method === id}
-              onChange={() => setMethod(id)}
+              onChange={() => {
+                setMethod(id);
+                onMethodChange?.(id === "card" ? "card" : "mobile_money");
+              }}
               className={styles.methodInput}
               aria-controls={panelId}
             />

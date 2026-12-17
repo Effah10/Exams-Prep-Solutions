@@ -12,7 +12,7 @@ import {
   Sparkles,
   UserRound,
   type LucideIcon,
-} from "lucide-react";
+} from "../../components/ui/server-icons.ts";
 
 import { studentRoutes } from "../constants/routes.ts";
 import { DEFAULT_MOBILE_NAV, parseMobileNav, type MobileNavChoice } from "./mobile-nav.ts";

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import styles from "@/components/public/home-page.module.css";
 import { cn } from "@/utils/cn";
@@ -65,6 +65,7 @@ export function HomeStudySlideshow() {
   const fadeTimerRef = useRef<number | null>(null);
   const holdTimerRef = useRef<number | null>(null);
   const generationRef = useRef(0);
+  const activeRef = useRef(false);
   const loadedRef = useRef(new Set<string>());
   const waitersRef = useRef(new Map<string, Array<(ok: boolean) => void>>());
   const waitTimeoutsRef = useRef(new Map<string, number>());
@@ -88,19 +89,17 @@ export function HomeStudySlideshow() {
     inView && tabVisible && !reducedMotion && workingCount > 1 && incomingIndex === null;
 
   const notifyLoad = useCallback((src: string, ok: boolean) => {
+    if (!activeRef.current) return;
+
     if (ok) {
       loadedRef.current.add(src);
     } else {
-      setFailedSrcs((previous) => {
-        if (previous.has(src)) {
-          return previous;
-        }
-
-        const next = new Set(previous);
+      if (!failedRef.current.has(src)) {
+        const next = new Set(failedRef.current);
         next.add(src);
         failedRef.current = next;
-        return next;
-      });
+        setFailedSrcs(next);
+      }
 
       if (SLIDES[currentRef.current]?.src === src) {
         const fallback = stepToWorking(currentRef.current, 1, failedRef.current);
@@ -269,7 +268,7 @@ export function HomeStudySlideshow() {
 
     const observer = new IntersectionObserver(
       ([entry]) => {
-        setInView(entry.isIntersecting);
+        if (activeRef.current && entry) setInView(entry.isIntersecting);
       },
       { threshold: 0.35 },
     );
@@ -312,22 +311,30 @@ export function HomeStudySlideshow() {
     };
   }, [canAutoplay, currentIndex, failedSrcs, goTo]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    activeRef.current = true;
     const fadeTimer = fadeTimerRef;
     const holdTimer = holdTimerRef;
     const waitTimeouts = waitTimeoutsRef.current;
+    const waiters = waitersRef.current;
 
     return () => {
+      activeRef.current = false;
+      generationRef.current += 1;
       if (fadeTimer.current !== null) {
         window.clearTimeout(fadeTimer.current);
+        fadeTimer.current = null;
       }
 
       if (holdTimer.current !== null) {
         window.clearTimeout(holdTimer.current);
+        holdTimer.current = null;
       }
 
       waitTimeouts.forEach((timeoutId) => window.clearTimeout(timeoutId));
       waitTimeouts.clear();
+      waiters.forEach((pending) => pending.forEach((resolve) => resolve(false)));
+      waiters.clear();
     };
   }, []);
 

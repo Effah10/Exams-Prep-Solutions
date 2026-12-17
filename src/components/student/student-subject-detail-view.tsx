@@ -1,4 +1,4 @@
-import { ArrowLeft, PlayCircle, RotateCcw } from "lucide-react";
+import { ArrowLeft, PlayCircle, RotateCcw } from "@/components/ui/server-icons";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 

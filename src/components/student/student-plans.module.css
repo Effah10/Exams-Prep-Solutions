@@ -526,3 +526,24 @@
     flex: none;
   }
 }
+.history {
+  padding: 1rem;
+  border: 1px solid var(--student-border);
+  border-radius: 1rem;
+  background: var(--student-surface);
+}
+.historyList { margin-top: 1rem; }
+.historyFilters { display: flex; flex-wrap: wrap; gap: .4rem .85rem; margin-block: .8rem; }
+.historyFilters a[aria-current="page"] { font-weight: 700; text-decoration: underline; }
+.historyRow {
+  display: grid;
+  gap: .6rem;
+  padding: .85rem .35rem;
+  border-top: 1px solid var(--student-border);
+}
+.historyReference { overflow-wrap: anywhere; font-size: .8rem; }
+.historyStatus { width: fit-content; border-radius: 1rem; padding: .2rem .6rem; background: var(--student-border); }
+.historyStatus[data-status="success"] { background: var(--student-green-soft); }
+@media (min-width: 960px) {
+  .historyRow { grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) repeat(3, minmax(0, 1fr)); align-items: center; }
+}

@@ -4,7 +4,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isPaidPlanSlug, type PaidPlanSlug } from "@/lib/billing/plans";
 
 export type StudentAccessSummary =
-  | { kind: "active"; planName: string; planSlug: PaidPlanSlug | null; expiresAt: string }
+  | { kind: "active"; planName: string; planSlug: PaidPlanSlug | null; expiresAt: string; startsAt?: string }
   | { kind: "expired"; planName: string; planSlug: PaidPlanSlug | null; expiredAt: string }
   | { kind: "none" };
 
@@ -32,13 +32,25 @@ function planFieldsFromRelation(planRelation: unknown): {
  */
 export async function loadStudentAccessSummary(
   studentId: string,
+  testContext = false,
 ): Promise<StudentAccessSummaryResult> {
   try {
     const supabase = await createSupabaseServerClient();
+    if (testContext) {
+      const { data, error } = await supabase.rpc("billing_my_test_access").maybeSingle();
+      if (error) return { status: "error", code: "test_access_query_failed" };
+      const entitlement = data as { plan_name: string; plan_slug: string; expires_at: string; starts_at: string } | null;
+      if (!entitlement) return { status: "ok", access: { kind: "none" } };
+      return { status: "ok", access: {
+        kind: "active", planName: entitlement.plan_name,
+        planSlug: isPaidPlanSlug(entitlement.plan_slug) ? entitlement.plan_slug : null,
+        expiresAt: entitlement.expires_at, startsAt: entitlement.starts_at,
+      } };
+    }
     const nowIso = new Date().toISOString();
     const { data, error } = await supabase
       .from("subscriptions")
-      .select("expires_at, subscription_plans(name, slug)")
+      .select("starts_at, expires_at, subscription_plans(name, slug)")
       .eq("student_id", studentId)
       .in("status", ["trial", "active"])
       .lte("starts_at", nowIso)
@@ -61,6 +73,7 @@ export async function loadStudentAccessSummary(
             planName: plan.name,
             planSlug: plan.slug,
             expiresAt: data.expires_at,
+            startsAt: data.starts_at,
           },
         };
       }

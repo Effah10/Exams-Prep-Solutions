@@ -52,6 +52,8 @@ export const adminRoutes = {
   support: "/admin/support",
   team: "/admin/team",
   audit: "/admin/audit",
+  payments: "/admin/payments",
+  promotions: "/admin/promotions",
   invite: "/admin/invite",
 } as const;
 
@@ -100,6 +102,8 @@ export const implementedRoutes = [
   adminRoutes.support,
   adminRoutes.team,
   adminRoutes.audit,
+  adminRoutes.payments,
+  adminRoutes.promotions,
   adminRoutes.invite,
 ] as const;
 

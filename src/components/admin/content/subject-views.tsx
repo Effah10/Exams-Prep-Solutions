@@ -1,4 +1,4 @@
-import { BookOpen, FileQuestion, ListTree, NotebookTabs, Plus, Search, SearchX, Settings2 } from "lucide-react";
+import { BookOpen, FileQuestion, ListTree, NotebookTabs, Plus, Search, SearchX, Settings2 } from "@/components/ui/server-icons";
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 

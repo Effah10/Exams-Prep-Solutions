@@ -1,4 +1,4 @@
-import { BookOpen, ListTree, Plus } from "lucide-react";
+import { BookOpen, ListTree, Plus } from "@/components/ui/server-icons";
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 
