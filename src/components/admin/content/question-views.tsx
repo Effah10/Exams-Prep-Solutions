@@ -1,4 +1,4 @@
-import { ArrowLeft, FileQuestion, Layers, Plus, SearchX } from "lucide-react";
+import { ArrowLeft, FileQuestion, Layers, Plus, SearchX } from "@/components/ui/server-icons";
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 

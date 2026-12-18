@@ -1,4 +1,4 @@
-import { LayoutDashboard } from "lucide-react";
+import { LayoutDashboard } from "@/components/ui/server-icons";
 import { getTranslations } from "next-intl/server";
 
 import { adminRoutes } from "@/lib/constants/routes";

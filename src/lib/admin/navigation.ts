@@ -10,7 +10,7 @@ import {
 export const ADMIN_NAV_GROUPS = ["overview", "learning", "people", "operations", "system"] as const;
 export type AdminNavGroup = (typeof ADMIN_NAV_GROUPS)[number];
 
-export type AdminNavItemId = "dashboard" | "subjects" | "questions" | "examPapers" | "tutorSources" | "tutorAnswer" | "students" | "theoryMarking" | "rankings" | "team" | "support" | "audit";
+export type AdminNavItemId = "dashboard" | "subjects" | "questions" | "examPapers" | "tutorSources" | "tutorAnswer" | "students" | "theoryMarking" | "rankings" | "team" | "support" | "audit" | "payments" | "promotions";
 
 export type AdminRouteRequirement = AdminPermission | "team" | "content.draftWrite" | null;
 
@@ -35,6 +35,8 @@ export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
   { id: "rankings", href: adminRoutes.rankings, group: "people", requires: "rankings.moderate" },
   { id: "team", href: adminRoutes.team, group: "people", requires: "team" },
   { id: "support", href: adminRoutes.support, group: "operations", requires: "support.view" },
+  { id: "payments", href: adminRoutes.payments, group: "operations", requires: "payments.view" },
+  { id: "promotions", href: adminRoutes.promotions, group: "operations", requires: "payments.view" },
   { id: "audit", href: adminRoutes.audit, group: "system", requires: "audit.view" },
 ];
 
@@ -80,6 +82,8 @@ const ADMIN_ROUTE_RULES: readonly { pattern: RegExp; requires: AdminRouteRequire
   { pattern: new RegExp(`^/admin/support(/tickets/${ROUTE_ID})?$`), requires: "support.view" },
   { pattern: /^\/admin\/team$/, requires: "team" },
   { pattern: /^\/admin\/audit$/, requires: "audit.view" },
+  { pattern: /^\/admin\/payments$/, requires: "payments.view" },
+  { pattern: /^\/admin\/promotions$/, requires: "payments.view" },
 ];
 
 function normalizeAdminPath(pathname: string) {

@@ -36,6 +36,97 @@
   order: 4;
 }
 
+.promoControls {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 0.4rem 0.85rem;
+}
+
+.promoControls input,
+.promoControls button {
+  min-height: 2.75rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--student-border);
+  border-radius: 0.55rem;
+  background: var(--student-surface);
+}
+
+.promoControls input {
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+
+.promoControls button {
+  flex: 0 0 auto;
+  width: auto;
+  margin: 0;
+}
+
+.receipt {
+  display: grid;
+  gap: 1rem;
+  width: min(100%, 44rem);
+  margin-inline: auto;
+  padding: clamp(1rem, 4vw, 2rem);
+  border: 1px solid var(--student-border);
+  border-radius: 1rem;
+  background: var(--student-surface);
+}
+
+.receiptHeading {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  color: var(--student-green);
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.receipt dd {
+  overflow-wrap: anywhere;
+}
+
+.receiptActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.receiptActions button,
+.receiptActions a:not(.payButton) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: .45rem .85rem;
+  border: 1px solid var(--student-border);
+  border-radius: .6rem;
+}
+
+.receiptBadges { display: flex; flex-wrap: wrap; gap: .5rem; }
+.receiptBadge { width: fit-content; border-radius: 1rem; padding: .25rem .7rem; background: var(--student-green-soft); }
+.receiptTestBadge { background: color-mix(in srgb, #dc9c24 20%, var(--student-surface)); }
+
+@page { size: A4; margin: 16mm; }
+
+@media print {
+  :global(body):has(.receipt) * { visibility: hidden; }
+  .receipt,
+  .receipt * { visibility: visible !important; }
+  .receipt {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    margin: 0;
+    border: 0;
+    color: #102348;
+    background: white;
+  }
+  .receipt [data-receipt-controls] { display: none; }
+}
+
 @media (min-width: 960px) {
   .grid {
     display: grid;

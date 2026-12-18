@@ -1,4 +1,4 @@
-import { ArrowLeft, CircleCheck, Info, TriangleAlert, type LucideIcon } from "lucide-react";
+import { ArrowLeft, CircleCheck, Info, TriangleAlert, type LucideIcon } from "@/components/ui/server-icons";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";

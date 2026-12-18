@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { getFormatter, getTranslations } from "next-intl/server";
 
-import { ArrowLeft, ChevronDown, FileText } from "lucide-react";
+import { ArrowLeft, ChevronDown, FileText } from "@/components/ui/server-icons";
 import { Banner } from "@/components/admin/content/content-parts";
 import { ImportListMenu } from "@/components/admin/import/import-removal";
 import { GuidedImportWizard, type GuidedImportTargetPaper } from "@/components/admin/import/guided-import-wizard";

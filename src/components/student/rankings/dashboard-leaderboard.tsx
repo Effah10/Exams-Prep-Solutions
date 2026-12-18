@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Trophy } from "lucide-react";
+import { Trophy } from "@/components/ui/server-icons";
 import { getLocale, getTranslations } from "next-intl/server";
 
 import { rankingHref } from "@/lib/student/rankings/links";

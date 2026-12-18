@@ -84,6 +84,7 @@ export default async function StudentPlansDevPreview({
       {params.view === "review" ? (
         <StudentPlanReviewView
           planSlug={params.plan}
+          studentId={profile.id}
           account={{
             name: profile.fullName,
             email: params.account === "error" ? null : "ama.mensah@example.com",

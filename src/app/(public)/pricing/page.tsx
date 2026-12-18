@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { PricingPage } from "@/components/public/pricing-page";
 import { getOptionalAuth } from "@/lib/auth/require-user";
 import { getPostAuthPath } from "@/lib/auth/safe-redirect";
+import { feeConfig, isNewCheckoutEnabled } from "@/lib/billing/paystack-config";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("meta");
@@ -15,5 +16,12 @@ export default async function Page() {
   const auth = await getOptionalAuth();
   const signedInHref = auth?.profile.isActive ? getPostAuthPath(auth.profile.role) : undefined;
 
-  return <PricingPage signedInHref={signedInHref} />;
+  return (
+    <PricingPage
+      signedInHref={signedInHref}
+      signedInStudent={auth?.profile.role === "student" && auth.profile.isActive}
+      checkoutEnabled={isNewCheckoutEnabled()}
+      feePolicy={feeConfig().policy}
+    />
+  );
 }

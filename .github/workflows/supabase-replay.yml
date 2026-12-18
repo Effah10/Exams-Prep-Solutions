@@ -40,7 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
-      EPS_LOCAL_SUPABASE_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+      EPS_LOCAL_SUPABASE_DB_URL: postgresql://postgres:postgres@127.0.0.1:55431/postgres
       HELD: /tmp/held-migrations
     steps:
       - uses: actions/checkout@v4
@@ -51,7 +51,7 @@ jobs:
 
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: "2.119.0"
 
       # The live project runs PostgreSQL 17.6; push and PR runs replay on 17 too.
       - name: Match the live Postgres major version
@@ -103,3 +103,4 @@ jobs:
       - name: Stop local Supabase
         if: always()
         run: supabase stop --no-backup
+

@@ -283,7 +283,7 @@ try {
         await admin.goto(base+"/admin/exam-papers/"+mixedPaper+"?tab=details&edit=1");
         const schemePanel = admin.getByTestId("paper-marking-scheme");
         const mode = schemePanel.getByRole("combobox",{name:"Theory",exact:true});
-        const pick = schemePanel.getByRole("combobox",{name:"Number of theory questions students must answer"});
+        const pick = schemePanel.getByRole("combobox",{name:"Questions to answer"});
         await mode.selectOption("choose");
         await pick.selectOption("8");
         assert.equal(await pick.inputValue(),"8");

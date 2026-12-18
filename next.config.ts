@@ -4,10 +4,14 @@ import createNextIntlPlugin from "next-intl/plugin";
 const nextConfig: NextConfig = {
   // Local browser automation sometimes opens 127.0.0.1 while `next dev` advertises localhost.
   allowedDevOrigins: ["127.0.0.1"],
-  serverExternalPackages: ["pdfjs-dist", "@napi-rs/canvas"],
+  serverExternalPackages: ["pdfjs-dist", "@napi-rs/canvas", "pdfkit"],
   // pdf.js reads fonts and the Node fake-worker module by path after the build.
   // The tracer follows pdf.mjs but can omit its sibling pdf.worker.mjs and fonts.
   outputFileTracingIncludes: {
+    "/student/payments/receipt/*/pdf": [
+      "./public/brand/exam-prep-solutions-logo-horizontal.png",
+      "./node_modules/@fontsource/inter/files/inter-latin-*-normal.woff",
+    ],
     "/api/admin/tutor-pdf-page/[originalId]/[page]": [
       "./node_modules/pdfjs-dist/standard_fonts/**/*",
       "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",

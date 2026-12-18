@@ -16,7 +16,7 @@ import {
   UsersRound,
   WalletCards,
   type LucideIcon,
-} from "lucide-react";
+} from "@/components/ui/server-icons";
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 

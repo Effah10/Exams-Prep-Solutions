@@ -1,4 +1,4 @@
-import { FileText, PencilLine, Plus } from "lucide-react";
+import { FileText, PencilLine, Plus } from "@/components/ui/server-icons";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 

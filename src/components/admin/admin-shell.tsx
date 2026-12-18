@@ -2,6 +2,7 @@
 
 import {
   BookOpen,
+  CreditCard,
   ChevronDown,
   ChevronRight,
   ClipboardCheck,
@@ -18,6 +19,7 @@ import {
   NotebookTabs,
   ScrollText,
   Sun,
+  Tag,
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
@@ -63,6 +65,8 @@ const NAV_ICONS: Record<AdminNavItemId, LucideIcon> = {
   team: UsersRound,
   support: LifeBuoy,
   audit: ScrollText,
+  payments: CreditCard,
+  promotions: Tag,
 };
 
 export function AdminShell({ fullName, levelLabel, scopeLabel, theme, navGroups, children }: AdminShellProps) {

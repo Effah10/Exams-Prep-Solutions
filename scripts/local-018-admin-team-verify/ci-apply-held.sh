@@ -12,14 +12,16 @@ case "$url" in
   *) echo "Refusing non-local database URL" >&2; exit 1 ;;
 esac
 
+ready=""
 for i in $(seq 1 60); do
-  ready=$(psql "$url" -tAc "select count(*) from information_schema.columns
+  if ready=$(PGCONNECT_TIMEOUT=3 psql "$url" -v ON_ERROR_STOP=1 -tAc "select count(*) from information_schema.columns
     where table_schema = 'storage' and table_name = 'buckets'
-      and column_name in ('public', 'file_size_limit', 'allowed_mime_types')")
-  if [ "$ready" = "3" ]; then break; fi
+      and column_name in ('public', 'file_size_limit', 'allowed_mime_types')") && [ "$ready" = "3" ]; then
+    break
+  fi
   sleep 2
 done
-if [ "$ready" != "3" ]; then echo "Storage schema did not initialise" >&2; exit 1; fi
+if [ "$ready" != "3" ]; then echo "Local PostgreSQL or the required Storage schema did not become ready" >&2; exit 1; fi
 echo "Storage schema ready"
 
 for f in $(ls "$held"/*.sql | sort); do
