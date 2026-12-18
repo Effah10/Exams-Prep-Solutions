@@ -569,6 +569,7 @@
         "illustrationLabel": "Illustration of WASSCE study tools: an open book, a calculator, a globe, a scroll and a science flask."
       },
       "finder": {
+        "short": {"all":"All","core":"Core","elective":"Electives"},
         "label": "Find a subject",
         "placeholder": "Search by subject name",
         "all": "All subjects",
@@ -1125,7 +1126,7 @@
     }
   },
   "student": {
-    "billing": {"title":"Billing","view":"View Billing","totalPaid":"Total successful payments","retry":"Retry","noMatches":"No payments match this filter."},
+    "billing": {"title":"Billing","view":"View Billing","totalPaid":"Total successful payments","retry":"Retry","noMatches":"No payments match this filter.","description":"Review your subscription, payments and receipts.","choose":"Choose a plan","dateReference":"Date / reference","planMethod":"Plan / method","amount":"Amount","status":"Status","actions":"Actions"},
     "nav": {
       "billing": "Billing",
       "dashboard": "Dashboard",

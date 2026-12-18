@@ -569,6 +569,7 @@
         "illustrationLabel": "Illustration des outils d’étude WASSCE : un livre ouvert, une calculatrice, un globe, un parchemin et un flacon de sciences."
       },
       "finder": {
+        "short": {"all":"Tous","core":"Tronc commun","elective":"Options"},
         "label": "Trouver une matière",
         "placeholder": "Rechercher par nom de matière",
         "all": "Toutes les matières",
@@ -1125,7 +1126,7 @@
     }
   },
   "student": {
-    "billing": {"title":"Facturation","view":"Voir la facturation","totalPaid":"Total des paiements réussis","retry":"Réessayer","noMatches":"Aucun paiement ne correspond à ce filtre."},
+    "billing": {"title":"Facturation","view":"Voir la facturation","totalPaid":"Total des paiements réussis","retry":"Réessayer","noMatches":"Aucun paiement ne correspond à ce filtre.","description":"Consultez votre abonnement, vos paiements et vos reçus.","choose":"Choisir un abonnement","dateReference":"Date / référence","planMethod":"Abonnement / mode","amount":"Montant","status":"Statut","actions":"Actions"},
     "nav": {
       "billing": "Facturation",
       "dashboard": "Tableau de bord",

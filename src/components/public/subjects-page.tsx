@@ -507,7 +507,8 @@ function SubjectsExplorer({
                       aria-pressed={group === filter.id}
                       onClick={() => setGroup(filter.id)}
                     >
-                      {filter.label}
+                      <span className={styles.fullFilterLabel}>{filter.label}</span>
+                      <span className={styles.shortFilterLabel}>{tFinder(`short.${filter.id}`)}</span>
                     </button>
                   ))}
                 </div>

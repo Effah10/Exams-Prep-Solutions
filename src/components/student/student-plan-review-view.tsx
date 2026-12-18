@@ -6,7 +6,7 @@ import { CheckoutReviewForm } from "@/components/student/checkout-review-form";
 import { CheckoutPaymentMethods } from "@/components/student/checkout-payment-methods";
 import { planCopy } from "@/components/student/plan-copy";
 import { PlanIcon } from "@/components/student/student-plans-view";
-import { isNewCheckoutEnabled, paystackEnvironment } from "@/lib/billing/paystack-config";
+import { checkoutDisabledReason, paystackEnvironment } from "@/lib/billing/paystack-config";
 import { isApprovedBillingTester } from "@/lib/billing/test-account";
 import { buildServerQuote } from "@/lib/billing/quote";
 import { resolvePaidPlan } from "@/lib/billing/plans";
@@ -56,8 +56,11 @@ export async function StudentPlanReviewView({ planSlug, account, studentId, camp
   }
 
   const copy = planCopy(tPricing, plan, locale);
-  const checkoutEnabled = isNewCheckoutEnabled(account.email) &&
-    (paystackEnvironment() !== "test" || await isApprovedBillingTester(studentId));
+  const environment = paystackEnvironment();
+  const disabledReason = checkoutDisabledReason(account.email) ??
+    (environment === "test" && !(await isApprovedBillingTester(studentId)) ? "tester_approval_required" : null);
+  const checkoutEnabled = disabledReason === null;
+  if (disabledReason) console.info("[billing] Checkout unavailable", { reason: disabledReason, mode: environment });
   const quoted = await buildServerQuote({ planSlug: plan.slug, studentId });
 
   return (

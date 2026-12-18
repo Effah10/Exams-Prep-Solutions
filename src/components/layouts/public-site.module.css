@@ -366,3 +366,12 @@
     display: none;
   }
 }
+
+@media (max-width: 359px) {
+  .headerInner { padding-inline: .65rem; gap: .35rem; }
+  .logoCompact { gap: .3rem; }
+  .logoCompact > span:last-child { font-size: .8rem; }
+  .brandSurface { width: 11.4rem; }
+  .brandCurve { width: 2rem; }
+  .headerActions { gap: .25rem; }
+}

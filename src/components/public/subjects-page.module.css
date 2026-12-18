@@ -986,3 +986,21 @@
 
   .catalogue { scroll-margin-top: 6rem; }
 }
+
+.shortFilterLabel { display: none; }
+
+@media (max-width: 767px) {
+  .panel { padding: .75rem; border-radius: 1rem; }
+  .panelInner { gap: .55rem; }
+  .filterList { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .2rem; border-radius: .65rem; }
+  .filterThumb, .fullFilterLabel { display: none; }
+  .shortFilterLabel { display: inline; }
+  .filterButton { min-width: 0; min-height: 2.75rem; padding: .15rem .08rem; border-radius: .45rem; line-height: 1.1; overflow-wrap: anywhere; }
+  .filterButton[aria-pressed="true"] { background: #01357b; }
+}
+
+@media (max-width: 767px) {
+  .metaRow { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: .25rem .5rem; }
+  .metaRow > p { margin: 0; }
+  .results { text-align: end; margin-inline-end: 0; }
+}

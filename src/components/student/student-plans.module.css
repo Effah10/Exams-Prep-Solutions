@@ -627,3 +627,48 @@
     align-items: center;
   }
 }
+
+.plansPage { gap: .85rem; }
+.plansPage .planSection { padding: 0; border: 0; background: none; box-shadow: none; }
+.plansPage .planSection::before { display: none; }
+.plansPage .planCard { padding: clamp(.8rem, 1.25vw, 1.15rem); gap: .65rem; }
+.plansPage .includeList { gap: .4rem; }
+.plansPage .statusCard { padding-block: .65rem; }
+.plansPage .activeSummary { align-items: center; }
+.accessMeter a { padding: .38rem .7rem; border: 1px solid var(--student-border); border-radius: .55rem; color: var(--student-ink); background: var(--student-surface); text-decoration: none; }
+.accessMeter a:focus-visible { outline: 2px solid var(--student-green); outline-offset: 2px; }
+.statusCard progress { border: 0; border-radius: 999px; overflow: hidden; background: var(--student-border); }
+.statusCard progress::-webkit-progress-bar { background: var(--student-border); }
+.statusCard progress::-webkit-progress-value { border-radius: 999px; background: var(--student-green); }
+.statusCard progress::-moz-progress-bar { border-radius: 999px; background: var(--student-green); }
+.billingOverview .statusActive { color: #fff; background: linear-gradient(115deg,#08264c,#13465b); border-color: #2b6274; }
+.billingOverview .statusActive :is(.statusTitle,.statusPlan,.statusBody) { color: inherit; }
+.billingOverview .statusActive .statusIcon { background: #e9b956; color: #08264c; }
+.billingHeader .planCta { min-height: 2.5rem; padding: .45rem .8rem; }
+.billingCounts { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .4rem; margin: .6rem 0 0; }
+.billingCounts div { min-width: 0; padding: .38rem .5rem; border: 1px solid var(--student-border); border-radius: .55rem; overflow-wrap: anywhere; }
+.billingCounts dd { margin: 0; font-weight: 750; font-variant-numeric: tabular-nums; }
+.billingEmpty { display: flex; align-items: center; gap: .85rem; padding: .85rem; background: var(--student-green-soft); border-radius: .7rem; }
+.historyRow:nth-child(even) { background: color-mix(in srgb,var(--student-border) 20%,transparent); }
+.historyRow { padding-inline: .5rem; }
+.historyRow a { text-decoration: underline; text-underline-offset: .2em; }
+
+.billingTable { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .875rem; }
+.billingTable th, .billingTable td { padding: .52rem .5rem; text-align: start; overflow-wrap: anywhere; }
+.billingTable th { background: var(--student-green-soft); }
+.billingTable td { border-bottom: 1px solid var(--student-border); }
+.billingTable td p { margin: .15rem 0 0; }
+.billingTable td a { text-decoration: underline; text-underline-offset: .2em; }
+.billingAmount { font-weight: 750; font-variant-numeric: tabular-nums; }
+@media (max-width: 850px) {
+  .billingTable, .billingTable tbody { display: block; }
+  .billingTable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .billingTable tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); padding: .45rem 0; border-bottom: 1px solid var(--student-border); }
+  .billingTable td { border: 0; padding: .3rem .35rem; }
+  .billingTable td:last-child { grid-column: 1 / -1; }
+}
+
+@media (min-width: 760px) {
+  .billingHeader .planCta { width: auto; min-width: 8rem; margin: 0; }
+  .billingOverview { align-items: start; }
+}

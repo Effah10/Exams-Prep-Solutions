@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { requireStudent } from "@/lib/auth/require-student";
 import { fulfilPaymentReference, fulfilZeroValuePayment } from "@/lib/billing/fulfil";
 import { initializePaystackTransaction, PaystackCheckoutEmailError } from "@/lib/billing/paystack-client";
-import { isNewCheckoutEnabled, paystackEnvironment } from "@/lib/billing/paystack-config";
+import { checkoutDisabledReason, paystackEnvironment } from "@/lib/billing/paystack-config";
 import { buildServerQuote } from "@/lib/billing/quote";
 import { isApprovedBillingTester } from "@/lib/billing/test-account";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -43,7 +43,9 @@ export async function startCheckoutAction(
   const preferredMethod = String(formData.get("method") ?? "mobile_money");
   const campaign = String(formData.get("campaign") ?? "").trim().slice(0, 80);
 
-  if (!isNewCheckoutEnabled(user.email)) {
+  const disabledReason = checkoutDisabledReason(user.email);
+  if (disabledReason) {
+    console.info("[billing] Checkout denied", { reason: disabledReason, mode: paystackEnvironment() });
     return { error: "checkout_disabled" };
   }
   if (!user.email) {
