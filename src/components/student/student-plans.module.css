@@ -547,3 +547,83 @@
 @media (min-width: 960px) {
   .historyRow { grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) repeat(3, minmax(0, 1fr)); align-items: center; }
 }
+
+/* Plans and billing use the same compact account surfaces. */
+.topBand {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: .8rem;
+}
+
+.statusCard {
+  height: auto;
+  padding: .85rem 1rem;
+}
+
+.statusCard progress {
+  display: block;
+  width: min(100%, 24rem);
+  height: .65rem;
+  accent-color: var(--student-green);
+  margin-block: .35rem;
+}
+
+.billingHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .65rem;
+}
+
+.billingOverview {
+  display: grid;
+  gap: .8rem;
+}
+
+.billingTotal {
+  font-size: clamp(1.35rem, 1rem + 1vw, 1.9rem);
+  font-weight: 750;
+  margin-block: .35rem;
+}
+
+.historyFilters a {
+  border: 1px solid var(--student-border);
+  border-radius: 999px;
+  padding: .3rem .65rem;
+  font-size: .875rem;
+}
+
+.historyFilters a[aria-current="page"] {
+  background: var(--student-green-soft);
+  text-decoration: none;
+}
+
+.historyRow > * { min-width: 0; overflow-wrap: anywhere; }
+
+@media (min-width: 760px) {
+  .billingOverview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.activeSummary {
+  display: grid;
+  gap: .65rem 1.25rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.accessMeter a {
+  display: inline-block;
+  margin-top: .2rem;
+  color: var(--student-navy);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+
+@media (min-width: 560px) {
+  .topBand .activeSummary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+  }
+}
