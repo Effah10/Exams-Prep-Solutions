@@ -40,7 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
-      EPS_LOCAL_SUPABASE_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+      EPS_LOCAL_SUPABASE_DB_URL: postgresql://postgres:postgres@127.0.0.1:55431/postgres
       HELD: /tmp/held-migrations
     steps:
       - uses: actions/checkout@v4
