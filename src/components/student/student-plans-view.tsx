@@ -33,7 +33,7 @@ export async function StudentPlansView({ access }: { access: StudentAccessSummar
     access.status === "ok" && access.access.kind === "active" ? access.access.planSlug : null;
 
   return (
-    <div className={styles.page}>
+    <div className={cn(styles.page, styles.plansPage)}>
       <div className={styles.topBand}>
         <header className={styles.intro}>
           <p className={styles.eyebrow}>{t("eyebrow")}</p>
@@ -114,16 +114,14 @@ export async function AccessStatusCard({ access }: { access: StudentAccessSummar
           <div>
           <h2 className={styles.statusTitle}>{t("statusTitle")}</h2>
           <p className={styles.statusPlan}>{access.access.planName}</p>
-          <p className={styles.statusBody}>
-            {t("statusActive", { date: formatDate(access.access.expiresAt, locale) })}
-          </p>
+          {!active.startsAt && <p className={styles.statusBody}>{t("statusActive", { date: formatDate(active.expiresAt, locale) })}</p>}
           {active.startsAt ? <p>{formatDate(active.startsAt, locale)} – {formatDate(active.expiresAt, locale)}</p> : null}
           </div>
           <div className={styles.accessMeter}>
           <p>{t("remainingDays", { days: Math.ceil(left / 86400000) })}</p>
           {duration > 0 ? <progress aria-label={t("remainingDays", { days: Math.ceil(left / 86400000) })} value={Math.min(left, duration)} max={duration} /> : null}
           {active.planSlug ? <p><Link href={studentPlanReviewHref(active.planSlug)}>{t("renewPlan", { plan: active.planName })}</Link></p> : null}
-          <p className={styles.statusBody}>{t("noRenewal")}</p>
+
           </div>
         </div>
       </section>

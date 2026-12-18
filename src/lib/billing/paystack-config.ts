@@ -86,16 +86,22 @@ function testTarget() {
     process.env.PAYSTACK_TEST_SUPABASE_URL, flag("PAYSTACK_HOSTED_TEST_ENABLED"));
 }
 
-export function isNewCheckoutEnabled(email?: string | null) {
-  if (!flag("PAYSTACK_CHECKOUT_ENABLED")) return false;
-  const secret = paystackSecretKey();
+export function checkoutDisabledReason(email?: string | null) {
+  if (!flag("PAYSTACK_CHECKOUT_ENABLED")) return "checkout_switch_off";
   const mode = paystackEnvironment();
-  if (paystackMockEnabled()) return mode === "test" && testTarget() === "local";
-  if (mode === "live") {
-    return flag("PAYSTACK_ALLOW_LIVE") && secret.startsWith("sk_live_");
+  const target = testTarget();
+  if (paystackMockEnabled()) return mode === "test" && target === "local" ? null : "mock_outside_local_test";
+  if (mode === "live" && !flag("PAYSTACK_ALLOW_LIVE")) return "live_switch_off";
+  if (!paystackSecretKey().startsWith(mode === "live" ? "sk_live_" : "sk_test_")) return "missing_or_wrong_mode_key";
+  if (mode === "test") {
+    if (target === "blocked") return "test_target_blocked";
+    if (!isPaystackTestAccountAllowed(target, email, process.env.PAYSTACK_TEST_CHECKOUT_EMAILS)) return "tester_outside_allowlist";
   }
-  return secret.startsWith("sk_test_") &&
-    isPaystackTestAccountAllowed(testTarget(), email, process.env.PAYSTACK_TEST_CHECKOUT_EMAILS);
+  return null;
+}
+
+export function isNewCheckoutEnabled(email?: string | null) {
+  return checkoutDisabledReason(email) === null;
 }
 
 export function appBaseUrl() {

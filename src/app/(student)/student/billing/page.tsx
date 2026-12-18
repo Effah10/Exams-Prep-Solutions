@@ -47,8 +47,15 @@ export default async function StudentBillingPage({searchParams}: {
     if (paid.length < 500) break;
   }
 
+  const counts = await Promise.all((["success", "pending", "failed"] as const).map(async (paymentStatus) => {
+    const { count, error } = await supabase.from("payments").select("id", { count: "exact", head: true })
+      .eq("student_id", profile.id).eq("environment", testing ? "test" : "live").eq("status", paymentStatus);
+    return { status: paymentStatus, count: error ? null : count };
+  }));
+
   return (
     <StudentBillingView
+      counts={counts}
       testing={testing}
       totalPaid={totalPaid}
       access={access}

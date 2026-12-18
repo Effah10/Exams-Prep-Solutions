@@ -195,3 +195,18 @@ new checkout switch is disabled. Use the existing production site and database.
 The eight production payment migrations have already been applied. For this UI
 release, use the runbook postflight and compare the recorded subscription
 fingerprints. Skip the migration execution section during deployment.
+
+### Diagnosing disabled checkout
+
+Read the server-only billing log for the disabled reason. It contains a bounded
+reason code and payment mode without an email, student ID, key, or reference.
+Check the checkout switch, key prefix and the LIVE opt-in first. For hosted TEST,
+check the canonical HTTPS app and production database origins, the hosted TEST
+opt-in and the email allowlist, then confirm the student's database approval.
+
+The official Paystack popup resumes a server-initialised transaction with its
+access code. No PAYSTACK_PUBLIC_KEY is required. Configure the server-only
+PAYSTACK_SECRET_KEY and use the callback and webhook URLs above. The selected
+Card or Mobile Money channel is passed to Paystack when the server initialises
+the transaction. Cancellation returns to payment verification and the pending
+recovery screen when the payment has not settled.

@@ -569,6 +569,7 @@
         "illustrationLabel": "Illustrazione degli strumenti di studio WASSCE: un libro aperto, una calcolatrice, un mappamondo, un rotolo e un matraccio scientifico."
       },
       "finder": {
+        "short": {"all":"Tutte","core":"Base","elective":"Opzionali"},
         "label": "Trova una materia",
         "placeholder": "Cerca per nome della materia",
         "all": "Tutte le materie",
@@ -1125,7 +1126,7 @@
     }
   },
   "student": {
-    "billing": {"title":"Fatturazione","view":"Vedi fatturazione","totalPaid":"Totale dei pagamenti riusciti","retry":"Riprova","noMatches":"Nessun pagamento corrisponde al filtro."},
+    "billing": {"title":"Fatturazione","view":"Vedi fatturazione","totalPaid":"Totale dei pagamenti riusciti","retry":"Riprova","noMatches":"Nessun pagamento corrisponde al filtro.","description":"Consulta abbonamento, pagamenti e ricevute.","choose":"Scegli un piano","dateReference":"Data / riferimento","planMethod":"Piano / metodo","amount":"Importo","status":"Stato","actions":"Azioni"},
     "nav": {
       "billing": "Fatturazione",
       "dashboard": "Pannello",
