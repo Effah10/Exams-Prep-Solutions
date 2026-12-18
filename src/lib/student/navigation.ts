@@ -30,6 +30,7 @@ export type StudentNavItemId =
   | "revisionPlan"
   | "aiSupport"
   | "subscription"
+  | "billing"
   | "help"
   | "settings";
 
@@ -59,6 +60,7 @@ export const STUDENT_NAV_PLAN: readonly StudentNavItem[] = [
   { id: "revisionPlan", href: studentRoutes.revisionPlan, group: "workspace", icon: ListChecks, available: true },
   { id: "aiSupport", href: studentRoutes.aiTutor, group: "workspace", icon: Sparkles, available: true },
   { id: "subscription", href: studentRoutes.plans, group: "account", icon: CreditCard, available: true },
+  { id: "billing", href: "/student/billing", group: "account", icon: CreditCard, available: true },
   { id: "help", href: studentRoutes.help, group: "account", icon: HelpCircle, available: true },
   { id: "settings", href: studentRoutes.settings, group: "account", icon: Settings, available: true },
 ] as const;

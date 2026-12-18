@@ -609,3 +609,16 @@
     flex-wrap: wrap;
   }
 }
+
+.summaryCard,
+.paymentCard,
+.accountCard,
+.planCard { min-width: 0; }
+
+.summaryList dd { text-align: end; }
+
+@media (max-width: 479px) {
+  .page { gap: .8rem; padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px)); }
+  .grid { gap: .7rem; }
+  .promoControls input { flex-basis: 7rem; }
+}

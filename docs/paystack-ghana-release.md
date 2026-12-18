@@ -168,3 +168,30 @@ git diff --cached --check
 git commit -m "Complete Paystack Ghana billing release"
 git push origin HEAD:refs/heads/release/paystack-ghana
 ```
+
+## Hostinger payment switches
+
+The checkout button requires a matching key and mode plus the checkout switch.
+Hosted TEST also requires the canonical HTTPS app and Supabase origins, the
+hosted TEST opt-in, an exact sign-in email match, and active database approval.
+The app leaves existing references eligible for reconciliation when only the
+new checkout switch is disabled. Use the existing production site and database.
+
+| Variable | Approved hosted TEST window | Separately approved LIVE launch |
+| --- | --- | --- |
+| NEXT_PUBLIC_APP_URL | https://examsprepsolutions.com | https://examsprepsolutions.com |
+| NEXT_PUBLIC_SUPABASE_URL | Existing production Supabase URL | Same |
+| PAYSTACK_MODE | test | live |
+| PAYSTACK_ALLOW_LIVE | false | true |
+| PAYSTACK_MOCK | false | false |
+| PAYSTACK_HOSTED_TEST_ENABLED | true | false, after settling outstanding TEST references |
+| PAYSTACK_TEST_CHECKOUT_EMAILS | Exact approved sign-in emails, comma separated | Unset |
+| PAYSTACK_SECRET_KEY | Server-side TEST secret | Server-side LIVE secret |
+| PAYSTACK_WEBHOOK_SECRET | Unset to use the TEST secret | Unset to use the LIVE secret |
+| PAYSTACK_CHECKOUT_ENABLED | false until approval, then true during acceptance | false until approval, then true |
+| PAYSTACK_CHANNELS | card,mobile_money | card,mobile_money |
+| PAYSTACK_FEE_POLICY | absorb | absorb |
+
+The eight production payment migrations have already been applied. For this UI
+release, use the runbook postflight and compare the recorded subscription
+fingerprints. Skip the migration execution section during deployment.

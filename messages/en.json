@@ -1125,7 +1125,9 @@
     }
   },
   "student": {
+    "billing": {"title":"Billing","view":"View Billing","totalPaid":"Total successful payments","retry":"Retry","noMatches":"No payments match this filter."},
     "nav": {
+      "billing": "Billing",
       "dashboard": "Dashboard",
       "subjects": "Subjects",
       "practice": "Practice",

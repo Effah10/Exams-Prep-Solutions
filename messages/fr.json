@@ -1125,7 +1125,9 @@
     }
   },
   "student": {
+    "billing": {"title":"Facturation","view":"Voir la facturation","totalPaid":"Total des paiements réussis","retry":"Réessayer","noMatches":"Aucun paiement ne correspond à ce filtre."},
     "nav": {
+      "billing": "Facturation",
       "dashboard": "Tableau de bord",
       "subjects": "Matières",
       "practice": "Entraînement",
