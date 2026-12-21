@@ -622,3 +622,69 @@
   .grid { gap: .7rem; }
   .promoControls input { flex-basis: 7rem; }
 }
+
+/* Receipt and confirmation share the invoice proportions and portal tokens. */
+.receipt {
+  width: min(100%, 68rem);
+  min-width: 0;
+  gap: clamp(1rem, 2.5vw, 1.65rem);
+  padding: clamp(.9rem, 3vw, 2rem);
+  overflow-wrap: anywhere;
+}
+
+.confirmationBanner,
+.invoiceHeader {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .85rem 1.25rem;
+}
+
+.confirmationBanner {
+  padding: clamp(.85rem, 2vw, 1.5rem);
+  border: 1px solid var(--student-border);
+  border-radius: .85rem;
+  background: var(--student-green-soft);
+}
+
+.confirmationBanner > svg { flex-shrink: 0; color: var(--student-green); }
+.confirmationBanner h1 { font-size: clamp(1.35rem, 2.5vw, 2rem); font-weight: 750; margin-bottom: .45rem; }
+.confirmationAmount { margin-inline-start: auto; }
+.confirmationAmount dd { font-size: clamp(1.45rem, 3vw, 2rem); font-weight: 750; }
+.confirmationFacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+.confirmationFacts > div { padding: .7rem .85rem; border: 1px solid var(--student-border); border-radius: .65rem; }
+.confirmationFacts dt, .invoiceFacts dt, .invoiceEmail, .invoiceNote { color: var(--student-muted); font-size: .875rem; }
+.confirmationFacts dd, .invoiceFacts dd { margin-top: .25rem; font-weight: 650; }
+.invoiceHeader { justify-content: space-between; padding-bottom: 1rem; border-bottom: 1px solid var(--student-border); }
+.invoiceBrand img { max-width: 100%; margin-bottom: .4rem; background: white; border-radius: .3rem; }
+.invoiceBrand p { font-size: .875rem; color: var(--student-muted); }
+.invoiceHeader .receiptBadges { margin-top: .45rem; }
+.invoiceGrid, .invoiceDetails { display: grid; align-items: start; gap: 1rem; min-width: 0; }
+.invoiceGrid section { min-width: 0; padding: clamp(.75rem, 2vw, 1.15rem); border: 1px solid var(--student-border); border-radius: .75rem; }
+.invoiceGrid h2 { margin-bottom: .8rem; font-size: 1rem; font-weight: 750; }
+.invoiceFacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.invoiceFacts code { font-size: .84em; overflow-wrap: anywhere; }
+.invoiceEmail { display: block; font-weight: 400; }
+.invoiceNote { margin-top: .65rem; }
+.invoiceAmounts { background: color-mix(in srgb, var(--student-green-soft) 40%, var(--student-surface)); }
+.receipt .receiptActions { padding-top: .85rem; border-top: 1px solid var(--student-border); }
+.receipt .receiptActions .payButton { width: auto; padding-inline: 1rem; }
+
+@media (min-width: 768px) {
+  .confirmationFacts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .invoiceGrid { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+}
+
+@media (max-width: 479px) {
+  .confirmationAmount { flex-basis: 100%; margin-inline-start: 0; }
+  .receipt .receiptActions .payButton { width: 100%; }
+  .invoiceFacts { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media print {
+  .receipt[data-print-payment-receipt] { width: 100%; max-width: none; padding: 0; }
+  .receipt[data-print-payment-receipt] [data-receipt-controls] { display: none; }
+  .invoiceGrid section { break-inside: avoid; border-color: #c4ceda; background: white; }
+  .invoiceGrid :is(dt,dd,p,h2), .invoiceBrand p { color: #102348; }
+  .invoiceHeader { break-after: avoid; }
+}
