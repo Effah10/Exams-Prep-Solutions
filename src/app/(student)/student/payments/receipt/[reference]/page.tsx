@@ -52,20 +52,23 @@ export default async function PaymentReceiptPage({
   const amount = formatPesewasLabel(breakdown.totalPesewas ?? data.total_pesewas ?? Math.round(Number(data.amount) * 100));
   const method = t(data.payment_channel === "mobile_money" ? "momo" : data.payment_channel === "card" ? "card" : "provider");
 
+  const paidDate = data.paid_at ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Accra" }).format(new Date(data.paid_at)) : "—";
+  const paymentMode = <strong className={styles.receiptBadge + (data.environment === "test" ? " " + styles.receiptTestBadge : "")}>{t(data.environment === "test" ? "testMode" : "liveMode")}</strong>;
+
   if (confirmed) {
     const plans = await getTranslations("student.plans");
     return (
       <article className={styles.receipt}>
         <StudentBreadcrumb items={[{ label: nav("subscription"), href: "/student/plans" }, { label: t("paymentConfirmed") }]} />
-        <header className={styles.receiptHeading}>
-          <CheckCircle2 size={28} aria-hidden="true" />
-          <h1>{t("paymentConfirmed")}</h1>
+        <header className={styles.confirmationBanner}>
+          <CheckCircle2 size={40} aria-hidden="true" />
+          <div><h1>{t("paymentConfirmed")}</h1>{paymentMode}</div>
+          <dl className={styles.confirmationAmount}><dt>{t("total")}</dt><dd>{amount}</dd></dl>
         </header>
-        {data.environment === "test" ? <strong className={`${styles.receiptBadge} ${styles.receiptTestBadge}`}>TEST MODE</strong> : null}
-        <dl className={styles.summaryList}>
-          <div className={styles.totalRow}><dt>{t("total")}</dt><dd>{amount}</dd></div>
+        <dl className={styles.confirmationFacts}>
           <div><dt>{t("plan")}</dt><dd>{planName ?? breakdown.plan}</dd></div>
-          <div><dt>{method}</dt><dd>{data.paid_at ? formatDate(data.paid_at, locale) : "—"}</dd></div>
+          <div><dt>{t("methodLabel")}</dt><dd>{method}</dd></div>
+          <div><dt>{t("dateLabel")}</dt><dd>{paidDate}</dd></div>
           <div><dt>{t("expires")}</dt><dd>{data.access_expires_at ? formatDate(data.access_expires_at, locale) : "—"}</dd></div>
         </dl>
         <p>{t("carryForward")}</p>
@@ -81,56 +84,74 @@ export default async function PaymentReceiptPage({
   return (
     <article className={styles.receipt} data-print-payment-receipt>
       <StudentBreadcrumb items={[{ label: nav("subscription"), href: "/student/plans" }, { label: t("title") }]} />
-      <Image src="/brand/exam-prep-solutions-logo-horizontal.png" alt="Exam Prep Solutions" width={180} height={48} style={{ height: "auto" }} />
-      <p>J.S AKOTO ENTERPRISE · Paystack</p>
-      <header className={styles.receiptHeading}>
-        {data.status === "success" ? <CheckCircle2 size={24} aria-hidden="true" /> : null}
-        <h1>{t("title")}</h1>
+      <header className={styles.invoiceHeader}>
+        <div className={styles.invoiceBrand}>
+          <Image src="/brand/exam-prep-solutions-logo-horizontal.png" alt="Exam Prep Solutions" width={220} height={59} style={{ height: "auto" }} />
+          <p>J.S AKOTO ENTERPRISE · Paystack</p>
+        </div>
+        <div>
+          <div className={styles.receiptHeading}>
+            {data.status === "success" ? <CheckCircle2 size={24} aria-hidden="true" /> : null}
+            <h1>{t("title")}</h1>
+          </div>
+          <div className={styles.receiptBadges}>
+            <strong className={styles.receiptBadge}>{t(`status.${data.status as "success" | "refunded" | "reversed"}`)}</strong>
+            {paymentMode}
+          </div>
+        </div>
       </header>
-      <div className={styles.receiptBadges}>
-        <strong className={styles.receiptBadge}>{t(`status.${data.status as "success" | "refunded" | "reversed"}`)}</strong>
-        {data.environment === "test" ? <strong className={`${styles.receiptBadge} ${styles.receiptTestBadge}`}>TEST MODE</strong> : null}
+      <div className={styles.invoiceGrid}>
+        <div className={styles.invoiceDetails}>
+          <section>
+            <h2>{t("transactionDetails")}</h2>
+            <dl className={styles.invoiceFacts}>
+              <div><dt>{t("customerLabel")}</dt><dd>{profile.fullName}{user.email && <span className={styles.invoiceEmail}>{user.email}</span>}</dd></div>
+              <div><dt>{t("dateLabel")}</dt><dd>{paidDate}</dd></div>
+              <div><dt>{t("methodLabel")}</dt><dd>{method}</dd></div>
+              <div><dt>{t("reference")}</dt><dd><code>{data.reference}</code></dd></div>
+            </dl>
+          </section>
+          <section>
+            <h2>{t("subscriptionLabel")}</h2>
+            <dl className={styles.invoiceFacts}>
+              <div>
+                <dt>{t("plan")}</dt>
+                <dd>{planName ?? breakdown.plan}</dd>
+              </div>
+              <div>
+                <dt>{t("starts")}</dt>
+                <dd>{data.access_starts_at ? formatDate(data.access_starts_at, locale) : "—"}</dd>
+              </div>
+              <div>
+                <dt>{t("expires")}</dt>
+                <dd>{data.access_expires_at ? formatDate(data.access_expires_at, locale) : "—"}</dd>
+              </div>
+            </dl>
+            <p className={styles.invoiceNote}>{t("noRenewal")}</p>
+          </section>
+        </div>
+        <section className={styles.invoiceAmounts}>
+          <h2>{t("paymentBreakdown")}</h2>
+          <dl className={styles.summaryList}>
+            <div>
+              <dt>{t("price")}</dt>
+              <dd>{formatPesewasLabel(breakdown.planPricePesewas ?? data.plan_price_pesewas ?? 0)}</dd>
+            </div>
+            <div>
+              <dt>{t("discount")}</dt>
+              <dd>{formatPesewasLabel(breakdown.discountPesewas ?? data.discount_pesewas ?? 0)}</dd>
+            </div>
+            <div>
+              <dt>{t("fee")}</dt>
+              <dd>{formatPesewasLabel(breakdown.feePesewas ?? data.fee_pesewas ?? 0)}</dd>
+            </div>
+            <div className={styles.totalRow}>
+              <dt>{t("total")}</dt>
+              <dd>{amount}</dd>
+            </div>
+          </dl>
+        </section>
       </div>
-      <p>{profile.fullName} · {user.email}</p>
-      {data.paid_at ? <time dateTime={data.paid_at}>{new Intl.DateTimeFormat(locale, {
-        dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Accra",
-      }).format(new Date(data.paid_at))}</time> : null}
-      {data.payment_channel ? <p>{method}</p> : null}
-      <dl className={styles.summaryList}>
-        <div>
-          <dt>{t("plan")}</dt>
-          <dd>{planName ?? breakdown.plan}</dd>
-        </div>
-        <div>
-          <dt>{t("price")}</dt>
-          <dd>{formatPesewasLabel(breakdown.planPricePesewas ?? data.plan_price_pesewas ?? 0)}</dd>
-        </div>
-        <div>
-          <dt>{t("discount")}</dt>
-          <dd>{formatPesewasLabel(breakdown.discountPesewas ?? data.discount_pesewas ?? 0)}</dd>
-        </div>
-        <div>
-          <dt>{t("fee")}</dt>
-          <dd>{formatPesewasLabel(breakdown.feePesewas ?? data.fee_pesewas ?? 0)}</dd>
-        </div>
-        <div className={styles.totalRow}>
-          <dt>{t("total")}</dt>
-          <dd>{amount}</dd>
-        </div>
-        <div>
-          <dt>{t("reference")}</dt>
-          <dd>{data.reference}</dd>
-        </div>
-        <div>
-          <dt>{t("starts")}</dt>
-          <dd>{data.access_starts_at ? formatDate(data.access_starts_at, locale) : "—"}</dd>
-        </div>
-        <div>
-          <dt>{t("expires")}</dt>
-          <dd>{data.access_expires_at ? formatDate(data.access_expires_at, locale) : "—"}</dd>
-        </div>
-      </dl>
-      <p>{t("noRenewal")}</p>
       <div data-receipt-controls className={styles.receiptActions}>
         <ReceiptControls reference={data.reference} />
         {data.status === "success" && (
