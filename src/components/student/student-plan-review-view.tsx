@@ -149,7 +149,6 @@ export async function StudentPlanReviewView({ planSlug, account, studentId, camp
             <h2 id="checkout-summary" className={styles.cardTitle}>
               {tc("summaryTitle")}
             </h2>
-            <p>{tc("accessPeriod", { period: copy.duration })}</p>
             {quoted.ok ? (
               <CheckoutReviewForm
                 planSlug={plan.slug}

@@ -210,3 +210,13 @@ PAYSTACK_SECRET_KEY and use the callback and webhook URLs above. The selected
 Card or Mobile Money channel is passed to Paystack when the server initialises
 the transaction. Cancellation returns to payment verification and the pending
 recovery screen when the payment has not settled.
+
+### TEST to LIVE handover
+
+1. Disable new checkout while still in TEST mode. Match the existing Paystack TEST references and amounts against the application payment records. Reconcile any outstanding references or refunds before replacing the TEST key. Confirm the hosted webhook response and the corresponding application event and entitlement records independently of the browser return.
+2. Export or record the TEST acceptance evidence before revoking tester approval. Revoke active approvals using the maintenance procedure above and keep the history. The database entitlement gate checks active tester approval independently of the application mode, so changing Hostinger variables alone does not retire TEST access. Verify that an existing genuine subscription still grants access and a TEST-only account loses access.
+3. Apply the LIVE environment column above with checkout still disabled. Keep the current production Supabase configuration and the verified Resend sender, server key and scheduler secret. Keep the protected scheduler on the same URL. Clear the TEST-only checkout allowlist and disable hosted TEST opt-in after reconciliation.
+4. Confirm Paystack has activated the Ghana merchant account and enabled both channels. Register the documented webhook URL in LIVE mode. This integration verifies the raw body using the X-Paystack-Signature header and the LIVE API secret when PAYSTACK_WEBHOOK_SECRET is unset. Keep the dedicated Paystack-Signature credential separate from this existing verifier.
+5. With checkout disabled, verify ordinary account access, LIVE-only student history, administrator revenue and scheduler health. Enable new LIVE checkout only after owner approval. Disable just PAYSTACK_CHECKOUT_ENABLED to pause new payments without interrupting LIVE verification or delivery for existing references.
+
+The official InlineJS access-code flow handles Mobile Money provider and phone entry in Paystack. The separate Charge API accepts these values but would change the payment flow. Card details remain within Paystack.

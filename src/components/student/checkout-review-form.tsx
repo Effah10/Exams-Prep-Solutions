@@ -48,6 +48,15 @@ export function CheckoutReviewForm({
   const [approvedTotal, setApprovedTotal] = useState(initialQuote.totalPesewas);
   const [state, action, pending] = useActionState(startCheckoutAction, {} as CheckoutActionState);
   const opened = useRef<string | null>(null);
+  const submitting = useRef(false);
+  const applyingPromo = useRef(false);
+  const [promoPending, setPromoPending] = useState(false);
+  const awaitingPayment = Boolean(state.authorizationUrl) || state.error === "payment_pending";
+  const checkoutBlocked = !checkoutEnabled || awaitingPayment || pending || promoPending || Boolean(quote.promoProblem);
+
+  useEffect(() => {
+    submitting.current = false;
+  }, [state]);
   useEffect(() => {
     const { authorizationUrl, accessCode, reference } = state;
     if (!authorizationUrl || !reference || opened.current === reference) return;
@@ -94,23 +103,45 @@ export function CheckoutReviewForm({
   }, [state, t]);
 
   async function applyPromo() {
-    const response = await fetch("/api/payments/quote", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ plan: planSlug, promoCode }),
-    });
-    const payload = (await response.json()) as { ok?: boolean; quote?: QuoteView; reason?: string };
-    if (!payload.ok || !payload.quote) {
+    if (applyingPromo.current || submitting.current || awaitingPayment) return;
+    applyingPromo.current = true;
+    setPromoPending(true);
+    try {
+      const response = await fetch("/api/payments/quote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ plan: planSlug, promoCode }),
+      });
+      const payload = (await response.json()) as { ok?: boolean; quote?: QuoteView };
+      if (!response.ok || !payload.ok || !payload.quote) {
+        setPromoMessage(t("payError"));
+        return;
+      }
+      setQuote(payload.quote);
+      setApprovedTotal(payload.quote.totalPesewas);
+      setPromoMessage(payload.quote.promoProblem ? t(promoMessageKey(payload.quote.promoProblem)) : payload.quote.promoCode ? t("promoApplied") : null);
+    } catch {
       setPromoMessage(t("payError"));
-      return;
+    } finally {
+      applyingPromo.current = false;
+      setPromoPending(false);
     }
-    setQuote(payload.quote);
-    setApprovedTotal(payload.quote.totalPesewas);
-    setPromoMessage(payload.quote.promoProblem ? t(promoMessageKey(payload.quote.promoProblem)) : payload.quote.promoCode ? t("promoApplied") : null);
   }
 
   return (
-    <form id={formId} action={action} className={styles.summaryCard}>
+    <form
+      id={formId}
+      action={action}
+      className={styles.summaryForm}
+      aria-busy={pending || promoPending}
+      onSubmit={(event) => {
+        if (checkoutBlocked || submitting.current || applyingPromo.current) {
+          event.preventDefault();
+          return;
+        }
+        submitting.current = true;
+      }}
+    >
       {checkoutEnabled ? <Script src="https://js.paystack.co/v2/inline.js" strategy="afterInteractive" /> : null}
       <input type="hidden" name="plan" value={planSlug} />
       <input type="hidden" name="promoCode" value={promoCode} />
@@ -125,10 +156,11 @@ export function CheckoutReviewForm({
           id="promo-code"
           value={promoCode}
           onChange={(event) => setPromoCode(event.target.value)}
+          disabled={pending || promoPending || awaitingPayment}
           autoComplete="off"
           spellCheck={false}
         />
-        <button type="button" className={styles.changePlan} onClick={() => void applyPromo()}>
+        <button type="button" className={styles.changePlan} disabled={pending || promoPending || awaitingPayment} onClick={() => void applyPromo()}>
           {t("applyPromo")}
         </button>
       </div>
@@ -161,7 +193,7 @@ export function CheckoutReviewForm({
         </p>
       ) : null}
       {checkoutEnabled ? (
-        <button type="submit" className={styles.payButton} disabled={pending || !!state.authorizationUrl || Boolean(quote.promoProblem)}>
+        <button type="submit" className={styles.payButton} disabled={checkoutBlocked}>
           {pending ? t("starting") : needsApproval ? t("approveAmount", { amount: formatPesewasLabel(shownTotal) }) : t("payAmount", { amount: formatPesewasLabel(shownTotal) })}
         </button>
       ) : (
