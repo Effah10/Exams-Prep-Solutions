@@ -36,12 +36,22 @@
   order: 4;
 }
 
+.summaryForm {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.summaryForm > p,
+.summaryForm > label {
+  margin: 0;
+}
+
 .promoControls {
   display: flex;
   align-items: stretch;
   flex-wrap: wrap;
   gap: 0.5rem;
-  margin-block: 0.4rem 0.85rem;
+  margin-block: 0 0.35rem;
 }
 
 .promoControls input,
@@ -277,7 +287,7 @@
   align-items: center;
   gap: 0.7rem;
   min-height: 4rem;
-  padding: 0.8rem 0.9rem;
+  padding: 0.65rem 0.75rem;
   border: 1.5px solid var(--student-border);
   border-radius: 0.85rem;
   background: var(--student-surface);

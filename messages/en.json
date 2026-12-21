@@ -1859,7 +1859,7 @@
         "cardPanelTitle": "Secure card entry",
         "cardPanelBody": "You will enter your card details on the payment provider’s secure page when checkout opens. We never ask for your card number, CVV or PIN here. If Paystack offers currency conversion, choose Pay in GHS instead to pay in Ghana cedis.",
         "momoPanelTitle": "Approve on your phone",
-        "momoPanelBody": "You will confirm the payment on your phone through the payment provider when checkout opens. Never share your Mobile Money PIN or OTP.",
+        "momoPanelBody": "Choose your network and enter your Ghanaian mobile number in Paystack, then approve on your phone. Never share your PIN or OTP.",
         "selectedPlan": "Selected plan",
         "changePlan": "Change plan",
         "includedToggle": "What’s included",
