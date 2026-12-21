@@ -53,6 +53,16 @@ export async function StudentBillingView({ access, history = [], historyPage = 1
           <dl className={styles.billingCounts}>{counts.map(({status, count}) => <div key={status}><dt>{receipt(`status.${status}`)}</dt><dd>{count === null ? "—" : new Intl.NumberFormat(locale).format(count)}</dd></div>)}</dl>
         </section>
       </div>
+      {access.status === "ok" && access.access.kind === "active" && Boolean(access.access.upcoming?.length) ? (
+        <section className={styles.history} aria-labelledby="upcoming-access">
+          <h2 id="upcoming-access" className={styles.statusTitle}>{billing("upcomingAccess")}</h2>
+          <ul>
+            {access.access.upcoming?.map(({ startsAt, expiresAt }) => (
+              <li key={startsAt}>{new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "Africa/Accra" }).formatRange(new Date(startsAt), new Date(expiresAt))}</li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <section className={styles.history} aria-labelledby="payment-history-heading">
         <h2 id="payment-history-heading" className={styles.statusTitle}>{t("historyTitle")}</h2>
         <div className={styles.historyFilters}>

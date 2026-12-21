@@ -1,5 +1,6 @@
 "use server";
 
+import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 
 import { requireAdminPermission } from "@/lib/admin/access";
@@ -15,41 +16,54 @@ function read(formData: FormData, key: string) {
 export async function createPromotionAction(formData: FormData) {
   const gate = await requireAdminPermission("payments.view");
   if (!gate.ok) return;
+  const id = read(formData, "id");
   const code = read(formData, "code");
   const name = read(formData, "name");
   const discountType = read(formData, "discountType") === "fixed" ? "fixed" : "percent";
   const plans = ["weekly", "monthly", "yearly"].filter((plan) => formData.get(`plan_${plan}`) === "on");
-  if (!code || !name || plans.length === 0) return;
+  const percent = Number(read(formData, "percentOff"));
+  const amount = Number(read(formData, "amountOffGhs"));
+  const starts = read(formData, "startsAt");
+  const ends = read(formData, "endsAt");
+  const startsAt = starts ? Date.parse(starts + "Z") : Date.now();
+  const endsAt = ends ? Date.parse(ends + "Z") : null;
+  const usageLimit = read(formData, "usageLimit") ? Number(read(formData, "usageLimit")) : null;
+  const perStudentLimit = read(formData, "perStudentLimit") ? Number(read(formData, "perStudentLimit")) : null;
+  const validLimit = (value: number | null) => value === null || (Number.isInteger(value) && value > 0 && value <= 2147483647);
+  if ((!id && !code) || !name || plans.length === 0 || !Number.isFinite(startsAt) ||
+      (endsAt !== null && (!Number.isFinite(endsAt) || endsAt <= startsAt)) ||
+      !validLimit(usageLimit) || !validLimit(perStudentLimit) ||
+      (discountType === "percent" ? !(percent > 0 && percent <= 100) : !(amount >= 0.01 && amount <= 21474836.47))) {
+    redirect("/admin/promotions?notice=invalid" + (id ? "&edit=" + encodeURIComponent(id) : ""));
+  }
 
   const admin = createSupabaseAdminClient();
-  const { data, error } = await admin
-    .from("promotion_campaigns")
-    .insert({
-      name,
-      code,
-      discount_type: discountType,
-      percent_off: discountType === "percent" ? Number(read(formData, "percentOff")) : null,
-      amount_off_pesewas: discountType === "fixed" ? ghsToPesewas(Number(read(formData, "amountOffGhs"))) : null,
-      eligible_plans: plans,
-      starts_at: read(formData, "startsAt") || new Date().toISOString(),
-      ends_at: read(formData, "endsAt") || null,
-      usage_limit: read(formData, "usageLimit") ? Number(read(formData, "usageLimit")) : null,
-      per_student_limit: read(formData, "perStudentLimit") ? Number(read(formData, "perStudentLimit")) : null,
-      status: "active",
-      created_by: gate.auth.profile.id,
-    })
-    .select("id")
-    .single();
+  const values = {
+    name,
+    discount_type: discountType,
+    percent_off: discountType === "percent" ? percent : null,
+    amount_off_pesewas: discountType === "fixed" ? ghsToPesewas(amount) : null,
+    eligible_plans: plans,
+    starts_at: new Date(startsAt).toISOString(),
+    ends_at: endsAt === null ? null : new Date(endsAt).toISOString(),
+    usage_limit: usageLimit,
+    per_student_limit: perStudentLimit,
+  };
+  const mutation = id
+    ? admin.from("promotion_campaigns").update(values).eq("id", id)
+    : admin.from("promotion_campaigns").insert({ ...values, code, status: "active", created_by: gate.auth.profile.id });
+  const { data, error } = await mutation.select("id, code").single();
 
-  if (error || !data) return;
+  if (error || !data) redirect("/admin/promotions?notice=failed" + (id ? "&edit=" + encodeURIComponent(id) : ""));
   await writeAuditLog({
     adminId: gate.auth.profile.id,
-    action: "create_promotion",
+    action: id ? "update_promotion" : "create_promotion",
     entityType: "promotion_campaign",
     entityId: data.id,
-    metadata: { code: code.toLowerCase(), discountType },
+    metadata: { code: data.code.toLowerCase(), discountType },
   });
   revalidatePath("/admin/promotions");
+  redirect("/admin/promotions?notice=saved");
 }
 
 export async function updatePromotionStatusAction(formData: FormData) {
@@ -59,7 +73,8 @@ export async function updatePromotionStatusAction(formData: FormData) {
   const status = read(formData, "status");
   if (!id || !["active", "paused", "expired"].includes(status)) return;
   const admin = createSupabaseAdminClient();
-  await admin.from("promotion_campaigns").update({ status }).eq("id", id);
+  const { data, error } = await admin.from("promotion_campaigns").update({ status }).eq("id", id).select("id").maybeSingle();
+  if (error || !data) redirect("/admin/promotions?notice=failed");
   await writeAuditLog({
     adminId: gate.auth.profile.id,
     action: status === "paused" ? "pause_promotion" : status === "expired" ? "expire_promotion" : "activate_promotion",
@@ -68,4 +83,5 @@ export async function updatePromotionStatusAction(formData: FormData) {
     metadata: { status },
   });
   revalidatePath("/admin/promotions");
+  redirect("/admin/promotions?notice=saved");
 }

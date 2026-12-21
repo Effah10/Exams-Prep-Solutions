@@ -698,3 +698,19 @@
   .invoiceGrid :is(dt,dd,p,h2), .invoiceBrand p { color: #102348; }
   .invoiceHeader { break-after: avoid; }
 }
+
+.paymentOutcome {
+  display: grid;
+  gap: 1rem;
+  width: min(100%, 60rem);
+  margin-inline: auto;
+  padding: clamp(1rem, 4vw, 2.25rem);
+  border: 1px solid var(--student-border);
+  border-radius: 1rem;
+  background: var(--student-surface);
+}
+.paymentOutcome header, .outcomeActions { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
+.paymentOutcome h1 { font-size: clamp(1.25rem, 3vw, 1.8rem); font-weight: 750; }
+.paymentOutcome dl { padding: .8rem; border: 1px solid var(--student-border); border-radius: .55rem; }
+.paymentOutcome dd { font-weight: 650; overflow-wrap: anywhere; }
+.outcomeActions { padding-top: .8rem; border-top: 1px solid var(--student-border); }

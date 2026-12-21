@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 
+import styles from "./student-checkout.module.css";
 import { checkPaymentStatusAction } from "@/lib/billing/checkout-actions";
 
 export function PaymentStatusCheck({ reference }: { reference: string }) {
@@ -16,24 +17,28 @@ export function PaymentStatusCheck({ reference }: { reference: string }) {
     <div>
       <button
         type="button"
+        className={styles.changePlan}
         disabled={pending}
         onClick={() => {
           setPending(true);
           void checkPaymentStatusAction(reference).then((result) => {
             setPending(false);
-            if (result.status === "success") {
+            if (result.ok && result.status === "success") {
               router.push(`/student/payments/receipt/${encodeURIComponent(reference)}`);
               return;
             }
-            if (result.pending || result.status === "pending") {
+            if (result.ok && (result.pending || result.status === "pending")) {
               setMessage(t("waitingBody"));
               return;
             }
-            setMessage(result.status === "abandoned" ? t("cancelled") : t("failed"));
+            setMessage(result.status === "abandoned" ? t("cancelled") : result.status === "failed" ? t("failed") : t("verificationUnavailable"));
+          }).catch(() => {
+            setPending(false);
+            setMessage(t("verificationUnavailable"));
           });
         }}
       >
-        {t("checkStatus")}
+        {pending ? t("checkingStatus") : t("checkStatus")}
       </button>
       {message ? <p role="status">{message}</p> : null}
     </div>

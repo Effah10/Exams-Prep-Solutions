@@ -1126,7 +1126,7 @@
     }
   },
   "student": {
-    "billing": {"title":"Billing","view":"View Billing","totalPaid":"Total successful payments","retry":"Retry","noMatches":"No payments match this filter.","description":"Review your subscription, payments and receipts.","choose":"Choose a plan","dateReference":"Date / reference","planMethod":"Plan / method","amount":"Amount","status":"Status","actions":"Actions"},
+    "billing": {"title":"Billing","view":"View Billing","upcomingAccess":"Upcoming purchased periods","totalPaid":"Total successful payments","retry":"Retry","noMatches":"No payments match this filter.","description":"Review your subscription, payments and receipts.","choose":"Choose a plan","dateReference":"Date / reference","planMethod":"Plan / method","amount":"Amount","status":"Status","actions":"Actions"},
     "nav": {
       "billing": "Billing",
       "dashboard": "Dashboard",
@@ -1889,6 +1889,8 @@
         "feeUnconfirmed": "Checkout is waiting for the confirmed processing fee rate.",
         "waitingTitle": "Waiting for payment confirmation",
         "waitingBody": "Waiting for payment confirmation. Do not start another payment while this one may still succeed.",
+        "checkingStatus": "Checking payment status…",
+        "verificationUnavailable": "Payment verification is temporarily unavailable. Check the existing payment again before making another payment.",
         "paymentNotCompleted": "Payment was not completed",
         "cancelled": "Checkout was cancelled.",
         "failed": "The payment failed.",
@@ -7389,6 +7391,11 @@
     },
     "payments": {
       "exportCsv": "Export CSV",
+      "clearFilters": "Clear filters",
+      "gross": "Gross collections",
+      "net": "Net collections",
+      "collectionsBasis": "Gross includes successful, fully refunded and reversed transactions. Net excludes full refunds and reversals. Figures use the selected filters and do not represent settlement after fees.",
+      "empty": "No transactions match these filters.",
       "adjustmentsShown": "Refunds shown: {refunds} · Reversals shown: {reversals}",
       "paidAt": "Paid at",
       "accessWindow": "Access dates",
@@ -7417,6 +7424,16 @@
       "checkStatus": "Check status"
     },
     "promotions": {
+      "edit": "Edit promotion",
+      "save": "Save promotion",
+      "saved": "Promotion saved.",
+      "failed": "The promotion could not be saved. Check whether the code is already in use.",
+      "invalid": "Enter a valid discount, select at least one plan, and check that the dates and limits are valid.",
+      "active": "Active",
+      "scheduled": "Scheduled",
+      "expired": "Expired",
+      "paused": "Disabled",
+      "empty": "No promotions match these filters.",
       "title": "Promotions",
       "name": "Name",
       "code": "Code",

@@ -115,7 +115,8 @@ export async function AccessStatusCard({ access }: { access: StudentAccessSummar
           <h2 className={styles.statusTitle}>{t("statusTitle")}</h2>
           <p className={styles.statusPlan}>{access.access.planName}</p>
           {!active.startsAt && <p className={styles.statusBody}>{t("statusActive", { date: formatDate(active.expiresAt, locale) })}</p>}
-          {active.startsAt ? <p>{formatDate(active.startsAt, locale)} – {formatDate(active.expiresAt, locale)}</p> : null}
+          {active.startsAt ? <p>{formatDate(active.startsAt, locale)} – {formatDate(active.currentPeriodEndsAt ?? active.expiresAt, locale)}</p> : null}
+          {active.currentPeriodEndsAt && active.currentPeriodEndsAt !== active.expiresAt ? <p className={styles.statusBody}>{t("statusActive", { date: formatDate(active.expiresAt, locale) })}</p> : null}
           </div>
           <div className={styles.accessMeter}>
           <p>{t("remainingDays", { days: Math.ceil(left / 86400000) })}</p>

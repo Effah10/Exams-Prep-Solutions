@@ -3,6 +3,8 @@ import { getTranslations } from "next-intl/server";
 
 import { StudentDashboardView } from "@/components/student/student-dashboard-view";
 import { requireStudent } from "@/lib/auth/require-student";
+import { paystackEnvironment } from "@/lib/billing/paystack-config";
+import { isApprovedBillingTester } from "@/lib/billing/test-account";
 import { loadStudentAccessSummary } from "@/lib/student/access-summary";
 import {
   loadDashboardSubjects,
@@ -22,12 +24,13 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function StudentDashboardPage() {
   const { profile } = await requireStudent();
+  const testing = paystackEnvironment() === "test" && await isApprovedBillingTester(profile.id);
   const [summary, subjects, activity, unreadTicketCount, access, ranking, motivation] = await Promise.all([
     loadLearningSummary(profile.id),
     loadDashboardSubjects(profile.countryCode),
     loadRecentActivity(profile.id),
     getStudentUnreadTicketCount(),
-    loadStudentAccessSummary(profile.id),
+    loadStudentAccessSummary(profile.id, testing),
     loadRankingSummary(),
     loadMotivationSummary(),
   ]);

@@ -1,10 +1,12 @@
 import "server-only";
 
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { extendAccessWindow } from "./access-window";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isPaidPlanSlug, type PaidPlanSlug } from "@/lib/billing/plans";
 
 export type StudentAccessSummary =
-  | { kind: "active"; planName: string; planSlug: PaidPlanSlug | null; expiresAt: string; startsAt?: string }
+  | { kind: "active"; planName: string; planSlug: PaidPlanSlug | null; expiresAt: string; startsAt?: string; currentPeriodEndsAt?: string; upcoming?: { startsAt: string; expiresAt: string }[] }
   | { kind: "expired"; planName: string; planSlug: PaidPlanSlug | null; expiredAt: string }
   | { kind: "none" };
 
@@ -40,12 +42,20 @@ export async function loadStudentAccessSummary(
       const { data, error } = await supabase.rpc("billing_my_test_access").maybeSingle();
       if (error) return { status: "error", code: "test_access_query_failed" };
       const entitlement = data as { plan_name: string; plan_slug: string; expires_at: string; starts_at: string } | null;
-      if (!entitlement) return { status: "ok", access: { kind: "none" } };
-      return { status: "ok", access: {
-        kind: "active", planName: entitlement.plan_name,
-        planSlug: isPaidPlanSlug(entitlement.plan_slug) ? entitlement.plan_slug : null,
-        expiresAt: entitlement.expires_at, startsAt: entitlement.starts_at,
-      } };
+      if (entitlement) {
+        const { data: identity } = await supabase.auth.getUser();
+        if (identity.user?.id !== studentId) return { status: "error", code: "test_access_query_failed" };
+        const { data: periods, error: periodsError } = await createSupabaseAdminClient()
+          .from("billing_test_entitlements").select("starts_at, expires_at")
+          .eq("student_id", studentId).is("revoked_at", null)
+          .gte("starts_at", entitlement.expires_at).order("starts_at").order("expires_at", { ascending: false });
+        if (periodsError) return { status: "error", code: "test_access_query_failed" };
+        return { status: "ok", access: {
+          kind: "active", planName: entitlement.plan_name,
+          planSlug: isPaidPlanSlug(entitlement.plan_slug) ? entitlement.plan_slug : null,
+          ...extendAccessWindow(entitlement.expires_at, periods), startsAt: entitlement.starts_at,
+        } };
+      }
     }
     const nowIso = new Date().toISOString();
     const { data, error } = await supabase
@@ -66,13 +76,17 @@ export async function loadStudentAccessSummary(
     if (data?.expires_at) {
       const plan = planFieldsFromRelation(data.subscription_plans);
       if (plan.name) {
+        const { data: future, error: futureError } = await supabase.from("subscriptions")
+          .select("starts_at, expires_at").eq("student_id", studentId).in("status", ["trial", "active"])
+          .gt("starts_at", nowIso).order("starts_at").order("expires_at", { ascending: false });
+        if (futureError) return { status: "error", code: "access_query_failed" };
         return {
           status: "ok",
           access: {
             kind: "active",
             planName: plan.name,
             planSlug: plan.slug,
-            expiresAt: data.expires_at,
+            ...extendAccessWindow(data.expires_at, future),
             startsAt: data.starts_at,
           },
         };

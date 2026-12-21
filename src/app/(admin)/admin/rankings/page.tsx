@@ -15,13 +15,15 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function AdminRankingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; page?: string }>;
 }) {
   const gate = await requireAdminPermission("rankings.moderate");
   if (!gate.ok) return gate.reason === "denied" ? null : <AdminAccessState state="forbidden" />;
-  const query = ((await searchParams).q ?? "").trim();
+  const params = await searchParams;
+  const query = typeof params.q === "string" ? params.q.trim() : "";
+  const page = Math.max(1, Math.min(51, Number.parseInt(params.page ?? "1", 10) || 1));
   const [queue, demoEnabled] = await Promise.all([
-    loadRankingModerationQueue(query),
+    loadRankingModerationQueue(query, page),
     loadRankingDemoEnabledOnly(),
   ]);
   return (
@@ -29,6 +31,7 @@ export default async function AdminRankingsPage({
       status={queue.status}
       queue={queue.status === "ok" ? queue.data : null}
       query={query}
+      page={page}
       demoEnabled={demoEnabled}
     />
   );

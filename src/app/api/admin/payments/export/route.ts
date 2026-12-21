@@ -12,7 +12,7 @@ export async function GET(request: Request) {
   const gate = await requireAdminPermission("payments.view");
   if (!gate.ok) return new Response(null, { status: 403 });
   const params = new URL(request.url).searchParams;
-  const filters = Object.fromEntries(["q", "status", "environment", "channel", "from", "to"]
+  const filters = Object.fromEntries(["q", "status", "environment", "channel", "from", "to", "plan"]
     .map((key) => [key, params.get(key) ?? undefined]));
   const environment = paymentReportEnvironment(filters);
   const { data, error, count } = await paymentReportQuery(filters).limit(1000);

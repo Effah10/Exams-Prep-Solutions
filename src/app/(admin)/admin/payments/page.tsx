@@ -1,5 +1,6 @@
+import styles from "@/components/admin/operations.module.css";
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 
 import { AdminAccessState } from "@/components/admin/admin-access-state";
 import { AdminPaymentCheck } from "@/components/admin/payments/admin-payment-check";
@@ -22,8 +23,19 @@ export default async function AdminPaymentsPage({
   if (!gate.ok) return gate.reason === "denied" ? null : <AdminAccessState state="forbidden" />;
   const params = await searchParams;
   const t = await getTranslations("admin.payments");
+  const locale = await getLocale();
+  const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
+  const formatDate = (value?: string | null) => value ? dateFormat.format(new Date(value)) : "—";
+  const history = await getTranslations("student.plans.receipt");
+  const statusLabel = (value: string) => {
+    const status = (["pending", "success", "failed", "abandoned", "refunded", "reversed"] as const).find((item) => item === value);
+    return status ? history(`status.${status}`) : "—";
+  };
   const environment = paymentReportEnvironment(params);
-  const { data, count, error } = await paymentReportQuery(params).limit(100);
+  const page = Math.max(1, Math.min(100000, Number.parseInt(params.page ?? "1", 10) || 1));
+  const pageSize = 25;
+  const { data, count, error } = await paymentReportQuery(params)
+    .range((page - 1) * pageSize, page * pageSize - 1);
   const admin = createSupabaseAdminClient();
   const ids = (data ?? []).map((row) => row.id);
   const audit = ids.length ? await admin.from("admin_audit_logs")
@@ -31,17 +43,30 @@ export default async function AdminPaymentsPage({
     .in("entity_id", ids).order("created_at", { ascending: false }).limit(200) : null;
   const exportParams = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
-    if (typeof value === "string") exportParams.set(key, value);
+    if (key !== "page" && typeof value === "string") exportParams.set(key, value);
   }
-  const totalFor = (status: string) => (data ?? []).reduce((total, row) =>
-    row.status === status ? total + (row.total_pesewas ?? Math.round(Number(row.amount) * 100)) : total, 0);
-  const displayedSuccessfulTotal = (data ?? []).reduce((total, row) =>
-    row.status === "success" ? total + (row.total_pesewas ?? Math.round(Number(row.amount) * 100)) : total, 0);
+  const totals = new Map<string, number>();
+  const counts = new Map<string, number>();
+  let totalsError = false;
+  for (let offset = 0; !error; offset += 500) {
+    const { data: batch, error: aggregateError } = await paymentReportQuery(params).range(offset, offset + 499);
+    if (aggregateError) { totalsError = true; break; }
+    for (const row of batch) {
+      counts.set(row.status, (counts.get(row.status) ?? 0) + 1);
+      totals.set(row.status, (totals.get(row.status) ?? 0) + (row.total_pesewas ?? Math.round(Number(row.amount) * 100)));
+    }
+    if (batch.length < 500) break;
+  }
+  const totalFor = (status: string) => totals.get(status) ?? 0;
+  const displayedSuccessfulTotal = totalFor("success");
+  const pageHref = (next: number) => "/admin/payments?" + new URLSearchParams({
+    ...Object.fromEntries(exportParams), page: String(next),
+  });
 
   return (
-    <section>
-      <h1>{t("title")}</h1>
-      <form method="get">
+    <section className={styles.page}>
+      <h1 className={styles.heading}>{t("title")}</h1>
+      <form method="get" className={styles.panel + " " + styles.filters}>
         <label>
           {t("environment")}
           <select name="environment" defaultValue={environment}>
@@ -71,15 +96,36 @@ export default async function AdminPaymentsPage({
           <option value="">{t("all")}</option><option value="card">{t("filterCard")}</option>
           <option value="mobile_money">{t("filterMobileMoney")}</option>
         </select></label>
-        <button type="submit">{t("search")}</button>
+        <label>{t("planColumn")}<select name="plan" defaultValue={params.plan ?? ""}>
+          <option value="">{t("all")}</option>
+          {["weekly", "monthly", "yearly"].map((plan) => <option key={plan} value={plan}>{plan}</option>)}
+        </select></label>
+        <button type="submit" className={styles.button + " " + styles.primary}>{t("search")}</button>
       </form>
-      <a href={"/api/admin/payments/export?" + exportParams.toString()}>{t("exportCsv")}</a>
-      {error ? <p role="alert">{t("loadError")}</p> : (
+      <div className={styles.actions}>
+        <a className={styles.button} href={"/admin/payments?environment=" + environment}>{t("clearFilters")}</a>
+        <a className={styles.button} href={"/api/admin/payments/export?" + exportParams.toString()}>{t("exportCsv")}</a>
+      </div>
+      {error || totalsError ? <p role="alert">{t("loadError")}</p> : (
         <p>{t("filteredSummary", { environment: environment.toUpperCase(), count: count ?? 0, total: formatPesewasLabel(displayedSuccessfulTotal) })}</p>
       )}
-      {!error && <p>{t("adjustmentsShown", { refunds: formatPesewasLabel(totalFor("refunded")), reversals: formatPesewasLabel(totalFor("reversed")) })}</p>}
-      <div style={{ overflowX: "auto" }}>
-      <table>
+      {!error && !totalsError ? (
+        <dl className={styles.summary}>
+          {[
+            [t("gross"), formatPesewasLabel(totalFor("success") + totalFor("refunded") + totalFor("reversed"))],
+            [t("net"), formatPesewasLabel(totalFor("success"))],
+            [history("status.success"), counts.get("success") ?? 0],
+            [history("status.pending"), counts.get("pending") ?? 0],
+            [history("status.failed"), (counts.get("failed") ?? 0) + (counts.get("abandoned") ?? 0)],
+            [history("status.refunded"), formatPesewasLabel(totalFor("refunded"))],
+            [history("status.reversed"), formatPesewasLabel(totalFor("reversed"))],
+          ].map(([label, value]) => <div className={styles.panel} key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+        </dl>
+      ) : null}
+      {!error && !totalsError ? <p className={styles.note}>{t("collectionsBasis")}</p> : null}
+      {!error && data?.length === 0 ? <p className={styles.panel}>{t("empty")}</p> : null}
+      <div className={styles.panel + " " + styles.tableWrap} tabIndex={0} role="region" aria-label={t("title")}>
+      <table className={styles.table}>
         <thead>
           <tr>
             <th>{t("reference")}</th>
@@ -98,21 +144,22 @@ export default async function AdminPaymentsPage({
                 <details>
                   <summary>{row.reference}</summary>
                   <dl>
-                    <dt>{t("paidAt")}</dt><dd>{row.paid_at ?? "?"}</dd>
-                    <dt>{t("accessWindow")}</dt><dd>{row.access_starts_at ?? "?"} / {row.access_expires_at ?? "?"}</dd>
-                    <dt>{t("accessReverted")}</dt><dd>{row.access_reverted_at ?? "?"}</dd>
+                    <dt>{t("paidAt")}</dt><dd>{formatDate(row.paid_at)}</dd>
+                    <dt>{t("accessWindow")}</dt><dd>{formatDate(row.access_starts_at)} / {formatDate(row.access_expires_at)}</dd>
+                    <dt>{t("accessReverted")}</dt><dd>{formatDate(row.access_reverted_at)}</dd>
                   </dl>
                   {(audit?.data ?? []).filter((event) => event.entity_id === row.id).map((event, index) => (
-                    <p key={index}>{t("reconciled")} ? {event.created_at}</p>
+                    <p key={index}>{t("reconciled")} · {formatDate(event.created_at)}</p>
                   ))}
                 </details>
               </td>
-              <td>{row.status}</td>
+              <td><span className={styles.badge}>{statusLabel(row.status)}</span></td>
               <td>{formatPesewasLabel(row.total_pesewas ?? Math.round(Number(row.amount) * 100))}</td>
               <td>{row.environment}</td>
               <td>{row.student_id}</td>
               <td>{(row.subscription_plans as unknown as { name: string } | null)?.name ?? ""}</td>
-              <td>{row.created_at}</td><td>{row.payment_channel ?? ""}</td>
+              <td><time dateTime={row.created_at}>{formatDate(row.created_at)}</time></td>
+              <td>{row.payment_channel === "card" ? t("filterCard") : row.payment_channel === "mobile_money" ? t("filterMobileMoney") : "—"}</td>
               <td>{row.promo_code ?? ""}</td>
               <td>
                 {row.status === "pending" ? <AdminPaymentCheck reference={row.reference} label={t("checkStatus")} /> : null}
@@ -122,6 +169,11 @@ export default async function AdminPaymentsPage({
         </tbody>
       </table>
       </div>
+      <nav className={styles.actions} aria-label={t("title")}>
+        {page > 1 ? <a className={styles.button} href={pageHref(page - 1)} aria-label={history("previousPage")}>←</a> : null}
+        <span>{page} / {Math.max(1, Math.ceil((count ?? 0) / pageSize))}</span>
+        {page * pageSize < (count ?? 0) ? <a className={styles.button} href={pageHref(page + 1)} aria-label={history("nextPage")}>→</a> : null}
+      </nav>
     </section>
   );
 }
