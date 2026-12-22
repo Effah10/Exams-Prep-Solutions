@@ -151,21 +151,25 @@ export async function listExamPapers(
     query = query.in("status", ["draft", "published"]);
   }
   if (filters.type) query = query.eq("paper_type", filters.type);
+  if (filters.session === "missing") query = query.is("session", null);
+  else if (filters.session) query = query.eq("session", filters.session);
   const { data, error } = await query;
   if (error) return { ok: false };
   const rows = (data ?? []) as PaperRow[];
-  const states = await Promise.all(rows.map((row) => readiness(supabase, row.id)));
-  if (states.some((state) => state === null)) return { ok: false };
-  const listed = rows.map((row, index) => listItem(row, states[index]!));
+  const pending = { ready: false, missingDetails: [], issues: [], memberCount: 0, ineligibleCount: 0, expectedQuestionCount: null, questionsConfirmed: false, referenced: false, attentionQuestionIds: [], deleteBlocker: null } satisfies ExamPaperReadiness;
+  const listed = rows.map((row) => listItem(row, pending));
   const yearOptions = [...new Set(listed.map((paper) => paper.year).filter((year): year is number => year != null))].sort(
     (a, b) => b - a,
   );
   const byYear = filters.year ? listed.filter((paper) => paper.year === filters.year) : listed;
   const matched = filterExamPapersBySearch(byYear, filters.q);
   const page = paginateItems(matched, filters.page);
+  // Readiness is only needed for the rows on screen.
+  const states = await Promise.all(page.items.map((paper) => readiness(supabase, paper.id)));
+  if (states.some((state) => state === null)) return { ok: false };
   return {
     ok: true,
-    data: page.items,
+    data: page.items.map((paper, index) => ({ ...paper, readiness: states[index]! })),
     total: page.total,
     page: page.page,
     totalPages: page.totalPages,

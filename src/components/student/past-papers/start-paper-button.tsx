@@ -37,6 +37,8 @@ export function StartPaperButton({
   paperType = "objective",
   ranking = null,
   followOnTheoryPaperId = null,
+  triggerClassName,
+  testId,
 }: {
   paperId: string;
   label: string;
@@ -45,6 +47,8 @@ export function StartPaperButton({
   paperType?: string;
   ranking?: { participate: boolean; nickname: string | null } | null;
   followOnTheoryPaperId?: string | null;
+  triggerClassName?: string;
+  testId?: string;
 }) {
   const t = useTranslations("student.pastPapers");
   const router = useRouter();
@@ -83,7 +87,15 @@ export function StartPaperButton({
 
   return (
     <div>
-      <button className={styles.topicPractice} type="button" disabled={pending} onClick={() => setOpen(true)}>{label}</button>
+      <button
+        className={triggerClassName ?? styles.topicPractice}
+        type="button"
+        disabled={pending}
+        onClick={() => setOpen(true)}
+        data-testid={testId}
+      >
+        {label}
+      </button>
       {error ? <p className={styles.practiceNote} role="alert">{t("errors.start")}</p> : null}
       <Dialog open={open} onClose={() => setOpen(false)} title={t("startTitle")} description={t("startDescription", { duration })}>
         <div className={styles.practiceBody}>

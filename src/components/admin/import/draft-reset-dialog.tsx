@@ -8,6 +8,7 @@ import { useTranslations } from "next-intl";
 import common from "@/components/admin/content/admin-content.module.css";
 import { AdminDialog } from "@/components/admin/content/exam-paper-ui";
 import styles from "@/components/admin/import/import.module.css";
+import { parseExamPaperSession } from "@/lib/content/exam-paper-rules";
 import {
   confirmDraftResetAction,
   previewDraftResetAction,
@@ -134,8 +135,8 @@ export function DraftResetDialog({
   const blocked = Boolean(preview?.block);
   const paper = preview?.paper;
 
-  const sessionLabel =
-    paper?.session === "may_june" || paper?.session === "nov_dec" ? sessionsT(paper.session) : paper?.session;
+  const sessionKey = parseExamPaperSession(paper?.session);
+  const sessionLabel = sessionKey ? sessionsT(sessionKey) : null;
 
   const confirm = () => {
     if (!preview || preview.block) return;

@@ -1,6 +1,8 @@
 .page {
   display: grid;
   gap: 1rem;
+  container-type: inline-size;
+  container-name: exams;
 }
 
 .head h1 {
@@ -92,23 +94,265 @@
   white-space: nowrap;
 }
 
-.list {
+.grid {
   display: grid;
-  gap: 0.75rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.85rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.fullExamActions {
+@container exams (min-width: 34rem) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container exams (min-width: 56rem) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  border: 1px solid var(--student-border);
+  border-radius: var(--student-radius);
+  background: var(--student-surface);
+  box-shadow: var(--student-shadow);
+  padding: 0.95rem 1rem 1rem;
+}
+
+.cardHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.cardHead .subject {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.cardHead .typeBadge {
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+}
+
+.sitting {
+  margin: 0;
+  color: var(--student-ink);
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.details {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0.55rem 0 0;
+  border-top: 1px solid var(--student-border);
+  list-style: none;
+  color: var(--student-muted);
+  font-size: 0.83rem;
+}
+
+.details li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.15rem 0.5rem;
+}
+
+.detailLabel {
+  color: var(--student-ink);
+  font-weight: 650;
+}
+
+.detailTotal {
+  font-weight: 600;
+}
+
+.inProgress {
+  align-self: flex-start;
+  margin: 0;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--student-gold, #c4a15a) 22%, transparent);
+  color: var(--student-ink);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.cardActions {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: auto;
+  padding-top: 0.35rem;
+}
+
+.cardActions > div,
+.cardSecondaryRow > div {
+  min-width: 0;
+}
+
+.cardSecondaryRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.cardPrimary,
+.cardSecondary {
+  display: inline-flex;
+  width: 100%;
+  min-height: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0.45rem 0.75rem;
+  border-radius: 0.65rem;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 650;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.cardPrimary {
+  border: 1px solid var(--student-navy);
+  background: var(--student-navy);
+  color: #fff;
+}
+
+.cardSecondary {
+  min-height: 2.3rem;
+  border: 1px solid var(--student-border);
+  background: var(--student-surface);
+  color: var(--student-ink);
+  font-size: 0.8rem;
+}
+
+.cardPrimary:hover {
+  filter: brightness(1.1);
+}
+
+.cardSecondary:hover {
+  border-color: var(--student-navy);
+}
+
+.cardPrimary:focus-visible,
+.cardSecondary:focus-visible,
+.pageLink:focus-visible,
+.pageNumber:focus-visible {
+  outline: 2px solid var(--student-focus, #2563eb);
+  outline-offset: 2px;
+}
+
+.cardPrimary:disabled,
+.cardSecondary:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+:global([data-student-shell="true"][data-theme="dark"]) .cardPrimary {
+  border-color: var(--student-green);
+  background: var(--student-green);
+  color: #06120c;
+}
+
+.blocked {
+  margin: 0;
+  color: var(--student-muted);
+  font-size: 0.83rem;
+  font-weight: 600;
+}
+
+.pillGroups {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.pillCount {
+  margin-left: 0.35rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pagination {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
-  gap: 0.45rem 0.65rem;
+  justify-content: center;
+  gap: 0.45rem;
 }
 
-.paper,
+.pageNumbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pageLink,
+.pageNumber {
+  display: inline-flex;
+  min-width: 2.4rem;
+  min-height: 2.4rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--student-border);
+  border-radius: 0.55rem;
+  background: var(--student-surface);
+  color: var(--student-ink);
+  font-size: 0.85rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.pageNumberCurrent {
+  border-color: var(--student-navy);
+  background: var(--student-navy);
+  color: #fff;
+}
+
+:global([data-student-shell="true"][data-theme="dark"]) .pageNumberCurrent {
+  border-color: var(--student-green);
+  background: var(--student-green);
+  color: #06120c;
+}
+
+.pageLinkDisabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.pageGap {
+  align-self: center;
+  color: var(--student-muted);
+}
+
+.pageStatus {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--student-muted);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
 .state {
   border: 1px solid var(--student-border);
   border-radius: var(--student-radius);
@@ -117,14 +361,7 @@
   padding: 1rem;
 }
 
-.paper {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.paper h2,
+.card h2,
 .state h2 {
   margin: 0;
   font-size: 1rem;
@@ -133,14 +370,6 @@
   color: var(--student-navy);
 }
 
-.year {
-  margin: 0.2rem 0 0;
-  color: var(--student-ink);
-  font-size: 0.92rem;
-  font-weight: 600;
-}
-
-.paper p,
 .state p {
   margin: 0.3rem 0 0;
 }
@@ -153,18 +382,9 @@
   letter-spacing: 0;
 }
 
-.meta,
-.action,
 .mobileHint {
   color: var(--student-muted);
   font-size: 0.82rem;
-}
-
-.meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.45rem;
 }
 
 .typeBadge {
@@ -184,8 +404,8 @@
   background: color-mix(in srgb, var(--student-gold, #c4a15a) 28%, transparent);
 }
 
-.action {
-  flex-shrink: 0;
+.typeBadge[data-type="full"] {
+  background: color-mix(in srgb, var(--student-green, #1c7a45) 16%, transparent);
 }
 
 .mobileHint {
@@ -197,23 +417,69 @@
   font-weight: 650;
 }
 
-@media (min-width: 768px) {
+@container exams (min-width: 34rem) {
   .filterPrimary {
-    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 0.8fr) auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: end;
+  }
+
+  .searchField {
+    grid-column: 1 / -1;
   }
 }
 
+@container exams (min-width: 56rem) {
+  .filterPrimary {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 0.9fr) auto;
+  }
+
+  .searchField {
+    grid-column: auto;
+  }
+}
+
+/* In dark mode --student-navy is a background tone, so navy text switches to ink. */
+:global([data-student-shell="true"][data-theme="dark"]) .head h1,
+:global([data-student-shell="true"][data-theme="dark"]) .card h2,
+:global([data-student-shell="true"][data-theme="dark"]) .state h2,
+:global([data-student-shell="true"][data-theme="dark"]) .subject,
+:global([data-student-shell="true"][data-theme="dark"]) .mobileHint a {
+  color: var(--student-ink);
+}
+
+:global([data-student-shell="true"][data-theme="dark"]) .typeBadge {
+  background: color-mix(in srgb, var(--student-ink) 12%, transparent);
+  color: var(--student-ink);
+}
+
+:global([data-student-shell="true"][data-theme="dark"]) .typeBadge[data-type="theory"] {
+  background: color-mix(in srgb, var(--student-gold) 24%, transparent);
+}
+
+:global([data-student-shell="true"][data-theme="dark"]) .typeBadge[data-type="full"] {
+  background: color-mix(in srgb, var(--student-green) 24%, transparent);
+}
+
+:global([data-student-shell="true"][data-theme="dark"]) .searchField input,
+:global([data-student-shell="true"][data-theme="dark"]) .formatSwitchBtn,
+:global([data-student-shell="true"][data-theme="dark"]) .filters button[aria-haspopup="listbox"] {
+  border-color: var(--student-border);
+  background: var(--student-soft);
+  box-shadow: none;
+  color: var(--student-ink);
+}
+
+:global([data-student-shell="true"][data-theme="dark"]) .formatSwitchBtn[data-active] {
+  border-color: var(--student-green);
+  background: var(--student-green);
+  color: #06120c;
+}
+
+:global([data-student-shell="true"][data-theme="dark"]) .cardSecondary:hover {
+  border-color: var(--student-muted);
+}
+
 @media (max-width: 639px) {
-  .paper {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .action > * {
-    width: 100%;
-  }
-
   .formatSwitchBtn {
     flex: 1 1 calc(50% - 0.4rem);
     min-width: 0;

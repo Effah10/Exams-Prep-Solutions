@@ -8,6 +8,7 @@ import { redirect } from "next/navigation";
 
 import { requireAdminPermission } from "@/lib/admin/access";
 import { adminRoutes } from "@/lib/constants/routes";
+import { parseExamPaperSession, type ExamPaperSession } from "@/lib/content/exam-paper-rules";
 import {
   EXTRACTOR_VERSION,
   IMPORT_BUCKET,
@@ -279,11 +280,27 @@ function duplicatePublishedPayload(existing: Extract<ImportBatchHashLookup, { ou
   };
 }
 
+/** An older open import may predate session capture; record the session chosen for this upload. */
+async function rememberImportSession(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  batchId: string,
+  paperSession: ExamPaperSession | null,
+) {
+  if (!paperSession) return;
+  const { error } = await supabase
+    .from("import_batches")
+    .update({ paper_session: paperSession })
+    .eq("id", batchId)
+    .is("paper_session", null);
+  if (error) logImportUploadFailure("batch", error);
+}
+
 async function importUploadHashCollisionState(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
   lookup: ImportBatchHashLookup | null,
   documentRole: string,
   queueMode: boolean,
+  paperSession: ExamPaperSession | null = null,
 ): Promise<ImportUploadState | null> {
   if (!lookup) return null;
   if (lookup.outcome === "published") {
@@ -293,6 +310,7 @@ async function importUploadHashCollisionState(
       role: documentRole,
     };
   }
+  await rememberImportSession(supabase, lookup.id, paperSession);
   const duplicateExisting = await duplicateExistingPayload(supabase, lookup);
   if (queueMode) return { batchId: lookup.id, resume: true, role: documentRole, duplicateExisting };
   redirect(importPath(lookup.id, { resume: "1" }));
@@ -361,6 +379,8 @@ async function uploadImportDocxActionBody(_previous: ImportUploadState, formData
   const documentRole = parseDocumentRole(formData.get("documentRole"));
   const queueMode = String(formData.get("queue") ?? "") === "1";
   const matchBatchId = String(formData.get("matchBatchId") ?? "") || null;
+  const paperSession = documentRole === "answers" ? null : parseExamPaperSession(formData.get("paperSession"));
+  if (documentRole !== "answers" && !paperSession) return { error: "sessionRequired" };
   if (!(file instanceof File) || file.size === 0) return { error: "missingFile" };
   const originalName = file.name.split(/[/\\]/).pop()?.trim() ?? "";
   const kind = detectImportFileKind(originalName, file.type);
@@ -382,7 +402,7 @@ async function uploadImportDocxActionBody(_previous: ImportUploadState, formData
     await retireEmptyFailedImport(session.supabase, lookup.id, session.adminId);
     lookup = await findOpenImportBatchByHash(session.supabase, sha256, session.adminId, linkedPaperId, documentRole);
   }
-  const collision = await importUploadHashCollisionState(session.supabase, lookup, documentRole, queueMode);
+  const collision = await importUploadHashCollisionState(session.supabase, lookup, documentRole, queueMode, paperSession);
   if (collision) return collision;
 
   const batchId = randomUUID();
@@ -467,13 +487,14 @@ async function uploadImportDocxActionBody(_previous: ImportUploadState, formData
       storage_path: storagePath,
       source_kind: "docx",
       document_role: documentRole,
+      paper_session: paperSession,
     });
   if (createError) {
     if (!forceNew && isImportResumeShaConflict(createError)) {
       const raced = await findOpenImportBatchByHash(session.supabase, sha256, session.adminId, linkedPaperId, documentRole);
       if (raced) {
         await removeImportSource(storagePath);
-        const collision = await importUploadHashCollisionState(session.supabase, raced, documentRole, queueMode);
+        const collision = await importUploadHashCollisionState(session.supabase, raced, documentRole, queueMode, paperSession);
         if (collision) return collision;
       }
     }
@@ -704,11 +725,14 @@ export async function beginImportPdfSignedUploadAction(input: {
   examPaperId?: string | null;
   matchBatchId?: string | null;
   declaredContentKind?: string | null;
+  paperSession?: string | null;
   forceNew?: boolean;
 }): Promise<ImportPdfSignedBegin> {
   const session = await editor();
   if (!session) return { status: "error", error: "permission" };
   const documentRole = parseDocumentRole(input.documentRole ?? "combined");
+  const paperSession = documentRole === "answers" ? null : parseExamPaperSession(input.paperSession);
+  if (documentRole !== "answers" && !paperSession) return { status: "error", error: "sessionRequired" };
   const originalName = input.filename.split(/[/\\]/).pop()?.trim() ?? "";
   if (detectImportFileKind(originalName, "application/pdf") !== "pdf") {
     return { status: "error", error: "unsupportedFormat" };
@@ -730,6 +754,7 @@ export async function beginImportPdfSignedUploadAction(input: {
       return { status: "error", error: "duplicatePublishedPaper", duplicatePublished: duplicatePublishedPayload(lookup) };
     }
     if (lookup?.outcome === "resume") {
+      await rememberImportSession(session.supabase, lookup.id, paperSession);
       const duplicateExisting = await duplicateExistingPayload(session.supabase, lookup);
       return {
         status: "ok",
@@ -764,6 +789,7 @@ export async function beginImportPdfSignedUploadAction(input: {
     storage_path: signed.storagePath,
     source_kind: "pdf",
     document_role: documentRole,
+    paper_session: paperSession,
   });
   if (createError) {
     if (!input.forceNew && isImportResumeShaConflict(createError)) {
@@ -774,6 +800,7 @@ export async function beginImportPdfSignedUploadAction(input: {
       }
       if (raced?.outcome === "resume") {
         await removeImportPdfObject(signed.storagePath);
+        await rememberImportSession(session.supabase, raced.id, paperSession);
         const duplicateExisting = await duplicateExistingPayload(session.supabase, raced);
         return {
           status: "ok",

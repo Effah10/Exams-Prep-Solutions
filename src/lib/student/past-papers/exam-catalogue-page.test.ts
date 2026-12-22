@@ -1,0 +1,154 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  buildExamCataloguePage,
+  catalogueEntrySession,
+  paginationItems,
+  parseExamCatalogueQuery,
+} from "./exam-catalogue-page.ts";
+import { buildExamCatalogueEntries, type StudentExamPaperWithMatch } from "./full-exam-pairing.ts";
+
+function paper(
+  partial: Partial<StudentExamPaperWithMatch> & Pick<StudentExamPaperWithMatch, "id" | "paperType">,
+): StudentExamPaperWithMatch {
+  return {
+    title: null,
+    year: 2024,
+    paperNumber: "1",
+    durationMinutes: 60,
+    instructions: null,
+    questionCount: 50,
+    answerCount: null,
+    totalMarks: null,
+    startable: true,
+    reason: null,
+    subjectId: "science",
+    subjectName: "Integrated Science",
+    subjectSlug: "integrated-science",
+    resumeAttemptId: null,
+    examBody: "WAEC",
+    examination: "WASSCE",
+    session: "may_june",
+    countryCode: "GH",
+    ...partial,
+  };
+}
+
+const query = (raw: Record<string, string> = {}) => parseExamCatalogueQuery(raw);
+
+test("May/June and Nov/Dec papers for the same subject and year never combine", () => {
+  const papers = [
+    paper({ id: "mj-obj", paperType: "objective" }),
+    paper({ id: "mj-th", paperType: "theory", paperNumber: "2" }),
+    paper({ id: "nd-obj", paperType: "objective", session: "nov_dec" }),
+    paper({ id: "nd-th", paperType: "theory", paperNumber: "2", session: "nov_dec" }),
+  ];
+  const entries = buildExamCatalogueEntries(papers);
+  assert.equal(entries.length, 2);
+  for (const entry of entries) {
+    assert.equal(entry.kind, "full_exam");
+    if (entry.kind !== "full_exam") continue;
+    assert.equal(entry.objective.session, entry.theory.session);
+  }
+});
+
+test("staff pairs across different sessions are ignored", () => {
+  const papers = [
+    paper({ id: "mj-obj", paperType: "objective" }),
+    paper({ id: "nd-th", paperType: "theory", session: "nov_dec" }),
+  ];
+  const entries = buildExamCatalogueEntries(papers, [{ id: "pair", objectivePaperId: "mj-obj", theoryPaperId: "nd-th" }]);
+  assert.deepEqual(
+    entries.map((entry) => entry.kind),
+    ["single", "single"],
+  );
+});
+
+test("custom and unknown-session papers stay separate from WASSCE sittings", () => {
+  const papers = [
+    paper({ id: "custom-obj", paperType: "objective", session: "custom" }),
+    paper({ id: "mj-th", paperType: "theory" }),
+    paper({ id: "legacy-obj", paperType: "objective", session: null }),
+  ];
+  const entries = buildExamCatalogueEntries(papers);
+  assert.equal(entries.filter((entry) => entry.kind === "full_exam").length, 0);
+  assert.deepEqual(entries.map(catalogueEntrySession).sort(), ["custom", "may_june", null].sort());
+});
+
+test("session filter combines with type and counts groups per session", () => {
+  const papers = [
+    paper({ id: "mj-obj", paperType: "objective" }),
+    paper({ id: "mj-th", paperType: "theory", paperNumber: "2" }),
+    paper({ id: "nd-obj", paperType: "objective", session: "nov_dec" }),
+    paper({ id: "custom", paperType: "objective", session: "custom", subjectName: "Mathematics", subjectSlug: "maths", subjectId: "maths" }),
+    paper({ id: "legacy", paperType: "objective", session: null, year: 2019 }),
+  ];
+  const all = buildExamCataloguePage(papers, [], query());
+  assert.equal(all.total, 4);
+  assert.deepEqual(all.sessionCounts, { "": 4, may_june: 1, nov_dec: 1, custom: 1 });
+
+  const novDec = buildExamCataloguePage(papers, [], query({ session: "nov_dec" }));
+  assert.deepEqual(novDec.entries.map((entry) => (entry.kind === "full_exam" ? entry.key : entry.paper.id)), ["nd-obj"]);
+
+  const objectiveMayJune = buildExamCataloguePage(papers, [], query({ session: "may_june", type: "objective" }));
+  assert.equal(objectiveMayJune.total, 1);
+  assert.equal(objectiveMayJune.entries[0]?.kind, "single");
+
+  const maths = buildExamCataloguePage(papers, [], query({ subject: "maths", session: "custom" }));
+  assert.equal(maths.total, 1);
+  assert.equal(buildExamCataloguePage(papers, [], query({ subject: "maths", session: "nov_dec" })).total, 0);
+});
+
+test("pagination works on catalogue groups and clamps out-of-range pages", () => {
+  const papers: StudentExamPaperWithMatch[] = [];
+  for (let year = 2000; year < 2014; year += 1) {
+    papers.push(paper({ id: `o-${year}`, paperType: "objective", year }));
+    papers.push(paper({ id: `t-${year}`, paperType: "theory", year, paperNumber: "2" }));
+  }
+  const first = buildExamCataloguePage(papers, [], query());
+  assert.equal(first.total, 14);
+  assert.equal(first.totalPages, 2);
+  assert.equal(first.entries.length, 12);
+  assert.deepEqual([first.from, first.to], [1, 12]);
+  assert.equal(first.entries[0]?.kind === "full_exam" ? first.entries[0].year : 0, 2013);
+
+  const second = buildExamCataloguePage(papers, [], query({ page: "2" }));
+  assert.deepEqual([second.from, second.to, second.entries.length], [13, 14, 2]);
+
+  const beyond = buildExamCataloguePage(papers, [], query({ page: "9" }));
+  assert.equal(beyond.page, 2);
+
+  const oldest = buildExamCataloguePage(papers, [], query({ sort: "oldest" }));
+  assert.equal(oldest.entries[0]?.kind === "full_exam" ? oldest.entries[0].year : 0, 2000);
+});
+
+test("newest sort puts Nov/Dec after May/June within a year in reverse order", () => {
+  const papers = [
+    paper({ id: "mj", paperType: "objective" }),
+    paper({ id: "nd", paperType: "objective", session: "nov_dec" }),
+  ];
+  const ids = (sort: string) =>
+    buildExamCataloguePage(papers, [], query({ sort })).entries.map((entry) => (entry.kind === "single" ? entry.paper.id : ""));
+  assert.deepEqual(ids("newest"), ["nd", "mj"]);
+  assert.deepEqual(ids("oldest"), ["mj", "nd"]);
+});
+
+test("query parsing rejects unknown values", () => {
+  assert.deepEqual(parseExamCatalogueQuery({ type: "essay", session: "summer", sort: "random", page: "-3", year: "24" }), {
+    subject: "",
+    year: "",
+    type: "",
+    session: "",
+    q: "",
+    sort: "newest",
+    page: 1,
+  });
+});
+
+test("pagination items show first, last and neighbours with gaps", () => {
+  assert.deepEqual(paginationItems(1, 1), [1]);
+  assert.deepEqual(paginationItems(1, 3), [1, 2, 3]);
+  assert.deepEqual(paginationItems(5, 10), [1, null, 4, 5, 6, null, 10]);
+  assert.deepEqual(paginationItems(10, 10), [1, null, 9, 10]);
+});

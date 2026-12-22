@@ -13,6 +13,7 @@ import {
   parseDurationParts,
   parseExamPaperFilters,
   parseExamPaperMemberFilter,
+  parseExamPaperSession,
   readExamPaperForm,
   sanitizePaperQueue,
   sanitizePaperReturnPath,
@@ -27,16 +28,43 @@ const Q1 = "21000000-0000-4000-8000-000000000031";
 const Q2 = "21000000-0000-4000-8000-000000000032";
 const Q3 = "21000000-0000-4000-8000-000000000033";
 
-test("exam paper drafts only require a subject to be saved", () => {
+test("new exam paper drafts require a subject and an explicit session", () => {
   const draft = emptyExamPaperDraft(SUBJECT);
   assert.equal(draft.examBody, "WAEC");
   assert.equal(draft.examination, "WASSCE");
   assert.equal(draft.durationMinutes, "");
   assert.equal(draft.paperNumber, "");
-  assert.deepEqual(validateExamPaper(draft), { ok: true });
+  assert.equal(draft.session, "");
+  const noSession = validateExamPaper(draft);
+  assert.equal(noSession.ok, false);
+  if (!noSession.ok) assert.equal(noSession.errors.session, "sessionRequired");
+  for (const session of ["may_june", "nov_dec", "custom"] as const) {
+    assert.deepEqual(validateExamPaper({ ...draft, session }), { ok: true });
+  }
   const missing = validateExamPaper(emptyExamPaperDraft());
   assert.equal(missing.ok, false);
   if (!missing.ok) assert.equal(missing.errors.subjectId, "subjectRequired");
+});
+
+test("existing legacy papers without a session can still be edited", () => {
+  const legacy = { ...emptyExamPaperDraft(SUBJECT), id: PAPER, session: "" as const };
+  assert.deepEqual(validateExamPaper(legacy), { ok: true });
+  assert.equal(examPaperPayload(legacy).session, null);
+});
+
+test("session parsing accepts only the stored values", () => {
+  assert.equal(parseExamPaperSession("may_june"), "may_june");
+  assert.equal(parseExamPaperSession("nov_dec"), "nov_dec");
+  assert.equal(parseExamPaperSession("custom"), "custom");
+  assert.equal(parseExamPaperSession("May/June"), null);
+  assert.equal(parseExamPaperSession(""), null);
+  assert.equal(parseExamPaperSession(null), null);
+  const form = new FormData();
+  form.set("subjectId", SUBJECT);
+  form.set("session", "custom");
+  assert.equal(readExamPaperForm(form).session, "custom");
+  form.set("session", "summer");
+  assert.equal(readExamPaperForm(form).session, "");
 });
 
 test("ordinary paper saves keep a stored title and carry the expected count", () => {
@@ -82,6 +110,7 @@ test("exam paper filters are constrained and round-trip to a query", () => {
     year: "2022",
     status: "published",
     type: "objective",
+    session: "nov_dec",
     page: "2",
   });
   assert.deepEqual(filters, {
@@ -90,19 +119,21 @@ test("exam paper filters are constrained and round-trip to a query", () => {
     year: 2022,
     status: "published",
     type: "objective",
+    session: "nov_dec",
     view: "active",
     page: 2,
   });
-  assert.equal(
-    examPaperFilterQuery(filters, { includePage: true }).toString(),
-    `q=WASSCE+social&subject=${SUBJECT}&year=2022&status=published&type=objective&page=2`,
-  );
-  assert.deepEqual(parseExamPaperFilters({ subject: "bad", status: "withdrawn", type: "essay" }), {
+  const query = examPaperFilterQuery(filters, { includePage: true }).toString();
+  assert.match(query, /session=nov_dec/);
+  assert.deepEqual(parseExamPaperFilters(Object.fromEntries(new URLSearchParams(query))), filters);
+  assert.equal(parseExamPaperFilters({ session: "missing" }).session, "missing");
+  assert.deepEqual(parseExamPaperFilters({ subject: "bad", status: "withdrawn", type: "essay", session: "summer" }), {
     q: "",
     subjectId: "",
     year: "",
     status: "",
     type: "",
+    session: "",
     view: "active",
     page: 1,
   });
@@ -112,6 +143,7 @@ test("exam paper filters are constrained and round-trip to a query", () => {
     year: "",
     status: "archived",
     type: "",
+    session: "",
     view: "archived",
     page: 1,
   });
@@ -228,6 +260,7 @@ test("split duration converts stored minutes to hours and minutes and validates 
   form.set("subjectId", SUBJECT);
   form.set("durationHours", "1");
   form.set("durationMinutesPart", "30");
+  form.set("session", "may_june");
   const draft = readExamPaperForm(form);
   assert.equal(draft.durationMinutes, "90");
   assert.deepEqual(validateExamPaper(draft), { ok: true });
@@ -237,6 +270,7 @@ test("split duration converts stored minutes to hours and minutes and validates 
   blankForm.set("subjectId", SUBJECT);
   blankForm.set("durationHours", "");
   blankForm.set("durationMinutesPart", "");
+  blankForm.set("session", "nov_dec");
   const blankDraft = readExamPaperForm(blankForm);
   assert.equal(blankDraft.durationMinutes, "");
   assert.deepEqual(validateExamPaper(blankDraft), { ok: true });

@@ -13,6 +13,7 @@ import {
 import { extractPaperDocx, MAX_DOCX_BYTES } from "@/lib/import/docx";
 import {
   examPaperPayload,
+  parseExamPaperSession,
   readExamPaperForm,
   sanitizeExamPaperReturnQuery,
   validateExamPaper,
@@ -89,9 +90,26 @@ export async function saveExamPaperAction(previous: ExamPaperFormState, formData
   if (!checked.ok) return { error: "invalid", fieldErrors: checked.errors, attempt };
   const supabase = await client("content.draftWrite");
   if (!supabase) return { error: "permission", attempt };
+  if (draft.id && draft.session) {
+    const { data: current } = await supabase.from("exam_papers").select("status, session").eq("id", draft.id).maybeSingle();
+    if (current?.status === "published" && current.session !== draft.session) {
+      if (formData.get("confirmSessionChange") !== "1") {
+        return { error: "invalid", fieldErrors: { session: "sessionConfirmRequired" }, attempt };
+      }
+      const changed = await supabase.rpc("admin_set_exam_paper_sessions", {
+        p_paper_ids: [draft.id],
+        p_session: draft.session,
+        p_confirm_published: true,
+      });
+      if (changed.error) return { error: paperError(changed.error), attempt };
+    }
+  }
   const { data, error } = await supabase.rpc("admin_save_exam_paper", { payload: examPaperPayload(draft) });
   if (error?.message?.includes("THEORY_SELECTION_INVALID") || error?.message?.includes("THEORY_SELECTION_RULE_UNSUPPORTED")) {
     return { error: "invalid", fieldErrors: { questionSelectionRule: "selectionRuleInvalid" }, attempt };
+  }
+  if (error?.message?.includes("PAPER_SESSION_REQUIRED")) {
+    return { error: "invalid", fieldErrors: { session: "sessionRequired" }, attempt };
   }
   if (error || typeof data !== "string") return { error: paperError(error), attempt };
   refresh(data);
@@ -357,6 +375,43 @@ export type BulkExamPaperStatusResult = {
 };
 
 /** Bulk archive / restore using the same RPC, permissions and audit path as the single-paper action. */
+export type SetExamPaperSessionsResult =
+  | { ok: true; updated: number; unchanged: number }
+  | { ok: false; error: "permission" | "invalid" | "confirm" | "duplicate" | "archived" | "notFound" | "saveFailed" };
+
+/** Correct the examination session of existing papers without touching their questions. */
+export async function setExamPaperSessionsAction(input: {
+  paperIds: string[];
+  session: string;
+  confirmPublished: boolean;
+}): Promise<SetExamPaperSessionsResult> {
+  const ids = [...new Set((Array.isArray(input.paperIds) ? input.paperIds : []).filter((id) => isUuid(id)))];
+  const session = parseExamPaperSession(input.session);
+  if (!ids.length || ids.length > 100 || !session) return { ok: false, error: "invalid" };
+  const supabase = await client("content.edit");
+  if (!supabase) return { ok: false, error: "permission" };
+  const { data, error } = await supabase.rpc("admin_set_exam_paper_sessions", {
+    p_paper_ids: ids,
+    p_session: session,
+    p_confirm_published: input.confirmPublished === true,
+  });
+  if (error) {
+    const message = error.message ?? "";
+    if (error.code === "42501") return { ok: false, error: "permission" };
+    if (message.includes("PAPER_SESSION_CONFIRM_REQUIRED")) return { ok: false, error: "confirm" };
+    if (message.includes("PAPER_IDENTITY_DUPLICATE") || error.code === "23505") return { ok: false, error: "duplicate" };
+    if (message.includes("PAPER_ARCHIVED")) return { ok: false, error: "archived" };
+    if (error.code === "P0002") return { ok: false, error: "notFound" };
+    if (error.code === "22023") return { ok: false, error: "invalid" };
+    return { ok: false, error: "saveFailed" };
+  }
+  refresh();
+  for (const id of ids) revalidatePath(`${papersHome()}/${id}`);
+  revalidatePath("/student/exams");
+  const row = (data ?? {}) as { updated?: number; unchanged?: number };
+  return { ok: true, updated: Number(row.updated) || 0, unchanged: Number(row.unchanged) || 0 };
+}
+
 export async function bulkSetExamPaperStatusAction(input: {
   paperIds: string[];
   status: "archived" | "draft";

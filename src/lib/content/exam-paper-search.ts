@@ -23,6 +23,13 @@ export type ExamPaperSearchable = {
   paperNumber?: string | null;
   examBody?: string | null;
   examination?: string | null;
+  session?: string | null;
+};
+
+const SESSION_SEARCH_TERMS: Record<string, string> = {
+  may_june: "may/june may june mayjune",
+  nov_dec: "nov/dec nov dec november december novdec",
+  custom: "custom",
 };
 
 /** Build a single haystack so tokens can match across fields in any order. */
@@ -35,6 +42,7 @@ export function examPaperSearchHaystack(paper: ExamPaperSearchable): string {
     paper.paperNumber,
     paper.examBody,
     paper.examination,
+    paper.session ? SESSION_SEARCH_TERMS[paper.session] : "",
   ]
     .filter((part) => part != null && String(part).trim() !== "")
     .join(" ")

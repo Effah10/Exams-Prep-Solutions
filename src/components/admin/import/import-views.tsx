@@ -24,7 +24,7 @@ import {
   importWorkspaceLifecycle,
   type ImportWorkspaceLifecycle,
 } from "@/lib/import/batch-rules";
-import { paperDisplayName } from "@/lib/content/exam-paper-rules";
+import { paperDisplayName, parseExamPaperSession } from "@/lib/content/exam-paper-rules";
 
 const PAPER_TYPES = ["objective", "theory", "mixed", "practical"] as const;
 export type ImportWorkspaceListEntry = {
@@ -310,7 +310,10 @@ export async function ImportListView({
               {group.rows.map((row) => (
                 <li key={`${row.workspaceId}-${row.paperId || row.batchId}`}>
                   {row.subject} · {row.year}
-                  {row.session === "may_june" || row.session === "nov_dec" ? ` · ${papersT(`sessions.${row.session}`)}` : " · —"}
+                  {(() => {
+                    const key = parseExamPaperSession(row.session);
+                    return key ? ` · ${papersT(`sessions.${key}`)}` : " · —";
+                  })()}
                   {" · "}{row.status || "—"}
                   {" · "}{t("peerCompareIds", { paper: row.paperId || "—", batch: row.batchId || "—", hash: row.hash, links: row.membershipHint })}
                 </li>
@@ -475,11 +478,8 @@ export async function ImportListView({
                 <span className={styles.centreRowIcon}><FileText size={23} aria-hidden="true" /></span>
                 <div className={styles.centreRowMain}>
                   <h2>{(() => {
-                    const sessionKey = workspace.papers?.[0]?.session ?? paper?.paperSession ?? null;
-                    const sessionLabel =
-                      sessionKey === "may_june" || sessionKey === "nov_dec"
-                        ? papersT(`sessions.${sessionKey}`)
-                        : null;
+                    const sessionKey = parseExamPaperSession(workspace.papers?.[0]?.session ?? paper?.paperSession);
+                    const sessionLabel = sessionKey ? papersT(`sessions.${sessionKey}`) : null;
                     const title = [
                       workspace.papers?.[0]?.subject ?? paper?.paperSubject,
                       workspace.papers?.[0]?.year ?? paper?.paperYear,
@@ -490,8 +490,8 @@ export async function ImportListView({
                   <div className={styles.centreRowMeta}>
                     {type ? <span>{type}</span> : null}
                     {(() => {
-                      const sessionKey = workspace.papers?.[0]?.session ?? paper?.paperSession ?? null;
-                      if (sessionKey !== "may_june" && sessionKey !== "nov_dec") return null;
+                      const sessionKey = parseExamPaperSession(workspace.papers?.[0]?.session ?? paper?.paperSession);
+                      if (!sessionKey) return null;
                       return <span data-testid="import-workspace-session">{papersT(`sessions.${sessionKey}`)}</span>;
                     })()}
                     {emptyWorkspace ? (
@@ -592,10 +592,8 @@ export async function ImportWorkspaceView({
 }) {
   const t = await getTranslations("admin.import");
   const sessionsT = await getTranslations("admin.examPapers.sessions");
-  const sessionLabel =
-    batch?.paperSession === "may_june" || batch?.paperSession === "nov_dec"
-      ? sessionsT(batch.paperSession)
-      : null;
+  const batchSession = parseExamPaperSession(batch?.paperSession);
+  const sessionLabel = batchSession ? sessionsT(batchSession) : null;
   const paperLabel = batch
     ? linkedPaperLabel(batch, await paperTypeLabel(batch.paperType), sessionLabel, t("noPaper"), t("linkedPaperUnknown"))
     : null;

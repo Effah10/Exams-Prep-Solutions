@@ -1689,3 +1689,87 @@ a.chip[data-active] {
   font-weight: 600;
   color: var(--admin-muted);
 }
+
+.inlineCheck {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  margin-top: 0.45rem;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.inlineCheck input {
+  margin-top: 0.15rem;
+}
+
+.sessionBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.08rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid var(--admin-border);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: inherit;
+}
+
+.sessionBadge[data-session="missing"] {
+  border-style: dashed;
+  color: var(--admin-warning-text, #8a5a00);
+  background: color-mix(in srgb, #f5b74a 14%, transparent);
+}
+
+/* In dark mode --admin-navy is a background tone, so navy text switches to ink. */
+:global([data-admin-shell][data-theme="dark"]) .paperTitle,
+:global([data-admin-shell][data-theme="dark"]) .typeBadge,
+:global([data-admin-shell][data-theme="dark"]) .chip[data-status="published"] {
+  color: var(--admin-ink);
+}
+
+:global([data-admin-shell][data-theme="dark"]) .paperTitle:hover {
+  color: var(--sea-blue);
+}
+
+:global([data-admin-shell][data-theme="dark"]) .typeBadge[data-type="theory"] {
+  color: var(--admin-amber);
+}
+
+:global([data-admin-shell][data-theme="dark"]) .chip[data-status="published"] {
+  border-color: color-mix(in srgb, var(--admin-green) 40%, transparent);
+  background: var(--admin-green-soft);
+}
+
+:global([data-admin-shell][data-theme="dark"]) .sessionBadge[data-session="missing"] {
+  color: var(--admin-amber);
+}
+
+.sessionChoices {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0 0 0.85rem;
+  padding: 0;
+  border: 0;
+}
+
+.sessionLegend {
+  margin-bottom: 0.35rem;
+  font-weight: 700;
+}
+
+.sessionChoice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.sessionChoice input {
+  margin-top: 0.2rem;
+}
+
+.sessionChoice small {
+  display: block;
+  color: var(--admin-muted, #5b6474);
+  font-size: 0.78rem;
+}

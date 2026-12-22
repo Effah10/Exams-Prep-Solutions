@@ -18,11 +18,13 @@ import {
   setImportDestinationModeAction,
 } from "@/lib/import/theory-import-actions";
 import type { ImportSaveError } from "@/lib/import/rpc-errors";
+import { EXAM_PAPER_SESSIONS, parseExamPaperSession, type ExamPaperSession } from "@/lib/content/exam-paper-rules";
 
 export function ImportSections({
   batchId,
   documentKind,
   destinationPreference,
+  requestedSession = null,
   sections,
   items,
   papers,
@@ -32,6 +34,7 @@ export function ImportSections({
   batchId: string;
   documentKind: "objective" | "theory" | "mixed" | null;
   destinationPreference?: "mixed" | "split" | null;
+  requestedSession?: ExamPaperSession | null;
   sections: ImportSectionRecord[];
   items: ImportBatchItemRecord[];
   papers: ImportPaperOption[];
@@ -98,6 +101,7 @@ export function ImportSections({
       {mode === "mixed" && documentKind === "mixed" ? (
         <MixedDestinationCard
           batchId={batchId}
+          requestedSession={requestedSession}
           sections={sections}
           items={items}
           papers={papers}
@@ -106,7 +110,15 @@ export function ImportSections({
         />
       ) : (
         sections.map((section) => (
-          <SectionCard key={section.id} section={section} items={items} papers={papers} subjects={subjects} onChanged={onChanged} />
+          <SectionCard
+            key={section.id}
+            section={section}
+            requestedSession={requestedSession}
+            items={items}
+            papers={papers}
+            subjects={subjects}
+            onChanged={onChanged}
+          />
         ))
       )}
     </section>
@@ -115,6 +127,7 @@ export function ImportSections({
 
 function MixedDestinationCard({
   batchId,
+  requestedSession,
   sections,
   items,
   papers,
@@ -122,6 +135,7 @@ function MixedDestinationCard({
   onChanged,
 }: {
   batchId: string;
+  requestedSession: ExamPaperSession | null;
   sections: ImportSectionRecord[];
   items: ImportBatchItemRecord[];
   papers: ImportPaperOption[];
@@ -260,6 +274,7 @@ function MixedDestinationCard({
       {creating && showLinkControls ? (
         <CreateMixedPaper
           batchId={batchId}
+          requestedSession={requestedSession}
           subjects={subjects}
           detected={detected}
           detectedItemCount={items.length}
@@ -278,12 +293,14 @@ function MixedDestinationCard({
 
 function SectionCard({
   section,
+  requestedSession,
   items,
   papers,
   subjects,
   onChanged,
 }: {
   section: ImportSectionRecord;
+  requestedSession: ExamPaperSession | null;
   items: ImportBatchItemRecord[];
   papers: ImportPaperOption[];
   subjects: ImportSubjectOption[];
@@ -321,9 +338,10 @@ function SectionCard({
         !subjectName ||
         (paper.subjectName ?? "").trim().toLowerCase() === subjectName ||
         subjects.find((row) => row.id === paper.subjectId)?.name.toLowerCase() === subjectName;
-      return yearMatch && subjectMatch;
+      const sessionMatch = !requestedSession || !paper.session || paper.session === requestedSession;
+      return yearMatch && subjectMatch && sessionMatch;
     });
-  }, [compatible, detected.subject, detected.year, subjects]);
+  }, [compatible, detected.subject, detected.year, requestedSession, subjects]);
 
   const options = useMemo(
     () => [
@@ -468,6 +486,7 @@ function SectionCard({
       {creating && showLinkControls ? (
         <CreatePaper
           section={section}
+          requestedSession={requestedSession}
           subjects={subjects}
           similarCount={similarPapers.length}
           detectedItemCount={sectionItems.length}
@@ -521,8 +540,37 @@ function subjectOptions(subjects: ImportSubjectOption[], chooseLabel: string) {
   ];
 }
 
+function SessionSelect({
+  id,
+  value,
+  onChange,
+  testId,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  testId: string;
+}) {
+  const papersT = useTranslations("admin.examPapers");
+  return (
+    <label>
+      <span className={common.label}>{papersT("fields.session")}</span>
+      <select id={id} className={common.input} required value={value} onChange={(event) => onChange(event.target.value)} data-testid={testId}>
+        <option value="">{papersT("placeholders.sessionRequired")}</option>
+        {EXAM_PAPER_SESSIONS.map((session) => (
+          <option key={session} value={session}>
+            {papersT(`sessions.${session}`)}
+          </option>
+        ))}
+      </select>
+      {value === "custom" ? <span className={styles.hint}>{papersT("sessionCustomHint")}</span> : null}
+    </label>
+  );
+}
+
 function CreatePaper({
   section,
+  requestedSession,
   subjects,
   similarCount,
   detectedItemCount,
@@ -532,6 +580,7 @@ function CreatePaper({
   onChanged,
 }: {
   section: ImportSectionRecord;
+  requestedSession: ExamPaperSession | null;
   subjects: ImportSubjectOption[];
   similarCount: number;
   detectedItemCount: number;
@@ -547,9 +596,8 @@ function CreatePaper({
   );
   const [subjectId, setSubjectId] = useState(matchedSubject?.id ?? "");
   const [year, setYear] = useState(section.detected.year ?? "");
-  const linkedSession = section.linkedPaper?.session;
-  const [paperSession, setPaperSession] = useState(
-    linkedSession === "may_june" || linkedSession === "nov_dec" ? linkedSession : "",
+  const [paperSession, setPaperSession] = useState<string>(
+    parseExamPaperSession(section.linkedPaper?.session) ?? requestedSession ?? "",
   );
   const [paperNumber, setPaperNumber] = useState(section.detected.paperNumber ?? "");
   const [examBody, setExamBody] = useState(section.detected.examBody ?? "");
@@ -566,7 +614,7 @@ function CreatePaper({
       data-testid={`import-create-paper-${section.ordinal}`}
       onSubmit={(event) => {
         event.preventDefault();
-        if (busy || !subjectId || needsConfirm) return;
+        if (busy || !subjectId || !paperSession || needsConfirm) return;
         setSubmitting(true);
         startTransition(async () => {
           try {
@@ -577,7 +625,7 @@ function CreatePaper({
               paperNumber,
               examBody,
               expectedQuestionCount: expectedCount,
-              session: paperSession === "may_june" || paperSession === "nov_dec" ? paperSession : null,
+              session: paperSession,
               acknowledgePossible: forceCreate,
             });
             if ("error" in result) {
@@ -628,19 +676,12 @@ function CreatePaper({
           data-testid={`import-create-year-${section.ordinal}`}
         />
       </label>
-      <label>
-        <span className={common.label}>{papersT("fields.session")}</span>
-        <select
-          className={common.input}
-          value={paperSession}
-          onChange={(event) => setPaperSession(event.target.value)}
-          data-testid={`import-create-session-${section.ordinal}`}
-        >
-          <option value="">{papersT("placeholders.session")}</option>
-          <option value="may_june">{papersT("sessions.may_june")}</option>
-          <option value="nov_dec">{papersT("sessions.nov_dec")}</option>
-        </select>
-      </label>
+      <SessionSelect
+        id={`import-create-session-${section.ordinal}`}
+        value={paperSession}
+        onChange={setPaperSession}
+        testId={`import-create-session-${section.ordinal}`}
+      />
       <label>
         <span className={common.label}>{t("detectedPaperType")}</span>
         <input className={common.input} value={typeLabel} readOnly />
@@ -672,7 +713,12 @@ function CreatePaper({
       </label>
       <div className={styles.createPaperActions}>
         <button type="button" className={common.buttonSecondary} disabled={busy} onClick={onClose}>{t("createPaperCancel")}</button>
-        <button type="submit" className={common.button} disabled={busy || !subjectId || needsConfirm} data-testid={`import-create-submit-${section.ordinal}`}>
+        <button
+          type="submit"
+          className={common.button}
+          disabled={busy || !subjectId || !paperSession || needsConfirm}
+          data-testid={`import-create-submit-${section.ordinal}`}
+        >
           {t("createAndLink")}
         </button>
       </div>
@@ -682,6 +728,7 @@ function CreatePaper({
 
 function CreateMixedPaper({
   batchId,
+  requestedSession,
   subjects,
   detected,
   detectedItemCount,
@@ -691,6 +738,7 @@ function CreateMixedPaper({
   onChanged,
 }: {
   batchId: string;
+  requestedSession: ExamPaperSession | null;
   subjects: ImportSubjectOption[];
   detected: ImportSectionRecord["detected"];
   detectedItemCount: number;
@@ -704,6 +752,7 @@ function CreateMixedPaper({
   const matchedSubject = subjects.find((subject) => subject.name.toLowerCase() === (detected.subject ?? "").trim().toLowerCase());
   const [subjectId, setSubjectId] = useState(matchedSubject?.id ?? "");
   const [year, setYear] = useState(detected.year ?? "");
+  const [paperSession, setPaperSession] = useState<string>(requestedSession ?? "");
   const [paperNumber, setPaperNumber] = useState(detected.paperNumber ?? "");
   const [examBody, setExamBody] = useState(detected.examBody ?? "");
   const [expectedCount, setExpectedCount] = useState(detectedItemCount ? String(detectedItemCount) : "");
@@ -721,7 +770,7 @@ function CreateMixedPaper({
       data-testid="import-create-mixed-paper"
       onSubmit={(event) => {
         event.preventDefault();
-        if (busy || !subjectId || needsConfirm) return;
+        if (busy || !subjectId || !paperSession || needsConfirm) return;
         setSubmitting(true);
         startTransition(async () => {
           try {
@@ -732,6 +781,7 @@ function CreateMixedPaper({
               paperNumber,
               examBody,
               expectedQuestionCount: expectedCount,
+              session: paperSession,
               acknowledgePossible: forceCreate,
             });
             if ("error" in result) {
@@ -783,6 +833,7 @@ function CreateMixedPaper({
         <span className={common.label}>{t("detectedYear")}</span>
         <input className={common.input} required inputMode="numeric" value={year} onChange={(event) => setYear(event.target.value)} />
       </label>
+      <SessionSelect id="import-create-mixed-session" value={paperSession} onChange={setPaperSession} testId="import-create-mixed-session" />
       <label>
         <span className={common.label}>{t("detectedPaperType")}</span>
         <input className={common.input} value={papersT("types.mixed")} readOnly />
@@ -808,7 +859,7 @@ function CreateMixedPaper({
       </label>
       <div className={styles.createPaperActions}>
         <button type="button" className={common.buttonSecondary} disabled={busy} onClick={onClose}>{t("createPaperCancel")}</button>
-        <button type="submit" className={common.button} disabled={busy || !subjectId || needsConfirm} data-testid="import-create-mixed-submit">
+        <button type="submit" className={common.button} disabled={busy || !subjectId || !paperSession || needsConfirm} data-testid="import-create-mixed-submit">
           {t("createAndLink")}
         </button>
       </div>

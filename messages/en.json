@@ -1677,7 +1677,7 @@
       "emptySearchBody": "No papers match this search. Clear the search to see available papers again.",
       "fallbackTitle": "Past Paper {year}",
       "meta": "{year} · {count} questions · {duration} minutes",
-      "cardMeta": "{count} questions · {duration} minutes",
+      "cardMeta": "{count, plural, one {# question} other {# questions}} · {duration} minutes",
       "resume": "Resume exam",
       "start": "Start exam",
       "startFullExam": "Start full exam",
@@ -1703,8 +1703,38 @@
       "types": {
         "objective": "Objective",
         "theory": "Theory",
-        "mixed": "Mixed"
-      }
+        "mixed": "Mixed",
+        "full": "Full exam"
+      },
+      "sessionFilter": "Examination session",
+      "sessions": {
+        "all": "All sessions",
+        "may_june": "May/June",
+        "nov_dec": "Nov/Dec",
+        "custom": "None/Custom"
+      },
+      "sessionCard": {
+        "may_june": "May/June",
+        "nov_dec": "Nov/Dec",
+        "custom": "Custom paper",
+        "unknown": "Session not specified"
+      },
+      "sort": "Sort by",
+      "sorts": {
+        "newest": "Newest first",
+        "oldest": "Oldest first",
+        "subject": "Subject A–Z"
+      },
+      "showing": "Showing {from} to {to} of {total, plural, one {# paper} other {# papers}}",
+      "pagination": "Exam pages",
+      "previousPage": "Previous",
+      "nextPage": "Next",
+      "pageLabel": "Page {page}",
+      "pageStatus": "Page {page} of {pages}",
+      "inProgress": "In progress",
+      "sectionLabel": "Section {section} · {type}",
+      "questionsOnly": "{count, plural, one {# question} other {# questions}}",
+      "totalDuration": "{duration} minutes in total"
     },
     "mock": {
       "title": "Mock",
@@ -5449,7 +5479,8 @@
         "subject": "Choose a subject",
         "type": "Choose a paper type",
         "session": "Unspecified",
-        "question": "Choose an existing question"
+        "question": "Choose an existing question",
+        "sessionRequired": "Select examination session"
       },
       "types": {
         "objective": "Objective",
@@ -5459,7 +5490,8 @@
       },
       "sessions": {
         "may_june": "May/June",
-        "nov_dec": "Nov/Dec"
+        "nov_dec": "Nov/Dec",
+        "custom": "None (custom paper)"
       },
       "statuses": {
         "draft": "Draft",
@@ -5530,7 +5562,9 @@
         "sectionDurationInvalid": "For mixed papers, Section A and Section B minutes are required and must add up to time allowed.",
         "instructionsTooLong": "Use 4,000 characters or fewer.",
         "expectedCountInvalid": "Enter 1–500 questions.",
-        "selectionRuleInvalid": "This selection rule does not fit the questions on the paper."
+        "selectionRuleInvalid": "This selection rule does not fit the questions on the paper.",
+        "sessionRequired": "Select the examination session.",
+        "sessionConfirmRequired": "Tick the confirmation to change the session of a published paper."
       },
       "readiness": {
         "exam_body": "Add the examination body.",
@@ -5644,6 +5678,33 @@
           "selectQuestions": "Select at least one draft question to attach the image to.",
           "attached": "Attached image to {count} draft question(s)."
         }
+      },
+      "sessionMissing": "Session not set",
+      "sessionNotConfirmed": "Not confirmed (older paper)",
+      "sessionHint": "May/June and Nov/Dec are WASSCE sittings. Choose None for custom or non-WASSCE papers.",
+      "sessionCustomHint": "Use None for mock, school or other papers that do not belong to a May/June or Nov/Dec sitting.",
+      "sessionChangeConfirm": "I confirm this published paper's session should change. Students see the new session straight away; past attempts and results are kept.",
+      "sessionFilter": "Examination session",
+      "sessionFilters": {
+        "all": "All sessions",
+        "may_june": "May/June",
+        "nov_dec": "Nov/Dec",
+        "custom": "None/Custom",
+        "missing": "Missing session"
+      },
+      "setSessionSelected": "Set session ({count})",
+      "sessionDialogTitle": "{count, plural, one {Set the session for # paper} other {Set the session for # papers}}",
+      "sessionDialogBody": "Choose the examination session. Questions, attempts and results stay unchanged.",
+      "sessionDialogConfirm": "Apply session",
+      "sessionResult": "Session updated on {updated, plural, one {# paper} other {# papers}}. {unchanged, plural, =0 {} one {# was already correct.} other {# were already correct.}}",
+      "sessionErrors": {
+        "permission": "You do not have permission to change examination sessions.",
+        "invalid": "Choose a session and between 1 and 100 papers.",
+        "confirm": "Confirm the change for published papers before applying it.",
+        "duplicate": "Another paper already uses this subject, year, session and paper number.",
+        "archived": "Archived papers cannot be reclassified. Restore them first.",
+        "notFound": "One of the selected papers no longer exists. Refresh and try again.",
+        "saveFailed": "The session could not be updated. Try again."
       }
     },
     "manage": {
@@ -5907,7 +5968,11 @@
         "reviewReadyBody": "The document was stored for this attempt. Open that review instead of uploading again so a second batch is not created.",
         "reviewOpenFailed": "We couldn’t open the review. Use Open review for the batch that was already created, or view active imports.",
         "openReview": "Open review",
-        "viewActiveImports": "View active imports"
+        "viewActiveImports": "View active imports",
+        "sessionPlaceholder": "Select examination session",
+        "sessionRequiredHint": "Required. Choose May/June, Nov/Dec or None before uploading.",
+        "sessionCustomHint": "None marks a custom or non-WASSCE paper. It is never grouped with May/June or Nov/Dec papers.",
+        "sessionUseSuggestion": "Use {session} (from the file name)"
       },
       "tutorial": {
         "label": "Tutorial",
@@ -6782,7 +6847,8 @@
         "unsupported": "This PDF format is not supported.",
         "configuration": "PDF extraction is not configured on this server.",
         "useSignedUpload": "PDF files must use the private signed upload path.",
-        "paperContextConflict": "Resolve the paper detail conflict before continuing."
+        "paperContextConflict": "Resolve the paper detail conflict before continuing.",
+        "sessionRequired": "Select the examination session before continuing."
       },
       "savedNotOnPaper": "{count, plural, one {# saved question is not on this paper.} other {# saved questions are not on this paper.}}",
       "openPaperCount": "{count, plural, =0 {Open paper · no questions} one {Open paper · # question} other {Open paper · # questions}}",
@@ -7467,7 +7533,48 @@
       "activate": "Activate",
       "redemptions": "Redemptions",
       "discountTotal": "Total discount",
-      "sales": "Successful sales"
+      "sales": "Successful sales",
+      "drawer": {
+        "createButton": "Create promotion",
+        "createTitle": "Create promotion",
+        "editTitle": "Edit promotion",
+        "create": "Create promotion",
+        "saveChanges": "Save changes",
+        "saving": "Saving…",
+        "cancel": "Cancel",
+        "close": "Close",
+        "codeHint": "Students enter this code at checkout. It cannot be changed later.",
+        "codeLocked": "Codes cannot be changed after creation.",
+        "utcHint": "Times are in UTC.",
+        "startsHint": "Leave blank to start now.",
+        "endsHint": "Leave blank for no expiry.",
+        "limitHint": "Leave blank for unlimited.",
+        "sections": {
+          "details": "Promotion details",
+          "discount": "Discount",
+          "plans": "Eligible plans",
+          "validity": "Validity",
+          "usage": "Usage limits"
+        },
+        "plans": {
+          "weekly": "Weekly",
+          "monthly": "Monthly",
+          "yearly": "Yearly"
+        },
+        "discardTitle": "Discard unsaved changes?",
+        "discardBody": "Your changes to this promotion will be lost.",
+        "keepEditing": "Keep editing",
+        "discard": "Discard changes",
+        "errors": {
+          "nameRequired": "Enter a promotion name.",
+          "codeRequired": "Enter a promotion code.",
+          "percentInvalid": "Enter a percentage between 0.01 and 100.",
+          "amountInvalid": "Enter an amount of at least GHS 0.01.",
+          "plansRequired": "Select at least one plan.",
+          "endsBeforeStart": "The expiry must be later than the start.",
+          "limitInvalid": "Enter a whole number of 1 or more, or leave blank."
+        }
+      }
     }
   },
   "validation": {

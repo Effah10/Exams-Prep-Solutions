@@ -27,6 +27,7 @@ export type ImportSaveError =
   | "duplicatePaper"
   | "possiblePaperMatch"
   | "mixedCapacity"
+  | "sessionRequired"
   | "notFound"
   | "storageFailed";
 
@@ -54,6 +55,7 @@ export function importSaveError(error: RpcErrorLike | null | undefined): ImportS
   if (message.includes("THEORY_SCOPE_UNRESOLVED") || message.includes("THEORY_SCOPE_STILL_PRESENT") || message.includes("THEORY_SCOPE_UNCHANGED")) return "scope";
   if (message.includes("THEORY_RESET_SAVED")) return "locked";
   if (message.includes("PAPER_IDENTITY_DUPLICATE")) return "duplicatePaper";
+  if (message.includes("PAPER_SESSION_REQUIRED")) return "sessionRequired";
   if (message.includes("THEORY_RUBRIC_MARKS_REQUIRED") || message.includes("THEORY_MARKS_INVALID")) return "marks";
   if (message.includes("PAPER_DUPLICATE")) return "duplicatePaper";
   if (message.includes("IMPORT_ITEM_NOT_FOUND") || message.includes("IMPORT_WARNING_NOT_RESOLVABLE")) return "invalid";

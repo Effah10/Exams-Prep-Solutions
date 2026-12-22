@@ -223,10 +223,12 @@ export function ExamPaperForm({
   cancelHref,
   returnQuery,
   editing,
+  published = false,
   questions = [],
 }: {
   action: SaveAction;
   paper?: ExamPaperDraft;
+  published?: boolean;
   subjects: SubjectOption[];
   cancelHref: string;
   returnQuery?: string;
@@ -244,7 +246,7 @@ export function ExamPaperForm({
   }
   if (paper?.countryCode === "REGIONAL") countryOptions.push({ value: "REGIONAL", label: t("regional") });
   const expectedMissing = !paper?.expectedQuestionCount;
-  const moreHasValues = Boolean(paper?.session || paper?.countryCode || paper?.paperNumber || paper?.instructions);
+  const moreHasValues = Boolean(paper?.countryCode || paper?.paperNumber || paper?.instructions);
   const [moreOpen, setMoreOpen] = useState(moreHasValues);
   const showExpectedOutsideMore = expectedMissing || Boolean(errors.expectedQuestionCount) || paper?.paperType === "theory";
 
@@ -295,6 +297,30 @@ export function ExamPaperForm({
               describedBy={describedBy}
               options={[{ value: "", label: t("placeholders.type") }, ...types.map((value) => ({ value, label: t(`types.${value}`) }))]}
             />
+          )}
+        </Field>
+        <Field id="session" label={t("fields.session")} error={errors.session} hint={t("sessionHint")}>
+          {({ invalid, describedBy }) => (
+            <>
+              <AdminSelectField
+                id="session"
+                labelId="session-label"
+                name="session"
+                defaultValue={paper?.session ?? ""}
+                invalid={invalid}
+                describedBy={describedBy}
+                options={[
+                  { value: "", label: paper?.id ? t("sessionNotConfirmed") : t("placeholders.sessionRequired") },
+                  ...EXAM_PAPER_SESSIONS.map((value) => ({ value, label: t(`sessions.${value}`) })),
+                ]}
+              />
+              {published ? (
+                <label className={styles.inlineCheck}>
+                  <input type="checkbox" name="confirmSessionChange" value="1" data-testid="exam-paper-session-confirm" />{" "}
+                  {t("sessionChangeConfirm")}
+                </label>
+              ) : null}
+            </>
           )}
         </Field>
         <Field id="durationMinutes" label={t("fields.duration")} error={errors.durationMinutes}>
@@ -437,19 +463,6 @@ export function ExamPaperForm({
       <details className={styles.more} open={moreOpen} onToggle={(event) => setMoreOpen(event.currentTarget.open)}>
         <summary>{t("moreOptions")} <ChevronDown aria-hidden="true" size={16} /></summary>
         <div className={styles.formGrid}>
-          <Field id="session" label={t("fields.session")} error={errors.session}>
-            {({ invalid, describedBy }) => (
-              <AdminSelectField
-                id="session"
-                labelId="session-label"
-                name="session"
-                defaultValue={paper?.session ?? ""}
-                invalid={invalid}
-                describedBy={describedBy}
-                options={[{ value: "", label: t("unspecified") }, ...EXAM_PAPER_SESSIONS.map((value) => ({ value, label: t(`sessions.${value}`) }))]}
-              />
-            )}
-          </Field>
           <Field id="countryCode" label={t("fields.country")} error={errors.countryCode}>
             {({ invalid, describedBy }) => (
               <AdminSelectField

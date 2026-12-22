@@ -21,6 +21,7 @@ export default async function AdminExamPapersPage({
     q?: string;
     subject?: string;
     year?: string;
+    session?: string;
     status?: string;
     type?: string;
     view?: string;

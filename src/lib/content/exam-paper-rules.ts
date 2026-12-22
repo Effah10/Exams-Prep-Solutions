@@ -1,7 +1,15 @@
 import { isUuid, type QuestionKind, type QuestionState } from "./question-rules.ts";
 
 export const EXAM_PAPER_TYPES = ["objective", "theory", "mixed", "practical"] as const;
-export const EXAM_PAPER_SESSIONS = ["may_june", "nov_dec"] as const;
+/** May/June and Nov/Dec are WASSCE sittings; custom is a staff paper outside both. Null means a legacy paper not yet confirmed. */
+export const EXAM_PAPER_SESSIONS = ["may_june", "nov_dec", "custom"] as const;
+/** List filter values: a stored session, or legacy papers with no confirmed session. */
+export const EXAM_PAPER_SESSION_FILTERS = [...EXAM_PAPER_SESSIONS, "missing"] as const;
+export type ExamPaperSessionFilter = (typeof EXAM_PAPER_SESSION_FILTERS)[number];
+
+export function parseExamPaperSession(value: unknown): ExamPaperSession | null {
+  return typeof value === "string" && (EXAM_PAPER_SESSIONS as readonly string[]).includes(value) ? (value as ExamPaperSession) : null;
+}
 export const EXAM_PAPER_FORM_TYPES = ["objective", "theory", "mixed"] as const;
 export const EXAM_PAPER_NOTICES = ["created", "saved", "published", "withdrawn", "archived", "restored", "deleted"] as const;
 export type ExamPaperType = (typeof EXAM_PAPER_TYPES)[number];
@@ -46,6 +54,8 @@ export type ExamPaperField =
   | "paperNumberInvalid"
   | "paperTypeInvalid"
   | "sessionInvalid"
+  | "sessionRequired"
+  | "sessionConfirmRequired"
   | "countryInvalid"
   | "durationInvalid"
   | "sectionDurationInvalid"
@@ -221,6 +231,7 @@ export type ExamPaperFilters = {
   /** Within Active view: draft | published. Archived view forces archived. */
   status: QuestionState | "";
   type: ExamPaperType | "";
+  session: ExamPaperSessionFilter | "";
   /** Default Active excludes archived papers. */
   view: ExamPaperListView;
   /** 1-based page within the filtered authorised set. */
@@ -233,6 +244,7 @@ export function parseExamPaperFilters(input: {
   year?: string;
   status?: string;
   type?: string;
+  session?: string;
   view?: string;
   page?: string;
 }): ExamPaperFilters {
@@ -252,6 +264,9 @@ export function parseExamPaperFilters(input: {
     year: Number.isInteger(yearRaw) && yearRaw >= 1990 && yearRaw <= 2100 ? yearRaw : "",
     status,
     type: (EXAM_PAPER_TYPES as readonly string[]).includes(input.type ?? "") ? (input.type as ExamPaperType) : "",
+    session: (EXAM_PAPER_SESSION_FILTERS as readonly string[]).includes(input.session ?? "")
+      ? (input.session as ExamPaperSessionFilter)
+      : "",
     view,
     page: Number.isFinite(pageRaw) && pageRaw > 0 ? Math.floor(pageRaw) : 1,
   };
@@ -265,6 +280,7 @@ export function examPaperFilterQuery(filters: ExamPaperFilters, options?: { incl
   if (filters.view === "archived") params.set("view", "archived");
   else if (filters.status) params.set("status", filters.status);
   if (filters.type) params.set("type", filters.type);
+  if (filters.session) params.set("session", filters.session);
   if (options?.includePage && filters.page > 1) params.set("page", String(filters.page));
   return params.toString();
 }
@@ -277,6 +293,7 @@ export function sanitizeExamPaperReturnQuery(value?: string) {
     year: params.get("year") ?? undefined,
     status: params.get("status") ?? undefined,
     type: params.get("type") ?? undefined,
+    session: params.get("session") ?? undefined,
     view: params.get("view") ?? undefined,
     page: params.get("page") ?? undefined,
   }), { includePage: true });
@@ -510,6 +527,8 @@ export function validateExamPaper(draft: ExamPaperDraft) {
   }
   if (draft.paperType && !(EXAM_PAPER_TYPES as readonly string[]).includes(draft.paperType)) errors.paperType = "paperTypeInvalid";
   if (draft.session && !(EXAM_PAPER_SESSIONS as readonly string[]).includes(draft.session)) errors.session = "sessionInvalid";
+  // New papers need a deliberate choice; legacy papers may stay unconfirmed until corrected.
+  if (!draft.id && !draft.session) errors.session = "sessionRequired";
   if (draft.countryCode && draft.countryCode !== "REGIONAL" && !/^[A-Z]{2}$/.test(draft.countryCode)) errors.countryCode = "countryInvalid";
   if (!integer(draft.durationMinutes, 1, 1440)) errors.durationMinutes = "durationInvalid";
   if (draft.paperType === "mixed") {

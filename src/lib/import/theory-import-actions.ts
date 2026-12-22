@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { requireAdminPermission } from "@/lib/admin/access";
 import { adminRoutes } from "@/lib/constants/routes";
+import { parseExamPaperSession, type ExamPaperSession } from "@/lib/content/exam-paper-rules";
 import { applyTheoryReadiness, mapImportItemRow, type ImportSectionRecord } from "@/lib/import/import-batch-supabase";
 import { importSaveError, type ImportSaveError } from "@/lib/import/rpc-errors";
 import { pendingSuggestionKeys, theoryDisplayStatus, theoryReviewBlocked } from "@/lib/import/theory-review-status";
@@ -58,7 +59,7 @@ async function loadPossiblePaperMatches(
     year: number;
     paperType: string;
     paperNumber: string;
-    session: "may_june" | "nov_dec" | null;
+    session: ExamPaperSession;
   },
 ): Promise<{ exactId: string | null; possible: PossiblePaperMatch[] }> {
   const { data: existing } = await supabase
@@ -71,14 +72,15 @@ async function loadPossiblePaperMatches(
   let exactId: string | null = null;
   const possible: PossiblePaperMatch[] = [];
   for (const paper of rows) {
-    const existingSession = paper.session === "may_june" || paper.session === "nov_dec" ? paper.session : null;
+    const existingSession = parseExamPaperSession(paper.session);
     const sameNumber = String(paper.paper_number ?? "") === input.paperNumber;
     if (sameNumber && existingSession === input.session) {
       exactId = String(paper.id);
       continue;
     }
-    // Same exam identity with a missing or different session / number — staff must review before creating another paper.
-    if (sameNumber || existingSession === null || input.session === null || existingSession === input.session) {
+    // A different confirmed session is a different sitting, never a duplicate. Legacy papers with no
+    // session, or same-session papers with another number, still need a human check.
+    if (existingSession === null || existingSession === input.session) {
       const { count } = await supabase
         .from("exam_paper_questions")
         .select("question_id", { count: "exact", head: true })
@@ -94,6 +96,18 @@ async function loadPossiblePaperMatches(
     }
   }
   return { exactId, possible };
+}
+
+/** Explicit Review choice wins; otherwise the session staff chose at upload. Never inferred from filenames. */
+async function importPaperSession(
+  supabase: NonNullable<Awaited<ReturnType<typeof editor>>>["supabase"],
+  requested: unknown,
+  batchId: string | null,
+): Promise<ExamPaperSession | null> {
+  const explicit = parseExamPaperSession(requested);
+  if (explicit || !batchId) return explicit;
+  const { data } = await supabase.from("import_batches").select("paper_session").eq("id", batchId).maybeSingle();
+  return parseExamPaperSession(data?.paper_session);
 }
 
 async function theoryCall(
@@ -256,7 +270,7 @@ export async function createImportMixedPaperAction(input: {
   paperNumber: string;
   examBody: string;
   expectedQuestionCount?: string;
-  session?: "may_june" | "nov_dec" | null;
+  session?: string | null;
   /** Staff reviewed possibleMatches and still want a distinct paper. */
   acknowledgePossible?: boolean;
 }): Promise<TheoryActionResult & { paperId?: string; possibleMatches?: PossiblePaperMatch[] }> {
@@ -265,7 +279,8 @@ export async function createImportMixedPaperAction(input: {
   const year = input.year.trim();
   if (!input.batchId || !input.subjectId || !/^\d{4}$/.test(year)) return { error: "invalid" };
   const paperNumber = input.paperNumber.trim();
-  const paperSession = input.session === "may_june" || input.session === "nov_dec" ? input.session : null;
+  const paperSession = await importPaperSession(session.supabase, input.session, input.batchId);
+  if (!paperSession) return { error: "sessionRequired" };
   const expectedRaw = String(input.expectedQuestionCount ?? "").trim();
   const expectedQuestionCount = expectedRaw ? Number(expectedRaw) : null;
   if (expectedRaw && (!Number.isInteger(expectedQuestionCount) || expectedQuestionCount! < 1 || expectedQuestionCount! > 500)) {
@@ -310,7 +325,7 @@ export async function createImportSectionPaperAction(input: {
   examBody: string;
   expectedQuestionCount?: string;
   /** Stored exam session only — never inferred from the filename. */
-  session?: "may_june" | "nov_dec" | null;
+  session?: string | null;
   acknowledgePossible?: boolean;
 }): Promise<TheoryActionResult & { paperId?: string; possibleMatches?: PossiblePaperMatch[] }> {
   const session = await editor();
@@ -320,7 +335,8 @@ export async function createImportSectionPaperAction(input: {
   const { data: section } = await session.supabase.from("import_batch_sections").select("id, batch_id, kind").eq("id", input.sectionId).maybeSingle();
   if (!section || (section.kind !== "objective" && section.kind !== "theory")) return { error: "invalid" };
   const paperNumber = input.paperNumber.trim();
-  const paperSession = input.session === "may_june" || input.session === "nov_dec" ? input.session : null;
+  const paperSession = await importPaperSession(session.supabase, input.session, String(section.batch_id));
+  if (!paperSession) return { error: "sessionRequired" };
   const expectedRaw = String(input.expectedQuestionCount ?? "").trim();
   const expectedQuestionCount = expectedRaw ? Number(expectedRaw) : null;
   if (expectedRaw && (!Number.isInteger(expectedQuestionCount) || expectedQuestionCount! < 1 || expectedQuestionCount! > 500)) {
@@ -362,7 +378,9 @@ export async function prepareImportPaperAction(input: {
   year: string;
   paperType: "objective" | "theory";
   paperNumber: string;
-  session?: "may_june" | "nov_dec" | null;
+  session?: string | null;
+  /** Import whose upload-time session is the fallback when Review sends none. */
+  batchId?: string | null;
   acknowledgePossible?: boolean;
 }): Promise<TheoryActionResult & { paperId?: string; possibleMatches?: PossiblePaperMatch[] }> {
   const session = await editor();
@@ -370,7 +388,8 @@ export async function prepareImportPaperAction(input: {
   const year = input.year.trim();
   if (!input.subjectId || (input.paperType !== "objective" && input.paperType !== "theory") || !/^\d{4}$/.test(year)) return { error: "invalid" };
   const paperNumber = input.paperNumber.trim();
-  const paperSession = input.session === "may_june" || input.session === "nov_dec" ? input.session : null;
+  const paperSession = await importPaperSession(session.supabase, input.session, input.batchId ?? null);
+  if (!paperSession) return { error: "sessionRequired" };
   const matches = await loadPossiblePaperMatches(session.supabase, {
     subjectId: input.subjectId,
     year: Number(year),

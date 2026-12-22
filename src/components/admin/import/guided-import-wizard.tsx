@@ -79,11 +79,7 @@ const EXAMS = [
   { value: "OTHER", label: "Other" },
 ];
 
-const SESSIONS = [
-  { value: "", label: "Not specified" },
-  { value: "May/June", label: "May/June" },
-  { value: "Nov/Dec", label: "Nov/Dec" },
-];
+const SESSION_VALUES = ["may_june", "nov_dec", "custom"] as const;
 
 const DOCUMENT_CONTENT_TYPES = [
   { value: "objective", label: "Objective" },
@@ -102,10 +98,7 @@ function newPaperId() {
 }
 
 function mapPaperSession(value: string | null | undefined) {
-  if (value === "may_june") return "May/June";
-  if (value === "nov_dec") return "Nov/Dec";
-  if (value === "May/June" || value === "Nov/Dec") return value;
-  return "";
+  return value === "may_june" || value === "nov_dec" || value === "custom" ? value : "";
 }
 
 function mapExamBody(value: string | null | undefined) {
@@ -136,6 +129,12 @@ function emptyPaper(target?: GuidedImportTargetPaper | null): PaperDraft {
       answers: emptySlot(),
     },
   };
+}
+
+function activeSlotFiles(paper: PaperDraft) {
+  return Object.values(paper.slots)
+    .map((slot) => slot.file)
+    .filter((file): file is File => file != null);
 }
 
 function formatBytes(bytes: number) {
@@ -176,7 +175,9 @@ function suggestFromFilename(filename: string) {
       : /complete|objectives?\s+and\s+theory|mixed/i.test(filename)
         ? "mixed"
         : "";
-  const session = /nov|dec/i.test(filename) ? "Nov/Dec" : /may|june/i.test(filename) ? "May/June" : "";
+  const novDec = /\b(nov(ember)?|dec(ember)?)\b|nov[\s/_-]*dec/i.test(filename);
+  const mayJune = /\b(may|june?)\b|may[\s/_-]*june?/i.test(filename);
+  const session = novDec && !mayJune ? "nov_dec" : mayJune && !novDec ? "may_june" : "";
   return {
     year: yearMatch && !looksMixedCompilation(filename) ? yearMatch[1] : "",
     exam,
@@ -310,13 +311,19 @@ export function GuidedImportWizard({
       ...(suggestion.year && !active.year ? { year: suggestion.year } : {}),
       ...(suggestion.exam && active.exam === "WASSCE" ? { exam: suggestion.exam } : {}),
       ...(suggestion.paperType && !active.paperType ? { paperType: suggestion.paperType } : {}),
-      ...(suggestion.session && !active.session ? { session: suggestion.session } : {}),
       mixedAcknowledged: looksMixedCompilation(file.name) ? active.mixedAcknowledged : active.mixedAcknowledged,
     });
     setSlot(kind, { file, status: "ready", errorCode: null, batchId: null });
   };
 
-  const detailsReady = Boolean(active.subjectId && active.exam && active.year && active.paperType && active.country);
+  const detailsReady = Boolean(
+    active.subjectId && active.exam && active.year && active.session && active.paperType && active.country,
+  );
+  const sessionSuggestion = !active.session
+    ? activeSlotFiles(active)
+        .map((file) => suggestFromFilename(file.name).session)
+        .find(Boolean) ?? ""
+    : "";
   const activeSlots: SlotKind[] = active.mode === "combined" ? ["combined"] : ["questions", "answers"];
   const docsReady =
     activeSlots.every((kind) => active.slots[kind].status === "ready" || active.slots[kind].status === "failed") &&
@@ -354,6 +361,7 @@ export function GuidedImportWizard({
         examPaperId: role === "answers" ? null : targetPaperId,
         matchBatchId: role === "answers" ? matchBatchId : null,
         declaredContentKind: role === "answers" ? null : declaredContentKind || null,
+        paperSession: role === "answers" ? null : active.session || null,
         forceNew: forceNewImport,
       });
       if (begun.status !== "ok") {
@@ -395,6 +403,7 @@ export function GuidedImportWizard({
     formData.set("documentRole", role);
     formData.set("queue", "1");
     if (declaredContentKind) formData.set("declaredContentKind", declaredContentKind);
+    if (active.session && role !== "answers") formData.set("paperSession", active.session);
     if (targetPaperId && role !== "answers") formData.set("examPaperId", targetPaperId);
     if (forceNewImport) formData.set("forceNew", "1");
     if (role === "answers" && matchBatchId) formData.set("matchBatchId", matchBatchId);
@@ -523,7 +532,14 @@ export function GuidedImportWizard({
   };
 
   const subjectName = subjects.find((subject) => subject.id === active.subjectId)?.name ?? "";
-  const summary = [subjectName, active.exam, active.year, active.session || null, active.paperNumber || null, active.paperType]
+  const summary = [
+    subjectName,
+    active.exam,
+    active.year,
+    active.session ? papersT(`sessions.${active.session as "may_june"}`) : null,
+    active.paperNumber || null,
+    active.paperType,
+  ]
     .filter(Boolean)
     .join(" · ");
   const interactionLocked = pending || duplicatePrompt != null || publishedDuplicatePrompt != null;
@@ -624,17 +640,39 @@ export function GuidedImportWizard({
               onChange={(value) => updateActive({ year: value })}
             />
           </div>
-          <div>
+          <div data-testid="guided-session-field">
             <label id="gi-session-label" htmlFor="gi-session" className={common.label}>
-              {t("session")}
+              {t("session")} <span aria-hidden="true">*</span>
             </label>
             <AdminSelect
               id="gi-session"
               labelId="gi-session-label"
               value={active.session}
-              options={SESSIONS.map((row) => ({ ...row, label: row.value ? row.label : t("sessionUnspecified") }))}
+              options={[
+                { value: "", label: t("sessionPlaceholder") },
+                ...SESSION_VALUES.map((value) => ({ value, label: papersT(`sessions.${value}`) })),
+              ]}
               onChange={(value) => updateActive({ session: value })}
             />
+            {active.session === "custom" ? (
+              <p className={styles.fileMeta}>{t("sessionCustomHint")}</p>
+            ) : !active.session ? (
+              <p className={styles.fileMeta} data-testid="guided-session-required">
+                {t("sessionRequiredHint")}
+                {sessionSuggestion ? (
+                  <>
+                    {" "}
+                    <button
+                      type="button"
+                      className={common.buttonQuiet}
+                      onClick={() => updateActive({ session: sessionSuggestion })}
+                    >
+                      {t("sessionUseSuggestion", { session: papersT(`sessions.${sessionSuggestion as "may_june"}`) })}
+                    </button>
+                  </>
+                ) : null}
+              </p>
+            ) : null}
           </div>
           <div>
             <label id="gi-paper-number-label" htmlFor="gi-paper-number" className={common.label}>

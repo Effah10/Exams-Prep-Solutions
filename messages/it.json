@@ -1677,7 +1677,7 @@
       "emptySearchBody": "Nessuna prova corrisponde a questa ricerca. Cancella la ricerca per rivedere le prove disponibili.",
       "fallbackTitle": "Prova {year}",
       "meta": "{year} · {count} domande · {duration} minuti",
-      "cardMeta": "{count} domande · {duration} minuti",
+      "cardMeta": "{count, plural, one {# domanda} other {# domande}} · {duration} minuti",
       "resume": "Riprendi esame",
       "start": "Inizia esame",
       "startFullExam": "Inizia esame completo",
@@ -1703,8 +1703,38 @@
       "types": {
         "objective": "Obiettiva",
         "theory": "Teorica",
-        "mixed": "Mista"
-      }
+        "mixed": "Mista",
+        "full": "Esame completo"
+      },
+      "sessionFilter": "Sessione d'esame",
+      "sessions": {
+        "all": "Tutte le sessioni",
+        "may_june": "Maggio/Giugno",
+        "nov_dec": "Nov/Dic",
+        "custom": "Nessuna/Personalizzata"
+      },
+      "sessionCard": {
+        "may_june": "Maggio/Giugno",
+        "nov_dec": "Nov/Dic",
+        "custom": "Prova personalizzata",
+        "unknown": "Sessione non specificata"
+      },
+      "sort": "Ordina per",
+      "sorts": {
+        "newest": "Più recenti",
+        "oldest": "Meno recenti",
+        "subject": "Materia A–Z"
+      },
+      "showing": "Da {from} a {to} di {total, plural, one {# prova} other {# prove}}",
+      "pagination": "Pagine degli esami",
+      "previousPage": "Precedente",
+      "nextPage": "Successiva",
+      "pageLabel": "Pagina {page}",
+      "pageStatus": "Pagina {page} di {pages}",
+      "inProgress": "In corso",
+      "sectionLabel": "Sezione {section} · {type}",
+      "questionsOnly": "{count, plural, one {# domanda} other {# domande}}",
+      "totalDuration": "{duration} minuti in totale"
     },
     "mock": {
       "title": "Simulazione",
@@ -5146,7 +5176,8 @@
         "subject": "Scegli una materia",
         "type": "Scegli un tipo di prova",
         "session": "Non specificato",
-        "question": "Scegli una domanda esistente"
+        "question": "Scegli una domanda esistente",
+        "sessionRequired": "Seleziona la sessione d'esame"
       },
       "types": {
         "objective": "Oggettiva",
@@ -5156,7 +5187,8 @@
       },
       "sessions": {
         "may_june": "Maggio/Giugno",
-        "nov_dec": "Nov/Dic"
+        "nov_dec": "Nov/Dic",
+        "custom": "Nessuna (prova personalizzata)"
       },
       "statuses": {
         "draft": "Bozza",
@@ -5227,7 +5259,9 @@
         "sectionDurationInvalid": "Per le prove miste, i minuti delle sezioni A e B sono obbligatori e devono sommare il tempo consentito.",
         "instructionsTooLong": "Usa al massimo 4.000 caratteri.",
         "expectedCountInvalid": "Inserisci da 1 a 500 domande.",
-        "selectionRuleInvalid": "Questa regola di selezione non corrisponde alle domande della prova."
+        "selectionRuleInvalid": "Questa regola di selezione non corrisponde alle domande della prova.",
+        "sessionRequired": "Seleziona la sessione d'esame.",
+        "sessionConfirmRequired": "Spunta la conferma per cambiare la sessione di una prova pubblicata."
       },
       "readiness": {
         "exam_body": "Aggiungi l’ente d’esame.",
@@ -5644,6 +5678,33 @@
           "selectQuestions": "Seleziona almeno una bozza di domanda.",
           "attached": "Immagine allegata a {count} bozze."
         }
+      },
+      "sessionMissing": "Sessione non impostata",
+      "sessionNotConfirmed": "Non confermata (prova precedente)",
+      "sessionHint": "Maggio/Giugno e Nov/Dic sono le sessioni WASSCE. Scegli Nessuna per prove personalizzate o non WASSCE.",
+      "sessionCustomHint": "Usa Nessuna per simulazioni, prove scolastiche o altre prove che non appartengono a Maggio/Giugno o Nov/Dic.",
+      "sessionChangeConfirm": "Confermo che la sessione di questa prova pubblicata deve cambiare. Gli studenti vedono subito la nuova sessione; tentativi e risultati passati vengono mantenuti.",
+      "sessionFilter": "Sessione d'esame",
+      "sessionFilters": {
+        "all": "Tutte le sessioni",
+        "may_june": "Maggio/Giugno",
+        "nov_dec": "Nov/Dic",
+        "custom": "Nessuna/Personalizzata",
+        "missing": "Sessione mancante"
+      },
+      "setSessionSelected": "Imposta sessione ({count})",
+      "sessionDialogTitle": "{count, plural, one {Imposta la sessione per # prova} other {Imposta la sessione per # prove}}",
+      "sessionDialogBody": "Scegli la sessione d'esame. Domande, tentativi e risultati restano invariati.",
+      "sessionDialogConfirm": "Applica sessione",
+      "sessionResult": "Sessione aggiornata su {updated, plural, one {# prova} other {# prove}}. {unchanged, plural, =0 {} one {# era già corretta.} other {# erano già corrette.}}",
+      "sessionErrors": {
+        "permission": "Non hai l'autorizzazione per modificare le sessioni d'esame.",
+        "invalid": "Scegli una sessione e da 1 a 100 prove.",
+        "confirm": "Conferma la modifica delle prove pubblicate prima di applicarla.",
+        "duplicate": "Un'altra prova usa già questa materia, anno, sessione e numero.",
+        "archived": "Le prove archiviate non possono essere riclassificate. Ripristinale prima.",
+        "notFound": "Una delle prove selezionate non esiste più. Aggiorna e riprova.",
+        "saveFailed": "Impossibile aggiornare la sessione. Riprova."
       }
     },
     "manage": {
@@ -5907,7 +5968,11 @@
         "reviewReadyBody": "Il documento è stato archiviato per questo tentativo. Apri quella revisione invece di caricare di nuovo, così non si crea un secondo lotto.",
         "reviewOpenFailed": "Non è stato possibile aprire la revisione. Usa Apri revisione per il lotto già creato, oppure vedi gli import attivi.",
         "openReview": "Apri revisione",
-        "viewActiveImports": "Vedi gli import attivi"
+        "viewActiveImports": "Vedi gli import attivi",
+        "sessionPlaceholder": "Seleziona la sessione d'esame",
+        "sessionRequiredHint": "Obbligatorio. Scegli Maggio/Giugno, Nov/Dic o Nessuna prima del caricamento.",
+        "sessionCustomHint": "Nessuna indica una prova personalizzata o non WASSCE. Non viene mai raggruppata con le prove di Maggio/Giugno o Nov/Dic.",
+        "sessionUseSuggestion": "Usa {session} (dal nome del file)"
       },
       "tutorial": {
         "label": "Guida",
@@ -6771,7 +6836,8 @@
         "unsupported": "Questo formato PDF non è supportato.",
         "configuration": "L’estrazione PDF non è configurata su questo server.",
         "useSignedUpload": "I PDF devono usare il caricamento firmato privato.",
-        "paperContextConflict": "Resolve the paper detail conflict before continuing."
+        "paperContextConflict": "Resolve the paper detail conflict before continuing.",
+        "sessionRequired": "Seleziona la sessione d'esame prima di continuare."
       },
       "savedNotOnPaper": "{count, plural, one {# domanda salvata non è in questa prova.} other {# domande salvate non sono in questa prova.}}",
       "openPaperCount": "{count, plural, =0 {Apri prova · nessuna domanda} one {Apri prova · # domanda} other {Apri prova · # domande}}",
@@ -7467,7 +7533,48 @@
       "activate": "Attiva",
       "redemptions": "Utilizzi",
       "discountTotal": "Sconti totali",
-      "sales": "Vendite riuscite"
+      "sales": "Vendite riuscite",
+      "drawer": {
+        "createButton": "Crea promozione",
+        "createTitle": "Crea promozione",
+        "editTitle": "Modifica promozione",
+        "create": "Crea promozione",
+        "saveChanges": "Salva modifiche",
+        "saving": "Salvataggio…",
+        "cancel": "Annulla",
+        "close": "Chiudi",
+        "codeHint": "Gli studenti inseriscono questo codice al pagamento. Non può essere modificato in seguito.",
+        "codeLocked": "I codici non possono essere modificati dopo la creazione.",
+        "utcHint": "Gli orari sono in UTC.",
+        "startsHint": "Lascia vuoto per iniziare subito.",
+        "endsHint": "Lascia vuoto per nessuna scadenza.",
+        "limitHint": "Lascia vuoto per uso illimitato.",
+        "sections": {
+          "details": "Dettagli della promozione",
+          "discount": "Sconto",
+          "plans": "Piani idonei",
+          "validity": "Validità",
+          "usage": "Limiti di utilizzo"
+        },
+        "plans": {
+          "weekly": "Settimanale",
+          "monthly": "Mensile",
+          "yearly": "Annuale"
+        },
+        "discardTitle": "Annullare le modifiche non salvate?",
+        "discardBody": "Le modifiche a questa promozione andranno perse.",
+        "keepEditing": "Continua a modificare",
+        "discard": "Annulla modifiche",
+        "errors": {
+          "nameRequired": "Inserisci un nome per la promozione.",
+          "codeRequired": "Inserisci un codice promozionale.",
+          "percentInvalid": "Inserisci una percentuale tra 0,01 e 100.",
+          "amountInvalid": "Inserisci un importo di almeno 0,01 GHS.",
+          "plansRequired": "Seleziona almeno un piano.",
+          "endsBeforeStart": "La scadenza deve essere successiva all'inizio.",
+          "limitInvalid": "Inserisci un numero intero pari o superiore a 1, oppure lascia vuoto."
+        }
+      }
     }
   },
   "validation": {

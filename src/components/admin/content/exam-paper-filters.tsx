@@ -12,6 +12,7 @@ import { createFilterNavigationProgress } from "@/components/feedback/filter-nav
 import {
   examPaperFilterQuery,
   type ExamPaperFilters,
+  type ExamPaperSessionFilter,
   type ExamPaperType,
 } from "@/lib/content/exam-paper-rules";
 import type { AdminSubjectRow } from "@/lib/content/manage-rules";
@@ -19,6 +20,7 @@ import { adminRoutes } from "@/lib/constants/routes";
 import { cn } from "@/utils/cn";
 
 const FORMAT_OPTIONS: Array<ExamPaperType | ""> = ["", "objective", "theory", "mixed"];
+const SESSION_OPTIONS: Array<ExamPaperSessionFilter | ""> = ["", "may_june", "nov_dec", "custom", "missing"];
 
 function listHref(filters: ExamPaperFilters) {
   const query = examPaperFilterQuery({ ...filters, page: 1 }, { includePage: false });
@@ -92,6 +94,7 @@ export function ExamPaperFiltersBar({
       filters.subjectId ||
       filters.year ||
       filters.type ||
+      filters.session ||
       archivedView ||
       (filters.status && filters.status !== "archived"),
   );
@@ -217,6 +220,7 @@ export function ExamPaperFiltersBar({
                   year: "",
                   status: archivedView ? "archived" : "",
                   type: "",
+                  session: "",
                   view: archivedView ? "archived" : "active",
                   page: 1,
                 })
@@ -252,6 +256,27 @@ export function ExamPaperFiltersBar({
                 }}
               >
                 {label}
+              </button>
+            );
+          })}
+        </div>
+        <div className={styles.formatSwitch} role="group" aria-label={t("sessionFilter")} data-testid="exam-paper-session-filter">
+          {SESSION_OPTIONS.map((value) => {
+            const active = filters.session === value;
+            return (
+              <button
+                key={value || "all"}
+                type="button"
+                className={cn(styles.formatSwitchBtn, active && styles.formatSwitchBtnActive)}
+                aria-pressed={active}
+                data-active={active || undefined}
+                data-session={value || "all"}
+                onClick={() => {
+                  if (filters.session === value) return;
+                  push({ ...filters, session: value, page: 1 });
+                }}
+              >
+                {value === "" ? t("sessionFilters.all") : t(`sessionFilters.${value}`)}
               </button>
             );
           })}

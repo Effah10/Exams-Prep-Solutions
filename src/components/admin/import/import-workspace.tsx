@@ -21,7 +21,7 @@ import { ImportSections } from "@/components/admin/import/import-sections";
 import { TheoryReview } from "@/components/admin/import/import-theory-review";
 import { PageTutorial } from "@/components/page-tutorial/page-tutorial";
 import { questionFilterQuery } from "@/lib/content/question-rules";
-import { paperDisplayName } from "@/lib/content/exam-paper-rules";
+import { paperDisplayName, parseExamPaperSession } from "@/lib/content/exam-paper-rules";
 import { adminRoutes } from "@/lib/constants/routes";
 import {
   answerContentChanged,
@@ -955,15 +955,12 @@ export function ImportWorkspace({
   const showPaperBar = Boolean(batch.sections.length) || needsPaperLink || (hasObjective && !answersOnly);
   const allEligibleInFilterSelected =
     eligibleInFilter.length > 0 && eligibleInFilter.every((entry) => selectedIds.includes(entry.item.id));
-  const linkedSessionKey = linkedPaper?.session ?? batch.paperSession;
+  const linkedSessionKey = parseExamPaperSession(linkedPaper?.session ?? batch.paperSession);
   const linkedPaperRichLabel = linkedPaper
     ? paperDisplayName({
         subjectName: subjects.find((subject) => subject.id === linkedPaper.subjectId)?.name ?? batch.paperSubject,
         year: linkedPaper.year ?? batch.paperYear,
-        sessionLabel:
-          linkedSessionKey === "may_june" || linkedSessionKey === "nov_dec"
-            ? paperSessionsT(linkedSessionKey)
-            : null,
+        sessionLabel: linkedSessionKey ? paperSessionsT(linkedSessionKey) : null,
         typeLabel: linkedPaper.paperType ? paperTypesT(linkedPaper.paperType as "objective") : null,
       })
     : paperName;
@@ -1582,6 +1579,7 @@ export function ImportWorkspace({
               batchId={batch.id}
               documentKind={documentKind}
               destinationPreference={batch.destinationModePreference}
+              requestedSession={batch.requestedSession ?? null}
               sections={batch.sections}
               items={batch.items}
               papers={papers}
@@ -2353,9 +2351,10 @@ function PaperAttach({
             { value: "", label: t("choosePaperPlaceholder") },
             ...papers.map((paper) => ({
               value: paper.id,
-              label: paperRichLabel(paper, subjects, typeLabel, (session) =>
-                session === "may_june" || session === "nov_dec" ? sessionsT(session) : "",
-              ),
+              label: paperRichLabel(paper, subjects, typeLabel, (session) => {
+                const key = parseExamPaperSession(session);
+                return key ? sessionsT(key) : "";
+              }),
             })),
           ]}
         />
