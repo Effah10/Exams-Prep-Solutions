@@ -201,6 +201,7 @@ export function CheckoutReviewForm({
           {t("payAmount", { amount: formatPesewasLabel(shownTotal) })}
         </button>
       )}
+      {checkoutEnabled ? <p className={styles.secureCheckout}>{t("secureProvider")}</p> : null}
       {!checkoutEnabled ? <p className={styles.gateNotice}>{t("paymentsUnavailable")}</p> : null}
     </form>
   );

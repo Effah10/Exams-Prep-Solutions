@@ -44,9 +44,10 @@ export async function StudentPlansView({ access }: { access: StudentAccessSummar
       </div>
 
       <section className={styles.planSection} aria-labelledby="student-plans-heading">
-        <h2 id="student-plans-heading" className="sr-only">
-          {t("plansHeading")}
-        </h2>
+        <div className={styles.planSectionHeader}>
+          <h2 id="student-plans-heading">{t("plansHeading")}</h2>
+          <Link className={styles.supportInline} href="/student/billing">{billing("view")} <ArrowRight size={14} aria-hidden="true" /></Link>
+        </div>
         <div className={styles.planGrid}>
           {PAID_PLANS.map((plan) => {
             const copy = planCopy(tPricing, plan, locale);
@@ -65,8 +66,6 @@ export async function StudentPlansView({ access }: { access: StudentAccessSummar
           })}
         </div>
       </section>
-
-      <Link className={styles.supportInline} href="/student/billing">{billing("view")}</Link>
 
       <footer className={styles.pageFoot}>
         <p className={styles.coverageNote}>{t("coverageNote")}</p>
@@ -115,7 +114,8 @@ export async function AccessStatusCard({ access }: { access: StudentAccessSummar
           <h2 className={styles.statusTitle}>{t("statusTitle")}</h2>
           <p className={styles.statusPlan}>{access.access.planName}</p>
           {!active.startsAt && <p className={styles.statusBody}>{t("statusActive", { date: formatDate(active.expiresAt, locale) })}</p>}
-          {active.startsAt ? <p>{formatDate(active.startsAt, locale)} – {formatDate(active.expiresAt, locale)}</p> : null}
+          {active.startsAt ? <p>{formatDate(active.startsAt, locale)} – {formatDate(active.currentPeriodEndsAt ?? active.expiresAt, locale)}</p> : null}
+          {active.currentPeriodEndsAt && active.currentPeriodEndsAt !== active.expiresAt ? <p className={styles.statusBody}>{t("statusActive", { date: formatDate(active.expiresAt, locale) })}</p> : null}
           </div>
           <div className={styles.accessMeter}>
           <p>{t("remainingDays", { days: Math.ceil(left / 86400000) })}</p>

@@ -1,5 +1,7 @@
 import { getTranslations } from "next-intl/server";
 
+import { redirect } from "next/navigation";
+import { PaymentOutcome } from "@/components/student/payment-outcome";
 import { PaymentStatusCheck } from "@/components/student/payment-status-check";
 import { requireStudent } from "@/lib/auth/require-student";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -21,18 +23,20 @@ export default async function PaymentPendingPage({
     .maybeSingle();
 
   if (!data || data.student_id !== profile.id) {
-    return <p role="alert">{t("payError")}</p>;
+    return <PaymentOutcome title={t("paymentNotCompleted")} body={t("payError")} />;
+  }
+  if (data.status === "success") redirect("/student/payments/receipt/" + encodeURIComponent(reference));
+  if (data.status === "failed" || data.status === "abandoned") {
+    return <PaymentOutcome title={t("paymentNotCompleted")} body={t(data.status === "failed" ? "failed" : "cancelled")} reference={reference} />;
   }
   const hosted = data.status === "pending" && /^https:\/\/checkout\.paystack\.com\//.test(data.authorization_url ?? "")
     ? data.authorization_url
     : null;
 
   return (
-    <section>
-      <h1>{t("waitingTitle")}</h1>
-      <p role="status">{t("waitingBody")}</p>
+    <PaymentOutcome waiting title={t("waitingTitle")} body={t("waitingBody")} reference={reference}>
       <PaymentStatusCheck reference={reference} />
       {hosted ? <a href={hosted}>{t("resumeHostedCheckout")}</a> : null}
-    </section>
+    </PaymentOutcome>
   );
 }

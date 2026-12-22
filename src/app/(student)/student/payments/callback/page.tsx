@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { PaymentOutcome } from "@/components/student/payment-outcome";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
@@ -17,7 +17,7 @@ export default async function PaymentCallbackPage({
   const t = await getTranslations("student.plans.checkout");
 
   if (!reference) {
-    return <p role="alert">{t("payError")}</p>;
+    return <PaymentOutcome title={t("paymentNotCompleted")} body={t("payError")} />;
   }
 
   const supabase = await createSupabaseServerClient();
@@ -28,22 +28,23 @@ export default async function PaymentCallbackPage({
     .maybeSingle();
 
   if (!data || data.student_id !== profile.id) {
-    return <p role="alert">{t("payError")}</p>;
+    return <PaymentOutcome title={t("paymentNotCompleted")} body={t("payError")} />;
   }
 
-  const result = await fulfilPaymentReference(reference, "callback");
-  if (result.status === "success") {
+  const result = await fulfilPaymentReference(reference, "callback").catch(() => null);
+  if (result?.ok && result.status === "success") {
     redirect(`/student/payments/receipt/${encodeURIComponent(reference)}?confirmed=1`);
   }
-  if (result.pending || result.status === "pending") {
+  if (result?.ok && (result.pending || result.status === "pending")) {
     redirect(`/student/payments/pending?reference=${encodeURIComponent(reference)}`);
   }
 
   return (
-    <section>
-      <h1>{t("paymentNotCompleted")}</h1>
-      <p role="status">{result.status === "abandoned" ? t("cancelled") : t("failed")}</p>
-      <Link href="/student/plans">{t("backToPlans")}</Link>
-    </section>
+    <PaymentOutcome title={t("paymentNotCompleted")} reference={reference}
+      body={result?.status === "abandoned" ? t("cancelled") : result?.status === "failed" ? t("failed") : t("verificationUnavailable")}>
+      {result?.status !== "abandoned" && result?.status !== "failed" ? (
+        <a href={`/student/payments/pending?reference=${encodeURIComponent(reference)}`}>{t("checkStatus")}</a>
+      ) : null}
+    </PaymentOutcome>
   );
 }
