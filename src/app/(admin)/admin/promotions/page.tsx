@@ -1,10 +1,11 @@
+import { PromotionControls } from "@/components/admin/promotion-controls";
 import styles from "@/components/admin/operations.module.css";
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 
 import { AdminAccessState } from "@/components/admin/admin-access-state";
 import { requireAdminPermission } from "@/lib/admin/access";
-import { createPromotionAction, updatePromotionStatusAction } from "@/lib/admin/promotion-actions";
+import { createPromotionAction } from "@/lib/admin/promotion-actions";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -144,18 +145,7 @@ export default async function AdminPromotionsPage({ searchParams }: { searchPara
               <td>{summary.count}{campaign.usage_limit ? " / " + campaign.usage_limit : ""}</td>
               <td>{formatDate.format(new Date(campaign.starts_at))}<br />{campaign.ends_at ? formatDate.format(new Date(campaign.ends_at)) : "—"}</td>
               <td><span className={styles.badge}>{t(campaign.displayStatus as (typeof statuses)[number])}</span></td>
-              <td><a className={styles.button} href={"/admin/promotions?edit=" + campaign.id}>{t("edit")}</a><form className={styles.actions} action={updatePromotionStatusAction}>
-                <input type="hidden" name="id" value={campaign.id} />
-                <button className={styles.button} type="submit" name="status" value="paused">
-                  {t("pause")}
-                </button>
-                <button className={styles.button} type="submit" name="status" value="expired">
-                  {t("expire")}
-                </button>
-                <button className={styles.button} type="submit" name="status" value="active">
-                  {t("activate")}
-                </button>
-              </form></td>
+              <td><a className={styles.button} href={"/admin/promotions?edit=" + campaign.id}>{t("edit")}</a><PromotionControls id={campaign.id} code={campaign.code} status={campaign.status} /></td>
             </tr>
           );
         })}

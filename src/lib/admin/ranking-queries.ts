@@ -1,18 +1,21 @@
 import "server-only";
 
-import { parseRankingModerationQueue, type RankingModerationQueue } from "@/lib/admin/ranking-moderation";
+import { parseRankingModerationQueue, type RankingFilters, type RankingModerationQueue } from "@/lib/admin/ranking-moderation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-export async function loadRankingModerationQueue(query: string, page = 1): Promise<
+export async function loadRankingModerationQueue(filters: RankingFilters, page = 1): Promise<
   | { status: "ok"; data: RankingModerationQueue }
   | { status: "unavailable" | "error" | "forbidden" }
 > {
   try {
     const supabase = await createSupabaseServerClient();
-    const { data, error } = await supabase.rpc("admin_ranking_queue", {
-      p_query: query,
-      p_limit: 20,
-      p_offset: (page - 1) * 20,
+    const { data, error } = await supabase.rpc("admin_ranking_queue_filtered", {
+      p_query: filters.q,
+      p_subject: filters.subject,
+      p_paper: filters.paper,
+      p_visibility: filters.visibility,
+      p_submission: filters.submission,
+      p_page: page,
     });
     if (error) {
       if (/does not exist|PGRST202/i.test(error.message)) return { status: "unavailable" };

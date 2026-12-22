@@ -15,22 +15,23 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function AdminRankingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; page?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const gate = await requireAdminPermission("rankings.moderate");
   if (!gate.ok) return gate.reason === "denied" ? null : <AdminAccessState state="forbidden" />;
   const params = await searchParams;
-  const query = typeof params.q === "string" ? params.q.trim() : "";
-  const page = Math.max(1, Math.min(51, Number.parseInt(params.page ?? "1", 10) || 1));
+  const value = (key: string) => typeof params[key] === "string" ? params[key].trim().slice(0, 100) : "";
+  const filters = { q: value("q"), subject: value("subject"), paper: value("paper"), visibility: value("visibility"), submission: value("submission") };
+  const page = Math.max(1, Math.min(1000000, Number.parseInt(value("page"), 10) || 1));
   const [queue, demoEnabled] = await Promise.all([
-    loadRankingModerationQueue(query, page),
+    loadRankingModerationQueue(filters, page),
     loadRankingDemoEnabledOnly(),
   ]);
   return (
     <AdminRankingsView
       status={queue.status}
       queue={queue.status === "ok" ? queue.data : null}
-      query={query}
+      filters={filters}
       page={page}
       demoEnabled={demoEnabled}
     />

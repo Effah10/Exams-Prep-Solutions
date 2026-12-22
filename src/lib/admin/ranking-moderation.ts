@@ -7,6 +7,7 @@ export type RankingModerationItem = {
   paperTitle: string | null;
   subjectName: string;
   year: number | null;
+  session: string | null;
   cohortVersion: number;
   excluded: boolean;
   withdrawn: boolean;
@@ -14,7 +15,14 @@ export type RankingModerationItem = {
   attemptStatus: string;
 };
 
+export type RankingFilters = { q: string; subject: string; paper: string; visibility: string; submission: string };
+export type RankingFilterOption = { value: string; label: string };
+
 export type RankingModerationQueue = {
+  visible: number;
+  excluded: number;
+  subjects: RankingFilterOption[];
+  papers: RankingFilterOption[];
   total: number;
   items: RankingModerationItem[];
 };
@@ -58,6 +66,7 @@ export function parseRankingModerationQueue(value: unknown): RankingModerationQu
       paperTitle: text(entry?.paperTitle),
       subjectName,
       year: num(entry?.year),
+      session: text(entry?.session),
       cohortVersion,
       excluded: entry?.excluded === true,
       withdrawn: entry?.withdrawn === true,
@@ -65,7 +74,21 @@ export function parseRankingModerationQueue(value: unknown): RankingModerationQu
       attemptStatus,
     }];
   });
-  return { total: typeof row.total === "number" ? row.total : items.length, items };
+  const options = (value: unknown): RankingFilterOption[] =>
+    Array.isArray(value) ? value.flatMap((item) => {
+      const option = record(item);
+      const label = text(option?.label);
+      const value = text(option?.value);
+      return label && value ? [{ label, value }] : [];
+    }) : [];
+  return {
+    total: num(row.total) ?? items.length,
+    visible: num(row.visible) ?? 0,
+    excluded: num(row.excluded) ?? 0,
+    subjects: options(row.subjects),
+    papers: options(row.papers),
+    items,
+  };
 }
 
 export function rankingReasonProblem(reason: string) {
