@@ -20,6 +20,11 @@ export type StudentExamPaper = StudentPaper & {
   examination?: string | null;
   session?: string | null;
   countryCode?: string | null;
+  /** Published question split; mixed papers carry both. */
+  objectiveCount?: number | null;
+  theoryCount?: number | null;
+  sectionADurationMinutes?: number | null;
+  sectionBDurationMinutes?: number | null;
 };
 
 export type StaffFullExamPairRow = {

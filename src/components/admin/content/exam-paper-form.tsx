@@ -4,7 +4,7 @@ import { AlertCircle, Archive, ArrowLeft, Check, ChevronDown, FileCheck2, MoreHo
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useId, useState, useTransition, type ReactNode } from "react";
+import { useActionState, useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
 
 import { AdminSelect, AdminSelectField } from "@/components/admin/content/admin-select";
 import { ActionMenu, AdminDialog, DetailsToggle, type ActionMenuItem } from "@/components/admin/content/exam-paper-ui";
@@ -44,12 +44,31 @@ type SaveAction = (state: ExamPaperFormState, formData: FormData) => Promise<Exa
 type StatusAction = (state: ExamPaperStatusState, formData: FormData) => Promise<ExamPaperStatusState>;
 type DeleteAction = (state: ExamPaperDeleteState, formData: FormData) => Promise<ExamPaperDeleteState>;
 
+/** "required" blocks saving; "publish" may stay blank in a draft but blocks publishing. */
+type Requirement = "required" | "publish" | "optional";
+
+function RequirementMark({ requirement }: { requirement?: Requirement }) {
+  const t = useTranslations("admin.examPapers");
+  if (requirement === "required") {
+    return (
+      <>
+        <span className={styles.requiredMark} aria-hidden="true">*</span>
+        <span className={styles.srOnly}>{t("requiredField")}</span>
+      </>
+    );
+  }
+  if (requirement === "publish") return <span className={styles.publishTag}>{t("neededToPublish")}</span>;
+  if (requirement === "optional") return <span className={styles.optionalTag}>{t("optionalField")}</span>;
+  return null;
+}
+
 function Field({
   id,
   label,
   error,
   hint,
   wide,
+  requirement,
   children,
 }: {
   id: keyof ExamPaperDraft;
@@ -57,16 +76,20 @@ function Field({
   error?: string;
   hint?: string;
   wide?: boolean;
-  children: (props: { invalid: boolean; describedBy?: string }) => ReactNode;
+  requirement?: Requirement;
+  children: (props: { invalid: boolean; describedBy?: string; required: boolean }) => ReactNode;
 }) {
   const t = useTranslations("admin.examPapers");
   const errorId = error ? `${id}-error` : undefined;
   const hintId = hint ? `${id}-hint` : undefined;
   const describedBy = [errorId, hintId].filter(Boolean).join(" ") || undefined;
   return (
-    <div className={wide ? styles.wide : undefined}>
-      <label id={`${id}-label`} htmlFor={id} className={common.label}>{label}</label>
-      {children({ invalid: Boolean(error), describedBy })}
+    <div className={wide ? styles.wide : undefined} data-requirement={requirement}>
+      <label id={`${id}-label`} htmlFor={id} className={common.label}>
+        {label}
+        <RequirementMark requirement={requirement} />
+      </label>
+      {children({ invalid: Boolean(error), describedBy, required: requirement === "required" })}
       {hint ? <p id={hintId} className={styles.hint}>{hint}</p> : null}
       {error ? <p id={errorId} className={common.fieldError}>{t(`fieldErrors.${error}` as "fieldErrors.subjectRequired")}</p> : null}
     </div>
@@ -115,7 +138,10 @@ function SelectionRuleBuilder({
 
   return (
     <fieldset className={cn(styles.ruleBuilder, styles.wide)}>
-      <legend id="questionSelectionRule-label" className={common.label}>{t("fields.questionSelectionRule")}</legend>
+      <legend id="questionSelectionRule-label" className={common.label}>
+        {t("fields.questionSelectionRule")}
+        <RequirementMark requirement="publish" />
+      </legend>
       <p id="questionSelectionRule-hint" className={styles.hint}>{t("selectionRuleHint")}</p>
       {questions.map((question) => <input key={question.questionId} type="hidden" name="paperQuestionId" value={question.questionId} />)}
       <AdminSelect
@@ -223,10 +249,12 @@ export function ExamPaperForm({
   cancelHref,
   returnQuery,
   editing,
+  published = false,
   questions = [],
 }: {
   action: SaveAction;
   paper?: ExamPaperDraft;
+  published?: boolean;
   subjects: SubjectOption[];
   cancelHref: string;
   returnQuery?: string;
@@ -234,41 +262,109 @@ export function ExamPaperForm({
   questions?: { questionId: string; sourceNumber: number | null }[];
 }) {
   const t = useTranslations("admin.examPapers");
-  const locale = useLocale();
   const [state, formAction, pending] = useActionState(action, {});
-  const errors = state.fieldErrors ?? {};
-  const types = paperTypeChoices(paper?.paperType);
-  const countryOptions: { value: string; label: string }[] = COUNTRIES.map((country) => ({ value: country.code, label: displayCountryName(country.code, locale) }));
-  if (paper?.countryCode && paper.countryCode !== "REGIONAL" && !countryOptions.some((option) => option.value === paper.countryCode)) {
-    countryOptions.push({ value: paper.countryCode, label: displayCountryName(paper.countryCode, locale) });
-  }
-  if (paper?.countryCode === "REGIONAL") countryOptions.push({ value: "REGIONAL", label: t("regional") });
-  const expectedMissing = !paper?.expectedQuestionCount;
-  const moreHasValues = Boolean(paper?.session || paper?.countryCode || paper?.paperNumber || paper?.instructions);
-  const [moreOpen, setMoreOpen] = useState(moreHasValues);
-  const showExpectedOutsideMore = expectedMissing || Boolean(errors.expectedQuestionCount) || paper?.paperType === "theory";
+  const formRef = useRef<HTMLFormElement>(null);
+  const attempt = state.attempt ?? 0;
+
+  useEffect(() => {
+    if (!attempt || !state.fieldErrors) return;
+    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [attempt, state.fieldErrors]);
 
   return (
-    <form action={formAction} className={editing ? styles.formBody : styles.panel} noValidate aria-busy={pending}>
+    <form ref={formRef} action={formAction} className={editing ? styles.formBody : styles.panel} noValidate aria-busy={pending}>
       {paper?.id ? <input type="hidden" name="id" value={paper.id} /> : null}
       <input type="hidden" name="examBody" value={paper?.examBody ?? "WAEC"} />
       <input type="hidden" name="examination" value={paper?.examination ?? "WASSCE"} />
       {editing ? <><input type="hidden" name="tab" value="details" /><input type="hidden" name="editing" value="1" /></> : null}
       {returnQuery ? <input type="hidden" name="from" value={returnQuery} /> : null}
-      <p className={styles.hint}>{t("draftHint")}</p>
+      <div className={styles.requiredLegend} data-testid="exam-paper-required-legend">
+        <p>
+          {t.rich("requiredIntro", { mark: (chunks) => <span className={styles.requiredMark}>{chunks}</span> })}
+        </p>
+        <p>{t("draftHint")}</p>
+      </div>
       {state.error ? (
         <div role="alert" className={styles.error}>
           <AlertCircle aria-hidden="true" size={16} /> {t(`errors.${state.error}`)}
         </div>
       ) : null}
+      {/* Remounting on each attempt restores the submitted values after React resets the form. */}
+      <ExamPaperFormFields
+        key={attempt}
+        paper={paper}
+        values={state.values ?? paper}
+        errors={state.fieldErrors ?? {}}
+        subjects={subjects}
+        published={published}
+        questions={questions}
+      />
+      <div className={styles.formFoot}>
+        <Link href={cancelHref} className={cn(styles.btn, styles.btnSecondary)}>{t("cancel")}</Link>
+        <button type="submit" className={cn(styles.btn, styles.btnSecondary)} disabled={pending} aria-busy={pending || undefined}>
+          <Save aria-hidden="true" size={16} /> {pending ? t("saving") : paper?.id ? t("save") : t("create")}
+        </button>
+        <button
+          type="submit"
+          name="intent"
+          value="import"
+          className={cn(styles.btn, styles.btnPrimary)}
+          disabled={pending}
+          aria-busy={pending || undefined}
+          data-testid="exam-paper-save-and-import"
+        >
+          {pending ? t("saving") : t("saveAndImport")}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function ExamPaperFormFields({
+  paper,
+  values,
+  errors,
+  subjects,
+  published,
+  questions,
+}: {
+  paper?: ExamPaperDraft;
+  values?: ExamPaperDraft;
+  errors: NonNullable<ExamPaperFormState["fieldErrors"]>;
+  subjects: SubjectOption[];
+  published: boolean;
+  questions: { questionId: string; sourceNumber: number | null }[];
+}) {
+  const t = useTranslations("admin.examPapers");
+  const locale = useLocale();
+  const types = paperTypeChoices(paper?.paperType);
+  const [paperType, setPaperType] = useState<ExamPaperDraft["paperType"]>(values?.paperType ?? "");
+  const [separateSections, setSeparateSections] = useState(Boolean(values?.separateSections));
+  const countryOptions: { value: string; label: string }[] = COUNTRIES.map((country) => ({ value: country.code, label: displayCountryName(country.code, locale) }));
+  if (values?.countryCode && values.countryCode !== "REGIONAL" && !countryOptions.some((option) => option.value === values.countryCode)) {
+    countryOptions.push({ value: values.countryCode, label: displayCountryName(values.countryCode, locale) });
+  }
+  if (values?.countryCode === "REGIONAL") countryOptions.push({ value: "REGIONAL", label: t("regional") });
+  const expectedMissing = !values?.expectedQuestionCount;
+  const moreHasValues = Boolean(values?.countryCode || values?.paperNumber || errors.countryCode || errors.paperNumber);
+  const [moreOpen, setMoreOpen] = useState(moreHasValues);
+  const theory = paperType === "theory";
+  const showExpectedOutsideMore = expectedMissing || Boolean(errors.expectedQuestionCount) || theory;
+  // A confirmed session can be corrected but never cleared; only new or legacy papers show the blank choice.
+  const sessionLocked = Boolean(paper?.id && paper.session);
+  const sessionRequirement: Requirement = !paper?.id || sessionLocked ? "required" : "publish";
+  const expectedRequirement: Requirement = theory ? "publish" : "optional";
+
+  return (
+    <>
       <div className={styles.formGrid}>
-        <Field id="subjectId" label={t("fields.subject")} error={errors.subjectId}>
+        <Field id="subjectId" label={t("fields.subject")} error={errors.subjectId} requirement="required">
           {({ invalid, describedBy }) => (
             <AdminSelectField
               id="subjectId"
               labelId="subjectId-label"
               name="subjectId"
-              defaultValue={paper?.subjectId ?? ""}
+              defaultValue={values?.subjectId ?? ""}
               invalid={invalid}
               describedBy={describedBy}
               options={[
@@ -279,27 +375,52 @@ export function ExamPaperForm({
             />
           )}
         </Field>
-        <Field id="year" label={t("fields.year")} error={errors.year}>
+        <Field id="year" label={t("fields.year")} error={errors.year} requirement="publish">
           {({ invalid, describedBy }) => (
-            <input id="year" name="year" type="number" min={1990} max={2100} className={common.input} defaultValue={paper?.year ?? ""} aria-invalid={invalid || undefined} aria-describedby={describedBy} />
+            <input id="year" name="year" type="number" min={1990} max={2100} className={common.input} defaultValue={values?.year ?? ""} aria-invalid={invalid || undefined} aria-describedby={describedBy} />
           )}
         </Field>
-        <Field id="paperType" label={t("fields.paperType")} error={errors.paperType}>
+        <Field id="paperType" label={t("fields.paperType")} error={errors.paperType} requirement="publish">
           {({ invalid, describedBy }) => (
-            <AdminSelectField
+            <AdminSelect
               id="paperType"
               labelId="paperType-label"
               name="paperType"
-              defaultValue={paper?.paperType ?? ""}
+              value={paperType}
+              onChange={(value) => setPaperType(value as ExamPaperDraft["paperType"])}
               invalid={invalid}
               describedBy={describedBy}
               options={[{ value: "", label: t("placeholders.type") }, ...types.map((value) => ({ value, label: t(`types.${value}`) }))]}
             />
           )}
         </Field>
-        <Field id="durationMinutes" label={t("fields.duration")} error={errors.durationMinutes}>
+        <Field id="session" label={t("fields.session")} error={errors.session} hint={t("sessionHint")} requirement={sessionRequirement}>
+          {({ invalid, describedBy }) => (
+            <>
+              <AdminSelectField
+                id="session"
+                labelId="session-label"
+                name="session"
+                defaultValue={values?.session ?? ""}
+                invalid={invalid}
+                describedBy={describedBy}
+                options={[
+                  ...(sessionLocked ? [] : [{ value: "", label: paper?.id ? t("sessionNotConfirmed") : t("placeholders.sessionRequired") }]),
+                  ...EXAM_PAPER_SESSIONS.map((value) => ({ value, label: t(`sessions.${value}`) })),
+                ]}
+              />
+              {published ? (
+                <label className={styles.inlineCheck}>
+                  <input type="checkbox" name="confirmSessionChange" value="1" data-testid="exam-paper-session-confirm" />{" "}
+                  {t("sessionChangeConfirm")}
+                </label>
+              ) : null}
+            </>
+          )}
+        </Field>
+        <Field id="durationMinutes" label={t("fields.duration")} error={errors.durationMinutes} requirement="publish">
           {({ invalid, describedBy }) => {
-            const initialDuration = splitDurationMinutes(paper?.durationMinutes);
+            const initialDuration = splitDurationMinutes(values?.durationMinutes === "invalid" ? "" : values?.durationMinutes);
             return (
               <div className={styles.durationGroup} role="group" aria-labelledby="durationMinutes-label">
                 <label className={styles.durationPart} htmlFor="durationHours">
@@ -340,15 +461,45 @@ export function ExamPaperForm({
             );
           }}
         </Field>
-        {(paper?.paperType === "mixed" || !paper) ? (
+        {paperType === "mixed" ? (
+          <fieldset className={cn(styles.sectionTiming, styles.wide)} data-testid="exam-paper-section-timing">
+            <legend className={common.label}>
+              {t("sectionTiming.legend")}
+              <RequirementMark requirement="optional" />
+            </legend>
+            <label className={styles.inlineCheck}>
+              <input
+                type="radio"
+                name="sectionTiming"
+                value="whole"
+                checked={!separateSections}
+                onChange={() => setSeparateSections(false)}
+              />{" "}
+              {t("sectionTiming.whole")}
+            </label>
+            <label className={styles.inlineCheck}>
+              <input
+                type="radio"
+                name="sectionTiming"
+                value="separate"
+                checked={separateSections}
+                onChange={() => setSeparateSections(true)}
+                data-testid="exam-paper-section-timing-separate"
+              />{" "}
+              {t("sectionTiming.separate")}
+            </label>
+          </fieldset>
+        ) : null}
+        {paperType === "mixed" && separateSections ? (
           <>
             <Field
               id="sectionADurationMinutes"
               label={t("fields.sectionADuration")}
               error={errors.sectionADurationMinutes}
               hint={t("fields.sectionDurationHint")}
+              requirement="required"
             >
-              {({ invalid, describedBy }) => (
+              {({ invalid, describedBy, required }) => (
                 <input
                   id="sectionADurationMinutes"
                   name="sectionADurationMinutes"
@@ -358,8 +509,9 @@ export function ExamPaperForm({
                   step={1}
                   inputMode="numeric"
                   className={common.input}
-                  defaultValue={paper?.sectionADurationMinutes ?? ""}
+                  defaultValue={values?.sectionADurationMinutes ?? ""}
                   aria-invalid={invalid || undefined}
+                  aria-required={required || undefined}
                   aria-describedby={describedBy}
                   data-testid="exam-paper-section-a-duration"
                 />
@@ -369,8 +521,9 @@ export function ExamPaperForm({
               id="sectionBDurationMinutes"
               label={t("fields.sectionBDuration")}
               error={errors.sectionBDurationMinutes}
+              requirement="required"
             >
-              {({ invalid, describedBy }) => (
+              {({ invalid, describedBy, required }) => (
                 <input
                   id="sectionBDurationMinutes"
                   name="sectionBDurationMinutes"
@@ -380,8 +533,9 @@ export function ExamPaperForm({
                   step={1}
                   inputMode="numeric"
                   className={common.input}
-                  defaultValue={paper?.sectionBDurationMinutes ?? ""}
+                  defaultValue={values?.sectionBDurationMinutes ?? ""}
                   aria-invalid={invalid || undefined}
+                  aria-required={required || undefined}
                   aria-describedby={describedBy}
                   data-testid="exam-paper-section-b-duration"
                 />
@@ -394,9 +548,10 @@ export function ExamPaperForm({
             id="expectedQuestionCount"
             label={t("fields.expectedQuestionCount")}
             error={errors.expectedQuestionCount}
-            hint={t("expectedQuestionCountHintDetailed", {
-              members: questions.length || paper?.expectedQuestionCount || 0,
-            })}
+            requirement={expectedRequirement}
+            hint={theory
+              ? t("expectedQuestionCountHintTheory")
+              : t("expectedQuestionCountHintDetailed", { members: questions.length || values?.expectedQuestionCount || 0 })}
           >
             {({ invalid, describedBy }) => (
               <input
@@ -407,7 +562,7 @@ export function ExamPaperForm({
                 max={500}
                 step={1}
                 className={common.input}
-                defaultValue={paper?.expectedQuestionCount || (questions.length ? String(questions.length) : "")}
+                defaultValue={values?.expectedQuestionCount || (questions.length ? String(questions.length) : "")}
                 aria-invalid={invalid || undefined}
                 aria-describedby={describedBy}
                 data-testid="exam-paper-expected-count"
@@ -416,15 +571,15 @@ export function ExamPaperForm({
           </Field>
         ) : null}
         {paper?.paperType === "theory" ? (
-          <SelectionRuleBuilder paper={paper} questions={questions} error={errors.questionSelectionRule} />
+          <SelectionRuleBuilder paper={values ?? paper} questions={questions} error={errors.questionSelectionRule} />
         ) : null}
-        <Field id="instructions" label={t("fields.instructions")} error={errors.instructions} wide>
+        <Field id="instructions" label={t("fields.instructions")} error={errors.instructions} wide requirement="optional">
           {({ invalid, describedBy }) => (
             <textarea
               id="instructions"
               name="instructions"
               className={common.textarea}
-              defaultValue={paper?.instructions ?? ""}
+              defaultValue={values?.instructions ?? ""}
               maxLength={4000}
               rows={3}
               aria-invalid={invalid || undefined}
@@ -437,39 +592,26 @@ export function ExamPaperForm({
       <details className={styles.more} open={moreOpen} onToggle={(event) => setMoreOpen(event.currentTarget.open)}>
         <summary>{t("moreOptions")} <ChevronDown aria-hidden="true" size={16} /></summary>
         <div className={styles.formGrid}>
-          <Field id="session" label={t("fields.session")} error={errors.session}>
-            {({ invalid, describedBy }) => (
-              <AdminSelectField
-                id="session"
-                labelId="session-label"
-                name="session"
-                defaultValue={paper?.session ?? ""}
-                invalid={invalid}
-                describedBy={describedBy}
-                options={[{ value: "", label: t("unspecified") }, ...EXAM_PAPER_SESSIONS.map((value) => ({ value, label: t(`sessions.${value}`) }))]}
-              />
-            )}
-          </Field>
-          <Field id="countryCode" label={t("fields.country")} error={errors.countryCode}>
+          <Field id="countryCode" label={t("fields.country")} error={errors.countryCode} requirement="optional">
             {({ invalid, describedBy }) => (
               <AdminSelectField
                 id="countryCode"
                 labelId="countryCode-label"
                 name="countryCode"
-                defaultValue={paper?.countryCode ?? ""}
+                defaultValue={values?.countryCode ?? ""}
                 invalid={invalid}
                 describedBy={describedBy}
                 options={[{ value: "", label: t("unspecified") }, ...countryOptions]}
               />
             )}
           </Field>
-          <Field id="paperNumber" label={t("fields.paperNumber")} error={errors.paperNumber}>
+          <Field id="paperNumber" label={t("fields.paperNumber")} error={errors.paperNumber} requirement="optional">
             {({ invalid, describedBy }) => (
-              <input id="paperNumber" name="paperNumber" className={common.input} defaultValue={paper?.paperNumber ?? ""} maxLength={20} aria-invalid={invalid || undefined} aria-describedby={describedBy} />
+              <input id="paperNumber" name="paperNumber" className={common.input} defaultValue={values?.paperNumber ?? ""} maxLength={20} aria-invalid={invalid || undefined} aria-describedby={describedBy} />
             )}
           </Field>
           {!showExpectedOutsideMore ? (
-            <Field id="expectedQuestionCount" label={t("fields.expectedQuestionCount")} error={errors.expectedQuestionCount} hint={t("expectedQuestionCountHint")}>
+            <Field id="expectedQuestionCount" label={t("fields.expectedQuestionCount")} error={errors.expectedQuestionCount} hint={t("expectedQuestionCountHint")} requirement={expectedRequirement}>
               {({ invalid, describedBy }) => (
                 <input
                   id="expectedQuestionCount"
@@ -479,7 +621,7 @@ export function ExamPaperForm({
                   max={500}
                   step={1}
                   className={common.input}
-                  defaultValue={paper?.expectedQuestionCount ?? ""}
+                  defaultValue={values?.expectedQuestionCount ?? ""}
                   aria-invalid={invalid || undefined}
                   aria-describedby={describedBy}
                 />
@@ -488,24 +630,7 @@ export function ExamPaperForm({
           ) : null}
         </div>
       </details>
-      <div className={styles.formFoot}>
-        <Link href={cancelHref} className={cn(styles.btn, styles.btnSecondary)}>{t("cancel")}</Link>
-        <button type="submit" className={cn(styles.btn, styles.btnSecondary)} disabled={pending} aria-busy={pending || undefined}>
-          <Save aria-hidden="true" size={16} /> {pending ? t("saving") : paper?.id ? t("save") : t("create")}
-        </button>
-        <button
-          type="submit"
-          name="intent"
-          value="import"
-          className={cn(styles.btn, styles.btnPrimary)}
-          disabled={pending}
-          aria-busy={pending || undefined}
-          data-testid="exam-paper-save-and-import"
-        >
-          {pending ? t("saving") : t("saveAndImport")}
-        </button>
-      </div>
-    </form>
+    </>
   );
 }
 
@@ -520,6 +645,7 @@ export function BackToPapers({ href }: { href: string }) {
 
 const DETAIL_FIELDS: Record<string, string> = {
   year: "year",
+  session: "session",
   paper_type: "paperType",
   unsupported_paper_type: "paperType",
   duration_minutes: "durationMinutes",

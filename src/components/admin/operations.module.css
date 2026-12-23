@@ -3,6 +3,7 @@
 .panel { min-width: 0; padding: 1rem; border: 1px solid var(--admin-border); border-radius: .85rem; background: var(--admin-surface); }
 .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .75rem; align-items: end; }
 .filters label { display: grid; gap: .3rem; font-size: .875rem; font-weight: 600; }
+.filterField { display: grid; gap: .3rem; min-width: 0; font-size: .875rem; font-weight: 600; }
 .filters input:not([type="checkbox"]), .filters select { min-width: 0; width: 100%; min-height: 2.55rem; padding: .4rem .55rem; color: var(--admin-ink); border: 1px solid var(--admin-border); border-radius: .5rem; background: var(--admin-surface); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .button { display: inline-flex; align-items: center; justify-content: center; padding: .55rem .85rem; min-height: 2.5rem; border: 1px solid var(--admin-border); border-radius: .5rem; background: var(--admin-surface); color: var(--admin-ink); font-weight: 650; }

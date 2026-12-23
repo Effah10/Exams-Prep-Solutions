@@ -133,6 +133,10 @@ export async function loadExamsCatalogue(): Promise<
           subjectName: String(p.subjectName),
           subjectSlug: String(p.subjectSlug),
           resumeAttemptId: p.resumeAttemptId ? String(p.resumeAttemptId) : null,
+          objectiveCount: p.objectiveCount == null ? null : Number(p.objectiveCount),
+          theoryCount: p.theoryCount == null ? null : Number(p.theoryCount),
+          sectionADurationMinutes: p.sectionADurationMinutes == null ? null : Number(p.sectionADurationMinutes),
+          sectionBDurationMinutes: p.sectionBDurationMinutes == null ? null : Number(p.sectionBDurationMinutes),
         } satisfies StudentExamPaper;
       })
       .filter((paper) => isSubjectLaunched(paper.subjectSlug));

@@ -23,6 +23,13 @@ export type ExamPaperSearchable = {
   paperNumber?: string | null;
   examBody?: string | null;
   examination?: string | null;
+  session?: string | null;
+};
+
+const SESSION_SEARCH_TERMS: Record<string, string> = {
+  may_june: "may/june may june mayjune",
+  nov_dec: "nov/dec nov dec november december novdec",
+  custom: "custom",
 };
 
 /** Build a single haystack so tokens can match across fields in any order. */
@@ -35,6 +42,7 @@ export function examPaperSearchHaystack(paper: ExamPaperSearchable): string {
     paper.paperNumber,
     paper.examBody,
     paper.examination,
+    paper.session ? SESSION_SEARCH_TERMS[paper.session] : "",
   ]
     .filter((part) => part != null && String(part).trim() !== "")
     .join(" ")
@@ -60,6 +68,21 @@ export function filterExamPapersBySearch<T extends ExamPaperSearchable>(
     const haystack = examPaperSearchHaystack(paper);
     return tokens.every((token) => haystack.includes(token));
   });
+}
+
+/** Page links for a numbered pager: first, last and the current neighbourhood, gaps as "gap". */
+export function pageLinks(current: number, totalPages: number): Array<number | "gap"> {
+  if (totalPages <= 7) return Array.from({ length: totalPages }, (_, index) => index + 1);
+  const pages = new Set([1, totalPages, current - 1, current, current + 1]);
+  if (current <= 3) [2, 3, 4].forEach((page) => pages.add(page));
+  if (current >= totalPages - 2) [totalPages - 3, totalPages - 2, totalPages - 1].forEach((page) => pages.add(page));
+  const sorted = [...pages].filter((page) => page >= 1 && page <= totalPages).sort((a, b) => a - b);
+  const links: Array<number | "gap"> = [];
+  sorted.forEach((page, index) => {
+    if (index > 0 && page - sorted[index - 1] > 1) links.push(page - sorted[index - 1] === 2 ? page - 1 : "gap");
+    links.push(page);
+  });
+  return links;
 }
 
 export function paginateItems<T>(

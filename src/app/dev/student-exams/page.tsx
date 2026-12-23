@@ -4,7 +4,10 @@ import { notFound } from "next/navigation";
 
 import { StudentShell } from "@/components/student/student-shell";
 import { StudentExamsView } from "@/components/student/past-papers/student-exams-view";
+import { buildExamCataloguePage, parseExamCatalogueQuery } from "@/lib/student/past-papers/exam-catalogue-page";
 import { emptyOnboardingRecord } from "@/lib/student/tours/dashboard-tour";
+
+const query = parseExamCatalogueQuery({});
 
 const papers = [
   {
@@ -24,6 +27,7 @@ const papers = [
     subjectName: "Social Studies",
     subjectSlug: "social-studies",
     resumeAttemptId: null,
+    session: "may_june",
   },
   {
     id: "theory-paper",
@@ -42,6 +46,7 @@ const papers = [
     subjectName: "Social Studies",
     subjectSlug: "social-studies",
     resumeAttemptId: null,
+    session: "nov_dec",
   },
 ];
 
@@ -54,7 +59,10 @@ export default function DevStudentExamsPage() {
   };
   return (
     <StudentShell fullName="Ama Mensah" userId="fixture-exams" theme="light" onboarding={onboarding}>
-      <StudentExamsView result={{ status: "ok", entitled: true, papers }} />
+      <StudentExamsView
+        catalogue={{ status: "ok", entitled: true, ...buildExamCataloguePage(papers, [], query) }}
+        query={query}
+      />
     </StudentShell>
   );
 }

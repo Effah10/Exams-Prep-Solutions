@@ -9,6 +9,7 @@ import { ExamPaperStructureRecoveryPanel } from "@/components/admin/content/exam
 import { ExamPaperMembers } from "@/components/admin/content/exam-paper-members";
 import { Banner, EmptyPanel, PageHead } from "@/components/admin/content/content-parts";
 import { ExamPaperCatalogue } from "@/components/admin/content/exam-paper-catalogue";
+import { ExamPaperPagination } from "@/components/admin/content/exam-paper-pagination";
 import type { BulkPaperRow } from "@/components/admin/content/exam-paper-bulk-list";
 import { Button } from "@/components/ui/button";
 import { displayCountryName } from "@/i18n/display";
@@ -88,16 +89,18 @@ export async function ExamPaperListView({
   const t = await getTranslations("admin.examPapers");
   const archivedView = filters.view === "archived";
   const hasSearchOrFilters = Boolean(
-    filters.q || filters.subjectId || filters.year || filters.type || (filters.status && filters.status !== "archived"),
+    filters.q || filters.subjectId || filters.year || filters.type || filters.session || (filters.status && filters.status !== "archived"),
   );
   const clearSearchHref = withQuery(adminRoutes.examPapers, {
     q: null,
     subject: filters.subjectId || null,
     year: filters.year ? String(filters.year) : null,
     type: filters.type || null,
+    session: filters.session || null,
     status: archivedView ? null : filters.status === "draft" || filters.status === "published" ? filters.status : null,
     view: archivedView ? "archived" : null,
     page: null,
+    size: filters.pageSize === 10 ? null : String(filters.pageSize),
   });
   const years =
     yearOptions.length > 0
@@ -150,10 +153,8 @@ export async function ExamPaperListView({
                 year: paper.year,
                 paperType: paper.paperType,
                 typeLabel,
-                sessionLabel:
-                  paper.session === "may_june" || paper.session === "nov_dec"
-                    ? t(`sessions.${paper.session}`)
-                    : null,
+                session: paper.session,
+                sessionLabel: paper.session ? t(`sessions.${paper.session}`) : t("sessionMissing"),
                 questionCount: paper.readiness.memberCount,
                 status: paper.status,
                 href,
@@ -180,9 +181,11 @@ export async function ExamPaperListView({
                         subject: null,
                         year: null,
                         type: null,
+                        session: null,
                         status: null,
                         view: archivedView ? "archived" : null,
                         page: null,
+                        size: filters.pageSize === 10 ? null : String(filters.pageSize),
                       })}
                       variant="secondary"
                     >
@@ -199,43 +202,9 @@ export async function ExamPaperListView({
                 action={!archivedView && canEdit ? <Button href={newHref}><Plus aria-hidden="true" size={16} /> {t("newPaper")}</Button> : undefined}
               />
             )
-          ) : totalPages > 1 ? (
-            <nav className={styles.pagination} aria-label={t("pagination")}>
-              {page > 1 ? (
-                <Link
-                  href={withQuery(adminRoutes.examPapers, {
-                    q: filters.q || null,
-                    subject: filters.subjectId || null,
-                    year: filters.year ? String(filters.year) : null,
-                    type: filters.type || null,
-                    status: archivedView ? null : filters.status === "draft" || filters.status === "published" ? filters.status : null,
-                    view: archivedView ? "archived" : null,
-                    page: page - 1 > 1 ? String(page - 1) : null,
-                  })}
-                  className={styles.pageLink}
-                >
-                  {t("previousPage")}
-                </Link>
-              ) : null}
-              <span>{t("pageStatus", { page, pages: totalPages })}</span>
-              {page < totalPages ? (
-                <Link
-                  href={withQuery(adminRoutes.examPapers, {
-                    q: filters.q || null,
-                    subject: filters.subjectId || null,
-                    year: filters.year ? String(filters.year) : null,
-                    type: filters.type || null,
-                    status: archivedView ? null : filters.status === "draft" || filters.status === "published" ? filters.status : null,
-                    view: archivedView ? "archived" : null,
-                    page: String(page + 1),
-                  })}
-                  className={styles.pageLink}
-                >
-                  {t("nextPage")}
-                </Link>
-              ) : null}
-            </nav>
-          ) : null}
+          ) : (
+            <ExamPaperPagination filters={filters} page={page} totalPages={totalPages} total={total} shown={papers.length} />
+          )}
         </>
       )}
     </div>
@@ -399,7 +368,7 @@ export async function ExamPaperDetailView({
               <div className={styles.panelHead}>
                 <h2 id="paper-details-title">{t("editDetails")}</h2>
               </div>
-              <ExamPaperForm action={saveAction} paper={draftFromExamPaper(paper)} questions={paper.members.map((member) => ({ questionId: member.questionId, sourceNumber: member.sourceNumber }))} subjects={subjects} cancelHref={withQuery(currentHref, { tab: "details", edit: null })} returnQuery={returnQuery} editing />
+              <ExamPaperForm action={saveAction} paper={draftFromExamPaper(paper)} published={paper.status === "published"} questions={paper.members.map((member) => ({ questionId: member.questionId, sourceNumber: member.sourceNumber }))} subjects={subjects} cancelHref={withQuery(currentHref, { tab: "details", edit: null })} returnQuery={returnQuery} editing />
             </section>
           ) : (
             <section className={styles.panel} aria-labelledby="paper-details-title">
@@ -424,7 +393,7 @@ export async function ExamPaperDetailView({
                     value={selectionSummary(paper, (key, values) => t(key as "selectionRules.unset", values as never), locale)}
                   />
                 ) : null}
-                {paper.session ? <SummaryItem label={t("fields.session")} value={t(`sessions.${paper.session}`)} /> : null}
+                <SummaryItem label={t("fields.session")} value={paper.session ? t(`sessions.${paper.session}`) : t("sessionMissing")} />
                 {country ? <SummaryItem label={t("fields.country")} value={country} /> : null}
                 {paper.paperNumber ? <SummaryItem label={t("fields.paperNumber")} value={paper.paperNumber} /> : null}
                 {paper.instructions ? <SummaryItem label={t("fields.instructions")} value={paper.instructions} wide /> : null}

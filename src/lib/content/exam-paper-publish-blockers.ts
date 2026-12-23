@@ -32,6 +32,8 @@ export function formatPublishReasonCode(code: string): string {
   switch (code) {
     case "year":
       return "Missing exam year";
+    case "session":
+      return "Missing examination session";
     case "paper_type":
       return "Missing paper type";
     case "duration_minutes":
@@ -160,6 +162,7 @@ export function buildPublicationBlockers(input: {
   const blockers: StructuredPublishBlocker[] = [];
   const detailAnchors: Record<string, string> = {
     year: "year",
+    session: "session",
     paper_type: "paperType",
     duration_minutes: "durationMinutes",
     expected_question_count: "expectedQuestionCount",

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { parseExamPaperSession, type ExamPaperSession } from "@/lib/content/exam-paper-rules";
 import type { QuestionDifficulty } from "@/lib/content/question-rules";
 import {
   EXTRACTOR_VERSION,
@@ -170,6 +171,8 @@ export type ImportBatchRecord = ImportBatchListItem & {
   paperMembership?: ImportPaperMembership | null;
   sectionMemberships?: ImportSectionMembership[];
   destinationModePreference?: "mixed" | "split" | null;
+  /** Session chosen at upload; default for papers created from this import. */
+  requestedSession?: ExamPaperSession | null;
   paperSuggestions: ExtractionResult["paperSuggestions"];
   rejectionCode: string | null;
   rejectionMessage: string | null;
@@ -260,7 +263,7 @@ async function loadPaperFacts(supabase: Client, ids: string[]) {
       paperType: row.paper_type ? String(row.paper_type) : null,
       paperNumber: row.paper_number ? String(row.paper_number).trim() || null : null,
       examBody: row.exam_body ? String(row.exam_body).trim() || null : null,
-      session: row.session === "may_june" || row.session === "nov_dec" ? String(row.session) : null,
+      session: parseExamPaperSession(row.session),
       durationMinutes: row.duration_minutes == null ? null : Number(row.duration_minutes),
       expectedQuestionCount: row.expected_question_count == null ? null : Number(row.expected_question_count),
       questionCount: membersError ? null : counts.get(id) ?? 0,
@@ -755,7 +758,7 @@ export async function loadImportBatch(supabase: Client, batchId: string): Promis
   const { data: batch, error } = await supabase
     .from("import_batches")
     .select(
-      "id, status, source_filename, source_bytes, source_sha256, exam_paper_id, summary, paper_suggestions, rejection_code, rejection_message, created_at, updated_at, document_role, answer_key, answer_match_summary, source_kind, extracted_at",
+      "id, status, source_filename, source_bytes, source_sha256, exam_paper_id, summary, paper_suggestions, rejection_code, rejection_message, created_at, updated_at, document_role, answer_key, answer_match_summary, source_kind, extracted_at, paper_session",
     )
     .eq("id", batchId)
     .maybeSingle();
@@ -870,6 +873,7 @@ export async function loadImportBatch(supabase: Client, batchId: string): Promis
     paperMembership,
     sectionMemberships,
     destinationModePreference,
+    requestedSession: parseExamPaperSession((batch as { paper_session?: unknown }).paper_session),
     id: batch.id,
     status: batch.status as ImportBatchStatus,
     sourceFilename: batch.source_filename,

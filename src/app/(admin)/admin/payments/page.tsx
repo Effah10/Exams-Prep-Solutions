@@ -3,11 +3,15 @@ import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 
 import { AdminAccessState } from "@/components/admin/admin-access-state";
+import { AdminSelectField } from "@/components/admin/content/admin-select";
 import { AdminPaymentCheck } from "@/components/admin/payments/admin-payment-check";
 import { requireAdminPermission } from "@/lib/admin/access";
 import { formatPesewasLabel } from "@/lib/billing/money";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { paymentReportEnvironment, paymentReportQuery, type PaymentFilters } from "@/lib/admin/payment-report";
+
+const PAYMENT_STATUSES = ["pending", "success", "failed", "abandoned", "refunded", "reversed"] as const;
+const PAYMENT_PLANS = ["weekly", "monthly", "yearly"] as const;
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("admin.payments");
@@ -27,9 +31,10 @@ export default async function AdminPaymentsPage({
   const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
   const formatDate = (value?: string | null) => value ? dateFormat.format(new Date(value)) : "—";
   const history = await getTranslations("student.plans.receipt");
+  const plans = await getTranslations("admin.promotions.drawer.plans");
   const statusLabel = (value: string) => {
-    const status = (["pending", "success", "failed", "abandoned", "refunded", "reversed"] as const).find((item) => item === value);
-    return status ? history(`status.${status}`) : "—";
+    const status = PAYMENT_STATUSES.find((item) => item === value);
+    return status ? t(`statuses.${status}`) : "—";
   };
   const environment = paymentReportEnvironment(params);
   const page = Math.max(1, Math.min(100000, Number.parseInt(params.page ?? "1", 10) || 1));
@@ -67,39 +72,60 @@ export default async function AdminPaymentsPage({
     <section className={styles.page}>
       <h1 className={styles.heading}>{t("title")}</h1>
       <form method="get" className={styles.panel + " " + styles.filters}>
-        <label>
-          {t("environment")}
-          <select name="environment" defaultValue={environment}>
-            <option value="test">TEST</option>
-            <option value="live">LIVE</option>
-          </select>
-        </label>
+        <div className={styles.filterField}>
+          <label id="payment-environment-label" htmlFor="payment-environment">{t("environment")}</label>
+          <AdminSelectField
+            id="payment-environment"
+            labelId="payment-environment-label"
+            name="environment"
+            defaultValue={environment}
+            allValue={null}
+            options={[
+              { value: "test", label: t("environmentTest") },
+              { value: "live", label: t("environmentLive") },
+            ]}
+          />
+        </div>
         <label>
           {t("search")}
           <input name="q" defaultValue={params.q ?? ""} />
         </label>
-        <label>
-          {t("status")}
-          <select name="status" defaultValue={params.status ?? ""}>
-            <option value="">{t("all")}</option>
-            <option value="pending">pending</option>
-            <option value="success">success</option>
-            <option value="failed">failed</option>
-            <option value="abandoned">abandoned</option>
-            <option value="refunded">refunded</option>
-            <option value="reversed">reversed</option>
-          </select>
-        </label>
+        <div className={styles.filterField}>
+          <label id="payment-status-label" htmlFor="payment-status">{t("status")}</label>
+          <AdminSelectField
+            id="payment-status"
+            labelId="payment-status-label"
+            name="status"
+            defaultValue={PAYMENT_STATUSES.find((value) => value === params.status) ?? ""}
+            options={[{ value: "", label: t("all") }, ...PAYMENT_STATUSES.map((value) => ({ value, label: t(`statuses.${value}`) }))]}
+          />
+        </div>
         <label>{t("filterFrom")}<input type="date" name="from" defaultValue={params.from} /></label>
         <label>{t("filterTo")}<input type="date" name="to" defaultValue={params.to} /></label>
-        <label>{t("filterChannel")}<select name="channel" defaultValue={params.channel ?? ""}>
-          <option value="">{t("all")}</option><option value="card">{t("filterCard")}</option>
-          <option value="mobile_money">{t("filterMobileMoney")}</option>
-        </select></label>
-        <label>{t("planColumn")}<select name="plan" defaultValue={params.plan ?? ""}>
-          <option value="">{t("all")}</option>
-          {["weekly", "monthly", "yearly"].map((plan) => <option key={plan} value={plan}>{plan}</option>)}
-        </select></label>
+        <div className={styles.filterField}>
+          <label id="payment-channel-label" htmlFor="payment-channel">{t("filterChannel")}</label>
+          <AdminSelectField
+            id="payment-channel"
+            labelId="payment-channel-label"
+            name="channel"
+            defaultValue={params.channel === "card" || params.channel === "mobile_money" ? params.channel : ""}
+            options={[
+              { value: "", label: t("all") },
+              { value: "card", label: t("filterCard") },
+              { value: "mobile_money", label: t("filterMobileMoney") },
+            ]}
+          />
+        </div>
+        <div className={styles.filterField}>
+          <label id="payment-plan-label" htmlFor="payment-plan">{t("planColumn")}</label>
+          <AdminSelectField
+            id="payment-plan"
+            labelId="payment-plan-label"
+            name="plan"
+            defaultValue={PAYMENT_PLANS.find((value) => value === params.plan) ?? ""}
+            options={[{ value: "", label: t("all") }, ...PAYMENT_PLANS.map((value) => ({ value, label: plans(value) }))]}
+          />
+        </div>
         <button type="submit" className={styles.button + " " + styles.primary}>{t("search")}</button>
       </form>
       <div className={styles.actions}>
@@ -114,11 +140,11 @@ export default async function AdminPaymentsPage({
           {[
             [t("gross"), formatPesewasLabel(totalFor("success") + totalFor("refunded") + totalFor("reversed"))],
             [t("net"), formatPesewasLabel(totalFor("success"))],
-            [history("status.success"), counts.get("success") ?? 0],
-            [history("status.pending"), counts.get("pending") ?? 0],
-            [history("status.failed"), (counts.get("failed") ?? 0) + (counts.get("abandoned") ?? 0)],
-            [history("status.refunded"), formatPesewasLabel(totalFor("refunded"))],
-            [history("status.reversed"), formatPesewasLabel(totalFor("reversed"))],
+            [t("statuses.success"), counts.get("success") ?? 0],
+            [t("statuses.pending"), counts.get("pending") ?? 0],
+            [t("statuses.failed"), (counts.get("failed") ?? 0) + (counts.get("abandoned") ?? 0)],
+            [t("statuses.refunded"), formatPesewasLabel(totalFor("refunded"))],
+            [t("statuses.reversed"), formatPesewasLabel(totalFor("reversed"))],
           ].map(([label, value]) => <div className={styles.panel} key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
         </dl>
       ) : null}

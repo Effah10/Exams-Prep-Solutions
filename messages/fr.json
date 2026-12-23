@@ -1677,7 +1677,7 @@
       "emptySearchBody": "Aucune épreuve ne correspond à cette recherche. Effacez la recherche pour revoir les épreuves disponibles.",
       "fallbackTitle": "Épreuve {year}",
       "meta": "{year} · {count} questions · {duration} minutes",
-      "cardMeta": "{count} questions · {duration} minutes",
+      "cardMeta": "{count, plural, one {# question} other {# questions}} · {duration} minutes",
       "resume": "Reprendre l’examen",
       "start": "Commencer l’examen",
       "startFullExam": "Commencer l’examen complet",
@@ -1703,8 +1703,38 @@
       "types": {
         "objective": "Objectif",
         "theory": "Théorie",
-        "mixed": "Mixte"
-      }
+        "mixed": "Mixte",
+        "full": "Examen complet"
+      },
+      "sessionFilter": "Session d'examen",
+      "sessions": {
+        "all": "Toutes les sessions",
+        "may_june": "Mai/Juin",
+        "nov_dec": "Nov/Déc",
+        "custom": "Aucune/Personnalisée"
+      },
+      "sessionCard": {
+        "may_june": "Mai/Juin",
+        "nov_dec": "Nov/Déc",
+        "custom": "Épreuve personnalisée",
+        "unknown": "Session non précisée"
+      },
+      "sort": "Trier par",
+      "sorts": {
+        "newest": "Plus récentes",
+        "oldest": "Plus anciennes",
+        "subject": "Matière A–Z"
+      },
+      "showing": "Affichage de {from} à {to} sur {total, plural, one {# épreuve} other {# épreuves}}",
+      "pagination": "Pages des examens",
+      "previousPage": "Précédent",
+      "nextPage": "Suivant",
+      "pageLabel": "Page {page}",
+      "pageStatus": "Page {page} sur {pages}",
+      "inProgress": "En cours",
+      "sectionLabel": "Section {section} · {type}",
+      "questionsOnly": "{count, plural, one {# question} other {# questions}}",
+      "totalDuration": "{duration} minutes au total"
     },
     "mock": {
       "title": "Examen blanc",
@@ -2930,6 +2960,11 @@
     }
   },
   "admin": {
+    "requiredFields": {
+      "intro": "Les champs marqués d’un astérisque (<mark>*</mark>) sont obligatoires.",
+      "required": "(obligatoire)",
+      "optional": "Facultatif"
+    },
     "eyebrow": "Admin",
     "workspace": "Espace administrateur",
     "hello": "Bonjour, {name}",
@@ -4909,7 +4944,20 @@
       "subtitle": "Assemblez des questions de la banque en une épreuve.",
       "newPaper": "Nouvelle épreuve",
       "newTitle": "Créer une épreuve",
-      "draftHint": "Une matière suffit pour enregistrer un brouillon. La publication exige une année, un type d’épreuve, un temps imparti et des questions.",
+      "requiredIntro": "Les champs marqués d’un astérisque (<mark>*</mark>) sont obligatoires.",
+      "draftHint": "Les champs marqués « Requis pour publier » peuvent rester vides dans un brouillon, mais doivent être remplis avant la publication.",
+      "requiredField": "(obligatoire)",
+      "neededToPublish": "Requis pour publier",
+      "optionalField": "Facultatif",
+      "sectionTiming": {
+        "legend": "Minutage des sections",
+        "whole": "Un seul chronomètre pour toute l’épreuve",
+        "separate": "Minuter séparément la section A et la section B"
+      },
+      "expectedQuestionCountHintTheory": "Nombre total de questions de l’épreuve d’origine. Requis pour publier une épreuve théorique, car la règle de réponse s’appuie sur ce total.",
+      "showingRange": "Affichage de {from} à {to} sur {total, plural, one {# épreuve} other {# épreuves}}",
+      "rowsPerPage": "Lignes par page",
+      "pageNumber": "Page {page}",
       "back": "Retour aux épreuves",
       "optional": "facultatif",
       "inactive": "Inactive",
@@ -5133,8 +5181,8 @@
         "durationMinutesPart": "Minutes",
         "sectionADuration": "Minutes section A (objectif)",
         "sectionBDuration": "Minutes section B (théorie)",
-        "sectionDurationHint": "Pour les épreuves mixtes chronométrées par section, A + B doit égaler le temps autorisé. Laissez vide pour un seul chronomètre (anciennes tentatives).",
-        "instructions": "Instructions de l'épreuve (facultatif)",
+        "sectionDurationHint": "Les minutes des sections A et B doivent totaliser le temps autorisé.",
+        "instructions": "Instructions de l'épreuve",
         "question": "Question de la banque",
         "sourceLabel": "Libellé d’origine",
         "sourceNumber": "Numéro d’origine",
@@ -5146,7 +5194,8 @@
         "subject": "Choisir une matière",
         "type": "Choisir un type d’épreuve",
         "session": "Non précisé",
-        "question": "Choisir une question existante"
+        "question": "Choisir une question existante",
+        "sessionRequired": "Sélectionnez la session d'examen"
       },
       "types": {
         "objective": "Objective",
@@ -5156,7 +5205,8 @@
       },
       "sessions": {
         "may_june": "Mai/Juin",
-        "nov_dec": "Nov/Déc"
+        "nov_dec": "Nov/Déc",
+        "custom": "Aucune (épreuve personnalisée)"
       },
       "statuses": {
         "draft": "Brouillon",
@@ -5227,9 +5277,12 @@
         "sectionDurationInvalid": "Pour les épreuves mixtes, les minutes des sections A et B sont obligatoires et doivent égaler le temps autorisé.",
         "instructionsTooLong": "Utilisez 4 000 caractères maximum.",
         "expectedCountInvalid": "Saisissez de 1 à 500 questions.",
-        "selectionRuleInvalid": "Cette règle de sélection ne correspond pas aux questions de l’épreuve."
+        "selectionRuleInvalid": "Cette règle de sélection ne correspond pas aux questions de l’épreuve.",
+        "sessionRequired": "Sélectionnez la session d'examen.",
+        "sessionConfirmRequired": "Cochez la confirmation pour modifier la session d'une épreuve publiée."
       },
       "readiness": {
+        "session": "Choisissez la session d’examen.",
         "exam_body": "Ajoutez l’organisme d’examen.",
         "examination": "Ajoutez le nom de l’examen.",
         "year": "Ajoutez l’année.",
@@ -5302,7 +5355,7 @@
       "originalNumberHint": "Le numéro imprimé sur l'épreuve d'origine. Il ne change pas l'ordre dans cette épreuve.",
       "saveAndImport": "Save and import questions",
       "updatedAt": "Updated {date}",
-      "expectedQuestionCountHintDetailed": "Total questions in the source paper. Currently {members} on this paper. Separate from how many the student must answer.",
+      "expectedQuestionCountHintDetailed": "Nombre total de questions de l’épreuve d’origine. Actuellement {members} sur cette épreuve. Distinct du nombre de questions auxquelles l’élève doit répondre.",
       "theoryCountDistinction": "Total questions in the source paper: {source}. Questions the student must answer: {answer}.",
       "editQuestion": "Edit question",
       "theoryPaperLabel": "Theory Q{theory} · Paper position {position}",
@@ -5644,6 +5697,33 @@
           "selectQuestions": "Sélectionnez au moins un brouillon de question.",
           "attached": "Image jointe à {count} brouillon(s)."
         }
+      },
+      "sessionMissing": "Session non définie",
+      "sessionNotConfirmed": "Non confirmée (ancienne épreuve)",
+      "sessionHint": "Mai/Juin et Nov/Déc sont les sessions du WASSCE. Choisissez Aucune pour les épreuves personnalisées ou hors WASSCE.",
+      "sessionCustomHint": "Utilisez Aucune pour les épreuves blanches, scolaires ou autres qui n'appartiennent ni à Mai/Juin ni à Nov/Déc.",
+      "sessionChangeConfirm": "Je confirme que la session de cette épreuve publiée doit changer. Les élèves voient la nouvelle session immédiatement ; les tentatives et résultats passés sont conservés.",
+      "sessionFilter": "Session d'examen",
+      "sessionFilters": {
+        "all": "Toutes les sessions",
+        "may_june": "Mai/Juin",
+        "nov_dec": "Nov/Déc",
+        "custom": "Aucune/Personnalisée",
+        "missing": "Session manquante"
+      },
+      "setSessionSelected": "Définir la session ({count})",
+      "sessionDialogTitle": "{count, plural, one {Définir la session de # épreuve} other {Définir la session de # épreuves}}",
+      "sessionDialogBody": "Choisissez la session d'examen. Les questions, tentatives et résultats restent inchangés.",
+      "sessionDialogConfirm": "Appliquer la session",
+      "sessionResult": "Session mise à jour pour {updated, plural, one {# épreuve} other {# épreuves}}. {unchanged, plural, =0 {} one {# était déjà correcte.} other {# étaient déjà correctes.}}",
+      "sessionErrors": {
+        "permission": "Vous n'avez pas l'autorisation de modifier les sessions d'examen.",
+        "invalid": "Choisissez une session et entre 1 et 100 épreuves.",
+        "confirm": "Confirmez la modification des épreuves publiées avant de l'appliquer.",
+        "duplicate": "Une autre épreuve utilise déjà cette matière, cette année, cette session et ce numéro.",
+        "archived": "Les épreuves archivées ne peuvent pas être reclassées. Restaurez-les d'abord.",
+        "notFound": "Une des épreuves sélectionnées n'existe plus. Actualisez et réessayez.",
+        "saveFailed": "La session n'a pas pu être mise à jour. Réessayez."
       }
     },
     "manage": {
@@ -5907,7 +5987,11 @@
         "reviewReadyBody": "Le document a été enregistré pour cette tentative. Ouvrez cette révision au lieu de téléverser à nouveau, afin de ne pas créer un second lot.",
         "reviewOpenFailed": "Impossible d’ouvrir la révision. Utilisez Ouvrir la révision pour le lot déjà créé, ou consultez les imports actifs.",
         "openReview": "Ouvrir la révision",
-        "viewActiveImports": "Voir les imports actifs"
+        "viewActiveImports": "Voir les imports actifs",
+        "sessionPlaceholder": "Sélectionnez la session d'examen",
+        "sessionRequiredHint": "Obligatoire. Choisissez Mai/Juin, Nov/Déc ou Aucune avant l'envoi.",
+        "sessionCustomHint": "Aucune désigne une épreuve personnalisée ou hors WASSCE. Elle n'est jamais regroupée avec les épreuves Mai/Juin ou Nov/Déc.",
+        "sessionUseSuggestion": "Utiliser {session} (d'après le nom du fichier)"
       },
       "tutorial": {
         "label": "Tutoriel",
@@ -6771,7 +6855,8 @@
         "unsupported": "Ce format PDF n’est pas pris en charge.",
         "configuration": "L’extraction PDF n’est pas configurée sur ce serveur.",
         "useSignedUpload": "Les PDF doivent utiliser le téléversement signé privé.",
-        "paperContextConflict": "Resolve the paper detail conflict before continuing."
+        "paperContextConflict": "Resolve the paper detail conflict before continuing.",
+        "sessionRequired": "Sélectionnez la session d'examen avant de continuer."
       },
       "savedNotOnPaper": "{count, plural, one {# question enregistrée n’est pas dans cette épreuve.} other {# questions enregistrées ne sont pas dans cette épreuve.}}",
       "openPaperCount": "{count, plural, =0 {Ouvrir l’épreuve · aucune question} one {Ouvrir l’épreuve · # question} other {Ouvrir l’épreuve · # questions}}",
@@ -7400,6 +7485,16 @@
       }
     },
     "payments": {
+      "environmentTest": "Test",
+      "environmentLive": "Production",
+      "statuses": {
+        "pending": "En attente",
+        "success": "Réussi",
+        "failed": "Échoué",
+        "abandoned": "Abandonné",
+        "refunded": "Remboursé",
+        "reversed": "Annulé (contestation)"
+      },
       "exportCsv": "Exporter en CSV",
       "clearFilters": "Effacer les filtres",
       "gross": "Encaissements bruts",
@@ -7434,6 +7529,9 @@
       "checkStatus": "Vérifier le paiement"
     },
     "promotions": {
+      "editShort": "Modifier",
+      "editNamed": "Modifier la promotion {name}",
+      "moreActions": "Autres actions pour {code}",
       "copyCode": "Copier le code",
       "copied": "Copié",
       "copyFailed": "Échec de la copie. Sélectionnez le code pour le copier manuellement.",
@@ -7467,7 +7565,48 @@
       "activate": "Activer",
       "redemptions": "Utilisations",
       "discountTotal": "Total des remises",
-      "sales": "Ventes réussies"
+      "sales": "Ventes réussies",
+      "drawer": {
+        "createButton": "Créer une promotion",
+        "createTitle": "Créer une promotion",
+        "editTitle": "Modifier la promotion",
+        "create": "Créer la promotion",
+        "saveChanges": "Enregistrer les modifications",
+        "saving": "Enregistrement…",
+        "cancel": "Annuler",
+        "close": "Fermer",
+        "codeHint": "Les élèves saisissent ce code au paiement. Il ne peut pas être modifié ensuite.",
+        "codeLocked": "Les codes ne peuvent pas être modifiés après leur création.",
+        "utcHint": "Les heures sont en UTC.",
+        "startsHint": "Laissez vide pour commencer maintenant.",
+        "endsHint": "Laissez vide pour ne pas fixer d'expiration.",
+        "limitHint": "Laissez vide pour un usage illimité.",
+        "sections": {
+          "details": "Détails de la promotion",
+          "discount": "Réduction",
+          "plans": "Formules éligibles",
+          "validity": "Validité",
+          "usage": "Limites d'utilisation"
+        },
+        "plans": {
+          "weekly": "Hebdomadaire",
+          "monthly": "Mensuelle",
+          "yearly": "Annuelle"
+        },
+        "discardTitle": "Abandonner les modifications non enregistrées ?",
+        "discardBody": "Vos modifications de cette promotion seront perdues.",
+        "keepEditing": "Continuer la modification",
+        "discard": "Abandonner les modifications",
+        "errors": {
+          "nameRequired": "Saisissez un nom de promotion.",
+          "codeRequired": "Saisissez un code de promotion.",
+          "percentInvalid": "Saisissez un pourcentage entre 0,01 et 100.",
+          "amountInvalid": "Saisissez un montant d'au moins 0,01 GHS.",
+          "plansRequired": "Sélectionnez au moins une formule.",
+          "endsBeforeStart": "L'expiration doit être postérieure au début.",
+          "limitInvalid": "Saisissez un nombre entier supérieur ou égal à 1, ou laissez vide."
+        }
+      }
     }
   },
   "validation": {

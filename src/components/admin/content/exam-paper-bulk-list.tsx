@@ -7,7 +7,13 @@ import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
 import { adminRoutes } from "@/lib/constants/routes";
-import { bulkPublishExamPapersAction, bulkSetExamPaperStatusAction } from "@/lib/content/exam-paper-actions";
+import {
+  bulkPublishExamPapersAction,
+  bulkSetExamPaperStatusAction,
+  setExamPaperSessionsAction,
+  type SetExamPaperSessionsResult,
+} from "@/lib/content/exam-paper-actions";
+import { EXAM_PAPER_SESSIONS, type ExamPaperSession } from "@/lib/content/exam-paper-rules";
 import {
   applyPaperTheoryGuideRepairsAction,
   reviewPaperTheoryGuideRepairsAction,
@@ -27,7 +33,9 @@ export type BulkPaperRow = {
   year: number | null;
   paperType: string | null;
   typeLabel: string | null;
-  /** Translated session label; null/empty omits the session chip. */
+  /** Stored session; null is a legacy paper whose session is not confirmed. */
+  session: ExamPaperSession | null;
+  /** Translated session label, including the "not set" wording for legacy papers. */
   sessionLabel: string | null;
   questionCount: number;
   status: QuestionState;
@@ -60,7 +68,10 @@ export function ExamPaperBulkList({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set());
   const [deleteFlash, setDeleteFlash] = useState<DraftResetConfirmResult["counts"] | null>(null);
-  const [confirmMode, setConfirmMode] = useState<null | "archiveOrRestore" | "publish">(null);
+  const [confirmMode, setConfirmMode] = useState<null | "archiveOrRestore" | "publish" | "session">(null);
+  const [sessionChoice, setSessionChoice] = useState<ExamPaperSession | "">("");
+  const [sessionPublishedAck, setSessionPublishedAck] = useState(false);
+  const [sessionResult, setSessionResult] = useState<SetExamPaperSessionsResult | null>(null);
   const [result, setResult] = useState<Awaited<ReturnType<typeof bulkSetExamPaperStatusAction>> | null>(null);
   const [publishResult, setPublishResult] = useState<Awaited<ReturnType<typeof bulkPublishExamPapersAction>> | null>(null);
   const [repairProposals, setRepairProposals] = useState<TheoryGuideRepairProposal[] | null>(null);
@@ -147,7 +158,17 @@ export function ExamPaperBulkList({
   };
 
   const hasSelection = selected.size > 0;
+  const chosenPublishedChange = chosen.some((row) => row.status === "published" && row.session !== sessionChoice);
+  const openSessionDialog = () => {
+    setSessionChoice("");
+    setSessionPublishedAck(false);
+    setSessionResult(null);
+    setConfirmMode("session");
+  };
   const bulkActionItems = [
+    ...(!archived
+      ? [{ key: "session", label: t("setSessionSelected", { count: selected.size }), disabled: !hasSelection, onSelect: openSessionDialog }]
+      : []),
     ...(!archived
       ? [
           {
@@ -232,6 +253,16 @@ export function ExamPaperBulkList({
                       onClick={runRepair}
                     >
                       {t("bulkRepairSelected", { count: selected.size })}
+                    </button>
+                  ) : null}
+                  {!archived ? (
+                    <button
+                      type="button"
+                      className={styles.bulkButton}
+                      data-testid="exam-paper-bulk-session-btn"
+                      onClick={openSessionDialog}
+                    >
+                      {t("setSessionSelected", { count: selected.size })}
                     </button>
                   ) : null}
                   <button
@@ -473,7 +504,17 @@ export function ExamPaperBulkList({
               <Link className={styles.paperTitle} href={row.href}>
                 {row.subjectName}
               </Link>
-              <p className={styles.paperYear}>{row.year ?? "—"}</p>
+              <p className={styles.paperYear}>
+                {row.year ?? "—"}
+                {row.sessionLabel ? (
+                  <>
+                    {" · "}
+                    <span className={styles.sessionBadge} data-session={row.session ?? "missing"} data-testid="exam-paper-session">
+                      {row.sessionLabel}
+                    </span>
+                  </>
+                ) : null}
+              </p>
               <p className={styles.paperMeta}>
                 {row.typeLabel ? (
                   <span className={styles.typeBadge} data-type={row.paperType ?? undefined}>
@@ -483,7 +524,6 @@ export function ExamPaperBulkList({
                 <span className={styles.chip} data-status={row.status}>
                   {t(`statuses.${row.status}`)}
                 </span>
-                {row.sessionLabel ? <span data-testid="exam-paper-session">{row.sessionLabel}</span> : null}
                 <span>{t("questionCount", { count: row.questionCount })}</span>
               </p>
             </div>
@@ -545,6 +585,87 @@ export function ExamPaperBulkList({
           ))}
         </ul>
       </ConfirmDialog>
+
+      <ConfirmDialog
+        open={confirmMode === "session"}
+        title={t("sessionDialogTitle", { count: chosen.length })}
+        description={t("sessionDialogBody")}
+        cancelLabel={t("cancel")}
+        confirmLabel={t("sessionDialogConfirm")}
+        pendingLabel={t("saving")}
+        pending={pending}
+        confirmDisabled={!sessionChoice || (chosenPublishedChange && !sessionPublishedAck)}
+        error={sessionResult && !sessionResult.ok ? t(`sessionErrors.${sessionResult.error}`) : null}
+        onCancel={() => setConfirmMode(null)}
+        testId="exam-paper-session-dialog"
+        wide
+        onConfirm={() =>
+          startTransition(async () => {
+            if (!sessionChoice) return;
+            const value = await setExamPaperSessionsAction({
+              paperIds: chosen.map((row) => row.id),
+              session: sessionChoice,
+              confirmPublished: sessionPublishedAck,
+            });
+            setSessionResult(value);
+            if (value.ok) {
+              setSelected(new Set());
+              setConfirmMode(null);
+              setSelecting(false);
+              router.refresh();
+            }
+          })
+        }
+      >
+        <fieldset className={styles.sessionChoices}>
+          <legend className={styles.sessionLegend}>{t("fields.session")}</legend>
+          {EXAM_PAPER_SESSIONS.map((value) => (
+            <label key={value} className={styles.sessionChoice}>
+              <input
+                type="radio"
+                name="bulk-session"
+                value={value}
+                checked={sessionChoice === value}
+                onChange={() => setSessionChoice(value)}
+                data-testid={`exam-paper-session-choice-${value}`}
+              />
+              <span>
+                {t(`sessions.${value}`)}
+                {value === "custom" ? <small>{t("sessionCustomHint")}</small> : null}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        <ul className={styles.bulkConfirmList} data-testid="exam-paper-session-preview">
+          {chosen.map((row) => (
+            <li key={row.id}>
+              <strong>{row.name}</strong>
+              <span>
+                {" — "}
+                {row.sessionLabel ?? t("sessionMissing")} → {sessionChoice ? t(`sessions.${sessionChoice}`) : "…"}
+                {row.status === "published" ? ` (${t("statuses.published")})` : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {chosenPublishedChange ? (
+          <label className={styles.inlineCheck}>
+            <input
+              type="checkbox"
+              checked={sessionPublishedAck}
+              onChange={(event) => setSessionPublishedAck(event.target.checked)}
+              data-testid="exam-paper-session-published-ack"
+            />{" "}
+            {t("sessionChangeConfirm")}
+          </label>
+        ) : null}
+      </ConfirmDialog>
+
+      {sessionResult?.ok ? (
+        <div className={styles.bulkResults} role="status" data-testid="exam-paper-session-result">
+          <p>{t("sessionResult", { updated: sessionResult.updated, unchanged: sessionResult.unchanged })}</p>
+        </div>
+      ) : null}
 
       <ConfirmDialog
         open={confirmMode === "publish"}

@@ -183,6 +183,119 @@
   text-decoration: underline;
 }
 
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+  margin-top: 1rem;
+  color: var(--admin-muted);
+  font-size: 0.86rem;
+}
+
+.pagerSummary {
+  margin: 0;
+  font-weight: 650;
+}
+
+.pagerSize {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.pagerSize > div {
+  width: 5.5rem;
+}
+
+.pagerSizeLabel {
+  white-space: nowrap;
+  font-weight: 650;
+}
+
+.pagerNav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.pagerPages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pagerStep,
+.pagerPage {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--admin-border);
+  border-radius: 0.55rem;
+  background: var(--admin-surface);
+  color: var(--admin-ink);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.pagerStep:hover,
+.pagerPage:hover {
+  border-color: var(--admin-navy, #001f3f);
+}
+
+.pagerStep:focus-visible,
+.pagerPage:focus-visible {
+  outline: 2px solid var(--sea-blue, #2563eb);
+  outline-offset: 2px;
+}
+
+.pagerStep[aria-disabled="true"] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.pagerPageCurrent {
+  background: var(--admin-navy, #001f3f);
+  border-color: var(--admin-navy, #001f3f);
+  color: white;
+}
+
+.pagerGap {
+  min-width: 1.25rem;
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .pager {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .pagerNav {
+    justify-content: center;
+  }
+
+  .pagerStep span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
 .list,
 .paperList {
   display: grid;
@@ -1688,4 +1801,145 @@ a.chip[data-active] {
   font-size: 0.82rem;
   font-weight: 600;
   color: var(--admin-muted);
+}
+
+.inlineCheck {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  margin-top: 0.45rem;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.inlineCheck input {
+  margin-top: 0.15rem;
+}
+
+.requiredLegend {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0 0 0.9rem;
+  color: var(--admin-muted);
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.requiredLegend p {
+  margin: 0;
+}
+
+.requiredMark {
+  margin-left: 0.2rem;
+  color: var(--admin-danger);
+  font-weight: 800;
+}
+
+.publishTag,
+.optionalTag {
+  margin-left: 0.4rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.publishTag {
+  padding: 0.05rem 0.4rem;
+  border: 1px solid color-mix(in srgb, var(--admin-amber, #b45309) 45%, transparent);
+  border-radius: 999px;
+  color: var(--admin-ink);
+}
+
+.optionalTag {
+  color: var(--admin-muted);
+}
+
+.sectionTiming {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.sessionBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.08rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid var(--admin-border);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: inherit;
+}
+
+.sessionBadge[data-session="missing"] {
+  border-style: dashed;
+  color: var(--admin-warning-text, #8a5a00);
+  background: color-mix(in srgb, #f5b74a 14%, transparent);
+}
+
+/* In dark mode --admin-navy is a background tone, so navy text switches to ink. */
+:global([data-admin-shell][data-theme="dark"]) .paperTitle,
+:global([data-admin-shell][data-theme="dark"]) .typeBadge,
+:global([data-admin-shell][data-theme="dark"]) .chip[data-status="published"] {
+  color: var(--admin-ink);
+}
+
+:global([data-admin-shell][data-theme="dark"]) .paperTitle:hover {
+  color: var(--sea-blue);
+}
+
+:global([data-admin-shell][data-theme="dark"]) .typeBadge[data-type="theory"] {
+  color: var(--admin-amber);
+}
+
+:global([data-admin-shell][data-theme="dark"]) .chip[data-status="published"] {
+  border-color: color-mix(in srgb, var(--admin-green) 40%, transparent);
+  background: var(--admin-green-soft);
+}
+
+:global([data-admin-shell][data-theme="dark"]) .sessionBadge[data-session="missing"] {
+  color: var(--admin-amber);
+}
+
+:global([data-admin-shell][data-theme="dark"]) .pagerPageCurrent {
+  background: var(--sea-blue, #60a5fa);
+  border-color: var(--sea-blue, #60a5fa);
+  color: #001f3f;
+}
+
+:global([data-admin-shell][data-theme="dark"]) .pagerStep:hover,
+:global([data-admin-shell][data-theme="dark"]) .pagerPage:hover {
+  border-color: var(--sea-blue, #60a5fa);
+}
+
+.sessionChoices {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0 0 0.85rem;
+  padding: 0;
+  border: 0;
+}
+
+.sessionLegend {
+  margin-bottom: 0.35rem;
+  font-weight: 700;
+}
+
+.sessionChoice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.sessionChoice input {
+  margin-top: 0.2rem;
+}
+
+.sessionChoice small {
+  display: block;
+  color: var(--admin-muted, #5b6474);
+  font-size: 0.78rem;
 }

@@ -102,6 +102,8 @@ export function buildExamCatalogueEntries(
     const theory = byId.get(pair.theoryPaperId);
     if (!objective || !theory) continue;
     if (objective.paperType !== "objective" || theory.paperType !== "theory") continue;
+    // A May/June Objective never joins a Nov/Dec Theory, even when staff linked them earlier.
+    if (norm(objective.session) !== norm(theory.session)) continue;
     if (used.has(objective.id) || used.has(theory.id)) continue;
     used.add(objective.id);
     used.add(theory.id);
