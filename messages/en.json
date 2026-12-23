@@ -5485,7 +5485,7 @@
         "sectionADuration": "Section A minutes (objective)",
         "sectionBDuration": "Section B minutes (theory)",
         "sectionDurationHint": "Section A and Section B minutes must add up to the time allowed.",
-        "instructions": "Paper instructions (optional)",
+        "instructions": "Paper instructions",
         "question": "Question Bank question",
         "sourceLabel": "Original label",
         "sourceNumber": "Original number",

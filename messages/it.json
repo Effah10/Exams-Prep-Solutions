@@ -5182,7 +5182,7 @@
         "sectionADuration": "Minuti sezione A (obiettiva)",
         "sectionBDuration": "Minuti sezione B (teoria)",
         "sectionDurationHint": "I minuti delle sezioni A e B devono sommare il tempo consentito.",
-        "instructions": "Istruzioni della prova (facoltativo)",
+        "instructions": "Istruzioni della prova",
         "question": "Domanda della banca",
         "sourceLabel": "Etichetta originale",
         "sourceNumber": "Numero originale",

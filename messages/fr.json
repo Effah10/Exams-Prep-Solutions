@@ -5182,7 +5182,7 @@
         "sectionADuration": "Minutes section A (objectif)",
         "sectionBDuration": "Minutes section B (théorie)",
         "sectionDurationHint": "Les minutes des sections A et B doivent totaliser le temps autorisé.",
-        "instructions": "Instructions de l'épreuve (facultatif)",
+        "instructions": "Instructions de l'épreuve",
         "question": "Question de la banque",
         "sourceLabel": "Libellé d’origine",
         "sourceNumber": "Numéro d’origine",
