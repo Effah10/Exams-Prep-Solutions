@@ -45,11 +45,14 @@ export function ActionMenu({
   trigger,
   items,
   iconOnly = false,
+  floating = false,
 }: {
   label: string;
   trigger: ReactNode;
   items: ActionMenuItem[];
   iconOnly?: boolean;
+  /** Position against the viewport so scrolling containers (tables) cannot clip the menu. */
+  floating?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const menuId = useId();
@@ -69,7 +72,31 @@ export function ActionMenu({
     const above = anchor.getBoundingClientRect().top;
     const needed = panel.getBoundingClientRect().height + 8;
     panel.dataset.placement = below < needed && above > below ? "top" : "bottom";
-  }, [open]);
+    if (floating) {
+      const rect = anchor.getBoundingClientRect();
+      const height = panel.getBoundingClientRect().height;
+      const top = panel.dataset.placement === "top" ? rect.top - height - 6 : rect.bottom + 6;
+      panel.style.position = "fixed";
+      panel.style.top = `${Math.max(8, Math.min(top, window.innerHeight - height - 8))}px`;
+      panel.style.bottom = "auto";
+      panel.style.left = "auto";
+      panel.style.right = `${Math.max(8, window.innerWidth - rect.right)}px`;
+    }
+  }, [open, floating]);
+
+  useEffect(() => {
+    if (!open || !floating) return;
+    const dismiss = (event: Event) => {
+      if (event.type === "scroll" && menuRef.current?.contains(event.target as Node)) return;
+      setOpen(false);
+    };
+    window.addEventListener("scroll", dismiss, true);
+    window.addEventListener("resize", dismiss);
+    return () => {
+      window.removeEventListener("scroll", dismiss, true);
+      window.removeEventListener("resize", dismiss);
+    };
+  }, [open, floating]);
 
   useEffect(() => {
     if (!open) return;

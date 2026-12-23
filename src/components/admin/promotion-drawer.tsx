@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useFormStatus } from "react-dom";
 
+import { OptionalMark, RequiredLegend, RequiredMark } from "@/components/admin/content/required-mark";
 import { createPromotionAction } from "@/lib/admin/promotion-actions";
 import ops from "./operations.module.css";
 import styles from "./promotion-drawer.module.css";
@@ -208,16 +209,17 @@ export function PromotionDrawer({
                 </p>
               ) : null}
               {editing ? <input type="hidden" name="id" value={campaign.id} /> : null}
+              <RequiredLegend className={styles.legendNote} />
 
               <fieldset className={styles.section}>
                 <legend>{t("drawer.sections.details")}</legend>
                 <label className={styles.field}>
-                  <span>{t("name")}</span>
+                  <span>{t("name")}<RequiredMark /></span>
                   <input name="name" defaultValue={values?.name ?? ""} maxLength={120} aria-invalid={Boolean(errors.name) || undefined} aria-describedby={described("name")} />
                   {error("name")}
                 </label>
                 <label className={styles.field}>
-                  <span>{t("code")}</span>
+                  <span>{t("code")}{editing ? null : <RequiredMark />}</span>
                   <input
                     name="code"
                     defaultValue={values?.code ?? ""}
@@ -253,7 +255,7 @@ export function PromotionDrawer({
                 </div>
                 {discountType === "percent" ? (
                   <label className={styles.field}>
-                    <span>{t("percentOff")}</span>
+                    <span>{t("percentOff")}<RequiredMark /></span>
                     <input
                       name="percentOff"
                       type="number"
@@ -269,7 +271,7 @@ export function PromotionDrawer({
                   </label>
                 ) : (
                   <label className={styles.field}>
-                    <span>{t("amountOff")}</span>
+                    <span>{t("amountOff")}<RequiredMark /></span>
                     <input
                       name="amountOffGhs"
                       type="number"
@@ -286,7 +288,7 @@ export function PromotionDrawer({
               </fieldset>
 
               <fieldset className={styles.section} aria-describedby={described("plans")}>
-                <legend>{t("drawer.sections.plans")}</legend>
+                <legend>{t("drawer.sections.plans")}<RequiredMark /></legend>
                 <div className={styles.checks}>
                   {PLANS.map((plan) => (
                     <label key={plan} className={styles.check}>
@@ -303,12 +305,12 @@ export function PromotionDrawer({
                 <p className={styles.hint}>{t("drawer.utcHint")}</p>
                 <div className={styles.pair}>
                   <label className={styles.field}>
-                    <span>{t("starts")}</span>
+                    <span>{t("starts")}<OptionalMark /></span>
                     <input name="startsAt" type="datetime-local" defaultValue={values?.startsAt ?? ""} aria-describedby="promo-startsAt-hint" />
                     <small id="promo-startsAt-hint" className={styles.hint}>{t("drawer.startsHint")}</small>
                   </label>
                   <label className={styles.field}>
-                    <span>{t("ends")}</span>
+                    <span>{t("ends")}<OptionalMark /></span>
                     <input
                       name="endsAt"
                       type="datetime-local"
@@ -326,7 +328,7 @@ export function PromotionDrawer({
                 <legend>{t("drawer.sections.usage")}</legend>
                 <div className={styles.pair}>
                   <label className={styles.field}>
-                    <span>{t("usageLimit")}</span>
+                    <span>{t("usageLimit")}<OptionalMark /></span>
                     <input
                       name="usageLimit"
                       type="number"
@@ -341,7 +343,7 @@ export function PromotionDrawer({
                     {error("usageLimit")}
                   </label>
                   <label className={styles.field}>
-                    <span>{t("perStudent")}</span>
+                    <span>{t("perStudent")}<OptionalMark /></span>
                     <input
                       name="perStudentLimit"
                       type="number"

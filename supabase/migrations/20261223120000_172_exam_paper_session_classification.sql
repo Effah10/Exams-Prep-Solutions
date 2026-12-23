@@ -54,13 +54,22 @@ begin
     raise exception 'PAPER_SESSION_CONFIRM_REQUIRED' using errcode = '23514';
   end if;
 
+  -- Staff cannot newly publish an unclassified paper. Papers that are already
+  -- published keep working and can still be edited for unrelated details.
+  if new.status = 'published'
+     and old.status is distinct from 'published'
+     and new.session is null
+     and auth.uid() is not null then
+    raise exception 'PAPER_SESSION_REQUIRED_TO_PUBLISH' using errcode = '23514';
+  end if;
+
   return new;
 end;
 $$;
 
 drop trigger if exists exam_papers_session_guard_trg on public.exam_papers;
 create trigger exam_papers_session_guard_trg
-  before insert or update of session on public.exam_papers
+  before insert or update of session, status on public.exam_papers
   for each row execute function public.exam_papers_session_guard();
 
 -- Explicit, audited session correction for one or more existing papers.

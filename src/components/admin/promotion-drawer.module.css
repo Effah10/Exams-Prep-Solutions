@@ -152,6 +152,13 @@
   font-weight: 500;
 }
 
+.legendNote {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
 .error {
   color: #b42318;
   font-size: 0.8rem;
@@ -270,4 +277,42 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
+}
+
+.rowActions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+
+.compactButton {
+  gap: 0.35rem;
+  min-height: 2.25rem;
+  padding: 0.4rem 0.7rem;
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+
+.copyNote {
+  margin: 0.35rem 0 0;
+  color: var(--admin-green, #15803d);
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.copyNoteError {
+  color: var(--admin-danger);
+  white-space: normal;
+}
+
+@media (max-width: 640px) {
+  .compactButton span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
 }

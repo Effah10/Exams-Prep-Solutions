@@ -17,7 +17,9 @@ import {
   readExamPaperForm,
   sanitizeExamPaperReturnQuery,
   validateExamPaper,
+  withSessionRequirement,
   type ExamPaperDeleteState,
+  type ExamPaperDraft,
   type ExamPaperFormState,
   type ExamPaperMembershipState,
   type ExamPaperPublishBlocker,
@@ -83,8 +85,13 @@ function paperError(error: { code?: string; message?: string } | null): ExamPape
 }
 
 export async function saveExamPaperAction(previous: ExamPaperFormState, formData: FormData): Promise<ExamPaperFormState> {
-  const attempt = (previous.attempt ?? 0) + 1;
   const draft = readExamPaperForm(formData);
+  const result = await saveExamPaper(previous, formData, draft);
+  return { ...result, values: draft };
+}
+
+async function saveExamPaper(previous: ExamPaperFormState, formData: FormData, draft: ExamPaperDraft): Promise<ExamPaperFormState> {
+  const attempt = (previous.attempt ?? 0) + 1;
   if (draft.id && !isUuid(draft.id)) return { error: "notFound", attempt };
   const checked = validateExamPaper(draft);
   if (!checked.ok) return { error: "invalid", fieldErrors: checked.errors, attempt };
@@ -134,7 +141,8 @@ async function diagnosePaperPublishBlockers(
   rpcMessage?: string,
 ): Promise<{ detail?: string; blockers: ExamPaperPublishBlocker[] }> {
   const { data: pubData } = await supabase.rpc("admin_exam_paper_publication_check", { p_paper_id: paperId });
-  const publication = parsePublication(pubData);
+  const { data: sessionRow } = await supabase.from("exam_papers").select("session").eq("id", paperId).maybeSingle();
+  const publication = withSessionRequirement(parsePublication(pubData), sessionRow ? sessionRow.session : "unknown");
   const { data: memberRows } = await supabase
     .from("exam_paper_questions")
     .select("question_id, source_number, display_order, questions!inner(id, question_type, question_text, model_answer)")

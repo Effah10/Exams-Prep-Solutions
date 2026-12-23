@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   examPaperMatchesSearch,
   filterExamPapersBySearch,
+  pageLinks,
   paginateItems,
   tokenizeExamPaperSearch,
 } from "./exam-paper-search.ts";
@@ -60,4 +61,13 @@ test("paginateItems clamps the page and slices after filtering", () => {
   assert.equal(page.totalPages, 2);
   assert.equal(page.items.length, 2);
   assert.equal(paginateItems(papers, 99, 2).page, 2);
+});
+
+test("pageLinks shows first, last and neighbours with gaps", () => {
+  assert.deepEqual(pageLinks(1, 1), [1]);
+  assert.deepEqual(pageLinks(2, 4), [1, 2, 3, 4]);
+  assert.deepEqual(pageLinks(1, 20), [1, 2, 3, 4, "gap", 20]);
+  assert.deepEqual(pageLinks(10, 20), [1, "gap", 9, 10, 11, "gap", 20]);
+  assert.deepEqual(pageLinks(20, 20), [1, "gap", 17, 18, 19, 20]);
+  assert.deepEqual(pageLinks(4, 20), [1, 2, 3, 4, 5, "gap", 20]);
 });

@@ -11,6 +11,7 @@ import {
   type ExamPaperReadiness,
   type ExamPaperRecord,
   type ExamPaperType,
+  withSessionRequirement,
 } from "@/lib/content/exam-paper-rules";
 import { filterExamPapersBySearch, paginateItems } from "@/lib/content/exam-paper-search";
 import { isUsableStaffRubric } from "@/lib/content/paper-answers-review";
@@ -139,40 +140,77 @@ export async function listExamPapers(
   | { ok: false }
 > {
   const supabase = await createSupabaseServerClient();
-  // Authorised structural filters first; multi-token text search runs on the full
-  // result set (including subject name) before pagination.
-  let query = supabase.from("exam_papers").select(PAPER_SELECT).order("updated_at", { ascending: false }).limit(2000);
-  if (filters.subjectId) query = query.eq("subject_id", filters.subjectId);
-  if (filters.view === "archived" || filters.status === "archived") {
-    query = query.eq("status", "archived");
-  } else if (filters.status) {
-    query = query.eq("status", filters.status);
-  } else {
-    query = query.in("status", ["draft", "published"]);
+  const pageSize = filters.pageSize;
+  // Same authorised structural filters for every query below.
+  type Filterable = {
+    eq(column: string, value: unknown): Filterable;
+    in(column: string, values: readonly unknown[]): Filterable;
+    is(column: string, value: null): Filterable;
+  };
+  function scoped<Q>(query: Q, withYear: boolean): Q {
+    let next = query as unknown as Filterable;
+    if (filters.subjectId) next = next.eq("subject_id", filters.subjectId);
+    if (filters.view === "archived" || filters.status === "archived") next = next.eq("status", "archived");
+    else if (filters.status) next = next.eq("status", filters.status);
+    else next = next.in("status", ["draft", "published"]);
+    if (filters.type) next = next.eq("paper_type", filters.type);
+    if (filters.session === "missing") next = next.is("session", null);
+    else if (filters.session) next = next.eq("session", filters.session);
+    if (withYear && filters.year) next = next.eq("year", filters.year);
+    return next as unknown as Q;
   }
-  if (filters.type) query = query.eq("paper_type", filters.type);
-  if (filters.session === "missing") query = query.is("session", null);
-  else if (filters.session) query = query.eq("session", filters.session);
-  const { data, error } = await query;
-  if (error) return { ok: false };
-  const rows = (data ?? []) as PaperRow[];
   const pending = { ready: false, missingDetails: [], issues: [], memberCount: 0, ineligibleCount: 0, expectedQuestionCount: null, questionsConfirmed: false, referenced: false, attentionQuestionIds: [], deleteBlocker: null } satisfies ExamPaperReadiness;
-  const listed = rows.map((row) => listItem(row, pending));
-  const yearOptions = [...new Set(listed.map((paper) => paper.year).filter((year): year is number => year != null))].sort(
-    (a, b) => b - a,
-  );
-  const byYear = filters.year ? listed.filter((paper) => paper.year === filters.year) : listed;
-  const matched = filterExamPapersBySearch(byYear, filters.q);
-  const page = paginateItems(matched, filters.page);
+
+  const years = await scoped(supabase.from("exam_papers").select("year"), false).not("year", "is", null).limit(5000);
+  if (years.error) return { ok: false };
+  const yearOptions = [...new Set(((years.data ?? []) as { year: number }[]).map((row) => row.year))].sort((a, b) => b - a);
+
+  let items: ExamPaperListItem[];
+  let total: number;
+  let page: number;
+  if (filters.q) {
+    // Multi-token search also matches subject names, so it runs over a bounded filtered set.
+    const { data, error } = await scoped(supabase.from("exam_papers").select(PAPER_SELECT), true)
+      .order("updated_at", { ascending: false })
+      .order("id", { ascending: true })
+      .limit(2000);
+    if (error) return { ok: false };
+    const matched = filterExamPapersBySearch(((data ?? []) as PaperRow[]).map((row) => listItem(row, pending)), filters.q);
+    const sliced = paginateItems(matched, filters.page, pageSize);
+    items = sliced.items;
+    total = sliced.total;
+    page = sliced.page;
+  } else {
+    const fetchPage = (target: number) =>
+      scoped(supabase.from("exam_papers").select(PAPER_SELECT, { count: "exact" }), true)
+        .order("updated_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range((target - 1) * pageSize, target * pageSize - 1);
+    let result = await fetchPage(filters.page);
+    if (result.error && filters.page > 1) result = await fetchPage(1);
+    if (result.error) return { ok: false };
+    total = result.count ?? 0;
+    const lastPage = Math.max(1, Math.ceil(total / pageSize));
+    page = Math.min(filters.page, lastPage);
+    if (page !== filters.page) {
+      result = await fetchPage(page);
+      if (result.error) return { ok: false };
+      total = result.count ?? total;
+    }
+    items = ((result.data ?? []) as PaperRow[]).map((row) => listItem(row, pending));
+  }
   // Readiness is only needed for the rows on screen.
-  const states = await Promise.all(page.items.map((paper) => readiness(supabase, paper.id)));
+  const states = await Promise.all(items.map((paper) => readiness(supabase, paper.id)));
   if (states.some((state) => state === null)) return { ok: false };
   return {
     ok: true,
-    data: page.items.map((paper, index) => ({ ...paper, readiness: states[index]! })),
-    total: page.total,
-    page: page.page,
-    totalPages: page.totalPages,
+    data: items.map((paper, index) => ({
+      ...paper,
+      readiness: withSessionRequirement(states[index]!, paper.status === "published" ? paper.session ?? "" : paper.session),
+    })),
+    total,
+    page,
+    totalPages: Math.max(1, Math.ceil(total / pageSize)),
     yearOptions,
   };
 }
@@ -256,10 +294,11 @@ export async function getExamPaper(id: string): Promise<{ ok: true; data: ExamPa
       rubricReady,
     };
   });
+  const classifiedSession = row.status === "published" ? row.session ?? "" : row.session;
   return {
     ok: true,
     data: {
-      ...listItem(row, ready),
+      ...listItem(row, withSessionRequirement(ready, classifiedSession)),
       durationMinutes: row.duration_minutes,
       sectionADurationMinutes: row.section_a_duration_minutes ?? null,
       sectionBDurationMinutes: row.section_b_duration_minutes ?? null,
@@ -270,7 +309,7 @@ export async function getExamPaper(id: string): Promise<{ ok: true; data: ExamPa
       lastPublishedAt: row.last_published_at,
       aiTheoryMarking: row.ai_theory_marking === true,
       members: mapped,
-      publication,
+      publication: withSessionRequirement(publication, classifiedSession),
     },
   };
 }

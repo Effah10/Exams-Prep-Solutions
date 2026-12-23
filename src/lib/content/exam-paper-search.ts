@@ -70,6 +70,21 @@ export function filterExamPapersBySearch<T extends ExamPaperSearchable>(
   });
 }
 
+/** Page links for a numbered pager: first, last and the current neighbourhood, gaps as "gap". */
+export function pageLinks(current: number, totalPages: number): Array<number | "gap"> {
+  if (totalPages <= 7) return Array.from({ length: totalPages }, (_, index) => index + 1);
+  const pages = new Set([1, totalPages, current - 1, current, current + 1]);
+  if (current <= 3) [2, 3, 4].forEach((page) => pages.add(page));
+  if (current >= totalPages - 2) [totalPages - 3, totalPages - 2, totalPages - 1].forEach((page) => pages.add(page));
+  const sorted = [...pages].filter((page) => page >= 1 && page <= totalPages).sort((a, b) => a - b);
+  const links: Array<number | "gap"> = [];
+  sorted.forEach((page, index) => {
+    if (index > 0 && page - sorted[index - 1] > 1) links.push(page - sorted[index - 1] === 2 ? page - 1 : "gap");
+    links.push(page);
+  });
+  return links;
+}
+
 export function paginateItems<T>(
   items: readonly T[],
   page: number,

@@ -20,6 +20,7 @@ import {
   splitDurationMinutes,
   theoryActionableReasons,
   validateExamPaper,
+  withSessionRequirement,
 } from "./exam-paper-rules.ts";
 
 const SUBJECT = "21000000-0000-4000-8000-000000000010";
@@ -50,6 +51,42 @@ test("existing legacy papers without a session can still be edited", () => {
   const legacy = { ...emptyExamPaperDraft(SUBJECT), id: PAPER, session: "" as const };
   assert.deepEqual(validateExamPaper(legacy), { ok: true });
   assert.equal(examPaperPayload(legacy).session, null);
+});
+
+test("drafts save without year, type, time allowed or expected count", () => {
+  const draft = { ...emptyExamPaperDraft(SUBJECT), session: "may_june" as const };
+  assert.deepEqual(validateExamPaper(draft), { ok: true });
+  assert.deepEqual(validateExamPaper({ ...draft, paperType: "objective", expectedQuestionCount: "" }), { ok: true });
+});
+
+test("mixed section timing is required only when separate timing is chosen", () => {
+  const base = { ...emptyExamPaperDraft(SUBJECT), session: "nov_dec" as const, paperType: "mixed" as const, durationMinutes: "180" };
+  assert.deepEqual(validateExamPaper({ ...base, separateSections: false }), { ok: true });
+  const missing = validateExamPaper({ ...base, separateSections: true });
+  assert.equal(missing.ok, false);
+  if (!missing.ok) assert.equal(missing.errors.sectionADurationMinutes, "sectionDurationInvalid");
+  const mismatch = validateExamPaper({ ...base, separateSections: true, sectionADurationMinutes: "60", sectionBDurationMinutes: "60" });
+  assert.equal(mismatch.ok, false);
+  assert.deepEqual(validateExamPaper({ ...base, separateSections: true, sectionADurationMinutes: "60", sectionBDurationMinutes: "120" }), { ok: true });
+
+  const form = new FormData();
+  form.set("subjectId", SUBJECT);
+  form.set("paperType", "mixed");
+  form.set("sectionTiming", "whole");
+  form.set("sectionADurationMinutes", "60");
+  const whole = readExamPaperForm(form);
+  assert.equal(whole.separateSections, false);
+  assert.equal(whole.sectionADurationMinutes, "");
+  form.set("sectionTiming", "separate");
+  assert.equal(readExamPaperForm(form).separateSections, true);
+  assert.equal(readExamPaperForm(form).sectionADurationMinutes, "60");
+});
+
+test("unclassified drafts list the session as a publication requirement", () => {
+  const state = { ready: true, missingDetails: ["year"] };
+  assert.deepEqual(withSessionRequirement(state, null), { ready: false, missingDetails: ["session", "year"] });
+  assert.equal(withSessionRequirement(state, "may_june"), state);
+  assert.equal(withSessionRequirement({ publishable: true, missingDetails: [] }, null).publishable, false);
 });
 
 test("session parsing accepts only the stored values", () => {
@@ -112,6 +149,7 @@ test("exam paper filters are constrained and round-trip to a query", () => {
     type: "objective",
     session: "nov_dec",
     page: "2",
+    size: "20",
   });
   assert.deepEqual(filters, {
     q: "WASSCE social",
@@ -122,9 +160,15 @@ test("exam paper filters are constrained and round-trip to a query", () => {
     session: "nov_dec",
     view: "active",
     page: 2,
+    pageSize: 20,
   });
   const query = examPaperFilterQuery(filters, { includePage: true }).toString();
   assert.match(query, /session=nov_dec/);
+  assert.match(query, /size=20/);
+  assert.equal(parseExamPaperFilters({ size: "100" }).pageSize, 10);
+  assert.equal(parseExamPaperFilters({ size: "all" }).pageSize, 10);
+  assert.equal(parseExamPaperFilters({ size: "50" }).pageSize, 50);
+  assert.doesNotMatch(examPaperFilterQuery(parseExamPaperFilters({})), /size=/);
   assert.deepEqual(parseExamPaperFilters(Object.fromEntries(new URLSearchParams(query))), filters);
   assert.equal(parseExamPaperFilters({ session: "missing" }).session, "missing");
   assert.deepEqual(parseExamPaperFilters({ subject: "bad", status: "withdrawn", type: "essay", session: "summer" }), {
@@ -136,6 +180,7 @@ test("exam paper filters are constrained and round-trip to a query", () => {
     session: "",
     view: "active",
     page: 1,
+    pageSize: 10,
   });
   assert.deepEqual(parseExamPaperFilters({ view: "archived" }), {
     q: "",
@@ -146,6 +191,7 @@ test("exam paper filters are constrained and round-trip to a query", () => {
     session: "",
     view: "archived",
     page: 1,
+    pageSize: 10,
   });
   assert.equal(examPaperFilterQuery(parseExamPaperFilters({ view: "archived" })), "view=archived");
 });

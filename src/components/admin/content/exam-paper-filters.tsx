@@ -223,6 +223,7 @@ export function ExamPaperFiltersBar({
                   session: "",
                   view: archivedView ? "archived" : "active",
                   page: 1,
+                  pageSize: filters.pageSize,
                 })
               }
             >

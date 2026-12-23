@@ -3,10 +3,10 @@ import { PromotionDrawer } from "@/components/admin/promotion-drawer";
 import drawerStyles from "@/components/admin/promotion-drawer.module.css";
 import styles from "@/components/admin/operations.module.css";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 
 import { AdminAccessState } from "@/components/admin/admin-access-state";
+import { AdminSelectField } from "@/components/admin/content/admin-select";
 import { requireAdminPermission } from "@/lib/admin/access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -91,10 +91,16 @@ export default async function AdminPromotionsPage({ searchParams }: { searchPara
       </dl>
       <form method="get" className={styles.panel + " " + styles.filters}>
         <label>{payments("search")}<input name="q" defaultValue={search} /></label>
-        <label>{payments("status")}<select name="status" defaultValue={status ?? ""}>
-          <option value="">{payments("all")}</option>
-          {statuses.map((key) => <option key={key} value={key}>{t(key)}</option>)}
-        </select></label>
+        <div className={styles.filterField}>
+          <label id="promotion-status-label" htmlFor="promotion-status">{payments("status")}</label>
+          <AdminSelectField
+            id="promotion-status"
+            labelId="promotion-status-label"
+            name="status"
+            defaultValue={statuses.find((key) => key === status) ?? ""}
+            options={[{ value: "", label: payments("all") }, ...statuses.map((key) => ({ value: key, label: t(key) }))]}
+          />
+        </div>
         <button className={styles.button} type="submit">{payments("search")}</button>
       </form>
       {error ? <p role="alert">{payments("loadError")}</p> : visible.length === 0 ? <p>{t("empty")}</p> : null}
@@ -112,7 +118,7 @@ export default async function AdminPromotionsPage({ searchParams }: { searchPara
               <td>{summary.count}{campaign.usage_limit ? " / " + campaign.usage_limit : ""}</td>
               <td>{formatDate.format(new Date(campaign.starts_at))}<br />{campaign.ends_at ? formatDate.format(new Date(campaign.ends_at)) : "—"}</td>
               <td><span className={styles.badge}>{t(campaign.displayStatus as (typeof statuses)[number])}</span></td>
-              <td><Link className={styles.button} href={"/admin/promotions?edit=" + campaign.id} scroll={false} data-testid="promotion-edit-link">{t("edit")}</Link><PromotionControls id={campaign.id} code={campaign.code} status={campaign.status} /></td>
+              <td><PromotionControls id={campaign.id} code={campaign.code} name={campaign.name} status={campaign.status} editHref={"/admin/promotions?edit=" + campaign.id} /></td>
             </tr>
           );
         })}

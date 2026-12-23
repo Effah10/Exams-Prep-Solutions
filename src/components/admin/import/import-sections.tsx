@@ -5,6 +5,7 @@ import { useMemo, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 
 import { AdminSelect } from "@/components/admin/content/admin-select";
+import { OptionalMark, RequiredLegend, RequiredMark } from "@/components/admin/content/required-mark";
 import common from "@/components/admin/content/admin-content.module.css";
 import styles from "@/components/admin/import/import.module.css";
 import { adminRoutes } from "@/lib/constants/routes";
@@ -554,7 +555,7 @@ function SessionSelect({
   const papersT = useTranslations("admin.examPapers");
   return (
     <label>
-      <span className={common.label}>{papersT("fields.session")}</span>
+      <span className={common.label}>{papersT("fields.session")}<RequiredMark /></span>
       <select id={id} className={common.input} required value={value} onChange={(event) => onChange(event.target.value)} data-testid={testId}>
         <option value="">{papersT("placeholders.sessionRequired")}</option>
         {EXAM_PAPER_SESSIONS.map((session) => (
@@ -644,6 +645,7 @@ function CreatePaper({
       }}
     >
       <p className={styles.hint}>{t("createPaperHint", { type: t(`sectionKinds.${section.kind}`) })}</p>
+      <RequiredLegend />
       {similarCount > 0 ? (
         <div className={styles.notice} data-testid={`import-create-similar-${section.ordinal}`}>
           <p>{t("similarPapersBeforeCreate", { count: similarCount })}</p>
@@ -654,7 +656,7 @@ function CreatePaper({
         </div>
       ) : null}
       <div>
-        <span className={common.label} id={`import-create-subject-label-${section.ordinal}`}>{t("detectedSubject")}</span>
+        <span className={common.label} id={`import-create-subject-label-${section.ordinal}`}>{t("detectedSubject")}<RequiredMark /></span>
         <AdminSelect
           id={`import-create-subject-${section.ordinal}`}
           labelId={`import-create-subject-label-${section.ordinal}`}
@@ -666,7 +668,7 @@ function CreatePaper({
         />
       </div>
       <label>
-        <span className={common.label}>{t("detectedYear")}</span>
+        <span className={common.label}>{t("detectedYear")}<RequiredMark /></span>
         <input
           className={common.input}
           required
@@ -687,15 +689,15 @@ function CreatePaper({
         <input className={common.input} value={typeLabel} readOnly />
       </label>
       <label>
-        <span className={common.label}>{t("detectedPaperNumber")}</span>
+        <span className={common.label}>{t("detectedPaperNumber")}<OptionalMark /></span>
         <input className={common.input} value={paperNumber} onChange={(event) => setPaperNumber(event.target.value)} />
       </label>
       <label>
-        <span className={common.label}>{t("examBody")}</span>
+        <span className={common.label}>{t("examBody")}<OptionalMark /></span>
         <input className={common.input} value={examBody} onChange={(event) => setExamBody(event.target.value)} />
       </label>
       <label>
-        <span className={common.label}>{papersT("fields.expectedQuestionCount")}</span>
+        <span className={common.label}>{papersT("fields.expectedQuestionCount")}<OptionalMark /></span>
         <input
           className={common.input}
           inputMode="numeric"
@@ -801,6 +803,7 @@ function CreateMixedPaper({
       }}
     >
       <p className={styles.hint}>{t("createMixedPaperHint")}</p>
+      <RequiredLegend />
       {possibleMatches.length ? (
         <div className={styles.notice} data-testid="import-create-mixed-possible">
           <p>{t("similarPapersBeforeCreate", { count: possibleMatches.length })}</p>
@@ -818,7 +821,7 @@ function CreateMixedPaper({
         </div>
       ) : null}
       <div>
-        <span className={common.label} id="import-create-mixed-subject-label">{t("detectedSubject")}</span>
+        <span className={common.label} id="import-create-mixed-subject-label">{t("detectedSubject")}<RequiredMark /></span>
         <AdminSelect
           id="import-create-mixed-subject"
           labelId="import-create-mixed-subject-label"
@@ -830,7 +833,7 @@ function CreateMixedPaper({
         />
       </div>
       <label>
-        <span className={common.label}>{t("detectedYear")}</span>
+        <span className={common.label}>{t("detectedYear")}<RequiredMark /></span>
         <input className={common.input} required inputMode="numeric" value={year} onChange={(event) => setYear(event.target.value)} />
       </label>
       <SessionSelect id="import-create-mixed-session" value={paperSession} onChange={setPaperSession} testId="import-create-mixed-session" />
@@ -839,15 +842,15 @@ function CreateMixedPaper({
         <input className={common.input} value={papersT("types.mixed")} readOnly />
       </label>
       <label>
-        <span className={common.label}>{t("detectedPaperNumber")}</span>
+        <span className={common.label}>{t("detectedPaperNumber")}<OptionalMark /></span>
         <input className={common.input} value={paperNumber} onChange={(event) => setPaperNumber(event.target.value)} />
       </label>
       <label>
-        <span className={common.label}>{t("examBody")}</span>
+        <span className={common.label}>{t("examBody")}<OptionalMark /></span>
         <input className={common.input} value={examBody} onChange={(event) => setExamBody(event.target.value)} />
       </label>
       <label>
-        <span className={common.label}>{papersT("fields.expectedQuestionCount")}</span>
+        <span className={common.label}>{papersT("fields.expectedQuestionCount")}<OptionalMark /></span>
         <input
           className={common.input}
           inputMode="numeric"

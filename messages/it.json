@@ -2960,6 +2960,11 @@
     }
   },
   "admin": {
+    "requiredFields": {
+      "intro": "I campi contrassegnati da un asterisco (<mark>*</mark>) sono obbligatori.",
+      "required": "(obbligatorio)",
+      "optional": "Facoltativo"
+    },
     "eyebrow": "Admin",
     "workspace": "Area amministratore",
     "hello": "Ciao, {name}",
@@ -4939,7 +4944,20 @@
       "subtitle": "Riunisci le domande della banca in una prova.",
       "newPaper": "Nuova prova",
       "newTitle": "Crea prova d’esame",
-      "draftHint": "Una materia basta per salvare una bozza. Per pubblicare servono anno, tipo di prova, tempo concesso e domande.",
+      "requiredIntro": "I campi contrassegnati da un asterisco (<mark>*</mark>) sono obbligatori.",
+      "draftHint": "I campi contrassegnati «Necessario per pubblicare» possono restare vuoti in una bozza, ma vanno completati prima della pubblicazione.",
+      "requiredField": "(obbligatorio)",
+      "neededToPublish": "Necessario per pubblicare",
+      "optionalField": "Facoltativo",
+      "sectionTiming": {
+        "legend": "Tempi delle sezioni",
+        "whole": "Un unico timer per tutta la prova",
+        "separate": "Cronometra separatamente la Sezione A e la Sezione B"
+      },
+      "expectedQuestionCountHintTheory": "Totale delle domande nella prova originale. Necessario per pubblicare una prova teorica, perché la regola di risposta si basa su questo totale.",
+      "showingRange": "Visualizzazione da {from} a {to} di {total, plural, one {# prova} other {# prove}}",
+      "rowsPerPage": "Righe per pagina",
+      "pageNumber": "Pagina {page}",
       "back": "Torna alle prove",
       "optional": "facoltativo",
       "inactive": "Inattiva",
@@ -5163,7 +5181,7 @@
         "durationMinutesPart": "Minuti",
         "sectionADuration": "Minuti sezione A (obiettiva)",
         "sectionBDuration": "Minuti sezione B (teoria)",
-        "sectionDurationHint": "Per le prove miste a sezioni temporizzate, A + B deve equivalere al tempo consentito. Lascia vuoto per un unico timer (tentativi legacy).",
+        "sectionDurationHint": "I minuti delle sezioni A e B devono sommare il tempo consentito.",
         "instructions": "Istruzioni della prova (facoltativo)",
         "question": "Domanda della banca",
         "sourceLabel": "Etichetta originale",
@@ -5264,6 +5282,7 @@
         "sessionConfirmRequired": "Spunta la conferma per cambiare la sessione di una prova pubblicata."
       },
       "readiness": {
+        "session": "Scegli la sessione d'esame.",
         "exam_body": "Aggiungi l’ente d’esame.",
         "examination": "Aggiungi il nome dell’esame.",
         "year": "Aggiungi l’anno.",
@@ -5336,7 +5355,7 @@
       "originalNumberHint": "Il numero stampato sulla prova originale. Non cambia l'ordine in questa prova.",
       "saveAndImport": "Save and import questions",
       "updatedAt": "Updated {date}",
-      "expectedQuestionCountHintDetailed": "Total questions in the source paper. Currently {members} on this paper. Separate from how many the student must answer.",
+      "expectedQuestionCountHintDetailed": "Totale delle domande nella prova originale. Attualmente {members} in questa prova. Distinto dal numero di domande a cui lo studente deve rispondere.",
       "theoryCountDistinction": "Total questions in the source paper: {source}. Questions the student must answer: {answer}.",
       "editQuestion": "Edit question",
       "theoryPaperLabel": "Theory Q{theory} · Paper position {position}",
@@ -7466,6 +7485,16 @@
       "supplementaryNotice": "Spiegazione IA · Non verificata rispetto alle note didattiche approvate"
     },
     "payments": {
+      "environmentTest": "Test",
+      "environmentLive": "Produzione",
+      "statuses": {
+        "pending": "In attesa",
+        "success": "Riuscito",
+        "failed": "Non riuscito",
+        "abandoned": "Abbandonato",
+        "refunded": "Rimborsato",
+        "reversed": "Stornato"
+      },
       "exportCsv": "Esporta CSV",
       "clearFilters": "Azzera filtri",
       "gross": "Incassi lordi",
@@ -7500,6 +7529,9 @@
       "checkStatus": "Verifica il pagamento"
     },
     "promotions": {
+      "editShort": "Modifica",
+      "editNamed": "Modifica la promozione {name}",
+      "moreActions": "Altre azioni per {code}",
       "copyCode": "Copia codice",
       "copied": "Copiato",
       "copyFailed": "Copia non riuscita. Seleziona il codice per copiarlo manualmente.",

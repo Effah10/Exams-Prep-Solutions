@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 
 import { AdminSelect } from "@/components/admin/content/admin-select";
 import { ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
+import { OptionalMark, RequiredLegend, RequiredMark } from "@/components/admin/content/required-mark";
 import common from "@/components/admin/content/admin-content.module.css";
 import styles from "@/components/admin/import/guided-import.module.css";
 import { adminRoutes } from "@/lib/constants/routes";
@@ -588,11 +589,13 @@ export function GuidedImportWizard({
         </div>
       ) : null}
 
+      {step === 1 ? <RequiredLegend /> : null}
       {step === 1 ? (
         <div className={cn(styles.grid, styles.gridThree)}>
           <div>
             <label id="gi-country-label" htmlFor="gi-country" className={common.label}>
               {t("country")}
+              <RequiredMark />
             </label>
             <AdminSelect
               id="gi-country"
@@ -605,6 +608,7 @@ export function GuidedImportWizard({
           <div>
             <label id="gi-subject-label" htmlFor="gi-subject" className={common.label}>
               {t("subject")}
+              <RequiredMark />
             </label>
             <AdminSelect
               id="gi-subject"
@@ -618,6 +622,7 @@ export function GuidedImportWizard({
           <div>
             <label id="gi-exam-label" htmlFor="gi-exam" className={common.label}>
               {t("exam")}
+              <RequiredMark />
             </label>
             <AdminSelect
               id="gi-exam"
@@ -630,6 +635,7 @@ export function GuidedImportWizard({
           <div>
             <label id="gi-year-label" htmlFor="gi-year" className={common.label}>
               {t("year")}
+              <RequiredMark />
             </label>
             <AdminSelect
               id="gi-year"
@@ -642,7 +648,8 @@ export function GuidedImportWizard({
           </div>
           <div data-testid="guided-session-field">
             <label id="gi-session-label" htmlFor="gi-session" className={common.label}>
-              {t("session")} <span aria-hidden="true">*</span>
+              {t("session")}
+              <RequiredMark />
             </label>
             <AdminSelect
               id="gi-session"
@@ -677,6 +684,7 @@ export function GuidedImportWizard({
           <div>
             <label id="gi-paper-number-label" htmlFor="gi-paper-number" className={common.label}>
               {t("paperNumber")}
+              <OptionalMark />
             </label>
             <input
               id="gi-paper-number"
@@ -690,6 +698,7 @@ export function GuidedImportWizard({
           <div>
             <label id="gi-type-label" htmlFor="gi-type" className={common.label}>
               {t("documentContentType")}
+              <RequiredMark />
             </label>
             <AdminSelect
               id="gi-type"

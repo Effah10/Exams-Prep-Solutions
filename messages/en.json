@@ -2960,6 +2960,11 @@
     }
   },
   "admin": {
+    "requiredFields": {
+      "intro": "Fields marked with an asterisk (<mark>*</mark>) are required.",
+      "required": "(required)",
+      "optional": "Optional"
+    },
     "eyebrow": "Admin",
     "workspace": "Admin workspace",
     "hello": "Hello, {name}",
@@ -4939,7 +4944,20 @@
       "subtitle": "Assemble questions from the question bank into a paper.",
       "newPaper": "New exam paper",
       "newTitle": "Create exam paper",
-      "draftHint": "A subject is enough to save a draft. Publishing needs a year, paper type, time allowed and questions.",
+      "requiredIntro": "Fields marked with an asterisk (<mark>*</mark>) are required.",
+      "draftHint": "Fields marked “Needed to publish” can stay blank while you save a draft, but must be completed before the paper is published.",
+      "requiredField": "(required)",
+      "neededToPublish": "Needed to publish",
+      "optionalField": "Optional",
+      "sectionTiming": {
+        "legend": "Section timing",
+        "whole": "One timer for the whole paper",
+        "separate": "Time Section A and Section B separately"
+      },
+      "expectedQuestionCountHintTheory": "Total questions in the source paper. Theory papers need this before publishing because the answer rule counts against it.",
+      "showingRange": "Showing {from} to {to} of {total, plural, one {# paper} other {# papers}}",
+      "rowsPerPage": "Rows per page",
+      "pageNumber": "Page {page}",
       "back": "Back to exam papers",
       "optional": "optional",
       "inactive": "Inactive",
@@ -5466,7 +5484,7 @@
         "durationMinutesPart": "Minutes",
         "sectionADuration": "Section A minutes (objective)",
         "sectionBDuration": "Section B minutes (theory)",
-        "sectionDurationHint": "For mixed papers with separately timed sections, A + B must equal time allowed. Leave blank to keep a single paper timer for legacy attempts.",
+        "sectionDurationHint": "Section A and Section B minutes must add up to the time allowed.",
         "instructions": "Paper instructions (optional)",
         "question": "Question Bank question",
         "sourceLabel": "Original label",
@@ -5567,6 +5585,7 @@
         "sessionConfirmRequired": "Tick the confirmation to change the session of a published paper."
       },
       "readiness": {
+        "session": "Choose the examination session.",
         "exam_body": "Add the examination body.",
         "examination": "Add the examination name.",
         "year": "Add the year.",
@@ -7466,6 +7485,16 @@
       }
     },
     "payments": {
+      "environmentTest": "Test",
+      "environmentLive": "Live",
+      "statuses": {
+        "pending": "Pending",
+        "success": "Successful",
+        "failed": "Failed",
+        "abandoned": "Abandoned",
+        "refunded": "Refunded",
+        "reversed": "Reversed"
+      },
       "exportCsv": "Export CSV",
       "clearFilters": "Clear filters",
       "gross": "Gross collections",
@@ -7500,6 +7529,9 @@
       "checkStatus": "Check status"
     },
     "promotions": {
+      "editShort": "Edit",
+      "editNamed": "Edit promotion {name}",
+      "moreActions": "More actions for {code}",
       "copyCode": "Copy code",
       "copied": "Copied",
       "copyFailed": "Copy failed. Select the code to copy it manually.",

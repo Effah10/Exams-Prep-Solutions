@@ -9,6 +9,7 @@ import { ExamPaperStructureRecoveryPanel } from "@/components/admin/content/exam
 import { ExamPaperMembers } from "@/components/admin/content/exam-paper-members";
 import { Banner, EmptyPanel, PageHead } from "@/components/admin/content/content-parts";
 import { ExamPaperCatalogue } from "@/components/admin/content/exam-paper-catalogue";
+import { ExamPaperPagination } from "@/components/admin/content/exam-paper-pagination";
 import type { BulkPaperRow } from "@/components/admin/content/exam-paper-bulk-list";
 import { Button } from "@/components/ui/button";
 import { displayCountryName } from "@/i18n/display";
@@ -99,11 +100,8 @@ export async function ExamPaperListView({
     status: archivedView ? null : filters.status === "draft" || filters.status === "published" ? filters.status : null,
     view: archivedView ? "archived" : null,
     page: null,
+    size: filters.pageSize === 10 ? null : String(filters.pageSize),
   });
-  const pageHref = (target: number) => {
-    const query = examPaperFilterQuery({ ...filters, page: target }, { includePage: true });
-    return query ? `${adminRoutes.examPapers}?${query}` : adminRoutes.examPapers;
-  };
   const years =
     yearOptions.length > 0
       ? yearOptions
@@ -187,6 +185,7 @@ export async function ExamPaperListView({
                         status: null,
                         view: archivedView ? "archived" : null,
                         page: null,
+                        size: filters.pageSize === 10 ? null : String(filters.pageSize),
                       })}
                       variant="secondary"
                     >
@@ -203,21 +202,9 @@ export async function ExamPaperListView({
                 action={!archivedView && canEdit ? <Button href={newHref}><Plus aria-hidden="true" size={16} /> {t("newPaper")}</Button> : undefined}
               />
             )
-          ) : totalPages > 1 ? (
-            <nav className={styles.pagination} aria-label={t("pagination")}>
-              {page > 1 ? (
-                <Link href={pageHref(page - 1)} className={styles.pageLink}>
-                  {t("previousPage")}
-                </Link>
-              ) : null}
-              <span>{t("pageStatus", { page, pages: totalPages })}</span>
-              {page < totalPages ? (
-                <Link href={pageHref(page + 1)} className={styles.pageLink}>
-                  {t("nextPage")}
-                </Link>
-              ) : null}
-            </nav>
-          ) : null}
+          ) : (
+            <ExamPaperPagination filters={filters} page={page} totalPages={totalPages} total={total} shown={papers.length} />
+          )}
         </>
       )}
     </div>

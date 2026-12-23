@@ -2960,6 +2960,11 @@
     }
   },
   "admin": {
+    "requiredFields": {
+      "intro": "Les champs marqués d’un astérisque (<mark>*</mark>) sont obligatoires.",
+      "required": "(obligatoire)",
+      "optional": "Facultatif"
+    },
     "eyebrow": "Admin",
     "workspace": "Espace administrateur",
     "hello": "Bonjour, {name}",
@@ -4939,7 +4944,20 @@
       "subtitle": "Assemblez des questions de la banque en une épreuve.",
       "newPaper": "Nouvelle épreuve",
       "newTitle": "Créer une épreuve",
-      "draftHint": "Une matière suffit pour enregistrer un brouillon. La publication exige une année, un type d’épreuve, un temps imparti et des questions.",
+      "requiredIntro": "Les champs marqués d’un astérisque (<mark>*</mark>) sont obligatoires.",
+      "draftHint": "Les champs marqués « Requis pour publier » peuvent rester vides dans un brouillon, mais doivent être remplis avant la publication.",
+      "requiredField": "(obligatoire)",
+      "neededToPublish": "Requis pour publier",
+      "optionalField": "Facultatif",
+      "sectionTiming": {
+        "legend": "Minutage des sections",
+        "whole": "Un seul chronomètre pour toute l’épreuve",
+        "separate": "Minuter séparément la section A et la section B"
+      },
+      "expectedQuestionCountHintTheory": "Nombre total de questions de l’épreuve d’origine. Requis pour publier une épreuve théorique, car la règle de réponse s’appuie sur ce total.",
+      "showingRange": "Affichage de {from} à {to} sur {total, plural, one {# épreuve} other {# épreuves}}",
+      "rowsPerPage": "Lignes par page",
+      "pageNumber": "Page {page}",
       "back": "Retour aux épreuves",
       "optional": "facultatif",
       "inactive": "Inactive",
@@ -5163,7 +5181,7 @@
         "durationMinutesPart": "Minutes",
         "sectionADuration": "Minutes section A (objectif)",
         "sectionBDuration": "Minutes section B (théorie)",
-        "sectionDurationHint": "Pour les épreuves mixtes chronométrées par section, A + B doit égaler le temps autorisé. Laissez vide pour un seul chronomètre (anciennes tentatives).",
+        "sectionDurationHint": "Les minutes des sections A et B doivent totaliser le temps autorisé.",
         "instructions": "Instructions de l'épreuve (facultatif)",
         "question": "Question de la banque",
         "sourceLabel": "Libellé d’origine",
@@ -5264,6 +5282,7 @@
         "sessionConfirmRequired": "Cochez la confirmation pour modifier la session d'une épreuve publiée."
       },
       "readiness": {
+        "session": "Choisissez la session d’examen.",
         "exam_body": "Ajoutez l’organisme d’examen.",
         "examination": "Ajoutez le nom de l’examen.",
         "year": "Ajoutez l’année.",
@@ -5336,7 +5355,7 @@
       "originalNumberHint": "Le numéro imprimé sur l'épreuve d'origine. Il ne change pas l'ordre dans cette épreuve.",
       "saveAndImport": "Save and import questions",
       "updatedAt": "Updated {date}",
-      "expectedQuestionCountHintDetailed": "Total questions in the source paper. Currently {members} on this paper. Separate from how many the student must answer.",
+      "expectedQuestionCountHintDetailed": "Nombre total de questions de l’épreuve d’origine. Actuellement {members} sur cette épreuve. Distinct du nombre de questions auxquelles l’élève doit répondre.",
       "theoryCountDistinction": "Total questions in the source paper: {source}. Questions the student must answer: {answer}.",
       "editQuestion": "Edit question",
       "theoryPaperLabel": "Theory Q{theory} · Paper position {position}",
@@ -7466,6 +7485,16 @@
       }
     },
     "payments": {
+      "environmentTest": "Test",
+      "environmentLive": "Production",
+      "statuses": {
+        "pending": "En attente",
+        "success": "Réussi",
+        "failed": "Échoué",
+        "abandoned": "Abandonné",
+        "refunded": "Remboursé",
+        "reversed": "Annulé (contestation)"
+      },
       "exportCsv": "Exporter en CSV",
       "clearFilters": "Effacer les filtres",
       "gross": "Encaissements bruts",
@@ -7500,6 +7529,9 @@
       "checkStatus": "Vérifier le paiement"
     },
     "promotions": {
+      "editShort": "Modifier",
+      "editNamed": "Modifier la promotion {name}",
+      "moreActions": "Autres actions pour {code}",
       "copyCode": "Copier le code",
       "copied": "Copié",
       "copyFailed": "Échec de la copie. Sélectionnez le code pour le copier manuellement.",
