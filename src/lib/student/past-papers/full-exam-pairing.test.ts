@@ -58,6 +58,25 @@ test("year and subject alone cannot auto-pair", () => {
   assert.equal(entries.filter((e) => e.kind === "single").length, 2);
 });
 
+test("two papers with an unknown session never auto-pair, even when every other field matches", () => {
+  const objective = paper({ id: "o1", paperType: "objective", subjectId: "s1", subjectName: "Social Studies", session: null });
+  const theory = paper({ id: "t1", paperType: "theory", subjectId: "s1", subjectName: "Social Studies", session: null, questionCount: 10 });
+  assert.equal(fullExamMatchFingerprint(objective), null);
+  assert.equal(canAutoPair(objective, theory), false);
+  assert.equal(buildExamCatalogueEntries([objective, theory]).filter((e) => e.kind === "full_exam").length, 0);
+  // An explicit staff pairing remains an intentional decision.
+  const staff = buildExamCatalogueEntries([objective, theory], [{ id: "p", objectivePaperId: "o1", theoryPaperId: "t1" }]);
+  assert.equal(staff.filter((e) => e.kind === "full_exam").length, 1);
+});
+
+test("an official paper and a practice adaptation of the same sitting never auto-pair", () => {
+  const entries = buildExamCatalogueEntries([
+    paper({ id: "obj", paperType: "objective", subjectId: "s1", subjectName: "English", sourceClassification: "official_past_paper" }),
+    paper({ id: "th", paperType: "theory", subjectId: "s1", subjectName: "English", paperNumber: "2", sourceClassification: "practice_adaptation" }),
+  ]);
+  assert.deepEqual(entries.map((entry) => entry.kind), ["single", "single"]);
+});
+
 test("unique 2022 pair becomes one Full exam card", () => {
   const objective = paper({ id: "o1", paperType: "objective", subjectId: "s1", subjectName: "Social Studies" });
   const theory = paper({

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import test from "node:test";
 import { deflateRawSync } from "node:zlib";
 
@@ -1312,4 +1313,73 @@ test("synthetic core mathematics keeps fractions, indices, roots, equations and 
   assert.equal(decoded?.[2]?.cells[1]?.text, "4");
   assert.equal(question.answer.label, "A");
   assert.equal(question.explanation?.includes(":::eps-table"), false);
+});
+
+test("compact part paths place every line at its own depth and keep inline answers out of prompts", () => {
+  const body = [
+    p("CORE MATHEMATICS THEORY"),
+    p("1(a) A jet flies at 850 km/h. Calculate the fuel needed for 3,400 km."),
+    p("Answer: Time = 4 h. Fuel = 20,000 litres."),
+    p("1(b) Find the speed at which it uses 10% less fuel."),
+    p("Answer: 765 km/h."),
+    p("2. Solve (10^x + 14^x)/(15^x + 21^x) = 2¼."),
+    p("Answer: x = −2."),
+    p("3(a)(i) D is 35 km from S on bearing 050°. Sketch their positions."),
+    p("Answer: Angle DSK is 90°."),
+    p("3(a)(ii)(I) Find the distance between D and K."),
+    p("Answer: 37 km."),
+    p("3(a)(ii)(II) Find the bearing of S from K."),
+    p("Answer: 320°."),
+    p("3(b) Determine x if x/(x + 1) = 1/4."),
+    p("Answer: x = 1/3."),
+  ].join("");
+  const paper = extractPaperDocx(docx(body));
+  assert.equal(paper.status, "ok");
+  if (paper.status !== "ok") return;
+  const theory = paper.result.sections.find((section) => section.kind === "theory");
+  assert.ok(theory && theory.kind === "theory");
+  if (!theory || theory.kind !== "theory") return;
+  const questions = theory.extraction.questions;
+  assert.deepEqual(questions.map((q) => q.sourceNumber), [1, 2, 3]);
+
+  const outline = (parts: typeof questions[number]["parts"], path = ""): string[] =>
+    parts.flatMap((part) => [`${path}(${part.label})`, ...outline(part.parts, `${path}(${part.label})`)]);
+  assert.deepEqual(outline(questions[0].parts), ["(a)", "(b)"]);
+  assert.deepEqual(outline(questions[2].parts), ["(a)", "(a)(i)", "(a)(ii)", "(a)(ii)(I)", "(a)(ii)(II)", "(b)"]);
+
+  // Grouping parts that only exist through deeper paths have no text of their own.
+  assert.equal(questions[2].parts[0].prompt, "");
+  assert.equal(questions[2].parts[0].parts[1].prompt, "");
+  assert.equal(questions[2].parts[0].parts[1].parts[0].prompt, "Find the distance between D and K.");
+
+  // Worked answers attach to the part above them and never appear in a student prompt.
+  const prompts = JSON.stringify(questions.map((q) => [q.prompt, outline(q.parts)]));
+  assert.doesNotMatch(prompts, /Answer:/);
+  assert.equal(questions[1].prompt, "Solve (10^x + 14^x)/(15^x + 21^x) = 2¼.");
+  assert.equal(questions[1].suggestedAnswer?.blocks[0]?.text, "x = −2.");
+  assert.equal(questions[2].parts[0].parts[1].parts[1].suggestedAnswer?.blocks[0]?.text, "320°.");
+  for (const question of questions) {
+    assert.ok(!question.warnings.some((warning) => warning.code === "missing_suggested_answer"), `Q${question.sourceNumber}`);
+  }
+});
+
+test("Core Mathematics 2026 theory fixture extracts 13 questions with four-level paths and keeps every figure", () => {
+  const file = "C:/Users/Effah/Downloads/EXAMS PREP QUESTIONS/CORE MATHEMATICS/THEORY/Core Mathematics 2026 Theory.docx";
+  // Fixture not on this machine — skip without failing CI.
+  if (!fs.existsSync(file)) return;
+  const paper = extractPaperDocx(new Uint8Array(fs.readFileSync(file)));
+  assert.equal(paper.status, "ok");
+  if (paper.status !== "ok") return;
+  const theory = paper.result.sections.find((section) => section.kind === "theory");
+  if (!theory || theory.kind !== "theory") return assert.fail("theory section missing");
+  const { questions, summary } = theory.extraction;
+  assert.deepEqual(questions.map((q) => q.sourceNumber), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+  assert.equal(summary.parts, 41);
+  assert.equal(summary.suggestedAnswers, 35);
+  const q11 = questions.find((q) => q.sourceNumber === 11)!;
+  assert.deepEqual(q11.parts[0].parts[1].parts.map((part) => part.label), ["I", "II"]);
+  // Four drawings: the Q3 figure belongs to the question; the others are worked-solution sketches.
+  const assets = questions.flatMap((q) => (q.assets ?? []).map((asset) => `${q.sourceNumber}:${asset.role}`));
+  assert.deepEqual(assets, ["3:question", "8:explanation", "11:explanation", "13:explanation"]);
+  assert.doesNotMatch(JSON.stringify(questions.map((q) => q.prompt)), /Answer:/);
 });

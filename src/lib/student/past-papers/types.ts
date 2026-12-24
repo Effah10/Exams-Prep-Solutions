@@ -1,4 +1,7 @@
 import type { PracticeQuestionItem, PracticeReviewItem, PracticeSetupSnapshot } from "../practice/types.ts";
+import type { PaperSourceClassification } from "../../content/paper-source.ts";
+
+export { isPracticeMaterial, parsePaperSourceClassification, type PaperSourceClassification } from "../../content/paper-source.ts";
 
 export type StudentPaper = {
   id: string; title: string | null; year: number | null; paperType: string;
@@ -20,6 +23,8 @@ export type StudentExamPaper = StudentPaper & {
   examination?: string | null;
   session?: string | null;
   countryCode?: string | null;
+  /** Provenance; practice adaptations and independent practice sets are never official papers. */
+  sourceClassification?: PaperSourceClassification | null;
   /** Published question split; mixed papers carry both. */
   objectiveCount?: number | null;
   theoryCount?: number | null;

@@ -44,7 +44,8 @@ function norm(value: string | null | undefined): string | null {
 }
 
 /**
- * Build the match fingerprint. Year + subject alone are never enough.
+ * Build the match fingerprint. Year + subject alone are never enough, and the
+ * session must be recorded on both papers.
  * Paper numbers are excluded: Objective Paper 1 and Theory Paper 2 from the same
  * sitting must still pair. Use staff pairing when multiple variants remain ambiguous.
  */
@@ -54,15 +55,16 @@ export function fullExamMatchFingerprint(paper: StudentExamPaperWithMatch): stri
   const examination = norm(paper.examination);
   const session = norm(paper.session);
   const country = norm(paper.countryCode);
-  // Require at least one distinguishing field beyond subject+year.
-  if (!examBody && !examination && !session && !country) return null;
+  // An unconfirmed session is not evidence that two papers come from the same sitting.
+  if (!session) return null;
   return [
     paper.subjectId,
     String(paper.year),
     examBody ?? "",
     examination ?? "",
-    session ?? "",
+    session,
     country ?? "",
+    paper.sourceClassification ?? "",
   ].join("|");
 }
 

@@ -7,9 +7,12 @@ import {
 } from "./full-exam-pairing.ts";
 
 export const EXAM_CATALOGUE_PAGE_SIZE = 12;
-export const EXAM_CATALOGUE_SESSIONS = ["may_june", "nov_dec", "custom"] as const;
+/** "unspecified" filters legacy papers whose session was never confirmed; it is never stored. */
+export const EXAM_CATALOGUE_SESSIONS = ["may_june", "nov_dec", "custom", "unspecified"] as const;
 export const EXAM_CATALOGUE_SORTS = ["newest", "oldest", "subject"] as const;
-export const EXAM_CATALOGUE_TYPES = ["objective", "theory", "mixed"] as const;
+/** Card formats students see. A mixed paper and an Objective + Theory pair are both a Full exam. */
+export const EXAM_CATALOGUE_TYPES = ["full", "objective", "theory"] as const;
+export type ExamCatalogueType = (typeof EXAM_CATALOGUE_TYPES)[number];
 
 export type ExamCatalogueSession = (typeof EXAM_CATALOGUE_SESSIONS)[number];
 export type ExamCatalogueSort = (typeof EXAM_CATALOGUE_SORTS)[number];
@@ -17,7 +20,7 @@ export type ExamCatalogueSort = (typeof EXAM_CATALOGUE_SORTS)[number];
 export type ExamCatalogueQuery = {
   subject: string;
   year: string;
-  type: "" | (typeof EXAM_CATALOGUE_TYPES)[number];
+  type: "" | ExamCatalogueType;
   session: "" | ExamCatalogueSession;
   q: string;
   sort: ExamCatalogueSort;
@@ -43,7 +46,9 @@ function first(value: string | string[] | undefined) {
 }
 
 export function parseExamCatalogueQuery(raw: Record<string, string | string[] | undefined>): ExamCatalogueQuery {
-  const type = first(raw.type);
+  const rawType = first(raw.type);
+  // Links saved before Full exam cards replaced the "Mixed" filter still work.
+  const type = rawType === "mixed" ? "full" : rawType;
   const session = first(raw.session);
   const sort = first(raw.sort);
   const year = first(raw.year);
@@ -63,6 +68,17 @@ export function parseExamCatalogueQuery(raw: Record<string, string | string[] | 
 export function catalogueEntrySession(entry: CatalogueEntry): string | null {
   const paper = entry.kind === "full_exam" ? entry.objective : entry.paper;
   return paper.session ?? null;
+}
+
+/** Session pill a card belongs to; every card belongs to exactly one, so the pills add up to All. */
+export function catalogueSessionFilterValue(entry: CatalogueEntry): ExamCatalogueSession {
+  const session = catalogueEntrySession(entry);
+  return session === "may_june" || session === "nov_dec" || session === "custom" ? session : "unspecified";
+}
+
+export function catalogueEntryType(entry: CatalogueEntry): ExamCatalogueType {
+  if (entry.kind === "full_exam" || entry.kind === "mixed") return "full";
+  return entry.paper.paperType === "theory" ? "theory" : "objective";
 }
 
 function entryYear(entry: CatalogueEntry) {
@@ -103,19 +119,17 @@ export function buildExamCataloguePage(
   const structural = papers.filter(
     (p) =>
       (!query.subject || p.subjectSlug === query.subject) &&
-      (!query.year || String(p.year) === query.year) &&
-      (!query.type || p.paperType === query.type),
+      (!query.year || String(p.year) === query.year),
   );
   const searched = filterExamPapersBySearch(structural, query.q);
-  const grouped = buildExamCatalogueEntries(searched, staffPairs);
+  const grouped = buildExamCatalogueEntries(searched, staffPairs).filter(
+    (entry) => !query.type || catalogueEntryType(entry) === query.type,
+  );
 
-  const sessionCounts: ExamCataloguePage["sessionCounts"] = { "": grouped.length, may_june: 0, nov_dec: 0, custom: 0 };
-  for (const entry of grouped) {
-    const session = catalogueEntrySession(entry);
-    if (session === "may_june" || session === "nov_dec" || session === "custom") sessionCounts[session] += 1;
-  }
+  const sessionCounts: ExamCataloguePage["sessionCounts"] = { "": grouped.length, may_june: 0, nov_dec: 0, custom: 0, unspecified: 0 };
+  for (const entry of grouped) sessionCounts[catalogueSessionFilterValue(entry)] += 1;
 
-  const filtered = query.session ? grouped.filter((entry) => catalogueEntrySession(entry) === query.session) : grouped;
+  const filtered = query.session ? grouped.filter((entry) => catalogueSessionFilterValue(entry) === query.session) : grouped;
   const sorted = sortCatalogueEntries(filtered, query.sort);
   const total = sorted.length;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));

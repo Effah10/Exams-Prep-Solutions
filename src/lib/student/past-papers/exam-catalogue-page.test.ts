@@ -86,18 +86,38 @@ test("session filter combines with type and counts groups per session", () => {
   ];
   const all = buildExamCataloguePage(papers, [], query());
   assert.equal(all.total, 4);
-  assert.deepEqual(all.sessionCounts, { "": 4, may_june: 1, nov_dec: 1, custom: 1 });
+  assert.deepEqual(all.sessionCounts, { "": 4, may_june: 1, nov_dec: 1, custom: 1, unspecified: 1 });
+  const { "": allCount, ...pills } = all.sessionCounts;
+  assert.equal(Object.values(pills).reduce((sum, count) => sum + count, 0), allCount);
+
+  const unspecified = buildExamCataloguePage(papers, [], query({ session: "unspecified" }));
+  assert.deepEqual(unspecified.entries.map((entry) => (entry.kind === "full_exam" ? entry.key : entry.paper.id)), ["legacy"]);
+  assert.equal(parseExamCatalogueQuery({ session: "unspecified" }).session, "unspecified");
 
   const novDec = buildExamCataloguePage(papers, [], query({ session: "nov_dec" }));
   assert.deepEqual(novDec.entries.map((entry) => (entry.kind === "full_exam" ? entry.key : entry.paper.id)), ["nd-obj"]);
 
-  const objectiveMayJune = buildExamCataloguePage(papers, [], query({ session: "may_june", type: "objective" }));
-  assert.equal(objectiveMayJune.total, 1);
-  assert.equal(objectiveMayJune.entries[0]?.kind, "single");
+  // The May/June pair is one Full exam card, so it is not listed again as an Objective single.
+  assert.equal(buildExamCataloguePage(papers, [], query({ session: "may_june", type: "objective" })).total, 0);
+  const fullMayJune = buildExamCataloguePage(papers, [], query({ session: "may_june", type: "full" }));
+  assert.equal(fullMayJune.total, 1);
+  assert.equal(fullMayJune.entries[0]?.kind, "full_exam");
+  assert.equal(buildExamCataloguePage(papers, [], query({ type: "objective" })).total, 3);
 
   const maths = buildExamCataloguePage(papers, [], query({ subject: "maths", session: "custom" }));
   assert.equal(maths.total, 1);
   assert.equal(buildExamCataloguePage(papers, [], query({ subject: "maths", session: "nov_dec" })).total, 0);
+});
+
+test("mixed papers are Full exam cards and old Mixed links still filter them", () => {
+  const papers = [
+    paper({ id: "mixed", paperType: "mixed", objectiveCount: 50, theoryCount: 6 }),
+    paper({ id: "obj", paperType: "objective", session: "nov_dec" }),
+  ];
+  assert.equal(parseExamCatalogueQuery({ type: "mixed" }).type, "full");
+  const full = buildExamCataloguePage(papers, [], query({ type: "mixed" }));
+  assert.deepEqual(full.entries.map((entry) => entry.kind), ["mixed"]);
+  assert.equal(buildExamCataloguePage(papers, [], query({ type: "theory" })).total, 0);
 });
 
 test("pagination works on catalogue groups and clamps out-of-range pages", () => {

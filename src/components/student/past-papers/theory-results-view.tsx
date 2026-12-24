@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 
-import { RichContent } from "@/components/content/rich-content";
+import { TheoryPartTree, TheoryStem } from "@/components/content/theory-question-content";
 import { StudentExamWatermark, studentExamWatermarkHost } from "@/components/student/exam/student-exam-watermark";
 import { TheoryAutoStatus } from "@/components/student/past-papers/theory-auto-status";
 import { CompletionCelebration } from "@/components/student/results/completion-celebration";
@@ -236,21 +236,28 @@ export function TheoryResultsView({
 
                 <div className={styles.questionBlock}>
                   <p className={styles.theoryLabel}>{t("questionPrompt")}</p>
-                  <RichContent source={question.question.questionText} className={styles.questionPrompt} resolveAssetUrl={resolveAssetUrl} />
+                  <TheoryStem stem={question.question.questionText} nodes={question.question.nodes} className={styles.questionPrompt} resolveAssetUrl={resolveAssetUrl} />
                 </div>
 
-                {lines.map((line) => (
-                  <div key={line.key} className={styles.answerBlock}>
-                    <p className={styles.theoryLabel}>{line.label ? t("answerLabel", { part: line.label }) : t("yourAnswer")}</p>
-                    {line.prompt && line.prompt !== question.question.questionText ? (
-                      <RichContent source={line.prompt} className={styles.partPrompt} resolveAssetUrl={resolveAssetUrl} />
-                    ) : null}
-                    <p className={styles.responseText}>{line.text || t("noResponse")}</p>
-                    {result && line.awarded !== null && line.maximum !== null ? (
-                      <p className={styles.partResult}>{t("assessed.partMarks", { awarded: format.number(line.awarded), maximum: format.number(line.maximum) })}</p>
-                    ) : null}
-                  </div>
-                ))}
+                <TheoryPartTree
+                  nodes={question.question.nodes}
+                  classNames={{ part: styles.theoryReviewPart, label: styles.theoryLabel, prompt: styles.partPrompt }}
+                  resolveAssetUrl={resolveAssetUrl}
+                  renderAnswer={(node) => {
+                    if (!node.answerable) return null;
+                    const line = lines.find((item) => item.key === (node.key || question.attemptQuestionId));
+                    if (!line) return null;
+                    return (
+                      <div className={styles.answerBlock}>
+                        <p className={styles.theoryLabel}>{t("yourAnswer")}</p>
+                        <p className={styles.responseText}>{line.text || t("noResponse")}</p>
+                        {result && line.awarded !== null && line.maximum !== null ? (
+                          <p className={styles.partResult}>{t("assessed.partMarks", { awarded: format.number(line.awarded), maximum: format.number(line.maximum) })}</p>
+                        ) : null}
+                      </div>
+                    );
+                  }}
+                />
 
                 {feedback ? (
                   <div className={styles.markerComment}>

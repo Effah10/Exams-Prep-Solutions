@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import { useTranslations } from "next-intl";
 
 import { RichContent } from "@/components/content/rich-content";
+import { TheoryPartTree, TheoryStem } from "@/components/content/theory-question-content";
 import { Dialog } from "@/components/ui/dialog";
 import {
   AnswerSaveStatus,
@@ -75,15 +76,8 @@ function sectionStatusLabel(
   return t("sectionNotStarted");
 }
 
-function theoryChildren(nodes: TheoryAnswerNode[], parentKey: string | null) {
-  return nodes
-    .filter((node) => node.parentKey === parentKey)
-    .sort((left, right) => left.displayOrder - right.displayOrder || left.key.localeCompare(right.key));
-}
-
 function TheoryNodes({
   nodes,
-  questionText,
   attemptQuestionId,
   responses,
   disabled,
@@ -93,7 +87,6 @@ function TheoryNodes({
   onFocus,
 }: {
   nodes: TheoryAnswerNode[];
-  questionText: string;
   attemptQuestionId: string;
   responses?: Record<string, { text: string; revision: number }>;
   disabled: boolean;
@@ -102,29 +95,7 @@ function TheoryNodes({
   onChange: (key: string, value: string) => void;
   onFocus: () => void;
 }) {
-  const render = (node: TheoryAnswerNode) => (
-    <div key={node.key || "root"} className={styles.theoryPart} data-depth={node.depth > 1 ? node.depth : undefined}>
-      {node.label ? <p className={styles.theoryLabel}>({node.label})</p> : null}
-      {node.prompt && node.prompt !== questionText ? (
-        <RichContent source={node.prompt} className={styles.theoryPrompt} resolveAssetUrl={resolveAssetUrl} />
-      ) : null}
-      {node.answerable ? (
-        <textarea
-          id={`theory-${attemptQuestionId}-${node.key}`}
-          rows={4}
-          disabled={disabled}
-          value={responses?.[node.key]?.text ?? ""}
-          onChange={(event) => onChange(node.key, event.target.value)}
-          onFocus={onFocus}
-          className={styles.theoryInput}
-          aria-label={answerLabel(node.label || node.key || "question")}
-        />
-      ) : null}
-      {theoryChildren(nodes, node.key).map(render)}
-    </div>
-  );
-  const roots = theoryChildren(nodes, null);
-  if (!roots.length) {
+  if (!nodes.some((node) => node.parentKey === null)) {
     return (
       <textarea
         id={`theory-${attemptQuestionId}-`}
@@ -138,7 +109,27 @@ function TheoryNodes({
       />
     );
   }
-  return <>{roots.map(render)}</>;
+  return (
+    <TheoryPartTree
+      nodes={nodes}
+      classNames={{ part: styles.theoryPart, label: styles.theoryLabel, prompt: styles.theoryPrompt }}
+      resolveAssetUrl={resolveAssetUrl}
+      renderAnswer={(node) =>
+        node.answerable ? (
+          <textarea
+            id={`theory-${attemptQuestionId}-${node.key}`}
+            rows={4}
+            disabled={disabled}
+            value={responses?.[node.key]?.text ?? ""}
+            onChange={(event) => onChange(node.key, event.target.value)}
+            onFocus={onFocus}
+            className={styles.theoryInput}
+            aria-label={answerLabel(node.label || node.key || "question")}
+          />
+        ) : null
+      }
+    />
+  );
 }
 
 export function PastPaperSessionView({
@@ -937,7 +928,7 @@ export function PastPaperSessionView({
                       {question.flagged ? t("flagged") : t("flag")}
                     </button>
                   </div>
-                  <RichContent source={question.question.questionText} resolveAssetUrl={resolveAssetUrl} />
+                  <TheoryStem stem={question.question.questionText} nodes={question.theoryNodes ?? []} resolveAssetUrl={resolveAssetUrl} />
                   {choice ? (
                     <div>
                       <button
@@ -965,7 +956,6 @@ export function PastPaperSessionView({
                   ) : null}
                   <TheoryNodes
                     nodes={question.theoryNodes ?? []}
-                    questionText={question.question.questionText}
                     attemptQuestionId={question.attemptQuestionId}
                     responses={question.responses}
                     disabled={expired || finishing}

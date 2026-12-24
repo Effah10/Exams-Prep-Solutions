@@ -1,7 +1,7 @@
 import "server-only";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { applyScoreBreakdown, parsePastPaperSession, parseTheoryAssessmentResult } from "./parse";
-import { isMixedPastPaperSession, isTheoryPastPaper, skippedSectionB, type AnyPastPaperSession, type StudentExamPaper, type StudentPaper } from "./types";
+import { isMixedPastPaperSession, isTheoryPastPaper, parsePaperSourceClassification, skippedSectionB, type AnyPastPaperSession, type StudentExamPaper, type StudentPaper } from "./types";
 export type SubjectPapersResult = {status:"ok"; entitled:boolean; papers:StudentPaper[]}|{status:"unavailable"|"error"};
 
 export async function loadSubjectPapers(subjectId: string): Promise<SubjectPapersResult> {
@@ -122,6 +122,7 @@ export async function loadExamsCatalogue(): Promise<
           examination: p.examination ? String(p.examination) : null,
           session: p.session ? String(p.session) : null,
           countryCode: p.countryCode ? String(p.countryCode) : null,
+          sourceClassification: parsePaperSourceClassification(p.sourceClassification),
           durationMinutes: p.durationMinutes == null ? null : Number(p.durationMinutes),
           instructions: null,
           questionCount: Number(p.questionCount) || 0,

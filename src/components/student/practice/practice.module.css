@@ -1336,10 +1336,19 @@
 }
 
 .theoryPart[data-depth="2"],
-.theoryPart[data-depth="3"] {
+.theoryPart[data-depth="3"],
+.theoryPart[data-depth="4"],
+.theoryReviewPart[data-depth="2"],
+.theoryReviewPart[data-depth="3"],
+.theoryReviewPart[data-depth="4"] {
   margin-inline-start: 0.85rem;
   padding-inline-start: 0.85rem;
   border-inline-start: 2px solid var(--student-border);
+}
+
+.theoryReviewPart {
+  margin-top: 0.75rem;
+  min-width: 0;
 }
 
 .theoryLabel {

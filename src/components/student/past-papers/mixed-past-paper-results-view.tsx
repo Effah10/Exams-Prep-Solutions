@@ -4,7 +4,7 @@ import { MinusCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo } from "react";
 
-import { RichContent } from "@/components/content/rich-content";
+import { TheoryPartTree, TheoryStem } from "@/components/content/theory-question-content";
 import { PracticeResultsView } from "@/components/student/practice/practice-results-view";
 import { buildResolveAssetUrl } from "@/lib/content/eps-assets";
 import type { PastPaperSession, TheoryAnswerNode, TheoryResponseMap } from "@/lib/student/past-papers/types";
@@ -29,44 +29,36 @@ function reviewNodes(raw: unknown): TheoryAnswerNode[] {
   });
 }
 
-function reviewChildren(nodes: TheoryAnswerNode[], parentKey: string | null) {
-  return nodes
-    .filter((node) => node.parentKey === parentKey)
-    .sort((left, right) => left.displayOrder - right.displayOrder || left.key.localeCompare(right.key));
-}
-
 function TheoryReviewNodes({
   nodes,
-  questionText,
   responses,
   resolveAssetUrl,
   yourAnswer,
   noResponse,
 }: {
   nodes: TheoryAnswerNode[];
-  questionText: string;
   responses: TheoryResponseMap;
   resolveAssetUrl?: (src: string) => string | null;
   yourAnswer: string;
   noResponse: string;
 }) {
-  const render = (node: TheoryAnswerNode) => (
-    <div key={node.key || "root"} style={{ marginTop: "0.75rem" }}>
-      {node.label ? <p className={styles.theoryLabel}>({node.label})</p> : null}
-      {node.prompt && node.prompt !== questionText ? (
-        <RichContent source={node.prompt} className={styles.theoryPrompt} resolveAssetUrl={resolveAssetUrl} />
-      ) : null}
-      {node.answerable ? (
-        <>
-          <p className={styles.hint}>{yourAnswer}</p>
-          <p>{responses[node.key]?.text.trim() || noResponse}</p>
-        </>
-      ) : null}
-      {reviewChildren(nodes, node.key).map(render)}
-    </div>
-  );
-  const roots = reviewChildren(nodes, null);
-  if (roots.length) return <>{roots.map(render)}</>;
+  if (nodes.some((node) => node.parentKey === null)) {
+    return (
+      <TheoryPartTree
+        nodes={nodes}
+        classNames={{ part: styles.theoryReviewPart, label: styles.theoryLabel, prompt: styles.theoryPrompt }}
+        resolveAssetUrl={resolveAssetUrl}
+        renderAnswer={(node) =>
+          node.answerable ? (
+            <>
+              <p className={styles.hint}>{yourAnswer}</p>
+              <p>{responses[node.key]?.text.trim() || noResponse}</p>
+            </>
+          ) : null
+        }
+      />
+    );
+  }
   return (
     <>
       {Object.entries(responses).map(([key, response]) => (
@@ -189,13 +181,13 @@ export function MixedPastPaperResultsView({
                     {t("questionLabel", { number: question.sourceNumber ?? index + 1 })}
                     {!marked ? <>{" · "}<MinusCircle size={14} aria-hidden="true" />{t("theoryAwaitingMarking")}</> : null}
                   </p>
-                  <RichContent
-                    source={String(question.questionText ?? "")}
+                  <TheoryStem
+                    stem={String(question.questionText ?? "")}
+                    nodes={reviewNodes(question.nodes)}
                     resolveAssetUrl={resolveAssetUrl}
                   />
                   <TheoryReviewNodes
                     nodes={reviewNodes(question.nodes)}
-                    questionText={String(question.questionText ?? "")}
                     responses={item.responses}
                     resolveAssetUrl={resolveAssetUrl}
                     yourAnswer={t("yourAnswer")}

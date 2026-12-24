@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { RichContent } from "@/components/content/rich-content";
+import { TheoryPartTree, TheoryStem } from "@/components/content/theory-question-content";
 import { buildResolveAssetUrl } from "@/lib/content/eps-assets";
 import { StudentExamWatermark, studentExamWatermarkHost } from "@/components/student/exam/student-exam-watermark";
 import { Dialog } from "@/components/ui/dialog";
@@ -50,12 +51,6 @@ function includedKey(attemptId: string) {
 
 function responseText(responses: TheoryResponseMap, key: string) {
   return responses[key]?.text ?? "";
-}
-
-function childrenOf(nodes: TheoryAnswerNode[], parentKey: string | null) {
-  return nodes
-    .filter((node) => node.parentKey === parentKey)
-    .sort((left, right) => left.displayOrder - right.displayOrder || left.key.localeCompare(right.key));
 }
 
 function restoredSession(initialSession: TheoryPastPaperSession, fixtureMode: boolean) {
@@ -395,28 +390,16 @@ function TheoryPastPaperSessionBody({
 
   const minutes = remaining == null ? "—" : `${Math.floor(remaining / 60000)}:${String(Math.floor((remaining % 60000) / 1000)).padStart(2, "0")}`;
   const saveLabel = saveState === "saving" ? t("saving") : saveState === "saved" ? t("saveSaved") : saveState === "failed" ? t("saveFailed") : "";
-  const roots = childrenOf(current.question.nodes, null);
-
-  function renderNode(node: TheoryAnswerNode) {
-    const nested = childrenOf(current.question.nodes, node.key);
-    const label = [node.label, node.marks != null ? t("marksMeta", { marks: node.marks }) : ""].filter(Boolean).join(" · ");
-    return (
-      <div key={node.key || "question"} className={styles.theoryPart} data-depth={node.depth > 1 ? node.depth : undefined}>
-        {label ? <p className={styles.theoryLabel}>{label}</p> : null}
-        {node.prompt && node.key ? <RichContent source={node.prompt} className={styles.theoryPrompt} resolveAssetUrl={resolveAssetUrl} /> : null}
-        {node.answerable ? (
-          <textarea
-            className={styles.theoryInput}
-            data-testid="theory-response"
-            aria-label={t("answerLabel", { part: node.label || t("questionLabel", { number: current.question.sourceNumber ?? index + 1 }) })}
-            value={responseText(current.responses, node.key)}
-            onChange={(event) => schedule(current, node.key, event.target.value)}
-          />
-        ) : null}
-        {nested.map(renderNode)}
-      </div>
-    );
-  }
+  const renderAnswer = (node: TheoryAnswerNode) =>
+    node.answerable ? (
+      <textarea
+        className={styles.theoryInput}
+        data-testid="theory-response"
+        aria-label={t("answerLabel", { part: node.label || t("questionLabel", { number: current.question.sourceNumber ?? index + 1 }) })}
+        value={responseText(current.responses, node.key)}
+        onChange={(event) => schedule(current, node.key, event.target.value)}
+      />
+    ) : null;
 
   return (
     <div className={styles.page}>
@@ -452,7 +435,7 @@ function TheoryPastPaperSessionBody({
               </button>
             </div>
             <div className={styles.reading}>
-              <RichContent source={current.question.questionText} className={styles.questionText} resolveAssetUrl={resolveAssetUrl} />
+              <TheoryStem stem={current.question.questionText} nodes={current.question.nodes} className={styles.questionText} resolveAssetUrl={resolveAssetUrl} />
               {current.question.marks != null ? <p className={styles.hint}>{t("marksMeta", { marks: current.question.marks })}</p> : null}
               {choosesQuestions ? (
                 <p className={styles.theorySelection}>
@@ -471,7 +454,13 @@ function TheoryPastPaperSessionBody({
                   ) : null}
                 </p>
               ) : null}
-              <div className={styles.theoryTree}>{roots.map(renderNode)}</div>
+              <TheoryPartTree
+                nodes={current.question.nodes}
+                classNames={{ tree: styles.theoryTree, part: styles.theoryPart, label: styles.theoryLabel, prompt: styles.theoryPrompt }}
+                resolveAssetUrl={resolveAssetUrl}
+                labelText={(node) => [node.label ? `(${node.label})` : "", node.marks != null ? t("marksMeta", { marks: node.marks }) : ""].filter(Boolean).join(" · ")}
+                renderAnswer={renderAnswer}
+              />
               {error ? <p className={styles.error} role="alert">{error}</p> : null}
             </div>
             <div className={styles.questionFoot}>

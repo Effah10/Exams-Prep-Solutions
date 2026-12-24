@@ -1695,8 +1695,6 @@
         "unsupported": "This paper type cannot start here",
         "not_found": "Paper not found"
       },
-      "mobileHint": "On mobile, Exams also remain reachable from each subject.",
-      "browseSubjects": "Browse subjects",
       "formats": {
         "all": "All"
       },
@@ -1711,7 +1709,8 @@
         "all": "All sessions",
         "may_june": "May/June",
         "nov_dec": "Nov/Dec",
-        "custom": "None/Custom"
+        "custom": "None/Custom",
+        "unspecified": "Not specified"
       },
       "sessionCard": {
         "may_june": "May/June",
@@ -1734,6 +1733,10 @@
       "inProgress": "In progress",
       "sectionLabel": "Section {section} · {type}",
       "questionsOnly": "{count, plural, one {# question} other {# questions}}",
+      "provenance": {
+        "practice_adaptation": "Practice adaptation · not an official examination paper",
+        "independent_practice": "Independent practice set · not an official examination paper"
+      },
       "totalDuration": "{duration} minutes in total"
     },
     "mock": {
@@ -2612,6 +2615,8 @@
       "rankingOn": "This paper counts for rankings under {nickname}. Only your first completed attempt is used. A faster finish does not change your rank.",
       "rankingOff": "Rankings are off. This attempt will not be ranked. Turn rankings on before you start if you want it to count. Turning them on later will not include this attempt.",
       "rankingTheory": "Theory papers keep a separate leaderboard from objective papers.",
+      "rankingExcludedSection": "Practising one section on its own does not count towards rankings.",
+      "rankingExcludedPractice": "This is practice material, so it does not count towards rankings.",
       "starting": "Starting…",
       "begin": "Start paper",
       "cancel": "Cancel",
@@ -5478,6 +5483,7 @@
         "paperNumber": "Paper number",
         "paperType": "Paper type",
         "session": "Examination session",
+        "source": "Source of paper",
         "country": "Source country",
         "duration": "Time allowed",
         "durationHours": "Hours",
@@ -5724,6 +5730,28 @@
         "archived": "Archived papers cannot be reclassified. Restore them first.",
         "notFound": "One of the selected papers no longer exists. Refresh and try again.",
         "saveFailed": "The session could not be updated. Try again."
+      },
+      "setSourceSelected": "Set source ({count})",
+      "sourceDialogTitle": "{count, plural, one {Set the source of # paper} other {Set the source of # papers}}",
+      "sourceDialogBody": "Record where the paper comes from. Practice adaptations and independent practice sets are labelled for students and never count towards official rankings. Questions, attempts and existing rankings stay unchanged.",
+      "sourceDialogConfirm": "Apply source",
+      "sources": {
+        "official_past_paper": "Official past paper",
+        "practice_adaptation": "Practice adaptation",
+        "independent_practice": "Independent practice set"
+      },
+      "sourceHints": {
+        "official_past_paper": "Reproduced from the examining body's published paper.",
+        "practice_adaptation": "Modelled on an official paper but edited or reconstructed.",
+        "independent_practice": "Original practice material written for EPS."
+      },
+      "sourceResult": "Source updated on {updated, plural, one {# paper} other {# papers}}. {unchanged, plural, =0 {} one {# was already set.} other {# were already set.}}",
+      "sourceErrors": {
+        "permission": "You do not have permission to change the source of these papers.",
+        "invalid": "Choose a source and between 1 and 100 papers.",
+        "archived": "Archived papers cannot be reclassified. Restore them first.",
+        "notFound": "One of the selected papers no longer exists. Refresh and try again.",
+        "saveFailed": "The source could not be updated. Try again."
       }
     },
     "manage": {

@@ -1695,8 +1695,6 @@
         "unsupported": "Questo tipo di prova non può avviarsi qui",
         "not_found": "Prova non trovata"
       },
-      "mobileHint": "Su mobile, gli esami restano raggiungibili da ogni materia.",
-      "browseSubjects": "Sfoglia materie",
       "formats": {
         "all": "Tutte"
       },
@@ -1711,7 +1709,8 @@
         "all": "Tutte le sessioni",
         "may_june": "Maggio/Giugno",
         "nov_dec": "Nov/Dic",
-        "custom": "Nessuna/Personalizzata"
+        "custom": "Nessuna/Personalizzata",
+        "unspecified": "Non specificata"
       },
       "sessionCard": {
         "may_june": "Maggio/Giugno",
@@ -1734,6 +1733,10 @@
       "inProgress": "In corso",
       "sectionLabel": "Sezione {section} · {type}",
       "questionsOnly": "{count, plural, one {# domanda} other {# domande}}",
+      "provenance": {
+        "practice_adaptation": "Adattamento per esercitazione · non è una prova ufficiale",
+        "independent_practice": "Serie di esercitazione indipendente · non è una prova ufficiale"
+      },
       "totalDuration": "{duration} minuti in totale"
     },
     "mock": {
@@ -2433,6 +2436,8 @@
       "rankingOn": "Questo compito conta per la classifica con il nome {nickname}. Vale solo il primo tentativo completato. Finire prima non cambia il posto.",
       "rankingOff": "Le classifiche sono disattivate. Questo tentativo non sarà classificato. Attivale prima di iniziare se vuoi che conti. Attivarle dopo non lo include.",
       "rankingTheory": "Le prove di teoria hanno una classifica separata dalle prove oggettive.",
+      "rankingExcludedSection": "Esercitarsi su una sola sezione non conta per le classifiche.",
+      "rankingExcludedPractice": "Questo è materiale di esercitazione, quindi non conta per le classifiche.",
       "starting": "Avvio…",
       "begin": "Inizia prova",
       "cancel": "Annulla",
@@ -5175,6 +5180,7 @@
         "paperNumber": "Numero della prova",
         "paperType": "Tipo di prova",
         "session": "Sessione d’esame",
+        "source": "Origine della prova",
         "country": "Paese di origine",
         "duration": "Tempo concesso",
         "durationHours": "Ore",
@@ -5724,6 +5730,28 @@
         "archived": "Le prove archiviate non possono essere riclassificate. Ripristinale prima.",
         "notFound": "Una delle prove selezionate non esiste più. Aggiorna e riprova.",
         "saveFailed": "Impossibile aggiornare la sessione. Riprova."
+      },
+      "setSourceSelected": "Imposta origine ({count})",
+      "sourceDialogTitle": "{count, plural, one {Imposta l'origine di # prova} other {Imposta l'origine di # prove}}",
+      "sourceDialogBody": "Indica la provenienza della prova. Gli adattamenti per esercitazione e le serie di esercitazione indipendenti sono segnalati agli studenti e non contano mai per le classifiche ufficiali. Domande, tentativi e classifiche esistenti restano invariati.",
+      "sourceDialogConfirm": "Applica origine",
+      "sources": {
+        "official_past_paper": "Prova ufficiale",
+        "practice_adaptation": "Adattamento per esercitazione",
+        "independent_practice": "Serie di esercitazione indipendente"
+      },
+      "sourceHints": {
+        "official_past_paper": "Riprodotta dalla prova pubblicata dall'ente d'esame.",
+        "practice_adaptation": "Basata su una prova ufficiale, ma modificata o ricostruita.",
+        "independent_practice": "Materiale di esercitazione originale scritto per EPS."
+      },
+      "sourceResult": "Origine aggiornata su {updated, plural, one {# prova} other {# prove}}. {unchanged, plural, =0 {} one {# era già impostata.} other {# erano già impostate.}}",
+      "sourceErrors": {
+        "permission": "Non hai l'autorizzazione per modificare l'origine di queste prove.",
+        "invalid": "Scegli un'origine e da 1 a 100 prove.",
+        "archived": "Le prove archiviate non possono essere riclassificate. Ripristinale prima.",
+        "notFound": "Una delle prove selezionate non esiste più. Aggiorna e riprova.",
+        "saveFailed": "Impossibile aggiornare l'origine. Riprova."
       }
     },
     "manage": {

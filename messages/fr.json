@@ -1695,8 +1695,6 @@
         "unsupported": "Ce type d’épreuve ne peut pas démarrer ici",
         "not_found": "Épreuve introuvable"
       },
-      "mobileHint": "Sur mobile, les examens restent accessibles depuis chaque matière.",
-      "browseSubjects": "Voir les matières",
       "formats": {
         "all": "Toutes"
       },
@@ -1711,7 +1709,8 @@
         "all": "Toutes les sessions",
         "may_june": "Mai/Juin",
         "nov_dec": "Nov/Déc",
-        "custom": "Aucune/Personnalisée"
+        "custom": "Aucune/Personnalisée",
+        "unspecified": "Non précisée"
       },
       "sessionCard": {
         "may_june": "Mai/Juin",
@@ -1734,6 +1733,10 @@
       "inProgress": "En cours",
       "sectionLabel": "Section {section} · {type}",
       "questionsOnly": "{count, plural, one {# question} other {# questions}}",
+      "provenance": {
+        "practice_adaptation": "Adaptation d’entraînement · pas une épreuve officielle",
+        "independent_practice": "Série d’entraînement indépendante · pas une épreuve officielle"
+      },
       "totalDuration": "{duration} minutes au total"
     },
     "mock": {
@@ -2433,6 +2436,8 @@
       "rankingOn": "Cette épreuve compte pour le classement sous le nom {nickname}. Seule votre première tentative terminée est retenue. Finir plus vite ne change pas votre rang.",
       "rankingOff": "Les classements sont désactivés. Cette tentative ne sera pas classée. Activez-les avant de commencer si vous voulez qu’elle compte. Les activer plus tard ne l’inclura pas.",
       "rankingTheory": "Les épreuves écrites ont un classement séparé des épreuves objectives.",
+      "rankingExcludedSection": "S’entraîner sur une seule section ne compte pas pour les classements.",
+      "rankingExcludedPractice": "Il s’agit de matériel d’entraînement : il ne compte pas pour les classements.",
       "starting": "Démarrage…",
       "begin": "Commencer",
       "cancel": "Annuler",
@@ -5175,6 +5180,7 @@
         "paperNumber": "Numéro d’épreuve",
         "paperType": "Type d’épreuve",
         "session": "Session d’examen",
+        "source": "Origine de l’épreuve",
         "country": "Pays source",
         "duration": "Temps imparti",
         "durationHours": "Heures",
@@ -5724,6 +5730,28 @@
         "archived": "Les épreuves archivées ne peuvent pas être reclassées. Restaurez-les d'abord.",
         "notFound": "Une des épreuves sélectionnées n'existe plus. Actualisez et réessayez.",
         "saveFailed": "La session n'a pas pu être mise à jour. Réessayez."
+      },
+      "setSourceSelected": "Définir l'origine ({count})",
+      "sourceDialogTitle": "{count, plural, one {Définir l'origine de # épreuve} other {Définir l'origine de # épreuves}}",
+      "sourceDialogBody": "Indiquez la provenance de l'épreuve. Les adaptations d'entraînement et les séries d'entraînement indépendantes sont signalées aux élèves et ne comptent jamais pour les classements officiels. Les questions, tentatives et classements existants restent inchangés.",
+      "sourceDialogConfirm": "Appliquer l'origine",
+      "sources": {
+        "official_past_paper": "Épreuve officielle",
+        "practice_adaptation": "Adaptation d'entraînement",
+        "independent_practice": "Série d'entraînement indépendante"
+      },
+      "sourceHints": {
+        "official_past_paper": "Reproduite à partir de l'épreuve publiée par l'organisme d'examen.",
+        "practice_adaptation": "Inspirée d'une épreuve officielle, mais modifiée ou reconstituée.",
+        "independent_practice": "Contenu d'entraînement original rédigé pour EPS."
+      },
+      "sourceResult": "Origine mise à jour pour {updated, plural, one {# épreuve} other {# épreuves}}. {unchanged, plural, =0 {} one {# était déjà définie.} other {# étaient déjà définies.}}",
+      "sourceErrors": {
+        "permission": "Vous n'avez pas l'autorisation de modifier l'origine de ces épreuves.",
+        "invalid": "Choisissez une origine et entre 1 et 100 épreuves.",
+        "archived": "Les épreuves archivées ne peuvent pas être reclassées. Restaurez-les d'abord.",
+        "notFound": "Une des épreuves sélectionnées n'existe plus. Actualisez et réessayez.",
+        "saveFailed": "L'origine n'a pas pu être mise à jour. Réessayez."
       }
     },
     "manage": {
