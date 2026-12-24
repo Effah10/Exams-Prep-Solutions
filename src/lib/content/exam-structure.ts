@@ -63,7 +63,7 @@ function text(value: unknown, max: number): string | undefined {
 }
 
 function int(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? Math.floor(value) : null;
+  return typeof value === "number" && Number.isSafeInteger(value) ? value : null;
 }
 
 function parseRule(value: unknown): StructureRule | null {

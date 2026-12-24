@@ -32,6 +32,20 @@ test("every built-in profile is valid and survives a JSON round trip", () => {
   }
 });
 
+test("fractional or unsafe numbers are rejected rather than rounded", () => {
+  const base = JSON.parse(JSON.stringify(mathsPaper1Structure()));
+  const withSection = (patch: Record<string, unknown>) => {
+    const copy = JSON.parse(JSON.stringify(base));
+    Object.assign(copy.parts[0].sections[0], patch);
+    return copy;
+  };
+  assert.equal(parseExamStructure(withSection({ from: 1.5 })), null);
+  assert.equal(parseExamStructure(withSection({ to: 1e300 })), null);
+  assert.equal(parseExamStructure(withSection({ rule: { mode: "choose", pick: 2.5 } })), null);
+  assert.equal(parseExamStructure({ ...base, totalQuestions: 49.5 })?.totalQuestions, undefined);
+  assert.ok(parseExamStructure(base));
+});
+
 test("English Paper 1 has Part A in five sections and Literature numbered 51 to 80", () => {
   const structure = englishPaper1Structure();
   assert.equal(structureQuestionTotal(structure), 80);

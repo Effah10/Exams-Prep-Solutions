@@ -1735,7 +1735,8 @@
       "questionsOnly": "{count, plural, one {# domanda} other {# domande}}",
       "provenance": {
         "practice_adaptation": "Adattamento per esercitazione · non è una prova ufficiale",
-        "independent_practice": "Serie di esercitazione indipendente · non è una prova ufficiale"
+        "independent_practice": "Serie di esercitazione indipendente · non è una prova ufficiale",
+        "component": "Una parte dell’esame · non la prova completa"
       },
       "totalDuration": "{duration} minuti in totale"
     },
@@ -2438,6 +2439,7 @@
       "rankingTheory": "Le prove di teoria hanno una classifica separata dalle prove oggettive.",
       "rankingExcludedSection": "Esercitarsi su una sola sezione non conta per le classifiche.",
       "rankingExcludedPractice": "Questo è materiale di esercitazione, quindi non conta per le classifiche.",
+      "rankingExcludedComponent": "Questa è una parte dell’esame, quindi non conta per le classifiche.",
       "starting": "Avvio…",
       "begin": "Inizia prova",
       "cancel": "Annulla",

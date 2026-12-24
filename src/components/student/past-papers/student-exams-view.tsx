@@ -96,14 +96,33 @@ type FullExamStart = {
   scope?: "objective" | "theory";
 };
 
-/** Practice adaptations and independent sets are labelled so they are never mistaken for official papers. */
+/**
+ * Practice adaptations, independent sets and single-component publications are labelled so
+ * they are never mistaken for a complete official paper.
+ */
 function ProvenanceNote({ t, paper }: { t: T; paper: StudentExamPaperWithMatch }) {
-  if (!isPracticeMaterial(paper.sourceClassification)) return null;
+  const practice = isPracticeMaterial(paper.sourceClassification);
+  if (!practice && !paper.componentOnly) return null;
   return (
-    <p className={styles.provenance} data-testid="exam-card-provenance">
-      {t(`provenance.${paper.sourceClassification as "practice_adaptation"}`)}
-    </p>
+    <>
+      {practice ? (
+        <p className={styles.provenance} data-testid="exam-card-provenance">
+          {t(`provenance.${paper.sourceClassification as "practice_adaptation"}`)}
+        </p>
+      ) : null}
+      {paper.componentOnly ? (
+        <p className={styles.provenance} data-testid="exam-card-component">
+          {t("provenance.component")}
+        </p>
+      ) : null}
+    </>
   );
+}
+
+function rankingExclusion(paper: StudentExamPaperWithMatch, scoped = false): "component" | "practice" | "section" | null {
+  if (paper.componentOnly) return "component";
+  if (isPracticeMaterial(paper.sourceClassification)) return "practice";
+  return scoped ? "section" : null;
 }
 
 function FullExamCard({
@@ -139,7 +158,6 @@ function FullExamCard({
   entitled: boolean;
   ranking: Ranking;
 }) {
-  const practice = isPracticeMaterial(provenancePaper.sourceClassification);
   return (
     <li className={styles.card} data-testid="full-exam-card" data-session={session ?? "unknown"}>
       <div className={styles.cardHead}>
@@ -181,7 +199,7 @@ function FullExamCard({
               instructions={null}
               paperType={full.paperType}
               ranking={ranking}
-              rankingExcluded={practice ? "practice" : null}
+              rankingExcluded={rankingExclusion(provenancePaper)}
               followOnTheoryPaperId={full.followOnTheoryPaperId ?? null}
               triggerClassName={styles.cardPrimary}
               testId="exam-card-start-full"
@@ -196,7 +214,7 @@ function FullExamCard({
                     instructions={null}
                     paperType={objectiveOnly.paperType}
                     ranking={ranking}
-                    rankingExcluded={practice ? "practice" : objectiveOnly.scope ? "section" : null}
+                    rankingExcluded={rankingExclusion(provenancePaper, Boolean(objectiveOnly.scope))}
                     scope={objectiveOnly.scope ?? null}
                     triggerClassName={styles.cardSecondary}
                     testId="exam-card-start-objective"
@@ -210,7 +228,7 @@ function FullExamCard({
                     instructions={null}
                     paperType={theoryOnly.paperType}
                     ranking={ranking}
-                    rankingExcluded={practice ? "practice" : theoryOnly.scope ? "section" : null}
+                    rankingExcluded={rankingExclusion(provenancePaper, Boolean(theoryOnly.scope))}
                     scope={theoryOnly.scope ?? null}
                     triggerClassName={styles.cardSecondary}
                     testId="exam-card-start-theory"
@@ -330,7 +348,7 @@ function ExamCard({
             instructions={null}
             paperType={paper.paperType ?? "objective"}
             ranking={ranking}
-            rankingExcluded={isPracticeMaterial(paper.sourceClassification) ? "practice" : null}
+            rankingExcluded={rankingExclusion(paper)}
             triggerClassName={styles.cardPrimary}
             testId="exam-card-start"
           />

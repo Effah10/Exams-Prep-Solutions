@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildExamCatalogueEntries, canAutoPair, fullExamMatchFingerprint } from "./full-exam-pairing.ts";
+import { buildExamCatalogueEntries, canAutoPair, fullExamMatchFingerprint, staffPairCompatible } from "./full-exam-pairing.ts";
 import type { StudentExamPaperWithMatch } from "./full-exam-pairing.ts";
 
 function paper(partial: Partial<StudentExamPaperWithMatch> & Pick<StudentExamPaperWithMatch, "id" | "paperType" | "subjectId" | "subjectName">): StudentExamPaperWithMatch {
@@ -147,6 +147,49 @@ test("candidate category and exam version must match, for automatic and staff pa
   assert.equal(canAutoPair(versionA, versionB), false);
   const sameVersion = paper({ id: "t3", paperType: "theory", subjectId: "s1", subjectName: "Social Studies", examVersion: "version a", questionCount: 10 });
   assert.equal(canAutoPair(versionA, sameVersion), true);
+});
+
+test("a staff pair is withheld once the papers disagree on year, body, examination, country or provenance", () => {
+  const objective = paper({ id: "o1", paperType: "objective", subjectId: "s1", subjectName: "Biology" });
+  const theory = paper({ id: "t1", paperType: "theory", subjectId: "s1", subjectName: "Biology", questionCount: 10 });
+  const pairs = [{ id: "p", objectivePaperId: "o1", theoryPaperId: "t1" }];
+  assert.equal(staffPairCompatible(objective, theory), true);
+  for (const change of [
+    { year: 2019 },
+    { examBody: "NECO" },
+    { examination: "SSCE" },
+    { countryCode: "NG" },
+    { sourceClassification: "practice_adaptation" as const },
+    { componentOnly: true },
+  ]) {
+    const changed = { ...theory, ...change };
+    assert.equal(staffPairCompatible(objective, changed), false, JSON.stringify(change));
+    assert.equal(buildExamCatalogueEntries([objective, changed], pairs).filter((e) => e.kind === "full_exam").length, 0);
+  }
+  // A field recorded on only one paper is not a conflict.
+  assert.equal(staffPairCompatible(objective, { ...theory, examBody: null, countryCode: null }), true);
+  assert.equal(staffPairCompatible(objective, { ...theory, sourceClassification: "official_past_paper" }), true);
+});
+
+test("component-only papers never pair, automatically or through staff", () => {
+  const objective = paper({ id: "o1", paperType: "objective", subjectId: "s1", subjectName: "English", componentOnly: true });
+  const theory = paper({ id: "t1", paperType: "theory", subjectId: "s1", subjectName: "English", questionCount: 10 });
+  assert.equal(fullExamMatchFingerprint(objective), null);
+  assert.equal(canAutoPair(objective, theory), false);
+  const staff = buildExamCatalogueEntries([objective, theory], [{ id: "p", objectivePaperId: "o1", theoryPaperId: "t1" }]);
+  assert.deepEqual(staff.map((e) => e.kind), ["single", "single"]);
+});
+
+test("a paper staff paired elsewhere is never auto-paired, even when that pairing is withheld", () => {
+  const objective = paper({ id: "o1", paperType: "objective", subjectId: "s1", subjectName: "Physics", staffPaired: true });
+  const theory = paper({ id: "t1", paperType: "theory", subjectId: "s1", subjectName: "Physics", questionCount: 10 });
+  assert.equal(canAutoPair(objective, theory), false);
+  assert.equal(buildExamCatalogueEntries([objective, theory]).filter((e) => e.kind === "full_exam").length, 0);
+  const listed = buildExamCatalogueEntries(
+    [{ ...objective, staffPaired: false }, theory, paper({ id: "t2", paperType: "theory", subjectId: "s1", subjectName: "Physics", year: 2018 })],
+    [{ id: "p", objectivePaperId: "o1", theoryPaperId: "t2" }],
+  );
+  assert.equal(listed.filter((e) => e.kind === "full_exam").length, 0);
 });
 
 test("existing mixed paper preferred over full-exam twin cards", () => {

@@ -1735,7 +1735,8 @@
       "questionsOnly": "{count, plural, one {# question} other {# questions}}",
       "provenance": {
         "practice_adaptation": "Adaptation d’entraînement · pas une épreuve officielle",
-        "independent_practice": "Série d’entraînement indépendante · pas une épreuve officielle"
+        "independent_practice": "Série d’entraînement indépendante · pas une épreuve officielle",
+        "component": "Une partie de l’examen · pas l’épreuve complète"
       },
       "totalDuration": "{duration} minutes au total"
     },
@@ -2438,6 +2439,7 @@
       "rankingTheory": "Les épreuves écrites ont un classement séparé des épreuves objectives.",
       "rankingExcludedSection": "S’entraîner sur une seule section ne compte pas pour les classements.",
       "rankingExcludedPractice": "Il s’agit de matériel d’entraînement : il ne compte pas pour les classements.",
+      "rankingExcludedComponent": "Il s’agit d’une partie de l’examen : elle ne compte pas pour les classements.",
       "starting": "Démarrage…",
       "begin": "Commencer",
       "cancel": "Annuler",

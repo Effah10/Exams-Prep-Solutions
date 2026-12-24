@@ -30,6 +30,10 @@ export type StudentExamPaper = StudentPaper & {
   candidateCategory?: "school" | "private" | null;
   /** Version or variant label; papers from different versions never form one Full exam. */
   examVersion?: string | null;
+  /** Published as one component (e.g. Paper 1 Part A) rather than the complete examination. */
+  componentOnly?: boolean;
+  /** Listed in a staff Full exam pairing; such papers are never auto-paired. */
+  staffPaired?: boolean;
   /** Published question split; mixed papers carry both. */
   objectiveCount?: number | null;
   theoryCount?: number | null;

@@ -132,6 +132,8 @@ export async function loadExamsCatalogue(): Promise<
           sourceClassification: parsePaperSourceClassification(p.sourceClassification),
           candidateCategory: p.candidateCategory === "school" || p.candidateCategory === "private" ? p.candidateCategory : null,
           examVersion: p.examVersion ? String(p.examVersion) : null,
+          componentOnly: p.componentOnly === true,
+          staffPaired: p.staffPaired === true,
           durationMinutes: p.durationMinutes == null ? null : Number(p.durationMinutes),
           instructions: null,
           questionCount: Number(p.questionCount) || 0,

@@ -1,4 +1,4 @@
-import type { StudentExamPaper } from "./types.ts";
+import { isPracticeMaterial, type StudentExamPaper } from "./types.ts";
 
 /** Identity fields used to match Objective + Theory into one Full exam. */
 export type FullExamMatchKey = {
@@ -50,7 +50,7 @@ function norm(value: string | null | undefined): string | null {
  * sitting must still pair. Use staff pairing when multiple variants remain ambiguous.
  */
 export function fullExamMatchFingerprint(paper: StudentExamPaperWithMatch): string | null {
-  if (paper.year == null || !paper.subjectId) return null;
+  if (paper.year == null || !paper.subjectId || paper.componentOnly) return null;
   const examBody = norm(paper.examBody);
   const examination = norm(paper.examination);
   const session = norm(paper.session);
@@ -70,16 +70,40 @@ export function fullExamMatchFingerprint(paper: StudentExamPaperWithMatch): stri
   ].join("|");
 }
 
-/** Staff links are honoured only within one sitting, candidate category and version. */
-function sameSitting(objective: StudentExamPaperWithMatch, theory: StudentExamPaperWithMatch): boolean {
+/** Both values recorded and different. A field recorded on only one paper is not a conflict. */
+function conflicts(a: string | number | null | undefined, b: string | number | null | undefined): boolean {
+  const x = typeof a === "number" ? String(a) : norm(a);
+  const y = typeof b === "number" ? String(b) : norm(b);
+  return x !== null && y !== null && x !== y;
+}
+
+/**
+ * Staff links are honoured only while both papers stay compatible: one sitting, candidate
+ * category and version, no conflicting year, body, examination or country, the same
+ * provenance, and neither paper published as a single component.
+ * Mirrors public.exam_full_exam_pair_compatible.
+ */
+export function staffPairCompatible(objective: StudentExamPaperWithMatch, theory: StudentExamPaperWithMatch): boolean {
   return (
-    norm(objective.session) === norm(theory.session) &&
+    objective.paperType === "objective" &&
+    theory.paperType === "theory" &&
+    objective.subjectId === theory.subjectId &&
+    (objective.session ?? null) === (theory.session ?? null) &&
     (objective.candidateCategory ?? null) === (theory.candidateCategory ?? null) &&
-    norm(objective.examVersion) === norm(theory.examVersion)
+    (norm(objective.examVersion) ?? "") === (norm(theory.examVersion) ?? "") &&
+    !conflicts(objective.year, theory.year) &&
+    !conflicts(objective.examBody, theory.examBody) &&
+    !conflicts(objective.examination, theory.examination) &&
+    !conflicts(objective.countryCode, theory.countryCode) &&
+    isPracticeMaterial(objective.sourceClassification) === isPracticeMaterial(theory.sourceClassification) &&
+    !conflicts(objective.sourceClassification, theory.sourceClassification) &&
+    !objective.componentOnly &&
+    !theory.componentOnly
   );
 }
 
 export function canAutoPair(a: StudentExamPaperWithMatch, b: StudentExamPaperWithMatch): boolean {
+  if (a.staffPaired || b.staffPaired) return false;
   const fa = fullExamMatchFingerprint(a);
   const fb = fullExamMatchFingerprint(b);
   return Boolean(fa && fb && fa === fb);
@@ -114,9 +138,8 @@ export function buildExamCatalogueEntries(
     const objective = byId.get(pair.objectivePaperId);
     const theory = byId.get(pair.theoryPaperId);
     if (!objective || !theory) continue;
-    if (objective.paperType !== "objective" || theory.paperType !== "theory") continue;
     // A May/June Objective never joins a Nov/Dec Theory, even when staff linked them earlier.
-    if (!sameSitting(objective, theory)) continue;
+    if (!staffPairCompatible(objective, theory)) continue;
     if (used.has(objective.id) || used.has(theory.id)) continue;
     used.add(objective.id);
     used.add(theory.id);
@@ -131,9 +154,11 @@ export function buildExamCatalogueEntries(
     });
   }
 
-  // 3) Auto-pair unique objective+theory matches.
-  const objectives = papers.filter((p) => p.paperType === "objective" && !used.has(p.id));
-  const theories = papers.filter((p) => p.paperType === "theory" && !used.has(p.id));
+  // 3) Auto-pair unique objective+theory matches. Papers staff paired elsewhere never auto-pair.
+  const staffListed = new Set(staffPairs.flatMap((pair) => [pair.objectivePaperId, pair.theoryPaperId]));
+  const autoEligible = (p: StudentExamPaperWithMatch) => !used.has(p.id) && !p.staffPaired && !staffListed.has(p.id);
+  const objectives = papers.filter((p) => p.paperType === "objective" && autoEligible(p));
+  const theories = papers.filter((p) => p.paperType === "theory" && autoEligible(p));
   const theoriesByKey = new Map<string, StudentExamPaperWithMatch[]>();
   for (const theory of theories) {
     const key = fullExamMatchFingerprint(theory);

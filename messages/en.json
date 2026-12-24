@@ -1735,7 +1735,8 @@
       "questionsOnly": "{count, plural, one {# question} other {# questions}}",
       "provenance": {
         "practice_adaptation": "Practice adaptation · not an official examination paper",
-        "independent_practice": "Independent practice set · not an official examination paper"
+        "independent_practice": "Independent practice set · not an official examination paper",
+        "component": "One part of the examination · not the complete paper"
       },
       "totalDuration": "{duration} minutes in total"
     },
@@ -2617,6 +2618,7 @@
       "rankingTheory": "Theory papers keep a separate leaderboard from objective papers.",
       "rankingExcludedSection": "Practising one section on its own does not count towards rankings.",
       "rankingExcludedPractice": "This is practice material, so it does not count towards rankings.",
+      "rankingExcludedComponent": "This is one part of the examination, so it does not count towards rankings.",
       "starting": "Starting…",
       "begin": "Start paper",
       "cancel": "Cancel",

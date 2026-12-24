@@ -51,7 +51,7 @@ export function StartPaperButton({
   followOnTheoryPaperId?: string | null;
   scope?: "objective" | "theory" | null;
   /** Why this attempt cannot enter official rankings, when it cannot. */
-  rankingExcluded?: "section" | "practice" | null;
+  rankingExcluded?: "component" | "section" | "practice" | null;
   triggerClassName?: string;
   testId?: string;
 }) {
@@ -78,7 +78,9 @@ export function StartPaperButton({
       setError(true);
     }
   });
-  const rankingNote = rankingExcluded === "practice"
+  const rankingNote = rankingExcluded === "component"
+    ? t("rankingExcludedComponent")
+    : rankingExcluded === "practice"
     ? t("rankingExcludedPractice")
     : rankingExcluded === "section"
       ? t("rankingExcludedSection")
