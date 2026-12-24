@@ -415,6 +415,34 @@ test("native Word fractions, powers and subscripts preserve order in explanation
   assert.equal(q9.unsupported.length, 0);
 });
 
+test("native Word roots, sums, functions, limits and bars convert; unknown accents stay flagged", () => {
+  const r = (text: string) => `<m:r><m:t>${text}</m:t></m:r>`;
+  const omml = (inner: string) => `<m:oMath>${inner}</m:oMath>`;
+  const root = omml(`<m:rad><m:radPr><m:degHide m:val="1"/></m:radPr><m:deg/><m:e>${r("b")}<m:sSup><m:e>${r("")}</m:e><m:sup>${r("2")}</m:sup></m:sSup>${r("-4ac")}</m:e></m:rad>`);
+  const cube = omml(`<m:rad><m:deg>${r("3")}</m:deg><m:e>${r("27")}</m:e></m:rad>`);
+  const sum = omml(`<m:nary><m:naryPr><m:chr m:val="\u2211"/></m:naryPr><m:sub>${r("i=1")}</m:sub><m:sup>${r("n")}</m:sup><m:e>${r("x")}</m:e></m:nary>`);
+  const sine = omml(`<m:func><m:fName>${r("sin")}</m:fName><m:e>${r("30°")}</m:e></m:func>`);
+  const limit = omml(`<m:func><m:fName><m:limLow><m:e>${r("lim")}</m:e><m:lim>${r("x→0")}</m:lim></m:limLow></m:fName><m:e>${r("f(x)")}</m:e></m:func>`);
+  const mean = omml(`<m:bar><m:barPr><m:pos m:val="top"/></m:barPr><m:e>${r("x")}</m:e></m:bar>`);
+  const unknownAccent = omml(`<m:acc><m:accPr><m:chr m:val="\u02d8"/></m:accPr><m:e>${r("x")}</m:e></m:acc>`);
+  const body = [
+    p("1. Evaluate the expressions below."),
+    p("A. one"), p("B. two"), p("C. three"), p("D. four"),
+    p("Answer: A"),
+    p("Explanation: ", undefined, `${root}<w:r><w:t>; </w:t></w:r>${cube}<w:r><w:t>; </w:t></w:r>${sum}<w:r><w:t>; </w:t></w:r>${sine}<w:r><w:t>; </w:t></w:r>${limit}<w:r><w:t>; </w:t></w:r>${mean}`),
+    p("2. Which accent is shown?", undefined, unknownAccent),
+    p("A. one"), p("B. two"), p("C. three"), p("D. four"),
+    p("Answer: B"),
+  ].join("");
+  const [q1, q2] = extract(docx(body, WORD_LISTS)).questions;
+  assert.equal(
+    q1.explanation,
+    String.raw`\(\sqrt{b^{2}-4ac}\); \(\sqrt[3]{27}\); \(\sum_{i=1}^{n}{x}\); \(\sin{30°}\); \(\lim_{x→0}{f(x)}\); \(x̅\)`,
+  );
+  assert.equal(q1.unsupported.length, 0);
+  assert.equal(q2.unsupported.some((item) => item.kind === "equation"), true);
+});
+
 test("Science-style paired Word fractions keep units in the explanation only", () => {
   const frac = (num: string, den: string) =>
     `<m:oMath><m:f><m:fPr><m:ctrlPr><w:rPr><w:rFonts w:ascii="Cambria Math"/></w:rPr></m:ctrlPr></m:fPr><m:num><m:r><m:t>${num}</m:t></m:r></m:num><m:den><m:r><m:t>${den}</m:t></m:r></m:den></m:f></m:oMath>`;
@@ -960,6 +988,33 @@ test("Q-prefixed essay stems beat bare numbered marking points and keep lettered
   assert.deepEqual(q6?.parts.map((part) => part.label), ["a", "b"]);
   assert.match(q6?.parts[1]?.prompt ?? "", /features of the Akan/i);
   assert.match(theory.extraction.questions.find((question) => question.sourceNumber === 7)?.prompt ?? "", /socio-economic problems/i);
+});
+
+test("Word-list letters under a 'the following:' stem are parts until an answer starts", () => {
+  const numbering = numberingXml([{ id: 12, levels: [["lowerLetter", "(%1)"]] }], [{ id: 120, abstract: 12 }]);
+  const body = [
+    p({ t: "THEORY", b: true }),
+    p("Q4. With the aid of diagrams, describe the formation of each of the following:"),
+    p("Orographic rainfall", [120, 0]),
+    p("Convectional rainfall", [120, 0]),
+    p("When warm, humid air is forced to climb a mountain barrier, it cools and condenses."),
+    p("Q5. Describe population distribution in India under the following headings:"),
+    p("Factors responsible", [120, 0]),
+    p("Advantages", [120, 0]),
+    p("Problems", [120, 0]),
+  ].join("");
+  const out = extractPaperDocx(docx(body, numbering));
+  assert.equal(out.status, "ok");
+  if (out.status !== "ok") return;
+  const theory = out.result.sections.find((section) => section.kind === "theory");
+  assert.ok(theory && theory.kind === "theory");
+  if (!theory || theory.kind !== "theory") return;
+  const [q4, q5] = theory.extraction.questions;
+  assert.deepEqual(q4?.parts.map((part) => part.prompt.trim()), ["Orographic rainfall", "Convectional rainfall"]);
+  assert.equal(q4?.suggestedAnswer?.heading ?? null, null);
+  assert.match(JSON.stringify(q4?.parts[1]?.suggestedAnswer ?? null), /mountain barrier/);
+  assert.deepEqual(q5?.parts.map((part) => part.prompt.trim()), ["Factors responsible", "Advantages", "Problems"]);
+  assert.ok(!q5?.warnings.some((warning) => warning.code === "ambiguous_boundary"));
 });
 
 test("theory extraction flags missing answers and embeds stimulus tables in the prompt", () => {

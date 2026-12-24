@@ -1,5 +1,5 @@
-import type { ImportBatchItemRecord, ImportSectionRecord } from "@/lib/import/import-batch-supabase";
-import { displayNumberForItem } from "@/lib/import/import-extraction-repair";
+import type { ImportBatchItemRecord, ImportSectionRecord } from "./import-batch-supabase.ts";
+import { displayNumberForItem } from "./import-extraction-repair.ts";
 
 export type ImportReviewScope = "all" | "objective" | "theory";
 
@@ -16,9 +16,15 @@ export function theorySourceSectionLabel(item: ImportBatchItemRecord): string | 
   return raw;
 }
 
+/** Group key for theory items without a source section; never shown as a heading. */
+export const UNSECTIONED_THEORY_KEY = "SECTION";
+
 export function theorySectionKey(item: ImportBatchItemRecord): string {
-  return theorySourceSectionLabel(item) ?? "SECTION";
+  return theorySourceSectionLabel(item) ?? UNSECTIONED_THEORY_KEY;
 }
+
+/** Labels such as "Theory" or "Essay test" only repeat the item kind. */
+const GENERIC_SECTION_LABEL = /^(?:theory|essay|objective|section)(?:\s+(?:questions?|test|section|paper))?$/i;
 
 export function itemKindScope(item: ImportBatchItemRecord): Exclude<ImportReviewScope, "all"> {
   return item.itemKind === "theory" ? "theory" : "objective";
@@ -39,7 +45,9 @@ export function formatItemIdentity(
     const section = theorySourceSectionLabel(item);
     if (section) return t("itemIdentityTheory", { section, number });
     const batchSection = sections.find((row) => row.id === item.sectionId);
-    const fallback = batchSection?.sourceLabel || batchSection?.sourceTitle;
+    const fallback = [batchSection?.sourceLabel, batchSection?.sourceTitle]
+      .map((value) => value?.trim() ?? "")
+      .find((value) => value && !GENERIC_SECTION_LABEL.test(value));
     if (fallback) return t("itemIdentityTheory", { section: fallback, number });
     return t("itemIdentityTheoryPlain", { number });
   }

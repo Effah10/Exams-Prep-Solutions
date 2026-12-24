@@ -47,6 +47,7 @@ import {
   formatItemIdentity,
   matchesReviewScope,
   theorySectionKey,
+  UNSECTIONED_THEORY_KEY,
   type ImportReviewScope,
 } from "@/lib/import/item-identity";
 import { UnsupportedContentPanel } from "@/components/admin/import/unsupported-content-panel";
@@ -448,7 +449,7 @@ export function ImportWorkspace({
     }
     return [...groups.entries()].map(([key, entries]) => ({
       key,
-      label: key.replace(/^SECTION\s+/i, "") || key,
+      label: key === UNSECTIONED_THEORY_KEY ? null : key.replace(/^SECTION\s+/i, "") || key,
       entries,
     }));
   }, [items, reviewScope]);

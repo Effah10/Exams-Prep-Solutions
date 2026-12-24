@@ -65,7 +65,18 @@ export function fullExamMatchFingerprint(paper: StudentExamPaperWithMatch): stri
     session,
     country ?? "",
     paper.sourceClassification ?? "",
+    paper.candidateCategory ?? "",
+    norm(paper.examVersion) ?? "",
   ].join("|");
+}
+
+/** Staff links are honoured only within one sitting, candidate category and version. */
+function sameSitting(objective: StudentExamPaperWithMatch, theory: StudentExamPaperWithMatch): boolean {
+  return (
+    norm(objective.session) === norm(theory.session) &&
+    (objective.candidateCategory ?? null) === (theory.candidateCategory ?? null) &&
+    norm(objective.examVersion) === norm(theory.examVersion)
+  );
 }
 
 export function canAutoPair(a: StudentExamPaperWithMatch, b: StudentExamPaperWithMatch): boolean {
@@ -105,7 +116,7 @@ export function buildExamCatalogueEntries(
     if (!objective || !theory) continue;
     if (objective.paperType !== "objective" || theory.paperType !== "theory") continue;
     // A May/June Objective never joins a Nov/Dec Theory, even when staff linked them earlier.
-    if (norm(objective.session) !== norm(theory.session)) continue;
+    if (!sameSitting(objective, theory)) continue;
     if (used.has(objective.id) || used.has(theory.id)) continue;
     used.add(objective.id);
     used.add(theory.id);

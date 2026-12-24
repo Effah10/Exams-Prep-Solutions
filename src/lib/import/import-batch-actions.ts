@@ -50,6 +50,13 @@ import {
 } from "@/lib/import/import-signed-storage";
 import { importSaveError, type ImportSaveError } from "@/lib/import/rpc-errors";
 import { extractAnswerKeyDocx, extractDocx, extractPaperDocx } from "@/lib/import/docx";
+import {
+  checkEnglishComponentUpload,
+  englishComponentPaper,
+  parseEnglishComponent,
+  parseExamStructure,
+  type EnglishComponent,
+} from "@/lib/content/exam-structure";
 import { extractQuestions } from "@/lib/import/docx/extract";
 import { chunkAnswerKeySource, parseAnswerKeyText } from "@/lib/import/answer-key";
 import { matchAnswerKeyToQuestions } from "@/lib/import/answer-match";
@@ -106,6 +113,12 @@ function importPath(batchId: string, query?: Record<string, string>) {
 function parseDeclaredContentKind(raw: FormDataEntryValue | string | null | undefined) {
   const value = String(raw ?? "").trim();
   return value === "objective" || value === "theory" || value === "mixed" ? value : null;
+}
+
+/** Re-extraction must route a stored source the same way its upload did. */
+function storedDeclaredKind(summary: unknown): "theory" | undefined {
+  const declared = summary && typeof summary === "object" ? (summary as Record<string, unknown>).declaredContentKind : null;
+  return declared === "theory" ? "theory" : undefined;
 }
 
 async function linkCompatibleSectionPaper(
@@ -250,7 +263,34 @@ export type ImportUploadState = {
     unmatchedQuestions: number;
     unmatchedAnswers: number;
   };
+  /** English component upload that was refused before staging. */
+  componentCheck?: {
+    detected: string | null;
+    evidence: string | null;
+    provenance: string | null;
+    outOfRange: number[];
+  };
 };
+
+async function loadComponentPaper(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  paperId: string | null,
+  component: EnglishComponent,
+) {
+  if (!paperId) return null;
+  const { data } = await supabase
+    .from("exam_papers")
+    .select("structure, source_classification, paper_number, status")
+    .eq("id", paperId)
+    .maybeSingle();
+  const structure = parseExamStructure(data?.structure);
+  if (!data || data.status === "archived" || !structure) return null;
+  const expectedProfile = englishComponentPaper(component) === 1 ? "english_language_paper1" : "english_language_paper2";
+  if (structure.profile !== expectedProfile || String(data.paper_number ?? "").trim() !== String(englishComponentPaper(component))) {
+    return null;
+  }
+  return { structure, source: (data.source_classification as string | null) ?? null };
+}
 
 async function duplicateExistingPayload(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
@@ -387,6 +427,12 @@ async function uploadImportDocxActionBody(_previous: ImportUploadState, formData
   if (kind === "unsupported") return { error: "unsupportedFormat" };
   // PDFs use signed private storage so they never cross the ~12 MB server-action body limit.
   if (kind === "pdf") return { error: "useSignedUpload" };
+  const examComponent = documentRole === "answers" ? null : parseEnglishComponent(formData.get("examComponent"));
+  const componentPaper = examComponent ? await loadComponentPaper(session.supabase, examPaperId, examComponent) : null;
+  if (examComponent && !componentPaper) return { error: "componentPaperMismatch" };
+  const declaredContentKind = examComponent
+    ? englishComponentPaper(examComponent) === 2 ? "theory" : "objective"
+    : parseDeclaredContentKind(formData.get("declaredContentKind"));
   // Answers-only documents must not auto-create an exam paper.
   const linkedPaperId = documentRole === "answers" ? null : examPaperId;
   const filename = safeImportFilename(originalName, kind);
@@ -444,7 +490,7 @@ async function uploadImportDocxActionBody(_previous: ImportUploadState, formData
     redirect(importPath(batchId));
   }
 
-  const extracted = extractPaperDocx(bytes);
+  const extracted = extractPaperDocx(bytes, { declaredKind: declaredContentKind === "theory" ? "theory" : undefined });
   if (extracted.status === "rejected") {
     logImportUploadFailure("parse", new Error(extracted.code));
     await removeImportSource(storagePath);
@@ -455,6 +501,35 @@ async function uploadImportDocxActionBody(_previous: ImportUploadState, formData
       metadata: { code: extracted.code, sha256, bytes: bytes.byteLength },
     });
     return { error: extracted.code, failureStage: "parse", referenceId: batchId };
+  }
+
+  if (examComponent && componentPaper) {
+    const check = checkEnglishComponentUpload({
+      component: examComponent,
+      structure: componentPaper.structure,
+      sourceNumbers: extracted.result.sections.flatMap((section) =>
+        section.kind === "objective"
+          ? section.extraction.questions.map((question) => question.sourceNumber)
+          : section.extraction.questions.map((question) => question.sourceNumber),
+      ),
+      documentText: extracted.result.documentHead ?? "",
+      paperSource: componentPaper.source,
+      confirmedMismatch: String(formData.get("confirmComponent") ?? "") === "1",
+    });
+    if (!check.ok) {
+      await removeImportSource(storagePath);
+      return {
+        error: check.error,
+        failureStage: "parse",
+        referenceId: batchId,
+        componentCheck: {
+          detected: check.detection.component,
+          evidence: check.detection.evidence,
+          provenance: check.provenance,
+          outOfRange: check.outOfRange ?? [],
+        },
+      };
+    }
   }
 
   const theoryDocument = paperHasTheorySection(extracted.result);
@@ -472,7 +547,6 @@ async function uploadImportDocxActionBody(_previous: ImportUploadState, formData
     }
   }
 
-  const declaredContentKind = parseDeclaredContentKind(formData.get("declaredContentKind"));
   const { error: createError } = await session.supabase
     .from("import_batches")
     .insert({
@@ -488,6 +562,7 @@ async function uploadImportDocxActionBody(_previous: ImportUploadState, formData
       source_kind: "docx",
       document_role: documentRole,
       paper_session: paperSession,
+      ...(examComponent ? { exam_component: examComponent } : {}),
     });
   if (createError) {
     if (!forceNew && isImportResumeShaConflict(createError)) {
@@ -2109,10 +2184,10 @@ async function loadObjectiveReparseQuestions(session: NonNullable<Awaited<Return
 }
 
 async function loadMixedRecoveryContext(session: NonNullable<Awaited<ReturnType<typeof editor>>>, batchId: string) {
-  const { data: batch } = await session.supabase.from("import_batches").select("storage_path").eq("id", batchId).maybeSingle();
+  const { data: batch } = await session.supabase.from("import_batches").select("storage_path, summary").eq("id", batchId).maybeSingle();
   if (!batch?.storage_path) return { error: "notFound" as const };
   const bytes = await downloadImportSource(batch.storage_path);
-  const paper = extractPaperDocx(bytes);
+  const paper = extractPaperDocx(bytes, { declaredKind: storedDeclaredKind(batch.summary) });
   if (paper.status === "rejected") return { error: (paper.code ?? "rejected") as string };
   const { count: sectionCount } = await session.supabase
     .from("import_batch_sections")
@@ -2399,7 +2474,7 @@ async function loadTheoryReprocessPlan(session: NonNullable<Awaited<ReturnType<t
     .maybeSingle();
   if (!batch?.storage_path) return { error: "notFound" as const };
   const bytes = await downloadImportSource(String(batch.storage_path));
-  const paper = extractPaperDocx(bytes);
+  const paper = extractPaperDocx(bytes, { declaredKind: storedDeclaredKind(batch.summary) });
   if (paper.status === "rejected") return { error: (paper.code ?? "rejected") as string };
   if (!paperHasTheorySection(paper.result)) return { error: "invalid" as const };
   const plan = buildPaperImportPlan(paper.result);

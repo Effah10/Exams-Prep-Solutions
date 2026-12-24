@@ -2962,6 +2962,13 @@
       "openTicketAria": "Ouvrir le ticket {reference} : {subject}",
       "emptyUnreadTitle": "Aucune réponse non lue",
       "emptyUnreadBody": "Lorsque le support répond, ces tickets apparaissent ici jusqu’à ce que vous les ouvriez."
+    },
+    "examLayout": {
+      "passage": "Texte",
+      "passageContinues": "Même texte que la question précédente.",
+      "ruleChoose": "Répondez à {pick, plural, one {une question} other {# questions}} sur les {count} de cette section.",
+      "ruleAll": "Répondez à toutes les questions de cette section (Q{from}–Q{to}).",
+      "wordCount": "{count, plural, one {# mot} other {# mots}}"
     }
   },
   "admin": {
@@ -6884,7 +6891,12 @@
         "configuration": "L’extraction PDF n’est pas configurée sur ce serveur.",
         "useSignedUpload": "Les PDF doivent utiliser le téléversement signé privé.",
         "paperContextConflict": "Resolve the paper detail conflict before continuing.",
-        "sessionRequired": "Sélectionnez la session d'examen avant de continuer."
+        "sessionRequired": "Sélectionnez la session d'examen avant de continuer.",
+        "componentPaperMismatch": "Ce composant doit être importé dans l’épreuve d’anglais correspondante (épreuve 1 pour les parties A et B, épreuve 2 pour les sections A, B et C).",
+        "componentRange": "Certains numéros de question sont hors de la plage du composant choisi. Choisissez le bon composant ou corrigez la numérotation.",
+        "componentMismatch": "Les titres du document indiquent un autre composant. Vérifiez la sélection ou confirmez pour continuer avec votre choix.",
+        "componentProvenance": "Le document se déclare matériel d’entraînement, mais l’épreuve est enregistrée comme épreuve officielle. Corrigez d’abord la provenance de l’épreuve.",
+        "componentEmpty": "Aucune question numérotée n’a été trouvée pour ce composant."
       },
       "savedNotOnPaper": "{count, plural, one {# question enregistrée n’est pas dans cette épreuve.} other {# questions enregistrées ne sont pas dans cette épreuve.}}",
       "openPaperCount": "{count, plural, =0 {Ouvrir l’épreuve · aucune question} one {Ouvrir l’épreuve · # question} other {Ouvrir l’épreuve · # questions}}",
@@ -7011,7 +7023,9 @@
       "duplicatePublishedPaperTitle": "Ce fichier est déjà sur une épreuve publiée",
       "duplicatePublishedPaperBody": "{filename} a déjà été importé pour {paper}. Ouvrez l’épreuve publiée au lieu de téléverser à nouveau.",
       "duplicatePublishedPaperView": "Voir l’épreuve publiée",
-      "duplicatePublishedPaperDismiss": "Choisir un autre fichier"
+      "duplicatePublishedPaperDismiss": "Choisir un autre fichier",
+      "studentPreview": "Aperçu élève",
+      "studentPreviewHint": "Affiché avec le même rendu que celui des élèves. Chaque repère et chaque énoncé n’apparaissent qu’une fois ; les réponses suggérées ne sont jamais montrées aux élèves pendant une épreuve."
     },
     "questionBank": {
       "untitledPaper": "Épreuve sans titre",
@@ -7330,7 +7344,11 @@
         "difficultyConfirmedHint": "L’enregistrement marquera ce classement comme vérifié.",
         "difficultyConfirm": "Marquer ce classement comme vérifié",
         "saveAndNext": "Save and next",
-        "savingAndNext": "Saving…"
+        "savingAndNext": "Saving…",
+        "figureDropHint": "Collez une image avec Ctrl+V ou déposez un fichier image ici.",
+        "figureRemoveConfirmLabel": "Confirmer la suppression de la figure",
+        "figureRemoveConfirm": "Supprimer la figure",
+        "figureRemoveCancel": "Conserver la figure"
       },
       "fieldErrors": {
         "subjectRequired": "Sélectionnez une matière.",
@@ -7635,6 +7653,210 @@
           "limitInvalid": "Saisissez un nombre entier supérieur ou égal à 1, ou laissez vide."
         }
       }
+    },
+    "englishBuilder": {
+      "title": "Générateur d’examen d’anglais",
+      "lead": "Ouvrez l’épreuve 1 et l’épreuve 2 d’un même examen, importez chaque composante et vérifiez ce qui est présent avant de publier. Les épreuves d’une autre année, session, catégorie de candidats ou version ne sont jamais combinées.",
+      "back": "Retour aux importations",
+      "entry": "Créer un examen d’anglais",
+      "entryHint": "Importez séparément les parties de l’épreuve 1 et les sections de l’épreuve 2 dans un même examen.",
+      "identityTitle": "Identité de l’examen",
+      "identityHint": "Les épreuves existantes ayant exactement cette identité sont réutilisées. Rien n’est créé deux fois.",
+      "fields": {
+        "country": "Code pays",
+        "examBody": "Organisme",
+        "examination": "Examen",
+        "year": "Année",
+        "session": "Session",
+        "candidateCategory": "Catégorie de candidats",
+        "examVersion": "Version (facultatif)",
+        "source": "Source"
+      },
+      "choose": "Choisir…",
+      "sessions": {
+        "may_june": "Mai/juin",
+        "nov_dec": "Nov./déc.",
+        "custom": "Aucune (épreuve personnalisée)"
+      },
+      "categories": {
+        "none": "Non précisée",
+        "school": "Candidats scolaires",
+        "private": "Candidats libres"
+      },
+      "versionPlaceholder": "Par exemple : Version 2",
+      "sources": {
+        "official_past_paper": "Épreuve officielle",
+        "practice_adaptation": "Adaptation d’entraînement",
+        "independent_practice": "Entraînement indépendant"
+      },
+      "open": "Ouvrir l’examen",
+      "opening": "Ouverture…",
+      "paper1": "Épreuve 1",
+      "paper2": "Épreuve 2",
+      "statuses": {
+        "draft": "Brouillon",
+        "published": "Publiée",
+        "archived": "Archivée"
+      },
+      "versionBadge": "Version {version}",
+      "checklistTitle": "Liste des composantes",
+      "checklist": {
+        "component": "Composante",
+        "range": "Questions",
+        "present": "Présentes",
+        "published": "Publiées",
+        "state": "État",
+        "rangeValue": "Q{from}–Q{to}",
+        "count": "{present} sur {expected}",
+        "complete": "Complète",
+        "missing": "Manquantes : {list}",
+        "notUploaded": "Non importée",
+        "componentScope": "Publiée comme composante"
+      },
+      "components": {
+        "p1_part_a": "Épreuve 1 · Partie A (Q1–50)",
+        "p1_part_b": "Épreuve 1 · Partie B Littérature (Q51–80)",
+        "p1_complete": "Épreuve 1 · Complète",
+        "p2_section_a": "Épreuve 2 · Section A Rédaction",
+        "p2_section_b": "Épreuve 2 · Section B Compréhension",
+        "p2_section_c": "Épreuve 2 · Section C Résumé",
+        "p2_complete": "Épreuve 2 · Complète"
+      },
+      "documentRole": "Le document contient",
+      "roles": {
+        "combined": "Questions et réponses",
+        "questions": "Questions seulement"
+      },
+      "file": "Document Word (.docx)",
+      "confirmMismatch": "Le document ressemble à {detected}. L’importer quand même dans cette composante.",
+      "uploadFailed": "Le document n’a pas pu être importé.",
+      "outOfRange": "Questions hors de cette composante : {list}.",
+      "uploaded": "Importé et mis en file pour vérification.",
+      "openReview": "Ouvrir la vérification",
+      "uploading": "Importation…",
+      "upload": "Importer la composante",
+      "toolsTitle": "Outils de l’épreuve",
+      "detectPassages": "Détecter les textes partagés",
+      "applySelection": "Appliquer les règles de réponse",
+      "selectionApplied": "Règle de réponse appliquée : {rule}.",
+      "rules": {
+        "answer_all": "Répondre à tout",
+        "answer_any": "Répondre au choix",
+        "required_plus_any": "Obligatoires plus un choix",
+        "none": "Aucune règle de réponse"
+      },
+      "publishComponents": "Limiter la publication aux composantes complètes",
+      "publishComplete": "Exiger l’épreuve complète",
+      "scopeComponent": "La publication est limitée aux composantes complètes. L’entraînement par composante n’est jamais classé.",
+      "scopeComplete": "La publication exige désormais l’épreuve complète.",
+      "openPaper": "Ouvrir l’épreuve",
+      "passagesStored": "{count, plural, =0 {Aucun texte enregistré} one {# texte enregistré} other {# textes enregistrés}}",
+      "scopeComponentShort": "Publication par composante",
+      "scopeCompleteShort": "Épreuve complète",
+      "passageFound": "Texte partagé par {count} questions (Q{first}–Q{last})",
+      "passageAfter": "Sur cette épreuve, les élèves voient le passage une seule fois, puis : {text}. Le texte de la banque de questions n'est pas modifié.",
+      "linkPassage": "Enregistrer une fois et lier",
+      "passageLinked": "Texte enregistré une fois et lié à {count} questions.",
+      "noPassages": "Aucun texte répété n’a été trouvé.",
+      "errors": {
+        "permission": "Vous n’avez pas l’autorisation de faire cela.",
+        "invalid": "Certaines informations sont manquantes ou invalides.",
+        "notFound": "Les épreuves de l’examen sont introuvables.",
+        "archived": "Les épreuves archivées ne peuvent pas être modifiées.",
+        "duplicate": "Une épreuve avec cette identité existe déjà sans la même catégorie de candidats ou version. Ouvrez plutôt cette épreuve.",
+        "structureInvalid": "La structure de l’examen n’est pas valide pour cette épreuve.",
+        "selectionUnsupported": "Cette structure n’a aucune règle de réponse à appliquer.",
+        "selectionInvalid": "La règle de réponse ne correspond pas aux questions de l’épreuve.",
+        "scopeInvalid": "Chaque question doit appartenir à une composante complète avant de limiter la publication.",
+        "notDraft": "Seules les épreuves en brouillon peuvent changer leur portée de publication.",
+        "passageChanged": "Les questions ont changé depuis la détection du texte. Relancez la détection.",
+        "passageShared": "Une de ces questions est déjà liée à un autre texte.",
+        "passageMismatch": "Le texte ne correspond plus aux questions. Relancez la détection.",
+        "saveFailed": "La modification n’a pas pu être enregistrée.",
+        "subjectMissing": "L’anglais n’est pas configuré comme matière.",
+        "sourceConflict": "Une épreuve existante de cet examen a déjà une autre source ou une source non confirmée. Modifiez d'abord sa source depuis la page de l'épreuve, puis rouvrez l'examen."
+      }
+    },
+    "theoryAudit": {
+      "title": "Audit de structure des questions ouvertes",
+      "lead": "Rapport en lecture seule des questions ouvertes dont la structure enregistrée peut s'afficher mal. Rien ne change avant que vous ayez prévisualisé et confirmé une réparation. Les tentatives, réponses, notes et barèmes ne sont jamais modifiés.",
+      "back": "Retour aux questions",
+      "entry": "Audit de structure des questions ouvertes",
+      "empty": "Aucun problème de structure n'a été trouvé.",
+      "results": "{count, plural, one {# question à vérifier} other {# questions à vérifier}}",
+      "question": "Question {number}",
+      "questionUnnumbered": "Question sans numéro",
+      "manualReview": "À vérifier dans l'éditeur de question.",
+      "columns": {
+        "question": "Question",
+        "paper": "Épreuve",
+        "issues": "Problèmes",
+        "action": "Action"
+      },
+      "status": {
+        "published": "Publiée",
+        "draft": "Brouillon"
+      },
+      "issues": {
+        "label_only_part": "La partie n'affiche que son repère",
+        "stem_repeats_part": "L'énoncé répète une partie",
+        "repeated_sibling_label": "Repère de partie répété",
+        "flat_structure_with_markers": "Parties écrites dans l'énoncé",
+        "stem_image_with_parts": "Image d'énoncé à côté des parties",
+        "missing_answer_mapping": "Partie sans réponse ni point de barème",
+        "missing_shared_passage": "Renvoie à un texte non rattaché"
+      },
+      "preview": "Prévisualiser la réparation",
+      "previewing": "Préparation de l'aperçu…",
+      "noRepair": "Aucune réparation automatique sûre n'existe pour cette question. Modifiez-la dans l'éditeur.",
+      "before": "Énoncé enregistré",
+      "after": "Énoncé après réparation",
+      "removedLabel": "Supprimé :",
+      "safety": "Seuls les paragraphes qui répètent les parties de cette question sont supprimés. Les parties, réponses, points de barème et tentatives précédentes restent inchangés.",
+      "publishedNote": "Cette question est publiée. La réparation crée une nouvelle version ; les tentatives précédentes conservent le texte affiché.",
+      "confirm": "J'ai vérifié l'aperçu et je veux appliquer cette réparation.",
+      "apply": "Appliquer la réparation",
+      "applying": "Application…",
+      "applied": "Réparation appliquée. La question est maintenant en version {version}.",
+      "errors": {
+        "permission": "Vous n'avez pas l'autorisation de modifier cette question.",
+        "notFound": "La question est introuvable.",
+        "changed": "La question a changé après l'aperçu. Prévisualisez de nouveau avant d'appliquer.",
+        "notDeterministic": "La réparation ne peut plus être appliquée automatiquement en toute sécurité. Modifiez plutôt la question.",
+        "failed": "L'audit n'a pas pu être effectué. Réessayez."
+      },
+      "stemOnlyRepeats": "Tout l'énoncé est une copie d'une partie ; il ne peut donc pas être supprimé automatiquement. Les élèves voient déjà ce texte une seule fois. Pour corriger la question enregistrée, modifiez-la dans l'éditeur de questions."
+    },
+    "examStructure": {
+      "title": "Structure de l'examen",
+      "lead": "Parties, sections et règles de réponse que les élèves voient pour cette épreuve. Modifier la structure ne change jamais les tentatives déjà commencées.",
+      "noStructure": "Aucune structure n'est définie. Les questions s'affichent en une seule liste.",
+      "outlineRow": "{part} · {section} · Q{from}–Q{to}",
+      "outlineChoose": "choisir {pick} sur {total}",
+      "profile": "Profil de structure",
+      "profiles": {
+        "none": "Aucune structure",
+        "english_language_paper1": "Anglais, épreuve 1 (objective, parties A et B)",
+        "english_language_paper2": "Anglais, épreuve 2 (rédaction, compréhension, résumé)",
+        "core_mathematics_paper1": "Mathématiques fondamentales, épreuve 1 (objective)",
+        "core_mathematics_paper2": "Mathématiques fondamentales, épreuve 2 (sections A et B)"
+      },
+      "params": {
+        "partATo": "La partie A se termine à la question",
+        "partBTo": "La partie B se termine à la question",
+        "essays": "Sujets de rédaction de la section A",
+        "essayPick": "Rédactions traitées par chaque élève",
+        "questions": "Questions objectives",
+        "sectionA": "Questions de la section A (toutes obligatoires)",
+        "sectionB": "Questions de la section B",
+        "sectionBPick": "Questions de la section B traitées par chaque élève"
+      },
+      "sourceUnconfirmed": "Non confirmée",
+      "sourceHint": "Seules les épreuves officielles confirmées sont présentées comme officielles aux élèves.",
+      "versionHint": "Les épreuves ne sont réunies en examen complet que si l'année, la session, la catégorie de candidats et la version correspondent.",
+      "save": "Enregistrer la structure",
+      "saving": "Enregistrement…",
+      "saved": "Structure de l'examen enregistrée."
     }
   },
   "validation": {

@@ -122,12 +122,17 @@ const TYPED_MAIN = /^\s*(?:Q(?:uestion)?\s*)?(\d{1,3})(?:[.)](?:\s+|(?=\([a-h]\)
  * The path is read literally, so each line lands at exactly the depth it names.
  */
 const COMPACT_PATH =
-  /^\s*(?:Q(?:uestion)?\s*)?(\d{1,3})\s*((?:\(\s*(?:[a-h]|[ivx]{1,5}|[IVX]{1,5}|[αβγδ])\s*\)\s*){1,4})(.*)$/;
+  /^\s*(?:Q(?:uestion)?\s*)?(\d{1,3})\s*((?:\(\s*(?:[a-h]|[ivx]{1,5}|[IVX]{1,5}|[αβγδ])\s*\)\s*){1,4})(?:[.:]\s*)?(.*)$/;
 /** Inline worked answers such as "Answer: …" or "Solution: …" that follow a prompt line. */
 const INLINE_ANSWER = /^\s*(?:suggested\s+|model\s+)?(?:answers?|ans|solutions?)\s*:\s*/i;
+/** "Answer:" or "Suggested answer:" alone on a line, introducing the worked answer below it. */
+const BARE_ANSWER_HEADING = /^(?:suggested\s+|sample\s+)?(?:answers?|solutions?)\s*:$/i;
 /** Explicit "QUESTION 2" / "THEORY QUESTION 3" headings used in some WASSCE packs. */
 const QUESTION_HEADING = /^\s*(?:THEORY\s+)?QUESTION\s+(\d{1,3})\b(?:\s*[:.\-–—]\s*|\s+|$)/i;
-const COMMAND = /\b(discuss|differentiate|define|explain|highlight|identify|justify|list|mention|outline|state|suggest|distinguish|calculate|express|draw|find|determine|solve)\b/i;
+const COMMAND = /\b(discuss|differentiate|define|explain|highlight|identify|justify|list|mention|outline|state|suggest|distinguish|calculate|express|draw|find|determine|solve|write|read|summari[sz]e|describe|prove|simplify|evaluate|construct|address|submit|contribute|compose|narrate|argue)\b/i;
+/** Section-level rubric such as "Read the following passage carefully and answer all the questions on it." */
+const SECTION_INSTRUCTION =
+  /^\s*(?:(?:read|study)\s+the\s+following\b.*\banswer\b.*\bquestions?\b|answer\s+(?:all|one|any|\w+)\s+(?:of\s+the\s+)?questions?\b)/i;
 /** Matches bare "THEORY"/"ESSAY TEST" and subject-prefixed titles like "Government 1993 - Theory". */
 const THEORY_HEADING =
   /^\s*(?:[\w .,'()/-]+?\s+)?(?:(?:19|20)\d{2}\s*[-–:]?\s*)?(?:THEORY|ESSAY)(?:\s+(?:TEST|QUESTIONS?))?\s*$/i;
@@ -383,6 +388,16 @@ function findMainQuestions(blocks: Block[]): MainQuestion[] {
     if (rank <= 0) return;
     const existing = byNumber.get(entry.number);
     const existingRank = ranks.get(entry.number) ?? 0;
+    // "6(a) …" after a "6. Read the passage …" stem is a part of that question, not its start;
+    // letting it win would orphan the stem and passage between questions.
+    const partOfEarlierStem = (later: MainQuestion, earlier: MainQuestion) =>
+      earlier.block.index < later.block.index && COMPACT_PATH.test(later.block.text) && !COMPACT_PATH.test(earlier.block.text);
+    if (existing && existingRank >= 1 && partOfEarlierStem(entry, existing)) return;
+    if (existing && rank >= 1 && partOfEarlierStem(existing, entry)) {
+      byNumber.set(entry.number, entry);
+      ranks.set(entry.number, rank);
+      return;
+    }
     // Higher-quality markers win; same rank keeps earliest so "QUESTION 6" owns the range.
     if (!existing || rank > existingRank || (rank === existingRank && entry.block.index < existing.block.index)) {
       byNumber.set(entry.number, entry);
@@ -456,6 +471,7 @@ function findMainQuestions(blocks: Block[]): MainQuestion[] {
           !QUESTION_HEADING.test(block.text) &&
           !/^SUGGESTED\s+SOLUTION\b/i.test(plain(block)) &&
           !/^MODEL\s+ANSWERS?\s*:?\s*$/i.test(plain(block)) &&
+          !SECTION_INSTRUCTION.test(plain(block)) &&
           (COMMAND.test(plain(block)) || plain(block).length >= 40),
       );
       if (start) {
@@ -811,7 +827,7 @@ function parseQuestion(
     // "Model Answer:" is a per-part heading in some science papers. It must not
     // lock the rest of the question the way SUGGESTED SOLUTION does, or later
     // lettered parts collapse into the previous answer.
-    if (/^MODEL\s+ANSWERS?\s*:?\s*$/i.test(answerHeadingText)) {
+    if (/^MODEL\s+ANSWERS?\s*:?\s*$/i.test(answerHeadingText) || (BARE_ANSWER_HEADING.test(answerHeadingText) && (rootPrompt.trim() || parts.length > 0))) {
       answerMode = true;
       if (activeLetter && activeLetter.parts.length > 1) active = activeLetter;
       addAnswer(active ?? { answer: rootAnswer, lastParagraph: rootLast }, contentBlock(block, "heading"));
@@ -835,10 +851,17 @@ function parseQuestion(
       const looksLikeAnswerHeading = !COMMAND.test(markerText) && allFormatted(block);
       const duplicateLabel = parts.some((part) => part.label === marker.label);
       // Word-list letters after a real part (e.g. Akan group names) are marking points, not new parts.
+      // Stems such as "Describe … each of the following:" or "… under:" introduce their parts.
+      const stemIntroducesParts =
+        /\bthe\s+following\b|\bunder\s*:|[:;]\s*$/i.test(rootPrompt.trim()) &&
+        !rootAnswer.heading &&
+        !rootAnswer.blocks.length &&
+        parts.every((part) => !part.answer.heading && !part.answer.blocks.length && part.parts.length === 0);
       const listAnswerAfterPart =
         fromList &&
         !COMMAND.test(markerText) &&
         !looksLikeTheoryPrompt(markerText) &&
+        !stemIntroducesParts &&
         (parts.length > 0 || Boolean(rootPrompt.trim() && COMMAND.test(rootPrompt)));
       if ((!fromList && looksLikeAnswerHeading) || listAnswerAfterPart || (duplicateLabel && !COMMAND.test(markerText))) {
         answerMode = true;

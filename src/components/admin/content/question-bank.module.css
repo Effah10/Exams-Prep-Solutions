@@ -719,6 +719,11 @@
   border-top: 1px solid var(--admin-border);
 }
 
+.figureDropActive {
+  outline: 2px dashed var(--admin-accent, currentColor);
+  outline-offset: 4px;
+}
+
 .figurePlacementGroup {
   display: flex;
   flex-wrap: wrap;

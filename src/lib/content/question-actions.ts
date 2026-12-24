@@ -140,11 +140,16 @@ export async function uploadQuestionFigureAction(
 
   let mime = file.type || "application/octet-stream";
   if (mime === "image/jpg") mime = "image/jpeg";
-  if (!FIGURE_MIME.has(mime)) return { error: "unsupportedFormat" };
+  if (!FIGURE_MIME.has(mime) && mime !== "application/octet-stream") return { error: "unsupportedFormat" };
+
+  let bytes = new Uint8Array(await file.arrayBuffer());
+  const { sniffFigureMime } = await import("@/lib/content/figure-signature");
+  const sniffed = sniffFigureMime(bytes);
+  if (!sniffed) return { error: "unsupportedFormat" };
+  mime = sniffed;
 
   try {
     const { importAssetObjectPath, uploadImportAsset, signImportAsset } = await import("@/lib/import/import-storage");
-    let bytes = new Uint8Array(await file.arrayBuffer());
     // WebP is accepted from paste/crop tools; convert to PNG for the import bucket allow-list.
     if (mime === "image/webp") {
       const sharp = (await import("sharp")).default;

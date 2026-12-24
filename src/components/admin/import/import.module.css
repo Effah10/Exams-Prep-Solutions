@@ -2151,6 +2151,38 @@ a.chip {
   background: var(--admin-surface);
 }
 
+details.theoryCard > summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+
+details.theoryCard > summary:focus-visible {
+  outline: 2px solid var(--admin-focus, currentColor);
+  outline-offset: 2px;
+  border-radius: 0.35rem;
+}
+
+.theoryPreviewTree {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.theoryPreviewPart {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.theoryPreviewPart[data-depth] {
+  padding-inline-start: 1rem;
+  border-inline-start: 2px solid var(--admin-border);
+}
+
+.theoryPreviewLabel {
+  margin: 0;
+  font-weight: 650;
+}
+
 .theoryPart {
   gap: 0.45rem;
 }

@@ -1,5 +1,6 @@
 import type { PracticeQuestionItem, PracticeReviewItem, PracticeSetupSnapshot } from "../practice/types.ts";
 import type { PaperSourceClassification } from "../../content/paper-source.ts";
+import type { AttemptLayout } from "../attempt-layout.ts";
 
 export { isPracticeMaterial, parsePaperSourceClassification, type PaperSourceClassification } from "../../content/paper-source.ts";
 
@@ -25,6 +26,10 @@ export type StudentExamPaper = StudentPaper & {
   countryCode?: string | null;
   /** Provenance; practice adaptations and independent practice sets are never official papers. */
   sourceClassification?: PaperSourceClassification | null;
+  /** School or private candidates; papers for different categories never form one Full exam. */
+  candidateCategory?: "school" | "private" | null;
+  /** Version or variant label; papers from different versions never form one Full exam. */
+  examVersion?: string | null;
   /** Published question split; mixed papers carry both. */
   objectiveCount?: number | null;
   theoryCount?: number | null;
@@ -84,6 +89,8 @@ export type PastPaperSession = {
   /** Present when the attempt uses separately timed sections. */
   section?: PastPaperSectionState | null;
   assetUrls?: Record<string, string>;
+  /** Frozen examination structure and shared passages, when the paper has them. */
+  layout?: AttemptLayout | null;
 };
 
 export type TheoryAnswerNode = {
@@ -184,6 +191,7 @@ export type TheoryPastPaperSession = {
   section?: PastPaperSectionState | null;
   /** Signed URLs for `eps-asset:…` figures in this session (server-built; not refetched client-side). */
   assetUrls?: Record<string, string>;
+  layout?: AttemptLayout | null;
 };
 
 export function isSectionedPastPaper(

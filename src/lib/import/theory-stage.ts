@@ -476,6 +476,19 @@ function missingPromptWarnings(question: ExtractedTheoryQuestion) {
     });
   }
   const walk = (parts: TheoryPart[], parent: string) => {
+    for (let index = 1; index < parts.length; index += 1) {
+      const previous = parts[index - 1].label.toLowerCase();
+      const current = parts[index].label.toLowerCase();
+      if (!/^[a-z]$/.test(previous) || !/^[a-z]$/.test(current)) continue;
+      if (current.charCodeAt(0) - previous.charCodeAt(0) > 1) {
+        const scope = parent ? `${parent}/` : "";
+        warnings.push({
+          code: `part_label_gap_${`${scope}${previous}_${current}`.replace(/[^a-z0-9]+/gi, "_")}`,
+          severity: "warning",
+          message: `Parts jump from (${previous}) to (${current})${parent ? ` under ${parent}` : ""}. Nothing was removed; check the source numbering before saving.`,
+        });
+      }
+    }
     for (const part of parts) {
       const key = parent ? `${parent}/${part.label}` : part.label;
       if (!part.prompt.trim()) {

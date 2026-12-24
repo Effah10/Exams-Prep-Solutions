@@ -9,6 +9,8 @@ import { MixedPastPaperResultsView } from "@/components/student/past-papers/mixe
 import { PracticeResultsView } from "@/components/student/practice/practice-results-view";
 import { TheoryResultsView } from "@/components/student/past-papers/theory-results-view";
 import { isMixedPastPaperSession, isTheoryPastPaper, skippedSectionB } from "@/lib/student/past-papers/types";
+import { questionLayout, questionTextForLayout } from "@/lib/student/attempt-layout";
+import type { PracticeQuestionSnapshot } from "@/lib/student/practice/types";
 import { studentRoutes } from "@/lib/constants/routes";
 import { studentSubjectDetailHref } from "@/lib/student/subjects-links";
 
@@ -43,6 +45,21 @@ export default async function PastPaperResultsPage({params}:{params:Promise<{att
       />
     );
   }
+  const layout = result.data.layout;
+  // Results show no separate passage, so only the repeated structure headings are hidden.
+  const withoutHeadings = <T extends { attemptQuestionId: string; question: PracticeQuestionSnapshot }>(item: T): T => ({
+    ...item,
+    question: {
+      ...item.question,
+      questionText: questionTextForLayout(item.question.questionText, {
+        ...questionLayout(layout, item.attemptQuestionId, item.question.sourceNumber ?? null),
+        passage: null,
+      }),
+    },
+  });
+  const session = layout
+    ? { ...result.data, questions: result.data.questions.map(withoutHeadings), review: result.data.review?.map(withoutHeadings) }
+    : result.data;
   return (
     <PracticeResultsView
       subjectName={subject?.name??t("subjectFallback")}
@@ -50,7 +67,7 @@ export default async function PastPaperResultsPage({params}:{params:Promise<{att
       practiseAgainHref={subjectHref}
       timingLabel={t("badge")}
       repeatLabel={t("backToPapers")}
-      session={result.data}
+      session={session}
       watermarkName={profile.fullName}
     />
   );

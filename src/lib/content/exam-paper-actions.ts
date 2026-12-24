@@ -679,7 +679,8 @@ export async function previewPaperStructureRecoveryAction(
   if (!supabase) return { error: "permission" };
 
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const extracted = extractPaperDocx(bytes);
+  const { data: paperRow } = await supabase.from("exam_papers").select("paper_type").eq("id", paperId).maybeSingle();
+  const extracted = extractPaperDocx(bytes, { declaredKind: paperRow?.paper_type === "theory" ? "theory" : undefined });
   if (extracted.status !== "ok") return { error: "extractFailed", detail: extracted.message };
 
   // Read-only preview: never writes to the database.

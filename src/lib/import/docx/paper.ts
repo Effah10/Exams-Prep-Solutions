@@ -30,7 +30,23 @@ export type PaperExtractionResult = {
     sectionKinds: PaperSection["kind"][];
     diagnostics?: ExtractionDiagnostics;
   };
+  /** Plain paragraph text from the start of the document, for heading-based checks only. */
+  documentHead?: string;
 };
+
+const DOCUMENT_HEAD_CHARS = 20000;
+
+function documentHead(blocks: Block[]): string {
+  let out = "";
+  for (const block of blocks) {
+    if (block.kind !== "paragraph") continue;
+    const text = block.text.trim();
+    if (!text) continue;
+    out += `${text}\n`;
+    if (out.length >= DOCUMENT_HEAD_CHARS) break;
+  }
+  return out.slice(0, DOCUMENT_HEAD_CHARS);
+}
 
 const objectiveHeading = (block: Block): block is Paragraph =>
   block.kind === "paragraph" && OBJECTIVE_SECTION_HEADING.test(block.text.trim());
@@ -79,13 +95,20 @@ function findImplicitTheoryStart(blocks: Block[]): Paragraph | null {
  * Prototype section router over the same validated Word blocks used by the production objective
  * importer. It does not mutate or persist anything.
  */
-export function extractPaperSections(blocks: Block[]): PaperExtractionResult {
+export function extractPaperSections(
+  blocks: Block[],
+  options: { declaredKind?: "objective" | "theory" } = {},
+): PaperExtractionResult {
   const objective = blocks.find(objectiveHeading) ?? null;
   const theory = blocks.find(theoryHeading) ?? null;
   const warnings: PaperExtractionResult["warnings"] = [];
   const sections: PaperSection[] = [];
 
-  if (objective && theory && objective.index < theory.index) {
+  // A component the administrator declared as theory (for example English Paper 2 Section A)
+  // has no "THEORY" heading of its own; the declaration routes it, headings still win.
+  if (!objective && !theory && options.declaredKind === "theory") {
+    sections.push({ kind: "theory", heading: null, extraction: extractTheory(blocks) });
+  } else if (objective && theory && objective.index < theory.index) {
     const objectiveBlocks = blocks.filter((block) => block.index < theory.index);
     const theoryBlocks = blocks.filter((block) => block.index >= theory.index);
     sections.push({
@@ -183,6 +206,7 @@ export function extractPaperSections(blocks: Block[]): PaperExtractionResult {
       theoryQuestions: sections.filter((section) => section.kind === "theory").reduce((total, section) => total + section.extraction.summary.questions, 0),
       sectionKinds,
     },
+    documentHead: documentHead(blocks),
   };
   result.summary.diagnostics = buildExtractionDiagnostics(blocks, result);
   return result;

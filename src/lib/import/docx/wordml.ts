@@ -328,10 +328,32 @@ function collectRuns(
 
 /** Convert the common, lossless subset of native Word OMML into readable linear maths. */
 function ommlText(node: XmlElement): string | null {
+  let lossy = false;
   const renderChildren = (el: XmlElement) => el.children.map((part) => typeof part === "string" ? part : render(part)).join("");
   const argument = (el: XmlElement, name: string) => {
     const value = child(el, name);
     return value ? renderChildren(value) : null;
+  };
+  const prop = (el: XmlElement, pr: string, name: string) => {
+    const props = child(el, pr);
+    return props ? child(props, name)?.attrs["m:val"] : undefined;
+  };
+  const flag = (el: XmlElement, pr: string, name: string) => {
+    const value = prop(el, pr, name);
+    return value !== undefined && value !== "0" && value !== "off" && value !== "false";
+  };
+  const functionName = (name: string) => {
+    const word = name.trim();
+    if (MATH_FUNCTION_WORDS.has(word)) return `\\${word}`;
+    return /^[A-Za-z]+$/.test(word) ? `\\operatorname{${word}}` : name;
+  };
+  // Accents and bars become combining marks; only plain characters can carry them faithfully.
+  const combine = (base: string | null, mark: string) => {
+    if (base == null || !base || /[\\{}^_]/.test(base)) {
+      lossy = true;
+      return "";
+    }
+    return Array.from(base).map((ch) => (/\s/.test(ch) ? ch : ch + mark)).join("");
   };
   const render = (el: XmlElement): string => {
     switch (el.name) {
@@ -344,7 +366,51 @@ function ommlText(node: XmlElement): string | null {
       case "m:sub":
       case "m:r":
       case "m:t":
+      case "m:box":
+      case "m:borderBox":
         return renderChildren(el);
+      case "m:rad": {
+        const radicand = argument(el, "m:e") ?? "";
+        const degree = flag(el, "m:radPr", "m:degHide") ? "" : (argument(el, "m:deg") ?? "").trim();
+        return degree ? `\\sqrt[${degree}]{${radicand}}` : `\\sqrt{${radicand}}`;
+      }
+      case "m:nary": {
+        const chr = prop(el, "m:naryPr", "m:chr") ?? "\u222b";
+        const operator = NARY_OPERATORS[chr] ?? chr;
+        const sub = flag(el, "m:naryPr", "m:subHide") ? "" : (argument(el, "m:sub") ?? "");
+        const sup = flag(el, "m:naryPr", "m:supHide") ? "" : (argument(el, "m:sup") ?? "");
+        return `${operator}${sub ? `_{${sub}}` : ""}${sup ? `^{${sup}}` : ""}{${argument(el, "m:e") ?? ""}}`;
+      }
+      case "m:func": {
+        const name = argument(el, "m:fName") ?? "";
+        return `${functionName(name)}{${argument(el, "m:e") ?? ""}}`;
+      }
+      case "m:limLow":
+      case "m:limUpp": {
+        const base = functionName(argument(el, "m:e") ?? "");
+        const limit = argument(el, "m:lim") ?? "";
+        return `${base}${el.name === "m:limLow" ? "_" : "^"}{${limit}}`;
+      }
+      case "m:fName":
+      case "m:lim":
+      case "m:deg":
+        return renderChildren(el);
+      case "m:acc": {
+        const chr = prop(el, "m:accPr", "m:chr") ?? "\u0302";
+        const mark = ACCENT_MARKS[chr];
+        if (!mark) {
+          lossy = true;
+          return "";
+        }
+        return combine(argument(el, "m:e"), mark);
+      }
+      case "m:bar":
+        return combine(argument(el, "m:e"), prop(el, "m:barPr", "m:pos") === "top" ? "\u0305" : "\u0332");
+      case "m:eqArr":
+        return el.children
+          .filter((part): part is XmlElement => isElement(part) && part.name === "m:e")
+          .map((part) => renderChildren(part))
+          .join(" \\\\ ");
       case "m:f": {
         const numerator = argument(el, "m:num");
         const denominator = argument(el, "m:den");
@@ -385,12 +451,25 @@ function ommlText(node: XmlElement): string | null {
   };
   const output = render(node).replace(/\u200b/g, "").trim();
   const hasUnknownContent = (() => {
-    const supported = new Set(["m:oMath", "m:oMathPara", "m:e", "m:num", "m:den", "m:sup", "m:sub", "m:r", "m:t", "m:f", "m:sSup", "m:sSub", "m:sSubSup", "m:d", "m:rPr", "m:fPr", "m:dPr", "m:ctrlPr"]);
-    const walk = (el: XmlElement): boolean => el.children.some((part) => isElement(part) && !part.name.endsWith("Pr") && (!supported.has(part.name) || walk(part)));
+    const walk = (el: XmlElement): boolean => el.children.some((part) => isElement(part) && !part.name.endsWith("Pr") && (!OMML_SUPPORTED.has(part.name) || walk(part)));
     return walk(node);
   })();
-  return output && !hasUnknownContent ? output : null;
+  return output && !hasUnknownContent && !lossy ? output : null;
 }
+
+const OMML_SUPPORTED = new Set([
+  "m:oMath", "m:oMathPara", "m:e", "m:num", "m:den", "m:sup", "m:sub", "m:r", "m:t", "m:f", "m:sSup", "m:sSub", "m:sSubSup", "m:d",
+  "m:rad", "m:deg", "m:nary", "m:func", "m:fName", "m:limLow", "m:limUpp", "m:lim", "m:acc", "m:bar", "m:box", "m:borderBox", "m:eqArr",
+]);
+const MATH_FUNCTION_WORDS = new Set(["sin", "cos", "tan", "cot", "sec", "csc", "log", "ln", "exp", "lim", "max", "min", "det", "mod"]);
+const NARY_OPERATORS: Record<string, string> = { "\u2211": "\\sum", "\u220f": "\\prod", "\u222b": "\\int" };
+const ACCENT_MARKS: Record<string, string> = {
+  "\u0302": "\u0302", "^": "\u0302",
+  "\u0304": "\u0304", "\u00af": "\u0304", "\u0305": "\u0305",
+  "\u0307": "\u0307", "\u0308": "\u0308",
+  "\u0303": "\u0303", "~": "\u0303",
+  "\u20d7": "\u20d7", "\u2192": "\u20d7",
+};
 
 function descendantsNamed(el: XmlElement, name: string): boolean {
   for (const c of el.children) {

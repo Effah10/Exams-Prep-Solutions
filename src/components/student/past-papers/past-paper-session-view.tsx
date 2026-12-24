@@ -9,6 +9,8 @@ import { useTranslations } from "next-intl";
 import { RichContent } from "@/components/content/rich-content";
 import { TheoryPartTree, TheoryStem } from "@/components/content/theory-question-content";
 import { Dialog } from "@/components/ui/dialog";
+import { ExamSectionHeading, PassageSplit } from "@/components/student/exam/exam-layout";
+import { questionLayout, questionTextForLayout } from "@/lib/student/attempt-layout";
 import {
   AnswerSaveStatus,
   ObjectiveQuestionCard,
@@ -972,9 +974,21 @@ export function PastPaperSessionView({
                 </section>
               );
             }
+            const layout = questionLayout(
+              initialSession.layout,
+              question.attemptQuestionId,
+              question.question.sourceNumber ?? null,
+              session.questions[abs - 1]?.attemptQuestionId,
+            );
+            const pageLayout = pairOffset === 0 || !layout.passageContinues
+              ? layout
+              : { ...layout, passage: null };
+            const showHeading = pairOffset === 0 || Boolean(layout.position?.firstInSection);
             return (
+              <div key={question.attemptQuestionId}>
+              {showHeading ? <ExamSectionHeading layout={layout} /> : null}
+              <PassageSplit layout={pageLayout}>
               <ObjectiveQuestionCard
-            key={question.attemptQuestionId}
                 headingId={paging.headingId(visiblePos)}
                 heading={[
                   t("progress", { current: position, total: sectionTotal }),
@@ -998,7 +1012,7 @@ export function PastPaperSessionView({
                     {question.flagged ? t("flagged") : t("flag")}
                   </button>
                 }
-            questionText={question.question.questionText}
+            questionText={questionTextForLayout(question.question.questionText, layout)}
             groupLabel={t("questionLabel", { number: position })}
             options={question.question.options}
                 optionState={(optionId) =>
@@ -1020,6 +1034,8 @@ export function PastPaperSessionView({
                   </p>
                 ) : null}
               </ObjectiveQuestionCard>
+              </PassageSplit>
+              </div>
             );
           })}
           <div className={styles.questionFoot}>

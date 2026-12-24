@@ -135,6 +135,20 @@ test("ambiguous matches stay separate unless staff-paired", () => {
   assert.equal(staff.find((e) => e.kind === "single" && e.paper.id === "o2")?.kind, "single");
 });
 
+test("candidate category and exam version must match, for automatic and staff pairs", () => {
+  const school = paper({ id: "o1", paperType: "objective", subjectId: "s1", subjectName: "Social Studies", candidateCategory: "school" });
+  const privateTheory = paper({ id: "t1", paperType: "theory", subjectId: "s1", subjectName: "Social Studies", candidateCategory: "private", questionCount: 10 });
+  assert.equal(canAutoPair(school, privateTheory), false);
+  const staffAcrossCategories = buildExamCatalogueEntries([school, privateTheory], [{ id: "pair1", objectivePaperId: "o1", theoryPaperId: "t1" }]);
+  assert.equal(staffAcrossCategories.filter((e) => e.kind === "full_exam").length, 0);
+
+  const versionA = paper({ id: "o2", paperType: "objective", subjectId: "s1", subjectName: "Social Studies", examVersion: "Version A" });
+  const versionB = paper({ id: "t2", paperType: "theory", subjectId: "s1", subjectName: "Social Studies", examVersion: "Version B", questionCount: 10 });
+  assert.equal(canAutoPair(versionA, versionB), false);
+  const sameVersion = paper({ id: "t3", paperType: "theory", subjectId: "s1", subjectName: "Social Studies", examVersion: "version a", questionCount: 10 });
+  assert.equal(canAutoPair(versionA, sameVersion), true);
+});
+
 test("existing mixed paper preferred over full-exam twin cards", () => {
   const mixed = paper({ id: "m1", paperType: "mixed", subjectId: "s1", subjectName: "Social Studies", questionCount: 60 });
   const objective = paper({ id: "o1", paperType: "objective", subjectId: "s1", subjectName: "Social Studies" });

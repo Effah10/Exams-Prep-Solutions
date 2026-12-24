@@ -1,5 +1,6 @@
 import "server-only";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { parseAttemptLayout } from "@/lib/student/attempt-layout";
 import { applyScoreBreakdown, parsePastPaperSession, parseTheoryAssessmentResult } from "./parse";
 import { isMixedPastPaperSession, isTheoryPastPaper, parsePaperSourceClassification, skippedSectionB, type AnyPastPaperSession, type StudentExamPaper, type StudentPaper } from "./types";
 export type SubjectPapersResult = {status:"ok"; entitled:boolean; papers:StudentPaper[]}|{status:"unavailable"|"error"};
@@ -64,6 +65,12 @@ export async function loadPastPaperSession(attemptId:string): Promise<{status:"o
         };
       }
     }
+    const { data: layout, error: layoutError } = await supabase.rpc("student_attempt_layout", { p_attempt_id: attemptId });
+    if (layoutError) {
+      if (layoutError.code !== "PGRST202") console.error("student_attempt_layout failed", { code: layoutError.code });
+    } else {
+      parsed = { ...parsed, layout: parseAttemptLayout(layout) };
+    }
     try {
       if (isTheoryPastPaper(parsed)) {
         const { signTheorySessionAssets } = await import("@/lib/content/sign-eps-assets");
@@ -123,6 +130,8 @@ export async function loadExamsCatalogue(): Promise<
           session: p.session ? String(p.session) : null,
           countryCode: p.countryCode ? String(p.countryCode) : null,
           sourceClassification: parsePaperSourceClassification(p.sourceClassification),
+          candidateCategory: p.candidateCategory === "school" || p.candidateCategory === "private" ? p.candidateCategory : null,
+          examVersion: p.examVersion ? String(p.examVersion) : null,
           durationMinutes: p.durationMinutes == null ? null : Number(p.durationMinutes),
           instructions: null,
           questionCount: Number(p.questionCount) || 0,
