@@ -36,6 +36,20 @@ async function fileFromClipboard(): Promise<File | null> {
   return null;
 }
 
+function imageFromTransfer(data: DataTransfer | null): File | null {
+  if (!data) return null;
+  for (const file of Array.from(data.files)) {
+    if (file.type.startsWith("image/")) return file;
+  }
+  for (const item of Array.from(data.items ?? [])) {
+    if (item.kind === "file" && item.type.startsWith("image/")) {
+      const file = item.getAsFile();
+      if (file) return file;
+    }
+  }
+  return null;
+}
+
 function workingField(draft: QuestionDraft) {
   return draft.questionType === "objective" ? "explanation" : "modelAnswer";
 }
@@ -77,6 +91,8 @@ export function QuestionFiguresField({
   const [description, setDescription] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [enlarged, setEnlarged] = useState<string | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
 
   const figures = useMemo(
     () =>
@@ -205,15 +221,36 @@ export function QuestionFiguresField({
                   >
                     {t("figurePaste")}
                   </button>
-                  <button
-                    type="button"
-                    className={styles.iconButton}
-                    disabled={pending}
-                    aria-label={t("figureRemove")}
-                    onClick={() => onChange(applyFigureChange(draft, figure, null))}
-                  >
-                    <Trash2 aria-hidden="true" size={17} />
-                  </button>
+                  {confirmRemove === `${figure.placement}:${figure.lineIndex}` ? (
+                    <span className={styles.figureActions} role="group" aria-label={t("figureRemoveConfirmLabel")}>
+                      <button
+                        type="button"
+                        className={c.buttonSecondary}
+                        disabled={pending}
+                        data-testid="question-figure-remove-confirm"
+                        onClick={() => {
+                          setConfirmRemove(null);
+                          onChange(applyFigureChange(draft, figure, null));
+                        }}
+                      >
+                        {t("figureRemoveConfirm")}
+                      </button>
+                      <button type="button" className={c.buttonSecondary} onClick={() => setConfirmRemove(null)}>
+                        {t("figureRemoveCancel")}
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className={styles.iconButton}
+                      disabled={pending}
+                      aria-label={t("figureRemove")}
+                      data-testid="question-figure-remove"
+                      onClick={() => setConfirmRemove(`${figure.placement}:${figure.lineIndex}`)}
+                    >
+                      <Trash2 aria-hidden="true" size={17} />
+                    </button>
+                  )}
                 </div>
               </li>
             );
@@ -223,7 +260,30 @@ export function QuestionFiguresField({
         <p className={styles.previewNote}>{t("figuresEmpty")}</p>
       )}
 
-      <div className={styles.figureAdd}>
+      <div
+        className={cn(styles.figureAdd, dragging && styles.figureDropActive)}
+        data-testid="question-figure-drop"
+        onPaste={(event) => {
+          const file = imageFromTransfer(event.clipboardData);
+          if (!file || pending) return;
+          event.preventDefault();
+          upload(file);
+        }}
+        onDragOver={(event) => {
+          if (!Array.from(event.dataTransfer.types).includes("Files")) return;
+          event.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(event) => {
+          setDragging(false);
+          const file = imageFromTransfer(event.dataTransfer);
+          if (!file) return;
+          event.preventDefault();
+          if (!pending) upload(file);
+        }}
+      >
+        <p className={c.hint}>{t("figureDropHint")}</p>
         <label className={styles.figureAlt}>
           <span>{t("figureDescription")}</span>
           <input

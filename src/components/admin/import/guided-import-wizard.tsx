@@ -200,6 +200,7 @@ export function GuidedImportWizard({
   const tImport = useTranslations("admin.import");
   const tErrors = useTranslations("admin.import.errors");
   const papersT = useTranslations("admin.examPapers");
+  const tEnglish = useTranslations("admin.englishBuilder");
   const locale = useLocale();
   const router = useRouter();
   const [step, setStep] = useState<1 | 2>(1);
@@ -618,6 +619,12 @@ export function GuidedImportWizard({
               search={{ label: t("searchSubjects"), noMatches: t("noSubjectMatches"), searchFrom: 6 }}
               onChange={(value) => updateActive({ subjectId: value })}
             />
+            {!targetPaper && /^english language$/i.test(subjectName.trim()) ? (
+              <p className={common.hint} data-testid="english-builder-entry">
+                {tEnglish("entryHint")}{" "}
+                <Link href={`${adminRoutes.questionImport}/english`}>{tEnglish("entry")}</Link>
+              </p>
+            ) : null}
           </div>
           <div>
             <label id="gi-exam-label" htmlFor="gi-exam" className={common.label}>

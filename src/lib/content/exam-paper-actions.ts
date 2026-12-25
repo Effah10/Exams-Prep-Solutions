@@ -35,6 +35,7 @@ import {
 import { parsePublication } from "@/lib/content/exam-paper-supabase";
 import { findUnresolvedAnswerShapedGroups } from "@/lib/content/theory-guide-repair";
 import { isUuid } from "@/lib/content/question-rules";
+import { parsePaperSourceClassification } from "@/lib/content/paper-source";
 import { isImportHarnessActive, loadHarnessDb } from "@/lib/import/harness-loader";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -420,6 +421,38 @@ export async function setExamPaperSessionsAction(input: {
   return { ok: true, updated: Number(row.updated) || 0, unchanged: Number(row.unchanged) || 0 };
 }
 
+export type SetExamPaperSourceResult =
+  | { ok: true; updated: number; unchanged: number }
+  | { ok: false; error: "permission" | "invalid" | "archived" | "notFound" | "saveFailed" };
+
+/** Record whether papers are official past papers, practice adaptations or independent practice sets. */
+export async function setExamPaperSourceAction(input: {
+  paperIds: string[];
+  classification: string;
+}): Promise<SetExamPaperSourceResult> {
+  const ids = [...new Set((Array.isArray(input.paperIds) ? input.paperIds : []).filter((id) => isUuid(id)))];
+  const classification = parsePaperSourceClassification(input.classification);
+  if (!ids.length || ids.length > 100 || !classification) return { ok: false, error: "invalid" };
+  const supabase = await client("content.edit");
+  if (!supabase) return { ok: false, error: "permission" };
+  const { data, error } = await supabase.rpc("admin_set_exam_paper_source_classification", {
+    p_paper_ids: ids,
+    p_classification: classification,
+  });
+  if (error) {
+    if (error.code === "42501") return { ok: false, error: "permission" };
+    if ((error.message ?? "").includes("PAPER_ARCHIVED")) return { ok: false, error: "archived" };
+    if (error.code === "P0002") return { ok: false, error: "notFound" };
+    if (error.code === "22023") return { ok: false, error: "invalid" };
+    return { ok: false, error: "saveFailed" };
+  }
+  refresh();
+  for (const id of ids) revalidatePath(`${papersHome()}/${id}`);
+  revalidatePath("/student/exams");
+  const row = (data ?? {}) as { updated?: number; unchanged?: number };
+  return { ok: true, updated: Number(row.updated) || 0, unchanged: Number(row.unchanged) || 0 };
+}
+
 export async function bulkSetExamPaperStatusAction(input: {
   paperIds: string[];
   status: "archived" | "draft";
@@ -646,7 +679,8 @@ export async function previewPaperStructureRecoveryAction(
   if (!supabase) return { error: "permission" };
 
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const extracted = extractPaperDocx(bytes);
+  const { data: paperRow } = await supabase.from("exam_papers").select("paper_type").eq("id", paperId).maybeSingle();
+  const extracted = extractPaperDocx(bytes, { declaredKind: paperRow?.paper_type === "theory" ? "theory" : undefined });
   if (extracted.status !== "ok") return { error: "extractFailed", detail: extracted.message };
 
   // Read-only preview: never writes to the database.

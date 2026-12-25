@@ -115,11 +115,24 @@ type MutablePart = {
 };
 
 const SECTION_HEADING = /^SECTION\s+([A-Z0-9]+)\b/i;
-/** Typed stems such as "1. …", "2.(a) …", "Q1. …", or "Question 2. …". */
-const TYPED_MAIN = /^\s*(?:Q(?:uestion)?\s*)?(\d{1,3})[.)](?:\s+|(?=\([a-h]\)))(.+)$/i;
+/** Typed stems such as "1. …", "2.(a) …", "1(a) …", "Q1. …", or "Question 2. …". */
+const TYPED_MAIN = /^\s*(?:Q(?:uestion)?\s*)?(\d{1,3})(?:[.)](?:\s+|(?=\([a-h]\)))|(?=\([a-h]\)))(.+)$/i;
+/**
+ * Compact part paths written on every line, e.g. "5(a)(i) …" or "11(a)(ii)(I) …".
+ * The path is read literally, so each line lands at exactly the depth it names.
+ */
+const COMPACT_PATH =
+  /^\s*(?:Q(?:uestion)?\s*)?(\d{1,3})\s*((?:\(\s*(?:[a-h]|[ivx]{1,5}|[IVX]{1,5}|[αβγδ])\s*\)\s*){1,4})(?:[.:]\s*)?(.*)$/;
+/** Inline worked answers such as "Answer: …" or "Solution: …" that follow a prompt line. */
+const INLINE_ANSWER = /^\s*(?:suggested\s+|model\s+)?(?:answers?|ans|solutions?)\s*:\s*/i;
+/** "Answer:" or "Suggested answer:" alone on a line, introducing the worked answer below it. */
+const BARE_ANSWER_HEADING = /^(?:suggested\s+|sample\s+)?(?:answers?|solutions?)\s*:$/i;
 /** Explicit "QUESTION 2" / "THEORY QUESTION 3" headings used in some WASSCE packs. */
 const QUESTION_HEADING = /^\s*(?:THEORY\s+)?QUESTION\s+(\d{1,3})\b(?:\s*[:.\-–—]\s*|\s+|$)/i;
-const COMMAND = /\b(discuss|differentiate|define|explain|highlight|identify|justify|list|mention|outline|state|suggest|distinguish|calculate|express|draw)\b/i;
+const COMMAND = /\b(discuss|differentiate|define|explain|highlight|identify|justify|list|mention|outline|state|suggest|distinguish|calculate|express|draw|find|determine|solve|write|read|summari[sz]e|describe|prove|simplify|evaluate|construct|address|submit|contribute|compose|narrate|argue)\b/i;
+/** Section-level rubric such as "Read the following passage carefully and answer all the questions on it." */
+const SECTION_INSTRUCTION =
+  /^\s*(?:(?:read|study)\s+the\s+following\b.*\banswer\b.*\bquestions?\b|answer\s+(?:all|one|any|\w+)\s+(?:of\s+the\s+)?questions?\b)/i;
 /** Matches bare "THEORY"/"ESSAY TEST" and subject-prefixed titles like "Government 1993 - Theory". */
 const THEORY_HEADING =
   /^\s*(?:[\w .,'()/-]+?\s+)?(?:(?:19|20)\d{2}\s*[-–:]?\s*)?(?:THEORY|ESSAY)(?:\s+(?:TEST|QUESTIONS?))?\s*$/i;
@@ -245,6 +258,20 @@ function leadingMarkers(text: string): Marker[] {
   return markers;
 }
 
+/**
+ * "(α) Mendeleev; (β) Linnaeus; (γ) Aristotle" on one line is three sibling parts.
+ * Only Greek markers in sequence after the first are split, so other brackets stay intact.
+ */
+function splitInlineGreek(firstLabel: string, text: string): [string, string][] {
+  const order = "αβγδ";
+  const pieces = text.split(/\s*\(\s*([αβγδ])\s*\)\s*/);
+  if (pieces.length < 3) return [[firstLabel, text]];
+  const labels = [firstLabel, ...pieces.filter((_, index) => index % 2 === 1)];
+  const inSequence = labels.every((label, index) => index === 0 || order.indexOf(label) === order.indexOf(labels[index - 1]) + 1);
+  if (!inSequence) return [[firstLabel, text]];
+  return labels.map((label, index) => [label, pieces[index * 2].trim()]);
+}
+
 function listMarker(block: Paragraph): Marker | null {
   const format = block.list?.format;
   if (!format || !block.list) return null;
@@ -361,6 +388,16 @@ function findMainQuestions(blocks: Block[]): MainQuestion[] {
     if (rank <= 0) return;
     const existing = byNumber.get(entry.number);
     const existingRank = ranks.get(entry.number) ?? 0;
+    // "6(a) …" after a "6. Read the passage …" stem is a part of that question, not its start;
+    // letting it win would orphan the stem and passage between questions.
+    const partOfEarlierStem = (later: MainQuestion, earlier: MainQuestion) =>
+      earlier.block.index < later.block.index && COMPACT_PATH.test(later.block.text) && !COMPACT_PATH.test(earlier.block.text);
+    if (existing && existingRank >= 1 && partOfEarlierStem(entry, existing)) return;
+    if (existing && rank >= 1 && partOfEarlierStem(existing, entry)) {
+      byNumber.set(entry.number, entry);
+      ranks.set(entry.number, rank);
+      return;
+    }
     // Higher-quality markers win; same rank keeps earliest so "QUESTION 6" owns the range.
     if (!existing || rank > existingRank || (rank === existingRank && entry.block.index < existing.block.index)) {
       byNumber.set(entry.number, entry);
@@ -434,6 +471,7 @@ function findMainQuestions(blocks: Block[]): MainQuestion[] {
           !QUESTION_HEADING.test(block.text) &&
           !/^SUGGESTED\s+SOLUTION\b/i.test(plain(block)) &&
           !/^MODEL\s+ANSWERS?\s*:?\s*$/i.test(plain(block)) &&
+          !SECTION_INSTRUCTION.test(plain(block)) &&
           (COMMAND.test(plain(block)) || plain(block).length >= 40),
       );
       if (start) {
@@ -472,6 +510,196 @@ function paperSuggestions(blocks: Block[]): PaperSuggestion[] {
     if (/instructions?/i.test(text)) set("instructions", text, block.index);
   }
   return fields.map((field) => found.get(field) ?? { field, value: null, source: "missing" });
+}
+
+function compactPath(text: string, number: number): { labels: string[]; consumed: number } | null {
+  const match = COMPACT_PATH.exec(text);
+  if (!match || Number(match[1]) !== number) return null;
+  const labels = [...match[2].matchAll(/\(\s*([^)\s]+)\s*\)/g)].map((item) => item[1]);
+  if (!/^[a-h]$/.test(labels[0] ?? "")) return null;
+  return { labels, consumed: match[0].length - match[3].length };
+}
+
+/** True when this question's parts are written as compact paths ("1(a) …", "5(b)(ii) …"). */
+function usesCompactPaths(entry: MainQuestion, range: Block[]): boolean {
+  return range.some((block) => block.kind === "paragraph" && compactPath(block.text, entry.number) !== null);
+}
+
+/**
+ * Deterministic parse for compact-path questions. Every labelled line names its full
+ * path, so parts are placed by that path instead of guessed from command verbs.
+ * Missing intermediate levels (e.g. "5(a)" when only "5(a)(i)" is written) become
+ * grouping parts without their own text.
+ */
+function parseCompactQuestion(
+  entry: MainQuestion,
+  range: Block[],
+  sequence: number,
+  section: string | null,
+): ExtractedTheoryQuestion {
+  const questionWarnings: TheoryWarning[] = [];
+  const unsupported: Unsupported[] = [];
+  const rootAnswer: MutableAnswer = { heading: null, blocks: [] };
+  const parts: MutablePart[] = [];
+  let rootPrompt = "";
+  const rootPromptParagraphs: number[] = [];
+  let rootLast = entry.block.index;
+  let current: MutablePart | null = null;
+  let currentPath: string[] = [];
+  let answering = false;
+
+  const target = () => current ?? { answer: rootAnswer, lastParagraph: rootLast };
+  /** "(b) …" or "(ii) …" without the question number continues from the current path. */
+  const relativePath = (markers: Marker[]): string[] | null => {
+    const depth = { letter: 0, roman: 1, greek: 2 }[markers[0].level];
+    if (depth > currentPath.length) return null;
+    return [...currentPath.slice(0, depth), ...markers.map((marker) => marker.label)];
+  };
+  const pushAnswer = (block: TheoryContentBlock) => {
+    const into = target();
+    into.answer.blocks.push(block);
+    into.lastParagraph = block.paragraph;
+  };
+  const appendPrompt = (text: string, paragraph: number) => {
+    if (current) {
+      current.prompt = current.prompt ? `${current.prompt}\n${text}` : text;
+      current.promptParagraphs.push(paragraph);
+      current.lastParagraph = paragraph;
+    } else {
+      rootPrompt = rootPrompt ? `${rootPrompt}\n${text}` : text;
+      rootPromptParagraphs.push(paragraph);
+    }
+  };
+  const placePart = (labels: string[], prompt: string, paragraph: number) => {
+    let siblings = parts;
+    let node: MutablePart | null = null;
+    labels.forEach((label, depth) => {
+      const leaf = depth === labels.length - 1;
+      const existing = siblings.find((part) => part.label.toLowerCase() === label.toLowerCase());
+      if (existing && leaf && existing.prompt.trim()) {
+        questionWarnings.push({
+          code: "ambiguous_boundary",
+          severity: "warning",
+          message: `Paragraph ${paragraph} repeats the part label ${entry.number}(${labels.join(")(")}). Confirm whether it continues the earlier part.`,
+          paragraphs: [existing.firstParagraph, paragraph],
+        });
+      }
+      node = existing ?? newPart(label, "", paragraph);
+      if (!existing) siblings.push(node);
+      siblings = node.parts;
+    });
+    const leaf = node as MutablePart | null;
+    if (!leaf) return;
+    if (prompt.trim()) {
+      leaf.prompt = leaf.prompt.trim() ? `${leaf.prompt}\n${prompt}` : prompt;
+      if (!leaf.promptParagraphs.includes(paragraph)) leaf.promptParagraphs.push(paragraph);
+    }
+    leaf.lastParagraph = paragraph;
+    current = leaf;
+    currentPath = labels;
+  };
+
+  for (const block of range) {
+    rootLast = block.index;
+    if (block.kind === "table") {
+      unsupported.push(...block.unsupported);
+      const tableText = String(block.text ?? "").trim();
+      if (block.unsupported.length || !tableText) {
+        questionWarnings.push({
+          code: "unsupported_content",
+          severity: "error",
+          message: `Review table at paragraph ${block.index}. Some cell content or merges could not be reproduced.`,
+          paragraphs: [block.index],
+        });
+      }
+      if (answering) pushAnswer(contentBlock(block));
+      else if (tableText) appendPrompt(`\n${tableText}\n`, block.index);
+      continue;
+    }
+
+    unsupported.push(...block.unsupported);
+    if (block.unsupported.length) {
+      questionWarnings.push({ code: "unsupported_content", severity: "error", message: unsupportedParagraphMessage(block), paragraphs: [block.index] });
+    }
+
+    if (!plain(block)) {
+      if (block.mediaRefs.length && answering) {
+        pushAnswer(contentBlock(block, "list_item"));
+      } else if (block.mediaRefs.length) {
+        const holder = current as MutablePart | null;
+        if (holder) {
+          holder.promptParagraphs.push(block.index);
+          holder.lastParagraph = block.index;
+        } else {
+          rootPromptParagraphs.push(block.index);
+        }
+      }
+      continue;
+    }
+
+    const path = compactPath(block.text, entry.number);
+    if (path) {
+      answering = false;
+      placePart(path.labels, runsToRich(dropChars(block.runs, path.consumed)), block.index);
+      continue;
+    }
+
+    const markers = leadingMarkers(block.text);
+    const resumesParts = !answering || (markers[0]?.level === "letter" && (COMMAND.test(block.text) || /\?/.test(block.text)));
+    const relative = markers.length && resumesParts ? relativePath(markers) : null;
+    if (relative) {
+      answering = false;
+      placePart(relative, runsToRich(dropChars(block.runs, markers.at(-1)!.consumed)), block.index);
+      continue;
+    }
+
+    const inlineAnswer = INLINE_ANSWER.exec(block.text);
+    if (inlineAnswer) {
+      answering = true;
+      pushAnswer(contentBlock(block, "paragraph", dropChars(block.runs, inlineAnswer[0].length)));
+      continue;
+    }
+
+    if (answering) {
+      pushAnswer(contentBlock(block));
+      continue;
+    }
+
+    const typed = block.index === entry.block.index ? TYPED_MAIN.exec(block.text) : null;
+    appendPrompt(runsToRich(typed ? dropChars(block.runs, typed[0].length - typed[2].length) : block.runs), block.index);
+  }
+
+  const frozenParts = parts.map(freezePart);
+  const rootSuggestedAnswer = answerFrom(rootAnswer);
+  const hasAnswer = Boolean(rootSuggestedAnswer) || frozenParts.some(function answered(part): boolean {
+    return Boolean(part.suggestedAnswer) || part.parts.some(answered);
+  });
+  if (!hasAnswer) {
+    questionWarnings.push({ code: "missing_suggested_answer", severity: "warning", message: "No suggested answer was detected for this question." });
+  }
+
+  const question: ExtractedTheoryQuestion = {
+    sequence,
+    sourceNumber: entry.number,
+    sourceLabel: entry.label,
+    numbering: "typed",
+    section,
+    prompt: rootPrompt,
+    promptParagraphs: rootPromptParagraphs,
+    parts: frozenParts,
+    suggestedAnswer: rootSuggestedAnswer,
+    warnings: questionWarnings,
+    unsupported,
+    source: { startParagraph: entry.block.index, endParagraph: rootLast },
+    reviewStatus: "needs_confirmation",
+  };
+  attachTheoryRecoverableAssets(question, range);
+  question.reviewStatus = question.warnings.some((warning) => warning.severity === "error")
+    ? "blocked"
+    : question.warnings.some((warning) => warning.severity === "warning")
+      ? "needs_attention"
+      : "needs_confirmation";
+  return question;
 }
 
 function parseQuestion(
@@ -581,6 +809,15 @@ function parseQuestion(
     const targetHasAnswer = Boolean(active ? active.answer.heading || active.answer.blocks.length : rootAnswer.heading || rootAnswer.blocks.length);
 
     const answerHeadingText = plain(block).trim();
+    const inlineAnswer = INLINE_ANSWER.exec(block.text);
+    if (inlineAnswer && plain(block).length > inlineAnswer[0].trim().length) {
+      // "Answer: …" on its own line is the worked answer to the prompt above, never student text.
+      answerMode = true;
+      const target = active ?? { answer: rootAnswer, lastParagraph: rootLast };
+      target.answer.blocks.push(contentBlock(block, "paragraph", dropChars(block.runs, inlineAnswer[0].length)));
+      target.lastParagraph = block.index;
+      continue;
+    }
     if (/^SUGGESTED\s+SOLUTION\b/i.test(answerHeadingText)) {
       answerMode = true;
       explicitAnswerSection = true;
@@ -590,7 +827,7 @@ function parseQuestion(
     // "Model Answer:" is a per-part heading in some science papers. It must not
     // lock the rest of the question the way SUGGESTED SOLUTION does, or later
     // lettered parts collapse into the previous answer.
-    if (/^MODEL\s+ANSWERS?\s*:?\s*$/i.test(answerHeadingText)) {
+    if (/^MODEL\s+ANSWERS?\s*:?\s*$/i.test(answerHeadingText) || (BARE_ANSWER_HEADING.test(answerHeadingText) && (rootPrompt.trim() || parts.length > 0))) {
       answerMode = true;
       if (activeLetter && activeLetter.parts.length > 1) active = activeLetter;
       addAnswer(active ?? { answer: rootAnswer, lastParagraph: rootLast }, contentBlock(block, "heading"));
@@ -614,10 +851,17 @@ function parseQuestion(
       const looksLikeAnswerHeading = !COMMAND.test(markerText) && allFormatted(block);
       const duplicateLabel = parts.some((part) => part.label === marker.label);
       // Word-list letters after a real part (e.g. Akan group names) are marking points, not new parts.
+      // Stems such as "Describe … each of the following:" or "… under:" introduce their parts.
+      const stemIntroducesParts =
+        /\bthe\s+following\b|\bunder\s*:|[:;]\s*$/i.test(rootPrompt.trim()) &&
+        !rootAnswer.heading &&
+        !rootAnswer.blocks.length &&
+        parts.every((part) => !part.answer.heading && !part.answer.blocks.length && part.parts.length === 0);
       const listAnswerAfterPart =
         fromList &&
         !COMMAND.test(markerText) &&
         !looksLikeTheoryPrompt(markerText) &&
+        !stemIntroducesParts &&
         (parts.length > 0 || Boolean(rootPrompt.trim() && COMMAND.test(rootPrompt)));
       if ((!fromList && looksLikeAnswerHeading) || listAnswerAfterPart || (duplicateLabel && !COMMAND.test(markerText))) {
         answerMode = true;
@@ -666,8 +910,9 @@ function parseQuestion(
         ? active
         : (activeLetter?.parts.at(-1) as MutablePart | undefined) ?? activeLetter;
       if (parent) {
-        const child = newPart(marker.label, markerText, block.index);
-        parent.parts.push(child);
+        for (const [label, text] of splitInlineGreek(marker.label, markerText)) {
+          parent.parts.push(newPart(label, text, block.index));
+        }
         continue;
       }
     }
@@ -1166,7 +1411,10 @@ export function extractTheory(blocks: Block[], metadataBlocks: Block[] = blocks)
     const end = nextSection ?? nextMain;
     const range = blocks.filter((block) => block.index >= main.block.index && block.index < end);
     const section = [...sectionHeadings].reverse().find(({ heading: sectionHeading }) => sectionHeading.index < main.block.index);
-    return parseQuestion(main, range, index + 1, section ? `SECTION ${section.label}${section.title ? ` — ${plain(section.title)}` : ""}` : null);
+    const sectionLabel = section ? `SECTION ${section.label}${section.title ? ` — ${plain(section.title)}` : ""}` : null;
+    return usesCompactPaths(main, range)
+      ? parseCompactQuestion(main, range, index + 1, sectionLabel)
+      : parseQuestion(main, range, index + 1, sectionLabel);
   });
 
   return {

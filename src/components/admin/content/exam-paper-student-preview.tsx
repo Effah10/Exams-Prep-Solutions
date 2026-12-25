@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { RichContent } from "@/components/content/rich-content";
+import { TheoryPartTree, TheoryStem, type TheoryContentNode } from "@/components/content/theory-question-content";
 import { Banner, PageHead } from "@/components/admin/content/content-parts";
 import { adminRoutes } from "@/lib/constants/routes";
 import type { ExamPaperRecord } from "@/lib/content/exam-paper-rules";
@@ -12,6 +13,22 @@ import adminStyles from "./exam-paper-preview.module.css";
 import { PreviewObjectiveCard } from "./preview-objective-card";
 
 type Part = { id: string; parent_part_id: string | null; source_label: string; prompt: string; marks: number | null };
+
+function theoryPreviewNodes(parts: Part[]): TheoryContentNode[] {
+  const depth = (part: Part): number => {
+    const parent = parts.find((candidate) => candidate.id === part.parent_part_id);
+    return parent ? depth(parent) + 1 : 1;
+  };
+  return parts.map((part, index) => ({
+    key: part.id,
+    parentKey: part.parent_part_id,
+    label: part.source_label,
+    prompt: part.prompt,
+    marks: part.marks,
+    depth: depth(part),
+    displayOrder: index,
+  }));
+}
 
 export async function ExamPaperStudentPreview({ paper, section, page }: {
   paper: ExamPaperRecord; section?: string; page?: string;
@@ -78,23 +95,20 @@ export async function ExamPaperStudentPreview({ paper, section, page }: {
             options={(options.data ?? []).filter((option) => option.question_id === member.questionId)
               .map((option) => ({ id: option.option_label, label: option.option_label, text: option.option_text }))} />
         );
-        const questionParts = (parts.data ?? []).filter((part) => part.question_id === member.questionId);
-        function renderParts(parent: string | null): React.ReactNode {
-          const children = questionParts.filter((part) => part.parent_part_id === parent);
-          return children.length ? <ol>{children.map((part: Part) => (
-            <li key={part.id}>
-              <p><strong>{part.source_label}</strong>{part.marks == null ? null : ` · ${admin("previewMarks", { count: part.marks })}`}</p>
-              <RichContent source={part.prompt} resolveAssetUrl={resolveAssetUrl} />
-              {renderParts(part.id)}
-            </li>
-          ))}</ol> : null;
-        }
+        const nodes = theoryPreviewNodes((parts.data ?? []).filter((part) => part.question_id === member.questionId));
         return (
           <section className={styles.panel} key={member.questionId} data-testid="paper-preview-question">
             <h2 className={styles.questionNumber}>{heading}</h2>
             {member.marks == null ? null : <p>{admin("previewMarks", { count: member.marks })}</p>}
-            {question ? <RichContent source={question.question_text} resolveAssetUrl={resolveAssetUrl} /> : <Banner tone="error">{admin("loadError")}</Banner>}
-            {isTheory ? renderParts(null) : null}
+            {question ? <TheoryStem stem={question.question_text} nodes={nodes} resolveAssetUrl={resolveAssetUrl} /> : <Banner tone="error">{admin("loadError")}</Banner>}
+            {isTheory ? (
+              <TheoryPartTree
+                nodes={nodes}
+                classNames={{ tree: styles.theoryTree, part: styles.theoryPart, label: styles.theoryLabel, prompt: styles.theoryPrompt }}
+                resolveAssetUrl={resolveAssetUrl}
+                labelText={(node) => [`(${node.label})`, node.marks == null ? "" : admin("previewMarks", { count: node.marks })].filter(Boolean).join(" · ")}
+              />
+            ) : null}
           </section>
         );
       })}

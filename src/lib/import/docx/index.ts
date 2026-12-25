@@ -29,9 +29,14 @@ export function extractDocx(input: Uint8Array, options: ExtractOptions & { limit
 }
 
 /** Local prototype for mixed/objective/theory section extraction. It uses the production reader and limits. */
-export function extractPaperDocx(input: Uint8Array, options: { limits?: ZipLimits } = {}): PaperDocxExtraction {
+export function extractPaperDocx(
+  input: Uint8Array,
+  options: { limits?: ZipLimits; declaredKind?: "objective" | "theory" } = {},
+): PaperDocxExtraction {
   const read = readDocxBlocks(input, options.limits);
-  return read.status === "rejected" ? read : { status: "ok", result: extractPaperSections(read.blocks) };
+  return read.status === "rejected"
+    ? read
+    : { status: "ok", result: extractPaperSections(read.blocks, { declaredKind: options.declaredKind }) };
 }
 
 const ANSWER_THEORY_STOP = /^\s*(?:THEORY|ESSAY|SECTION\s+B|PAPER\s+2)\b/i;

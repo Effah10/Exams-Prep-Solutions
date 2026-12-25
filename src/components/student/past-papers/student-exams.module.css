@@ -85,6 +85,11 @@
   color: white;
 }
 
+.formatSwitchBtn:focus-visible {
+  outline: 2px solid var(--student-navy);
+  outline-offset: 2px;
+}
+
 .resultCount {
   margin: 0;
   margin-left: auto;
@@ -151,6 +156,13 @@
   color: var(--student-ink);
   font-size: 0.9rem;
   font-weight: 650;
+}
+
+.provenance {
+  margin: 0;
+  color: var(--student-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
 }
 
 .details {
@@ -382,11 +394,6 @@
   letter-spacing: 0;
 }
 
-.mobileHint {
-  color: var(--student-muted);
-  font-size: 0.82rem;
-}
-
 .typeBadge {
   display: inline-flex;
   margin-right: 0;
@@ -406,15 +413,6 @@
 
 .typeBadge[data-type="full"] {
   background: color-mix(in srgb, var(--student-green, #1c7a45) 16%, transparent);
-}
-
-.mobileHint {
-  margin: 0;
-}
-
-.mobileHint a {
-  color: var(--student-navy);
-  font-weight: 650;
 }
 
 @container exams (min-width: 34rem) {
@@ -442,8 +440,7 @@
 :global([data-student-shell="true"][data-theme="dark"]) .head h1,
 :global([data-student-shell="true"][data-theme="dark"]) .card h2,
 :global([data-student-shell="true"][data-theme="dark"]) .state h2,
-:global([data-student-shell="true"][data-theme="dark"]) .subject,
-:global([data-student-shell="true"][data-theme="dark"]) .mobileHint a {
+:global([data-student-shell="true"][data-theme="dark"]) .subject {
   color: var(--student-ink);
 }
 
@@ -473,6 +470,10 @@
   border-color: var(--student-green);
   background: var(--student-green);
   color: #06120c;
+}
+
+:global([data-student-shell="true"][data-theme="dark"]) .formatSwitchBtn:focus-visible {
+  outline-color: var(--student-green);
 }
 
 :global([data-student-shell="true"][data-theme="dark"]) .cardSecondary:hover {

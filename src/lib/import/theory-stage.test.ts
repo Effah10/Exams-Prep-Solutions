@@ -138,6 +138,24 @@ test("a part-only question keeps its source label and warns instead of rejecting
   assert.equal(plan.theoryItems[0]?.warnings.some((warning) => warning.code.startsWith("missing_part_prompt_")), true);
 });
 
+test("a gap in lettered parts keeps the source labels and asks for review", () => {
+  const question = theoryQuestion();
+  const second = structuredClone(question.parts[0]!);
+  second.label = "c";
+  second.parts = [];
+  question.parts.push(second);
+  const plan = buildPaperImportPlan({
+    format: "paper-sections-prototype-v1",
+    sections: [{ kind: "theory", heading: { text: "THEORY", paragraph: 1 }, extraction: { ...theoryResult(), questions: [question] } }],
+    warnings: [],
+    contentKind: "theory",
+    summary: { objectiveQuestions: 0, theoryQuestions: 1, sectionKinds: ["theory"] },
+  });
+  const gap = plan.theoryItems[0]?.warnings.find((warning) => warning.code.startsWith("part_label_gap_"));
+  assert.equal(gap?.code, "part_label_gap_a_c");
+  assert.deepEqual(plan.theoryItems[0]?.extracted.parts.map((part) => part.label), ["a", "c"]);
+});
+
 test("theory trees use stable nested keys and keep suggestions out of the rubric", () => {
   const tree = theoryTreeFromQuestion(theoryQuestion());
   assert.equal(tree.parts[0]?.stableKey, "a");

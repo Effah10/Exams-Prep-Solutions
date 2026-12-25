@@ -7,8 +7,11 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { RichContent } from "@/components/content/rich-content";
+import { TheoryPartTree, TheoryStem } from "@/components/content/theory-question-content";
 import { buildResolveAssetUrl } from "@/lib/content/eps-assets";
+import { ExamSectionHeading, PassageSplit, showsWordCount, WordCount } from "@/components/student/exam/exam-layout";
 import { StudentExamWatermark, studentExamWatermarkHost } from "@/components/student/exam/student-exam-watermark";
+import { questionLayout, questionTextForLayout } from "@/lib/student/attempt-layout";
 import { Dialog } from "@/components/ui/dialog";
 import { flagPastPaperQuestionAction, saveTheoryResponseAction, setTheorySelectionAction, submitPastPaperAction } from "@/lib/student/past-papers/actions";
 import { pastPaperResultsHref } from "@/lib/student/past-papers/links";
@@ -50,12 +53,6 @@ function includedKey(attemptId: string) {
 
 function responseText(responses: TheoryResponseMap, key: string) {
   return responses[key]?.text ?? "";
-}
-
-function childrenOf(nodes: TheoryAnswerNode[], parentKey: string | null) {
-  return nodes
-    .filter((node) => node.parentKey === parentKey)
-    .sort((left, right) => left.displayOrder - right.displayOrder || left.key.localeCompare(right.key));
 }
 
 function restoredSession(initialSession: TheoryPastPaperSession, fixtureMode: boolean) {
@@ -161,6 +158,12 @@ function TheoryPastPaperSessionBody({
     [initialSession.assetUrls],
   );
   const current = session.questions[index];
+  const currentLayout = questionLayout(
+    initialSession.layout,
+    current.attemptQuestionId,
+    current.question.sourceNumber,
+    session.questions[index - 1]?.attemptQuestionId,
+  );
   const selectionTarget = theorySelectionTarget(session.paper, session.questions.length);
   const choosesQuestions = session.paper.questionSelectionRule === "answer_any" || session.paper.questionSelectionRule === "required_plus_any";
   const selectionReady = !choosesQuestions || counts.selected === selectionTarget;
@@ -395,28 +398,25 @@ function TheoryPastPaperSessionBody({
 
   const minutes = remaining == null ? "—" : `${Math.floor(remaining / 60000)}:${String(Math.floor((remaining % 60000) / 1000)).padStart(2, "0")}`;
   const saveLabel = saveState === "saving" ? t("saving") : saveState === "saved" ? t("saveSaved") : saveState === "failed" ? t("saveFailed") : "";
-  const roots = childrenOf(current.question.nodes, null);
-
-  function renderNode(node: TheoryAnswerNode) {
-    const nested = childrenOf(current.question.nodes, node.key);
-    const label = [node.label, node.marks != null ? t("marksMeta", { marks: node.marks }) : ""].filter(Boolean).join(" · ");
+  const countsWords = showsWordCount(currentLayout);
+  const renderAnswer = (node: TheoryAnswerNode) => {
+    if (!node.answerable) return null;
+    const text = responseText(current.responses, node.key);
+    const countId = `word-count-${current.attemptQuestionId}-${node.key || "root"}`;
     return (
-      <div key={node.key || "question"} className={styles.theoryPart} data-depth={node.depth > 1 ? node.depth : undefined}>
-        {label ? <p className={styles.theoryLabel}>{label}</p> : null}
-        {node.prompt && node.key ? <RichContent source={node.prompt} className={styles.theoryPrompt} resolveAssetUrl={resolveAssetUrl} /> : null}
-        {node.answerable ? (
-          <textarea
-            className={styles.theoryInput}
-            data-testid="theory-response"
-            aria-label={t("answerLabel", { part: node.label || t("questionLabel", { number: current.question.sourceNumber ?? index + 1 }) })}
-            value={responseText(current.responses, node.key)}
-            onChange={(event) => schedule(current, node.key, event.target.value)}
-          />
-        ) : null}
-        {nested.map(renderNode)}
-      </div>
+      <>
+        <textarea
+          className={styles.theoryInput}
+          data-testid="theory-response"
+          aria-label={t("answerLabel", { part: node.label || t("questionLabel", { number: current.question.sourceNumber ?? index + 1 }) })}
+          aria-describedby={countsWords ? countId : undefined}
+          value={text}
+          onChange={(event) => schedule(current, node.key, event.target.value)}
+        />
+        {countsWords ? <WordCount text={text} id={countId} /> : null}
+      </>
     );
-  }
+  };
 
   return (
     <div className={styles.page}>
@@ -451,8 +451,10 @@ function TheoryPastPaperSessionBody({
                 <Flag size={15} fill={current.flagged ? "currentColor" : "none"} />{current.flagged ? t("flagged") : t("flag")}
               </button>
             </div>
+            <ExamSectionHeading layout={currentLayout} />
+            <PassageSplit layout={currentLayout}>
             <div className={styles.reading}>
-              <RichContent source={current.question.questionText} className={styles.questionText} resolveAssetUrl={resolveAssetUrl} />
+              <TheoryStem stem={questionTextForLayout(current.question.questionText, currentLayout)} nodes={current.question.nodes} className={styles.questionText} resolveAssetUrl={resolveAssetUrl} />
               {current.question.marks != null ? <p className={styles.hint}>{t("marksMeta", { marks: current.question.marks })}</p> : null}
               {choosesQuestions ? (
                 <p className={styles.theorySelection}>
@@ -471,9 +473,16 @@ function TheoryPastPaperSessionBody({
                   ) : null}
                 </p>
               ) : null}
-              <div className={styles.theoryTree}>{roots.map(renderNode)}</div>
+              <TheoryPartTree
+                nodes={current.question.nodes}
+                classNames={{ tree: styles.theoryTree, part: styles.theoryPart, label: styles.theoryLabel, prompt: styles.theoryPrompt }}
+                resolveAssetUrl={resolveAssetUrl}
+                labelText={(node) => [node.label ? `(${node.label})` : "", node.marks != null ? t("marksMeta", { marks: node.marks }) : ""].filter(Boolean).join(" · ")}
+                renderAnswer={renderAnswer}
+              />
               {error ? <p className={styles.error} role="alert">{error}</p> : null}
             </div>
+            </PassageSplit>
             <div className={styles.questionFoot}>
               <button className={styles.secondary} type="button" disabled={index === 0 || finishing} onClick={() => move(index - 1)}><ArrowLeft size={16} />{t("previous")}</button>
               {onLastQuestion ? (

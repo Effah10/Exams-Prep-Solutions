@@ -55,15 +55,25 @@ export async function startPastPaperAction(input: {
   clientRequestId: string;
   /** When starting the Objective half of a Full exam, continue into this theory paper after submit. */
   followOnTheoryPaperId?: string | null;
+  /** Run one section of a timed mixed paper on its own (practice, outside official rankings). */
+  scope?: "objective" | "theory" | null;
 }) {
   await requireStudent();
   try {
     const catalogue = await loadExamsCatalogue();
-    if (catalogue.status !== "ok" || !catalogue.papers.some((paper) => paper.id === input.paperId)) {
+    const papers = catalogue.status === "ok" ? catalogue.papers : [];
+    const paper = papers.find((item) => item.id === input.paperId);
+    if (!paper) {
       return { status: "error" as const, code: "forbidden" };
     }
+    if (input.scope) {
+      const sectionMinutes = input.scope === "objective" ? paper.sectionADurationMinutes : paper.sectionBDurationMinutes;
+      if (paper.paperType !== "mixed" || input.followOnTheoryPaperId || !paper.startable || !sectionMinutes) {
+        return { status: "error" as const, code: "forbidden" };
+      }
+    }
     if (input.followOnTheoryPaperId) {
-      const theory = catalogue.papers.find((paper) => paper.id === input.followOnTheoryPaperId);
+      const theory = papers.find((item) => item.id === input.followOnTheoryPaperId);
       if (!theory || theory.paperType !== "theory" || !theory.startable) {
         return { status: "error" as const, code: "forbidden" };
       }
@@ -73,6 +83,7 @@ export async function startPastPaperAction(input: {
       p_paper_id: input.paperId,
       p_client_request_id: input.clientRequestId,
       p_follow_on_theory_paper_id: input.followOnTheoryPaperId ?? null,
+      p_scope: input.scope ?? null,
     });
     if (error) return { status: "error" as const, code: mapRpcError(error.message) };
     const session = parsePastPaperSession(data);

@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 
-import { RichContent } from "@/components/content/rich-content";
+import { TheoryPartTree, TheoryStem } from "@/components/content/theory-question-content";
 import { TheoryAutoGuideForm } from "@/components/admin/theory-marking/theory-auto-guide-form";
 import { Dialog } from "@/components/ui/dialog";
 import type { TheoryAutoGuideView } from "@/lib/admin/theory-auto-guide";
@@ -61,12 +61,6 @@ type Draft = { marks: Record<string, string>; comment: string };
 type Saved = { marks: Record<string, number>; comment: string };
 type SaveState = "idle" | "pending" | "saving" | "saved" | "failed" | "conflict" | "finalised";
 type FinalResult = { awarded: number; maximum: number; percentage: number; assessedAt: string | null; assessedByName: string | null };
-
-function childrenOf(nodes: TheoryAnswerNode[], parentKey: string | null) {
-  return nodes
-    .filter((node) => node.parentKey === parentKey)
-    .sort((left, right) => left.displayOrder - right.displayOrder || left.key.localeCompare(right.key));
-}
 
 function initialDraft(question: MarkingQuestion): Draft {
   return {
@@ -687,24 +681,33 @@ export function TheoryMarkingView({
     );
   }
 
-  function renderNode(question: MarkingQuestion, node: TheoryAnswerNode, showMarks: boolean) {
-    const nested = childrenOf(question.nodes, node.key);
-    const target = question.scheme.mode === "parts" || question.scheme.mode === "conflict" ? question.scheme.targets.find((item) => item.key === node.key) : undefined;
-    const response = question.responses[node.key]?.trim() ?? "";
-    const label = node.label ? t("partLabel", { label: node.label }) : null;
+  function renderTree(question: MarkingQuestion, showMarks: boolean) {
     return (
-      <div key={node.key || "question"} className={styles.part} data-depth={node.depth > 1 ? node.depth : undefined}>
-        {label ? <p className={styles.partLabel}>{label}{node.marks != null ? <span className={styles.partMarks}>{t("marksShort", { marks: f.number(node.marks) })}</span> : null}</p> : null}
-        {node.prompt && node.key ? <RichContent source={node.prompt} className={styles.prompt} /> : null}
-        {node.answerable ? (
-          <div className={styles.response}>
-            <p className={styles.responseHeading}>{t("studentResponse")}</p>
-            {response ? <p className={styles.responseText}>{response}</p> : <p className={styles.noResponse}>{t("noResponse")}</p>}
-          </div>
-        ) : null}
-        {showMarks && target ? markField(question, target.key, label ? t("marksForPart", { label: node.label ?? "" }) : t("marksAwarded"), target.maximum) : null}
-        {nested.map((child) => renderNode(question, child, showMarks))}
-      </div>
+      <TheoryPartTree
+        nodes={question.nodes}
+        classNames={{ tree: styles.tree, part: styles.part, label: styles.partLabel, prompt: styles.prompt }}
+        labelText={(node) => (
+          <>
+            {t("partLabel", { label: node.label ?? "" })}
+            {node.marks != null ? <span className={styles.partMarks}>{t("marksShort", { marks: f.number(node.marks) })}</span> : null}
+          </>
+        )}
+        renderAnswer={(node: TheoryAnswerNode) => {
+          const target = question.scheme.mode === "parts" || question.scheme.mode === "conflict" ? question.scheme.targets.find((item) => item.key === node.key) : undefined;
+          const response = question.responses[node.key]?.trim() ?? "";
+          return (
+            <>
+              {node.answerable ? (
+                <div className={styles.response}>
+                  <p className={styles.responseHeading}>{t("studentResponse")}</p>
+                  {response ? <p className={styles.responseText}>{response}</p> : <p className={styles.noResponse}>{t("noResponse")}</p>}
+                </div>
+              ) : null}
+              {showMarks && target ? markField(question, target.key, node.label ? t("marksForPart", { label: node.label }) : t("marksAwarded"), target.maximum) : null}
+            </>
+          );
+        }}
+      />
     );
   }
 
@@ -766,7 +769,6 @@ export function TheoryMarkingView({
           {questions.map((question) => {
             const draft = drafts[question.attemptQuestionId];
             const reviewed = questionReviewed(question.scheme, saved[question.attemptQuestionId]?.marks ?? {});
-            const roots = childrenOf(question.nodes, null);
             const number = numberOf(question);
             const showManual = Boolean(manualOpen[question.attemptQuestionId]) || readOnly;
             return (
@@ -792,8 +794,8 @@ export function TheoryMarkingView({
                   <p className={styles.warning}>{t("conflictMarksBody", { parts: f.number(question.scheme.maximum ?? 0), question: f.number(question.scheme.questionMaximum ?? 0) })}</p>
                 ) : null}
                 {question.contentChanged ? <p className={styles.note}>{t("contentChanged")}</p> : null}
-                <RichContent source={question.questionText} className={styles.prompt} />
-                <div className={styles.tree}>{roots.map((node) => renderNode(question, node, showManual))}</div>
+                <TheoryStem stem={question.questionText} nodes={question.nodes} className={styles.prompt} />
+                {renderTree(question, showManual)}
                 {showManual && question.scheme.mode === "whole" ? markField(question, "", t("marksAwarded"), question.scheme.maximum ?? 0) : null}
                 {!showManual && !readOnly ? (
                   <button

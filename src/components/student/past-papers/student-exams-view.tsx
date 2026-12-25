@@ -13,11 +13,13 @@ import { pastPaperAttemptHref } from "@/lib/student/past-papers/links";
 import {
   EXAM_CATALOGUE_SESSIONS,
   EXAM_CATALOGUE_SORTS,
+  EXAM_CATALOGUE_TYPES,
   paginationItems,
   type ExamCataloguePage,
   type ExamCatalogueQuery,
 } from "@/lib/student/past-papers/exam-catalogue-page";
 import type { CatalogueEntry, StudentExamPaperWithMatch } from "@/lib/student/past-papers/full-exam-pairing";
+import { isPracticeMaterial } from "@/lib/content/paper-source";
 import { studentRoutes } from "@/lib/constants/routes";
 import { cn } from "@/utils/cn";
 import styles from "@/components/student/past-papers/student-exams.module.css";
@@ -29,7 +31,7 @@ export type StudentExamsCatalogue =
 type Ranking = { participate: boolean; nickname: string | null } | null;
 type T = ReturnType<typeof useTranslations<"student.exams">>;
 
-const FORMAT_OPTIONS = ["", "objective", "theory", "mixed"] as const;
+const FORMAT_OPTIONS = ["", ...EXAM_CATALOGUE_TYPES] as const;
 const SESSION_OPTIONS = ["", ...EXAM_CATALOGUE_SESSIONS] as const;
 
 const BLOCK_REASON_KEYS = [
@@ -62,7 +64,7 @@ function sessionLabel(t: T, session: string | null | undefined) {
 }
 
 function typeLabel(t: T, paperType: string | null | undefined) {
-  if (paperType === "objective" || paperType === "theory" || paperType === "mixed") return t(`types.${paperType}`);
+  if (paperType === "objective" || paperType === "theory") return t(`types.${paperType}`);
   return null;
 }
 
@@ -71,30 +73,6 @@ function minutes(value: number | null | undefined) {
 }
 
 function PaperDetails({ t, paper }: { t: T; paper: StudentExamPaperWithMatch }) {
-  if (paper.paperType === "mixed" && (paper.objectiveCount || paper.theoryCount)) {
-    const timed = paper.sectionADurationMinutes != null && paper.sectionBDurationMinutes != null;
-    return (
-      <ul className={styles.details}>
-        <li>
-          <span className={styles.detailLabel}>{t("sectionLabel", { section: "A", type: t("types.objective") })}</span>
-          <span>
-            {timed
-              ? t("cardMeta", { count: paper.objectiveCount ?? 0, duration: minutes(paper.sectionADurationMinutes) })
-              : t("questionsOnly", { count: paper.objectiveCount ?? 0 })}
-          </span>
-        </li>
-        <li>
-          <span className={styles.detailLabel}>{t("sectionLabel", { section: "B", type: t("types.theory") })}</span>
-          <span>
-            {timed
-              ? t("cardMeta", { count: paper.theoryCount ?? 0, duration: minutes(paper.sectionBDurationMinutes) })
-              : t("questionsOnly", { count: paper.theoryCount ?? 0 })}
-          </span>
-        </li>
-        {!timed ? <li className={styles.detailTotal}>{t("totalDuration", { duration: minutes(paper.durationMinutes) })}</li> : null}
-      </ul>
-    );
-  }
   return (
     <ul className={styles.details}>
       <li>{t("cardMeta", { count: paper.questionCount, duration: minutes(paper.durationMinutes) })}</li>
@@ -107,6 +85,165 @@ function ResumeLink({ t, attemptId }: { t: T; attemptId: string }) {
     <Link className={styles.cardPrimary} href={pastPaperAttemptHref(attemptId)} data-testid="exam-card-resume">
       {t("resume")}
     </Link>
+  );
+}
+
+type FullExamStart = {
+  paperId: string;
+  duration: number;
+  paperType: string;
+  followOnTheoryPaperId?: string;
+  scope?: "objective" | "theory";
+};
+
+/**
+ * Practice adaptations, independent sets and single-component publications are labelled so
+ * they are never mistaken for a complete official paper.
+ */
+function ProvenanceNote({ t, paper }: { t: T; paper: StudentExamPaperWithMatch }) {
+  const practice = isPracticeMaterial(paper.sourceClassification);
+  if (!practice && !paper.componentOnly) return null;
+  return (
+    <>
+      {practice ? (
+        <p className={styles.provenance} data-testid="exam-card-provenance">
+          {t(`provenance.${paper.sourceClassification as "practice_adaptation"}`)}
+        </p>
+      ) : null}
+      {paper.componentOnly ? (
+        <p className={styles.provenance} data-testid="exam-card-component">
+          {t("provenance.component")}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+function rankingExclusion(paper: StudentExamPaperWithMatch, scoped = false): "component" | "practice" | "section" | null {
+  if (paper.componentOnly) return "component";
+  if (isPracticeMaterial(paper.sourceClassification)) return "practice";
+  return scoped ? "section" : null;
+}
+
+function FullExamCard({
+  t,
+  subjectName,
+  year,
+  session,
+  provenancePaper,
+  objective,
+  theory,
+  resume,
+  blockedReason,
+  canStart,
+  full,
+  objectiveOnly,
+  theoryOnly,
+  entitled,
+  ranking,
+}: {
+  t: T;
+  subjectName: string;
+  year: number | null;
+  session: string | null | undefined;
+  provenancePaper: StudentExamPaperWithMatch;
+  objective: { count: number; duration: number | null | undefined };
+  theory: { count: number; duration: number | null | undefined };
+  resume: string | null;
+  blockedReason: string | null;
+  canStart: boolean;
+  full: FullExamStart | null;
+  objectiveOnly: FullExamStart | null;
+  theoryOnly: FullExamStart | null;
+  entitled: boolean;
+  ranking: Ranking;
+}) {
+  return (
+    <li className={styles.card} data-testid="full-exam-card" data-session={session ?? "unknown"}>
+      <div className={styles.cardHead}>
+        <h2 className={styles.subject}>{subjectName}</h2>
+        <span className={styles.typeBadge} data-type="full">{t("types.full")}</span>
+      </div>
+      <p className={styles.sitting} data-testid="exam-card-sitting">
+        {year || "—"} · {sessionLabel(t, session)}
+      </p>
+      <ProvenanceNote t={t} paper={provenancePaper} />
+      <ul className={styles.details}>
+        <li>
+          <span className={styles.detailLabel}>{t("types.objective")}</span>
+          <span>
+            {objective.duration != null
+              ? t("cardMeta", { count: objective.count, duration: minutes(objective.duration) })
+              : t("questionsOnly", { count: objective.count })}
+          </span>
+        </li>
+        <li>
+          <span className={styles.detailLabel}>{t("types.theory")}</span>
+          <span>
+            {theory.duration != null
+              ? t("cardMeta", { count: theory.count, duration: minutes(theory.duration) })
+              : t("questionsOnly", { count: theory.count })}
+          </span>
+        </li>
+      </ul>
+      {resume ? <p className={styles.inProgress}>{t("inProgress")}</p> : null}
+      <div className={styles.cardActions}>
+        {resume ? (
+          <ResumeLink t={t} attemptId={resume} />
+        ) : canStart && full ? (
+          <>
+            <StartPaperButton
+              paperId={full.paperId}
+              label={t("startFullExam")}
+              duration={full.duration}
+              instructions={null}
+              paperType={full.paperType}
+              ranking={ranking}
+              rankingExcluded={rankingExclusion(provenancePaper)}
+              followOnTheoryPaperId={full.followOnTheoryPaperId ?? null}
+              triggerClassName={styles.cardPrimary}
+              testId="exam-card-start-full"
+            />
+            {objectiveOnly || theoryOnly ? (
+              <div className={styles.cardSecondaryRow}>
+                {objectiveOnly ? (
+                  <StartPaperButton
+                    paperId={objectiveOnly.paperId}
+                    label={t("startObjectiveOnly")}
+                    duration={objectiveOnly.duration}
+                    instructions={null}
+                    paperType={objectiveOnly.paperType}
+                    ranking={ranking}
+                    rankingExcluded={rankingExclusion(provenancePaper, Boolean(objectiveOnly.scope))}
+                    scope={objectiveOnly.scope ?? null}
+                    triggerClassName={styles.cardSecondary}
+                    testId="exam-card-start-objective"
+                  />
+                ) : null}
+                {theoryOnly ? (
+                  <StartPaperButton
+                    paperId={theoryOnly.paperId}
+                    label={t("startTheoryOnly")}
+                    duration={theoryOnly.duration}
+                    instructions={null}
+                    paperType={theoryOnly.paperType}
+                    ranking={ranking}
+                    rankingExcluded={rankingExclusion(provenancePaper, Boolean(theoryOnly.scope))}
+                    scope={theoryOnly.scope ?? null}
+                    triggerClassName={styles.cardSecondary}
+                    testId="exam-card-start-theory"
+                  />
+                ) : null}
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <p className={styles.blocked} title={blockedReason ?? undefined}>
+            {blockedLabel(t, entitled, blockedReason)}
+          </p>
+        )}
+      </div>
+    </li>
   );
 }
 
@@ -123,75 +260,62 @@ function ExamCard({
 }) {
   if (entry.kind === "full_exam") {
     const { objective, theory } = entry;
-    const resume = objective.resumeAttemptId || theory.resumeAttemptId;
     const pairReason = !objective.startable ? objective.reason : !theory.startable ? theory.reason : null;
-    const canStart = entitled && objective.startable && theory.startable && objective.durationMinutes && theory.durationMinutes;
     return (
-      <li className={styles.card} data-testid="full-exam-card" data-session={objective.session ?? "unknown"}>
-        <div className={styles.cardHead}>
-          <h2 className={styles.subject}>{entry.subjectName}</h2>
-          <span className={styles.typeBadge} data-type="full">{t("types.full")}</span>
-        </div>
-        <p className={styles.sitting} data-testid="exam-card-sitting">
-          {entry.year || "—"} · {sessionLabel(t, objective.session)}
-        </p>
-        <ul className={styles.details}>
-          <li>
-            <span className={styles.detailLabel}>{t("types.objective")}</span>
-            <span>{t("cardMeta", { count: objective.questionCount, duration: minutes(objective.durationMinutes) })}</span>
-          </li>
-          <li>
-            <span className={styles.detailLabel}>{t("types.theory")}</span>
-            <span>{t("cardMeta", { count: theory.questionCount, duration: minutes(theory.durationMinutes) })}</span>
-          </li>
-        </ul>
-        {resume ? <p className={styles.inProgress}>{t("inProgress")}</p> : null}
-        <div className={styles.cardActions}>
-          {resume ? (
-            <ResumeLink t={t} attemptId={resume} />
-          ) : canStart ? (
-            <>
-              <StartPaperButton
-                paperId={objective.id}
-                label={t("startFullExam")}
-                duration={(objective.durationMinutes ?? 0) + (theory.durationMinutes ?? 0)}
-                instructions={null}
-                paperType="objective"
-                ranking={ranking}
-                followOnTheoryPaperId={theory.id}
-                triggerClassName={styles.cardPrimary}
-                testId="exam-card-start-full"
-              />
-              <div className={styles.cardSecondaryRow}>
-                <StartPaperButton
-                  paperId={objective.id}
-                  label={t("startObjectiveOnly")}
-                  duration={objective.durationMinutes!}
-                  instructions={null}
-                  paperType="objective"
-                  ranking={ranking}
-                  triggerClassName={styles.cardSecondary}
-                  testId="exam-card-start-objective"
-                />
-                <StartPaperButton
-                  paperId={theory.id}
-                  label={t("startTheoryOnly")}
-                  duration={theory.durationMinutes!}
-                  instructions={null}
-                  paperType="theory"
-                  ranking={ranking}
-                  triggerClassName={styles.cardSecondary}
-                  testId="exam-card-start-theory"
-                />
-              </div>
-            </>
-          ) : (
-            <p className={styles.blocked} title={pairReason ?? undefined}>
-              {blockedLabel(t, entitled, pairReason)}
-            </p>
-          )}
-        </div>
-      </li>
+      <FullExamCard
+        t={t}
+        subjectName={entry.subjectName}
+        year={entry.year}
+        session={objective.session}
+        provenancePaper={objective}
+        objective={{ count: objective.questionCount, duration: objective.durationMinutes }}
+        theory={{ count: theory.questionCount, duration: theory.durationMinutes }}
+        resume={objective.resumeAttemptId || theory.resumeAttemptId}
+        blockedReason={pairReason}
+        canStart={Boolean(entitled && objective.startable && theory.startable && objective.durationMinutes && theory.durationMinutes)}
+        full={{
+          paperId: objective.id,
+          duration: (objective.durationMinutes ?? 0) + (theory.durationMinutes ?? 0),
+          paperType: "objective",
+          followOnTheoryPaperId: theory.id,
+        }}
+        objectiveOnly={{ paperId: objective.id, duration: objective.durationMinutes ?? 0, paperType: "objective" }}
+        theoryOnly={{ paperId: theory.id, duration: theory.durationMinutes ?? 0, paperType: "theory" }}
+        entitled={entitled}
+        ranking={ranking}
+      />
+    );
+  }
+
+  if (entry.kind === "mixed") {
+    const paper = entry.paper;
+    const sectionA = paper.sectionADurationMinutes;
+    const sectionB = paper.sectionBDurationMinutes;
+    const timed = sectionA != null && sectionB != null;
+    const objectiveCount = paper.objectiveCount ?? 0;
+    const theoryCount = paper.theoryCount ?? 0;
+    return (
+      <FullExamCard
+        t={t}
+        subjectName={paper.subjectName}
+        year={paper.year}
+        session={paper.session}
+        provenancePaper={paper}
+        objective={{ count: objectiveCount, duration: timed ? sectionA : null }}
+        theory={{ count: theoryCount, duration: timed ? sectionB : null }}
+        resume={paper.resumeAttemptId}
+        blockedReason={paper.reason}
+        canStart={Boolean(entitled && paper.startable && paper.durationMinutes)}
+        full={{ paperId: paper.id, duration: paper.durationMinutes ?? 0, paperType: "mixed" }}
+        objectiveOnly={timed && objectiveCount > 0
+          ? { paperId: paper.id, duration: sectionA, paperType: "objective", scope: "objective" }
+          : null}
+        theoryOnly={timed && theoryCount > 0
+          ? { paperId: paper.id, duration: sectionB, paperType: "theory", scope: "theory" }
+          : null}
+        entitled={entitled}
+        ranking={ranking}
+      />
     );
   }
 
@@ -210,6 +334,7 @@ function ExamCard({
       <p className={styles.sitting} data-testid="exam-card-sitting">
         {paper.year ?? "—"} · {sessionLabel(t, paper.session)}
       </p>
+      <ProvenanceNote t={t} paper={paper} />
       <PaperDetails t={t} paper={paper} />
       {paper.resumeAttemptId ? <p className={styles.inProgress}>{t("inProgress")}</p> : null}
       <div className={styles.cardActions}>
@@ -223,6 +348,7 @@ function ExamCard({
             instructions={null}
             paperType={paper.paperType ?? "objective"}
             ranking={ranking}
+            rankingExcluded={rankingExclusion(paper)}
             triggerClassName={styles.cardPrimary}
             testId="exam-card-start"
           />
@@ -252,7 +378,7 @@ export function StudentExamsView({
   const urlQ = params.get("q") ?? "";
   const inputRef = useRef<HTMLInputElement | null>(null);
   const progressRef = useRef<ReturnType<typeof createFilterNavigationProgress> | null>(null);
-  if (!progressRef.current) progressRef.current = createFilterNavigationProgress("student-exam-filters");
+  if (progressRef.current == null) progressRef.current = createFilterNavigationProgress("student-exam-filters");
   const [search, setSearch] = useState(urlQ);
   const [searchSource, setSearchSource] = useState(urlQ);
   const currentHref = buildHref(params);
@@ -525,9 +651,6 @@ export function StudentExamsView({
           <p className={styles.pageStatus}>{t("pageStatus", { page: catalogue.page, pages: catalogue.totalPages })}</p>
         </nav>
       ) : null}
-      <p className={styles.mobileHint}>
-        {t("mobileHint")} <Link href={studentRoutes.subjects}>{t("browseSubjects")}</Link>
-      </p>
     </div>
   );
 }

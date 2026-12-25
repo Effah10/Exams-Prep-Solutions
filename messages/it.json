@@ -1695,8 +1695,6 @@
         "unsupported": "Questo tipo di prova non può avviarsi qui",
         "not_found": "Prova non trovata"
       },
-      "mobileHint": "Su mobile, gli esami restano raggiungibili da ogni materia.",
-      "browseSubjects": "Sfoglia materie",
       "formats": {
         "all": "Tutte"
       },
@@ -1711,7 +1709,8 @@
         "all": "Tutte le sessioni",
         "may_june": "Maggio/Giugno",
         "nov_dec": "Nov/Dic",
-        "custom": "Nessuna/Personalizzata"
+        "custom": "Nessuna/Personalizzata",
+        "unspecified": "Non specificata"
       },
       "sessionCard": {
         "may_june": "Maggio/Giugno",
@@ -1734,6 +1733,11 @@
       "inProgress": "In corso",
       "sectionLabel": "Sezione {section} · {type}",
       "questionsOnly": "{count, plural, one {# domanda} other {# domande}}",
+      "provenance": {
+        "practice_adaptation": "Adattamento per esercitazione · non è una prova ufficiale",
+        "independent_practice": "Serie di esercitazione indipendente · non è una prova ufficiale",
+        "component": "Una parte dell’esame · non la prova completa"
+      },
       "totalDuration": "{duration} minuti in totale"
     },
     "mock": {
@@ -2433,6 +2437,9 @@
       "rankingOn": "Questo compito conta per la classifica con il nome {nickname}. Vale solo il primo tentativo completato. Finire prima non cambia il posto.",
       "rankingOff": "Le classifiche sono disattivate. Questo tentativo non sarà classificato. Attivale prima di iniziare se vuoi che conti. Attivarle dopo non lo include.",
       "rankingTheory": "Le prove di teoria hanno una classifica separata dalle prove oggettive.",
+      "rankingExcludedSection": "Esercitarsi su una sola sezione non conta per le classifiche.",
+      "rankingExcludedPractice": "Questo è materiale di esercitazione, quindi non conta per le classifiche.",
+      "rankingExcludedComponent": "Questa è una parte dell’esame, quindi non conta per le classifiche.",
       "starting": "Avvio…",
       "begin": "Inizia prova",
       "cancel": "Annulla",
@@ -2957,6 +2964,13 @@
       "openTicketAria": "Apri ticket {reference}: {subject}",
       "emptyUnreadTitle": "Nessuna risposta non letta",
       "emptyUnreadBody": "Quando il supporto risponde, quei ticket restano qui finché non li apri."
+    },
+    "examLayout": {
+      "passage": "Brano",
+      "passageContinues": "Stesso brano della domanda precedente.",
+      "ruleChoose": "Rispondi a {pick, plural, one {una domanda} other {# domande}} delle {count} di questa sezione.",
+      "ruleAll": "Rispondi a tutte le domande di questa sezione (D{from}–D{to}).",
+      "wordCount": "{count, plural, one {# parola} other {# parole}}"
     }
   },
   "admin": {
@@ -5175,6 +5189,7 @@
         "paperNumber": "Numero della prova",
         "paperType": "Tipo di prova",
         "session": "Sessione d’esame",
+        "source": "Origine della prova",
         "country": "Paese di origine",
         "duration": "Tempo concesso",
         "durationHours": "Ore",
@@ -5724,6 +5739,28 @@
         "archived": "Le prove archiviate non possono essere riclassificate. Ripristinale prima.",
         "notFound": "Una delle prove selezionate non esiste più. Aggiorna e riprova.",
         "saveFailed": "Impossibile aggiornare la sessione. Riprova."
+      },
+      "setSourceSelected": "Imposta origine ({count})",
+      "sourceDialogTitle": "{count, plural, one {Imposta l'origine di # prova} other {Imposta l'origine di # prove}}",
+      "sourceDialogBody": "Indica la provenienza della prova. Gli adattamenti per esercitazione e le serie di esercitazione indipendenti sono segnalati agli studenti e non contano mai per le classifiche ufficiali. Domande, tentativi e classifiche esistenti restano invariati.",
+      "sourceDialogConfirm": "Applica origine",
+      "sources": {
+        "official_past_paper": "Prova ufficiale",
+        "practice_adaptation": "Adattamento per esercitazione",
+        "independent_practice": "Serie di esercitazione indipendente"
+      },
+      "sourceHints": {
+        "official_past_paper": "Riprodotta dalla prova pubblicata dall'ente d'esame.",
+        "practice_adaptation": "Basata su una prova ufficiale, ma modificata o ricostruita.",
+        "independent_practice": "Materiale di esercitazione originale scritto per EPS."
+      },
+      "sourceResult": "Origine aggiornata su {updated, plural, one {# prova} other {# prove}}. {unchanged, plural, =0 {} one {# era già impostata.} other {# erano già impostate.}}",
+      "sourceErrors": {
+        "permission": "Non hai l'autorizzazione per modificare l'origine di queste prove.",
+        "invalid": "Scegli un'origine e da 1 a 100 prove.",
+        "archived": "Le prove archiviate non possono essere riclassificate. Ripristinale prima.",
+        "notFound": "Una delle prove selezionate non esiste più. Aggiorna e riprova.",
+        "saveFailed": "Impossibile aggiornare l'origine. Riprova."
       }
     },
     "manage": {
@@ -6856,7 +6893,12 @@
         "configuration": "L’estrazione PDF non è configurata su questo server.",
         "useSignedUpload": "I PDF devono usare il caricamento firmato privato.",
         "paperContextConflict": "Resolve the paper detail conflict before continuing.",
-        "sessionRequired": "Seleziona la sessione d'esame prima di continuare."
+        "sessionRequired": "Seleziona la sessione d'esame prima di continuare.",
+        "componentPaperMismatch": "Questo componente va caricato nella prova di inglese corrispondente (prova 1 per le parti A e B, prova 2 per le sezioni A, B e C).",
+        "componentRange": "Alcuni numeri di domanda sono fuori dall’intervallo del componente scelto. Scegli il componente corretto o correggi la numerazione.",
+        "componentMismatch": "I titoli del documento indicano un componente diverso. Controlla la selezione oppure conferma per continuare con la tua scelta.",
+        "componentProvenance": "Il documento si dichiara materiale di esercitazione, ma la prova è registrata come prova ufficiale. Correggi prima la provenienza della prova.",
+        "componentEmpty": "Nessuna domanda numerata trovata per questo componente."
       },
       "savedNotOnPaper": "{count, plural, one {# domanda salvata non è in questa prova.} other {# domande salvate non sono in questa prova.}}",
       "openPaperCount": "{count, plural, =0 {Apri prova · nessuna domanda} one {Apri prova · # domanda} other {Apri prova · # domande}}",
@@ -6983,7 +7025,9 @@
       "duplicatePublishedPaperTitle": "Questo file è già su una prova pubblicata",
       "duplicatePublishedPaperBody": "{filename} è già stato importato per {paper}. Apri la prova pubblicata invece di caricarlo di nuovo.",
       "duplicatePublishedPaperView": "Vedi prova pubblicata",
-      "duplicatePublishedPaperDismiss": "Scegli un altro file"
+      "duplicatePublishedPaperDismiss": "Scegli un altro file",
+      "studentPreview": "Anteprima studente",
+      "studentPreviewHint": "Mostrata con lo stesso renderer visto dagli studenti. Ogni etichetta e ogni testo compaiono una sola volta; le risposte suggerite non vengono mai mostrate agli studenti durante una prova."
     },
     "questionBank": {
       "untitledPaper": "Prova senza titolo",
@@ -7302,7 +7346,11 @@
         "difficultyConfirmedHint": "Il salvataggio registrerà questa classificazione come verificata.",
         "difficultyConfirm": "Segna questa classificazione come verificata",
         "saveAndNext": "Save and next",
-        "savingAndNext": "Saving…"
+        "savingAndNext": "Saving…",
+        "figureDropHint": "Incolla un'immagine con Ctrl+V o trascina qui un file immagine.",
+        "figureRemoveConfirmLabel": "Conferma la rimozione della figura",
+        "figureRemoveConfirm": "Rimuovi figura",
+        "figureRemoveCancel": "Mantieni figura"
       },
       "fieldErrors": {
         "subjectRequired": "Seleziona una materia.",
@@ -7607,6 +7655,210 @@
           "limitInvalid": "Inserisci un numero intero pari o superiore a 1, oppure lascia vuoto."
         }
       }
+    },
+    "englishBuilder": {
+      "title": "Costruttore dell’esame di inglese",
+      "lead": "Apri la prova 1 e la prova 2 di uno stesso esame, carica ogni componente e verifica cosa è presente prima di pubblicare. Le prove di un altro anno, sessione, categoria di candidati o versione non vengono mai combinate.",
+      "back": "Torna alle importazioni",
+      "entry": "Crea un esame di inglese",
+      "entryHint": "Carica separatamente le parti della prova 1 e le sezioni della prova 2 in un unico esame.",
+      "identityTitle": "Identità dell’esame",
+      "identityHint": "Le prove esistenti con esattamente questa identità vengono riutilizzate. Nulla viene creato due volte.",
+      "fields": {
+        "country": "Codice paese",
+        "examBody": "Ente",
+        "examination": "Esame",
+        "year": "Anno",
+        "session": "Sessione",
+        "candidateCategory": "Categoria di candidati",
+        "examVersion": "Versione (facoltativa)",
+        "source": "Fonte"
+      },
+      "choose": "Scegli…",
+      "sessions": {
+        "may_june": "Maggio/giugno",
+        "nov_dec": "Nov./dic.",
+        "custom": "Nessuna (prova personalizzata)"
+      },
+      "categories": {
+        "none": "Non specificata",
+        "school": "Candidati scolastici",
+        "private": "Candidati privatisti"
+      },
+      "versionPlaceholder": "Ad esempio: Versione 2",
+      "sources": {
+        "official_past_paper": "Prova ufficiale",
+        "practice_adaptation": "Adattamento per esercitazione",
+        "independent_practice": "Esercitazione indipendente"
+      },
+      "open": "Apri esame",
+      "opening": "Apertura…",
+      "paper1": "Prova 1",
+      "paper2": "Prova 2",
+      "statuses": {
+        "draft": "Bozza",
+        "published": "Pubblicata",
+        "archived": "Archiviata"
+      },
+      "versionBadge": "Versione {version}",
+      "checklistTitle": "Elenco dei componenti",
+      "checklist": {
+        "component": "Componente",
+        "range": "Domande",
+        "present": "Presenti",
+        "published": "Pubblicate",
+        "state": "Stato",
+        "rangeValue": "D{from}–D{to}",
+        "count": "{present} di {expected}",
+        "complete": "Completo",
+        "missing": "Mancanti: {list}",
+        "notUploaded": "Non caricato",
+        "componentScope": "Pubblicato come componente"
+      },
+      "components": {
+        "p1_part_a": "Prova 1 · Parte A (D1–50)",
+        "p1_part_b": "Prova 1 · Parte B Letteratura (D51–80)",
+        "p1_complete": "Prova 1 · Completa",
+        "p2_section_a": "Prova 2 · Sezione A Tema",
+        "p2_section_b": "Prova 2 · Sezione B Comprensione",
+        "p2_section_c": "Prova 2 · Sezione C Riassunto",
+        "p2_complete": "Prova 2 · Completa"
+      },
+      "documentRole": "Il documento contiene",
+      "roles": {
+        "combined": "Domande con risposte",
+        "questions": "Solo domande"
+      },
+      "file": "Documento Word (.docx)",
+      "confirmMismatch": "Il documento sembra {detected}. Caricalo comunque in questo componente.",
+      "uploadFailed": "Impossibile caricare il documento.",
+      "outOfRange": "Domande fuori da questo componente: {list}.",
+      "uploaded": "Caricato e in coda per la revisione.",
+      "openReview": "Apri revisione",
+      "uploading": "Caricamento…",
+      "upload": "Carica componente",
+      "toolsTitle": "Strumenti della prova",
+      "detectPassages": "Rileva brani condivisi",
+      "applySelection": "Applica le regole di risposta",
+      "selectionApplied": "Regola di risposta applicata: {rule}.",
+      "rules": {
+        "answer_all": "Rispondi a tutte",
+        "answer_any": "Rispondi a scelta",
+        "required_plus_any": "Obbligatorie più una scelta",
+        "none": "Nessuna regola di risposta"
+      },
+      "publishComponents": "Limita la pubblicazione ai componenti completi",
+      "publishComplete": "Richiedi la prova completa",
+      "scopeComponent": "La pubblicazione è limitata ai componenti completi. L’esercitazione per componente non entra mai in classifica.",
+      "scopeComplete": "La pubblicazione ora richiede la prova completa.",
+      "openPaper": "Apri prova",
+      "passagesStored": "{count, plural, =0 {Nessun brano salvato} one {# brano salvato} other {# brani salvati}}",
+      "scopeComponentShort": "Pubblicazione per componente",
+      "scopeCompleteShort": "Prova completa",
+      "passageFound": "Brano condiviso da {count} domande (D{first}–D{last})",
+      "passageAfter": "In questa prova gli studenti vedono il brano una sola volta, poi: {text}. Il testo nella banca delle domande non viene modificato.",
+      "linkPassage": "Salva una volta e collega",
+      "passageLinked": "Brano salvato una volta e collegato a {count} domande.",
+      "noPassages": "Nessun brano ripetuto trovato.",
+      "errors": {
+        "permission": "Non hai l’autorizzazione per farlo.",
+        "invalid": "Alcuni dati mancano o non sono validi.",
+        "notFound": "Impossibile trovare le prove dell’esame.",
+        "archived": "Le prove archiviate non possono essere modificate.",
+        "duplicate": "Esiste già una prova con questa identità senza la stessa categoria di candidati o versione. Apri quella prova.",
+        "structureInvalid": "La struttura dell’esame non è valida per questa prova.",
+        "selectionUnsupported": "Questa struttura non ha una regola di risposta da applicare.",
+        "selectionInvalid": "La regola di risposta non corrisponde alle domande della prova.",
+        "scopeInvalid": "Ogni domanda deve appartenere a un componente completo prima di limitare la pubblicazione.",
+        "notDraft": "Solo le prove in bozza possono cambiare l’ambito di pubblicazione.",
+        "passageChanged": "Le domande sono cambiate dopo il rilevamento del brano. Rileva di nuovo.",
+        "passageShared": "Una di queste domande è già collegata a un altro brano.",
+        "passageMismatch": "Il brano non corrisponde più al testo delle domande. Rileva di nuovo.",
+        "saveFailed": "Impossibile salvare la modifica.",
+        "subjectMissing": "Inglese non è configurato come materia.",
+        "sourceConflict": "Una prova esistente di questo esame ha già una fonte diversa o non confermata. Modifica prima la fonte dalla pagina della prova, poi riapri l'esame."
+      }
+    },
+    "theoryAudit": {
+      "title": "Verifica della struttura delle domande aperte",
+      "lead": "Rapporto in sola lettura delle domande aperte la cui struttura salvata potrebbe essere visualizzata male. Nulla cambia finché non visualizzi in anteprima e confermi una correzione. Tentativi, risposte, punteggi e griglie di valutazione non vengono mai modificati.",
+      "back": "Torna alle domande",
+      "entry": "Verifica della struttura delle domande aperte",
+      "empty": "Non sono stati trovati problemi di struttura.",
+      "results": "{count, plural, one {# domanda da verificare} other {# domande da verificare}}",
+      "question": "Domanda {number}",
+      "questionUnnumbered": "Domanda senza numero",
+      "manualReview": "Da verificare nell'editor della domanda.",
+      "columns": {
+        "question": "Domanda",
+        "paper": "Prova",
+        "issues": "Problemi",
+        "action": "Azione"
+      },
+      "status": {
+        "published": "Pubblicata",
+        "draft": "Bozza"
+      },
+      "issues": {
+        "label_only_part": "La parte mostra solo la sua etichetta",
+        "stem_repeats_part": "Il testo ripete una parte",
+        "repeated_sibling_label": "Etichetta di parte ripetuta",
+        "flat_structure_with_markers": "Parti scritte nel testo",
+        "stem_image_with_parts": "Immagine del testo accanto alle parti",
+        "missing_answer_mapping": "Parte senza risposta né punto di valutazione",
+        "missing_shared_passage": "Rimanda a un brano non collegato"
+      },
+      "preview": "Anteprima della correzione",
+      "previewing": "Preparazione dell'anteprima…",
+      "noRepair": "Non esiste una correzione automatica sicura per questa domanda. Modificala nell'editor.",
+      "before": "Testo salvato",
+      "after": "Testo dopo la correzione",
+      "removedLabel": "Rimosso:",
+      "safety": "Vengono rimossi solo i paragrafi che ripetono le parti di questa domanda. Parti, risposte, punti di valutazione e tentativi precedenti restano invariati.",
+      "publishedNote": "Questa domanda è pubblicata. La correzione crea una nuova versione; i tentativi precedenti mantengono il testo mostrato.",
+      "confirm": "Ho controllato l'anteprima e voglio applicare questa correzione.",
+      "apply": "Applica correzione",
+      "applying": "Applicazione…",
+      "applied": "Correzione applicata. La domanda è ora alla versione {version}.",
+      "errors": {
+        "permission": "Non hai l'autorizzazione per modificare questa domanda.",
+        "notFound": "Impossibile trovare la domanda.",
+        "changed": "La domanda è cambiata dopo l'anteprima. Rifai l'anteprima prima di applicare.",
+        "notDeterministic": "La correzione non può più essere applicata automaticamente in sicurezza. Modifica invece la domanda.",
+        "failed": "Impossibile completare la verifica. Riprova."
+      },
+      "stemOnlyRepeats": "L'intero testo introduttivo è una copia di una parte, quindi non può essere rimosso automaticamente. Gli studenti vedono già questo testo una sola volta. Per correggere la domanda salvata, modificala nell'editor delle domande."
+    },
+    "examStructure": {
+      "title": "Struttura dell'esame",
+      "lead": "Parti, sezioni e regole di risposta che gli studenti vedono per questa prova. Modificare la struttura non cambia mai i tentativi già iniziati.",
+      "noStructure": "Nessuna struttura impostata. Le domande sono mostrate in un unico elenco.",
+      "outlineRow": "{part} · {section} · D{from}–D{to}",
+      "outlineChoose": "scegli {pick} su {total}",
+      "profile": "Profilo della struttura",
+      "profiles": {
+        "none": "Nessuna struttura",
+        "english_language_paper1": "Inglese, prova 1 (oggettiva, parti A e B)",
+        "english_language_paper2": "Inglese, prova 2 (tema, comprensione, riassunto)",
+        "core_mathematics_paper1": "Matematica di base, prova 1 (oggettiva)",
+        "core_mathematics_paper2": "Matematica di base, prova 2 (sezioni A e B)"
+      },
+      "params": {
+        "partATo": "La parte A termina alla domanda",
+        "partBTo": "La parte B termina alla domanda",
+        "essays": "Tracce di tema nella sezione A",
+        "essayPick": "Temi svolti da ogni studente",
+        "questions": "Domande oggettive",
+        "sectionA": "Domande della sezione A (tutte obbligatorie)",
+        "sectionB": "Domande della sezione B",
+        "sectionBPick": "Domande della sezione B svolte da ogni studente"
+      },
+      "sourceUnconfirmed": "Non confermata",
+      "sourceHint": "Solo le prove ufficiali confermate sono presentate agli studenti come ufficiali.",
+      "versionHint": "Le prove vengono unite in un esame completo solo se anno, sessione, categoria di candidati e versione coincidono.",
+      "save": "Salva struttura",
+      "saving": "Salvataggio…",
+      "saved": "Struttura dell'esame salvata."
     }
   },
   "validation": {

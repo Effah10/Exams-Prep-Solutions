@@ -41,6 +41,8 @@ import {
 } from "@/lib/import/theory-stage";
 import { adminRoutes } from "@/lib/constants/routes";
 import { formatItemIdentity } from "@/lib/import/item-identity";
+import { theoryPartPrompt } from "@/lib/content/theory-display";
+import { TheoryPartTree, TheoryStem, type TheoryContentNode } from "@/components/content/theory-question-content";
 import type { ImportSectionRecord } from "@/lib/import/import-batch-supabase";
 import { isImportWarningResolved, warningInstanceKey } from "@/lib/import/warning-identity";
 import type { ImportWorkingAsset } from "@/lib/import/batch-rules";
@@ -244,6 +246,7 @@ export function TheoryReview({
   const attachedAssets = assetOverride ?? stored.assets ?? [];
 
   const identity = formatItemIdentity(item, t, sections);
+  const previewNodes = theoryPreviewNodes(tree.parts);
 
   const applyUnsupportedResult = (result: {
     updatedAt: string;
@@ -338,6 +341,12 @@ export function TheoryReview({
           testId="theory-prompt"
         />
       </section>
+      <details className={styles.theoryCard} data-testid="theory-student-preview">
+        <summary>{t("studentPreview")}</summary>
+        <p className={styles.theoryNote}>{t("studentPreviewHint")}</p>
+        <TheoryStem stem={tree.prompt} nodes={previewNodes} />
+        <TheoryPartTree nodes={previewNodes} classNames={{ tree: styles.theoryPreviewTree, part: styles.theoryPreviewPart, label: styles.theoryPreviewLabel }} />
+      </details>
       {tree.parts.length ? (
         <section className={styles.theoryCard}>
           <h3>{t("partsTitle")}</h3>
@@ -702,9 +711,9 @@ function PartEditor({
       {warning ? <p className={styles.theoryNote} data-testid={`theory-warning-${warning.code}`}><span>{warning.message || warning.code}</span></p> : null}
       <PromptFields
         label={t("theoryPrompt")}
-        extracted={extracted?.prompt ?? ""}
-        value={part.prompt}
-        onChange={(prompt) => onChange({ ...part, prompt })}
+        extracted={theoryPartPrompt(part.label, extracted?.prompt ?? "")}
+        value={theoryPartPrompt(part.label, part.prompt)}
+        onChange={(prompt) => onChange({ ...part, prompt: prompt.trim() ? prompt : part.label })}
         testId={`theory-part-prompt-${part.stableKey}`}
       />
       {extracted?.suggestion || part.suggestion ? (
@@ -742,6 +751,13 @@ function PartEditor({
       ) : null}
     </article>
   );
+}
+
+function theoryPreviewNodes(parts: TheoryContentPart[], parentKey: string | null = null, depth = 1): TheoryContentNode[] {
+  return parts.flatMap((part) => [
+    { key: part.stableKey, parentKey, label: part.label, prompt: part.prompt, depth, displayOrder: part.order },
+    ...theoryPreviewNodes(part.parts, part.stableKey, depth + 1),
+  ]);
 }
 
 function PromptFields({

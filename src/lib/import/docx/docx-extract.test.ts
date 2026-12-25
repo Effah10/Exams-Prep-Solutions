@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import test from "node:test";
 import { deflateRawSync } from "node:zlib";
 
@@ -412,6 +413,34 @@ test("native Word fractions, powers and subscripts preserve order in explanation
   assert.equal(q9.questionText.includes("14.6"), false, "calculation stays out of the student prompt");
   assert.equal(q9.explanation, String.raw`n = \(\frac{14.6 g}{36.5 g mol^{-1}}\); molecule \(H_{2}\)`);
   assert.equal(q9.unsupported.length, 0);
+});
+
+test("native Word roots, sums, functions, limits and bars convert; unknown accents stay flagged", () => {
+  const r = (text: string) => `<m:r><m:t>${text}</m:t></m:r>`;
+  const omml = (inner: string) => `<m:oMath>${inner}</m:oMath>`;
+  const root = omml(`<m:rad><m:radPr><m:degHide m:val="1"/></m:radPr><m:deg/><m:e>${r("b")}<m:sSup><m:e>${r("")}</m:e><m:sup>${r("2")}</m:sup></m:sSup>${r("-4ac")}</m:e></m:rad>`);
+  const cube = omml(`<m:rad><m:deg>${r("3")}</m:deg><m:e>${r("27")}</m:e></m:rad>`);
+  const sum = omml(`<m:nary><m:naryPr><m:chr m:val="\u2211"/></m:naryPr><m:sub>${r("i=1")}</m:sub><m:sup>${r("n")}</m:sup><m:e>${r("x")}</m:e></m:nary>`);
+  const sine = omml(`<m:func><m:fName>${r("sin")}</m:fName><m:e>${r("30°")}</m:e></m:func>`);
+  const limit = omml(`<m:func><m:fName><m:limLow><m:e>${r("lim")}</m:e><m:lim>${r("x→0")}</m:lim></m:limLow></m:fName><m:e>${r("f(x)")}</m:e></m:func>`);
+  const mean = omml(`<m:bar><m:barPr><m:pos m:val="top"/></m:barPr><m:e>${r("x")}</m:e></m:bar>`);
+  const unknownAccent = omml(`<m:acc><m:accPr><m:chr m:val="\u02d8"/></m:accPr><m:e>${r("x")}</m:e></m:acc>`);
+  const body = [
+    p("1. Evaluate the expressions below."),
+    p("A. one"), p("B. two"), p("C. three"), p("D. four"),
+    p("Answer: A"),
+    p("Explanation: ", undefined, `${root}<w:r><w:t>; </w:t></w:r>${cube}<w:r><w:t>; </w:t></w:r>${sum}<w:r><w:t>; </w:t></w:r>${sine}<w:r><w:t>; </w:t></w:r>${limit}<w:r><w:t>; </w:t></w:r>${mean}`),
+    p("2. Which accent is shown?", undefined, unknownAccent),
+    p("A. one"), p("B. two"), p("C. three"), p("D. four"),
+    p("Answer: B"),
+  ].join("");
+  const [q1, q2] = extract(docx(body, WORD_LISTS)).questions;
+  assert.equal(
+    q1.explanation,
+    String.raw`\(\sqrt{b^{2}-4ac}\); \(\sqrt[3]{27}\); \(\sum_{i=1}^{n}{x}\); \(\sin{30°}\); \(\lim_{x→0}{f(x)}\); \(x̅\)`,
+  );
+  assert.equal(q1.unsupported.length, 0);
+  assert.equal(q2.unsupported.some((item) => item.kind === "equation"), true);
 });
 
 test("Science-style paired Word fractions keep units in the explanation only", () => {
@@ -961,6 +990,33 @@ test("Q-prefixed essay stems beat bare numbered marking points and keep lettered
   assert.match(theory.extraction.questions.find((question) => question.sourceNumber === 7)?.prompt ?? "", /socio-economic problems/i);
 });
 
+test("Word-list letters under a 'the following:' stem are parts until an answer starts", () => {
+  const numbering = numberingXml([{ id: 12, levels: [["lowerLetter", "(%1)"]] }], [{ id: 120, abstract: 12 }]);
+  const body = [
+    p({ t: "THEORY", b: true }),
+    p("Q4. With the aid of diagrams, describe the formation of each of the following:"),
+    p("Orographic rainfall", [120, 0]),
+    p("Convectional rainfall", [120, 0]),
+    p("When warm, humid air is forced to climb a mountain barrier, it cools and condenses."),
+    p("Q5. Describe population distribution in India under the following headings:"),
+    p("Factors responsible", [120, 0]),
+    p("Advantages", [120, 0]),
+    p("Problems", [120, 0]),
+  ].join("");
+  const out = extractPaperDocx(docx(body, numbering));
+  assert.equal(out.status, "ok");
+  if (out.status !== "ok") return;
+  const theory = out.result.sections.find((section) => section.kind === "theory");
+  assert.ok(theory && theory.kind === "theory");
+  if (!theory || theory.kind !== "theory") return;
+  const [q4, q5] = theory.extraction.questions;
+  assert.deepEqual(q4?.parts.map((part) => part.prompt.trim()), ["Orographic rainfall", "Convectional rainfall"]);
+  assert.equal(q4?.suggestedAnswer?.heading ?? null, null);
+  assert.match(JSON.stringify(q4?.parts[1]?.suggestedAnswer ?? null), /mountain barrier/);
+  assert.deepEqual(q5?.parts.map((part) => part.prompt.trim()), ["Factors responsible", "Advantages", "Problems"]);
+  assert.ok(!q5?.warnings.some((warning) => warning.code === "ambiguous_boundary"));
+});
+
 test("theory extraction flags missing answers and embeds stimulus tables in the prompt", () => {
   const numbering = numberingXml([{ id: 8, levels: [["decimal", "%1."]] }], [{ id: 80, abstract: 8 }]);
   const body = [
@@ -1312,4 +1368,73 @@ test("synthetic core mathematics keeps fractions, indices, roots, equations and 
   assert.equal(decoded?.[2]?.cells[1]?.text, "4");
   assert.equal(question.answer.label, "A");
   assert.equal(question.explanation?.includes(":::eps-table"), false);
+});
+
+test("compact part paths place every line at its own depth and keep inline answers out of prompts", () => {
+  const body = [
+    p("CORE MATHEMATICS THEORY"),
+    p("1(a) A jet flies at 850 km/h. Calculate the fuel needed for 3,400 km."),
+    p("Answer: Time = 4 h. Fuel = 20,000 litres."),
+    p("1(b) Find the speed at which it uses 10% less fuel."),
+    p("Answer: 765 km/h."),
+    p("2. Solve (10^x + 14^x)/(15^x + 21^x) = 2¼."),
+    p("Answer: x = −2."),
+    p("3(a)(i) D is 35 km from S on bearing 050°. Sketch their positions."),
+    p("Answer: Angle DSK is 90°."),
+    p("3(a)(ii)(I) Find the distance between D and K."),
+    p("Answer: 37 km."),
+    p("3(a)(ii)(II) Find the bearing of S from K."),
+    p("Answer: 320°."),
+    p("3(b) Determine x if x/(x + 1) = 1/4."),
+    p("Answer: x = 1/3."),
+  ].join("");
+  const paper = extractPaperDocx(docx(body));
+  assert.equal(paper.status, "ok");
+  if (paper.status !== "ok") return;
+  const theory = paper.result.sections.find((section) => section.kind === "theory");
+  assert.ok(theory && theory.kind === "theory");
+  if (!theory || theory.kind !== "theory") return;
+  const questions = theory.extraction.questions;
+  assert.deepEqual(questions.map((q) => q.sourceNumber), [1, 2, 3]);
+
+  const outline = (parts: typeof questions[number]["parts"], path = ""): string[] =>
+    parts.flatMap((part) => [`${path}(${part.label})`, ...outline(part.parts, `${path}(${part.label})`)]);
+  assert.deepEqual(outline(questions[0].parts), ["(a)", "(b)"]);
+  assert.deepEqual(outline(questions[2].parts), ["(a)", "(a)(i)", "(a)(ii)", "(a)(ii)(I)", "(a)(ii)(II)", "(b)"]);
+
+  // Grouping parts that only exist through deeper paths have no text of their own.
+  assert.equal(questions[2].parts[0].prompt, "");
+  assert.equal(questions[2].parts[0].parts[1].prompt, "");
+  assert.equal(questions[2].parts[0].parts[1].parts[0].prompt, "Find the distance between D and K.");
+
+  // Worked answers attach to the part above them and never appear in a student prompt.
+  const prompts = JSON.stringify(questions.map((q) => [q.prompt, outline(q.parts)]));
+  assert.doesNotMatch(prompts, /Answer:/);
+  assert.equal(questions[1].prompt, "Solve (10^x + 14^x)/(15^x + 21^x) = 2¼.");
+  assert.equal(questions[1].suggestedAnswer?.blocks[0]?.text, "x = −2.");
+  assert.equal(questions[2].parts[0].parts[1].parts[1].suggestedAnswer?.blocks[0]?.text, "320°.");
+  for (const question of questions) {
+    assert.ok(!question.warnings.some((warning) => warning.code === "missing_suggested_answer"), `Q${question.sourceNumber}`);
+  }
+});
+
+test("Core Mathematics 2026 theory fixture extracts 13 questions with four-level paths and keeps every figure", () => {
+  const file = "C:/Users/Effah/Downloads/EXAMS PREP QUESTIONS/CORE MATHEMATICS/THEORY/Core Mathematics 2026 Theory.docx";
+  // Fixture not on this machine — skip without failing CI.
+  if (!fs.existsSync(file)) return;
+  const paper = extractPaperDocx(new Uint8Array(fs.readFileSync(file)));
+  assert.equal(paper.status, "ok");
+  if (paper.status !== "ok") return;
+  const theory = paper.result.sections.find((section) => section.kind === "theory");
+  if (!theory || theory.kind !== "theory") return assert.fail("theory section missing");
+  const { questions, summary } = theory.extraction;
+  assert.deepEqual(questions.map((q) => q.sourceNumber), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+  assert.equal(summary.parts, 41);
+  assert.equal(summary.suggestedAnswers, 35);
+  const q11 = questions.find((q) => q.sourceNumber === 11)!;
+  assert.deepEqual(q11.parts[0].parts[1].parts.map((part) => part.label), ["I", "II"]);
+  // Four drawings: the Q3 figure belongs to the question; the others are worked-solution sketches.
+  const assets = questions.flatMap((q) => (q.assets ?? []).map((asset) => `${q.sourceNumber}:${asset.role}`));
+  assert.deepEqual(assets, ["3:question", "8:explanation", "11:explanation", "13:explanation"]);
+  assert.doesNotMatch(JSON.stringify(questions.map((q) => q.prompt)), /Answer:/);
 });

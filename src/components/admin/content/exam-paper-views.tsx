@@ -5,6 +5,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { BackToPapers, ExamPaperForm, ExamPaperHeader } from "@/components/admin/content/exam-paper-form";
 import { ExamPaperAnswersReview } from "@/components/admin/content/exam-paper-answers-review";
 import { ExamPaperMarkingSchemePanel } from "@/components/admin/content/exam-paper-marking-scheme";
+import { ExamPaperStructurePanel } from "@/components/admin/content/exam-paper-structure-panel";
 import { ExamPaperStructureRecoveryPanel } from "@/components/admin/content/exam-paper-structure-recovery-panel";
 import { ExamPaperMembers } from "@/components/admin/content/exam-paper-members";
 import { Banner, EmptyPanel, PageHead } from "@/components/admin/content/content-parts";
@@ -416,6 +417,7 @@ export async function ExamPaperDetailView({
             readOnly={!canModify}
             aiTheoryMarking={paper.aiTheoryMarking}
           />
+          <ExamPaperStructurePanel paperId={paper.id} canModify={canModify} canPublish={canPublish} />
           {canModify && paper.members.length > 0 ? (
             <ExamPaperStructureRecoveryPanel
               paperId={paper.id}

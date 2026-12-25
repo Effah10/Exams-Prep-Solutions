@@ -1695,8 +1695,6 @@
         "unsupported": "This paper type cannot start here",
         "not_found": "Paper not found"
       },
-      "mobileHint": "On mobile, Exams also remain reachable from each subject.",
-      "browseSubjects": "Browse subjects",
       "formats": {
         "all": "All"
       },
@@ -1711,7 +1709,8 @@
         "all": "All sessions",
         "may_june": "May/June",
         "nov_dec": "Nov/Dec",
-        "custom": "None/Custom"
+        "custom": "None/Custom",
+        "unspecified": "Not specified"
       },
       "sessionCard": {
         "may_june": "May/June",
@@ -1734,6 +1733,11 @@
       "inProgress": "In progress",
       "sectionLabel": "Section {section} · {type}",
       "questionsOnly": "{count, plural, one {# question} other {# questions}}",
+      "provenance": {
+        "practice_adaptation": "Practice adaptation · not an official examination paper",
+        "independent_practice": "Independent practice set · not an official examination paper",
+        "component": "One part of the examination · not the complete paper"
+      },
       "totalDuration": "{duration} minutes in total"
     },
     "mock": {
@@ -2612,6 +2616,9 @@
       "rankingOn": "This paper counts for rankings under {nickname}. Only your first completed attempt is used. A faster finish does not change your rank.",
       "rankingOff": "Rankings are off. This attempt will not be ranked. Turn rankings on before you start if you want it to count. Turning them on later will not include this attempt.",
       "rankingTheory": "Theory papers keep a separate leaderboard from objective papers.",
+      "rankingExcludedSection": "Practising one section on its own does not count towards rankings.",
+      "rankingExcludedPractice": "This is practice material, so it does not count towards rankings.",
+      "rankingExcludedComponent": "This is one part of the examination, so it does not count towards rankings.",
       "starting": "Starting…",
       "begin": "Start paper",
       "cancel": "Cancel",
@@ -2957,6 +2964,13 @@
         "modePractice": "Quick Practice",
         "viewResults": "View my results"
       }
+    },
+    "examLayout": {
+      "passage": "Passage",
+      "passageContinues": "Same passage as the previous question.",
+      "ruleChoose": "Answer {pick, plural, one {one question} other {# questions}} of the {count} in this section.",
+      "ruleAll": "Answer all questions in this section (Q{from}–Q{to}).",
+      "wordCount": "{count, plural, one {# word} other {# words}}"
     }
   },
   "admin": {
@@ -5478,6 +5492,7 @@
         "paperNumber": "Paper number",
         "paperType": "Paper type",
         "session": "Examination session",
+        "source": "Source of paper",
         "country": "Source country",
         "duration": "Time allowed",
         "durationHours": "Hours",
@@ -5724,6 +5739,28 @@
         "archived": "Archived papers cannot be reclassified. Restore them first.",
         "notFound": "One of the selected papers no longer exists. Refresh and try again.",
         "saveFailed": "The session could not be updated. Try again."
+      },
+      "setSourceSelected": "Set source ({count})",
+      "sourceDialogTitle": "{count, plural, one {Set the source of # paper} other {Set the source of # papers}}",
+      "sourceDialogBody": "Record where the paper comes from. Practice adaptations and independent practice sets are labelled for students and never count towards official rankings. Questions, attempts and existing rankings stay unchanged.",
+      "sourceDialogConfirm": "Apply source",
+      "sources": {
+        "official_past_paper": "Official past paper",
+        "practice_adaptation": "Practice adaptation",
+        "independent_practice": "Independent practice set"
+      },
+      "sourceHints": {
+        "official_past_paper": "Reproduced from the examining body's published paper.",
+        "practice_adaptation": "Modelled on an official paper but edited or reconstructed.",
+        "independent_practice": "Original practice material written for EPS."
+      },
+      "sourceResult": "Source updated on {updated, plural, one {# paper} other {# papers}}. {unchanged, plural, =0 {} one {# was already set.} other {# were already set.}}",
+      "sourceErrors": {
+        "permission": "You do not have permission to change the source of these papers.",
+        "invalid": "Choose a source and between 1 and 100 papers.",
+        "archived": "Archived papers cannot be reclassified. Restore them first.",
+        "notFound": "One of the selected papers no longer exists. Refresh and try again.",
+        "saveFailed": "The source could not be updated. Try again."
       }
     },
     "manage": {
@@ -6867,7 +6904,12 @@
         "configuration": "PDF extraction is not configured on this server.",
         "useSignedUpload": "PDF files must use the private signed upload path.",
         "paperContextConflict": "Resolve the paper detail conflict before continuing.",
-        "sessionRequired": "Select the examination session before continuing."
+        "sessionRequired": "Select the examination session before continuing.",
+        "componentPaperMismatch": "This component must be uploaded to the matching English Language paper (Paper 1 for Parts A and B, Paper 2 for Sections A, B and C).",
+        "componentRange": "Some question numbers fall outside the range of the selected component. Choose the correct component or correct the numbering.",
+        "componentMismatch": "The document headings suggest a different component. Check the selection, or confirm to continue with your choice.",
+        "componentProvenance": "The document declares itself practice material, but the paper is recorded as an official past paper. Correct the paper source first.",
+        "componentEmpty": "No numbered questions were found for this component."
       },
       "savedNotOnPaper": "{count, plural, one {# saved question is not on this paper.} other {# saved questions are not on this paper.}}",
       "openPaperCount": "{count, plural, =0 {Open paper · no questions} one {Open paper · # question} other {Open paper · # questions}}",
@@ -6983,7 +7025,9 @@
       "duplicatePublishedPaperTitle": "This file is already on a published paper",
       "duplicatePublishedPaperBody": "{filename} was already imported for {paper}. Open the published paper instead of uploading again.",
       "duplicatePublishedPaperView": "View published paper",
-      "duplicatePublishedPaperDismiss": "Choose another file"
+      "duplicatePublishedPaperDismiss": "Choose another file",
+      "studentPreview": "Student preview",
+      "studentPreviewHint": "Shown with the same renderer students see. Each label and prompt appears once; suggested answers are never shown to students during an attempt."
     },
     "questionBank": {
       "untitledPaper": "Untitled paper",
@@ -7314,7 +7358,11 @@
         "difficultyUnclassifiedHint": "Leave it unclassified until someone has judged the difficulty.",
         "difficultyUnreviewedHint": "This classification was recorded before difficulty review. Confirm it or choose another level.",
         "difficultyConfirmedHint": "Saving records this classification as reviewed.",
-        "difficultyConfirm": "Mark this classification as reviewed"
+        "difficultyConfirm": "Mark this classification as reviewed",
+        "figureDropHint": "Paste an image with Ctrl+V or drop an image file here.",
+        "figureRemoveConfirmLabel": "Confirm figure removal",
+        "figureRemoveConfirm": "Remove figure",
+        "figureRemoveCancel": "Keep figure"
       },
       "fieldErrors": {
         "subjectRequired": "Select a subject.",
@@ -7607,6 +7655,210 @@
           "limitInvalid": "Enter a whole number of 1 or more, or leave blank."
         }
       }
+    },
+    "englishBuilder": {
+      "title": "English examination builder",
+      "lead": "Open Paper 1 and Paper 2 for one examination, upload each component, and check what is present before publishing. Papers from another year, session, candidate category or version are never combined.",
+      "back": "Back to imports",
+      "entry": "Build an English Language examination",
+      "entryHint": "Upload Paper 1 parts and Paper 2 sections separately into one examination.",
+      "identityTitle": "Examination identity",
+      "identityHint": "Existing papers with exactly this identity are reused. Nothing is created twice.",
+      "fields": {
+        "country": "Country code",
+        "examBody": "Exam body",
+        "examination": "Examination",
+        "year": "Year",
+        "session": "Session",
+        "candidateCategory": "Candidate category",
+        "examVersion": "Version (optional)",
+        "source": "Source"
+      },
+      "choose": "Choose…",
+      "sessions": {
+        "may_june": "May/June",
+        "nov_dec": "Nov/Dec",
+        "custom": "None (custom paper)"
+      },
+      "categories": {
+        "none": "Not specified",
+        "school": "School candidates",
+        "private": "Private candidates"
+      },
+      "versionPlaceholder": "For example: Version 2",
+      "sources": {
+        "official_past_paper": "Official past paper",
+        "practice_adaptation": "Practice adaptation",
+        "independent_practice": "Independent practice"
+      },
+      "open": "Open examination",
+      "opening": "Opening…",
+      "paper1": "Paper 1",
+      "paper2": "Paper 2",
+      "statuses": {
+        "draft": "Draft",
+        "published": "Published",
+        "archived": "Archived"
+      },
+      "versionBadge": "Version {version}",
+      "checklistTitle": "Component checklist",
+      "checklist": {
+        "component": "Component",
+        "range": "Questions",
+        "present": "Present",
+        "published": "Published",
+        "state": "State",
+        "rangeValue": "Q{from}–Q{to}",
+        "count": "{present} of {expected}",
+        "complete": "Complete",
+        "missing": "Missing {list}",
+        "notUploaded": "Not uploaded",
+        "componentScope": "Published as a component"
+      },
+      "components": {
+        "p1_part_a": "Paper 1 · Part A (Q1–50)",
+        "p1_part_b": "Paper 1 · Part B Literature (Q51–80)",
+        "p1_complete": "Paper 1 · Complete",
+        "p2_section_a": "Paper 2 · Section A Essay",
+        "p2_section_b": "Paper 2 · Section B Comprehension",
+        "p2_section_c": "Paper 2 · Section C Summary",
+        "p2_complete": "Paper 2 · Complete"
+      },
+      "documentRole": "Document contains",
+      "roles": {
+        "combined": "Questions with answers",
+        "questions": "Questions only"
+      },
+      "file": "Word document (.docx)",
+      "confirmMismatch": "The document looks like {detected}. Upload it to this component anyway.",
+      "uploadFailed": "The document could not be uploaded.",
+      "outOfRange": "Questions outside this component: {list}.",
+      "uploaded": "Uploaded and queued for review.",
+      "openReview": "Open review",
+      "uploading": "Uploading…",
+      "upload": "Upload component",
+      "toolsTitle": "Paper tools",
+      "detectPassages": "Detect shared passages",
+      "applySelection": "Apply answer rules",
+      "selectionApplied": "Answer rule applied: {rule}.",
+      "rules": {
+        "answer_all": "Answer all",
+        "answer_any": "Answer any",
+        "required_plus_any": "Compulsory plus a choice",
+        "none": "No answer rule set"
+      },
+      "publishComponents": "Limit publication to complete components",
+      "publishComplete": "Require the complete paper",
+      "scopeComponent": "Publication is limited to complete components. Component practice is never ranked.",
+      "scopeComplete": "Publication now requires the complete paper.",
+      "openPaper": "Open paper",
+      "passagesStored": "{count, plural, =0 {No passages stored} one {# passage stored} other {# passages stored}}",
+      "scopeComponentShort": "Component publication",
+      "scopeCompleteShort": "Complete paper",
+      "passageFound": "Passage shared by {count} questions (Q{first}–Q{last})",
+      "passageAfter": "On this paper students see the passage once, then: {text}. The question bank text is not changed.",
+      "linkPassage": "Store once and link",
+      "passageLinked": "Passage stored once and linked to {count} questions.",
+      "noPassages": "No repeated passages were found.",
+      "errors": {
+        "permission": "You do not have permission to do this.",
+        "invalid": "Some details are missing or invalid.",
+        "notFound": "The examination papers could not be found.",
+        "archived": "Archived papers cannot be changed.",
+        "duplicate": "A paper with this identity already exists without the same candidate category or version. Open that paper instead.",
+        "structureInvalid": "The examination structure is not valid for this paper.",
+        "selectionUnsupported": "This structure has no answer rule to apply.",
+        "selectionInvalid": "The answer rule does not match the questions on the paper.",
+        "scopeInvalid": "Every question must belong to a complete component before limiting publication.",
+        "notDraft": "Only draft papers can change their publication scope.",
+        "passageChanged": "The questions changed since the passage was detected. Detect again.",
+        "passageShared": "One of these questions is already linked to another passage.",
+        "passageMismatch": "The passage no longer matches the question text. Detect again.",
+        "saveFailed": "The change could not be saved.",
+        "subjectMissing": "English Language is not set up as a subject.",
+        "sourceConflict": "An existing paper for this examination already has a different or unconfirmed source. Change its source from the paper page first, then open the examination again."
+      }
+    },
+    "theoryAudit": {
+      "title": "Theory structure audit",
+      "lead": "Read-only report of theory questions whose stored structure may display badly. Nothing changes until you preview and confirm a repair. Attempts, answers, scores and marking schemes are never altered.",
+      "back": "Back to questions",
+      "entry": "Theory structure audit",
+      "empty": "No theory structure problems were found.",
+      "results": "{count, plural, one {# question needs review} other {# questions need review}}",
+      "question": "Question {number}",
+      "questionUnnumbered": "Unnumbered question",
+      "manualReview": "Review in the question editor.",
+      "columns": {
+        "question": "Question",
+        "paper": "Paper",
+        "issues": "Issues",
+        "action": "Action"
+      },
+      "status": {
+        "published": "Published",
+        "draft": "Draft"
+      },
+      "issues": {
+        "label_only_part": "Part shows only its label",
+        "stem_repeats_part": "Stem repeats a part",
+        "repeated_sibling_label": "Repeated part label",
+        "flat_structure_with_markers": "Parts written into the stem",
+        "stem_image_with_parts": "Stem image beside parts",
+        "missing_answer_mapping": "Part without an answer or marking point",
+        "missing_shared_passage": "Refers to a passage that is not attached"
+      },
+      "preview": "Preview repair",
+      "previewing": "Preparing preview…",
+      "noRepair": "No safe automatic repair exists for this question. Edit it in the question editor.",
+      "before": "Stored stem",
+      "after": "Stem after repair",
+      "removedLabel": "Removed:",
+      "safety": "Only paragraphs that repeat this question's own parts are removed. Parts, answers, marking points and earlier attempts stay unchanged.",
+      "publishedNote": "This question is published. The repair creates a new question version; earlier attempts keep the text they showed.",
+      "confirm": "I have checked the preview and want to apply this repair.",
+      "apply": "Apply repair",
+      "applying": "Applying…",
+      "applied": "Repair applied. The question is now version {version}.",
+      "errors": {
+        "permission": "You do not have permission to change this question.",
+        "notFound": "The question could not be found.",
+        "changed": "The question changed after the preview. Preview again before applying.",
+        "notDeterministic": "The repair is no longer safe to apply automatically. Edit the question instead.",
+        "failed": "The audit could not be completed. Try again."
+      },
+      "stemOnlyRepeats": "The whole stem is a copy of a part, so it cannot be removed automatically. Students already see this text once. To tidy the stored question, edit it in the question editor."
+    },
+    "examStructure": {
+      "title": "Examination structure",
+      "lead": "Parts, sections and answer rules students see for this paper. Changing the structure never alters attempts already started.",
+      "noStructure": "No structure is set. Questions are shown as one list.",
+      "outlineRow": "{part} · {section} · Q{from}–Q{to}",
+      "outlineChoose": "choose {pick} of {total}",
+      "profile": "Structure profile",
+      "profiles": {
+        "none": "No structure",
+        "english_language_paper1": "English Language Paper 1 (objective, Parts A and B)",
+        "english_language_paper2": "English Language Paper 2 (essay, comprehension, summary)",
+        "core_mathematics_paper1": "Core Mathematics Paper 1 (objective)",
+        "core_mathematics_paper2": "Core Mathematics Paper 2 (Sections A and B)"
+      },
+      "params": {
+        "partATo": "Part A ends at question",
+        "partBTo": "Part B ends at question",
+        "essays": "Essay questions in Section A",
+        "essayPick": "Essays each student answers",
+        "questions": "Objective questions",
+        "sectionA": "Section A questions (all compulsory)",
+        "sectionB": "Section B questions",
+        "sectionBPick": "Section B questions each student answers"
+      },
+      "sourceUnconfirmed": "Not confirmed",
+      "sourceHint": "Only confirmed official past papers are described as official to students.",
+      "versionHint": "Papers are only paired into a full examination when their year, session, candidate category and version all match.",
+      "save": "Save structure",
+      "saving": "Saving…",
+      "saved": "Examination structure saved."
     }
   },
   "validation": {

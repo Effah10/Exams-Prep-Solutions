@@ -1,0 +1,85 @@
+.heading {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0 0 0.75rem;
+  border-inline-start: 3px solid var(--student-gold);
+  padding: 0.1rem 0 0.1rem 0.75rem;
+}
+
+.headingLine {
+  margin: 0;
+  color: var(--student-ink);
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.headingRule {
+  margin: 0;
+  color: var(--student-muted);
+  font-size: 0.88rem;
+}
+
+.instructions {
+  margin: 0;
+  color: var(--student-ink);
+  font-size: 0.92rem;
+}
+
+.split {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .split[data-passage="true"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .split[data-passage="true"] > .passage {
+    position: sticky;
+    top: calc(var(--student-topbar-height, 4rem) + 1rem);
+    max-height: calc(100vh - var(--student-topbar-height, 4rem) - 2rem);
+    overflow: auto;
+  }
+}
+
+.passage {
+  min-width: 0;
+  border: 1px solid var(--student-border);
+  border-radius: var(--student-radius, 0.9rem);
+  background: var(--student-soft);
+}
+
+.passage > summary {
+  cursor: pointer;
+  padding: 0.65rem 0.85rem;
+  color: var(--student-ink);
+  font-weight: 700;
+}
+
+.passage > summary:focus-visible {
+  outline: 2px solid var(--student-focus);
+  outline-offset: 2px;
+}
+
+.passageBody {
+  padding: 0 0.85rem 0.85rem;
+  color: var(--student-ink);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.passageNote {
+  margin: 0 0 0.5rem;
+  color: var(--student-muted);
+  font-size: 0.85rem;
+}
+
+.wordCount {
+  margin: 0.3rem 0 0;
+  color: var(--student-muted);
+  font-size: 0.85rem;
+  text-align: end;
+}

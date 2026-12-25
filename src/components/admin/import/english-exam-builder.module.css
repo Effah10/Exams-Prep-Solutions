@@ -1,0 +1,241 @@
+.page {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.pageHead {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.pageHead h1 {
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: clamp(1.3rem, 2.4vw, 1.7rem);
+}
+
+.stack {
+  display: grid;
+  gap: 1rem;
+}
+
+.card {
+  display: grid;
+  gap: 0.85rem;
+  min-width: 0;
+  border: 1px solid var(--admin-border);
+  border-radius: 1rem;
+  background: var(--admin-surface);
+  padding: 1rem;
+}
+
+.heading {
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: 1.1rem;
+}
+
+.subheading {
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+
+.hint {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem;
+}
+
+.grid label,
+.upload label {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+  color: var(--admin-text);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.paperHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--admin-border);
+  border-radius: 999px;
+  background: var(--admin-soft);
+  color: var(--admin-text);
+  padding: 0.15rem 0.6rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.badge[data-source="official_past_paper"] {
+  border-color: var(--admin-green);
+  background: var(--admin-green-soft);
+}
+
+.badge[data-source="practice_adaptation"],
+.badge[data-source="independent_practice"] {
+  border-color: var(--admin-amber);
+  background: var(--admin-amber-soft);
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.table th,
+.table td {
+  border-bottom: 1px solid var(--admin-border);
+  padding: 0.45rem 0.5rem;
+  text-align: start;
+  vertical-align: top;
+}
+
+.table thead th {
+  color: var(--admin-muted);
+  font-size: 0.78rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.caption {
+  caption-side: top;
+  padding-bottom: 0.4rem;
+  color: var(--admin-ink);
+  font-weight: 650;
+  text-align: start;
+}
+
+.uploads {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.75rem;
+}
+
+.upload {
+  display: grid;
+  gap: 0.6rem;
+  align-content: start;
+  min-width: 0;
+  border: 1px dashed var(--admin-border);
+  border-radius: 0.85rem;
+  padding: 0.75rem;
+}
+
+.upload input[type="file"] {
+  max-width: 100%;
+}
+
+.upload button {
+  justify-self: start;
+}
+
+.confirm {
+  display: flex !important;
+  gap: 0.5rem;
+  align-items: flex-start;
+  font-weight: 500 !important;
+}
+
+.tools {
+  display: grid;
+  gap: 0.6rem;
+  border-top: 1px solid var(--admin-border);
+  padding-top: 0.85rem;
+}
+
+.link {
+  color: var(--admin-accent);
+  font-weight: 600;
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 2px;
+}
+
+.error,
+.success {
+  margin: 0;
+  border-radius: 0.6rem;
+  padding: 0.5rem 0.7rem;
+  font-size: 0.88rem;
+}
+
+.error {
+  background: var(--admin-danger-soft);
+  color: var(--admin-danger);
+}
+
+.success {
+  background: var(--admin-green-soft);
+  color: var(--admin-text);
+}
+
+.passages {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.passages li {
+  display: grid;
+  gap: 0.45rem;
+  border: 1px solid var(--admin-border);
+  border-radius: 0.75rem;
+  padding: 0.7rem;
+}
+
+.passages li button {
+  justify-self: start;
+}
+
+.passageBody {
+  max-height: 12rem;
+  overflow: auto;
+  margin: 0;
+  border-inline-start: 3px solid var(--admin-border);
+  padding-inline-start: 0.7rem;
+  color: var(--admin-text);
+  white-space: pre-wrap;
+}

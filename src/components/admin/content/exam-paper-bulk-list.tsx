@@ -11,8 +11,11 @@ import {
   bulkPublishExamPapersAction,
   bulkSetExamPaperStatusAction,
   setExamPaperSessionsAction,
+  setExamPaperSourceAction,
   type SetExamPaperSessionsResult,
+  type SetExamPaperSourceResult,
 } from "@/lib/content/exam-paper-actions";
+import { PAPER_SOURCE_CLASSIFICATIONS, type PaperSourceClassification } from "@/lib/content/paper-source";
 import { EXAM_PAPER_SESSIONS, type ExamPaperSession } from "@/lib/content/exam-paper-rules";
 import {
   applyPaperTheoryGuideRepairsAction,
@@ -68,7 +71,9 @@ export function ExamPaperBulkList({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set());
   const [deleteFlash, setDeleteFlash] = useState<DraftResetConfirmResult["counts"] | null>(null);
-  const [confirmMode, setConfirmMode] = useState<null | "archiveOrRestore" | "publish" | "session">(null);
+  const [confirmMode, setConfirmMode] = useState<null | "archiveOrRestore" | "publish" | "session" | "source">(null);
+  const [sourceChoice, setSourceChoice] = useState<PaperSourceClassification | "">("");
+  const [sourceResult, setSourceResult] = useState<SetExamPaperSourceResult | null>(null);
   const [sessionChoice, setSessionChoice] = useState<ExamPaperSession | "">("");
   const [sessionPublishedAck, setSessionPublishedAck] = useState(false);
   const [sessionResult, setSessionResult] = useState<SetExamPaperSessionsResult | null>(null);
@@ -165,9 +170,17 @@ export function ExamPaperBulkList({
     setSessionResult(null);
     setConfirmMode("session");
   };
+  const openSourceDialog = () => {
+    setSourceChoice("");
+    setSourceResult(null);
+    setConfirmMode("source");
+  };
   const bulkActionItems = [
     ...(!archived
       ? [{ key: "session", label: t("setSessionSelected", { count: selected.size }), disabled: !hasSelection, onSelect: openSessionDialog }]
+      : []),
+    ...(!archived
+      ? [{ key: "source", label: t("setSourceSelected", { count: selected.size }), disabled: !hasSelection, onSelect: openSourceDialog }]
       : []),
     ...(!archived
       ? [
@@ -263,6 +276,16 @@ export function ExamPaperBulkList({
                       onClick={openSessionDialog}
                     >
                       {t("setSessionSelected", { count: selected.size })}
+                    </button>
+                  ) : null}
+                  {!archived ? (
+                    <button
+                      type="button"
+                      className={styles.bulkButton}
+                      data-testid="exam-paper-bulk-source-btn"
+                      onClick={openSourceDialog}
+                    >
+                      {t("setSourceSelected", { count: selected.size })}
                     </button>
                   ) : null}
                   <button
@@ -664,6 +687,71 @@ export function ExamPaperBulkList({
       {sessionResult?.ok ? (
         <div className={styles.bulkResults} role="status" data-testid="exam-paper-session-result">
           <p>{t("sessionResult", { updated: sessionResult.updated, unchanged: sessionResult.unchanged })}</p>
+        </div>
+      ) : null}
+
+      <ConfirmDialog
+        open={confirmMode === "source"}
+        title={t("sourceDialogTitle", { count: chosen.length })}
+        description={t("sourceDialogBody")}
+        cancelLabel={t("cancel")}
+        confirmLabel={t("sourceDialogConfirm")}
+        pendingLabel={t("saving")}
+        pending={pending}
+        confirmDisabled={!sourceChoice}
+        error={sourceResult && !sourceResult.ok ? t(`sourceErrors.${sourceResult.error}`) : null}
+        onCancel={() => setConfirmMode(null)}
+        testId="exam-paper-source-dialog"
+        wide
+        onConfirm={() =>
+          startTransition(async () => {
+            if (!sourceChoice) return;
+            const value = await setExamPaperSourceAction({
+              paperIds: chosen.map((row) => row.id),
+              classification: sourceChoice,
+            });
+            setSourceResult(value);
+            if (value.ok) {
+              setSelected(new Set());
+              setConfirmMode(null);
+              setSelecting(false);
+              router.refresh();
+            }
+          })
+        }
+      >
+        <fieldset className={styles.sessionChoices}>
+          <legend className={styles.sessionLegend}>{t("fields.source")}</legend>
+          {PAPER_SOURCE_CLASSIFICATIONS.map((value) => (
+            <label key={value} className={styles.sessionChoice}>
+              <input
+                type="radio"
+                name="bulk-source"
+                value={value}
+                checked={sourceChoice === value}
+                onChange={() => setSourceChoice(value)}
+                data-testid={`exam-paper-source-choice-${value}`}
+              />
+              <span>
+                {t(`sources.${value}`)}
+                <small>{t(`sourceHints.${value}`)}</small>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        <ul className={styles.bulkConfirmList}>
+          {chosen.map((row) => (
+            <li key={row.id}>
+              <strong>{row.name}</strong>
+              {row.status === "published" ? <span>{` (${t("statuses.published")})`}</span> : null}
+            </li>
+          ))}
+        </ul>
+      </ConfirmDialog>
+
+      {sourceResult?.ok ? (
+        <div className={styles.bulkResults} role="status" data-testid="exam-paper-source-result">
+          <p>{t("sourceResult", { updated: sourceResult.updated, unchanged: sourceResult.unchanged })}</p>
         </div>
       ) : null}
 

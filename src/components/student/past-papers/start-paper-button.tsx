@@ -37,6 +37,8 @@ export function StartPaperButton({
   paperType = "objective",
   ranking = null,
   followOnTheoryPaperId = null,
+  scope = null,
+  rankingExcluded = null,
   triggerClassName,
   testId,
 }: {
@@ -47,6 +49,9 @@ export function StartPaperButton({
   paperType?: string;
   ranking?: { participate: boolean; nickname: string | null } | null;
   followOnTheoryPaperId?: string | null;
+  scope?: "objective" | "theory" | null;
+  /** Why this attempt cannot enter official rankings, when it cannot. */
+  rankingExcluded?: "component" | "section" | "practice" | null;
   triggerClassName?: string;
   testId?: string;
 }) {
@@ -61,6 +66,7 @@ export function StartPaperButton({
       paperId,
       clientRequestId: crypto.randomUUID(),
       followOnTheoryPaperId,
+      scope,
     });
     if (result.status === "ok") {
       if (result.followOnTheoryPaperId) {
@@ -72,8 +78,13 @@ export function StartPaperButton({
       setError(true);
     }
   });
-  const rankingNote =
-    paperType === "theory"
+  const rankingNote = rankingExcluded === "component"
+    ? t("rankingExcludedComponent")
+    : rankingExcluded === "practice"
+    ? t("rankingExcludedPractice")
+    : rankingExcluded === "section"
+      ? t("rankingExcludedSection")
+      : paperType === "theory"
       ? ranking?.participate && ranking.nickname
         ? t("rankingOn", { nickname: ranking.nickname })
         : ranking
