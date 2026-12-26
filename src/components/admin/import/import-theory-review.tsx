@@ -41,6 +41,7 @@ import {
 } from "@/lib/import/theory-stage";
 import { adminRoutes } from "@/lib/constants/routes";
 import { formatItemIdentity } from "@/lib/import/item-identity";
+import { importItemContentKey } from "@/lib/import/import-content-key";
 import { theoryPartPrompt } from "@/lib/content/theory-display";
 import { TheoryPartTree, TheoryStem, type TheoryContentNode } from "@/components/content/theory-question-content";
 import type { ImportSectionRecord } from "@/lib/import/import-batch-supabase";
@@ -173,7 +174,7 @@ export function TheoryReview({
       let stamp = staged.updatedAt;
       let reviewState = staged.reviewState;
       if (reviewState !== "approved" && reviewState !== "saved") {
-        const approved = await approveTheoryImportItemAction(item.id, stamp);
+        const approved = await approveTheoryImportItemAction(item.id, stamp, importItemContentKey(item));
         if ("error" in approved) {
           fail(approved.error);
           return;
@@ -182,7 +183,7 @@ export function TheoryReview({
         reviewState = "approved";
         adoptVersion(stamp);
       }
-      const saved = await saveTheoryImportItemAction(item.id, stamp);
+      const saved = await saveTheoryImportItemAction(item.id, stamp, importItemContentKey(item));
       if ("error" in saved) {
         fail(saved.error);
         return;

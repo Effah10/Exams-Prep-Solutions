@@ -140,6 +140,13 @@ test("primary paper prefers the shared Mixed destination over a stale Objective 
     }),
     "obj",
   );
+  assert.equal(
+    importPrimaryPaperId({
+      examPaperId: null,
+      sections: [{ kind: "theory", examPaperId: "thy", paperType: "theory" }],
+    }),
+    "thy",
+  );
 });
 
 test("Mixed capacity rejects objective source numbers above 249 and theory above 250", () => {

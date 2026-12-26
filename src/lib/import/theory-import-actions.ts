@@ -6,6 +6,7 @@ import { requireAdminPermission } from "@/lib/admin/access";
 import { adminRoutes } from "@/lib/constants/routes";
 import { parseExamPaperSession, type ExamPaperSession } from "@/lib/content/exam-paper-rules";
 import { applyTheoryReadiness, mapImportItemRow, type ImportSectionRecord } from "@/lib/import/import-batch-supabase";
+import { importItemContentKey } from "@/lib/import/import-content-key";
 import { importSaveError, type ImportSaveError } from "@/lib/import/rpc-errors";
 import { pendingSuggestionKeys, theoryDisplayStatus, theoryReviewBlocked } from "@/lib/import/theory-review-status";
 import { correctionTree, storedMark, type TheoryContentTree, type TheoryRubricPoint } from "@/lib/import/theory-stage";
@@ -135,11 +136,30 @@ export async function correctTheoryImportItemAction(itemId: string, expectedUpda
   }));
 }
 
-export async function approveTheoryImportItemAction(itemId: string, expectedUpdatedAt: string): Promise<TheoryActionResult> {
+async function stampIfContentUnchanged(
+  supabase: NonNullable<Awaited<ReturnType<typeof editor>>>["supabase"],
+  itemId: string,
+  expectedUpdatedAt: string,
+  contentKey?: string,
+) {
+  if (!contentKey) return expectedUpdatedAt;
+  const { data: row } = await supabase.from("import_batch_items").select("*").eq("id", itemId).maybeSingle();
+  if (!row) return expectedUpdatedAt;
+  const current = mapImportItemRow(row as Record<string, unknown>);
+  if (current.updatedAt === expectedUpdatedAt) return expectedUpdatedAt;
+  if (importItemContentKey(current) === contentKey) return current.updatedAt;
+  return null;
+}
+
+export async function approveTheoryImportItemAction(itemId: string, expectedUpdatedAt: string, contentKey?: string): Promise<TheoryActionResult> {
   if (!itemId || !expectedUpdatedAt) return { error: "invalid" };
+  const session = await editor();
+  if (!session) return { error: "permission" };
+  const stamp = await stampIfContentUnchanged(session.supabase, itemId, expectedUpdatedAt, contentKey);
+  if (!stamp) return { error: "conflict" };
   return theoryCall(itemId, (supabase) => supabase.rpc("admin_approve_theory_import_item", {
     p_item_id: itemId,
-    p_expected_updated_at: expectedUpdatedAt,
+    p_expected_updated_at: stamp,
   }));
 }
 
@@ -165,19 +185,24 @@ export async function setTheoryImportRubricAction(itemId: string, expectedUpdate
   }));
 }
 
-export async function saveTheoryImportItemAction(itemId: string, expectedUpdatedAt: string): Promise<TheoryActionResult> {
+export async function saveTheoryImportItemAction(itemId: string, expectedUpdatedAt: string, contentKey?: string): Promise<TheoryActionResult> {
   if (!itemId || !expectedUpdatedAt) return { error: "invalid" };
   const session = await editor();
   if (!session) return { error: "permission" };
+  let stamp = expectedUpdatedAt;
+  const refreshed = await stampIfContentUnchanged(session.supabase, itemId, stamp, contentKey);
+  if (!refreshed) return { error: "conflict" };
+  stamp = refreshed;
   const { data, error } = await session.supabase.rpc("admin_commit_theory_import_item", {
     p_item_id: itemId,
-    p_expected_updated_at: expectedUpdatedAt,
+    p_expected_updated_at: stamp,
   });
   if (error) return { error: importSaveError(error) };
   await applyExplicitPaperMarks(session, itemId);
+  await applyConfirmedSelectionForItem(session, itemId);
   revalidatePath(importRoot, "layout");
-  const stamp = await itemStamp(session.supabase, itemId);
-  return { ok: true, ...stamp, savedQuestionId: data ? String(data) : stamp.savedQuestionId, reviewState: stamp.reviewState ?? "saved" };
+  const savedStamp = await itemStamp(session.supabase, itemId);
+  return { ok: true, ...savedStamp, savedQuestionId: data ? String(data) : savedStamp.savedQuestionId, reviewState: savedStamp.reviewState ?? "saved" };
 }
 
 export async function resetTheoryImportItemAction(itemId: string, expectedUpdatedAt: string): Promise<TheoryActionResult> {
@@ -441,6 +466,7 @@ async function approveAndSaveTheoryItem(
   });
   if (error) return { error: importSaveError(error) };
   await applyExplicitPaperMarks(session, itemId);
+  await applyConfirmedSelectionForItem(session, itemId);
   const saved = await itemStamp(session.supabase, itemId);
   return {
     ok: true as const,
@@ -450,7 +476,7 @@ async function approveAndSaveTheoryItem(
   };
 }
 
-export async function saveReadyTheoryItemsAction(batchId: string, entries: { itemId: string; expectedUpdatedAt: string }[]) {
+export async function saveReadyTheoryItemsAction(batchId: string, entries: { itemId: string; expectedUpdatedAt: string; contentKey?: string }[]) {
   const session = await editor();
   if (!session) return { error: "permission" as const };
   if (!batchId || !Array.isArray(entries) || entries.length === 0 || entries.length > 8) return { error: "invalid" as const };
@@ -468,7 +494,7 @@ export async function saveReadyTheoryItemsAction(batchId: string, entries: { ite
     ordinal: Number(section.ordinal),
     sourceLabel: null,
     sourceTitle: null,
-    detected: { subject: null, year: null, paperNumber: null, examBody: null, paperType: null, sharedPrompts: [], durationMinutes: null, marks: null, selectionRule: null },
+    detected: { subject: null, year: null, paperNumber: null, examBody: null, paperType: null, sharedPrompts: [], durationMinutes: null, marks: null, selectionRule: null, instructions: null, proposalConfident: false, sectionPrompts: [] },
     examPaperId: section.exam_paper_id ? String(section.exam_paper_id) : null,
     paperTitle: null,
     linkedPaper: null,
@@ -498,7 +524,15 @@ export async function saveReadyTheoryItemsAction(batchId: string, entries: { ite
       results.push({ itemId: item.id, outcome: "needs_review" as const, updatedAt: item.updatedAt, reviewState: item.reviewState, savedQuestionId: item.savedQuestionId });
       continue;
     }
-    const saved = await approveAndSaveTheoryItem(session, item.id, item.reviewState, entry.expectedUpdatedAt);
+    let stamp = entry.expectedUpdatedAt;
+    if (entry.contentKey && stamp !== item.updatedAt && importItemContentKey(item) === entry.contentKey) {
+      // The row version moved, but the question text the administrator reviewed is unchanged.
+      stamp = item.updatedAt;
+    } else if (entry.contentKey && stamp !== item.updatedAt && importItemContentKey(item) !== entry.contentKey) {
+      results.push({ itemId: item.id, outcome: "failed" as const, error: "conflict" as const });
+      continue;
+    }
+    const saved = await approveAndSaveTheoryItem(session, item.id, item.reviewState, stamp);
     if ("error" in saved) {
       results.push({ itemId: item.id, outcome: "failed" as const, error: saved.error });
       continue;
@@ -515,7 +549,33 @@ export type TheoryBulkSkip = { itemId: string; sourceNumber: number | null; reas
 
 export type TheoryBulkResult =
   | { error: ImportSaveError | "notFound" }
-  | { ok: true; completed: number; completedIds: string[]; approvedSuggestions: { itemId: string; key: string }[]; skipped: TheoryBulkSkip[] };
+  | { ok: true; completed: number; completedIds: string[]; approvedSuggestions: { itemId: string; key: string }[]; updated: { itemId: string; updatedAt: string }[]; skipped: TheoryBulkSkip[] };
+
+/** Applies a confirmed section structure once every referenced question is on the draft paper. */
+async function applyConfirmedSelection(session: NonNullable<Awaited<ReturnType<typeof editor>>>, paperId: string) {
+  if (!paperId) return;
+  const { data: paper, error } = await session.supabase
+    .from("exam_papers")
+    .select("status, structure, question_selection_rule")
+    .eq("id", paperId)
+    .maybeSingle();
+  if (error || !paper || paper.status !== "draft" || !paper.structure || paper.question_selection_rule) return;
+  const structure = paper.structure as { totalQuestions?: unknown };
+  const expected = typeof structure.totalQuestions === "number" ? structure.totalQuestions : null;
+  const { count } = await session.supabase.from("exam_paper_questions").select("question_id", { count: "exact", head: true }).eq("paper_id", paperId);
+  if (!expected || (count ?? 0) < expected) return;
+  const applied = await session.supabase.rpc("admin_apply_exam_structure_selection", { p_paper_id: paperId });
+  if (applied.error && !/STRUCTURE_SELECTION_INCOMPLETE|STRUCTURE_SELECTION_NO_QUESTIONS|EXAM_STRUCTURE_MISSING/.test(applied.error.message ?? "")) {
+    console.error("[import-setup] selection", applied.error.code ?? "unknown");
+  }
+}
+
+async function applyConfirmedSelectionForItem(session: NonNullable<Awaited<ReturnType<typeof editor>>>, itemId: string) {
+  const { data: item } = await session.supabase.from("import_batch_items").select("section_id").eq("id", itemId).maybeSingle();
+  if (!item?.section_id) return;
+  const { data: section } = await session.supabase.from("import_batch_sections").select("exam_paper_id").eq("id", item.section_id).maybeSingle();
+  if (section?.exam_paper_id) await applyConfirmedSelection(session, String(section.exam_paper_id));
+}
 
 /** Copies an explicit question total onto the paper membership. Unknown marks stay null and never block the import save. */
 async function applyExplicitPaperMarks(session: NonNullable<Awaited<ReturnType<typeof editor>>>, itemId: string) {
@@ -600,6 +660,7 @@ export async function bulkReviewTheoryAction(
   const skipped: TheoryBulkSkip[] = [];
   const completedIds: string[] = [];
   const approvedSuggestions: { itemId: string; key: string }[] = [];
+  const updated: { itemId: string; updatedAt: string }[] = [];
   let completed = 0;
   for (const id of ids) {
     const row = (rows ?? []).find((entry) => String((entry as { id: unknown }).id) === id) as Record<string, unknown> | undefined;
@@ -638,7 +699,10 @@ export async function bulkReviewTheoryAction(
         approvedSuggestions.push({ itemId: id, key });
         stamp = data ? String(data) : (await itemStamp(session.supabase, item.id)).updatedAt;
       }
-      if (!failed && keys.length) completedIds.push(id);
+      if (!failed && keys.length) {
+        completedIds.push(id);
+        updated.push({ itemId: id, updatedAt: stamp });
+      }
       continue;
     }
     if (mode === "items") {
@@ -678,7 +742,12 @@ export async function bulkReviewTheoryAction(
     }
   }
   revalidatePath(batchPath(batchId));
-  return { ok: true, completed, completedIds, approvedSuggestions, skipped };
+  for (const id of completedIds) {
+    if (updated.some((row) => row.itemId === id)) continue;
+    const stamp = await itemStamp(session.supabase, id);
+    if (stamp.updatedAt) updated.push({ itemId: id, updatedAt: stamp.updatedAt });
+  }
+  return { ok: true, completed, completedIds, approvedSuggestions, updated, skipped };
 }
 
 const REPLACE_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/bmp", "image/webp"]);

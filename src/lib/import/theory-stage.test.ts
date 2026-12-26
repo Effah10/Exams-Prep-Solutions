@@ -170,7 +170,7 @@ test("a mixed paper plan keeps objective items on the existing shape and never s
   const plan = buildPaperImportPlan(mixedPaper());
   assert.equal(plan.sections[0]?.kind, "objective");
   assert.equal(plan.sections[1]?.kind, "theory");
-  assert.equal(plan.sections[1]?.detected.durationMinutes, null);
+  assert.equal(plan.sections[1]?.detected.durationMinutes, 90);
   assert.equal(plan.sections[1]?.detected.marks, null);
   assert.equal(plan.sections[1]?.detected.selectionRule, null);
   assert.equal(plan.sections[1]?.detected.subject, "Social Studies");
@@ -192,10 +192,11 @@ test("documents without a theory section stay off the theory staging plan", () =
   assert.throws(() => buildPaperImportPlan(objectiveOnly), /theory_section_required/);
 });
 
-test("detected duration is recorded as unknown", () => {
+test("detected duration is recorded when the document states it", () => {
   const detected = detectedMetadata([{ field: "duration", value: "45", source: "detected" }, { field: "year", value: "2024", source: "detected" }]);
   assert.equal(detected.year, "2024");
-  assert.equal(detected.durationMinutes, null);
+  assert.equal(detected.durationMinutes, 45);
+  assert.equal(detectedMetadata([{ field: "duration", value: "about an hour", source: "detected" }]).durationMinutes, null);
 });
 
 test("scope mismatch follows the individual and nation headings and ignores marks", () => {

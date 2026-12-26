@@ -1,3 +1,4 @@
+import { looksLikeExamInstruction } from "../exam-instructions.ts";
 import { looksLikeTheoryPrompt } from "./content-kinds.ts";
 import { isRecoverableImageMime, mimeForMediaPath } from "./media.ts";
 import { placeShapePieces, shapeDiagramIsUsable, synthesizeShapeDiagramSvg } from "./shape-diagram.ts";
@@ -1581,7 +1582,11 @@ function suggestPaper(preamble: { paragraph: number; text: string }[]): PaperSug
     if (type) set("paper_type", type[1], paragraph);
     const duration = /\b(\d+\s*(?:hours?|hrs?|minutes?|mins?))\b/i.exec(text);
     if (duration) set("duration", duration[1], paragraph);
-    if (/instructions?/i.test(text)) set("instructions", text, paragraph);
+    if (looksLikeExamInstruction(text)) {
+      const previous = found.get("instructions");
+      const joined = previous?.value ? `${previous.value}\n${text}` : text;
+      found.set("instructions", { field: "instructions", value: joined.slice(0, 4000), source: "detected", paragraph: previous?.paragraph ?? paragraph });
+    }
     const subject = /^([A-Z][A-Z &,'-]{3,}?)\s+(\d)\s*$/.exec(text.trim());
     if (subject) {
       set("subject", subject[1].trim(), paragraph);

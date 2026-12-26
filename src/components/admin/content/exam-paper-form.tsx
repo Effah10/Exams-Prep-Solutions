@@ -143,6 +143,7 @@ function SelectionRuleBuilder({
         <RequirementMark requirement="publish" />
       </legend>
       <p id="questionSelectionRule-hint" className={styles.hint}>{t("selectionRuleHint")}</p>
+      <p className={styles.hint}>{t("selectionRuleStructureHint")}</p>
       {questions.map((question) => <input key={question.questionId} type="hidden" name="paperQuestionId" value={question.questionId} />)}
       <AdminSelect
         id="questionSelectionRule"

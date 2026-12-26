@@ -39,6 +39,8 @@ export type StudentExamPaper = StudentPaper & {
   theoryCount?: number | null;
   sectionADurationMinutes?: number | null;
   sectionBDurationMinutes?: number | null;
+  /** Confirmed section rules from the published structure. */
+  selectionSections?: { label: string; title: string | null; mode: "all" | "choose"; pick: number | null; from: number; to: number }[];
 };
 
 export type StaffFullExamPairRow = {

@@ -3,6 +3,7 @@ import { isImportWarningResolved } from "./warning-identity.ts";
 import type { PaperSuggestion } from "./docx/extract.ts";
 import type { PaperExtractionResult, PaperSection } from "./docx/paper.ts";
 import type { ExtractedTheoryQuestion, SuggestedAnswer, TheoryPart } from "./docx/theory.ts";
+import { looksLikePassageInstruction, recoverImportedInstructions } from "./exam-instructions.ts";
 
 /** Content the staging RPC accepts. Approvals and rubric are never sent here. */
 export type TheorySuggestionContent = { blocks: { text: string }[] };
@@ -48,9 +49,12 @@ export type TheoryDetected = {
   examBody: string | null;
   paperType: string | null;
   sharedPrompts: string[];
-  durationMinutes: null;
-  marks: null;
-  selectionRule: null;
+  durationMinutes: number | null;
+  marks: number | null;
+  selectionRule: string | null;
+  instructions: string | null;
+  proposalConfident: boolean;
+  sectionPrompts: { label: string; title: string | null; prompts: string[] }[];
 };
 
 export type TheoryStageSection = {
@@ -84,12 +88,16 @@ export function paperHasTheorySection(result: PaperExtractionResult) {
   return result.sections.some((section) => section.kind === "theory");
 }
 
-/** Duration, marks and selection rules stay unknown even when a document mentions them. */
+/** Detected values are proposals. They are not written onto a paper until an administrator confirms them. */
 export function detectedMetadata(suggestions: PaperSuggestion[], sharedPrompts: string[] = []): TheoryDetected {
   const detected = (field: PaperSuggestion["field"]) => {
     const match = suggestions.find((suggestion) => suggestion.field === field && suggestion.source === "detected" && suggestion.value?.trim());
     return match?.value?.trim() || null;
   };
+  const duration = detected("duration");
+  const durationMinutes = duration && /^\d+$/.test(duration) ? Number(duration) : null;
+  const fromShared = recoverImportedInstructions(null, sharedPrompts);
+  const instructions = fromShared || recoverImportedInstructions(detected("instructions"), []) || null;
   return {
     subject: detected("subject"),
     year: detected("year"),
@@ -97,9 +105,12 @@ export function detectedMetadata(suggestions: PaperSuggestion[], sharedPrompts: 
     examBody: detected("exam"),
     paperType: detected("paper_type"),
     sharedPrompts: sharedPrompts.map((prompt) => prompt.trim()).filter(Boolean),
-    durationMinutes: null,
+    durationMinutes,
     marks: null,
     selectionRule: null,
+    instructions,
+    proposalConfident: false,
+    sectionPrompts: [],
   };
 }
 
@@ -134,7 +145,18 @@ export function buildPaperImportPlan(result: PaperExtractionResult): PaperImport
       ordinal,
       sourceLabel: clip(section.heading?.text ?? (section.kind === "theory" ? "Theory" : "Objective"), 40),
       sourceTitle: clip(sectionTitle(section), 180),
-      detected: detectedMetadata(section.kind === "theory" ? section.extraction.paperSuggestions : section.extraction.paperSuggestions, shared),
+      detected: {
+        ...detectedMetadata(section.kind === "theory" ? section.extraction.paperSuggestions : section.extraction.paperSuggestions, shared),
+        sectionPrompts: section.kind === "theory"
+          ? section.extraction.sections.map((part) => {
+              const prompts = part.sharedPrompts.map((block) => block.text.trim()).filter(Boolean);
+              const first = section.extraction.questions.find((question) => question.section?.toUpperCase().includes(`SECTION ${part.label}`));
+              const stem = first?.prompt.split(/\n+/)[0]?.trim() ?? "";
+              if (stem && looksLikePassageInstruction(stem) && !prompts.includes(stem)) prompts.push(stem);
+              return { label: part.label, title: part.title, prompts };
+            })
+          : [],
+      },
     });
     suggestions.push(...(section.kind === "theory" ? section.extraction.paperSuggestions : section.extraction.paperSuggestions));
     if (section.kind === "objective") {
@@ -507,7 +529,10 @@ function missingPromptWarnings(question: ExtractedTheoryQuestion) {
 
 function sectionTitle(section: PaperSection) {
   if (section.kind === "theory") {
-    return section.extraction.sections.find((part) => part.title)?.title ?? section.heading?.text ?? null;
+    const titles = section.extraction.sections.map((part) => part.title).filter((title): title is string => Boolean(title));
+    // A theory paper with several sections must not be labelled with only the first section title.
+    if (titles.length > 1) return section.heading?.text ?? "Theory";
+    return titles[0] ?? section.heading?.text ?? null;
   }
   return section.heading?.text ?? null;
 }

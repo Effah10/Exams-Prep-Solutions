@@ -8,6 +8,7 @@ import { ImportListMenu } from "@/components/admin/import/import-removal";
 import { GuidedImportWizard, type GuidedImportTargetPaper } from "@/components/admin/import/guided-import-wizard";
 import { PageTutorial } from "@/components/page-tutorial/page-tutorial";
 import { ImportCentreHeading } from "./import-centre-heading";
+import { ImportHistoryRetry } from "./import-history-retry";
 import { ImportWorkspace } from "@/components/admin/import/import-workspace";
 import { ImportWorkspaceCheckbox, ImportWorkspaceSelection } from "@/components/admin/import/import-workspace-selection";
 import common from "@/components/admin/content/admin-content.module.css";
@@ -95,13 +96,13 @@ const REJECTION_KEYS = {
 
 /** The same generated name the exam paper pages show; the stored title only when details are missing. */
 export function linkedPaperLabel(
-  batch: Pick<ImportBatchListItem, "examPaperId" | "paperTitle" | "paperSubject" | "paperYear" | "paperSession">,
+  batch: Pick<ImportBatchListItem, "examPaperId" | "hasPaperLink" | "paperTitle" | "paperSubject" | "paperYear" | "paperSession">,
   typeLabel: string | null,
   sessionLabel: string | null,
   noPaper: string,
   unknown: string,
 ) {
-  if (!batch.examPaperId) return noPaper;
+  if (!batch.examPaperId && !batch.hasPaperLink) return noPaper;
   const hasDetails = Boolean(batch.paperSubject || batch.paperYear || sessionLabel || typeLabel);
   if (hasDetails) {
     return paperDisplayName({
@@ -323,7 +324,7 @@ export async function ImportListView({
         </section>
       ) : null}
       {!batches ? (
-        <Banner tone="error">{t("loadError")}</Banner>
+        <ImportHistoryRetry />
       ) : batches.length ? (
         <div className={workspaces ? styles.centreRows : styles.list}>
           {(workspaces ?? [{ id: "documents", batchIds: batches.map((batch) => batch.id), paperIds: [], completed: false }]).map((workspace: ImportWorkspaceListEntry) => {

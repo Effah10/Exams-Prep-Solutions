@@ -61,7 +61,9 @@ export function importPrimaryPaperId(input: {
       ?? input.sections.find((section) => section.kind === "theory")?.examPaperId
       ?? input.examPaperId;
   }
-  return input.examPaperId;
+  if (input.examPaperId) return input.examPaperId;
+  const linked = [...new Set(input.sections.map((section) => section.examPaperId).filter((id): id is string => Boolean(id)))];
+  return linked.length === 1 ? linked[0]! : null;
 }
 
 /** True when a printed source number fits the Mixed paper display_order layout. */

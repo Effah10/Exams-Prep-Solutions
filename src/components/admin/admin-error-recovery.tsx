@@ -71,6 +71,10 @@ export function AdminErrorRecovery({ error, reset }: AdminErrorRecoveryProps) {
 
   function tryAgain() {
     setRetryCount((count) => count + 1);
+    if (importBatchId) {
+      window.location.reload();
+      return;
+    }
     reset();
   }
 
@@ -97,9 +101,9 @@ export function AdminErrorRecovery({ error, reset }: AdminErrorRecoveryProps) {
             </Link>
           ) : null}
           {importBatchId ? (
-            <Link className={styles.primary} href={`${adminRoutes.questions}/import/${importBatchId}`} data-testid="admin-error-open-review">
+            <a className={styles.primary} href={`${adminRoutes.questions}/import/${importBatchId}`} data-testid="admin-error-open-review">
               {tImport("openReview")}
-            </Link>
+            </a>
           ) : null}
           {!showExitOnly && kind === "generic" && !importBatchId ? (
             <button type="button" className={styles.primary} onClick={tryAgain}>

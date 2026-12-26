@@ -76,6 +76,15 @@ function PaperDetails({ t, paper }: { t: T; paper: StudentExamPaperWithMatch }) 
   return (
     <ul className={styles.details}>
       <li>{t("cardMeta", { count: paper.questionCount, duration: minutes(paper.durationMinutes) })}</li>
+      {paper.answerCount ? <li>{t("previewAnswerCount", { count: paper.answerCount })}</li> : null}
+      {paper.instructions ? <li data-testid="exam-card-instructions">{paper.instructions}</li> : null}
+      {(paper.selectionSections ?? []).map((section) => (
+        <li key={`${section.label}-${section.from}`}>
+          {section.mode === "choose"
+            ? t("previewSectionChoose", { section: section.title ? `${section.label}: ${section.title}` : section.label, pick: section.pick ?? 0 })
+            : t("previewSectionAll", { section: section.title ? `${section.label}: ${section.title}` : section.label })}
+        </li>
+      ))}
     </ul>
   );
 }
@@ -196,7 +205,10 @@ function FullExamCard({
               paperId={full.paperId}
               label={t("startFullExam")}
               duration={full.duration}
-              instructions={null}
+              instructions={provenancePaper.instructions}
+              questionCount={provenancePaper.questionCount}
+              answerCount={provenancePaper.answerCount}
+              selectionSections={provenancePaper.selectionSections}
               paperType={full.paperType}
               ranking={ranking}
               rankingExcluded={rankingExclusion(provenancePaper)}
@@ -211,7 +223,7 @@ function FullExamCard({
                     paperId={objectiveOnly.paperId}
                     label={t("startObjectiveOnly")}
                     duration={objectiveOnly.duration}
-                    instructions={null}
+                    instructions={provenancePaper.instructions}
                     paperType={objectiveOnly.paperType}
                     ranking={ranking}
                     rankingExcluded={rankingExclusion(provenancePaper, Boolean(objectiveOnly.scope))}
@@ -225,7 +237,7 @@ function FullExamCard({
                     paperId={theoryOnly.paperId}
                     label={t("startTheoryOnly")}
                     duration={theoryOnly.duration}
-                    instructions={null}
+                    instructions={provenancePaper.instructions}
                     paperType={theoryOnly.paperType}
                     ranking={ranking}
                     rankingExcluded={rankingExclusion(provenancePaper, Boolean(theoryOnly.scope))}
@@ -345,7 +357,10 @@ function ExamCard({
             paperId={paper.id}
             label={t("start")}
             duration={paper.durationMinutes}
-            instructions={null}
+            instructions={paper.instructions}
+            questionCount={paper.questionCount}
+            answerCount={paper.answerCount}
+            selectionSections={paper.selectionSections}
             paperType={paper.paperType ?? "objective"}
             ranking={ranking}
             rankingExcluded={rankingExclusion(paper)}
