@@ -50,6 +50,61 @@ function parseClosedTheorySession(raw: unknown): {
   };
 }
 
+export async function startExamSittingAction(input: {
+  groupId: string;
+  mode: "full" | "objectives" | "component" | "theory";
+  componentKey: string | null;
+  clientRequestId: string;
+}) {
+  await requireStudent();
+  try {
+    const s = await createSupabaseServerClient();
+    const { data, error } = await s.rpc("student_start_exam_sitting", {
+      p_group_id: input.groupId,
+      p_mode: input.mode,
+      p_component_key: input.componentKey,
+      p_client_request_id: input.clientRequestId,
+    });
+    if (error) return { status: "error" as const, code: mapRpcError(error.message) };
+    const session = parsePastPaperSession(data);
+    revalidatePath("/student/dashboard");
+    return { status: "ok" as const, data: session, href: pastPaperAttemptHref(session.attemptId) };
+  } catch {
+    return { status: "error" as const, code: "start_failed" };
+  }
+}
+
+export async function continueExamSittingAction(input: { attemptId: string; clientRequestId: string }) {
+  await requireStudent();
+  try {
+    const s = await createSupabaseServerClient();
+    const { data, error } = await s.rpc("student_continue_exam_sitting", {
+      p_attempt_id: input.attemptId,
+      p_client_request_id: input.clientRequestId,
+    });
+    if (error) return { status: "error" as const, code: mapRpcError(error.message) };
+    const session = parsePastPaperSession(data);
+    revalidatePath("/student/dashboard");
+    return { status: "ok" as const, data: session, href: pastPaperAttemptHref(session.attemptId) };
+  } catch {
+    return { status: "error" as const, code: "start_failed" };
+  }
+}
+
+export async function loadExamSittingStatus(attemptId: string) {
+  const s = await createSupabaseServerClient();
+  const { data, error } = await s.rpc("student_exam_sitting_status", { p_attempt_id: attemptId });
+  if (error || !data || typeof data !== "object") return null;
+  const row = data as Record<string, unknown>;
+  if (row.sitting !== true || !row.nextPaperId) return null;
+  return {
+    nextPaperId: String(row.nextPaperId),
+    nextInstructions: row.nextInstructions ? String(row.nextInstructions) : null,
+    nextDurationMinutes: row.nextDurationMinutes == null ? null : Number(row.nextDurationMinutes),
+    nextPaperType: row.nextPaperType ? String(row.nextPaperType) : "objective",
+  };
+}
+
 export async function startPastPaperAction(input: {
   paperId: string;
   clientRequestId: string;

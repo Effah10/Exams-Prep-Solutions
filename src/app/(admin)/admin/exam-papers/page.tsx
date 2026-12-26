@@ -42,6 +42,8 @@ export default async function AdminExamPapersPage({
       total={papers.ok ? papers.total : 0}
       page={papers.ok ? papers.page : 1}
       totalPages={papers.ok ? papers.totalPages : 1}
+      groupTotal={papers.ok ? papers.groupTotal : 0}
+      groups={papers.ok ? papers.groups : []}
       yearOptions={papers.ok ? papers.yearOptions : []}
       canEdit={hasContentDraftWrite(context.access)}
       canChangeStatus={hasAdminPermission(context.access, "content.edit")}

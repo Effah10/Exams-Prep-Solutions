@@ -41,6 +41,11 @@ export type StudentExamPaper = StudentPaper & {
   sectionBDurationMinutes?: number | null;
   /** Confirmed section rules from the published structure. */
   selectionSections?: { label: string; title: string | null; mode: "all" | "choose"; pick: number | null; from: number; to: number }[];
+  /**
+   * Publication time used for Recently published sorting.
+   * Fallback for legacy records without first_published_at is created_at, never updated_at.
+   */
+  publishedAt?: string | null;
 };
 
 export type StaffFullExamPairRow = {

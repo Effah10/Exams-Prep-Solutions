@@ -34,6 +34,22 @@
   gap: 0.75rem;
 }
 
+.sortDirection {
+  align-self: end;
+  min-height: 2.5rem;
+  min-width: 2.75rem;
+  border: 1px solid var(--student-border);
+  border-radius: 0.7rem;
+  background: var(--student-surface);
+  color: var(--student-ink);
+  font-weight: 700;
+}
+
+.sortDirection:focus-visible {
+  outline: 2px solid var(--student-navy);
+  outline-offset: 2px;
+}
+
 .filters label {
   display: grid;
   gap: 0.35rem;

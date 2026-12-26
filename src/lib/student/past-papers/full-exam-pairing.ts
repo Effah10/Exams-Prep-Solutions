@@ -25,6 +25,21 @@ export type StaffFullExamPair = {
   theoryPaperId: string;
 };
 
+export type CatalogueComponent = {
+  paper: StudentExamPaperWithMatch;
+  componentKey: string;
+  componentLabel: string;
+  componentOrder: number;
+};
+
+export type ConfirmedExamGroup = {
+  id: string;
+  profileKey: string;
+  expectedComponents: string[];
+  structureConfirmed: boolean;
+  members: Array<{ paperId: string; componentKey: string; componentLabel: string; componentOrder: number }>;
+};
+
 export type CatalogueEntry =
   | { kind: "mixed"; paper: StudentExamPaperWithMatch }
   | {
@@ -35,6 +50,15 @@ export type CatalogueEntry =
       objective: StudentExamPaperWithMatch;
       theory: StudentExamPaperWithMatch;
       staffPaired: boolean;
+    }
+  | {
+      kind: "component_exam";
+      key: string;
+      groupId: string;
+      subjectName: string;
+      year: number;
+      complete: boolean;
+      components: CatalogueComponent[];
     }
   | { kind: "single"; paper: StudentExamPaperWithMatch };
 
@@ -115,9 +139,19 @@ export function canAutoPair(a: StudentExamPaperWithMatch, b: StudentExamPaperWit
  * Ambiguous objective/theory groups without a unique match stay as separate singles
  * unless a staff pair lists them.
  */
+export function confirmedGroupComplete(group: ConfirmedExamGroup, papers: Map<string, StudentExamPaperWithMatch>) {
+  if (!group.structureConfirmed || group.expectedComponents.length === 0) return false;
+  return group.expectedComponents.every((key) => {
+    const member = group.members.find((item) => item.componentKey === key);
+    const paper = member ? papers.get(member.paperId) : undefined;
+    return Boolean(paper && paper.startable && paper.durationMinutes);
+  });
+}
+
 export function buildExamCatalogueEntries(
   papers: StudentExamPaperWithMatch[],
   staffPairs: StaffFullExamPair[] = [],
+  examGroups: ConfirmedExamGroup[] = [],
 ): CatalogueEntry[] {
   const byId = new Map(papers.map((paper) => [paper.id, paper]));
   const used = new Set<string>();
@@ -131,6 +165,42 @@ export function buildExamCatalogueEntries(
     entries.push({ kind: "mixed", paper });
     const fingerprint = fullExamMatchFingerprint(paper);
     if (fingerprint) mixedFingerprints.add(fingerprint);
+  }
+
+  // 1b) Administrator-confirmed multi-component examinations.
+  for (const group of examGroups) {
+    if (!group.structureConfirmed) continue;
+    const components = group.members
+      .slice()
+      .sort((a, b) => a.componentOrder - b.componentOrder)
+      .flatMap((member) => {
+        const paper = byId.get(member.paperId);
+        return paper ? [{ paper, componentKey: member.componentKey, componentLabel: member.componentLabel, componentOrder: member.componentOrder }] : [];
+      });
+    if (!components.length) continue;
+    const complete = confirmedGroupComplete(group, byId);
+    if (complete) {
+      for (const component of components) used.add(component.paper.id);
+      entries.push({
+        kind: "component_exam",
+        key: `group:${group.id}`,
+        groupId: group.id,
+        subjectName: components[0]!.paper.subjectName,
+        year: components[0]!.paper.year ?? 0,
+        complete: true,
+        components,
+      });
+      continue;
+    }
+    // Incomplete groups stay as individual published papers, labelled with the confirmed component.
+    for (const component of components) {
+      if (used.has(component.paper.id)) continue;
+      used.add(component.paper.id);
+      entries.push({
+        kind: "single",
+        paper: { ...component.paper, title: component.componentLabel },
+      });
+    }
   }
 
   // 2) Explicit staff pairings.
@@ -200,11 +270,11 @@ export function buildExamCatalogueEntries(
   }
 
   return entries.sort((a, b) => {
-    const yearA = a.kind === "full_exam" ? a.year : a.paper.year ?? 0;
-    const yearB = b.kind === "full_exam" ? b.year : b.paper.year ?? 0;
+    const yearA = a.kind === "full_exam" || a.kind === "component_exam" ? a.year : a.paper.year ?? 0;
+    const yearB = b.kind === "full_exam" || b.kind === "component_exam" ? b.year : b.paper.year ?? 0;
     if (yearA !== yearB) return yearB - yearA;
-    const nameA = a.kind === "full_exam" ? a.subjectName : a.paper.subjectName;
-    const nameB = b.kind === "full_exam" ? b.subjectName : b.paper.subjectName;
+    const nameA = a.kind === "full_exam" || a.kind === "component_exam" ? a.subjectName : a.paper.subjectName;
+    const nameB = b.kind === "full_exam" || b.kind === "component_exam" ? b.subjectName : b.paper.subjectName;
     return nameA.localeCompare(nameB);
   });
 }

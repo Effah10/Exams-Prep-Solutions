@@ -569,7 +569,11 @@
         "illustrationLabel": "Illustrazione degli strumenti di studio WASSCE: un libro aperto, una calcolatrice, un mappamondo, un rotolo e un matraccio scientifico."
       },
       "finder": {
-        "short": {"all":"Tutte","core":"Base","elective":"Opzionali"},
+        "short": {
+          "all": "Tutte",
+          "core": "Base",
+          "elective": "Opzionali"
+        },
         "label": "Trova una materia",
         "placeholder": "Cerca per nome della materia",
         "all": "Tutte le materie",
@@ -1126,7 +1130,21 @@
     }
   },
   "student": {
-    "billing": {"title":"Fatturazione","view":"Vedi fatturazione","upcomingAccess":"Periodi acquistati in arrivo","totalPaid":"Totale dei pagamenti riusciti","retry":"Riprova","noMatches":"Nessun pagamento corrisponde al filtro.","description":"Consulta abbonamento, pagamenti e ricevute.","choose":"Scegli un piano","dateReference":"Data / riferimento","planMethod":"Piano / metodo","amount":"Importo","status":"Stato","actions":"Azioni"},
+    "billing": {
+      "title": "Fatturazione",
+      "view": "Vedi fatturazione",
+      "upcomingAccess": "Periodi acquistati in arrivo",
+      "totalPaid": "Totale dei pagamenti riusciti",
+      "retry": "Riprova",
+      "noMatches": "Nessun pagamento corrisponde al filtro.",
+      "description": "Consulta abbonamento, pagamenti e ricevute.",
+      "choose": "Scegli un piano",
+      "dateReference": "Data / riferimento",
+      "planMethod": "Piano / metodo",
+      "amount": "Importo",
+      "status": "Stato",
+      "actions": "Azioni"
+    },
     "nav": {
       "billing": "Fatturazione",
       "dashboard": "Pannello",
@@ -1678,9 +1696,9 @@
       "fallbackTitle": "Prova {year}",
       "meta": "{year} · {count} domande · {duration} minuti",
       "cardMeta": "{count, plural, one {# domanda} other {# domande}} · {duration} minuti",
-      "previewAnswerCount": "Rispondi a {count, plural, one {# domanda} other {# domande}}",
+      "previewAnswerCount": "Rispondi a {count}",
       "previewSectionChoose": "{section}: scegli {pick}",
-      "previewSectionAll": "{section}: rispondi a tutte le domande",
+      "previewSectionAll": "{section}: rispondi a tutte",
       "resume": "Riprendi esame",
       "start": "Inizia esame",
       "startFullExam": "Inizia esame completo",
@@ -1725,7 +1743,9 @@
       "sorts": {
         "newest": "Più recenti",
         "oldest": "Meno recenti",
-        "subject": "Materia A–Z"
+        "subject": "Nome della materia",
+        "published": "Pubblicati di recente",
+        "year": "Anno d’esame"
       },
       "showing": "Da {from} a {to} di {total, plural, one {# prova} other {# prove}}",
       "pagination": "Pagine degli esami",
@@ -1741,7 +1761,23 @@
         "independent_practice": "Serie di esercitazione indipendente · non è una prova ufficiale",
         "component": "Una parte dell’esame · non la prova completa"
       },
-      "totalDuration": "{duration} minuti in totale"
+      "totalDuration": "{duration} minuti in totale",
+      "sortAscending": "Ordina crescente",
+      "sortDescending": "Ordina decrescente",
+      "sortAscendingShort": "Cresc.",
+      "sortDescendingShort": "Decresc.",
+      "prepareTitle": "Preparati all’esame",
+      "prepareBody": "Leggi le istruzioni e conferma di essere pronto. Il timer parte solo dopo la conferma.",
+      "prepareInstructions": "Istruzioni dell’esame",
+      "prepareFollowOn": "Istruzioni della prova successiva",
+      "prepareRemaining": "{count, plural, one {Resta # componente successiva} other {Restano # componenti successive}}",
+      "prepareNoAttempt": "Il ritorno al catalogo non crea un tentativo d’esame.",
+      "confirmReady": "Sono pronto a iniziare",
+      "backToCatalogue": "Torna agli esami",
+      "practiseAllObjective": "Esercitati su tutte le componenti oggettive",
+      "practiseComponent": "Esercitati: {name}",
+      "objectiveComponent": "Componente oggettiva {number}",
+      "continueNextComponent": "Continua con la componente successiva"
     },
     "mock": {
       "title": "Simulazione",
@@ -1944,8 +1980,8 @@
       "invalidBody": "Il link del piano manca o non è riconosciuto. Scegli un piano dall’elenco.",
       "chooseAnother": "Scegli un piano",
       "historyTitle": "Payment history",
-        "renewPlan": "Rinnova {plan}",
-        "remainingDays": "{days} giorni di accesso rimanenti",
+      "renewPlan": "Rinnova {plan}",
+      "remainingDays": "{days} giorni di accesso rimanenti",
       "historyEmpty": "No payments yet.",
       "viewReceipt": "Vedi ricevuta",
       "checkStatus": "Check payment status",
@@ -1975,20 +2011,27 @@
         "noRenewal": "Nessun rinnovo automatico.",
         "back": "Torna ai piani",
         "missing": "Questa ricevuta non è disponibile.",
-        "status": {"success":"Pagato","refunded":"Rimborsato","reversed":"Stornato","pending":"In attesa","failed":"Non riuscito","abandoned":"Annullato"},
-        "copyReference":"Copia riferimento",
-        "copied":"Riferimento copiato",
-        "carryForward":"Conservi il tempo di accesso rimanente. Questo acquisto prolunga l’accesso oltre la scadenza attuale.",
-        "downloadPdf":"Scarica PDF",
-        "printReceipt":"Stampa / salva PDF",
-        "card":"Carta",
-        "momo":"Mobile Money",
-        "provider":"Paystack",
-        "paymentConfirmed":"Pagamento riuscito",
-        "allStatuses":"Tutti gli stati",
-        "historyUnavailable":"Impossibile caricare i pagamenti. Aggiorna la pagina per riprovare.",
-        "previousPage":"Precedente",
-        "nextPage":"Successivo"
+        "status": {
+          "success": "Pagato",
+          "refunded": "Rimborsato",
+          "reversed": "Stornato",
+          "pending": "In attesa",
+          "failed": "Non riuscito",
+          "abandoned": "Annullato"
+        },
+        "copyReference": "Copia riferimento",
+        "copied": "Riferimento copiato",
+        "carryForward": "Conservi il tempo di accesso rimanente. Questo acquisto prolunga l’accesso oltre la scadenza attuale.",
+        "downloadPdf": "Scarica PDF",
+        "printReceipt": "Stampa / salva PDF",
+        "card": "Carta",
+        "momo": "Mobile Money",
+        "provider": "Paystack",
+        "paymentConfirmed": "Pagamento riuscito",
+        "allStatuses": "Tutti gli stati",
+        "historyUnavailable": "Impossibile caricare i pagamenti. Aggiorna la pagina per riprovare.",
+        "previousPage": "Precedente",
+        "nextPage": "Successivo"
       }
     },
     "shell": {
@@ -5770,7 +5813,41 @@
         "archived": "Le prove archiviate non possono essere riclassificate. Ripristinale prima.",
         "notFound": "Una delle prove selezionate non esiste più. Aggiorna e riprova.",
         "saveFailed": "Impossibile aggiornare l'origine. Riprova."
-      }
+      },
+      "groupCount": "{count, plural, one {# gruppo d’esame} other {# gruppi d’esame}}",
+      "groupAvailable": "{count, plural, one {# componente disponibile} other {# componenti disponibili}}",
+      "groupAvailableExpected": "{available} di {expected} componenti disponibili",
+      "groupPublishedDraft": "{published} pubblicate · {draft} bozza",
+      "groupExpand": "Espandi",
+      "groupCollapse": "Comprimi",
+      "groupAddMissing": "Aggiungi la componente mancante",
+      "groupAddExisting": "Aggiungi una prova esistente",
+      "groupAddConfirm": "Conferma la componente mancante",
+      "groupStatus": {
+        "complete": "Completo",
+        "incomplete": "Incompleto",
+        "unconfirmed": "Struttura non confermata"
+      },
+      "associateTitle": "Associa le componenti d’esame",
+      "associateBody": "Seleziona le prove della stessa sessione verificata, visualizza l’anteprima e conferma l’identità di ogni componente. Le prove non vengono unite solo per materia e anno.",
+      "associateComponent": "Identità della componente",
+      "associateChoose": "Scegli la componente",
+      "associatePaperNumber": "Prova {number}",
+      "associateSourceUnset": "Fonte non impostata",
+      "associateMissing": "Mancante",
+      "associatePreviewAction": "Anteprima associazione",
+      "associatePreview": "{count, plural, one {# prova sarà associata} other {# prove saranno associate}}",
+      "associateConfirm": "Conferma associazione",
+      "associateNeedComponent": "Conferma l’identità di componente per ogni prova selezionata.",
+      "associateSaved": "Le componenti d’esame sono state associate.",
+      "associateFailed": "L’associazione non è stata salvata.",
+      "previewDurationMissing": "Durata non impostata",
+      "previewComponents": "Componenti dell’esame",
+      "previewInstructions": "Istruzioni dell’esame",
+      "previewEssayRequirement": "Si applica il requisito di parole del tema",
+      "previewPassage": "Brano condiviso",
+      "previewAnswerField": "Risposta",
+      "previewWordCount": "{count, plural, one {# parola} other {# parole}}"
     },
     "manage": {
       "common": {
@@ -7060,7 +7137,34 @@
       "duplicatePublishedPaperView": "Vedi prova pubblicata",
       "duplicatePublishedPaperDismiss": "Scegli un altro file",
       "studentPreview": "Anteprima studente",
-      "studentPreviewHint": "Mostrata con lo stesso renderer visto dagli studenti. Ogni etichetta e ogni testo compaiono una sola volta; le risposte suggerite non vengono mai mostrate agli studenti durante una prova."
+      "studentPreviewHint": "Mostrata con lo stesso renderer visto dagli studenti. Ogni etichetta e ogni testo compaiono una sola volta; le risposte suggerite non vengono mai mostrate agli studenti durante una prova.",
+      "setupInstructionsHeading": "Istruzioni generali",
+      "setupSummaryHeading": "Riepilogo della prova rilevata",
+      "setupRulesHeading": "Regole di risposta proposte",
+      "setupPending": "In attesa di conferma",
+      "setupSaving": "Salvataggio della conferma",
+      "setupConfirmedStatus": "Istruzioni e regole confermate",
+      "setupModified": "Le istruzioni sono cambiate. Conferma di nuovo.",
+      "groupChecklistTitle": "Elenco di completamento dell’esame",
+      "groupChecklistBody": "Le prove compatibili sono elencate per la revisione. Le componenti vengono associate solo dopo la conferma delle identità.",
+      "groupChecklistSuggested": "Componente suggerita: {component}",
+      "groupChecklistLinked": "Collegata",
+      "groupChecklistOpen": "Non collegata",
+      "groupChecklistCompatible": "{count, plural, one {# prova compatibile trovata} other {# prove compatibili trovate}}",
+      "groupChecklistNone": "Nessun gruppo d’esame compatibile è stato trovato dai dati verificati.",
+      "groupChecklistConfirmComponent": "Conferma questa componente",
+      "groupChecklistChoose": "Scegli la componente",
+      "groupChecklistAssociate": "Conferma l’associazione della componente",
+      "groupChecklistNeedPeer": "Conferma almeno un’altra prova compatibile prima di associare l’esame.",
+      "groupChecklistMissingRemain": "Alcune componenti previste sono ancora mancanti.",
+      "groupChecklistSaved": "L’associazione della componente è stata salvata.",
+      "groupChecklistFailed": "L’associazione della componente non è stata salvata.",
+      "groupChecklistState": {
+        "missing": "Mancante",
+        "draft": "Bozza",
+        "published": "Pubblicata",
+        "incomplete": "Incompleta"
+      }
     },
     "questionBank": {
       "untitledPaper": "Prova senza titolo",

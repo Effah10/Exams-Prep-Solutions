@@ -129,6 +129,13 @@ export async function loadExamsCatalogue(): Promise<
       entitled: boolean;
       papers: StudentExamPaper[];
       fullExamPairs: Array<{ id: string; objectivePaperId: string; theoryPaperId: string }>;
+      examGroups: Array<{
+        id: string;
+        profileKey: string;
+        expectedComponents: string[];
+        structureConfirmed: boolean;
+        members: Array<{ paperId: string; componentKey: string; componentLabel: string; componentOrder: number }>;
+      }>;
     }
   | { status: "unavailable" | "error" }
 > {
@@ -176,6 +183,8 @@ export async function loadExamsCatalogue(): Promise<
           sectionADurationMinutes: p.sectionADurationMinutes == null ? null : Number(p.sectionADurationMinutes),
           sectionBDurationMinutes: p.sectionBDurationMinutes == null ? null : Number(p.sectionBDurationMinutes),
           selectionSections: selectionSections(p.structure),
+          // Recently published uses first_published_at. Legacy rows without that stamp fall back to created_at, never updated_at.
+          publishedAt: p.publishedAt ? String(p.publishedAt) : null,
         } satisfies StudentExamPaper;
       })
       .filter((paper) => isSubjectLaunched(paper.subjectSlug));
@@ -189,7 +198,28 @@ export async function loadExamsCatalogue(): Promise<
         };
       })
       .filter((pair) => pair.id && pair.objectivePaperId && pair.theoryPaperId);
-    return { status: "ok", entitled: row.entitled === true, papers, fullExamPairs };
+    const examGroups = (Array.isArray(row.examGroups) ? row.examGroups : []).flatMap((value) => {
+      const group = value as Record<string, unknown>;
+      const members = Array.isArray(group.members) ? group.members.flatMap((memberValue) => {
+        const member = memberValue as Record<string, unknown>;
+        if (!member.paperId || !member.componentKey) return [];
+        return [{
+          paperId: String(member.paperId),
+          componentKey: String(member.componentKey),
+          componentLabel: String(member.componentLabel ?? member.componentKey),
+          componentOrder: Number(member.componentOrder) || 0,
+        }];
+      }) : [];
+      if (!group.id) return [];
+      return [{
+        id: String(group.id),
+        profileKey: String(group.profileKey ?? "custom"),
+        expectedComponents: Array.isArray(group.expectedComponents) ? group.expectedComponents.map(String) : [],
+        structureConfirmed: group.structureConfirmed === true,
+        members,
+      }];
+    });
+    return { status: "ok", entitled: row.entitled === true, papers, fullExamPairs, examGroups };
   } catch {
     return { status: "error" };
   }

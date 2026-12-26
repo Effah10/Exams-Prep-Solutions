@@ -192,6 +192,11 @@ export type ExamPaperListItem = {
   status: QuestionState;
   updatedAt: string;
   readiness: ExamPaperReadiness;
+  sourceClassification?: string | null;
+  candidateCategory?: string | null;
+  examVersion?: string | null;
+  structureProfile?: string | null;
+  structureLabel?: string | null;
 };
 
 export type ExamPaperMember = {

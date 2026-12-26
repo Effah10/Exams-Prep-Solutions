@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 
 import styles from "@/components/student/student-subjects.module.css";
 import { Dialog } from "@/components/ui/dialog";
-import { startPastPaperAction } from "@/lib/student/past-papers/actions";
+import { continueExamSittingAction, startExamSittingAction, startPastPaperAction } from "@/lib/student/past-papers/actions";
 
 const FULL_EXAM_FOLLOW_ON_KEY = "eps:full-exam-follow-on";
 
@@ -44,6 +44,9 @@ export function StartPaperButton({
   rankingExcluded = null,
   triggerClassName,
   testId,
+  examSitting = null,
+  componentSummaries = [],
+  continueAttemptId = null,
 }: {
   paperId: string;
   label: string;
@@ -56,26 +59,42 @@ export function StartPaperButton({
   ranking?: { participate: boolean; nickname: string | null } | null;
   followOnTheoryPaperId?: string | null;
   scope?: "objective" | "theory" | null;
-  /** Why this attempt cannot enter official rankings, when it cannot. */
   rankingExcluded?: "component" | "section" | "practice" | null;
   triggerClassName?: string;
   testId?: string;
+  examSitting?: { groupId: string; mode: "full" | "objectives" | "component" | "theory"; componentKey?: string } | null;
+  componentSummaries?: Array<{
+    label: string;
+    instructions: string | null;
+    selectionSections?: { label: string; title: string | null; mode: "all" | "choose"; pick: number | null }[];
+  }>;
+  continueAttemptId?: string | null;
 }) {
   const t = useTranslations("student.pastPapers");
+  const exams = useTranslations("student.exams");
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState(false);
   const [open, setOpen] = useState(false);
   const begin = () => start(async () => {
     setError(false);
-    const result = await startPastPaperAction({
-      paperId,
-      clientRequestId: crypto.randomUUID(),
-      followOnTheoryPaperId,
-      scope,
-    });
+    const result = continueAttemptId
+      ? await continueExamSittingAction({ attemptId: continueAttemptId, clientRequestId: crypto.randomUUID() })
+      : examSitting
+        ? await startExamSittingAction({
+            groupId: examSitting.groupId,
+            mode: examSitting.mode,
+            componentKey: examSitting.componentKey ?? null,
+            clientRequestId: crypto.randomUUID(),
+          })
+        : await startPastPaperAction({
+            paperId,
+            clientRequestId: crypto.randomUUID(),
+            followOnTheoryPaperId,
+            scope,
+          });
     if (result.status === "ok") {
-      if (result.followOnTheoryPaperId) {
+      if ("followOnTheoryPaperId" in result && typeof result.followOnTheoryPaperId === "string") {
         rememberFullExamFollowOn(result.data.attemptId, result.followOnTheoryPaperId);
       }
       router.push(result.href);
@@ -114,23 +133,48 @@ export function StartPaperButton({
         {label}
       </button>
       {error ? <p className={styles.practiceNote} role="alert">{t("errors.start")}</p> : null}
-      <Dialog open={open} onClose={() => setOpen(false)} title={t("startTitle")} description={t("startDescription", { duration })}>
-        <div className={styles.practiceBody}>
+      <Dialog open={open} onClose={() => setOpen(false)} title={exams("prepareTitle")} description={exams("prepareBody")}>
+        <div className={styles.practiceBody} data-testid="exam-prepare">
           {questionCount ? <p className={styles.practiceNote}>{t("previewQuestionCount", { count: questionCount })}</p> : null}
           {answerCount ? <p className={styles.practiceNote}>{t("previewAnswerCount", { count: answerCount })}</p> : null}
-          {selectionSections.map((section) => (
-            <p key={section.label} className={styles.practiceNote}>
-              {section.mode === "choose"
-                ? t("previewSectionChoose", { section: section.title ? `${section.label}: ${section.title}` : section.label, pick: section.pick ?? 0 })
-                : t("previewSectionAll", { section: section.title ? `${section.label}: ${section.title}` : section.label })}
-            </p>
-          ))}
-          {instructions ? <p className={styles.practiceNote}>{instructions}</p> : null}
+          {componentSummaries.length ? componentSummaries.map((component) => (
+            <section key={component.label}>
+              <p className={styles.practiceNote}><strong>{component.label}</strong></p>
+              {(component.selectionSections ?? []).map((section) => (
+                <p key={section.label} className={styles.practiceNote}>
+                  {section.mode === "choose"
+                    ? t("previewSectionChoose", { section: section.title ? `${section.label}: ${section.title}` : section.label, pick: section.pick ?? 0 })
+                    : t("previewSectionAll", { section: section.title ? `${section.label}: ${section.title}` : section.label })}
+                </p>
+              ))}
+              {component.instructions ? <p className={styles.practiceNote}>{component.instructions}</p> : null}
+            </section>
+          )) : (
+            <>
+              {selectionSections.map((section) => (
+                <p key={section.label} className={styles.practiceNote}>
+                  {section.mode === "choose"
+                    ? t("previewSectionChoose", { section: section.title ? `${section.label}: ${section.title}` : section.label, pick: section.pick ?? 0 })
+                    : t("previewSectionAll", { section: section.title ? `${section.label}: ${section.title}` : section.label })}
+                </p>
+              ))}
+              {instructions ? (
+                <p className={styles.practiceNote}>
+                  <strong>{exams("prepareInstructions")}</strong>
+                  <br />
+                  {instructions}
+                </p>
+              ) : null}
+            </>
+          )}
           <p className={styles.practiceNote}>{t("timerWarning")}</p>
+          <p className={styles.practiceNote}>{exams("prepareNoAttempt")}</p>
           {rankingNote ? <p className={styles.practiceNote}>{rankingNote}</p> : null}
           <div className={styles.practiceActions}>
-            <button className={styles.practicePrimary} type="button" disabled={pending} onClick={begin}>{pending ? t("starting") : t("begin")}</button>
-            <button className={styles.practiceSecondary} type="button" disabled={pending} onClick={() => setOpen(false)}>{t("cancel")}</button>
+            <button className={styles.practicePrimary} type="button" disabled={pending} onClick={begin} data-testid="exam-confirm-ready">
+              {pending ? t("starting") : exams("confirmReady")}
+            </button>
+            <button className={styles.practiceSecondary} type="button" disabled={pending} onClick={() => setOpen(false)}>{exams("backToCatalogue")}</button>
           </div>
         </div>
       </Dialog>

@@ -41,6 +41,7 @@ type SelectProps = {
   className?: string;
   children: ReactNode;
   "aria-describedby"?: string;
+  "data-testid"?: string;
   onChange?: (event: SelectChangeEvent) => void;
   /** When set, the open menu includes a filter field (always shown). */
   search?: { label: string; noMatches: string };
@@ -64,6 +65,7 @@ export function Select({
   children,
   onChange,
   "aria-describedby": describedBy,
+  "data-testid": testId,
   search,
 }: SelectProps) {
   const options = useMemo(() => optionsFromChildren(children), [children]);
@@ -222,6 +224,7 @@ export function Select({
         aria-required={required || undefined}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
+        data-testid={testId}
         disabled={disabled}
         onClick={() => {
           if (open) {

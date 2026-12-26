@@ -18,9 +18,9 @@ import {
   type ExamCataloguePage,
   type ExamCatalogueQuery,
 } from "@/lib/student/past-papers/exam-catalogue-page";
+import { studentRoutes } from "@/lib/constants/routes";
 import type { CatalogueEntry, StudentExamPaperWithMatch } from "@/lib/student/past-papers/full-exam-pairing";
 import { isPracticeMaterial } from "@/lib/content/paper-source";
-import { studentRoutes } from "@/lib/constants/routes";
 import { cn } from "@/utils/cn";
 import styles from "@/components/student/past-papers/student-exams.module.css";
 
@@ -77,14 +77,6 @@ function PaperDetails({ t, paper }: { t: T; paper: StudentExamPaperWithMatch }) 
     <ul className={styles.details}>
       <li>{t("cardMeta", { count: paper.questionCount, duration: minutes(paper.durationMinutes) })}</li>
       {paper.answerCount ? <li>{t("previewAnswerCount", { count: paper.answerCount })}</li> : null}
-      {paper.instructions ? <li data-testid="exam-card-instructions">{paper.instructions}</li> : null}
-      {(paper.selectionSections ?? []).map((section) => (
-        <li key={`${section.label}-${section.from}`}>
-          {section.mode === "choose"
-            ? t("previewSectionChoose", { section: section.title ? `${section.label}: ${section.title}` : section.label, pick: section.pick ?? 0 })
-            : t("previewSectionAll", { section: section.title ? `${section.label}: ${section.title}` : section.label })}
-        </li>
-      ))}
     </ul>
   );
 }
@@ -270,6 +262,122 @@ function ExamCard({
   entitled: boolean;
   ranking: Ranking;
 }) {
+  if (entry.kind === "component_exam" && entry.complete) {
+    const objectives = entry.components.filter((component) => component.paper.paperType === "objective");
+    const theories = entry.components.filter((component) => component.paper.paperType === "theory");
+    const first = entry.components[0]?.paper;
+    const resume = entry.components.map((component) => component.paper.resumeAttemptId).find(Boolean) ?? null;
+    const blocked = entry.components.find((component) => !component.paper.startable)?.paper.reason ?? null;
+    const canStart = Boolean(entitled && first && entry.components.every((component) => component.paper.startable && component.paper.durationMinutes));
+    return (
+      <li className={styles.card} data-testid="full-exam-card" data-session={first?.session ?? "unknown"}>
+        <div className={styles.cardHead}>
+          <h2 className={styles.subject}>{entry.subjectName}</h2>
+          <span className={styles.typeBadge} data-type="full">{t("types.full")}</span>
+        </div>
+        <p className={styles.sitting} data-testid="exam-card-sitting">
+          {entry.year || "—"} · {sessionLabel(t, first?.session)}
+        </p>
+        {first ? <ProvenanceNote t={t} paper={first} /> : null}
+        <ul className={styles.details}>
+          {entry.components.map((component) => (
+            <li key={component.componentKey}>
+              <span className={styles.detailLabel}>{component.componentLabel}</span>
+              <span>
+                {component.paper.durationMinutes != null
+                  ? t("cardMeta", { count: component.paper.questionCount, duration: minutes(component.paper.durationMinutes) })
+                  : t("questionsOnly", { count: component.paper.questionCount })}
+                {component.paper.answerCount ? ` · ${t("previewAnswerCount", { count: component.paper.answerCount })}` : ""}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {resume ? <p className={styles.inProgress}>{t("inProgress")}</p> : null}
+        <div className={styles.cardActions}>
+          {resume ? (
+            <ResumeLink t={t} attemptId={resume} />
+          ) : canStart && first ? (
+            <>
+              <StartPaperButton
+                paperId={first.id}
+                label={t("startFullExam")}
+                duration={entry.components.reduce((sum, component) => sum + (component.paper.durationMinutes ?? 0), 0)}
+                instructions={first.instructions}
+                questionCount={first.questionCount}
+                answerCount={first.answerCount}
+                selectionSections={first.selectionSections}
+                paperType={first.paperType ?? "objective"}
+                ranking={ranking}
+                rankingExcluded="component"
+                examSitting={{ groupId: entry.groupId, mode: "full" }}
+                componentSummaries={entry.components.map((component) => ({
+                  label: component.componentLabel,
+                  instructions: component.paper.instructions,
+                  selectionSections: component.paper.selectionSections,
+                }))}
+                triggerClassName={styles.cardPrimary}
+                testId="exam-card-start-full"
+              />
+              <div className={styles.cardSecondaryRow}>
+                {objectives.length ? (
+                  <StartPaperButton
+                    paperId={objectives[0]!.paper.id}
+                    label={t("practiseAllObjective")}
+                    duration={objectives.reduce((sum, component) => sum + (component.paper.durationMinutes ?? 0), 0)}
+                    instructions={objectives[0]!.paper.instructions}
+                    paperType="objective"
+                    ranking={ranking}
+                    rankingExcluded="component"
+                    examSitting={{ groupId: entry.groupId, mode: "objectives" }}
+                    triggerClassName={styles.cardSecondary}
+                    testId="exam-card-start-objective"
+                  />
+                ) : null}
+                {theories[0] ? (
+                  <StartPaperButton
+                    paperId={theories[0].paper.id}
+                    label={t("startTheoryOnly")}
+                    duration={theories[0].paper.durationMinutes ?? 0}
+                    instructions={theories[0].paper.instructions}
+                    selectionSections={theories[0].paper.selectionSections}
+                    paperType="theory"
+                    ranking={ranking}
+                    rankingExcluded="component"
+                    examSitting={{ groupId: entry.groupId, mode: "theory" }}
+                    triggerClassName={styles.cardSecondary}
+                    testId="exam-card-start-theory"
+                  />
+                ) : null}
+              </div>
+              {objectives.length > 1 ? (
+                <div className={styles.cardSecondaryRow}>
+                  {objectives.map((component) => (
+                    <StartPaperButton
+                      key={component.componentKey}
+                      paperId={component.paper.id}
+                      label={t("practiseComponent", { name: component.componentLabel })}
+                      duration={component.paper.durationMinutes ?? 0}
+                      instructions={component.paper.instructions}
+                      paperType="objective"
+                      ranking={ranking}
+                      rankingExcluded="component"
+                      examSitting={{ groupId: entry.groupId, mode: "component", componentKey: component.componentKey }}
+                      triggerClassName={styles.cardSecondary}
+                    />
+                  ))}
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <p className={styles.blocked} title={blocked ?? undefined}>
+              {blockedLabel(t, entitled, blocked)}
+            </p>
+          )}
+        </div>
+      </li>
+    );
+  }
+
   if (entry.kind === "full_exam") {
     const { objective, theory } = entry;
     const pairReason = !objective.startable ? objective.reason : !theory.startable ? theory.reason : null;
@@ -331,6 +439,7 @@ function ExamCard({
     );
   }
 
+  if (entry.kind !== "single") return null;
   const paper = entry.paper;
   const label = typeLabel(t, paper.paperType);
   return (
@@ -512,7 +621,7 @@ export function StudentExamsView({
             <span>{t("sort")}</span>
             <Select
               value={query.sort}
-              onChange={(e) => navigateFilters({ sort: e.target.value === "newest" ? null : e.target.value })}
+              onChange={(e) => navigateFilters({ sort: e.target.value === "published" ? null : e.target.value, dir: null })}
               data-testid="exam-sort"
             >
               {EXAM_CATALOGUE_SORTS.map((value) => (
@@ -522,6 +631,16 @@ export function StudentExamsView({
               ))}
             </Select>
           </label>
+          <button
+            type="button"
+            className={styles.sortDirection}
+            data-testid="exam-sort-direction"
+            aria-label={query.direction === "asc" ? t("sortAscending") : t("sortDescending")}
+            title={query.direction === "asc" ? t("sortAscending") : t("sortDescending")}
+            onClick={() => navigateFilters({ dir: query.direction === "asc" ? "desc" : "asc" })}
+          >
+            {query.direction === "asc" ? t("sortAscendingShort") : t("sortDescendingShort")}
+          </button>
           {hasFilters ? (
             <Button variant="ghost" onClick={() => navigateFilters({}, true)}>
               {t("clear")}
@@ -613,7 +732,7 @@ export function StudentExamsView({
         <ul className={styles.grid} data-testid="exam-catalogue-grid">
           {catalogue.entries.map((entry) => (
             <ExamCard
-              key={entry.kind === "full_exam" ? entry.key : entry.paper.id}
+              key={entry.kind === "full_exam" || entry.kind === "component_exam" ? entry.key : entry.paper.id}
               t={t}
               entry={entry}
               entitled={catalogue.entitled}

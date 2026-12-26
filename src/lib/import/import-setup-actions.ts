@@ -192,7 +192,7 @@ export async function confirmImportPaperSetupAction(input: {
   });
   if (error) {
     console.error("[import-setup]", error.code ?? "unknown");
-    return { error: "saveFailed" as const };
+    return { error: error.message?.includes("IMPORT_SETUP_REPLACE_REQUIRED") ? "needsReplace" as const : "saveFailed" as const };
   }
   if (!paper.question_selection_rule || input.replace) {
     const { count } = await supabase.from("exam_paper_questions").select("question_id", { count: "exact", head: true }).eq("paper_id", input.paperId);

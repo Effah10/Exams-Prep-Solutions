@@ -20,6 +20,7 @@ import {
 } from "@/lib/import/theory-import-actions";
 import type { ImportSaveError } from "@/lib/import/rpc-errors";
 import { ImportSetupPanel } from "@/components/admin/import/import-setup-panel";
+import { ImportGroupChecklist } from "@/components/admin/import/import-group-checklist";
 import { recoverImportedInstructions } from "@/lib/import/exam-instructions";
 import { theorySourceSectionLabel } from "@/lib/import/item-identity";
 import { EXAM_PAPER_SESSIONS, parseExamPaperSession, type ExamPaperSession } from "@/lib/content/exam-paper-rules";
@@ -115,7 +116,10 @@ export function ImportSections({
         sections={setupSections}
         existingInstructions={linked?.linkedPaper?.instructions ?? null}
         existingStructure={Boolean(linked?.linkedPaper?.hasStructure)}
+        existingDurationMinutes={linked?.linkedPaper?.durationMinutes ?? null}
+        existingExpectedQuestionCount={linked?.linkedPaper?.expectedQuestionCount ?? null}
       />
+      <ImportGroupChecklist paperId={linked?.examPaperId ?? null} />
       {documentKind === "mixed" ? (
         <div className={styles.destinationModeBar} data-testid="import-destination-mode">
           <p className={styles.hint}>{t("destinationModeHint")}</p>

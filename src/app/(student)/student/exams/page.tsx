@@ -9,7 +9,7 @@ export default async function StudentExamsPage({searchParams}:{searchParams:Prom
   const [raw,result,ranking]=await Promise.all([searchParams,loadExamsCatalogue(),loadRankingParticipation()]);
   const query=parseExamCatalogueQuery(raw);
   const catalogue=result.status==="ok"
-    ?{status:"ok" as const,entitled:result.entitled,...buildExamCataloguePage(result.papers,result.fullExamPairs,query)}
+    ?{status:"ok" as const,entitled:result.entitled,...buildExamCataloguePage(result.papers,result.fullExamPairs,query,undefined,result.examGroups)}
     :{status:result.status};
   return <StudentExamsView catalogue={catalogue} query={query} ranking={ranking}/>;
 }
