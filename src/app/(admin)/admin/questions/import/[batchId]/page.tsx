@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
 import { ImportWorkspaceView } from "@/components/admin/import/import-views";
+import { ImportReviewRecovery } from "@/components/admin/import/import-review-recovery";
 import { AdminAccessState } from "@/components/admin/admin-access-state";
 import { requireAdminPermission } from "@/lib/admin/access";
 import { adminRoutes } from "@/lib/constants/routes";
@@ -29,8 +30,23 @@ export default async function AdminImportWorkspacePage({
   const writeGate = await requireAdminPermission("content.draftWrite");
   const deleteGate = await requireAdminPermission("content.delete");
   const supabase = await createSupabaseServerClient();
-  const batch = await loadImportBatch(supabase, batchId);
-  if (!batch) notFound();
+  let batch: Awaited<ReturnType<typeof loadImportBatch>> = null;
+  try {
+    batch = await loadImportBatch(supabase, batchId);
+  } catch (error) {
+    console.error("[import-review] load", batchId, error instanceof Error ? error.name : "error");
+  }
+  if (!batch) {
+    const { data: existing, error: existingError } = await supabase
+      .from("import_batches")
+      .select("id, status, extracted_at")
+      .eq("id", batchId)
+      .maybeSingle();
+    if (existingError) console.error("[import-review] existence", existingError.code ?? "unknown");
+    if (!existing && !existingError) notFound();
+    const processing = Boolean(existing && !existing.extracted_at && existing.status !== "failed");
+    return <ImportReviewRecovery batchId={batchId} processing={processing} />;
+  }
 
   const destinationPaperId = importPrimaryPaperId({
     examPaperId: batch.examPaperId,
@@ -65,7 +81,7 @@ export default async function AdminImportWorkspacePage({
       try {
         await attachDuplicateMatches(supabase, batch);
       } catch (error) {
-        console.error(`[import-review] duplicates ${batchId}:`, error instanceof Error ? error.message : error);
+        console.error("[import-review] duplicates", batchId, error instanceof Error ? error.name : "error");
       }
     }
   }

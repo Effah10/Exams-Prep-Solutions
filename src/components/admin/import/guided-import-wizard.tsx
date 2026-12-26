@@ -517,7 +517,8 @@ export function GuidedImportWizard({
         }
         rememberBatch(questionBatchId);
         // Soft refresh before push raced Review load and wiped wizard recovery state.
-        router.push(`${adminRoutes.questions}/import/${questionBatchId}`);
+        // A full navigation avoids a soft-navigation race with the review load.
+        window.location.assign(`${adminRoutes.questions}/import/${questionBatchId}`);
       } catch {
         if (questionBatchId) {
           rememberBatch(questionBatchId);

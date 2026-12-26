@@ -47,7 +47,7 @@ export default async function AdminImportListPage({
     paperId ? getExamPaper(paperId) : Promise.resolve({ ok: true as const, data: null }),
     getTranslations("admin.import"),
   ]);
-  if (index.error) console.error("[import-history]", index.error.code, index.error.message);
+  if (index.error) console.error("[import-history]", index.error.code ?? "unknown");
   const workspacePage = !index.error && Array.isArray(index.data?.workspaces) && Number.isInteger(index.data?.total) ? index.data as {
     total: number;
     workspaces: ImportWorkspaceListEntry[];

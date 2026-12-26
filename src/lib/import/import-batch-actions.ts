@@ -373,10 +373,9 @@ export type ImportPdfSignedFinalize = ImportUploadState;
 
 function logImportUploadFailure(stage: string, error: unknown) {
   const record = error && typeof error === "object" ? (error as { message?: unknown; name?: unknown; code?: unknown }) : null;
-  const message = error instanceof Error ? error.message : typeof record?.message === "string" ? record.message : "unknown";
-  const name = typeof record?.name === "string" && record.name !== "Error" ? `${record.name} ` : "";
-  const code = typeof record?.code === "string" ? ` [${record.code}]` : "";
-  console.error(`[import-upload] ${stage}: ${name}${message}${code}`);
+  const name = typeof record?.name === "string" ? record.name : "Error";
+  const code = typeof record?.code === "string" ? record.code : "unknown";
+  console.error("[import-upload]", stage, name, code);
 }
 
 /** Next.js redirect() throws; must propagate so navigation still works outside queue mode. */

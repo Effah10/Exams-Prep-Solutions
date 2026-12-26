@@ -21,7 +21,7 @@ export function ExamSectionHeading({ layout }: { layout: QuestionLayout }) {
   const count = section.to - section.from + 1;
   const rule = section.rule.mode === "choose"
     ? t("ruleChoose", { pick: section.rule.pick, count })
-    : count > 1 ? t("ruleAll", { from: section.from, to: section.to }) : null;
+    : count > 1 ? t("ruleAll", { from: section.from, to: section.to }) : t("ruleAllOne");
   const instructions = section.instructions ?? (position.firstInSection ? part.instructions : undefined);
   return (
     <header className={styles.heading} data-testid="exam-section-heading">

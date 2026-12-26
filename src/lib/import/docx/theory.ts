@@ -1,4 +1,5 @@
 import { extractEmbeddedAnswersFromPrompt } from "../../content/theory-guide-repair.ts";
+import { looksLikeExamInstruction, parseDurationMinutes } from "../exam-instructions.ts";
 import { looksLikeTheoryPrompt } from "./content-kinds.ts";
 import { runsToRich, type PaperSuggestion, type Severity } from "./extract.ts";
 import { isRecoverableImageMime, mimeForMediaPath } from "./media.ts";
@@ -505,9 +506,19 @@ function paperSuggestions(blocks: Block[]): PaperSuggestion[] {
     if (year) set("year", year[0], block.index);
     if (/^SOCIAL STUDIES$/i.test(text)) set("subject", text, block.index);
     if (THEORY_HEADING.test(text)) set("paper_type", "theory", block.index);
-    const duration = /\b(\d+\s*(?:hours?|hrs?|minutes?|mins?))\b/i.exec(text);
-    if (duration) set("duration", duration[1], block.index);
-    if (/instructions?/i.test(text)) set("instructions", text, block.index);
+    const duration = parseDurationMinutes(text);
+    if (duration) set("duration", String(duration.minutes), block.index);
+    if (looksLikeExamInstruction(text)) {
+      const previous = found.get("instructions");
+      const joined = previous?.value ? `${previous.value}\n${text}` : text;
+      found.set("instructions", { field: "instructions", value: joined.slice(0, 4000), source: "detected", paragraph: previous?.paragraph ?? block.index });
+    }
+    const paperNumber = /\bpaper\s*(\d+)\b/i.exec(text);
+    if (paperNumber) set("paper_number", paperNumber[1], block.index);
+    if (/^ENGLISH LANGUAGE\b/i.test(text)) set("subject", "English Language", block.index);
+    if (/\bMay\s*\/\s*June\b/i.test(text) || /\bMay\s+June\b/i.test(text)) set("session", "May/June", block.index);
+    if (/\bNov(?:ember)?\s*\/\s*Dec(?:ember)?\b/i.test(text)) set("session", "Nov/Dec", block.index);
+    if (/\bTHEORY\b/i.test(text) && text.length < 40) set("paper_type", "theory", block.index);
   }
   return fields.map((field) => found.get(field) ?? { field, value: null, source: "missing" });
 }
@@ -1411,7 +1422,8 @@ export function extractTheory(blocks: Block[], metadataBlocks: Block[] = blocks)
     const end = nextSection ?? nextMain;
     const range = blocks.filter((block) => block.index >= main.block.index && block.index < end);
     const section = [...sectionHeadings].reverse().find(({ heading: sectionHeading }) => sectionHeading.index < main.block.index);
-    const sectionLabel = section ? `SECTION ${section.label}${section.title ? ` — ${plain(section.title)}` : ""}` : null;
+    const sectionTitle = section?.inlineTitle || (section?.title ? plain(section.title) : null);
+    const sectionLabel = section ? `SECTION ${section.label}${sectionTitle ? ` — ${sectionTitle}` : ""}` : null;
     return usesCompactPaths(main, range)
       ? parseCompactQuestion(main, range, index + 1, sectionLabel)
       : parseQuestion(main, range, index + 1, sectionLabel);

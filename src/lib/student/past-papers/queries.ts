@@ -5,6 +5,32 @@ import { applyScoreBreakdown, parsePastPaperSession, parseTheoryAssessmentResult
 import { isMixedPastPaperSession, isTheoryPastPaper, parsePaperSourceClassification, skippedSectionB, type AnyPastPaperSession, type StudentExamPaper, type StudentPaper } from "./types";
 export type SubjectPapersResult = {status:"ok"; entitled:boolean; papers:StudentPaper[]}|{status:"unavailable"|"error"};
 
+function selectionSections(structure: unknown): StudentExamPaper["selectionSections"] {
+  if (!structure || typeof structure !== "object") return [];
+  const parts = (structure as { parts?: unknown }).parts;
+  if (!Array.isArray(parts)) return [];
+  return parts.flatMap((part) => {
+    const sections = part && typeof part === "object" ? (part as { sections?: unknown }).sections : null;
+    if (!Array.isArray(sections)) return [];
+    return sections.flatMap((section) => {
+      if (!section || typeof section !== "object") return [];
+      const row = section as Record<string, unknown>;
+      const rule = row.rule && typeof row.rule === "object" ? row.rule as Record<string, unknown> : {};
+      const from = Number(row.from);
+      const to = Number(row.to);
+      if (!Number.isInteger(from) || !Number.isInteger(to)) return [];
+      return [{
+        label: String(row.label ?? row.key ?? ""),
+        title: row.title ? String(row.title) : null,
+        mode: rule.mode === "choose" ? "choose" as const : "all" as const,
+        pick: rule.mode === "choose" ? Number(rule.pick) || null : null,
+        from,
+        to,
+      }];
+    });
+  });
+}
+
 export async function loadSubjectPapers(subjectId: string): Promise<SubjectPapersResult> {
   try {
     const supabase = await createSupabaseServerClient();
@@ -135,7 +161,7 @@ export async function loadExamsCatalogue(): Promise<
           componentOnly: p.componentOnly === true,
           staffPaired: p.staffPaired === true,
           durationMinutes: p.durationMinutes == null ? null : Number(p.durationMinutes),
-          instructions: null,
+          instructions: p.instructions ? String(p.instructions) : null,
           questionCount: Number(p.questionCount) || 0,
           answerCount: p.answerCount == null ? null : Number(p.answerCount),
           totalMarks: p.totalMarks == null ? null : Number(p.totalMarks),
@@ -149,6 +175,7 @@ export async function loadExamsCatalogue(): Promise<
           theoryCount: p.theoryCount == null ? null : Number(p.theoryCount),
           sectionADurationMinutes: p.sectionADurationMinutes == null ? null : Number(p.sectionADurationMinutes),
           sectionBDurationMinutes: p.sectionBDurationMinutes == null ? null : Number(p.sectionBDurationMinutes),
+          selectionSections: selectionSections(p.structure),
         } satisfies StudentExamPaper;
       })
       .filter((paper) => isSubjectLaunched(paper.subjectSlug));

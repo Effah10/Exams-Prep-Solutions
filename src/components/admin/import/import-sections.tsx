@@ -19,6 +19,9 @@ import {
   setImportDestinationModeAction,
 } from "@/lib/import/theory-import-actions";
 import type { ImportSaveError } from "@/lib/import/rpc-errors";
+import { ImportSetupPanel } from "@/components/admin/import/import-setup-panel";
+import { recoverImportedInstructions } from "@/lib/import/exam-instructions";
+import { theorySourceSectionLabel } from "@/lib/import/item-identity";
 import { EXAM_PAPER_SESSIONS, parseExamPaperSession, type ExamPaperSession } from "@/lib/content/exam-paper-rules";
 
 export function ImportSections({
@@ -72,8 +75,47 @@ export function ImportSections({
     });
   };
 
+  const theorySections = sections.filter((section) => section.kind === "theory");
+  const setupSections = [...new Set(items.flatMap((item) => {
+    const label = theorySourceSectionLabel(item);
+    return label ? [label.replace(/^SECTION\s+/i, "")] : [];
+  }))].map((label) => {
+    const sectionItems = items.filter((item) => theorySourceSectionLabel(item) === `SECTION ${label}`);
+    const source = sectionItems.find((item) => item.theory?.section)?.theory?.section ?? null;
+    const stored = theorySections.flatMap((section) => section.detected.sectionPrompts ?? []).find((part) => part.label.replace(/^SECTION\s+/i, "") === label);
+    const sectionPrompts = [
+      ...(stored?.prompts ?? []),
+      ...sectionItems.flatMap((item) => {
+        const preamble = item.working.sectionPreamble?.trim();
+        return preamble ? [preamble] : [];
+      }),
+    ];
+    return {
+      label,
+      title: stored?.title ?? (source?.includes("—") ? source.split("—").slice(1).join("—").trim() : null),
+      prompts: [...new Set(sectionPrompts)],
+      questionNumbers: sectionItems.map((item) => item.sourceNumber).filter((value): value is number => value != null),
+    };
+  });
+  const linked = sections.find((section) => section.examPaperId);
+  const instructionText = recoverImportedInstructions(
+    theorySections.map((section) => section.detected.instructions).find(Boolean) ?? null,
+    theorySections.flatMap((section) => section.detected.sharedPrompts),
+  );
+
   return (
     <section id="import-sections" className={styles.sectionList} aria-label={t("sectionsTitle")}>
+      <ImportSetupPanel
+        batchId={batchId}
+        paperId={linked?.examPaperId ?? null}
+        paperStatus={linked?.linkedPaper?.status ?? null}
+        instructions={instructionText}
+        durationMinutes={theorySections.find((section) => section.detected.durationMinutes)?.detected.durationMinutes ?? null}
+        questionCount={items.filter((item) => item.itemKind === "theory").length || items.length}
+        sections={setupSections}
+        existingInstructions={linked?.linkedPaper?.instructions ?? null}
+        existingStructure={Boolean(linked?.linkedPaper?.hasStructure)}
+      />
       {documentKind === "mixed" ? (
         <div className={styles.destinationModeBar} data-testid="import-destination-mode">
           <p className={styles.hint}>{t("destinationModeHint")}</p>
@@ -163,6 +205,9 @@ function MixedDestinationCard({
       examBody: null,
       paperType: null,
       durationMinutes: null,
+      instructions: null,
+      proposalConfident: false,
+      sectionPrompts: [],
       marks: null,
       selectionRule: null,
       sharedPrompts: [] as string[],
@@ -292,6 +337,12 @@ function MixedDestinationCard({
   );
 }
 
+function sectionHeading(section: ImportSectionRecord, items: ImportBatchItemRecord[]) {
+  const labels = [...new Set(items.map((item) => item.theory?.section).filter((value): value is string => Boolean(value)))];
+  if (labels.length > 1) return labels.map((label) => label.replace(/^SECTION\s+/i, "Section ")).join(" · ");
+  return section.sourceTitle || section.sourceLabel || "";
+}
+
 function SectionCard({
   section,
   requestedSession,
@@ -383,7 +434,7 @@ function SectionCard({
     <article className={styles.sectionCard} data-testid={`import-section-${section.ordinal}`}>
       <header className={styles.sectionCardHead}>
         <div className={styles.sectionHeadMain}>
-          <strong>{section.sourceTitle || section.sourceLabel || t(`sectionKinds.${section.kind}`)}</strong>
+          <strong>{sectionHeading(section, sectionItems)}</strong>
           <span className={styles.statusTag}>{t(`sectionKinds.${section.kind}`)}</span>
           <span className={styles.sectionMeta}>{t("sectionQuestionCount", { count: sectionItems.length })}</span>
           <span className={styles.sectionMeta} data-testid={`import-section-saved-${section.ordinal}`}>

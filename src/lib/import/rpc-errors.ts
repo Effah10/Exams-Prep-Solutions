@@ -6,7 +6,7 @@ export type RpcErrorLike = { code?: string | null; message?: string | null };
  */
 export function isImportConflictError(error: RpcErrorLike | null | undefined) {
   if (!error) return false;
-  return Boolean(error.message?.includes("IMPORT_CONFLICT")) || error.code === "40001" || error.code === "55P03";
+  return Boolean(error.message?.includes("IMPORT_CONFLICT")) || error.code === "40001";
 }
 
 export type ImportSaveError =
@@ -29,11 +29,13 @@ export type ImportSaveError =
   | "mixedCapacity"
   | "sessionRequired"
   | "notFound"
-  | "storageFailed";
+  | "storageFailed"
+  | "busy";
 
 /** Maps a database exception to a specific recoverable message. Unknown failures stay saveFailed. */
 export function importSaveError(error: RpcErrorLike | null | undefined): ImportSaveError {
   const message = error?.message ?? "";
+  if (error?.code === "55P03") return "busy";
   if (isImportConflictError(error)) return "conflict";
   if (message.includes("IMPORT_ANSWER_NOT_CONFIRMED")) return "answer";
   if (message.includes("IMPORT_OPTIONS_AMBIGUOUS") || message.includes("IMPORT_INVALID_PAYLOAD")) return "invalid";

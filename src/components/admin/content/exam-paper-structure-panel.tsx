@@ -50,7 +50,7 @@ export async function ExamPaperStructurePanel({
   const supabase = await createSupabaseServerClient();
   const { data } = await supabase
     .from("exam_papers")
-    .select("structure, candidate_category, exam_version, source_classification")
+    .select("structure, instructions, duration_minutes, expected_question_count, question_selection_rule, candidate_category, exam_version, source_classification")
     .eq("id", paperId)
     .maybeSingle();
   if (!data) return null;
@@ -62,6 +62,10 @@ export async function ExamPaperStructurePanel({
         {t("title")}
       </h2>
       <p className={styles.hint}>{t("lead")}</p>
+      {data.instructions ? <p data-testid="exam-paper-confirmed-instructions">{data.instructions}</p> : null}
+      {data.duration_minutes ? <p className={styles.hint}>{t("confirmedDuration", { minutes: data.duration_minutes })}</p> : null}
+      {data.expected_question_count ? <p className={styles.hint}>{t("confirmedCount", { count: data.expected_question_count })}</p> : null}
+      {!data.question_selection_rule ? <p className={styles.hint}>{t("selectionUnconfirmed")}</p> : null}
       {structure ? (
         <ol className={styles.hint} data-testid="exam-structure-outline">
           {structure.parts.flatMap((part) =>
@@ -73,7 +77,7 @@ export async function ExamPaperStructurePanel({
                   from: section.from,
                   to: section.to,
                 })}
-                {section.rule.mode === "choose" ? ` · ${t("outlineChoose", { pick: section.rule.pick, total: section.to - section.from + 1 })}` : ""}
+                {section.rule.mode === "choose" ? ` · ${t("outlineChoose", { pick: section.rule.pick, total: section.to - section.from + 1 })}` : ` · ${t("outlineAll")}`}
               </li>
             )),
           )}

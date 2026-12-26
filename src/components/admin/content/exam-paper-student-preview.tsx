@@ -11,6 +11,8 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import styles from "@/components/student/practice/practice.module.css";
 import adminStyles from "./exam-paper-preview.module.css";
 import { PreviewObjectiveCard } from "./preview-objective-card";
+import { ExamSectionHeading } from "@/components/student/exam/exam-layout";
+import { parseExamStructure, structurePosition } from "@/lib/content/exam-structure";
 
 type Part = { id: string; parent_part_id: string | null; source_label: string; prompt: string; marks: number | null };
 
@@ -46,6 +48,14 @@ export async function ExamPaperStudentPreview({ paper, section, page }: {
   const href = `${adminRoutes.examPapers}/${paper.id}`;
   const pageHref = (theory: boolean, index: number) => `${href}?tab=preview&section=${theory ? "theory" : "objective"}&page=${index}`;
   const supabase = await createSupabaseServerClient();
+  const { data: structureRow } = await supabase.from("exam_papers").select("structure").eq("id", paper.id).maybeSingle();
+  const structure = parseExamStructure(structureRow?.structure);
+  const requiredAnswers = structure
+    ? structure.parts.flatMap((part) => part.sections).reduce((sum, section) => {
+        const count = section.to - section.from + 1;
+        return sum + (section.rule.mode === "choose" ? section.rule.pick : count);
+      }, 0)
+    : null;
   const ids = visible.map((member) => member.questionId);
   const empty = { data: [], error: null };
   const [questions, options, parts] = await Promise.all([
@@ -74,6 +84,19 @@ export async function ExamPaperStudentPreview({ paper, section, page }: {
           paper.durationMinutes == null ? null : admin("studentPaperPreviewMinutes", { minutes: paper.durationMinutes })
         ].filter(Boolean).join(" · ")}</p>
         <p>{admin("studentPaperPreviewNotice")}</p>
+        {requiredAnswers ? <p>{student("previewAnswerCount", { count: requiredAnswers })}</p> : null}
+        {current === 1 && structure ? (
+          <ul>
+            {structure.parts.flatMap((part) => part.sections).map((section) => (
+              <li key={`${section.key}-${section.from}`}>
+                {section.rule.mode === "choose"
+                  ? student("previewSectionChoose", { section: [section.label, section.title].filter(Boolean).join(" · "), pick: section.rule.pick })
+                  : student("previewSectionAll", { section: [section.label, section.title].filter(Boolean).join(" · ") })}
+                {section.instructions ? ` — ${section.instructions}` : ""}
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </div>
       {mixed ? (
         <nav className={styles.actions} aria-label={admin("sectionsLabel")}>
@@ -83,7 +106,7 @@ export async function ExamPaperStudentPreview({ paper, section, page }: {
       ) : null}
       {mixed ? <p>{student("sectionQuestionCount", { count: members.length })}{duration == null ? null : ` · ${admin("studentPaperPreviewMinutes", { minutes: duration })}`}</p> : null}
       {mixed && duration == null ? <Banner tone="info">{admin("readiness.section_a_duration_minutes")}</Banner> : null}
-      {paper.instructions ? <RichContent source={paper.instructions} resolveAssetUrl={resolveAssetUrl} /> : null}
+      {current === 1 && paper.instructions ? <RichContent source={paper.instructions} resolveAssetUrl={resolveAssetUrl} /> : null}
       <div className={adminStyles.layout}>
       <div className={adminStyles.questions}>
       {visible.map((member, index) => {
@@ -96,8 +119,10 @@ export async function ExamPaperStudentPreview({ paper, section, page }: {
               .map((option) => ({ id: option.option_label, label: option.option_label, text: option.option_text }))} />
         );
         const nodes = theoryPreviewNodes((parts.data ?? []).filter((part) => part.question_id === member.questionId));
+        const position = structurePosition(structure, member.sourceNumber ?? member.displayOrder);
         return (
           <section className={styles.panel} key={member.questionId} data-testid="paper-preview-question">
+            {position?.firstInSection ? <ExamSectionHeading layout={{ position, passage: null, passageContinues: false }} /> : null}
             <h2 className={styles.questionNumber}>{heading}</h2>
             {member.marks == null ? null : <p>{admin("previewMarks", { count: member.marks })}</p>}
             {question ? <TheoryStem stem={question.question_text} nodes={nodes} resolveAssetUrl={resolveAssetUrl} /> : <Banner tone="error">{admin("loadError")}</Banner>}

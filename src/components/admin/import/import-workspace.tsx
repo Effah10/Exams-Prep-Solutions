@@ -93,6 +93,7 @@ import {
 import { reuseStateLabel } from "@/lib/import/exact-reuse";
 import { compareImportStamps } from "@/lib/import/import-stamp";
 import { bulkReviewTheoryAction, saveReadyTheoryItemsAction, type TheoryBulkSkip } from "@/lib/import/theory-import-actions";
+import { importItemContentKey } from "@/lib/import/import-content-key";
 import { theoryDisplayStatus, theoryReviewBlocked, theorySuggestionRevision } from "@/lib/import/theory-review-status";
 import type { TheoryApproval } from "@/lib/import/theory-stage";
 import { cn } from "@/utils/cn";
@@ -574,7 +575,7 @@ export function ImportWorkspace({
           if (stop) break;
           for (let start = 0; start < group.items.length; start += BULK_SAVE_CHUNK) {
             const slice = group.items.slice(start, start + BULK_SAVE_CHUNK);
-            const chunk = slice.map((item) => ({ itemId: item.id, expectedUpdatedAt: stampFor(item.id) }));
+            const chunk = slice.map((item) => ({ itemId: item.id, expectedUpdatedAt: stampFor(item.id), contentKey: importItemContentKey(item) }));
             let outcome: Awaited<ReturnType<typeof saveReadyImportItemsAction>> | null = null;
             try {
               outcome = group.kind === "theory"
@@ -1084,6 +1085,7 @@ export function ImportWorkspace({
           return;
         }
         setTheoryBulk({ mode, completed: result.completed, skipped: [...result.skipped, ...localSkips] });
+        for (const row of result.updated ?? []) mergeStamp(row.itemId, row.updatedAt);
         if (mode === "suggestions") {
           setApprovalPatches((previous) => {
             const next = { ...previous };
@@ -1103,8 +1105,9 @@ export function ImportWorkspace({
             for (const id of result.completedIds) {
               const item = allItems.find((entry) => entry.item.id === id)?.item;
               if (!item) continue;
+              const serverStamp = result.updated?.find((row) => row.itemId === id)?.updatedAt;
               next[id] = {
-                updatedAt: new Date().toISOString(),
+                updatedAt: serverStamp ?? item.updatedAt,
                 reviewState: mode === "save" ? "saved" : "approved",
                 savedQuestionId: item.savedQuestionId,
               };

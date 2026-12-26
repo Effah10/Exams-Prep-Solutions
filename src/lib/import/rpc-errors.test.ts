@@ -7,9 +7,10 @@ test("IMPORT_CONFLICT raised as non-retryable P0001 maps to a conflict", () => {
   assert.equal(isImportConflictError({ code: "P0001", message: "IMPORT_CONFLICT" }), true);
 });
 
-test("legacy 40001 and lock timeouts map to a conflict", () => {
+test("legacy 40001 maps to a conflict and a lock timeout stays retryable", () => {
   assert.equal(isImportConflictError({ code: "40001", message: "IMPORT_CONFLICT" }), true);
-  assert.equal(isImportConflictError({ code: "55P03", message: "canceling statement due to lock timeout" }), true);
+  assert.equal(isImportConflictError({ code: "55P03", message: "canceling statement due to lock timeout" }), false);
+  assert.equal(importSaveError({ code: "55P03", message: "canceling statement due to lock timeout" }), "busy");
 });
 
 test("save failures name the recoverable cause", () => {
