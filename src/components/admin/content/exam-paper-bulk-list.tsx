@@ -528,6 +528,7 @@ export function ExamPaperBulkList({
         {(groups.length ? groups : [{ key: "flat", paperIds: visibleRows.map((row) => row.id), subjectName: "", year: null, session: null, structureConfirmed: false, expectedCount: null, confirmedGroupId: null }]).map((group) => {
           const groupRows = visibleRows.filter((row) => group.paperIds.includes(row.id));
           if (!groupRows.length) return null;
+          const selectedInGroup = groupRows.filter((row) => selected.has(row.id)).length;
           const published = group.publishedCount ?? groupRows.filter((row) => row.status === "published").length;
           const draft = group.draftCount ?? groupRows.filter((row) => row.status === "draft").length;
           const available = group.availableCount ?? groupRows.length;
@@ -551,6 +552,27 @@ export function ExamPaperBulkList({
                     toggleGroup();
                   }}
                 >
+                  {selecting ? (
+                    <input
+                      type="checkbox"
+                      aria-label={t("selectPaper", { title: [group.subjectName, group.year, group.session].filter(Boolean).join(" · ") })}
+                      checked={selectedInGroup === groupRows.length}
+                      ref={(input) => {
+                        if (input) input.indeterminate = selectedInGroup > 0 && selectedInGroup < groupRows.length;
+                      }}
+                      onChange={(event) => {
+                        const checked = event.target.checked;
+                        setSelected((current) => {
+                          const next = new Set(current);
+                          for (const row of groupRows) {
+                            if (checked) next.add(row.id);
+                            else next.delete(row.id);
+                          }
+                          return next;
+                        });
+                      }}
+                    />
+                  ) : null}
                   <div>
                     <h2>{[group.subjectName, group.year, group.session === "may_june" || group.session === "nov_dec" || group.session === "custom" ? t(`sessions.${group.session}`) : group.session, group.countryCode].filter(Boolean).join(" · ")}</h2>
                     <p>
@@ -589,6 +611,7 @@ export function ExamPaperBulkList({
                   groupId={group.confirmedGroupId}
                   papers={groupRows.map((row) => ({ id: row.id, name: row.name, componentLabel: row.structureLabel }))}
                   canEdit={canChangeStatus}
+                  canDelete={groupRows.length === group.availableCount && groupRows.every((row) => row.canDelete && row.status === "draft")}
                   candidates={visibleRows.filter((row) => !group.paperIds.includes(row.id) && row.year === group.year && row.session === group.session && row.subjectName === group.subjectName)}
                   expectedComponents={group.expectedComponents ?? []}
                   linkedComponents={group.linkedComponents ?? []}

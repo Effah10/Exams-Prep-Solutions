@@ -4,7 +4,8 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 
-import { detachExamGroupMemberAction, replaceExamGroupMemberAction } from "@/lib/content/exam-group-actions";
+import { deleteExamGroupPapersAction, detachExamGroupMemberAction, replaceExamGroupMemberAction } from "@/lib/content/exam-group-actions";
+import { ConfirmDialog } from "./exam-paper-ui";
 import { componentLabelForProfile, profileForSubject } from "@/lib/content/exam-organisation";
 import type { BulkPaperRow } from "@/components/admin/content/exam-paper-bulk-list";
 import styles from "@/components/admin/content/exam-paper.module.css";
@@ -13,6 +14,7 @@ export function ExamGroupManage({
   groupId,
   papers,
   canEdit,
+  canDelete,
   candidates,
   expectedComponents,
   linkedComponents,
@@ -21,6 +23,7 @@ export function ExamGroupManage({
   groupId: string;
   papers: Array<{ id: string; name: string; componentLabel?: string | null }>;
   canEdit: boolean;
+  canDelete: boolean;
   candidates: BulkPaperRow[];
   expectedComponents: string[];
   linkedComponents: string[];
@@ -33,6 +36,7 @@ export function ExamGroupManage({
   const [componentKey, setComponentKey] = useState(linkedComponents[0] ?? expectedComponents[0] ?? "");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const profile = profileForSubject(subjectName);
   if (!canEdit) return null;
   const issueText = (code: string) => t(`associateErrors.${code}` as "associateErrors.saveFailed");
@@ -93,6 +97,29 @@ export function ExamGroupManage({
         </>
       ) : null}
       {error ? <p role="alert">{error}</p> : null}
+      {canDelete ? (
+        <button type="button" className={styles.bulkLink} disabled={pending} onClick={() => { setError(null); setConfirmDelete(true); }}>
+          {t("deleteGroupPapers")}
+        </button>
+      ) : null}
+      <ConfirmDialog
+        open={confirmDelete}
+        title={t("deleteGroupPapers")}
+        description={t("deleteGroupPapersBody")}
+        cancelLabel={t("cancel")}
+        confirmLabel={t("deleteGroupPapers")}
+        pendingLabel={t("saving")}
+        pending={pending}
+        error={error}
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={() => start(async () => {
+          const result = await deleteExamGroupPapersAction({ groupId, paperIds: papers.map(({ id }) => id) });
+          if ("error" in result) setError(issueText(result.error ?? "saveFailed"));
+          else { setConfirmDelete(false); router.refresh(); }
+        })}
+      >
+        <ul>{papers.map((paper) => <li key={paper.id}>{paper.name}</li>)}</ul>
+      </ConfirmDialog>
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
 
 import { AdminSelect, AdminSelectField } from "@/components/admin/content/admin-select";
+import { ConfirmedExamComponentField, ExamComponentNumberOptions } from "@/components/admin/content/exam-component-number-options";
 import { ActionMenu, AdminDialog, DetailsToggle, type ActionMenuItem } from "@/components/admin/content/exam-paper-ui";
 import { DraftResetDialog } from "@/components/admin/import/draft-reset-dialog";
 import { displayCountryName } from "@/i18n/display";
@@ -340,6 +341,7 @@ function ExamPaperFormFields({
   const locale = useLocale();
   const types = paperTypeChoices(paper?.paperType);
   const [paperType, setPaperType] = useState<ExamPaperDraft["paperType"]>(values?.paperType ?? "");
+  const [subjectId, setSubjectId] = useState(values?.subjectId ?? "");
   const [separateSections, setSeparateSections] = useState(Boolean(values?.separateSections));
   const countryOptions: { value: string; label: string }[] = COUNTRIES.map((country) => ({ value: country.code, label: displayCountryName(country.code, locale) }));
   if (values?.countryCode && values.countryCode !== "REGIONAL" && !countryOptions.some((option) => option.value === values.countryCode)) {
@@ -361,11 +363,12 @@ function ExamPaperFormFields({
       <div className={styles.formGrid}>
         <Field id="subjectId" label={t("fields.subject")} error={errors.subjectId} requirement="required">
           {({ invalid, describedBy }) => (
-            <AdminSelectField
+            <AdminSelect
               id="subjectId"
               labelId="subjectId-label"
               name="subjectId"
-              defaultValue={values?.subjectId ?? ""}
+              value={subjectId}
+              onChange={setSubjectId}
               invalid={invalid}
               describedBy={describedBy}
               options={[
@@ -395,6 +398,7 @@ function ExamPaperFormFields({
             />
           )}
         </Field>
+        <ConfirmedExamComponentField subject={subjects.find((subject) => subject.id === subjectId)?.name} paperType={paperType} />
         <Field id="session" label={t("fields.session")} error={errors.session} hint={t("sessionHint")} requirement={sessionRequirement}>
           {({ invalid, describedBy }) => (
             <>
@@ -608,7 +612,10 @@ function ExamPaperFormFields({
           </Field>
           <Field id="paperNumber" label={t("fields.paperNumber")} error={errors.paperNumber} requirement="optional">
             {({ invalid, describedBy }) => (
-              <input id="paperNumber" name="paperNumber" className={common.input} defaultValue={values?.paperNumber ?? ""} maxLength={20} aria-invalid={invalid || undefined} aria-describedby={describedBy} />
+              <>
+                <input id="paperNumber" name="paperNumber" list="exam-component-numbers" className={common.input} defaultValue={values?.paperNumber ?? ""} maxLength={20} aria-invalid={invalid || undefined} aria-describedby={describedBy} />
+                <ExamComponentNumberOptions id="exam-component-numbers" subject={subjects.find((subject) => subject.id === subjectId)?.name} paperType={paperType} />
+              </>
             )}
           </Field>
           {!showExpectedOutsideMore ? (

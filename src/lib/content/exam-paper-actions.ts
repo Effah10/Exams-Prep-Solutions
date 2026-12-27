@@ -1,5 +1,7 @@
 "use server";
 
+import { canonicalComponentOrder, expectedComponentsFromConfirmed, ORGANISATION_PROFILES, profileForSubject } from "@/lib/content/exam-organisation";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -72,12 +74,15 @@ function refresh(id?: string) {
   revalidatePath(adminRoutes.examPapers, "layout");
   revalidatePath(adminRoutes.questions, "layout");
   revalidatePath(adminRoutes.dashboard);
+  revalidatePath("/student/exams");
   if (id) revalidatePath(`${adminRoutes.examPapers}/${id}`);
 }
 
 function paperError(error: { code?: string; message?: string } | null): ExamPaperFormState["error"] {
   if (error?.code === "42501") return "permission";
   if (error?.message?.includes("PAPER_DUPLICATE") || error?.code === "23505") return "duplicate";
+  if (error?.message?.includes("EXAM_GROUP_DUPLICATE_COMPONENT") || error?.message?.includes("EXAM_GROUP_IDENTITY_EXISTS")) return "duplicate";
+  if (error?.message?.includes("EXAM_GROUP_")) return "incompatible";
   if (error?.message?.includes("PAPER_NOT_FOUND") || error?.code === "P0002") return "notFound";
   if (error?.message?.includes("PAPER_ARCHIVED") || error?.code === "55000") return "archived";
   if (error?.message?.includes("INCOMPATIBLE") || error?.code === "23514") return "incompatible";
@@ -91,6 +96,41 @@ export async function saveExamPaperAction(previous: ExamPaperFormState, formData
   return { ...result, values: draft };
 }
 
+async function componentOrganisation(supabase: Client, draft: ExamPaperDraft, key: string) {
+  const { data: subject } = await supabase.from("subjects").select("name, slug").eq("id", draft.subjectId).maybeSingle();
+  if (!subject) return null;
+  const profile = profileForSubject(subject.name, subject.slug);
+  if (profile === "custom") return null;
+  const combined = key === "p2_complete_combined" && profile === "english_language";
+  const component = ORGANISATION_PROFILES[profile].components.find(
+    (entry) => entry.key === (combined ? "p2_complete" : key) && entry.paperType === draft.paperType,
+  );
+  if (!component) return null;
+  const expected = expectedComponentsFromConfirmed(profile, [combined ? "p1_complete" : component.key]);
+  return {
+    p_profile_key: profile,
+    p_expected_components: expected,
+    p_component_key: component.key,
+    p_component_label: component.label,
+    p_component_order: canonicalComponentOrder(profile, component.key, expected),
+  };
+}
+
+export async function prepareExamComponentImportAction(formData: FormData) {
+  const draft = readExamPaperForm(formData);
+  if (draft.id || !validateExamPaper(draft).ok) return { error: "invalid" as const };
+  const supabase = await client("content.edit");
+  if (!supabase) return { error: "permission" as const };
+  const organisation = await componentOrganisation(supabase, draft, String(formData.get("confirmedComponent") ?? ""));
+  if (!organisation) return { error: "invalid" as const };
+  const { data, error } = await supabase.rpc("admin_save_organised_exam_paper", {
+    payload: examPaperPayload(draft), ...organisation, p_reuse_draft: true,
+  });
+  if (error || typeof data !== "string") return { error: paperError(error) ?? "saveFailed" };
+  refresh(data);
+  return { paperId: data };
+}
+
 async function saveExamPaper(previous: ExamPaperFormState, formData: FormData, draft: ExamPaperDraft): Promise<ExamPaperFormState> {
   const attempt = (previous.attempt ?? 0) + 1;
   if (draft.id && !isUuid(draft.id)) return { error: "notFound", attempt };
@@ -98,9 +138,11 @@ async function saveExamPaper(previous: ExamPaperFormState, formData: FormData, d
   if (!checked.ok) return { error: "invalid", fieldErrors: checked.errors, attempt };
   const supabase = await client("content.draftWrite");
   if (!supabase) return { error: "permission", attempt };
+  const componentKey = String(formData.get("confirmedComponent") ?? "");
   if (draft.id && draft.session) {
     const { data: current } = await supabase.from("exam_papers").select("status, session").eq("id", draft.id).maybeSingle();
     if (current?.status === "published" && current.session !== draft.session) {
+      if (componentKey) return { error: "invalid", fieldErrors: { session: "sessionConfirmRequired" }, attempt };
       if (formData.get("confirmSessionChange") !== "1") {
         return { error: "invalid", fieldErrors: { session: "sessionConfirmRequired" }, attempt };
       }
@@ -112,7 +154,12 @@ async function saveExamPaper(previous: ExamPaperFormState, formData: FormData, d
       if (changed.error) return { error: paperError(changed.error), attempt };
     }
   }
-  const { data, error } = await supabase.rpc("admin_save_exam_paper", { payload: examPaperPayload(draft) });
+  const organisation = componentKey ? await componentOrganisation(supabase, draft, componentKey) : null;
+  if (componentKey && !organisation) return { error: "invalid", attempt };
+  const payload = examPaperPayload(draft);
+  const { data, error } = organisation
+    ? await supabase.rpc("admin_save_organised_exam_paper", { payload, ...organisation })
+    : await supabase.rpc("admin_save_exam_paper", { payload });
   if (error?.message?.includes("THEORY_SELECTION_INVALID") || error?.message?.includes("THEORY_SELECTION_RULE_UNSUPPORTED")) {
     return { error: "invalid", fieldErrors: { questionSelectionRule: "selectionRuleInvalid" }, attempt };
   }
@@ -323,6 +370,52 @@ export async function bulkPublishExamPapersAction(input: {
   );
 
   const results: BulkExamPaperPublishResult[] = [];
+  if (!harness()) {
+    const drafts = ids.filter((id) => currentById.get(id)?.status === "draft");
+    if (ids.length > 100 || ids.some((id) => !currentById.has(id))) return { ok: false, error: "invalid" };
+    const blocked = new Map<string, Awaited<ReturnType<typeof diagnosePaperPublishBlockers>>>();
+    for (const id of drafts) {
+      const { data, error } = await supabase.rpc("admin_exam_paper_publication_check", { p_paper_id: id });
+      if (error?.code === "42501") return { ok: false, error: "permission" };
+      if (error || !parsePublication(data).publishable) {
+        blocked.set(id, await diagnosePaperPublishBlockers(supabase, id, "not_publishable"));
+      }
+    }
+    const batch = drafts.length && blocked.size === 0
+      ? await supabase.rpc("admin_publish_exam_papers_atomic", { p_paper_ids: drafts })
+      : { data: { ok: true, results: {} }, error: null };
+    if (batch.error?.code === "42501") return { ok: false, error: "permission" };
+    const outcome = batch.data as {
+      ok?: boolean;
+      paperId?: string;
+      reason?: string;
+      results?: Record<string, "published" | "already_published">;
+    } | null;
+    const failedId = outcome?.paperId;
+    const diagnostic = failedId
+      ? await diagnosePaperPublishBlockers(supabase, failedId, outcome?.reason)
+      : null;
+    for (const id of ids) {
+      const row = currentById.get(id)!;
+      const title = row.title ?? input.titles?.[id] ?? id;
+      if (row.status === "archived") {
+        results.push({ id, title, status: "archived", outcome: "skipped_archived" });
+      } else if (row.status === "published" || outcome?.results?.[id] === "already_published") {
+        results.push({ id, title, status: "published", outcome: "already_published" });
+      } else if (outcome?.ok && outcome.results?.[id] === "published") {
+        results.push({ id, title, status: "published", outcome: "published" });
+        refresh(id);
+      } else {
+        results.push({
+          id, title, status: "draft", outcome: "blocked",
+          detail: blocked.get(id)?.detail ?? (id === failedId ? diagnostic?.detail : undefined),
+          blockers: blocked.get(id)?.blockers ?? (id === failedId ? diagnostic?.blockers : undefined),
+        });
+      }
+    }
+    refresh();
+    return { ok: true, results };
+  }
   for (const id of ids) {
     const dbRow = currentById.get(id);
     const title = input.titles?.[id] ?? dbRow?.title ?? id;

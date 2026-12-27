@@ -1537,6 +1537,24 @@ export async function loadImportItemVersionAction(itemId: string): Promise<
 
 export type BulkSaveEntry = { itemId: string; expectedUpdatedAt: string };
 
+export async function listReadyWorkspaceImportItemsAction(batchIds: string[]) {
+  const session = await editor();
+  if (!session || !Array.isArray(batchIds) || batchIds.length > 12) return [];
+  const valid = [...new Set(batchIds)].filter((id) => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id));
+  const snapshots: { batchId: string; entries: BulkSaveEntry[] }[] = [];
+  for (const batchId of valid) {
+    const batch = await loadImportBatch(session.supabase, batchId);
+    if (!batch) continue;
+    snapshots.push({
+      batchId,
+      entries: batch.items
+        .filter((item) => item.itemKind === "objective" && !item.savedQuestionId && importUiStatus(item) === "ready")
+        .map((item) => ({ itemId: item.id, expectedUpdatedAt: item.updatedAt })),
+    });
+  }
+  return snapshots;
+}
+
 export type BulkSaveItemResult = {
   itemId: string;
   outcome: "saved" | "already_saved" | "needs_review" | "skipped" | "failed";

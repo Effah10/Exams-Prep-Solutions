@@ -122,6 +122,72 @@ async function withFixture(run: (client: SqlClient) => Promise<void>): Promise<"
   }
 }
 
+test("atomic publication rolls back valid papers when a selected paper fails readiness", async (t) => {
+  const result = await withFixture(async (client) => {
+    await actAs(client, STUDENT_ID);
+    await expectError(client, "select public.admin_publish_exam_papers_atomic($1::uuid[])", [[PART_A]], /ADMIN_PUBLISH_PERMISSION_DENIED/);
+    await actAs(client, ADMIN_ID);
+    const valid = [PART_A, PART_B].sort();
+    await client.query("savepoint verify_first_publication");
+    const first = await client.query("select public.admin_publish_exam_paper($1, true) as payload", [valid[0]]);
+    assert.equal((first.rows[0]?.payload as { ok?: boolean } | undefined)?.ok, true);
+    await client.query("rollback to savepoint verify_first_publication");
+    await client.query("update public.exam_papers set duration_minutes = null where id = $1", [valid[1]]);
+
+    const batch = await client.query("select public.admin_publish_exam_papers_atomic($1::uuid[]) as payload", [valid]);
+    assert.deepEqual(batch.rows[0]?.payload, { ok: false, paperId: valid[1], reason: "not_publishable" });
+    const papers = await client.query("select status from public.exam_papers where id = any($1::uuid[]) order by id", [valid]);
+    assert.deepEqual(papers.rows.map((paper) => paper.status), ["draft", "draft"]);
+  });
+  if (result === "skipped") t.skip("requires a disposable local database");
+});
+
+test("automatic organisation reuses the verified sitting and is idempotent", async (t) => {
+  const result = await withFixture(async (client) => {
+    const sql = "select public.admin_organise_exam_component($1, 'english_language', array['p1_part_a','p1_part_b','p2_complete'], $2, $2, $3) as payload";
+    await actAs(client, STUDENT_ID);
+    await expectError(client, sql, [PART_A, "p1_part_a", 1], /ADMIN_PERMISSION_DENIED/);
+    await actAs(client, ADMIN_ID);
+    const first = await client.query(sql, [PART_A, "p1_part_a", 1]);
+    const second = await client.query(sql, [PART_B, "p1_part_b", 2]);
+    const retry = await client.query(sql, [PART_B, "p1_part_b", 2]);
+    const group = (row: Record<string, unknown> | undefined) => (row?.payload as { groupId?: string } | undefined)?.groupId;
+    assert.ok(group(first.rows[0]));
+    assert.equal(group(second.rows[0]), group(first.rows[0]));
+    assert.equal(group(retry.rows[0]), group(first.rows[0]));
+    await expectError(client, sql, [DRAFT, "p1_part_b", 2], /EXAM_GROUP/);
+    const members = await client.query("select paper_id from public.exam_group_members where group_id = $1 order by component_order", [group(first.rows[0])]);
+    assert.deepEqual(members.rows.map((row) => row.paper_id), [PART_A, PART_B]);
+  });
+  if (result === "skipped") t.skip("requires a disposable local database");
+});
+
+test("an import reuses its confirmed draft destination without changing provenance", async (t) => {
+  const result = await withFixture(async (client) => {
+    await actAs(client, ADMIN_ID);
+    await client.query("update public.exam_papers set source_classification = null where id = $1", [PART_A]);
+    await client.query(
+      "select public.admin_organise_exam_component($1, 'english_language', array['p1_part_a','p1_part_b','p2_complete'], 'p1_part_a', 'Ignored label', 1)",
+      [PART_A],
+    );
+    const reused = await client.query(
+      `select public.admin_save_organised_exam_paper(
+        jsonb_build_object('subject_id', subject_id, 'year', year, 'session', session,
+          'country_code', country_code, 'exam_body', exam_body, 'examination', examination, 'paper_type', paper_type),
+        'english_language', array['p1_part_a','p1_part_b','p2_complete'], 'p1_part_a', 'Ignored label', 1, true
+      ) as id from public.exam_papers where id = $1`,
+      [PART_A],
+    );
+    assert.equal(reused.rows[0]?.id, PART_A);
+    const joined = await client.query(
+      "select p.source_classification, m.component_label from public.exam_papers p join public.exam_group_members m on m.paper_id = p.id where p.id = $1",
+      [PART_A],
+    );
+    assert.deepEqual(joined.rows[0], { source_classification: null, component_label: "Paper 1 Part A" });
+  });
+  if (result === "skipped") t.skip("requires a disposable local database");
+});
+
 async function confirmGroup(client: SqlClient) {
   await actAs(client, ADMIN_ID);
   const result = await client.query(

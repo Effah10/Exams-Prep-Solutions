@@ -14,6 +14,14 @@ import {
   canonicalComponentOrder,
 } from "./exam-organisation.ts";
 
+test("only canonical core subjects receive specialist profiles", () => {
+  assert.equal(profileForSubject("Literature in English"), "standard_objective_theory");
+  assert.equal(profileForSubject("Mathematics (Elective)"), "standard_objective_theory");
+  assert.equal(profileForSubject("Mathematics", "mathematics-elective"), "standard_objective_theory");
+  assert.equal(profileForSubject("Mathematics (Core)", "mathematics"), "core_mathematics");
+  assert.equal(profileForSubject("English Language", "english-language"), "english_language");
+});
+
 test("Integrated Science includes a confirmed practical after theory", () => {
   const expected = expectedComponentsFromConfirmed("integrated_science", ["practical", "objective", "theory"]);
   assert.deepEqual(expected, ["objective", "theory", "practical"]);

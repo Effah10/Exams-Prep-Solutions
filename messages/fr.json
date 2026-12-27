@@ -1765,6 +1765,7 @@
         "component": "Une partie de l’examen · pas l’épreuve complète"
       },
       "totalDuration": "{duration} minutes au total",
+      "componentDuration": "{duration} minutes",
       "sortAscending": "Trier par ordre croissant",
       "sortDescending": "Trier par ordre décroissant",
       "sortAscendingShort": "Croiss.",
@@ -5841,6 +5842,8 @@
       "groupAddConfirm": "Confirmer la composante manquante",
       "groupViewComponents": "Composantes associées",
       "groupDetach": "Détacher la composante",
+      "deleteGroupPapers": "Supprimer les épreuves du groupe",
+      "deleteGroupPapersBody": "Supprimer les brouillons répertoriés ? Les questions restent dans la banque. Si une épreuve est protégée, aucune n’est supprimée.",
       "groupReplace": "Remplacer la composante",
       "groupReplaceConfirm": "Confirmer le remplacement",
       "organiseExaminations": "Organiser les examens",
@@ -5855,6 +5858,7 @@
       "associateChoose": "Choisir la composante",
       "associatePaperNumber": "Épreuve {number}",
       "associateSourceUnset": "Source non définie",
+      "associateCountUnavailable": "Nombre de questions indisponible",
       "associateMissing": "Manquante",
       "associatePreviewAction": "Prévisualiser l’association",
       "associatePreview": "{count, plural, one {# épreuve sera associée} other {# épreuves seront associées}}",
@@ -6462,6 +6466,8 @@
       "noRubricProvided": "Aucun guide de correction",
       "bulkApprovedResult": "{completed} approuvées · {skipped} ignorées",
       "bulkSavedResult": "{completed} enregistrées · {skipped} ignorées",
+      "saveWorkspaceReady": "Enregistrer les questions objectives prêtes dans cet espace",
+      "workspaceSaveResult": "{completed} questions objectives enregistrées · {skipped} questions objectives ignorées. Les questions de théorie doivent encore être vérifiées individuellement.",
       "bulkSkipLine": "Q{number} : {reason}",
       "bulkSkip": {
         "blocked": "Problème bloquant",

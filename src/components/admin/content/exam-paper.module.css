@@ -190,6 +190,11 @@
   cursor: pointer;
 }
 
+.examGroupHead > div {
+  flex: 1;
+  min-width: 0;
+}
+
 .examGroupHead h2 {
   margin: 0;
   font-size: 0.98rem;
@@ -290,8 +295,7 @@
 }
 
 .associateTableWrap {
-  overflow: auto;
-  max-height: 16rem;
+  overflow-x: auto;
   border: 1px solid var(--admin-border);
   border-radius: 0.7rem;
 }
@@ -329,6 +333,9 @@
 }
 
 .associateFooter {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   justify-content: flex-end;
   background: var(--admin-surface);
   padding: 0.55rem 0 0.15rem;

@@ -1,0 +1,86 @@
+name: Intelligent examination verification
+
+on:
+  push:
+    branches: [feature/intelligent-examination-management]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run i18n:check
+      - run: npx next typegen
+      - run: npx tsc --noEmit
+      - run: npm run build
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [fresh, upgrade]
+    env:
+      EPS_LOCAL_DB_URL: postgresql://postgres:postgres@127.0.0.1:55431/postgres
+      EPS_LOCAL_SUPABASE_DB_URL: postgresql://postgres:postgres@127.0.0.1:55431/postgres
+      HELD: /tmp/eps-held-exam-migrations
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: supabase/setup-cli@v1
+        with:
+          version: '2.119.0'
+      - run: npm ci
+      - name: Prepare local database and test driver
+        run: |
+          sed -i 's/^major_version = .*/major_version = 17/' supabase/config.toml
+          sed -i '/^\[storage\]/,/^\[/ s/^enabled = false/enabled = true/' supabase/config.toml
+          npm install --prefix /tmp/eps-pg --no-save --no-package-lock pg@^8.23.0
+          echo "NODE_PATH=/tmp/eps-pg/node_modules" >> "$GITHUB_ENV"
+          mkdir -p "$HELD"
+          for f in supabase/migrations/*.sql; do
+            v=$(basename "$f" | cut -c1-14)
+            if [[ "$v" > "20260922170000" ]]; then mv "$f" "$HELD/"; fi
+          done
+      - run: supabase start
+      - name: Replay on an empty database
+        if: matrix.scenario == 'fresh'
+        run: bash scripts/local-018-admin-team-verify/ci-apply-held.sh 20261227120000
+      - name: Upgrade from migration 177
+        if: matrix.scenario == 'upgrade'
+        run: |
+          bash scripts/local-018-admin-team-verify/ci-apply-held.sh 20261226200000
+          psql "$EPS_LOCAL_DB_URL" -v ON_ERROR_STOP=1 --single-transaction -f "$HELD/20261227120000_178_atomic_exam_paper_publication.sql"
+      - name: Restore migration files for repository tests
+        run: mv "$HELD"/*.sql supabase/migrations/
+      - run: npm test
+      - if: always()
+        run: supabase stop --no-backup
