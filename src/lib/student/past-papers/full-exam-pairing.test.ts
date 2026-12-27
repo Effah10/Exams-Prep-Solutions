@@ -192,6 +192,31 @@ test("a paper staff paired elsewhere is never auto-paired, even when that pairin
   assert.equal(listed.filter((e) => e.kind === "full_exam").length, 0);
 });
 
+test("a confirmed English group appears once and hides its component cards", () => {
+  const papers = [
+    paper({ id: "p1a", paperType: "objective", subjectId: "eng", subjectName: "English Language", year: 2016, questionCount: 50, durationMinutes: 60 }),
+    paper({ id: "p1b", paperType: "objective", subjectId: "eng", subjectName: "English Language", year: 2016, questionCount: 30, durationMinutes: 40 }),
+    paper({ id: "p2", paperType: "theory", subjectId: "eng", subjectName: "English Language", year: 2016, questionCount: 7, durationMinutes: 150, answerCount: 3 }),
+  ];
+  const entries = buildExamCatalogueEntries(papers, [], [{
+    id: "g2016",
+    profileKey: "english_language",
+    expectedComponents: ["p1_part_a", "p1_part_b", "p2_complete"],
+    structureConfirmed: true,
+    members: [
+      { paperId: "p1a", componentKey: "p1_part_a", componentLabel: "Paper 1 Part A", componentOrder: 1 },
+      { paperId: "p1b", componentKey: "p1_part_b", componentLabel: "Paper 1 Part B", componentOrder: 2 },
+      { paperId: "p2", componentKey: "p2_complete", componentLabel: "Paper 2 Theory", componentOrder: 3 },
+    ],
+  }]);
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0]?.kind, "component_exam");
+  if (entries[0]?.kind === "component_exam") {
+    assert.equal(entries[0].complete, true);
+    assert.deepEqual(entries[0].components.map((component) => component.componentKey), ["p1_part_a", "p1_part_b", "p2_complete"]);
+  }
+});
+
 test("existing mixed paper preferred over full-exam twin cards", () => {
   const mixed = paper({ id: "m1", paperType: "mixed", subjectId: "s1", subjectName: "Social Studies", questionCount: 60 });
   const objective = paper({ id: "o1", paperType: "objective", subjectId: "s1", subjectName: "Social Studies" });

@@ -179,28 +179,16 @@ export function buildExamCatalogueEntries(
       });
     if (!components.length) continue;
     const complete = confirmedGroupComplete(group, byId);
-    if (complete) {
-      for (const component of components) used.add(component.paper.id);
-      entries.push({
-        kind: "component_exam",
-        key: `group:${group.id}`,
-        groupId: group.id,
-        subjectName: components[0]!.paper.subjectName,
-        year: components[0]!.paper.year ?? 0,
-        complete: true,
-        components,
-      });
-      continue;
-    }
-    // Incomplete groups stay as individual published papers, labelled with the confirmed component.
-    for (const component of components) {
-      if (used.has(component.paper.id)) continue;
-      used.add(component.paper.id);
-      entries.push({
-        kind: "single",
-        paper: { ...component.paper, title: component.componentLabel },
-      });
-    }
+    for (const component of components) used.add(component.paper.id);
+    entries.push({
+      kind: "component_exam",
+      key: `group:${group.id}`,
+      groupId: group.id,
+      subjectName: components[0]!.paper.subjectName,
+      year: components[0]!.paper.year ?? 0,
+      complete,
+      components,
+    });
   }
 
   // 2) Explicit staff pairings.

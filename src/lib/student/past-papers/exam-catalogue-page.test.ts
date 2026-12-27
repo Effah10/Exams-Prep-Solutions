@@ -97,12 +97,12 @@ test("session filter combines with type and counts groups per session", () => {
   const novDec = buildExamCataloguePage(papers, [], query({ session: "nov_dec" }));
   assert.deepEqual(novDec.entries.map((entry) => (entry.kind === "full_exam" || entry.kind === "component_exam" ? entry.key : entry.paper.id)), ["nd-obj"]);
 
-  // The May/June pair is one Full exam card, so it is not listed again as an Objective single.
-  assert.equal(buildExamCataloguePage(papers, [], query({ session: "may_june", type: "objective" })).total, 0);
+  // The May/June pair is one Full exam card. Objective filtering still offers that sitting for objective practice.
+  assert.equal(buildExamCataloguePage(papers, [], query({ session: "may_june", type: "objective" })).total, 1);
   const fullMayJune = buildExamCataloguePage(papers, [], query({ session: "may_june", type: "full" }));
   assert.equal(fullMayJune.total, 1);
   assert.equal(fullMayJune.entries[0]?.kind, "full_exam");
-  assert.equal(buildExamCataloguePage(papers, [], query({ type: "objective" })).total, 3);
+  assert.equal(buildExamCataloguePage(papers, [], query({ type: "objective" })).total, 4);
 
   const maths = buildExamCataloguePage(papers, [], query({ subject: "maths", session: "custom" }));
   assert.equal(maths.total, 1);

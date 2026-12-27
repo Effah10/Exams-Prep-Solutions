@@ -25,9 +25,11 @@ import type { TheoryGuideRepairProposal } from "@/lib/content/theory-guide-repai
 import type { DraftResetConfirmResult } from "@/lib/import/import-batch-actions";
 import type { QuestionState } from "@/lib/content/question-rules";
 import { cn } from "@/utils/cn";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { ActionMenu, ConfirmDialog } from "./exam-paper-ui";
 import { ExamPaperListActions } from "./exam-paper-list-actions";
 import { ExamGroupAddMissing } from "./exam-group-add-missing";
+import { ExamGroupManage } from "./exam-group-manage";
 import styles from "./exam-paper.module.css";
 
 export type BulkPaperRow = {
@@ -55,7 +57,9 @@ export type BulkPaperRow = {
   examVersion?: string | null;
   structureProfile?: string | null;
   structureLabel?: string | null;
+  structureComponents?: string[] | null;
   paperNumber?: string | null;
+  durationMinutes?: number | null;
 };
 
 export function ExamPaperBulkList({
@@ -72,7 +76,7 @@ export function ExamPaperBulkList({
   canChangeStatus: boolean;
   selecting?: boolean;
   onSelectingChange?: (next: boolean) => void;
-  groups?: Array<{ key: string; paperIds: string[]; subjectName: string; year: number | null; session: string | null; structureConfirmed: boolean; expectedCount: number | null; confirmedGroupId: string | null; availableCount?: number; publishedCount?: number; draftCount?: number; expectedComponents?: string[]; linkedComponents?: string[] }>;
+  groups?: Array<{ key: string; paperIds: string[]; subjectName: string; year: number | null; session: string | null; countryCode?: string | null; structureConfirmed: boolean; expectedCount: number | null; confirmedGroupId: string | null; availableCount?: number; publishedCount?: number; draftCount?: number; expectedComponents?: string[]; linkedComponents?: string[] }>;
   groupTotal?: number;
 }) {
   const t = useTranslations("admin.examPapers");
@@ -92,7 +96,7 @@ export function ExamPaperBulkList({
   const [sessionChoice, setSessionChoice] = useState<ExamPaperSession | "">("");
   const [sessionPublishedAck, setSessionPublishedAck] = useState(false);
   const [sessionResult, setSessionResult] = useState<SetExamPaperSessionsResult | null>(null);
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [result, setResult] = useState<Awaited<ReturnType<typeof bulkSetExamPaperStatusAction>> | null>(null);
   const [publishResult, setPublishResult] = useState<Awaited<ReturnType<typeof bulkPublishExamPapersAction>> | null>(null);
   const [repairProposals, setRepairProposals] = useState<TheoryGuideRepairProposal[] | null>(null);
@@ -530,13 +534,25 @@ export function ExamPaperBulkList({
           const status = !group.structureConfirmed || group.expectedCount == null
             ? "unconfirmed"
             : published >= group.expectedCount && available >= group.expectedCount ? "complete" : "incomplete";
-          const open = !collapsed.has(group.key);
+          const open = group.key === "flat" || expanded.has(group.key);
+          const toggleGroup = () => setExpanded((current) => {
+            const next = new Set(current);
+            if (next.has(group.key)) next.delete(group.key);
+            else next.add(group.key);
+            return next;
+          });
           return (
-            <section key={group.key} className={styles.examGroup} data-testid="exam-group">
+            <section key={group.key} className={styles.examGroup} data-testid="exam-group" data-expanded={open || undefined}>
               {group.key !== "flat" ? (
-                <header className={styles.examGroupHead}>
+                <header
+                  className={styles.examGroupHead}
+                  onClick={(event) => {
+                    if ((event.target as HTMLElement).closest("button, a, input, select, [data-group-action]")) return;
+                    toggleGroup();
+                  }}
+                >
                   <div>
-                    <h2>{[group.subjectName, group.year, group.session === "may_june" || group.session === "nov_dec" || group.session === "custom" ? t(`sessions.${group.session}`) : group.session].filter(Boolean).join(" · ")}</h2>
+                    <h2>{[group.subjectName, group.year, group.session === "may_june" || group.session === "nov_dec" || group.session === "custom" ? t(`sessions.${group.session}`) : group.session, group.countryCode].filter(Boolean).join(" · ")}</h2>
                     <p>
                       {group.expectedCount == null
                         ? t("groupAvailable", { count: available })
@@ -549,17 +565,13 @@ export function ExamPaperBulkList({
                   </div>
                   <button
                     type="button"
-                    className={styles.bulkLink}
+                    className={styles.examGroupToggle}
                     aria-expanded={open}
+                    aria-label={open ? t("groupCollapse") : t("groupExpand")}
                     data-testid="exam-group-toggle"
-                    onClick={() => setCollapsed((current) => {
-                      const next = new Set(current);
-                      if (next.has(group.key)) next.delete(group.key);
-                      else next.add(group.key);
-                      return next;
-                    })}
+                    onClick={toggleGroup}
                   >
-                    {open ? t("groupCollapse") : t("groupExpand")}
+                    {open ? <ChevronUp aria-hidden="true" size={18} /> : <ChevronDown aria-hidden="true" size={18} />}
                   </button>
                 </header>
               ) : null}
@@ -572,10 +584,21 @@ export function ExamPaperBulkList({
                   candidates={visibleRows.filter((row) => !group.paperIds.includes(row.id) && row.year === group.year && row.session === group.session && row.subjectName === group.subjectName)}
                 />
               ) : null}
+              {open && group.confirmedGroupId ? (
+                <ExamGroupManage
+                  groupId={group.confirmedGroupId}
+                  papers={groupRows.map((row) => ({ id: row.id, name: row.name, componentLabel: row.structureLabel }))}
+                  canEdit={canChangeStatus}
+                  candidates={visibleRows.filter((row) => !group.paperIds.includes(row.id) && row.year === group.year && row.session === group.session && row.subjectName === group.subjectName)}
+                  expectedComponents={group.expectedComponents ?? []}
+                  linkedComponents={group.linkedComponents ?? []}
+                  subjectName={group.subjectName}
+                />
+              ) : null}
               {open ? groupRows.map((row) => (
           <article
             key={row.id}
-            className={cn(styles.paper, selecting && styles.paperSelecting)}
+            className={cn(styles.paper, styles.paperCompact, selecting && styles.paperSelecting)}
             data-testid="exam-paper-list-row"
             data-status={row.status}
             data-selecting={selecting || undefined}
@@ -593,19 +616,8 @@ export function ExamPaperBulkList({
             ) : null}
             <div className={styles.paperMain}>
               <Link className={styles.paperTitle} href={row.href}>
-                {row.subjectName}
+                {row.structureLabel || row.title || row.name}
               </Link>
-              <p className={styles.paperYear}>
-                {row.year ?? "—"}
-                {row.sessionLabel ? (
-                  <>
-                    {" · "}
-                    <span className={styles.sessionBadge} data-session={row.session ?? "missing"} data-testid="exam-paper-session">
-                      {row.sessionLabel}
-                    </span>
-                  </>
-                ) : null}
-              </p>
               <p className={styles.paperMeta}>
                 {row.typeLabel ? (
                   <span className={styles.typeBadge} data-type={row.paperType ?? undefined}>
@@ -616,6 +628,8 @@ export function ExamPaperBulkList({
                   {t(`statuses.${row.status}`)}
                 </span>
                 <span>{t("questionCount", { count: row.questionCount })}</span>
+                {row.durationMinutes ? <span>{t("timeMinutes", { count: row.durationMinutes })}</span> : <span>{t("previewDurationMissing")}</span>}
+                {row.paperNumber ? <span>{t("associatePaperNumber", { number: row.paperNumber })}</span> : null}
               </p>
             </div>
             <div className={styles.paperTrailing}>

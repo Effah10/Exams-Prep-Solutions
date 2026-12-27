@@ -197,6 +197,8 @@ export type ExamPaperListItem = {
   examVersion?: string | null;
   structureProfile?: string | null;
   structureLabel?: string | null;
+  structureComponents?: string[] | null;
+  durationMinutes?: number | null;
 };
 
 export type ExamPaperMember = {

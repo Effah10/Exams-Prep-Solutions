@@ -153,6 +153,62 @@ export async function setExamPaperProfileAction(formData: FormData): Promise<Str
   return { ok: true };
 }
 
+/** Corrects a published theory paper after the administrator confirms the original examination document. */
+export async function correctPublishedTheoryInstructionsAction(input: {
+  paperId: string;
+  essays: number;
+  essayPick: number;
+  instructions: string;
+  confirmed: boolean;
+}): Promise<StructureActionResult> {
+  if (!isUuid(input.paperId) || !input.confirmed) return { ok: false, error: "invalid" };
+  if (!Number.isInteger(input.essays) || input.essays < 1 || input.essays > 10) return { ok: false, error: "invalid" };
+  if (!Number.isInteger(input.essayPick) || input.essayPick < 1 || input.essayPick > input.essays) return { ok: false, error: "invalid" };
+  const instructions = input.instructions.trim();
+  if (instructions.length < 8 || instructions.length > 4000) return { ok: false, error: "invalid" };
+  const supabase = await client("content.publish");
+  if (!supabase) return { ok: false, error: "permission" };
+  const { data: paper } = await supabase
+    .from("exam_papers")
+    .select("id, subject_id, title, exam_body, examination, year, paper_number, paper_type, session, country_code, duration_minutes, expected_question_count, candidate_category, exam_version, status")
+    .eq("id", input.paperId)
+    .maybeSingle();
+  if (!paper) return { ok: false, error: "notFound" };
+  if (paper.status === "archived") return { ok: false, error: "archived" };
+  if (paper.paper_type !== "theory") return { ok: false, error: "invalid" };
+  const structure = englishPaper2Structure({ essays: input.essays, essayPick: input.essayPick });
+  if (examStructureIssues(structure).length) return { ok: false, error: "structureInvalid" };
+  const { error: profileError } = await supabase.rpc("admin_set_exam_paper_profile", {
+    p_paper_id: input.paperId,
+    p_structure: structure,
+    p_candidate_category: paper.candidate_category,
+    p_exam_version: paper.exam_version,
+  });
+  if (profileError) return { ok: false, error: rpcError(profileError), detail: profileError.details ?? undefined };
+  const { error: saveError } = await supabase.rpc("admin_save_exam_paper", {
+    payload: {
+      id: paper.id,
+      subject_id: paper.subject_id,
+      title: paper.title,
+      exam_body: paper.exam_body,
+      examination: paper.examination,
+      year: paper.year,
+      paper_number: paper.paper_number,
+      paper_type: paper.paper_type,
+      session: paper.session,
+      country_code: paper.country_code,
+      duration_minutes: paper.duration_minutes,
+      expected_question_count: paper.expected_question_count,
+      instructions,
+    },
+  });
+  if (saveError) return { ok: false, error: rpcError(saveError), detail: saveError.message };
+  const { error: selectionError } = await supabase.rpc("admin_apply_exam_structure_selection", { p_paper_id: input.paperId });
+  if (selectionError) return { ok: false, error: rpcError(selectionError), detail: selectionError.details ?? undefined };
+  refresh(input.paperId);
+  return { ok: true };
+}
+
 /** Derives the theory selection rule (essay choice, Section B choice) from the stored structure. */
 export async function applyStructureSelectionAction(paperId: string): Promise<StructureActionResult<{ rule: string }>> {
   if (!isUuid(paperId)) return { ok: false, error: "invalid" };

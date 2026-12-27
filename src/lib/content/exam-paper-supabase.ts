@@ -47,7 +47,7 @@ type PaperRow = {
   source_classification?: string | null;
   candidate_category?: string | null;
   exam_version?: string | null;
-  structure?: { profile?: string | null; label?: string | null } | null;
+  structure?: { profile?: string | null; label?: string | null; parts?: Array<{ component?: string; sections?: Array<{ component?: string }> }> } | null;
   first_published_at: string | null;
   last_published_at: string | null;
   updated_at: string;
@@ -147,6 +147,8 @@ function listItem(row: PaperRow, state: ExamPaperReadiness): ExamPaperListItem {
     examVersion: row.exam_version ?? null,
     structureProfile: row.structure?.profile ?? null,
     structureLabel: row.structure?.label ?? null,
+    structureComponents: [...new Set((row.structure?.parts ?? []).flatMap((part) => [part.component, ...(part.sections ?? []).map((section) => section.component)].filter((value): value is string => Boolean(value))))],
+    durationMinutes: row.duration_minutes,
   };
 }
 
@@ -161,7 +163,7 @@ export async function listExamPapers(
       totalPages: number;
       yearOptions: number[];
       groupTotal: number;
-      groups: Array<{ key: string; paperIds: string[]; subjectName: string; year: number | null; session: string | null; structureConfirmed: boolean; expectedCount: number | null; confirmedGroupId: string | null; availableCount: number; publishedCount: number; draftCount: number; expectedComponents: string[]; linkedComponents: string[] }>;
+      groups: Array<{ key: string; paperIds: string[]; subjectName: string; year: number | null; session: string | null; countryCode: string | null; structureConfirmed: boolean; expectedCount: number | null; confirmedGroupId: string | null; availableCount: number; publishedCount: number; draftCount: number; expectedComponents: string[]; linkedComponents: string[] }>;
     }
   | { ok: false }
 > {
@@ -248,6 +250,7 @@ export async function listExamPapers(
         subjectName: group.subjectName,
         year: group.year,
         session: group.session,
+        countryCode: group.papers[0]?.countryCode ?? null,
         structureConfirmed: group.structureConfirmed,
         expectedCount: group.expectedCount,
         confirmedGroupId: group.confirmedGroupId,

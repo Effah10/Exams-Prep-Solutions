@@ -62,6 +62,19 @@
   padding: 1.25rem 1.25rem 1.35rem;
 }
 
+.dialog.dialogWide {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 56rem);
+  max-height: min(92vh, 52rem);
+  overflow: hidden;
+}
+
+.dialog.dialogWide .body {
+  overflow: auto;
+  min-height: 0;
+}
+
 .dialog.dialogBare {
   overflow: hidden;
   border: 0;

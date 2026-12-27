@@ -113,8 +113,10 @@ export function AskTutorFab({ tutorIncluded }: { tutorIncluded: boolean }) {
     const viewport = { width: window.innerWidth, height: window.innerHeight };
     const bottomNavVisible = !shouldHideStudentBottomNav(pathname);
     const saved = readTutorFabPosition();
+    const proposed = saved ?? defaultTutorFabPosition(FAB_SIZE, viewport, bottomNavVisible);
+    const examsToolbar = pathname.includes("/student/exams") && proposed.top < 220 && proposed.left > viewport.width - 120;
     const next = clampTutorFabPosition(
-      saved ?? defaultTutorFabPosition(FAB_SIZE, viewport, bottomNavVisible),
+      examsToolbar ? defaultTutorFabPosition(FAB_SIZE, viewport, bottomNavVisible) : proposed,
       FAB_SIZE,
       viewport,
     );
