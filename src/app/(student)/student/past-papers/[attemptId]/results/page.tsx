@@ -16,11 +16,14 @@ import type { PracticeQuestionSnapshot } from "@/lib/student/practice/types";
 import { studentRoutes } from "@/lib/constants/routes";
 import { studentSubjectDetailHref } from "@/lib/student/subjects-links";
 
+const componentKeys = ["p1_part_a", "p1_part_b", "p1_complete", "p2_complete", "objective", "theory", "practical"] as const;
+
 export default async function PastPaperResultsPage({params}:{params:Promise<{attemptId:string}>}) {
   const { profile } = await requireStudent();
   const {attemptId}=await params;
   const [result,subjects,t,sitting]=await Promise.all([loadPastPaperSession(attemptId),listPublicSubjects(),getTranslations("student.pastPapers"),loadExamSittingStatus(attemptId)]);
   const exams = await getTranslations("student.exams");
+  const nextComponent = componentKeys.find((key) => key === sitting?.nextComponentKey);
   if(result.status==="not_found") notFound();
   if(result.status!=="ok") return <p role="alert">{t("errors.resultsLoad")}</p>;
   if(result.data.status==="in_progress") redirect(pastPaperAttemptHref(attemptId));
@@ -29,8 +32,8 @@ export default async function PastPaperResultsPage({params}:{params:Promise<{att
   const continueControl = sitting?.nextDurationMinutes ? (
     <StartPaperButton
       paperId={sitting.nextPaperId}
-      label={sitting.nextComponentKey && exams.has(`componentKeys.${sitting.nextComponentKey}`)
-        ? exams("continueNamedComponent", { component: exams(`componentKeys.${sitting.nextComponentKey}`) })
+      label={nextComponent
+        ? exams("continueNamedComponent", { component: exams(`componentKeys.${nextComponent}`) })
         : exams("continueNextComponent")}
       duration={sitting.nextDurationMinutes}
       instructions={sitting.nextInstructions}
