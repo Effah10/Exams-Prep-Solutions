@@ -74,12 +74,12 @@ jobs:
       - run: supabase start
       - name: Replay on an empty database
         if: matrix.scenario == 'fresh'
-        run: bash scripts/local-018-admin-team-verify/ci-apply-held.sh 20261227120000
-      - name: Upgrade from migration 177
+        run: bash scripts/local-018-admin-team-verify/ci-apply-held.sh 20261228120000
+      - name: Upgrade from migration 178
         if: matrix.scenario == 'upgrade'
         run: |
-          bash scripts/local-018-admin-team-verify/ci-apply-held.sh 20261226200000
-          bash scripts/local-018-admin-team-verify/ci-apply-held.sh 20261227120000 20261226200000
+          bash scripts/local-018-admin-team-verify/ci-apply-held.sh 20261227120000
+          bash scripts/local-018-admin-team-verify/ci-apply-held.sh 20261228120000 20261227120000
       - name: Restore migration files for repository tests
         run: mv "$HELD"/*.sql supabase/migrations/
       - name: Run regression tests and publish failure diagnostics

@@ -2541,6 +2541,7 @@
       "auto": {
         "progress": "{completed} sur {submitted, plural, one {# réponse} other {# réponses}} corrigée(s)",
         "pendingReview": "Résultat en attente de vérification",
+        "provisionalMarks": "Note d’entraînement estimée par IA",
         "stillWorking": "Vous pouvez quitter cette page et revenir. La correction continue, sans délai annoncé.",
         "queued": "{count, plural, one {# réponse attend d’être notée.} other {# réponses attendent d’être notées.}}",
         "counts": {

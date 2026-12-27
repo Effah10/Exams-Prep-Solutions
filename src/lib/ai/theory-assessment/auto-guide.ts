@@ -30,6 +30,7 @@ export type AutoGuide = {
   roundingRule: string | null;
   markingMode: AutoMarkingMode;
   referenceAnswer: string | null;
+  referenceSource?: "approved_suggestion" | "model_answer" | "provisional";
   policyId: string;
   policyVersion: number;
   effectivePartialCreditRules: string;
@@ -162,6 +163,8 @@ export function parseFrozenAutoGuide(raw: unknown): AutoGuide | null {
   if (!checked.ok) return null;
   return {
     ...checked.guide,
+    referenceSource: row.referenceSource === "provisional" || row.referenceSource === "model_answer" || row.referenceSource === "approved_suggestion"
+      ? row.referenceSource : undefined,
     policyId,
     policyVersion,
     effectivePartialCreditRules: frozenEffective ?? checked.guide.effectivePartialCreditRules,

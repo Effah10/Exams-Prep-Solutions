@@ -209,6 +209,36 @@ test("organised creation applies explicit provenance through the audited classif
   if (result === "skipped") t.skip("requires a disposable local database");
 });
 
+test("blank theory submission releases a system-attributed zero without provider dispatch", async (t) => {
+  const result = await withFixture(async (client) => {
+    await client.query("update public.exam_papers set status = 'published' where id = $1", [THEORY]);
+    await actAs(client, STUDENT_ID);
+    const started = await client.query(
+      "select public.student_start_past_paper($1, gen_random_uuid(), null, null) as payload",
+      [THEORY],
+    );
+    const attemptId = (started.rows[0]?.payload as { attemptId?: string } | undefined)?.attemptId;
+    assert.ok(attemptId);
+    await client.query("update public.attempt_questions set maximum_marks = 10 where attempt_id = $1", [attemptId]);
+    await client.query("select public.student_learning_submit($1, null)", [attemptId]);
+    const mark = await client.query(
+      "select status, awarded_total, maximum_total, assessed_by, released_automatically from public.theory_assessments where attempt_id = $1",
+      [attemptId],
+    );
+    assert.deepEqual(mark.rows[0], {
+      status: "marked", awarded_total: "0.00", maximum_total: "10.00", assessed_by: null, released_automatically: true,
+    });
+    const operations = await client.query(
+      "select o.status, o.dispatched_at from public.theory_auto_operations o join public.theory_auto_jobs j on j.id = o.job_id where j.attempt_id = $1",
+      [attemptId],
+    );
+    assert.deepEqual(operations.rows, [{ status: "successful", dispatched_at: null }]);
+    const audit = await client.query("select attempt_id from public.theory_automatic_releases where attempt_id = $1", [attemptId]);
+    assert.equal(audit.rows.length, 1);
+  });
+  if (result === "skipped") t.skip("requires a disposable local database");
+});
+
 async function confirmGroup(client: SqlClient) {
   await actAs(client, ADMIN_ID);
   const result = await client.query(

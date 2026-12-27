@@ -4,6 +4,7 @@ export type TheoryAutoQuestionState = {
   awarded: number | null;
   maximum: number | null;
   feedback: string | null;
+  provisional?: boolean;
 };
 
 export type TheoryAutoStudentState = {
@@ -42,6 +43,7 @@ export function parseTheoryAutoState(raw: unknown): TheoryAutoStudentState | nul
       awarded: numberOrNull(row.awarded),
       maximum: numberOrNull(row.maximum),
       feedback: typeof row.feedback === "string" ? row.feedback : null,
+      ...(row.provisional === true ? { provisional: true } : {}),
     }];
   }) : [];
   const completed = numberOrNull(body.completed) ?? questions.filter((item) => item.state === "released").length;

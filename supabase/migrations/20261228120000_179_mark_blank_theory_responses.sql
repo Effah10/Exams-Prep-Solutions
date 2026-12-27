@@ -1,0 +1,477 @@
+-- Mark selected blank theory responses at submission without dispatching a provider.
+-- Keep the existing assessment release and moderation requirements.
+create or replace function public.theory_auto_enqueue_attempt(p_attempt_id uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_attempt public.exam_attempts%rowtype;
+  v_row record;
+  v_guide public.theory_auto_guides%rowtype;
+  v_scheme jsonb;
+  v_reason text;
+  v_snapshot jsonb;
+  v_revision text;
+  v_live_revision text;
+  v_snapshot_revision text;
+  v_question public.questions%rowtype;
+  v_operation uuid;
+  v_job_id uuid;
+  v_count integer := 0;
+  v_blank boolean;
+  v_zero jsonb;
+  v_job public.theory_auto_jobs%rowtype;
+  v_reference jsonb;
+  v_default_guide jsonb;
+  v_default_criteria jsonb;
+  v_part record;
+  v_part_sum numeric;
+begin
+  select * into v_attempt from public.exam_attempts where id = p_attempt_id for update;
+  if not found or coalesce(v_attempt.practice_setup ->> 'questionType', '') is distinct from 'theory' then
+    return 0;
+  end if;
+  if v_attempt.status not in ('submitted', 'auto_submitted')
+      or exists (select 1 from public.theory_assessments where attempt_id = p_attempt_id and status = 'marked') then
+    return 0;
+  end if;
+
+  for v_row in
+    select aq.id, aq.question_id, aq.question_snapshot, aq.maximum_marks, aa.theory_responses
+    from public.attempt_questions aq
+    left join public.attempt_answers aa on aa.attempt_question_id = aq.id
+    where aq.attempt_id = p_attempt_id and aq.selected_for_submission
+    order by aq.display_order
+  loop
+    v_reason := null;
+    v_default_guide := null;
+    v_guide := null;
+    select * into v_guide from public.theory_auto_guides g
+    where g.question_id = v_row.question_id and g.enabled = true and g.approved_revision = g.content_revision and g.answer_kind = 'typed';
+    select * into v_question from public.questions where id = v_row.question_id;
+    v_scheme := public.theory_assessment_scheme(v_row.question_snapshot, v_row.maximum_marks);
+    -- Only a known typed response shape may be treated as blank. Unknown media
+    -- or malformed responses must continue through the existing review path.
+    v_blank := false;
+    if jsonb_typeof(coalesce(v_row.theory_responses, '{}'::jsonb)) = 'object' then
+      v_blank := not exists (
+        select 1 from jsonb_each(coalesce(v_row.theory_responses, '{}'::jsonb)) entry
+        where jsonb_typeof(entry.value) <> 'object'
+          or (entry.value ? 'text' and jsonb_typeof(entry.value->'text') is distinct from 'string')
+          or coalesce(entry.value->>'text', '') ~ '[^[:space:]]'
+          or (entry.value - 'text' - 'revision' - 'savedAt') <> '{}'::jsonb
+      );
+    end if;
+    if v_blank and (v_scheme->>'mode') not in ('unconfigured', 'conflict')
+        and coalesce((v_scheme->>'maximum')::numeric, 0) > 0
+        and jsonb_array_length(coalesce(v_scheme->'targets', '[]'::jsonb)) > 0
+        and not exists (select 1 from public.theory_auto_jobs where attempt_question_id = v_row.id)
+        and not exists (select 1 from public.theory_assessment_marks where attempt_question_id = v_row.id)
+        and not exists (select 1 from public.theory_assessment_questions where attempt_question_id = v_row.id) then
+      select jsonb_build_object(
+        'nodeMarks', jsonb_object_agg(target->>'key', 0),
+        'awardedTotal', 0, 'maximumTotal', (v_scheme->>'maximum')::numeric
+      ) into v_zero from jsonb_array_elements(v_scheme->'targets') target;
+      v_operation := gen_random_uuid();
+      insert into public.theory_auto_jobs (
+        operation_id, attempt_id, attempt_question_id, question_id, guide_revision,
+        snapshot, status, result, awarded_total, maximum_total
+      ) values (
+        v_operation, p_attempt_id, v_row.id, v_row.question_id, 'none',
+        jsonb_build_object('scheme', v_scheme, 'zeroReason', 'unanswered'),
+        'successful', v_zero, 0, (v_scheme->>'maximum')::numeric
+      )
+      on conflict (attempt_question_id, guide_revision) do nothing
+      returning * into v_job;
+      if found then
+        insert into public.theory_auto_operations (
+          id, job_id, attempt_question_id, guide_revision, status, completed_at, outcome
+        ) values (v_operation, v_job.id, v_row.id, 'none', 'successful', clock_timestamp(),
+          jsonb_build_object('reason', 'unanswered', 'providerCalled', false));
+        perform public.theory_auto_apply_success(v_job, v_zero);
+        v_count := v_count + 1;
+      end if;
+      continue;
+    end if;
+    if v_blank and exists (select 1 from public.theory_auto_jobs where attempt_question_id = v_row.id) then
+      continue;
+    end if;
+    v_live_revision := public.theory_auto_content_revision(v_question.question_text, v_question.version, public.theory_delivery_nodes(v_row.question_id));
+    v_snapshot_revision := public.theory_auto_content_revision(
+      v_row.question_snapshot ->> 'questionText',
+      nullif(v_row.question_snapshot ->> 'version', '')::integer,
+      v_row.question_snapshot -> 'nodes'
+    );
+    if v_guide.question_id is null
+        and not exists (select 1 from public.theory_auto_guides where question_id = v_row.question_id)
+        and v_live_revision is not null and v_snapshot_revision = v_live_revision
+        and v_scheme->>'mode' in ('whole', 'parts')
+        and (v_scheme->>'maximum')::numeric > 0
+        and jsonb_typeof(coalesce(v_row.theory_responses, '{}'::jsonb)) = 'object' then
+      v_reference := public.theory_auto_resolve_reference(v_row.question_id);
+      if not exists (
+        select 1 from jsonb_each(coalesce(v_row.theory_responses, '{}'::jsonb)) entry
+        where jsonb_typeof(entry.value) <> 'object'
+          or (entry.value ? 'text' and jsonb_typeof(entry.value->'text') is distinct from 'string')
+          or (entry.value - 'text' - 'revision' - 'savedAt') <> '{}'::jsonb
+      ) then
+        -- The allocation is frozen per answerable node. The provider can assess
+        -- correctness within it but cannot create new scoring targets.
+        select coalesce(jsonb_agg(jsonb_build_object(
+          'id', 'part-' || ordinality,
+          'partKey', target->>'key',
+          'text', 'Assess this part using the frozen question and available marking reference.',
+          'marks', (target->>'maximum')::numeric,
+          'alternatives', '[]'::jsonb
+        ) order by ordinality), '[]'::jsonb)
+        into v_default_criteria
+        from jsonb_array_elements(v_scheme->'targets') with ordinality as nodes(target, ordinality);
+        v_default_guide := jsonb_build_object(
+          'maximum', (v_scheme->>'maximum')::numeric,
+          'criteria', v_default_criteria,
+          'markingMode', 'criteria',
+          'referenceAnswer', v_reference->>'referenceAnswer',
+          'referenceSource', coalesce(v_reference->>'source', 'provisional'),
+          'effectivePartialCreditRules', public.theory_auto_default_policy_text_for('theory_auto_default_policy_v2'),
+          'policyId', 'theory_auto_default_policy_v2',
+          'policyVersion', 2
+        );
+        if cardinality(public.theory_auto_criteria_problems((v_scheme->>'maximum')::numeric, v_default_criteria)) > 0 then
+          v_default_guide := null;
+          v_reason := 'allocation_mismatch';
+          v_revision := 'none';
+        else
+          v_revision := encode(extensions.digest(convert_to(v_default_guide::text, 'UTF8'), 'sha256'), 'hex');
+          v_default_guide := v_default_guide || jsonb_build_object('revision', v_revision);
+        end if;
+      else
+        v_reason := 'missing_or_unapproved_guide';
+        v_revision := 'none';
+      end if;
+    elsif v_guide.question_id is null then
+      v_reason := 'missing_or_unapproved_guide';
+      v_revision := 'none';
+    elsif v_guide.question_revision is distinct from v_live_revision
+       or v_guide.question_revision is distinct from v_snapshot_revision then
+      v_reason := 'question_changed';
+      v_revision := v_guide.content_revision;
+    elsif (v_scheme ->> 'mode') in ('unconfigured', 'conflict') or (v_scheme ->> 'maximum')::numeric is distinct from v_guide.maximum then
+      v_reason := 'allocation_mismatch';
+      v_revision := v_guide.content_revision;
+    elsif exists (
+      select 1 from jsonb_each(coalesce(v_row.theory_responses, '{}'::jsonb)) entry
+      where jsonb_typeof(entry.value) = 'object'
+        and (entry.value ? 'attachment' or entry.value ? 'diagram' or entry.value ? 'handwriting')
+    ) then
+      v_reason := 'unsupported_answer';
+      v_revision := v_guide.content_revision;
+    elsif v_guide.marking_mode = 'reference' then
+      if v_guide.reference_answer is null or char_length(btrim(v_guide.reference_answer)) < 1 then
+        v_reason := 'missing_reference_answer';
+      end if;
+      v_revision := v_guide.content_revision;
+    else
+      for v_part in
+        select target ->> 'key' as key, (target ->> 'maximum')::numeric as maximum
+        from jsonb_array_elements(coalesce(v_scheme -> 'targets', '[]'::jsonb)) target
+      loop
+        select coalesce(sum((item ->> 'marks')::numeric), 0) into v_part_sum
+        from jsonb_array_elements(v_guide.criteria) item
+        where coalesce(item ->> 'partKey', '') = v_part.key;
+        if v_part_sum is distinct from v_part.maximum then
+          v_reason := 'allocation_mismatch';
+        end if;
+      end loop;
+      if exists (
+        select 1 from jsonb_array_elements(v_guide.criteria) item
+        where coalesce(item ->> 'partKey', '') not in (
+          select target ->> 'key' from jsonb_array_elements(coalesce(v_scheme -> 'targets', '[]'::jsonb)) target
+        )
+      ) then
+        v_reason := 'allocation_mismatch';
+      end if;
+      v_revision := v_guide.content_revision;
+    end if;
+
+    v_snapshot := jsonb_build_object(
+      'questionSnapshot', v_row.question_snapshot,
+      'responses', coalesce(v_row.theory_responses, '{}'::jsonb),
+      'scheme', v_scheme,
+      'guide', coalesce(v_default_guide,
+        case when v_guide.question_id is null then null else public.theory_auto_guide_snapshot(v_guide) end)
+    );
+    v_operation := gen_random_uuid();
+    v_job_id := null;
+    insert into public.theory_auto_jobs (
+      operation_id, attempt_id, attempt_question_id, question_id, guide_revision, snapshot, status, review_reason
+    ) values (
+      v_operation, p_attempt_id, v_row.id, v_row.question_id, v_revision, v_snapshot,
+      case when v_reason is null then 'queued' else 'needs_review' end,
+      v_reason
+    )
+    on conflict (attempt_question_id, guide_revision) do nothing
+    returning id into v_job_id;
+    if v_job_id is not null then
+      insert into public.theory_auto_operations (id, job_id, attempt_question_id, guide_revision, status)
+      values (
+        v_operation, v_job_id, v_row.id, v_revision,
+        case when v_reason is null then 'reserved' else 'needs_review' end
+      );
+      v_count := v_count + 1;
+    end if;
+  end loop;
+  return v_count;
+end;
+$$;
+
+revoke all on function public.theory_auto_enqueue_attempt(uuid) from public, anon, authenticated;
+
+-- Preserve existing human attribution. New automatic releases use a system ledger.
+alter table public.theory_assessments add column released_automatically boolean not null default false;
+
+alter table public.theory_assessments drop constraint theory_assessments_check;
+alter table public.theory_assessments add constraint theory_assessments_release_state_check check (
+  (status = 'in_progress' and awarded_total is null and maximum_total is null and percentage is null
+    and assessed_by is null and assessed_at is null and not released_automatically)
+  or (status = 'marked' and awarded_total is not null and maximum_total is not null and percentage is not null
+    and assessed_at is not null and (released_automatically = (assessed_by is null)))
+);
+
+create table public.theory_automatic_releases (
+  attempt_id uuid primary key references public.theory_assessments(attempt_id) on delete cascade,
+  awarded_total numeric(8, 2) not null,
+  maximum_total numeric(8, 2) not null,
+  released_at timestamptz not null,
+  check (maximum_total > 0 and awarded_total between 0 and maximum_total)
+);
+alter table public.theory_automatic_releases enable row level security;
+revoke all on public.theory_automatic_releases from public, anon, authenticated;
+
+create or replace function public.theory_auto_try_release_attempt(
+  p_attempt_id uuid,
+  p_approver uuid,
+  p_assume_satisfied uuid
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_mark record;
+  v_now timestamptz := clock_timestamp();
+  v_awarded numeric := 0;
+  v_maximum numeric := 0;
+  v_percentage numeric;
+  v_ready boolean;
+  v_scheme jsonb;
+  v_human uuid;
+begin
+  -- Serialize release with the existing submission and moderation paths.
+  perform 1 from public.exam_attempts
+  where id = p_attempt_id and status in ('submitted', 'auto_submitted') for update;
+  if not found then return false; end if;
+  if exists (
+    select 1 from public.theory_assessments ta
+    where ta.attempt_id = p_attempt_id and ta.status = 'marked'
+  ) then
+    return false;
+  end if;
+
+  -- Compulsory/optional selection must be complete before any automatic release.
+  if not public.student_theory_selection_ready(p_attempt_id) then
+    return false;
+  end if;
+
+  -- p_assume_satisfied covers the job currently being completed (status not yet successful).
+  select not exists (
+    select 1
+    from public.attempt_questions aq
+    where aq.attempt_id = p_attempt_id
+      and aq.selected_for_submission
+      and aq.id is distinct from p_assume_satisfied
+      and not public.theory_auto_question_satisfied(aq.id)
+  ) into v_ready;
+  if not v_ready then
+    return false;
+  end if;
+
+  for v_mark in
+    select aq.id, aq.question_snapshot, aq.maximum_marks
+    from public.attempt_questions aq
+    where aq.attempt_id = p_attempt_id and aq.selected_for_submission
+  loop
+    v_scheme := public.theory_assessment_scheme(v_mark.question_snapshot, v_mark.maximum_marks);
+    if coalesce(v_scheme->>'mode', 'unconfigured') in ('unconfigured', 'conflict')
+        or coalesce((v_scheme->>'maximum')::numeric, 0) <= 0
+        or jsonb_array_length(coalesce(v_scheme->'targets', '[]'::jsonb)) = 0
+        or exists (
+          select 1 from jsonb_array_elements(v_scheme->'targets') target
+          left join public.theory_assessment_marks m
+            on m.attempt_question_id = v_mark.id and m.node_key = target->>'key'
+          where m.marks_awarded is null or m.marks_awarded < 0
+            or m.marks_awarded > (target->>'maximum')::numeric
+        )
+        or exists (
+          select 1 from public.theory_assessment_marks m
+          where m.attempt_question_id = v_mark.id
+            and not exists (select 1 from jsonb_array_elements(v_scheme->'targets') target where target->>'key' = m.node_key)
+        ) then
+      return false;
+    end if;
+    v_maximum := v_maximum + (v_scheme->>'maximum')::numeric;
+    v_awarded := v_awarded + coalesce((
+      select sum(m.marks_awarded) from public.theory_assessment_marks m where m.attempt_question_id = v_mark.id
+    ), 0);
+  end loop;
+  if v_maximum <= 0 or v_awarded < 0 or v_awarded > v_maximum then
+    return false;
+  end if;
+  v_percentage := round(100.0 * v_awarded / v_maximum, 2);
+  -- Approved-guide ownership alone does not constitute human marking.
+  select m.updated_by into v_human
+  from public.theory_assessment_marks m
+  join public.attempt_questions aq on aq.id = m.attempt_question_id
+  where aq.attempt_id = p_attempt_id and aq.selected_for_submission and m.updated_by is not null
+  order by coalesce(m.updated_by = p_approver, false) desc, m.updated_at desc, m.updated_by
+  limit 1;
+
+  insert into public.theory_assessments (attempt_id, status, revision, created_at, updated_at)
+  values (p_attempt_id, 'in_progress', 1, v_now, v_now)
+  on conflict (attempt_id) do nothing;
+
+  update public.theory_assessments
+  set status = 'marked',
+      awarded_total = v_awarded,
+      maximum_total = v_maximum,
+      percentage = v_percentage,
+      assessed_by = v_human,
+      released_automatically = v_human is null,
+      assessed_at = v_now,
+      revision = revision + 1,
+      updated_at = v_now
+  where attempt_id = p_attempt_id and status = 'in_progress';
+  if not found then
+    return false;
+  end if;
+  insert into public.theory_automatic_releases (attempt_id, awarded_total, maximum_total, released_at)
+  values (p_attempt_id, v_awarded, v_maximum, v_now);
+  return true;
+end;
+$$;
+
+create or replace function public.student_theory_auto_state(p_attempt_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_attempt public.exam_attempts%rowtype;
+  v_marked boolean := false;
+  v_items jsonb := '[]'::jsonb;
+  v_row record;
+  v_submitted integer := 0;
+  v_completed integer := 0;
+  v_queued integer := 0;
+  v_marking integer := 0;
+  v_review integer := 0;
+  v_state text;
+  v_phase text;
+  v_awarded numeric;
+  v_maximum numeric;
+  v_feedback text;
+  v_human boolean;
+begin
+  if v_uid is null or not public.is_active_student() then
+    raise exception 'PRACTICE_FORBIDDEN' using errcode = '42501';
+  end if;
+  select * into v_attempt from public.exam_attempts where id = p_attempt_id;
+  if not found or v_attempt.student_id is distinct from v_uid then
+    raise exception 'PRACTICE_NOT_FOUND' using errcode = 'P0002';
+  end if;
+  if v_attempt.status not in ('submitted', 'auto_submitted') then return null; end if;
+  if coalesce(v_attempt.practice_setup ->> 'questionType', '') is distinct from 'theory' then
+    return null;
+  end if;
+  select status = 'marked' into v_marked from public.theory_assessments where attempt_id = p_attempt_id;
+
+  for v_row in
+    select aq.id as attempt_question_id, aq.question_snapshot, aq.maximum_marks, job.status, job.reference_source
+    from public.attempt_questions aq
+    left join lateral (
+      select j.status, j.snapshot #>> '{guide,referenceSource}' as reference_source
+      from public.theory_auto_jobs j
+      where j.attempt_question_id = aq.id and j.status <> 'superseded'
+      order by j.updated_at desc, j.id desc limit 1
+    ) job on true
+    where aq.attempt_id = p_attempt_id and aq.selected_for_submission
+    order by aq.display_order
+  loop
+    v_submitted := v_submitted + 1;
+    if v_row.status is null then
+      continue;
+    end if;
+    select exists (
+      select 1 from public.theory_assessment_marks m
+      where m.attempt_question_id = v_row.attempt_question_id and m.updated_by is not null
+    ) into v_human;
+    v_awarded := null;
+    v_maximum := null;
+    v_feedback := null;
+    if v_marked or (v_row.status = 'successful' and not v_human) then
+      v_state := 'released';
+      v_maximum := (public.theory_assessment_scheme(v_row.question_snapshot, v_row.maximum_marks) ->> 'maximum')::numeric;
+      select coalesce(sum(m.marks_awarded), 0), max(c.comment)
+        into v_awarded, v_feedback
+      from public.theory_assessment_marks m
+      left join public.theory_assessment_questions c on c.attempt_question_id = m.attempt_question_id
+      where m.attempt_question_id = v_row.attempt_question_id;
+    elsif v_row.status = 'queued' then
+      v_state := 'queued';
+    elsif v_row.status in ('leased', 'dispatched') and not v_human then
+      v_state := 'marking';
+    else
+      v_state := 'review';
+    end if;
+    if v_state = 'released' then v_completed := v_completed + 1;
+    elsif v_state = 'queued' then v_queued := v_queued + 1;
+    elsif v_state = 'marking' then v_marking := v_marking + 1;
+    else v_review := v_review + 1;
+    end if;
+    v_items := v_items || jsonb_build_array(jsonb_build_object(
+      'attemptQuestionId', v_row.attempt_question_id,
+      'state', v_state,
+      'awarded', case when v_state = 'released' then v_awarded else null end,
+      'maximum', case when v_state = 'released' then v_maximum else null end,
+      'provisional', v_state = 'released' and not v_human and coalesce(v_row.reference_source = 'provisional', false),
+      'feedback', case when v_state = 'released' then v_feedback else null end
+    ));
+  end loop;
+
+  if v_submitted = 0 or jsonb_array_length(v_items) = 0 then
+    return null;
+  end if;
+  v_phase := case
+    when v_marked or (v_completed = v_submitted and v_queued = 0 and v_marking = 0 and v_review = 0) then 'complete'
+    when v_queued > 0 or v_marking > 0 then case when v_completed > 0 then 'partial' else 'marking' end
+    when v_review > 0 then case when v_completed > 0 then 'partial' else 'review' end
+    else 'review'
+  end;
+  return jsonb_build_object(
+    'phase', v_phase,
+    'completed', v_completed,
+    'queued', v_queued,
+    'marking', v_marking,
+    'review', v_review,
+    'submitted', v_submitted,
+    'questions', v_items
+  );
+end;
+$$;
+
+revoke all on function public.student_theory_auto_state(uuid) from public, anon;
+grant execute on function public.student_theory_auto_state(uuid) to authenticated;

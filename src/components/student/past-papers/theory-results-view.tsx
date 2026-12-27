@@ -234,6 +234,7 @@ export function TheoryResultsView({
                   ) : null}
                 </div>
 
+                {released?.provisional ? <p className={styles.theoryLabel}>{t("auto.provisionalMarks")}</p> : null}
                 <div className={styles.questionBlock}>
                   <p className={styles.theoryLabel}>{t("questionPrompt")}</p>
                   <TheoryStem stem={question.question.questionText} nodes={question.question.nodes} className={styles.questionPrompt} resolveAssetUrl={resolveAssetUrl} />

@@ -2541,6 +2541,7 @@
       "auto": {
         "progress": "{completed} di {submitted, plural, one {# risposta} other {# risposte}} corrette",
         "pendingReview": "Risultato in attesa di verifica",
+        "provisionalMarks": "Punteggio di pratica stimato dall’IA",
         "stillWorking": "Puoi lasciare questa pagina e tornare. La correzione continua, senza un tempo promesso.",
         "queued": "{count, plural, one {# risposta è in attesa di correzione.} other {# risposte sono in attesa di correzione.}}",
         "counts": {

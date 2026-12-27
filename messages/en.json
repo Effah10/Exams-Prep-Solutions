@@ -2720,6 +2720,7 @@
       "auto": {
         "progress": "{completed} of {submitted, plural, one {# answer} other {# answers}} marked",
         "pendingReview": "Result pending review",
+        "provisionalMarks": "Estimated AI practice marks",
         "stillWorking": "You can leave this page and come back. Marking continues without a promised finish time.",
         "queued": "{count, plural, one {# answer is waiting to be marked.} other {# answers are waiting to be marked.}}",
         "counts": {
