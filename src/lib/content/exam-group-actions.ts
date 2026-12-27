@@ -99,3 +99,46 @@ export async function addExamGroupMemberAction(input: {
   revalidatePath(adminRoutes.examPapers);
   return { ok: true as const };
 }
+
+export async function detachExamGroupMemberAction(input: { groupId: string; paperId: string }) {
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { error: "permission" as const };
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc("admin_detach_exam_group_member", {
+    p_group_id: input.groupId,
+    p_paper_id: input.paperId,
+  });
+  if (error) {
+    console.error("[exam-group-detach]", error.code ?? "unknown");
+    return { error: error.message?.includes("IN_USE") ? "inUse" as const : "saveFailed" as const };
+  }
+  revalidatePath(adminRoutes.examPapers);
+  return { ok: true as const };
+}
+
+export async function replaceExamGroupMemberAction(input: {
+  groupId: string;
+  componentKey: string;
+  paperId: string;
+  componentLabel: string;
+}) {
+  const gate = await requireAdminPermission("content.edit");
+  if (!gate.ok) return { error: "permission" as const };
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc("admin_replace_exam_group_member", {
+    p_group_id: input.groupId,
+    p_component_key: input.componentKey,
+    p_paper_id: input.paperId,
+    p_component_label: input.componentLabel,
+  });
+  if (error) {
+    console.error("[exam-group-replace]", error.code ?? "unknown");
+    return {
+      error: error.message?.includes("IN_USE") ? "inUse" as const
+        : error.message?.includes("DUPLICATE") || error.message?.includes("ALREADY_LINKED") ? "duplicate" as const
+          : "saveFailed" as const,
+    };
+  }
+  revalidatePath(adminRoutes.examPapers);
+  return { ok: true as const };
+}

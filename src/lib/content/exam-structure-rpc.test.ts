@@ -9,6 +9,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { englishPaper2Structure, mathsPaper2Structure } from "./exam-structure.ts";
+import { lockLocalRpcFixture } from "../db/local-rpc-fixture-lock.ts";
 
 const localUrl = process.env.EPS_LOCAL_DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:55431/postgres";
 const pgRequire = createRequire(path.join(process.cwd(), "scripts", "local-016-ticket-reads-verify", "package.json"));
@@ -67,6 +68,7 @@ async function withFixture(run: (client: SqlClient) => Promise<void>): Promise<"
   await client.connect();
   try {
     await client.query("begin");
+    await lockLocalRpcFixture(client);
     for (const [id, name] of [[ADMIN_ID, "Structure admin"], [STUDENT_ID, "Structure student"], [OTHER_STUDENT_ID, "Other student"]]) {
       await client.query(
         `insert into auth.users(id,email,raw_user_meta_data) values ($1::uuid, ($1::uuid)::text || '@example.test', jsonb_build_object('full_name', $2::text))`,
