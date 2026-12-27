@@ -1,10 +1,13 @@
 "use client";
 
+import { ConfirmedExamComponentField, ExamComponentNumberOptions } from "@/components/admin/content/exam-component-number-options";
+import { prepareExamComponentImportAction } from "@/lib/content/exam-paper-actions";
+
 import { ArrowLeft, ArrowRight, Check, FileUp, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 
 import { AdminSelect } from "@/components/admin/content/admin-select";
 import { ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
@@ -16,6 +19,8 @@ import {
   abortImportPdfSignedUploadAction,
   beginImportPdfSignedUploadAction,
   finalizeImportPdfSignedUploadAction,
+  listReadyWorkspaceImportItemsAction,
+  saveReadyImportItemsAction,
   uploadImportDocxAction,
   type ImportDuplicateExisting,
   type ImportDuplicatePublished,
@@ -61,6 +66,7 @@ type PaperDraft = {
   year: string;
   session: string;
   paperNumber: string;
+  confirmedComponent: string;
   paperType: string;
   mode: DocMode;
   mixedAcknowledged: boolean;
@@ -81,6 +87,17 @@ const EXAMS = [
 ];
 
 const SESSION_VALUES = ["may_june", "nov_dec", "custom"] as const;
+
+function subscribeImportProgress(listener: () => void) {
+  window.addEventListener("eps-import-progress", listener);
+  return () => window.removeEventListener("eps-import-progress", listener);
+}
+
+function readImportProgress(key: string) {
+  try { return sessionStorage.getItem(key); } catch { return null; }
+}
+
+const emptyImportProgress = () => null;
 
 const DOCUMENT_CONTENT_TYPES = [
   { value: "objective", label: "Objective" },
@@ -118,6 +135,7 @@ function emptyPaper(target?: GuidedImportTargetPaper | null): PaperDraft {
     year: target?.year != null ? String(target.year) : "",
     session: mapPaperSession(target?.session),
     paperNumber: target?.paperNumber || "",
+    confirmedComponent: "",
     paperType:
       target?.paperType === "theory" || target?.paperType === "objective" || target?.paperType === "mixed"
         ? target.paperType
@@ -190,7 +208,7 @@ function suggestFromFilename(filename: string) {
 export function GuidedImportWizard({
   subjects,
   examPaperId,
-  targetPaper = null,
+  targetPaper: initialTargetPaper = null,
 }: {
   subjects: SubjectOption[];
   examPaperId?: string;
@@ -204,11 +222,14 @@ export function GuidedImportWizard({
   const locale = useLocale();
   const router = useRouter();
   const [step, setStep] = useState<1 | 2>(1);
-  const [papers, setPapers] = useState<PaperDraft[]>(() => [emptyPaper(targetPaper)]);
+  const [papers, setPapers] = useState<PaperDraft[]>(() => [emptyPaper(initialTargetPaper)]);
+  const [initialPaperId] = useState(papers[0].id);
   const [activePaperId, setActivePaperId] = useState(papers[0].id);
   const [error, setError] = useState<string | null>(null);
   const [failureDetail, setFailureDetail] = useState<string | null>(null);
-  const [recoveryBatchId, setRecoveryBatchId] = useState<string | null>(null);
+  const [recovery, setRecovery] = useState<{ key: string; batchId: string } | null>(null);
+  const [workspace, setWorkspace] = useState<{ key: string; batchIds: string[] } | null>(null);
+  const [workspaceSave, setWorkspaceSave] = useState<{ completed: number; skipped: number } | null>(null);
   const [acknowledgeConflict, setAcknowledgeConflict] = useState(false);
   const [forceNewImport, setForceNewImport] = useState(false);
   const [duplicatePrompt, setDuplicatePrompt] = useState<{
@@ -231,27 +252,35 @@ export function GuidedImportWizard({
     () => [{ value: "", label: t("chooseSubject") }, ...subjects.map((subject) => ({ value: subject.id, label: subject.name }))],
     [subjects, t],
   );
-  const targetPaperId = targetPaper?.id || examPaperId || null;
+  const targetPaper = active.id === initialPaperId ? initialTargetPaper : null;
+  const targetPaperId = active.id === initialPaperId ? targetPaper?.id || examPaperId || null : null;
+  const recoveryKey = targetPaperId || active.id;
+  const workspaceKey = `eps.import.workspace.${JSON.stringify([initialTargetPaper?.id || examPaperId || "", active.country, active.subjectId, active.exam, active.year, active.session])}`;
+  const storedWorkspace = useSyncExternalStore(subscribeImportProgress, () => readImportProgress(workspaceKey), emptyImportProgress);
+  const storedRecovery = useSyncExternalStore(subscribeImportProgress, () => readImportProgress(`eps.import.lastBatch.${recoveryKey}`), emptyImportProgress);
+  const rememberedBatchIds = useMemo(() => {
+    try {
+      const stored: unknown = JSON.parse(storedWorkspace ?? "[]");
+      return Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id)).slice(-12) : [];
+    } catch { return []; }
+  }, [storedWorkspace]);
+  const workspaceBatchIds = workspace?.key === workspaceKey ? workspace.batchIds : rememberedBatchIds;
+  const recoveryBatchId = recovery?.key === recoveryKey ? recovery.batchId
+    : storedRecovery && /^[0-9a-f-]{36}$/i.test(storedRecovery) ? storedRecovery : null;
 
   const rememberBatch = (batchId: string) => {
-    setRecoveryBatchId(batchId);
-    const key = targetPaperId || active.id;
+    setRecovery({ key: recoveryKey, batchId });
     try {
-      sessionStorage.setItem(`eps.import.lastBatch.${key}`, batchId);
+      sessionStorage.setItem(`eps.import.lastBatch.${recoveryKey}`, batchId);
+      const next = [...new Set([...workspaceBatchIds, batchId])].slice(-12);
+      setWorkspace({ key: workspaceKey, batchIds: next });
+      sessionStorage.setItem(workspaceKey, JSON.stringify(next));
+      window.dispatchEvent(new Event("eps-import-progress"));
     } catch {
       /* private mode */
     }
   };
 
-  useEffect(() => {
-    const paperKey = targetPaperId || activePaperId;
-    try {
-      const stored = sessionStorage.getItem(`eps.import.lastBatch.${paperKey}`);
-      if (stored && /^[0-9a-f-]{36}$/i.test(stored)) setRecoveryBatchId(stored);
-    } catch {
-      /* private mode */
-    }
-  }, [targetPaperId, activePaperId]);
   const targetLabel = targetPaper
     ? [
         targetPaper.subjectName,
@@ -343,6 +372,7 @@ export function GuidedImportWizard({
     role: ImportDocumentRole,
     matchBatchId: string | null,
     onProgress: (status: SlotState["status"]) => void,
+    destinationPaperId: string | null,
   ): Promise<ImportUploadState> => {
     const kind = detectImportFileKind(file.name, file.type);
     if (kind === "unsupported") return { error: "unsupportedFormat" };
@@ -360,7 +390,7 @@ export function GuidedImportWizard({
         byteSize: file.size,
         contentSha256,
         documentRole: role,
-        examPaperId: role === "answers" ? null : targetPaperId,
+        examPaperId: role === "answers" ? null : destinationPaperId,
         matchBatchId: role === "answers" ? matchBatchId : null,
         declaredContentKind: role === "answers" ? null : declaredContentKind || null,
         paperSession: role === "answers" ? null : active.session || null,
@@ -406,7 +436,7 @@ export function GuidedImportWizard({
     formData.set("queue", "1");
     if (declaredContentKind) formData.set("declaredContentKind", declaredContentKind);
     if (active.session && role !== "answers") formData.set("paperSession", active.session);
-    if (targetPaperId && role !== "answers") formData.set("examPaperId", targetPaperId);
+    if (destinationPaperId && role !== "answers") formData.set("examPaperId", destinationPaperId);
     if (forceNewImport) formData.set("forceNew", "1");
     if (role === "answers" && matchBatchId) formData.set("matchBatchId", matchBatchId);
     return uploadImportDocxAction({}, formData);
@@ -424,7 +454,9 @@ export function GuidedImportWizard({
     if (uploadLock.current || pending || duplicatePrompt) return;
     // An authorised batch from this attempt must open Review — never upload again.
     if (recoveryBatchId) {
-      router.push(`${adminRoutes.questions}/import/${recoveryBatchId}`);
+      const reviewUrl = `${adminRoutes.questions}/import/${recoveryBatchId}`;
+      if (papers.length > 1) window.open(reviewUrl, "_blank", "noopener,noreferrer");
+      else router.push(reviewUrl);
       return;
     }
     if (conflicts.length && !acknowledgeConflict) {
@@ -445,6 +477,22 @@ export function GuidedImportWizard({
             ];
 
       try {
+        let destinationPaperId = targetPaperId;
+        if (!destinationPaperId && active.confirmedComponent) {
+          const details = new FormData();
+          for (const [name, value] of Object.entries({
+            subjectId: active.subjectId, year: active.year, session: active.session,
+            countryCode: active.country, examBody: "WAEC", examination: active.exam,
+            paperNumber: active.paperNumber, paperType: active.paperType,
+            confirmedComponent: active.confirmedComponent,
+          })) details.set(name, value);
+          const destination = await prepareExamComponentImportAction(details);
+          if (!destination.paperId) {
+            setError(destination.error === "permission" ? "permission" : "paperContextConflict");
+            return;
+          }
+          destinationPaperId = destination.paperId;
+        }
         for (const entry of order) {
           const slot = active.slots[entry.kind];
           if (!slot.file || slot.status === "failed") {
@@ -464,7 +512,7 @@ export function GuidedImportWizard({
           try {
             result = await uploadOne(slot.file, entry.role, questionBatchId, (status) => {
               setSlot(entry.kind, { ...slot, file: slot.file, status, errorCode: null, batchId: slot.batchId });
-            });
+            }, destinationPaperId);
           } catch {
             setSlot(entry.kind, {
               file: slot.file,
@@ -506,7 +554,6 @@ export function GuidedImportWizard({
           setSlot(entry.kind, { file: slot.file, status: "ready", errorCode: null, batchId: result.batchId });
           if (entry.role === "questions" || entry.role === "combined") {
             questionBatchId = result.batchId;
-            rememberBatch(result.batchId);
           }
         }
 
@@ -516,9 +563,10 @@ export function GuidedImportWizard({
           return;
         }
         rememberBatch(questionBatchId);
+        if (papers.length > 1) return;
         // Soft refresh before push raced Review load and wiped wizard recovery state.
         // A full navigation avoids a soft-navigation race with the review load.
-        window.location.assign(`${adminRoutes.questions}/import/${questionBatchId}`);
+        window.location.assign(new URL(`${adminRoutes.questions}/import/${questionBatchId}`, window.location.origin));
       } catch {
         if (questionBatchId) {
           rememberBatch(questionBatchId);
@@ -549,6 +597,57 @@ export function GuidedImportWizard({
 
   return (
     <section className={styles.wizard} aria-labelledby="guided-import-title" data-testid="guided-import-wizard">
+      {workspaceBatchIds.length ? (
+        <div className={styles.summaryBar}>
+          <Link href={`${adminRoutes.questions}/import`}>{t("viewActiveImports")}</Link>
+          <button type="button" className={common.buttonQuiet} disabled={interactionLocked}
+            onClick={() => startTransition(async () => {
+              let completed = 0;
+              let skipped = 0;
+              const snapshots = await listReadyWorkspaceImportItemsAction(workspaceBatchIds);
+              for (const { batchId, entries } of snapshots) {
+                for (let offset = 0; offset < entries.length; offset += 8) {
+                  const chunk = entries.slice(offset, offset + 8);
+                  try {
+                    const result = await saveReadyImportItemsAction(batchId, chunk);
+                    const saved = "results" in result ? result.results.filter((item) => item.outcome === "saved").length : 0;
+                    completed += saved;
+                    skipped += chunk.length - saved;
+                  } catch {
+                    skipped += chunk.length;
+                    // A lost response may have committed. Re-read this batch on the next explicit Save.
+                  }
+                }
+              }
+              setWorkspaceSave({ completed, skipped });
+            })}
+          >
+            {tImport("saveWorkspaceReady")}
+          </button>
+          {workspaceSave ? <span role="status">{tImport("workspaceSaveResult", workspaceSave)}</span> : null}
+        </div>
+      ) : null}
+      {papers.length > 1 ? (
+        <nav aria-label={t("title")} className={styles.summaryBar}>
+          {papers.map((paper, index) => (
+            <button
+              key={paper.id}
+              type="button"
+              className={common.buttonQuiet}
+              aria-pressed={paper.id === active.id}
+              disabled={interactionLocked}
+              onClick={() => {
+                setActivePaperId(paper.id);
+                setStep(activeSlotFiles(paper).length ? 2 : 1);
+                setError(null);
+                setFailureDetail(null);
+              }}
+            >
+              {papersT("associatePaperNumber", { number: paper.paperNumber || index + 1 })}
+            </button>
+          ))}
+        </nav>
+      ) : null}
       {targetPaper ? (
         <div className={styles.summaryBar} data-testid="importing-into-paper">
           <span>{t("importingInto", { paper: targetLabel || targetPaper.subjectName })}</span>
@@ -696,12 +795,19 @@ export function GuidedImportWizard({
             </label>
             <input
               id="gi-paper-number"
+              list="guided-component-numbers"
               className={common.input}
               value={active.paperNumber}
               onChange={(event) => updateActive({ paperNumber: event.target.value })}
               maxLength={20}
               data-testid="guided-paper-number"
             />
+            <ExamComponentNumberOptions id="guided-component-numbers" subject={subjectName} paperType={active.paperType} />
+            {!targetPaperId ? (
+              <ConfirmedExamComponentField subject={subjectName} paperType={active.paperType}
+                value={active.confirmedComponent}
+                onChange={(confirmedComponent) => updateActive({ confirmedComponent })} />
+            ) : null}
           </div>
           <div>
             <label id="gi-type-label" htmlFor="gi-type" className={common.label}>
@@ -880,8 +986,16 @@ export function GuidedImportWizard({
           <button
             type="button"
             className={common.buttonQuiet}
+            disabled={interactionLocked}
             onClick={() => {
-              const next = emptyPaper();
+              const next = {
+                ...emptyPaper(),
+                country: active.country,
+                subjectId: active.subjectId,
+                exam: active.exam,
+                year: active.year,
+                session: active.session,
+              };
               setPapers((current) => [...current, next]);
               setActivePaperId(next.id);
               setStep(1);
@@ -900,7 +1014,7 @@ export function GuidedImportWizard({
             <button
               type="button"
               className={common.button}
-              onClick={() => router.push(`${adminRoutes.questions}/import/${recoveryBatchId}`)}
+              onClick={continueToReview}
               data-testid="guided-open-review"
             >
               {t("openReview")}

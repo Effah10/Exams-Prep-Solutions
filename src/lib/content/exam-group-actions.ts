@@ -14,6 +14,25 @@ import {
   type OrganisationProfileKey,
 } from "@/lib/content/exam-organisation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { isUuid } from "@/lib/content/question-rules";
+
+export async function deleteExamGroupPapersAction(input: { groupId: string; paperIds: string[] }) {
+  const gate = await requireAdminPermission("content.delete");
+  if (!gate.ok) return { error: "permission" as const };
+  if (!isUuid(input.groupId) || !Array.isArray(input.paperIds) || !input.paperIds.length
+      || input.paperIds.length > 20 || !input.paperIds.every(isUuid)) {
+    return { error: "saveFailed" as const };
+  }
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc("admin_delete_exam_group_papers", {
+    p_group_id: input.groupId,
+    p_expected_paper_ids: input.paperIds,
+  });
+  if (error) return { error: mapExamGroupError(error.message) };
+  revalidatePath(adminRoutes.examPapers);
+  revalidatePath(studentRoutes.exams);
+  return { ok: true as const };
+}
 
 export async function confirmExamGroupAction(input: {
   profileKey: string;

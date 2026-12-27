@@ -198,7 +198,7 @@ export async function searchAssociationPapers(filters: AssociationSearchFilters)
   const page = Math.max(1, filters.page ?? 1);
   let query = supabase
     .from("exam_papers")
-    .select("id, subject_id, title, exam_body, examination, year, paper_number, paper_type, session, country_code, duration_minutes, expected_question_count, status, source_classification, candidate_category, exam_version, structure, subjects(name)", { count: "exact" })
+    .select("id, subject_id, title, exam_body, examination, year, paper_number, paper_type, session, country_code, duration_minutes, expected_question_count, status, source_classification, candidate_category, exam_version, structure, subjects(name), exam_paper_questions(count)", { count: "exact" })
     .in("status", ["draft", "published"])
     .order("year", { ascending: false })
     .order("id", { ascending: true });
@@ -243,7 +243,8 @@ export async function searchAssociationPapers(filters: AssociationSearchFilters)
       paperType: row.paper_type ? String(row.paper_type) : null,
       paperNumber: row.paper_number ? String(row.paper_number) : null,
       status: String(row.status),
-      questionCount: row.expected_question_count == null ? 0 : Number(row.expected_question_count),
+      questionCount: row.exam_paper_questions?.[0]?.count ?? null,
+      expectedQuestionCount: row.expected_question_count,
       answerCount: requiredAnswersFromStructure(row.structure),
       durationMinutes: row.duration_minutes == null ? null : Number(row.duration_minutes),
       structureProfile: structure?.profile ?? null,

@@ -148,7 +148,11 @@ export function ExamGroupAssociation({
     const idsForGroup = nextPapers.map((paper) => paper.id);
     setSelectedPapers(nextPapers);
     const suggested = suggestSittingComponents(nextPapers);
-    setComponents(Object.fromEntries(idsForGroup.map((id) => [id, suggested[id]?.componentKey ?? ""])));
+    setComponents(Object.fromEntries(idsForGroup.map((id) => {
+      const item = suggested[id];
+      const unique = Object.values(suggested).filter((candidate) => candidate.componentKey === item?.componentKey).length === 1;
+      return [id, item?.confident && unique ? item.componentKey ?? "" : ""];
+    })));
     setProfile(profileForSubject(nextPapers[0]?.subjectName));
     setPapers((current) => {
       const known = new Set(current.map((paper) => paper.id));
@@ -163,11 +167,6 @@ export function ExamGroupAssociation({
     setSelectedPapers((current) => {
       const next = checked ? [...current.filter((row) => row.id !== paper.id), paper] : current.filter((row) => row.id !== paper.id);
       if (checked) {
-        const suggested = suggestSittingComponents(next);
-        setComponents((existing) => ({
-          ...existing,
-          ...Object.fromEntries(next.map((row) => [row.id, existing[row.id] || suggested[row.id]?.componentKey || ""])),
-        }));
         setProfile(profileForSubject(paper.subjectName));
       }
       return next;
@@ -299,7 +298,7 @@ export function ExamGroupAssociation({
                     </td>
                     <td>
                       <strong>{paper.subjectName}</strong>
-                      <div>{[paper.year, sessionLabel(paper.session), paper.countryCode, paper.title, paper.sourceClassification && (PAPER_SOURCE_CLASSIFICATIONS as readonly string[]).includes(paper.sourceClassification) ? t(`sources.${paper.sourceClassification as PaperSourceClassification}`) : t("associateSourceUnset")].filter(Boolean).join(" · ")}</div>
+                      <div>{[paper.year, sessionLabel(paper.session), paper.countryCode, paper.title].filter(Boolean).join(" · ")}</div>
                       {sittingSuggestions[paper.id]?.evidence ? <small>{sittingSuggestions[paper.id]?.confident ? sittingSuggestions[paper.id]?.evidence : t("associateNeedsVerification")}</small> : null}
                     </td>
                     <td>
@@ -318,7 +317,7 @@ export function ExamGroupAssociation({
                       ) : paper.linkedComponentKey ? componentText(paper.linkedComponentKey) : "—"}
                     </td>
                     <td>
-                      {t("questionCount", { count: paper.questionCount ?? 0 })}
+                      {paper.questionCount == null ? t("associateCountUnavailable") : t("questionCount", { count: paper.questionCount })}
                       {paper.answerCount ? ` · ${t("associateRequired", { count: paper.answerCount })}` : ""}
                     </td>
                     <td>{paper.durationMinutes ? t("timeMinutes", { count: paper.durationMinutes }) : t("previewDurationMissing")}</td>
@@ -368,7 +367,7 @@ export function ExamGroupAssociation({
                     <li key={member.paperId}>
                       {member.componentOrder}. {componentText(member.componentKey)}
                       {paper?.paperType ? ` · ${t(`types.${paper.paperType as "objective"}`)}` : ""}
-                      {` · ${t("questionCount", { count: paper?.questionCount ?? 0 })}`}
+                      {` · ${paper?.questionCount == null ? t("associateCountUnavailable") : t("questionCount", { count: paper.questionCount })}`}
                       {paper?.answerCount ? ` · ${t("associateRequired", { count: paper.answerCount })}` : ""}
                       {paper?.durationMinutes ? ` · ${t("timeMinutes", { count: paper.durationMinutes })}` : ` · ${t("previewDurationMissing")}`}
                       {paper?.sourceClassification && (PAPER_SOURCE_CLASSIFICATIONS as readonly string[]).includes(paper.sourceClassification) ? ` · ${t(`sources.${paper.sourceClassification as PaperSourceClassification}`)}` : ""}

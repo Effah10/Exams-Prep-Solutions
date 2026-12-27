@@ -4,6 +4,7 @@
 set -euo pipefail
 
 upto="$1"
+after="${2:-00000000000000}"
 url="${EPS_LOCAL_SUPABASE_DB_URL:?}"
 held="${HELD:?}"
 
@@ -26,7 +27,17 @@ echo "Storage schema ready"
 
 for f in $(ls "$held"/*.sql | sort); do
   v=$(basename "$f" | cut -c1-14)
-  if [ "$v" \> "$upto" ]; then continue; fi
+  if [ "$v" \> "$upto" ] || [[ "$v" < "$after" || "$v" == "$after" ]]; then continue; fi
+  name=$(basename "$f" .sql)
+  if ! [[ "$v" =~ ^[0-9]{14}$ && "$name" =~ ^[A-Za-z0-9_]+$ ]]; then
+    echo "Unexpected migration filename: $f" >&2
+    exit 1
+  fi
   echo "Applying $(basename "$f")"
-  psql "$url" -v ON_ERROR_STOP=1 --single-transaction -q -f "$f"
+  if [[ "${EPS_RECORD_HELD_MIGRATIONS:-0}" == 1 ]]; then
+    psql "$url" -v ON_ERROR_STOP=1 --single-transaction -q -f "$f" \
+      -c "insert into supabase_migrations.schema_migrations(version, name) values ('$v', '${name:15}')"
+  else
+    psql "$url" -v ON_ERROR_STOP=1 --single-transaction -q -f "$f"
+  fi
 done

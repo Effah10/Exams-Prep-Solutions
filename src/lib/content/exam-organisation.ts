@@ -53,11 +53,11 @@ export const ORGANISATION_PROFILES: Record<Exclude<OrganisationProfileKey, "cust
   },
 };
 
-export function profileForSubject(subjectName: string | null | undefined): OrganisationProfileKey {
-  const name = (subjectName ?? "").trim().toLowerCase();
-  if (name.includes("english")) return "english_language";
-  if (name.includes("mathematics") || name === "maths" || name.includes("core math")) return "core_mathematics";
-  if (name.includes("integrated science")) return "integrated_science";
+export function profileForSubject(subjectName: string | null | undefined, slug?: string | null): OrganisationProfileKey {
+  const identity = slug || (subjectName ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (identity === "english-language" || identity === "english language") return "english_language";
+  if (["mathematics", "mathematics (core)", "core mathematics", "core maths"].includes(identity)) return "core_mathematics";
+  if (identity === "integrated-science" || identity === "integrated science") return "integrated_science";
   return "standard_objective_theory";
 }
 
@@ -141,7 +141,8 @@ export type AssociationPaper = {
   title?: string | null;
   name?: string;
   status?: string;
-  questionCount?: number;
+  questionCount?: number | null;
+  expectedQuestionCount?: number | null;
   answerCount?: number | null;
   durationMinutes?: number | null;
   structureProfile?: string | null;
@@ -263,7 +264,7 @@ export function suggestComponentFromSource(input: {
       return {
         componentKey: "p1_part_a",
         componentLabel: "Objective",
-        confident: Boolean(input.siblingHasLiterature) || (startsAtOne && /\bobjective\b/i.test(head)),
+        confident: /\bpart\s+a\b/i.test(head) && !combinedEvidence,
         evidence: input.siblingHasLiterature
           ? "Objective paper in a sitting that also has a literature component"
           : startsAtOne ? "Objective heading with numbering from 1" : "Objective paper",
@@ -503,10 +504,12 @@ export function mapExamGroupError(message: string | null | undefined): Associati
   if (text.includes("ADMIN_PERMISSION") || text.includes("42501")) return "permission";
   if (text.includes("IDENTITY_INCOMPLETE")) return "identity_incomplete";
   if (text.includes("IDENTITY_CONFLICT")) return "identity_conflict";
+  if (text.includes("EXAM_GROUP_IDENTITY_EXISTS") || text.includes("EXAM_GROUP_AMBIGUOUS")) return "existing_group";
+  if (text.includes("EXAM_GROUP_PROFILE_CONFLICT")) return "profile_mismatch";
   if (text.includes("DUPLICATE")) return "duplicate_component";
   if (text.includes("COMPONENT_TYPE")) return "component_type";
   if (text.includes("ALREADY_LINKED")) return "already_linked";
-  if (text.includes("IN_USE")) return "in_use";
+  if (text.includes("IN_USE") || text.includes("PAPER_REFERENCED")) return "in_use";
   if (text.includes("EXAM_GROUP_INVALID") || text.includes("EXAM_GROUP_NOT_FOUND")) return "english_shape";
   return "saveFailed";
 }

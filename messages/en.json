@@ -1765,6 +1765,7 @@
         "component": "One part of the examination · not the complete paper"
       },
       "totalDuration": "{duration} minutes in total",
+      "componentDuration": "{duration} minutes",
       "sortAscending": "Sort ascending",
       "sortDescending": "Sort descending",
       "sortAscendingShort": "Asc",
@@ -5841,6 +5842,8 @@
       "groupAddConfirm": "Confirm missing component",
       "groupViewComponents": "Associated components",
       "groupDetach": "Detach component",
+      "deleteGroupPapers": "Delete group papers",
+      "deleteGroupPapersBody": "Delete the listed draft papers? The questions remain in the Question Bank. If a paper is protected, none are deleted.",
       "groupReplace": "Replace component",
       "groupReplaceConfirm": "Confirm replacement",
       "organiseExaminations": "Organise examinations",
@@ -5855,6 +5858,7 @@
       "associateChoose": "Choose component",
       "associatePaperNumber": "Paper {number}",
       "associateSourceUnset": "Source not set",
+      "associateCountUnavailable": "Question count unavailable",
       "associateMissing": "Missing",
       "associatePreviewAction": "Preview association",
       "associatePreview": "{count, plural, one {# paper will be associated} other {# papers will be associated}}",
@@ -6462,6 +6466,8 @@
       "noRubricProvided": "No marking guide provided",
       "bulkApprovedResult": "{completed} approved · {skipped} skipped",
       "bulkSavedResult": "{completed} saved · {skipped} skipped",
+      "saveWorkspaceReady": "Save ready objective questions in this workspace",
+      "workspaceSaveResult": "{completed} objective questions saved · {skipped} objective questions skipped. Theory questions still require individual review.",
       "bulkSkipLine": "Q{number}: {reason}",
       "bulkSkip": {
         "blocked": "Blocking issue",

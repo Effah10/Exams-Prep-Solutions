@@ -1765,6 +1765,7 @@
         "component": "Una parte dell’esame · non la prova completa"
       },
       "totalDuration": "{duration} minuti in totale",
+      "componentDuration": "{duration} minuti",
       "sortAscending": "Ordina crescente",
       "sortDescending": "Ordina decrescente",
       "sortAscendingShort": "Cresc.",
@@ -5841,6 +5842,8 @@
       "groupAddConfirm": "Conferma la componente mancante",
       "groupViewComponents": "Componenti associate",
       "groupDetach": "Scollega la componente",
+      "deleteGroupPapers": "Elimina le prove del gruppo",
+      "deleteGroupPapersBody": "Eliminare le bozze elencate? Le domande restano nella banca. Se una prova è protetta, non viene eliminata alcuna prova.",
       "groupReplace": "Sostituisci la componente",
       "groupReplaceConfirm": "Conferma la sostituzione",
       "organiseExaminations": "Organizza gli esami",
@@ -5855,6 +5858,7 @@
       "associateChoose": "Scegli la componente",
       "associatePaperNumber": "Prova {number}",
       "associateSourceUnset": "Fonte non impostata",
+      "associateCountUnavailable": "Numero di domande non disponibile",
       "associateMissing": "Mancante",
       "associatePreviewAction": "Anteprima associazione",
       "associatePreview": "{count, plural, one {# prova sarà associata} other {# prove saranno associate}}",
@@ -6462,6 +6466,8 @@
       "noRubricProvided": "Nessuna guida alla correzione",
       "bulkApprovedResult": "{completed} approvate · {skipped} saltate",
       "bulkSavedResult": "{completed} salvate · {skipped} saltate",
+      "saveWorkspaceReady": "Salva le domande oggettive pronte in questo spazio",
+      "workspaceSaveResult": "{completed} domande oggettive salvate · {skipped} domande oggettive saltate. Le domande di teoria richiedono ancora una revisione individuale.",
       "bulkSkipLine": "Q{number}: {reason}",
       "bulkSkip": {
         "blocked": "Problema bloccante",

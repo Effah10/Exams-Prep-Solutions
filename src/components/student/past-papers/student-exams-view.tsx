@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ArrowDownWideNarrow, ArrowUpNarrowWide } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -296,7 +297,7 @@ function ExamCard({
                 {component.paper.paperType === "theory"
                   ? t("availableQuestions", { count: component.paper.questionCount })
                   : t("questionsOnly", { count: component.paper.questionCount })}
-                {component.paper.durationMinutes != null ? ` · ${minutes(component.paper.durationMinutes)}` : ""}
+                {component.paper.durationMinutes != null ? ` · ${t("componentDuration", { duration: component.paper.durationMinutes })}` : ""}
                 {component.paper.answerCount ? ` · ${t("previewAnswerCount", { count: component.paper.answerCount })}` : ""}
               </span>
             </li>
@@ -653,13 +654,8 @@ export function StudentExamsView({
             title={query.direction === "asc" ? t("sortAscending") : t("sortDescending")}
             onClick={() => navigateFilters({ dir: query.direction === "asc" ? "desc" : "asc" })}
           >
-            {query.direction === "asc" ? t("sortAscendingShort") : t("sortDescendingShort")}
+            {query.direction === "asc" ? <ArrowUpNarrowWide aria-hidden="true" size={20} /> : <ArrowDownWideNarrow aria-hidden="true" size={20} />}
           </button>
-          {hasFilters ? (
-            <Button variant="ghost" onClick={() => navigateFilters({}, true)}>
-              {t("clear")}
-            </Button>
-          ) : null}
         </div>
         <div className={styles.filterFooter}>
           <div className={styles.pillGroups}>
@@ -706,13 +702,18 @@ export function StudentExamsView({
               })}
             </div>
           </div>
-          {catalogue.entitled ? (
+          <div className={styles.filterSummary}>
+            <Button variant="ghost" disabled={!hasFilters} className={!hasFilters ? styles.hiddenReset : undefined} onClick={() => navigateFilters({}, true)}>
+              {t("clear")}
+            </Button>
+            {catalogue.entitled ? (
             <p className={styles.resultCount} aria-live="polite" data-testid="exam-result-summary">
               {catalogue.total
                 ? t("showing", { from: catalogue.from, to: catalogue.to, total: catalogue.total })
                 : t("resultCount", { count: 0 })}
             </p>
-          ) : null}
+            ) : null}
+          </div>
         </div>
       </section>
       {!catalogue.entitled ? (
