@@ -93,6 +93,15 @@ export function catalogueEntryType(entry: CatalogueEntry): ExamCatalogueType {
   return entry.paper.paperType === "theory" ? "theory" : "objective";
 }
 
+export function catalogueEntryMatchesType(entry: CatalogueEntry, type: ExamCatalogueType): boolean {
+  if (type === "full") return catalogueEntryType(entry) === "full";
+  if (entry.kind === "component_exam") {
+    return entry.components.some((component) => component.paper.paperType === type);
+  }
+  if (entry.kind === "full_exam") return type === "objective" || type === "theory";
+  return catalogueEntryType(entry) === type;
+}
+
 function entryYear(entry: CatalogueEntry) {
   if (entry.kind === "full_exam" || entry.kind === "component_exam") return entry.year;
   return entry.paper.year ?? 0;
@@ -150,7 +159,7 @@ export function buildExamCataloguePage(
   );
   const searched = filterExamPapersBySearch(structural, query.q);
   const grouped = buildExamCatalogueEntries(searched, staffPairs, examGroups).filter(
-    (entry) => !query.type || catalogueEntryType(entry) === query.type,
+    (entry) => !query.type || catalogueEntryMatchesType(entry, query.type),
   );
 
   const sessionCounts: ExamCataloguePage["sessionCounts"] = { "": grouped.length, may_june: 0, nov_dec: 0, custom: 0, unspecified: 0 };

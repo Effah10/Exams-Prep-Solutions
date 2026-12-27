@@ -8,6 +8,7 @@ import {
   suggestComponentFromSource,
   type AdminGroupPaper,
 } from "@/lib/content/exam-organisation";
+import { parseExamStructure } from "@/lib/content/exam-structure";
 
 export type ConfirmedGroupRow = {
   id: string;
@@ -155,4 +156,121 @@ export function groupFilteredAdminPapers(papers: AdminGroupPaper[], confirmed: C
     expectedComponents: group.expectedComponents,
     structureConfirmed: group.structureConfirmed,
   })));
+}
+
+export type AssociationSearchFilters = {
+  subjectId?: string;
+  year?: number | null;
+  session?: string | null;
+  countryCode?: string | null;
+  q?: string;
+  page?: number;
+  pageSize?: number;
+};
+
+function structureComponents(structure: unknown): string[] {
+  if (!structure || typeof structure !== "object") return [];
+  const parts = (structure as { parts?: Array<{ component?: string; sections?: Array<{ component?: string }> }> }).parts ?? [];
+  return [...new Set(parts.flatMap((part) => [part.component, ...(part.sections ?? []).map((section) => section.component)].filter((value): value is string => Boolean(value))))];
+}
+
+function requiredAnswersFromStructure(structure: unknown): number | null {
+  const parsed = parseExamStructure(structure);
+  if (!parsed) return null;
+  let total = 0;
+  let counted = false;
+  for (const part of parsed.parts) {
+    for (const section of part.sections) {
+      counted = true;
+      total += section.rule.mode === "choose" ? section.rule.pick : section.to - section.from + 1;
+    }
+  }
+  return counted ? total : null;
+}
+
+function safeSearchTerm(value: string | undefined): string {
+  return (value ?? "").trim().replace(/[%_,.()"'\\]/g, " ").replace(/\s+/g, " ").slice(0, 80);
+}
+
+export async function searchAssociationPapers(filters: AssociationSearchFilters) {
+  const supabase = await createSupabaseServerClient();
+  const pageSize = Math.min(40, Math.max(1, filters.pageSize ?? 20));
+  const page = Math.max(1, filters.page ?? 1);
+  let query = supabase
+    .from("exam_papers")
+    .select("id, subject_id, title, exam_body, examination, year, paper_number, paper_type, session, country_code, duration_minutes, expected_question_count, status, source_classification, candidate_category, exam_version, structure, subjects(name)", { count: "exact" })
+    .in("status", ["draft", "published"])
+    .order("year", { ascending: false })
+    .order("id", { ascending: true });
+  if (filters.subjectId) query = query.eq("subject_id", filters.subjectId);
+  if (filters.year) query = query.eq("year", filters.year);
+  if (filters.session) query = query.eq("session", filters.session);
+  if (filters.countryCode) query = query.eq("country_code", filters.countryCode);
+  const search = safeSearchTerm(filters.q);
+  if (search) {
+    const yearMatch = /^\d{4}$/.test(search) ? Number(search) : null;
+    const { data: matchedSubjects } = await supabase.from("subjects").select("id").ilike("name", `%${search}%`).limit(20);
+    const subjectIds = (matchedSubjects ?? []).map((row) => String(row.id));
+    const clauses = [`title.ilike.%${search}%`, `paper_number.ilike.%${search}%`];
+    if (yearMatch) clauses.push(`year.eq.${yearMatch}`);
+    if (subjectIds.length) clauses.push(`subject_id.in.(${subjectIds.join(",")})`);
+    query = query.or(clauses.join(","));
+  }
+  const from = (page - 1) * pageSize;
+  const { data, error, count } = await query.range(from, from + pageSize - 1);
+  if (error) return { ok: false as const, papers: [], total: 0, page, pageSize };
+  const paperIds = (data ?? []).map((row) => String(row.id));
+  const linked = paperIds.length
+    ? await supabase.from("exam_group_members").select("paper_id, group_id, component_key").in("paper_id", paperIds)
+    : { data: [] as Array<{ paper_id: string; group_id: string; component_key: string }> };
+  const linkedByPaper = new Map((linked.data ?? []).map((row) => [String(row.paper_id), { groupId: String(row.group_id), componentKey: String(row.component_key) }]));
+  const papers = (data ?? []).map((row) => {
+    const subjectName = Array.isArray(row.subjects) ? row.subjects[0]?.name : (row.subjects as { name?: string } | null)?.name;
+    const structure = row.structure && typeof row.structure === "object" ? row.structure as { profile?: string; label?: string } : null;
+    return {
+      id: String(row.id),
+      subjectId: String(row.subject_id),
+      subjectName: subjectName ? String(subjectName) : "",
+      title: row.title ? String(row.title) : null,
+      year: row.year == null ? null : Number(row.year),
+      session: row.session ? String(row.session) : null,
+      countryCode: row.country_code ? String(row.country_code) : null,
+      examBody: row.exam_body ? String(row.exam_body) : null,
+      examination: row.examination ? String(row.examination) : null,
+      sourceClassification: row.source_classification ? String(row.source_classification) : null,
+      candidateCategory: row.candidate_category ? String(row.candidate_category) : null,
+      examVersion: row.exam_version ? String(row.exam_version) : null,
+      paperType: row.paper_type ? String(row.paper_type) : null,
+      paperNumber: row.paper_number ? String(row.paper_number) : null,
+      status: String(row.status),
+      questionCount: row.expected_question_count == null ? 0 : Number(row.expected_question_count),
+      answerCount: requiredAnswersFromStructure(row.structure),
+      durationMinutes: row.duration_minutes == null ? null : Number(row.duration_minutes),
+      structureProfile: structure?.profile ?? null,
+      structureLabel: structure?.label ?? null,
+      structureComponents: structureComponents(row.structure),
+      linkedGroupId: linkedByPaper.get(String(row.id))?.groupId ?? null,
+      linkedComponentKey: linkedByPaper.get(String(row.id))?.componentKey ?? null,
+    };
+  });
+  return { ok: true as const, papers, total: count ?? papers.length, page, pageSize };
+}
+
+export async function listAssociationCountries() {
+  const supabase = await createSupabaseServerClient();
+  const { data } = await supabase
+    .from("exam_papers")
+    .select("country_code")
+    .in("status", ["draft", "published"])
+    .not("country_code", "is", null)
+    .limit(1000);
+  return [...new Set((data ?? []).map((row) => String(row.country_code)).filter(Boolean))].sort();
+}
+
+export async function listGroupingSuggestions(filters: AssociationSearchFilters) {
+  const result = await searchAssociationPapers({ ...filters, page: 1, pageSize: 40 });
+  if (!result.ok) return { ok: false as const, suggestions: [] };
+  const unlinked = result.papers.filter((paper) => !paper.linkedGroupId);
+  const { suggestCompatibleSittings } = await import("@/lib/content/exam-organisation");
+  return { ok: true as const, suggestions: suggestCompatibleSittings(unlinked) };
 }

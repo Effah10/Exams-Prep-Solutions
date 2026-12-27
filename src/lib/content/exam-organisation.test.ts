@@ -9,7 +9,17 @@ import {
   expectedComponentsFromConfirmed,
   profileForSubject,
   suggestComponentFromSource,
+  suggestSittingComponents,
+  validateExamAssociation,
+  canonicalComponentOrder,
 } from "./exam-organisation.ts";
+
+test("Integrated Science includes a confirmed practical after theory", () => {
+  const expected = expectedComponentsFromConfirmed("integrated_science", ["practical", "objective", "theory"]);
+  assert.deepEqual(expected, ["objective", "theory", "practical"]);
+  assert.equal(canonicalComponentOrder("integrated_science", "practical", expected), 3);
+  assert.deepEqual(expectedComponentsFromConfirmed("integrated_science", ["objective", "theory"]), ["objective", "theory"]);
+});
 
 test("English source headings suggest components without assuming Part A", () => {
   const objective = suggestComponentFromSource({
@@ -37,12 +47,52 @@ test("English source headings suggest components without assuming Part A", () =>
   const combined = suggestComponentFromSource({
     subjectName: "English Language",
     paperType: "objective",
-    headingText: "English Language",
+    headingText: "PAPER 1 OBJECTIVE PART A AND PART B LITERATURE",
+    questionNumbers: [],
+    structureProfile: "english_language_paper1",
+    structureLabel: "Paper 1: Objective",
+    structureComponents: ["p1_part_a", "p1_part_b"],
+  });
+  assert.equal(combined.componentKey, "p1_complete");
+  const mistagged = suggestComponentFromSource({
+    subjectName: "English Language",
+    paperType: "objective",
+    headingText: "English Language OBJECTIVE",
     questionNumbers: [],
     structureProfile: "english_language_paper1",
     structureLabel: "Paper 1: Objective",
   });
-  assert.equal(combined.componentKey, "p1_complete");
+  assert.equal(mistagged.componentKey, "p1_part_a");
+});
+
+test("English 2016 split sitting assigns Part A, Part B and Paper 2 in canonical order", () => {
+  const papers = [
+    { id: "lit", subjectName: "English Language", year: 2016, session: "may_june", paperType: "objective", title: "Literature objective", durationMinutes: 40, questionCount: 30 },
+    { id: "th", subjectName: "English Language", year: 2016, session: "may_june", paperType: "theory", title: "Paper 2 theory", durationMinutes: 150, questionCount: 7 },
+    { id: "obj", subjectName: "English Language", year: 2016, session: "may_june", paperType: "objective", title: "Objective", durationMinutes: 60, questionCount: 50, structureProfile: "english_language_paper1", structureLabel: "Paper 1: Objective", structureComponents: ["p1_part_a", "p1_part_b"] },
+  ];
+  const suggestions = suggestSittingComponents(papers);
+  assert.equal(suggestions.obj?.componentKey, "p1_part_a");
+  assert.equal(suggestions.lit?.componentKey, "p1_part_b");
+  assert.equal(suggestions.th?.componentKey, "p2_complete");
+  const preview = validateExamAssociation({
+    papers,
+    components: { obj: "p1_part_a", lit: "p1_part_b", th: "p2_complete" },
+  });
+  assert.equal(preview.ready, true);
+  assert.deepEqual(preview.members.map((member) => [member.componentKey, member.componentOrder]), [
+    ["p1_part_a", 1],
+    ["p1_part_b", 2],
+    ["p2_complete", 3],
+  ]);
+  assert.equal(canonicalComponentOrder("english_language", "p2_complete", ["p1_part_a", "p1_part_b", "p2_complete"]), 3);
+  assert.equal(canonicalComponentOrder("english_language", "p2_complete", ["p1_complete", "p2_complete"]), 2);
+  const mixed = validateExamAssociation({
+    papers,
+    components: { obj: "p1_complete", lit: "p1_part_b", th: "p2_complete" },
+  });
+  assert.equal(mixed.ready, false);
+  assert.equal(mixed.issues.some((issue) => issue.code === "english_shape"), true);
 });
 
 test("missing sessions stay ungrouped and unconfirmed structures are not incomplete", () => {

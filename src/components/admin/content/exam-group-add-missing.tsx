@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 
 import { addExamGroupMemberAction } from "@/lib/content/exam-group-actions";
-import { componentLabelForProfile, profileForSubject, type OrganisationProfileKey } from "@/lib/content/exam-organisation";
+import { canonicalComponentOrder, componentLabelForProfile, profileForSubject, type OrganisationProfileKey } from "@/lib/content/exam-organisation";
 import { adminRoutes } from "@/lib/constants/routes";
 import type { BulkPaperRow } from "@/components/admin/content/exam-paper-bulk-list";
 import styles from "@/components/admin/content/exam-paper.module.css";
@@ -55,9 +55,9 @@ export function ExamGroupAddMissing({
                 paperId,
                 componentKey,
                 componentLabel: componentLabelForProfile(profile, componentKey),
-                componentOrder: Math.max(1, expectedComponents.indexOf(componentKey) + 1),
+                componentOrder: canonicalComponentOrder(profile, componentKey, expectedComponents),
               });
-              setNotice("error" in result ? t("associateFailed") : t("associateSaved"));
+              setNotice("error" in result ? t(`associateErrors.${result.error}` as "associateErrors.saveFailed") : t("associateSaved"));
               if (!("error" in result)) router.refresh();
             })}
           >

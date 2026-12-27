@@ -6,6 +6,7 @@ import { BackToPapers, ExamPaperForm, ExamPaperHeader } from "@/components/admin
 import { ExamPaperAnswersReview } from "@/components/admin/content/exam-paper-answers-review";
 import { ExamPaperMarkingSchemePanel } from "@/components/admin/content/exam-paper-marking-scheme";
 import { ExamPaperStructurePanel } from "@/components/admin/content/exam-paper-structure-panel";
+import { ExamPaperTheoryCorrection } from "@/components/admin/content/exam-paper-theory-correction";
 import { ExamPaperStructureRecoveryPanel } from "@/components/admin/content/exam-paper-structure-recovery-panel";
 import { ExamPaperMembers } from "@/components/admin/content/exam-paper-members";
 import { Banner, EmptyPanel, PageHead } from "@/components/admin/content/content-parts";
@@ -80,7 +81,7 @@ export async function ExamPaperListView({
   page?: number;
   totalPages?: number;
   groupTotal?: number;
-  groups?: Array<{ key: string; paperIds: string[]; subjectName: string; year: number | null; session: string | null; structureConfirmed: boolean; expectedCount: number | null; confirmedGroupId: string | null; availableCount?: number; publishedCount?: number; draftCount?: number; expectedComponents?: string[]; linkedComponents?: string[] }>;
+  groups?: Array<{ key: string; paperIds: string[]; subjectName: string; year: number | null; session: string | null; countryCode?: string | null; structureConfirmed: boolean; expectedCount: number | null; confirmedGroupId: string | null; availableCount?: number; publishedCount?: number; draftCount?: number; expectedComponents?: string[]; linkedComponents?: string[] }>;
   yearOptions?: number[];
   canEdit: boolean;
   canChangeStatus?: boolean;
@@ -138,7 +139,7 @@ export async function ExamPaperListView({
             subjects={subjects}
             yearOptions={years}
             total={total}
-            canChangeStatus={canChangeStatus && papers.length > 0}
+            canChangeStatus={canChangeStatus}
             groupTotal={groupTotal}
             groups={groups}
             rows={papers.map((paper) => {
@@ -176,7 +177,9 @@ export async function ExamPaperListView({
                 examVersion: paper.examVersion ?? null,
                 structureProfile: paper.structureProfile ?? null,
                 structureLabel: paper.structureLabel ?? null,
+                structureComponents: paper.structureComponents ?? null,
                 paperNumber: paper.paperNumber,
+                durationMinutes: paper.durationMinutes ?? null,
               } satisfies BulkPaperRow;
             })}
           />
@@ -434,6 +437,9 @@ export async function ExamPaperDetailView({
             aiTheoryMarking={paper.aiTheoryMarking}
           />
           <ExamPaperStructurePanel paperId={paper.id} canModify={canModify} canPublish={canPublish} />
+          {paper.paperType === "theory" && !paper.structureProfile && paper.subjectName.toLowerCase().includes("english") ? (
+            <ExamPaperTheoryCorrection paperId={paper.id} canPublish={canPublish} instructions={paper.instructions} />
+          ) : null}
           {canModify && paper.members.length > 0 ? (
             <ExamPaperStructureRecoveryPanel
               paperId={paper.id}

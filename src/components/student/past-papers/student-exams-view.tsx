@@ -68,6 +68,14 @@ function typeLabel(t: T, paperType: string | null | undefined) {
   return null;
 }
 
+const COMPONENT_KEYS = ["p1_part_a", "p1_part_b", "p1_complete", "p2_complete", "objective", "theory", "practical"] as const;
+
+function componentDisplayLabel(t: T, componentKey: string, fallback: string) {
+  return (COMPONENT_KEYS as readonly string[]).includes(componentKey)
+    ? t(`componentKeys.${componentKey as (typeof COMPONENT_KEYS)[number]}`)
+    : fallback;
+}
+
 function minutes(value: number | null | undefined) {
   return value ?? "—";
 }
@@ -262,18 +270,18 @@ function ExamCard({
   entitled: boolean;
   ranking: Ranking;
 }) {
-  if (entry.kind === "component_exam" && entry.complete) {
+  if (entry.kind === "component_exam") {
     const objectives = entry.components.filter((component) => component.paper.paperType === "objective");
     const theories = entry.components.filter((component) => component.paper.paperType === "theory");
     const first = entry.components[0]?.paper;
     const resume = entry.components.map((component) => component.paper.resumeAttemptId).find(Boolean) ?? null;
     const blocked = entry.components.find((component) => !component.paper.startable)?.paper.reason ?? null;
-    const canStart = Boolean(entitled && first && entry.components.every((component) => component.paper.startable && component.paper.durationMinutes));
+    const canStart = Boolean(entry.complete && entitled && first && entry.components.every((component) => component.paper.startable && component.paper.durationMinutes));
     return (
       <li className={styles.card} data-testid="full-exam-card" data-session={first?.session ?? "unknown"}>
         <div className={styles.cardHead}>
           <h2 className={styles.subject}>{entry.subjectName}</h2>
-          <span className={styles.typeBadge} data-type="full">{t("types.full")}</span>
+          <span className={styles.typeBadge} data-type="full">{entry.complete ? t("types.full") : t("incompleteGroup")}</span>
         </div>
         <p className={styles.sitting} data-testid="exam-card-sitting">
           {entry.year || "—"} · {sessionLabel(t, first?.session)}
@@ -282,11 +290,13 @@ function ExamCard({
         <ul className={styles.details}>
           {entry.components.map((component) => (
             <li key={component.componentKey}>
-              <span className={styles.detailLabel}>{component.componentLabel}</span>
+              <span className={styles.detailLabel}>{componentDisplayLabel(t, component.componentKey, component.componentLabel)}</span>
               <span>
-                {component.paper.durationMinutes != null
-                  ? t("cardMeta", { count: component.paper.questionCount, duration: minutes(component.paper.durationMinutes) })
+                {component.componentKey === "p1_part_b" ? `${t("literatureObjective")} · ` : typeLabel(t, component.paper.paperType) ? `${typeLabel(t, component.paper.paperType)} · ` : ""}
+                {component.paper.paperType === "theory"
+                  ? t("availableQuestions", { count: component.paper.questionCount })
                   : t("questionsOnly", { count: component.paper.questionCount })}
+                {component.paper.durationMinutes != null ? ` · ${minutes(component.paper.durationMinutes)}` : ""}
                 {component.paper.answerCount ? ` · ${t("previewAnswerCount", { count: component.paper.answerCount })}` : ""}
               </span>
             </li>
@@ -296,32 +306,36 @@ function ExamCard({
         <div className={styles.cardActions}>
           {resume ? (
             <ResumeLink t={t} attemptId={resume} />
-          ) : canStart && first ? (
+          ) : entitled && first ? (
             <>
-              <StartPaperButton
-                paperId={first.id}
-                label={t("startFullExam")}
-                duration={entry.components.reduce((sum, component) => sum + (component.paper.durationMinutes ?? 0), 0)}
-                instructions={first.instructions}
-                questionCount={first.questionCount}
-                answerCount={first.answerCount}
-                selectionSections={first.selectionSections}
-                paperType={first.paperType ?? "objective"}
-                ranking={ranking}
-                rankingExcluded="component"
-                examSitting={{ groupId: entry.groupId, mode: "full" }}
-                componentSummaries={entry.components.map((component) => ({
-                  label: component.componentLabel,
-                  instructions: component.paper.instructions,
-                  selectionSections: component.paper.selectionSections,
-                }))}
-                triggerClassName={styles.cardPrimary}
-                testId="exam-card-start-full"
-              />
+              {canStart ? (
+                <StartPaperButton
+                  paperId={first.id}
+                  label={t("startFullExam")}
+                  duration={entry.components.reduce((sum, component) => sum + (component.paper.durationMinutes ?? 0), 0)}
+                  instructions={first.instructions}
+                  questionCount={first.questionCount}
+                  answerCount={first.answerCount}
+                  selectionSections={first.selectionSections}
+                  paperType={first.paperType ?? "objective"}
+                  ranking={ranking}
+                  rankingExcluded="component"
+                  examSitting={{ groupId: entry.groupId, mode: "full" }}
+                  componentSummaries={entry.components.map((component) => ({
+                    label: component.componentLabel,
+                    instructions: component.paper.instructions,
+                    selectionSections: component.paper.selectionSections,
+                  }))}
+                  triggerClassName={styles.cardPrimary}
+                  testId="exam-card-start-full"
+                />
+              ) : (
+                <p className={styles.blocked}>{t("incompleteGroup")}</p>
+              )}
               <div className={styles.cardSecondaryRow}>
-                {objectives.length ? (
+                {objectives.some((component) => component.paper.startable) ? (
                   <StartPaperButton
-                    paperId={objectives[0]!.paper.id}
+                    paperId={objectives.find((component) => component.paper.startable)!.paper.id}
                     label={t("practiseAllObjective")}
                     duration={objectives.reduce((sum, component) => sum + (component.paper.durationMinutes ?? 0), 0)}
                     instructions={objectives[0]!.paper.instructions}
@@ -333,7 +347,7 @@ function ExamCard({
                     testId="exam-card-start-objective"
                   />
                 ) : null}
-                {theories[0] ? (
+                {theories[0]?.paper.startable ? (
                   <StartPaperButton
                     paperId={theories[0].paper.id}
                     label={t("startTheoryOnly")}
@@ -351,11 +365,11 @@ function ExamCard({
               </div>
               {objectives.length > 1 ? (
                 <div className={styles.cardSecondaryRow}>
-                  {objectives.map((component) => (
+                  {objectives.filter((component) => component.paper.startable).map((component) => (
                     <StartPaperButton
                       key={component.componentKey}
                       paperId={component.paper.id}
-                      label={t("practiseComponent", { name: component.componentLabel })}
+                      label={t("practiseComponent", { name: componentDisplayLabel(t, component.componentKey, component.componentLabel) })}
                       duration={component.paper.durationMinutes ?? 0}
                       instructions={component.paper.instructions}
                       paperType="objective"
