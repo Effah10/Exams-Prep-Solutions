@@ -569,7 +569,11 @@
         "illustrationLabel": "Illustration of WASSCE study tools: an open book, a calculator, a globe, a scroll and a science flask."
       },
       "finder": {
-        "short": {"all":"All","core":"Core","elective":"Electives"},
+        "short": {
+          "all": "All",
+          "core": "Core",
+          "elective": "Electives"
+        },
         "label": "Find a subject",
         "placeholder": "Search by subject name",
         "all": "All subjects",
@@ -1126,7 +1130,21 @@
     }
   },
   "student": {
-    "billing": {"title":"Billing","view":"View Billing","upcomingAccess":"Upcoming purchased periods","totalPaid":"Total successful payments","retry":"Retry","noMatches":"No payments match this filter.","description":"Review your subscription, payments and receipts.","choose":"Choose a plan","dateReference":"Date / reference","planMethod":"Plan / method","amount":"Amount","status":"Status","actions":"Actions"},
+    "billing": {
+      "title": "Billing",
+      "view": "View Billing",
+      "upcomingAccess": "Upcoming purchased periods",
+      "totalPaid": "Total successful payments",
+      "retry": "Retry",
+      "noMatches": "No payments match this filter.",
+      "description": "Review your subscription, payments and receipts.",
+      "choose": "Choose a plan",
+      "dateReference": "Date / reference",
+      "planMethod": "Plan / method",
+      "amount": "Amount",
+      "status": "Status",
+      "actions": "Actions"
+    },
     "nav": {
       "billing": "Billing",
       "dashboard": "Dashboard",
@@ -1678,9 +1696,9 @@
       "fallbackTitle": "Past Paper {year}",
       "meta": "{year} · {count} questions · {duration} minutes",
       "cardMeta": "{count, plural, one {# question} other {# questions}} · {duration} minutes",
-      "previewAnswerCount": "Answer {count, plural, one {# question} other {# questions}}",
+      "previewAnswerCount": "Answer {count}",
       "previewSectionChoose": "{section}: choose {pick}",
-      "previewSectionAll": "{section}: answer all questions",
+      "previewSectionAll": "{section}: answer all",
       "resume": "Resume exam",
       "start": "Start exam",
       "startFullExam": "Start full exam",
@@ -1725,7 +1743,9 @@
       "sorts": {
         "newest": "Newest first",
         "oldest": "Oldest first",
-        "subject": "Subject A–Z"
+        "subject": "Subject name",
+        "published": "Recently published",
+        "year": "Examination year"
       },
       "showing": "Showing {from} to {to} of {total, plural, one {# paper} other {# papers}}",
       "pagination": "Exam pages",
@@ -1741,7 +1761,23 @@
         "independent_practice": "Independent practice set · not an official examination paper",
         "component": "One part of the examination · not the complete paper"
       },
-      "totalDuration": "{duration} minutes in total"
+      "totalDuration": "{duration} minutes in total",
+      "sortAscending": "Sort ascending",
+      "sortDescending": "Sort descending",
+      "sortAscendingShort": "Asc",
+      "sortDescendingShort": "Desc",
+      "prepareTitle": "Prepare for the examination",
+      "prepareBody": "Read the instructions and confirm you are ready. The timer starts only after you confirm.",
+      "prepareInstructions": "Examination instructions",
+      "prepareFollowOn": "Following paper instructions",
+      "prepareRemaining": "{count, plural, one {# later component remains} other {# later components remain}}",
+      "prepareNoAttempt": "Returning to the catalogue does not create an examination attempt.",
+      "confirmReady": "I am ready to start",
+      "backToCatalogue": "Back to examinations",
+      "practiseAllObjective": "Practise all objective components",
+      "practiseComponent": "Practise {name}",
+      "objectiveComponent": "Objective component {number}",
+      "continueNextComponent": "Continue to the next component"
     },
     "mock": {
       "title": "Mock",
@@ -1944,8 +1980,8 @@
       "invalidBody": "The plan link is missing or not recognised. Choose a plan from the list.",
       "chooseAnother": "Choose a plan",
       "historyTitle": "Payment history",
-        "renewPlan": "Renew {plan}",
-        "remainingDays": "{days} days of access remaining",
+      "renewPlan": "Renew {plan}",
+      "remainingDays": "{days} days of access remaining",
       "historyEmpty": "No payments yet.",
       "viewReceipt": "View receipt",
       "checkStatus": "Check payment status",
@@ -1975,20 +2011,27 @@
         "noRenewal": "No automatic renewal.",
         "back": "Back to plans",
         "missing": "This receipt is not available.",
-        "status": {"success":"Paid","refunded":"Refunded","reversed":"Reversed","pending":"Pending","failed":"Failed","abandoned":"Cancelled"},
-        "copyReference":"Copy reference",
-        "copied":"Reference copied",
-        "carryForward":"You keep any time you already had. This purchase adds access after your previous expiry.",
-        "downloadPdf":"Download PDF",
-        "printReceipt":"Print / save PDF",
-        "card":"Card",
-        "momo":"Mobile Money",
-        "provider":"Paystack",
-        "paymentConfirmed":"Payment successful",
-        "allStatuses":"All statuses",
-        "historyUnavailable":"Payment history could not load. Refresh to try again.",
-        "previousPage":"Previous",
-        "nextPage":"Next"
+        "status": {
+          "success": "Paid",
+          "refunded": "Refunded",
+          "reversed": "Reversed",
+          "pending": "Pending",
+          "failed": "Failed",
+          "abandoned": "Cancelled"
+        },
+        "copyReference": "Copy reference",
+        "copied": "Reference copied",
+        "carryForward": "You keep any time you already had. This purchase adds access after your previous expiry.",
+        "downloadPdf": "Download PDF",
+        "printReceipt": "Print / save PDF",
+        "card": "Card",
+        "momo": "Mobile Money",
+        "provider": "Paystack",
+        "paymentConfirmed": "Payment successful",
+        "allStatuses": "All statuses",
+        "historyUnavailable": "Payment history could not load. Refresh to try again.",
+        "previousPage": "Previous",
+        "nextPage": "Next"
       }
     },
     "shell": {
@@ -5770,7 +5813,41 @@
         "archived": "Archived papers cannot be reclassified. Restore them first.",
         "notFound": "One of the selected papers no longer exists. Refresh and try again.",
         "saveFailed": "The source could not be updated. Try again."
-      }
+      },
+      "groupCount": "{count, plural, one {# examination group} other {# examination groups}}",
+      "groupAvailable": "{count, plural, one {# component available} other {# components available}}",
+      "groupAvailableExpected": "{available} of {expected} components available",
+      "groupPublishedDraft": "{published} published · {draft} draft",
+      "groupExpand": "Expand",
+      "groupCollapse": "Collapse",
+      "groupAddMissing": "Add missing component",
+      "groupAddExisting": "Add an existing paper",
+      "groupAddConfirm": "Confirm missing component",
+      "groupStatus": {
+        "complete": "Complete",
+        "incomplete": "Incomplete",
+        "unconfirmed": "Structure not confirmed"
+      },
+      "associateTitle": "Associate examination components",
+      "associateBody": "Select papers from the same verified sitting, preview the association, then confirm each component identity. Papers are not merged from subject and year alone.",
+      "associateComponent": "Component identity",
+      "associateChoose": "Choose component",
+      "associatePaperNumber": "Paper {number}",
+      "associateSourceUnset": "Source not set",
+      "associateMissing": "Missing",
+      "associatePreviewAction": "Preview association",
+      "associatePreview": "{count, plural, one {# paper will be associated} other {# papers will be associated}}",
+      "associateConfirm": "Confirm association",
+      "associateNeedComponent": "Confirm a component identity for every selected paper.",
+      "associateSaved": "The examination components were associated.",
+      "associateFailed": "The association could not be saved.",
+      "previewDurationMissing": "Duration not set",
+      "previewComponents": "Examination components",
+      "previewInstructions": "Examination instructions",
+      "previewEssayRequirement": "Essay word requirement applies",
+      "previewPassage": "Shared passage",
+      "previewAnswerField": "Answer",
+      "previewWordCount": "{count, plural, one {# word} other {# words}}"
     },
     "manage": {
       "common": {
@@ -7060,7 +7137,34 @@
       "duplicatePublishedPaperView": "View published paper",
       "duplicatePublishedPaperDismiss": "Choose another file",
       "studentPreview": "Student preview",
-      "studentPreviewHint": "Shown with the same renderer students see. Each label and prompt appears once; suggested answers are never shown to students during an attempt."
+      "studentPreviewHint": "Shown with the same renderer students see. Each label and prompt appears once; suggested answers are never shown to students during an attempt.",
+      "setupInstructionsHeading": "General instructions",
+      "setupSummaryHeading": "Detected paper summary",
+      "setupRulesHeading": "Proposed answer rules",
+      "setupPending": "Waiting for confirmation",
+      "setupSaving": "Saving confirmation",
+      "setupConfirmedStatus": "Instructions and rules confirmed",
+      "setupModified": "Instructions changed. Confirm again.",
+      "groupChecklistTitle": "Examination completion checklist",
+      "groupChecklistBody": "Compatible papers are listed for review. Components are associated only after you confirm their identities.",
+      "groupChecklistSuggested": "Suggested component: {component}",
+      "groupChecklistLinked": "Linked",
+      "groupChecklistOpen": "Not linked",
+      "groupChecklistCompatible": "{count, plural, one {# compatible paper found} other {# compatible papers found}}",
+      "groupChecklistNone": "No compatible examination group was found from the verified paper details.",
+      "groupChecklistConfirmComponent": "Confirm this component",
+      "groupChecklistChoose": "Choose component",
+      "groupChecklistAssociate": "Confirm component association",
+      "groupChecklistNeedPeer": "Confirm at least one other compatible paper before associating the examination.",
+      "groupChecklistMissingRemain": "Some expected components are still missing.",
+      "groupChecklistSaved": "The component association was saved.",
+      "groupChecklistFailed": "The component association could not be saved.",
+      "groupChecklistState": {
+        "missing": "Missing",
+        "draft": "Draft",
+        "published": "Published",
+        "incomplete": "Incomplete"
+      }
     },
     "questionBank": {
       "untitledPaper": "Untitled paper",

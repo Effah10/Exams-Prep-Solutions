@@ -11,8 +11,10 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import styles from "@/components/student/practice/practice.module.css";
 import adminStyles from "./exam-paper-preview.module.css";
 import { PreviewObjectiveCard } from "./preview-objective-card";
-import { ExamSectionHeading } from "@/components/student/exam/exam-layout";
+import { ExamSectionHeading, PassageSplit } from "@/components/student/exam/exam-layout";
 import { parseExamStructure, structurePosition } from "@/lib/content/exam-structure";
+import { PreviewAnswerField } from "@/components/admin/content/preview-answer-field";
+import { listConfirmedExamGroups } from "@/lib/content/exam-group-supabase";
 
 type Part = { id: string; parent_part_id: string | null; source_label: string; prompt: string; marks: number | null };
 
@@ -50,6 +52,10 @@ export async function ExamPaperStudentPreview({ paper, section, page }: {
   const supabase = await createSupabaseServerClient();
   const { data: structureRow } = await supabase.from("exam_papers").select("structure").eq("id", paper.id).maybeSingle();
   const structure = parseExamStructure(structureRow?.structure);
+  const { data: passages } = await supabase.from("exam_paper_passages").select("id, title, body, kind").eq("paper_id", paper.id).limit(40);
+  const { data: memberLinks } = await supabase.from("exam_paper_questions").select("question_id, passage_id").eq("paper_id", paper.id).limit(500);
+  const groups = await listConfirmedExamGroups();
+  const group = groups.find((item) => item.paperIds.includes(paper.id));
   const requiredAnswers = structure
     ? structure.parts.flatMap((part) => part.sections).reduce((sum, section) => {
         const count = section.to - section.from + 1;
@@ -78,7 +84,19 @@ export async function ExamPaperStudentPreview({ paper, section, page }: {
     <div className={styles.page}>
       <PageHead title={paper.title || [paper.subjectName, paper.year].filter(Boolean).join(" ")} back={{ href, label: admin("back") }} />
       <div className={adminStyles.meta}>
-        <strong>{admin("studentPaperPreview")}</strong>
+        <strong data-testid="admin-preview-indicator">{admin("studentPaperPreview")}</strong>
+        <p>{admin("studentPaperPreviewNotice")}</p>
+        {paper.durationMinutes == null ? <p>{admin("previewDurationMissing")}</p> : null}
+        {group ? (
+          <nav aria-label={admin("previewComponents")}>
+            <p>{admin("previewComponents")}</p>
+            {group.members.map((member) => (
+              <Link key={member.paperId} href={`${adminRoutes.examPapers}/${member.paperId}?tab=preview`}>
+                {member.componentLabel}
+              </Link>
+            ))}
+          </nav>
+        ) : null}
         <p>{[paper.subjectName, paper.year, paper.paperType ? admin(`types.${paper.paperType}`) : null,
           student("sectionQuestionCount", { count: paper.members.length }),
           paper.durationMinutes == null ? null : admin("studentPaperPreviewMinutes", { minutes: paper.durationMinutes })
@@ -106,26 +124,48 @@ export async function ExamPaperStudentPreview({ paper, section, page }: {
       ) : null}
       {mixed ? <p>{student("sectionQuestionCount", { count: members.length })}{duration == null ? null : ` · ${admin("studentPaperPreviewMinutes", { minutes: duration })}`}</p> : null}
       {mixed && duration == null ? <Banner tone="info">{admin("readiness.section_a_duration_minutes")}</Banner> : null}
-      {current === 1 && paper.instructions ? <RichContent source={paper.instructions} resolveAssetUrl={resolveAssetUrl} /> : null}
+      {current === 1 && paper.instructions ? (
+        <section>
+          <h2>{admin("previewInstructions")}</h2>
+          <RichContent source={paper.instructions} resolveAssetUrl={resolveAssetUrl} />
+        </section>
+      ) : null}
+      {current === 1 ? (passages ?? []).filter((passage) => !(memberLinks ?? []).some((link) => link.passage_id === passage.id)).map((passage) => (
+        <PassageSplit
+          key={passage.id}
+          layout={{ position: null, passage: { id: String(passage.id), kind: "passage", title: passage.title ? String(passage.title) : null, body: String(passage.body) }, passageContinues: false }}
+        >
+          <p>{admin("previewPassage")}</p>
+        </PassageSplit>
+      )) : null}
       <div className={adminStyles.layout}>
       <div className={adminStyles.questions}>
       {visible.map((member, index) => {
         const question = questions.data?.find((entry) => entry.id === member.questionId);
         const heading = student("progress", { current: (current - 1) * size + index + 1, total: members.length });
+        const passageId = (memberLinks ?? []).find((link) => link.question_id === member.questionId)?.passage_id;
+        const passage = (passages ?? []).find((item) => item.id === passageId);
+        const previousId = index > 0 ? (memberLinks ?? []).find((link) => link.question_id === visible[index - 1]?.questionId)?.passage_id : null;
+        const layoutPassage = passage ? { id: String(passage.id), kind: "passage" as const, title: passage.title ? String(passage.title) : null, body: String(passage.body) } : null;
         if (!isTheory && question) return (
-          <PreviewObjectiveCard key={member.questionId} id={`preview-${member.questionId}`} heading={heading}
-            text={question.question_text} assets={assets}
-            options={(options.data ?? []).filter((option) => option.question_id === member.questionId)
-              .map((option) => ({ id: option.option_label, label: option.option_label, text: option.option_text }))} />
+          <PassageSplit key={member.questionId} layout={{ position: null, passage: layoutPassage, passageContinues: Boolean(passage && previousId === passage.id) }}>
+            <PreviewObjectiveCard id={`preview-${member.questionId}`} heading={heading}
+              text={question.question_text} assets={assets}
+              options={(options.data ?? []).filter((option) => option.question_id === member.questionId)
+                .map((option) => ({ id: option.option_label, label: option.option_label, text: option.option_text }))} />
+          </PassageSplit>
         );
         const nodes = theoryPreviewNodes((parts.data ?? []).filter((part) => part.question_id === member.questionId));
         const position = structurePosition(structure, member.sourceNumber ?? member.displayOrder);
         return (
-          <section className={styles.panel} key={member.questionId} data-testid="paper-preview-question">
-            {position?.firstInSection ? <ExamSectionHeading layout={{ position, passage: null, passageContinues: false }} /> : null}
+          <PassageSplit key={member.questionId} layout={{ position: position ?? null, passage: layoutPassage, passageContinues: Boolean(passage && previousId === passage.id) }}>
+          <section className={styles.panel} data-testid="paper-preview-question">
+            {position?.firstInSection ? <ExamSectionHeading layout={{ position, passage: layoutPassage, passageContinues: false }} /> : null}
             <h2 className={styles.questionNumber}>{heading}</h2>
             {member.marks == null ? null : <p>{admin("previewMarks", { count: member.marks })}</p>}
+            {position?.section.kind === "essay" || position?.section.kind === "summary" ? <p>{admin("previewEssayRequirement")}</p> : null}
             {question ? <TheoryStem stem={question.question_text} nodes={nodes} resolveAssetUrl={resolveAssetUrl} /> : <Banner tone="error">{admin("loadError")}</Banner>}
+            {isTheory && !nodes.length ? <PreviewAnswerField essay={position?.section.kind === "essay"} /> : null}
             {isTheory ? (
               <TheoryPartTree
                 nodes={nodes}
@@ -134,7 +174,11 @@ export async function ExamPaperStudentPreview({ paper, section, page }: {
                 labelText={(node) => [`(${node.label})`, node.marks == null ? "" : admin("previewMarks", { count: node.marks })].filter(Boolean).join(" · ")}
               />
             ) : null}
+            {isTheory && nodes.length ? nodes.filter((node) => !nodes.some((child) => child.parentKey === node.key)).map((node) => (
+              <PreviewAnswerField key={node.key} essay={position?.section.kind === "essay"} />
+            )) : null}
           </section>
+          </PassageSplit>
         );
       })}
       <nav className={styles.actions} aria-label={admin("studentPaperPreview")}>

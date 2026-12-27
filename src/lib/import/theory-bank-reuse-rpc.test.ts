@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import path from "node:path";
 import test from "node:test";
+import { lockLocalRpcFixture } from "../db/local-rpc-fixture-lock.ts";
 
 const localUrl =
   process.env.EPS_LOCAL_DB_URL ??
@@ -45,6 +46,7 @@ async function withLocalClient<T>(run: (client: SqlClient) => Promise<T>): Promi
   await client.connect();
   try {
     await client.query("begin");
+    await lockLocalRpcFixture(client);
     await client.query(`
       insert into auth.users(id,email,raw_user_meta_data)
       values ($1::uuid, ($1::uuid)::text || '@example.test', '{"full_name":"Theory reuse fixture"}');
@@ -190,6 +192,7 @@ test("assert rejects same-prompt theory mismatches without writing", async () =>
 test("admin_link and save reuse paths reject mismatches and leave rows unchanged", async () => {
   const result = await withLocalClient(async (client) => {
     await client.query("begin");
+    await lockLocalRpcFixture(client);
     try {
       const beforeItem = await snapshot(client);
       const base = await client.query(`select working from public.import_batch_items where id = $1`, [Q1_ITEM_ID]);
@@ -371,6 +374,7 @@ test("recheck confirms the ten Government theory items now match full fingerprin
 test("duplicate upload index blocks renamed identical files and concurrent inserts", async () => {
   const result = await withLocalClient(async (client) => {
     await client.query("begin");
+    await lockLocalRpcFixture(client);
     try {
       const existing = await client.query(
         `select created_by::text, source_sha256, status

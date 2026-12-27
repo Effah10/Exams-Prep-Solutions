@@ -91,11 +91,11 @@ test("session filter combines with type and counts groups per session", () => {
   assert.equal(Object.values(pills).reduce((sum, count) => sum + count, 0), allCount);
 
   const unspecified = buildExamCataloguePage(papers, [], query({ session: "unspecified" }));
-  assert.deepEqual(unspecified.entries.map((entry) => (entry.kind === "full_exam" ? entry.key : entry.paper.id)), ["legacy"]);
+  assert.deepEqual(unspecified.entries.map((entry) => (entry.kind === "full_exam" || entry.kind === "component_exam" ? entry.key : entry.paper.id)), ["legacy"]);
   assert.equal(parseExamCatalogueQuery({ session: "unspecified" }).session, "unspecified");
 
   const novDec = buildExamCataloguePage(papers, [], query({ session: "nov_dec" }));
-  assert.deepEqual(novDec.entries.map((entry) => (entry.kind === "full_exam" ? entry.key : entry.paper.id)), ["nd-obj"]);
+  assert.deepEqual(novDec.entries.map((entry) => (entry.kind === "full_exam" || entry.kind === "component_exam" ? entry.key : entry.paper.id)), ["nd-obj"]);
 
   // The May/June pair is one Full exam card, so it is not listed again as an Objective single.
   assert.equal(buildExamCataloguePage(papers, [], query({ session: "may_june", type: "objective" })).total, 0);
@@ -148,10 +148,34 @@ test("newest sort puts Nov/Dec after May/June within a year in reverse order", (
     paper({ id: "mj", paperType: "objective" }),
     paper({ id: "nd", paperType: "objective", session: "nov_dec" }),
   ];
-  const ids = (sort: string) =>
-    buildExamCataloguePage(papers, [], query({ sort })).entries.map((entry) => (entry.kind === "single" ? entry.paper.id : ""));
+  const ids = (sort: string, dir?: string) =>
+    buildExamCataloguePage(papers, [], query({ sort, dir: dir ?? "" })).entries.map((entry) => (entry.kind === "single" ? entry.paper.id : ""));
+  assert.deepEqual(ids("year", "desc"), ["nd", "mj"]);
+  assert.deepEqual(ids("year", "asc"), ["mj", "nd"]);
   assert.deepEqual(ids("newest"), ["nd", "mj"]);
   assert.deepEqual(ids("oldest"), ["mj", "nd"]);
+});
+
+test("recently published sorting uses publication time rather than examination year", () => {
+  const papers = [
+    paper({ id: "old-year", paperType: "objective", year: 2025, publishedAt: "2024-01-01T00:00:00Z" }),
+    paper({ id: "new-publish", paperType: "theory", year: 2016, paperNumber: "2", publishedAt: "2026-12-01T00:00:00Z" }),
+  ];
+  const published = buildExamCataloguePage(papers, [], query({ sort: "published", dir: "desc" }));
+  assert.equal(published.entries[0]?.kind === "single" ? published.entries[0].paper.id : "", "new-publish");
+  const byYear = buildExamCataloguePage(papers, [], query({ sort: "year", dir: "desc" }));
+  assert.equal(byYear.entries[0]?.kind === "single" ? byYear.entries[0].paper.id : "", "old-year");
+});
+
+test("subject sorting works in both directions", () => {
+  const papers = [
+    paper({ id: "eng", paperType: "objective", subjectName: "English Language", subjectSlug: "english-language" }),
+    paper({ id: "soc", paperType: "objective", subjectName: "Social Studies", subjectSlug: "social-studies" }),
+  ];
+  const asc = buildExamCataloguePage(papers, [], query({ sort: "subject", dir: "asc" }));
+  const desc = buildExamCataloguePage(papers, [], query({ sort: "subject", dir: "desc" }));
+  assert.equal(asc.entries[0]?.kind === "single" ? asc.entries[0].paper.subjectName : "", "English Language");
+  assert.equal(desc.entries[0]?.kind === "single" ? desc.entries[0].paper.subjectName : "", "Social Studies");
 });
 
 test("query parsing rejects unknown values", () => {
@@ -161,7 +185,8 @@ test("query parsing rejects unknown values", () => {
     type: "",
     session: "",
     q: "",
-    sort: "newest",
+    sort: "published",
+    direction: "desc",
     page: 1,
   });
 });

@@ -61,6 +61,8 @@ export async function ExamPaperListView({
   total = papers?.length ?? 0,
   page = 1,
   totalPages = 1,
+  groupTotal = 0,
+  groups = [],
   yearOptions = [],
   canEdit,
   canChangeStatus = canEdit,
@@ -77,6 +79,8 @@ export async function ExamPaperListView({
   total?: number;
   page?: number;
   totalPages?: number;
+  groupTotal?: number;
+  groups?: Array<{ key: string; paperIds: string[]; subjectName: string; year: number | null; session: string | null; structureConfirmed: boolean; expectedCount: number | null; confirmedGroupId: string | null; availableCount?: number; publishedCount?: number; draftCount?: number; expectedComponents?: string[]; linkedComponents?: string[] }>;
   yearOptions?: number[];
   canEdit: boolean;
   canChangeStatus?: boolean;
@@ -135,6 +139,8 @@ export async function ExamPaperListView({
             yearOptions={years}
             total={total}
             canChangeStatus={canChangeStatus && papers.length > 0}
+            groupTotal={groupTotal}
+            groups={groups}
             rows={papers.map((paper) => {
               const typeLabel = paper.paperType ? t(`types.${paper.paperType}`) : null;
               const name = paperName(paper, typeLabel);
@@ -161,6 +167,16 @@ export async function ExamPaperListView({
                 href,
                 canDelete: canDeleteDraft,
                 filterQuery: from,
+                title: paper.title,
+                countryCode: paper.countryCode,
+                examBody: paper.examBody,
+                examination: paper.examination,
+                sourceClassification: paper.sourceClassification ?? null,
+                candidateCategory: paper.candidateCategory ?? null,
+                examVersion: paper.examVersion ?? null,
+                structureProfile: paper.structureProfile ?? null,
+                structureLabel: paper.structureLabel ?? null,
+                paperNumber: paper.paperNumber,
               } satisfies BulkPaperRow;
             })}
           />

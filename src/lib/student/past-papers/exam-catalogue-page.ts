@@ -2,6 +2,7 @@ import { filterExamPapersBySearch } from "../../content/exam-paper-search.ts";
 import {
   buildExamCatalogueEntries,
   type CatalogueEntry,
+  type ConfirmedExamGroup,
   type StaffFullExamPair,
   type StudentExamPaperWithMatch,
 } from "./full-exam-pairing.ts";
@@ -9,13 +10,15 @@ import {
 export const EXAM_CATALOGUE_PAGE_SIZE = 12;
 /** "unspecified" filters legacy papers whose session was never confirmed; it is never stored. */
 export const EXAM_CATALOGUE_SESSIONS = ["may_june", "nov_dec", "custom", "unspecified"] as const;
-export const EXAM_CATALOGUE_SORTS = ["newest", "oldest", "subject"] as const;
+export const EXAM_CATALOGUE_SORTS = ["published", "year", "subject"] as const;
+export const EXAM_CATALOGUE_DIRECTIONS = ["asc", "desc"] as const;
 /** Card formats students see. A mixed paper and an Objective + Theory pair are both a Full exam. */
 export const EXAM_CATALOGUE_TYPES = ["full", "objective", "theory"] as const;
 export type ExamCatalogueType = (typeof EXAM_CATALOGUE_TYPES)[number];
 
 export type ExamCatalogueSession = (typeof EXAM_CATALOGUE_SESSIONS)[number];
 export type ExamCatalogueSort = (typeof EXAM_CATALOGUE_SORTS)[number];
+export type ExamCatalogueDirection = (typeof EXAM_CATALOGUE_DIRECTIONS)[number];
 
 export type ExamCatalogueQuery = {
   subject: string;
@@ -24,6 +27,7 @@ export type ExamCatalogueQuery = {
   session: "" | ExamCatalogueSession;
   q: string;
   sort: ExamCatalogueSort;
+  direction: ExamCatalogueDirection;
   page: number;
 };
 
@@ -51,23 +55,30 @@ export function parseExamCatalogueQuery(raw: Record<string, string | string[] | 
   const type = rawType === "mixed" ? "full" : rawType;
   const session = first(raw.session);
   const sort = first(raw.sort);
+  const direction = first(raw.dir);
   const year = first(raw.year);
   const page = Number.parseInt(first(raw.page), 10);
+  // Older links used newest/oldest, which sorted by examination year.
+  const mappedSort = sort === "newest" || sort === "oldest" ? "year" : sort;
+  const mappedDirection = sort === "oldest" ? "asc" : sort === "newest" ? "desc" : direction;
   return {
     subject: first(raw.subject).slice(0, 80),
     year: /^\d{4}$/.test(year) ? year : "",
     type: (EXAM_CATALOGUE_TYPES as readonly string[]).includes(type) ? (type as ExamCatalogueQuery["type"]) : "",
     session: (EXAM_CATALOGUE_SESSIONS as readonly string[]).includes(session) ? (session as ExamCatalogueSession) : "",
     q: first(raw.q).replace(/\s+/g, " ").trim().slice(0, 100),
-    sort: (EXAM_CATALOGUE_SORTS as readonly string[]).includes(sort) ? (sort as ExamCatalogueSort) : "newest",
+    sort: (EXAM_CATALOGUE_SORTS as readonly string[]).includes(mappedSort) ? (mappedSort as ExamCatalogueSort) : "published",
+    direction: mappedDirection === "asc" || mappedDirection === "desc"
+      ? mappedDirection
+      : mappedSort === "subject" ? "asc" : "desc",
     page: Number.isFinite(page) && page > 0 ? page : 1,
   };
 }
 
 /** Session of a catalogue card. Grouping never combines sessions, so one value describes the card. */
 export function catalogueEntrySession(entry: CatalogueEntry): string | null {
-  const paper = entry.kind === "full_exam" ? entry.objective : entry.paper;
-  return paper.session ?? null;
+  const paper = entry.kind === "full_exam" ? entry.objective : entry.kind === "component_exam" ? entry.components[0]?.paper : entry.paper;
+  return paper?.session ?? null;
 }
 
 /** Session pill a card belongs to; every card belongs to exactly one, so the pills add up to All. */
@@ -77,16 +88,29 @@ export function catalogueSessionFilterValue(entry: CatalogueEntry): ExamCatalogu
 }
 
 export function catalogueEntryType(entry: CatalogueEntry): ExamCatalogueType {
-  if (entry.kind === "full_exam" || entry.kind === "mixed") return "full";
+  if (entry.kind === "full_exam" || entry.kind === "mixed" || (entry.kind === "component_exam" && entry.complete)) return "full";
+  if (entry.kind === "component_exam") return entry.components[0]?.paper.paperType === "theory" ? "theory" : "objective";
   return entry.paper.paperType === "theory" ? "theory" : "objective";
 }
 
 function entryYear(entry: CatalogueEntry) {
-  return entry.kind === "full_exam" ? entry.year : entry.paper.year ?? 0;
+  if (entry.kind === "full_exam" || entry.kind === "component_exam") return entry.year;
+  return entry.paper.year ?? 0;
 }
 
 function entrySubject(entry: CatalogueEntry) {
-  return entry.kind === "full_exam" ? entry.subjectName : entry.paper.subjectName;
+  if (entry.kind === "full_exam" || entry.kind === "component_exam") return entry.subjectName;
+  return entry.paper.subjectName;
+}
+
+/** Publication stamp for a card. Grouped sittings use the latest component publication so the sitting stays together. */
+function entryPublishedAt(entry: CatalogueEntry) {
+  const stamps = entry.kind === "full_exam"
+    ? [entry.objective.publishedAt, entry.theory.publishedAt]
+    : entry.kind === "component_exam"
+      ? entry.components.map((component) => component.paper.publishedAt)
+      : [entry.paper.publishedAt];
+  return stamps.filter((value): value is string => Boolean(value)).sort().at(-1) ?? "";
 }
 
 /** Later sitting first within a year: Nov/Dec follows May/June. */
@@ -94,14 +118,16 @@ function sessionRank(session: string | null) {
   return session === "nov_dec" ? 2 : session === "may_june" ? 1 : 0;
 }
 
-export function sortCatalogueEntries(entries: CatalogueEntry[], sort: ExamCatalogueSort) {
+export function sortCatalogueEntries(entries: CatalogueEntry[], sort: ExamCatalogueSort, direction: ExamCatalogueDirection = "desc") {
+  const sign = direction === "asc" ? 1 : -1;
   return [...entries].sort((a, b) => {
     const subject = entrySubject(a).localeCompare(entrySubject(b));
     const year = entryYear(a) - entryYear(b);
     const session = sessionRank(catalogueEntrySession(a)) - sessionRank(catalogueEntrySession(b));
-    if (sort === "subject") return subject || -year || -session;
-    if (sort === "oldest") return year || session || subject;
-    return -year || -session || subject;
+    const published = entryPublishedAt(a).localeCompare(entryPublishedAt(b));
+    if (sort === "subject") return sign * subject || -year || -session;
+    if (sort === "year") return sign * year || sign * session || subject;
+    return sign * published || -year || subject;
   });
 }
 
@@ -110,6 +136,7 @@ export function buildExamCataloguePage(
   staffPairs: StaffFullExamPair[],
   query: ExamCatalogueQuery,
   pageSize = EXAM_CATALOGUE_PAGE_SIZE,
+  examGroups: ConfirmedExamGroup[] = [],
 ): ExamCataloguePage {
   const subjects = [...new Map(papers.map((p) => [p.subjectSlug, { value: p.subjectSlug, label: p.subjectName }])).values()].sort(
     (a, b) => a.label.localeCompare(b.label),
@@ -122,7 +149,7 @@ export function buildExamCataloguePage(
       (!query.year || String(p.year) === query.year),
   );
   const searched = filterExamPapersBySearch(structural, query.q);
-  const grouped = buildExamCatalogueEntries(searched, staffPairs).filter(
+  const grouped = buildExamCatalogueEntries(searched, staffPairs, examGroups).filter(
     (entry) => !query.type || catalogueEntryType(entry) === query.type,
   );
 
@@ -130,7 +157,7 @@ export function buildExamCataloguePage(
   for (const entry of grouped) sessionCounts[catalogueSessionFilterValue(entry)] += 1;
 
   const filtered = query.session ? grouped.filter((entry) => catalogueSessionFilterValue(entry) === query.session) : grouped;
-  const sorted = sortCatalogueEntries(filtered, query.sort);
+  const sorted = sortCatalogueEntries(filtered, query.sort, query.direction);
   const total = sorted.length;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(Math.max(1, query.page), totalPages);

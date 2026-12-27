@@ -5,7 +5,13 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 
 import common from "@/components/admin/content/admin-content.module.css";
+import styles from "@/components/admin/import/import.module.css";
 import { proposeSelectionRules, type SectionInstructionInput } from "@/lib/import/exam-instructions";
+import {
+  importSetupLifecycle,
+  importSetupMatchesStored,
+  importSetupWouldReplace,
+} from "@/lib/import/import-setup-status";
 import {
   applyImportInstructionRecoveryAction,
   confirmImportPaperSetupAction,
@@ -23,6 +29,8 @@ export function ImportSetupPanel({
   sections,
   existingInstructions,
   existingStructure,
+  existingDurationMinutes = null,
+  existingExpectedQuestionCount = null,
 }: {
   batchId: string;
   paperId: string | null;
@@ -33,6 +41,8 @@ export function ImportSetupPanel({
   sections: SectionInstructionInput[];
   existingInstructions: string | null;
   existingStructure: boolean;
+  existingDurationMinutes?: number | null;
+  existingExpectedQuestionCount?: number | null;
 }) {
   const t = useTranslations("admin.import");
   const router = useRouter();
@@ -46,30 +56,63 @@ export function ImportSetupPanel({
   );
   const [replace, setReplace] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [justConfirmed, setJustConfirmed] = useState(false);
   const [pending, startTransition] = useTransition();
   if (!activeInstructions && !proposal.sections.length) return null;
   const published = paperStatus === "published";
-  const wouldOverwrite = Boolean(existingInstructions || existingStructure);
+  const compare = {
+    instructions: activeInstructions,
+    durationMinutes: activeDuration,
+    expectedQuestionCount: questionCount,
+    storedInstructions: justConfirmed ? activeInstructions : existingInstructions,
+    storedDurationMinutes: justConfirmed ? activeDuration : existingDurationMinutes,
+    storedExpectedQuestionCount: justConfirmed ? questionCount : existingExpectedQuestionCount,
+    storedStructure: justConfirmed || existingStructure,
+  };
+  const matches = importSetupMatchesStored(compare);
+  const wouldOverwrite = importSetupWouldReplace(compare);
+  const lifecycle = importSetupLifecycle({ saving: pending, matches, wouldReplace: wouldOverwrite });
   const missingSectionText = activeSections.some((section) => section.prompts.length === 0);
 
   return (
-    <section data-testid="import-setup-panel">
-      <h2>{t("setupTitle")}</h2>
-      {activeInstructions ? <p data-testid="import-detected-instructions">{activeInstructions}</p> : <p>{t("setupNoInstructions")}</p>}
-      <p>{t("setupDetectedCount", { count: questionCount })}</p>
-      {activeDuration ? <p>{t("setupDetectedDuration", { minutes: activeDuration })}</p> : <p>{t("setupDurationMissing")}</p>}
-      <ul>
-        {proposal.sections.map((section) => (
-          <li key={section.label}>
-            {section.mode === "choose"
-              ? t("setupChoose", { section: section.label, pick: section.pick ?? 0 })
-              : t("setupAll", { section: section.label })}
-            {section.title ? ` · ${section.title}` : ""}
-            {section.instruction ? <span> — {section.instruction}</span> : null}
-          </li>
-        ))}
-      </ul>
-      <p>{proposal.confident ? t("setupProposalReady", { count: proposal.totalAnswers ?? 0 }) : t("setupProposalUncertain")}</p>
+    <section className={styles.setupPanel} data-testid="import-setup-panel" data-lifecycle={lifecycle}>
+      <header className={styles.setupHead}>
+        <h2>{t("setupTitle")}</h2>
+        <p className={styles.setupStatus} data-testid="import-setup-status">
+          {lifecycle === "confirmed" ? t("setupConfirmedStatus")
+            : lifecycle === "saving" ? t("setupSaving")
+              : lifecycle === "modified" ? t("setupModified")
+                : t("setupPending")}
+        </p>
+      </header>
+
+      <section className={styles.setupBlock}>
+        <h3>{t("setupInstructionsHeading")}</h3>
+        {activeInstructions ? <p data-testid="import-detected-instructions">{activeInstructions}</p> : <p>{t("setupNoInstructions")}</p>}
+      </section>
+
+      <section className={styles.setupBlock}>
+        <h3>{t("setupSummaryHeading")}</h3>
+        <p>{t("setupDetectedCount", { count: questionCount })}</p>
+        {activeDuration ? <p>{t("setupDetectedDuration", { minutes: activeDuration })}</p> : <p className={styles.setupWarning}>{t("setupDurationMissing")}</p>}
+      </section>
+
+      <section className={styles.setupBlock}>
+        <h3>{t("setupRulesHeading")}</h3>
+        <ul className={styles.setupRules}>
+          {proposal.sections.map((section) => (
+            <li key={section.label}>
+              {section.mode === "choose"
+                ? t("setupChoose", { section: section.label, pick: section.pick ?? 0 })
+                : t("setupAll", { section: section.label })}
+              {section.title ? ` · ${section.title}` : ""}
+              {section.instruction ? <span> — {section.instruction}</span> : null}
+            </li>
+          ))}
+        </ul>
+        <p>{proposal.confident ? t("setupProposalReady", { count: proposal.totalAnswers ?? 0 }) : t("setupProposalUncertain")}</p>
+      </section>
+
       {missingSectionText ? (
         <p>
           <button
@@ -85,6 +128,8 @@ export function ImportSetupPanel({
                   return;
                 }
                 setRecovered(result.preview);
+                setJustConfirmed(false);
+                setReplace(false);
                 setNotice(t("setupRecoverPreview"));
               });
             }}
@@ -113,12 +158,12 @@ export function ImportSetupPanel({
         </p>
       ) : null}
       {published ? <p>{t("setupPublishedLocked")}</p> : null}
-      {wouldOverwrite ? (
-        <label>
+      {wouldOverwrite && lifecycle !== "confirmed" ? (
+        <label className={styles.setupReplace}>
           <input type="checkbox" checked={replace} onChange={(event) => setReplace(event.target.checked)} /> {t("setupReplace")}
         </label>
       ) : null}
-      {paperId && !published ? (
+      {paperId && !published && lifecycle !== "confirmed" ? (
         <button
           type="button"
           className={common.button}
@@ -135,14 +180,21 @@ export function ImportSetupPanel({
                 sections: activeSections,
                 replace,
               });
-              setNotice("error" in result ? t("setupConfirmFailed") : t("setupConfirmed"));
+              if ("error" in result) {
+                setNotice(t("setupConfirmFailed"));
+                return;
+              }
+              setReplace(false);
+              setJustConfirmed(true);
+              setNotice(t("setupConfirmed"));
               router.refresh();
             });
           }}
         >
-          {t("setupConfirm")}
+          {pending ? t("setupSaving") : t("setupConfirm")}
         </button>
       ) : null}
+      {lifecycle === "confirmed" ? <p className={styles.setupConfirmed} role="status">{t("setupConfirmedStatus")}</p> : null}
       {notice ? <p role="status">{notice}</p> : null}
     </section>
   );

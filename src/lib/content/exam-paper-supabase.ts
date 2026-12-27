@@ -13,7 +13,7 @@ import {
   type ExamPaperType,
   withSessionRequirement,
 } from "@/lib/content/exam-paper-rules";
-import { filterExamPapersBySearch, paginateItems } from "@/lib/content/exam-paper-search";
+import { filterExamPapersBySearch } from "@/lib/content/exam-paper-search";
 import { isUsableStaffRubric } from "@/lib/content/paper-answers-review";
 import type { QuestionKind, QuestionState } from "@/lib/content/question-rules";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -23,7 +23,7 @@ type Named = { name: string } | { name: string }[] | null;
 const nameOf = (value: Named) => (Array.isArray(value) ? value[0]?.name : value?.name) ?? "";
 
 const PAPER_SELECT =
-  "id, subject_id, title, exam_body, examination, year, paper_number, paper_type, session, country_code, duration_minutes, section_a_duration_minutes, section_b_duration_minutes, instructions, expected_question_count, question_selection_rule, question_selection_config, status, first_published_at, last_published_at, updated_at, ai_theory_marking, subjects(name)";
+  "id, subject_id, title, exam_body, examination, year, paper_number, paper_type, session, country_code, duration_minutes, section_a_duration_minutes, section_b_duration_minutes, instructions, expected_question_count, question_selection_rule, question_selection_config, status, first_published_at, last_published_at, updated_at, ai_theory_marking, source_classification, candidate_category, exam_version, structure, subjects(name)";
 
 type PaperRow = {
   id: string;
@@ -44,6 +44,10 @@ type PaperRow = {
   question_selection_rule: string | null;
   question_selection_config: { count?: number | null; requiredQuestionIds?: string[]; additionalCount?: number | null } | null;
   status: QuestionState;
+  source_classification?: string | null;
+  candidate_category?: string | null;
+  exam_version?: string | null;
+  structure?: { profile?: string | null; label?: string | null } | null;
   first_published_at: string | null;
   last_published_at: string | null;
   updated_at: string;
@@ -71,6 +75,21 @@ function parseReadiness(value: unknown): ExamPaperReadiness {
 async function readiness(supabase: Client, id: string) {
   const { data, error } = await supabase.rpc("admin_exam_paper_readiness", { p_paper_id: id });
   return error ? null : parseReadiness(data);
+}
+
+async function readinessForPapers(supabase: Client, ids: string[]) {
+  const states: Array<ExamPaperReadiness | null> = Array.from({ length: ids.length }, () => null);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(6, ids.length || 1) }, async () => {
+    while (next < ids.length) {
+      const index = next;
+      next += 1;
+      states[index] = await readiness(supabase, ids[index]!);
+      if (states[index] === null) states[index] = await readiness(supabase, ids[index]!);
+    }
+  });
+  await Promise.all(workers);
+  return states;
 }
 
 const isReason = (value: string): value is ExamPaperQuestionReason =>
@@ -123,6 +142,11 @@ function listItem(row: PaperRow, state: ExamPaperReadiness): ExamPaperListItem {
     status: row.status,
     updatedAt: row.updated_at,
     readiness: state,
+    sourceClassification: row.source_classification ?? null,
+    candidateCategory: row.candidate_category ?? null,
+    examVersion: row.exam_version ?? null,
+    structureProfile: row.structure?.profile ?? null,
+    structureLabel: row.structure?.label ?? null,
   };
 }
 
@@ -136,6 +160,8 @@ export async function listExamPapers(
       page: number;
       totalPages: number;
       yearOptions: number[];
+      groupTotal: number;
+      groups: Array<{ key: string; paperIds: string[]; subjectName: string; year: number | null; session: string | null; structureConfirmed: boolean; expectedCount: number | null; confirmedGroupId: string | null; availableCount: number; publishedCount: number; draftCount: number; expectedComponents: string[]; linkedComponents: string[] }>;
     }
   | { ok: false }
 > {
@@ -165,42 +191,42 @@ export async function listExamPapers(
   if (years.error) return { ok: false };
   const yearOptions = [...new Set(((years.data ?? []) as { year: number }[]).map((row) => row.year))].sort((a, b) => b - a);
 
-  let items: ExamPaperListItem[];
-  let total: number;
-  let page: number;
-  if (filters.q) {
-    // Multi-token search also matches subject names, so it runs over a bounded filtered set.
-    const { data, error } = await scoped(supabase.from("exam_papers").select(PAPER_SELECT), true)
-      .order("updated_at", { ascending: false })
-      .order("id", { ascending: true })
-      .limit(2000);
-    if (error) return { ok: false };
-    const matched = filterExamPapersBySearch(((data ?? []) as PaperRow[]).map((row) => listItem(row, pending)), filters.q);
-    const sliced = paginateItems(matched, filters.page, pageSize);
-    items = sliced.items;
-    total = sliced.total;
-    page = sliced.page;
-  } else {
-    const fetchPage = (target: number) =>
-      scoped(supabase.from("exam_papers").select(PAPER_SELECT, { count: "exact" }), true)
-        .order("updated_at", { ascending: false })
-        .order("id", { ascending: true })
-        .range((target - 1) * pageSize, target * pageSize - 1);
-    let result = await fetchPage(filters.page);
-    if (result.error && filters.page > 1) result = await fetchPage(1);
-    if (result.error) return { ok: false };
-    total = result.count ?? 0;
-    const lastPage = Math.max(1, Math.ceil(total / pageSize));
-    page = Math.min(filters.page, lastPage);
-    if (page !== filters.page) {
-      result = await fetchPage(page);
-      if (result.error) return { ok: false };
-      total = result.count ?? total;
-    }
-    items = ((result.data ?? []) as PaperRow[]).map((row) => listItem(row, pending));
-  }
+  // Group before pagination so a sitting is never split across pages. Metadata only; questions stay unloaded.
+  const { data, error } = await scoped(supabase.from("exam_papers").select(PAPER_SELECT), true)
+    .order("updated_at", { ascending: false })
+    .order("id", { ascending: true })
+    .limit(2000);
+  if (error) return { ok: false };
+  const matched = filters.q
+    ? filterExamPapersBySearch(((data ?? []) as PaperRow[]).map((row) => listItem(row, pending)), filters.q)
+    : ((data ?? []) as PaperRow[]).map((row) => listItem(row, pending));
+  const { listConfirmedExamGroups, groupFilteredAdminPapers } = await import("@/lib/content/exam-group-supabase");
+  const confirmed = await listConfirmedExamGroups();
+  const grouped = groupFilteredAdminPapers(matched.map((paper) => ({
+    id: paper.id,
+    subjectId: paper.subjectId,
+    subjectName: paper.subjectName,
+    year: paper.year,
+    session: paper.session,
+    countryCode: paper.countryCode,
+    examBody: paper.examBody,
+    examination: paper.examination,
+    sourceClassification: paper.sourceClassification ?? null,
+    candidateCategory: paper.candidateCategory ?? null,
+    examVersion: paper.examVersion ?? null,
+    paperType: paper.paperType,
+    status: paper.status,
+    paperNumber: paper.paperNumber,
+  })), confirmed);
+  const total = matched.length;
+  const groupTotal = grouped.length;
+  const totalPages = Math.max(1, Math.ceil(groupTotal / pageSize));
+  const page = Math.min(Math.max(1, filters.page), totalPages);
+  const pageGroups = grouped.slice((page - 1) * pageSize, page * pageSize);
+  const pageIds = new Set(pageGroups.flatMap((group) => group.papers.map((paper) => paper.id)));
+  const items = matched.filter((paper) => pageIds.has(paper.id));
   // Readiness is only needed for the rows on screen.
-  const states = await Promise.all(items.map((paper) => readiness(supabase, paper.id)));
+  const states = await readinessForPapers(supabase, items.map((paper) => paper.id));
   if (states.some((state) => state === null)) return { ok: false };
   return {
     ok: true,
@@ -210,8 +236,28 @@ export async function listExamPapers(
     })),
     total,
     page,
-    totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    totalPages,
     yearOptions,
+    groupTotal,
+    groups: pageGroups.map((group) => {
+      const confirmedGroup = confirmed.find((item) => item.id === group.confirmedGroupId);
+      const members = confirmedGroup?.members ?? group.papers.map((paper) => ({ status: paper.status, componentKey: "" }));
+      return {
+        key: group.key,
+        paperIds: group.papers.map((paper) => paper.id),
+        subjectName: group.subjectName,
+        year: group.year,
+        session: group.session,
+        structureConfirmed: group.structureConfirmed,
+        expectedCount: group.expectedCount,
+        confirmedGroupId: group.confirmedGroupId,
+        availableCount: confirmedGroup ? confirmedGroup.members.length : group.papers.length,
+        publishedCount: members.filter((member) => member.status === "published").length,
+        draftCount: members.filter((member) => member.status === "draft").length,
+        expectedComponents: confirmedGroup?.expectedComponents ?? [],
+        linkedComponents: confirmedGroup?.members.map((member) => member.componentKey) ?? [],
+      };
+    }),
   };
 }
 

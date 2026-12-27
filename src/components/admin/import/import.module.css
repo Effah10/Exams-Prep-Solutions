@@ -2677,6 +2677,62 @@ details.theoryCard > summary:focus-visible {
   to { transform: translateX(185%); }
 }
 
+.setupPanel {
+  display: grid;
+  gap: 1rem;
+  margin: 0 0 1.25rem;
+  padding: 1.15rem 1.2rem 1.25rem;
+  border: 1px solid var(--admin-border);
+  border-radius: 1rem;
+  background: var(--admin-surface);
+}
+
+.setupHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.setupHead h2,
+.setupBlock h3 {
+  margin: 0;
+}
+
+.setupBlock {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.setupBlock p,
+.setupRules {
+  margin: 0;
+}
+
+.setupRules {
+  display: grid;
+  gap: 0.4rem;
+  padding-left: 1.1rem;
+}
+
+.setupStatus,
+.setupConfirmed {
+  margin: 0;
+  font-weight: 700;
+}
+
+.setupWarning {
+  color: #9a3412;
+  font-weight: 650;
+}
+
+.setupReplace {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .workspaceLoading::before { animation: none; }
 }

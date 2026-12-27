@@ -27,6 +27,7 @@ import type { QuestionState } from "@/lib/content/question-rules";
 import { cn } from "@/utils/cn";
 import { ActionMenu, ConfirmDialog } from "./exam-paper-ui";
 import { ExamPaperListActions } from "./exam-paper-list-actions";
+import { ExamGroupAddMissing } from "./exam-group-add-missing";
 import styles from "./exam-paper.module.css";
 
 export type BulkPaperRow = {
@@ -45,6 +46,16 @@ export type BulkPaperRow = {
   href: string;
   canDelete: boolean;
   filterQuery: string;
+  title?: string | null;
+  countryCode?: string | null;
+  examBody?: string | null;
+  examination?: string | null;
+  sourceClassification?: string | null;
+  candidateCategory?: string | null;
+  examVersion?: string | null;
+  structureProfile?: string | null;
+  structureLabel?: string | null;
+  paperNumber?: string | null;
 };
 
 export function ExamPaperBulkList({
@@ -53,12 +64,16 @@ export function ExamPaperBulkList({
   canChangeStatus,
   selecting: selectingProp,
   onSelectingChange,
+  groups = [],
+  groupTotal = 0,
 }: {
   rows: BulkPaperRow[];
   total: number;
   canChangeStatus: boolean;
   selecting?: boolean;
   onSelectingChange?: (next: boolean) => void;
+  groups?: Array<{ key: string; paperIds: string[]; subjectName: string; year: number | null; session: string | null; structureConfirmed: boolean; expectedCount: number | null; confirmedGroupId: string | null; availableCount?: number; publishedCount?: number; draftCount?: number; expectedComponents?: string[]; linkedComponents?: string[] }>;
+  groupTotal?: number;
 }) {
   const t = useTranslations("admin.examPapers");
   const draftResetT = useTranslations("admin.import.draftReset");
@@ -77,6 +92,7 @@ export function ExamPaperBulkList({
   const [sessionChoice, setSessionChoice] = useState<ExamPaperSession | "">("");
   const [sessionPublishedAck, setSessionPublishedAck] = useState(false);
   const [sessionResult, setSessionResult] = useState<SetExamPaperSessionsResult | null>(null);
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [result, setResult] = useState<Awaited<ReturnType<typeof bulkSetExamPaperStatusAction>> | null>(null);
   const [publishResult, setPublishResult] = useState<Awaited<ReturnType<typeof bulkPublishExamPapersAction>> | null>(null);
   const [repairProposals, setRepairProposals] = useState<TheoryGuideRepairProposal[] | null>(null);
@@ -503,8 +519,60 @@ export function ExamPaperBulkList({
         </div>
       ) : null}
 
+      {groupTotal ? <p data-testid="exam-group-count">{t("groupCount", { count: groupTotal })}</p> : null}
       <div className={styles.paperList} role="list" aria-label={t("title")}>
-        {visibleRows.map((row) => (
+        {(groups.length ? groups : [{ key: "flat", paperIds: visibleRows.map((row) => row.id), subjectName: "", year: null, session: null, structureConfirmed: false, expectedCount: null, confirmedGroupId: null }]).map((group) => {
+          const groupRows = visibleRows.filter((row) => group.paperIds.includes(row.id));
+          if (!groupRows.length) return null;
+          const published = group.publishedCount ?? groupRows.filter((row) => row.status === "published").length;
+          const draft = group.draftCount ?? groupRows.filter((row) => row.status === "draft").length;
+          const available = group.availableCount ?? groupRows.length;
+          const status = !group.structureConfirmed || group.expectedCount == null
+            ? "unconfirmed"
+            : published >= group.expectedCount && available >= group.expectedCount ? "complete" : "incomplete";
+          const open = !collapsed.has(group.key);
+          return (
+            <section key={group.key} className={styles.examGroup} data-testid="exam-group">
+              {group.key !== "flat" ? (
+                <header className={styles.examGroupHead}>
+                  <div>
+                    <h2>{[group.subjectName, group.year, group.session === "may_june" || group.session === "nov_dec" || group.session === "custom" ? t(`sessions.${group.session}`) : group.session].filter(Boolean).join(" · ")}</h2>
+                    <p>
+                      {group.expectedCount == null
+                        ? t("groupAvailable", { count: available })
+                        : t("groupAvailableExpected", { available, expected: group.expectedCount })}
+                      {" · "}
+                      {t("groupPublishedDraft", { published, draft })}
+                      {" · "}
+                      {t(`groupStatus.${status}`)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className={styles.bulkLink}
+                    aria-expanded={open}
+                    data-testid="exam-group-toggle"
+                    onClick={() => setCollapsed((current) => {
+                      const next = new Set(current);
+                      if (next.has(group.key)) next.delete(group.key);
+                      else next.add(group.key);
+                      return next;
+                    })}
+                  >
+                    {open ? t("groupCollapse") : t("groupExpand")}
+                  </button>
+                </header>
+              ) : null}
+              {open && group.confirmedGroupId && status === "incomplete" ? (
+                <ExamGroupAddMissing
+                  groupId={group.confirmedGroupId}
+                  subjectName={group.subjectName}
+                  expectedComponents={group.expectedComponents ?? []}
+                  linkedComponents={group.linkedComponents ?? []}
+                  candidates={visibleRows.filter((row) => !group.paperIds.includes(row.id) && row.year === group.year && row.session === group.session && row.subjectName === group.subjectName)}
+                />
+              ) : null}
+              {open ? groupRows.map((row) => (
           <article
             key={row.id}
             className={cn(styles.paper, selecting && styles.paperSelecting)}
@@ -567,7 +635,10 @@ export function ExamPaperBulkList({
               </div>
             </div>
           </article>
-        ))}
+              )) : null}
+            </section>
+          );
+        })}
       </div>
 
       <ConfirmDialog
