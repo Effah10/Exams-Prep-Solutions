@@ -1,3 +1,4 @@
+
 {
   "common": {
     "pleaseWait": "Please wait…",
@@ -1782,6 +1783,7 @@
       "practiseComponent": "Practise {name}",
       "objectiveComponent": "Objective component {number}",
       "continueNextComponent": "Continue to the next component",
+      "continueNamedComponent": "Continue to {component}",
       "requiredAnswers": "Answer {count}",
       "literatureObjective": "Literature objective",
       "componentKeys": {
@@ -5626,6 +5628,7 @@
         "notFound": "This paper could not be found.",
         "archived": "Restore this archived paper as a draft before editing it.",
         "incompatible": "These details are not compatible with the linked questions.",
+        "groupingFailed": "The component could not be grouped. Check the sitting details or save it without a component selection.",
         "saveFailed": "The paper could not be saved. Try again."
       },
       "statusErrors": {
@@ -5855,6 +5858,8 @@
       "associateTitle": "Associate examination components",
       "associateBody": "Select papers from the same verified sitting, preview the association, then confirm each component identity. Papers are not merged from subject and year alone.",
       "associateComponent": "Component identity",
+      "componentPlaceholder": "Select examination component",
+      "componentTheoryCombinedSitting": "Paper 2 Theory (sitting with complete Paper 1)",
       "associateChoose": "Choose component",
       "associatePaperNumber": "Paper {number}",
       "associateSourceUnset": "Source not set",

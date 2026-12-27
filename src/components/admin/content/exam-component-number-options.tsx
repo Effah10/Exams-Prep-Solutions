@@ -1,6 +1,9 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { useId } from "react";
+import { AdminSelect, AdminSelectField } from "./admin-select";
+import common from "./admin-content.module.css";
 import { ORGANISATION_PROFILES, profileForSubject } from "@/lib/content/exam-organisation";
 
 export const examComponentNumbers = {
@@ -37,24 +40,29 @@ export function ConfirmedExamComponentField({ subject, paperType, value, onChang
   subject?: string; paperType: string; value?: string; onChange?: (value: string) => void;
 }) {
   const t = useTranslations("admin.examPapers");
+  const id = useId();
   const profile = profileForSubject(subject);
   const options = subject && profile !== "custom"
     ? ORGANISATION_PROFILES[profile].components.filter((component) => component.paperType === paperType)
     : [];
   if (!options.length) return null;
+  const select = {
+    id, labelId: `${id}-label`, name: "confirmedComponent",
+    options: [
+      { value: "", label: t("componentPlaceholder") },
+      ...options.map(({ key }) => ({ value: key, label: t(`componentLabels.${key as keyof typeof examComponentNumbers}`) })),
+      ...(profile === "english_language" && paperType === "theory"
+        ? [{ value: "p2_complete_combined", label: t("componentTheoryCombinedSitting") }] : []),
+    ],
+  };
   return (
-    <label>
-      {t("associateComponent")}
-      <select name="confirmedComponent" value={value} defaultValue={value === undefined ? "" : undefined}
-        onChange={onChange ? (event) => onChange(event.target.value) : undefined} key={`${subject}:${paperType}`}>
-        <option value="">—</option>
-        {options.map(({ key }) => (
-          <option key={key} value={key}>{t(`componentLabels.${key as keyof typeof examComponentNumbers}`)}</option>
-        ))}
-        {profile === "english_language" && paperType === "theory" ? (
-          <option value="p2_complete_combined">{t("componentLabels.p2_complete")} + {t("componentLabels.p1_complete")}</option>
-        ) : null}
-      </select>
-    </label>
+    <div>
+      <label id={select.labelId} htmlFor={id} className={common.label}>{t("associateComponent")}</label>
+      {onChange ? (
+        <AdminSelect {...select} value={select.options.some((option) => option.value === value) ? value ?? "" : ""} onChange={onChange} />
+      ) : (
+        <AdminSelectField {...select} defaultValue="" key={`${subject}:${paperType}`} />
+      )}
+    </div>
   );
 }

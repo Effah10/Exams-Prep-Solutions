@@ -594,7 +594,7 @@ function ExamPaperFormFields({
           )}
         </Field>
       </div>
-      <details className={styles.more} open={moreOpen} onToggle={(event) => setMoreOpen(event.currentTarget.open)}>
+      <details className={styles.more} open={moreOpen || Boolean(errors.countryCode || errors.paperNumber)} onToggle={(event) => setMoreOpen(event.currentTarget.open)}>
         <summary>{t("moreOptions")} <ChevronDown aria-hidden="true" size={16} /></summary>
         <div className={styles.formGrid}>
           <Field id="countryCode" label={t("fields.country")} error={errors.countryCode} requirement="optional">

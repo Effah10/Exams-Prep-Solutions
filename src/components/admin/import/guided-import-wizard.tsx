@@ -717,7 +717,7 @@ export function GuidedImportWizard({
               value={active.subjectId}
               options={subjectOptions}
               search={{ label: t("searchSubjects"), noMatches: t("noSubjectMatches"), searchFrom: 6 }}
-              onChange={(value) => updateActive({ subjectId: value })}
+              onChange={(value) => updateActive({ subjectId: value, confirmedComponent: "" })}
             />
             {!targetPaper && /^english language$/i.test(subjectName.trim()) ? (
               <p className={common.hint} data-testid="english-builder-entry">
@@ -822,7 +822,7 @@ export function GuidedImportWizard({
                 value: row.value,
                 label: t(`types.${row.value}` as "types.objective"),
               }))}
-              onChange={(value) => updateActive({ paperType: value })}
+              onChange={(value) => updateActive({ paperType: value, confirmedComponent: "" })}
             />
             <p className={styles.fileMeta}>
               {targetPaper

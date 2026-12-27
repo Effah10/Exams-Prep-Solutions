@@ -1,3 +1,4 @@
+
 {
   "common": {
     "pleaseWait": "Attendere…",
@@ -1782,6 +1783,7 @@
       "practiseComponent": "Esercitati: {name}",
       "objectiveComponent": "Componente oggettiva {number}",
       "continueNextComponent": "Continua con la componente successiva",
+      "continueNamedComponent": "Continua con {component}",
       "requiredAnswers": "Rispondi a {count}",
       "literatureObjective": "Oggettiva di letteratura",
       "componentKeys": {
@@ -5323,6 +5325,7 @@
         "notFound": "Questa prova non è stata trovata.",
         "archived": "Ripristina questa prova archiviata come bozza prima di modificarla.",
         "incompatible": "Questi dati non sono compatibili con le domande collegate.",
+        "groupingFailed": "Impossibile raggruppare la componente. Verifica la sessione o salva senza selezionare una componente.",
         "saveFailed": "Impossibile salvare la prova. Riprova."
       },
       "statusErrors": {
@@ -5855,6 +5858,8 @@
       "associateTitle": "Associa le componenti d’esame",
       "associateBody": "Seleziona le prove della stessa sessione verificata, visualizza l’anteprima e conferma l’identità di ogni componente. Le prove non vengono unite solo per materia e anno.",
       "associateComponent": "Identità della componente",
+      "componentPlaceholder": "Seleziona una componente",
+      "componentTheoryCombinedSitting": "Prova 2 teorica (sessione con prova 1 completa)",
       "associateChoose": "Scegli la componente",
       "associatePaperNumber": "Prova {number}",
       "associateSourceUnset": "Fonte non impostata",

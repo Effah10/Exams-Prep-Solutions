@@ -2,7 +2,7 @@ name: Intelligent examination verification
 
 on:
   push:
-    branches: [feature/intelligent-examination-management]
+    branches: [feature/intelligent-examination-management, fix/examination-final-stabilisation]
   workflow_dispatch:
 
 permissions:

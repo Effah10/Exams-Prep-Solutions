@@ -66,7 +66,7 @@ export type ExamPaperField =
   | "selectionRuleInvalid";
 
 export type ExamPaperFormState = {
-  error?: "invalid" | "permission" | "duplicate" | "notFound" | "archived" | "incompatible" | "saveFailed";
+  error?: "invalid" | "permission" | "duplicate" | "notFound" | "archived" | "incompatible" | "groupingFailed" | "saveFailed";
   fieldErrors?: Partial<Record<keyof ExamPaperDraft, ExamPaperField>>;
   attempt?: number;
   /** Submitted values, so a failed save can restore what staff entered. */

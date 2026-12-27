@@ -29,12 +29,14 @@ export default async function PastPaperResultsPage({params}:{params:Promise<{att
   const continueControl = sitting?.nextDurationMinutes ? (
     <StartPaperButton
       paperId={sitting.nextPaperId}
-      label={exams("continueNextComponent")}
+      label={sitting.nextComponentKey && exams.has(`componentKeys.${sitting.nextComponentKey}`)
+        ? exams("continueNamedComponent", { component: exams(`componentKeys.${sitting.nextComponentKey}`) })
+        : exams("continueNextComponent")}
       duration={sitting.nextDurationMinutes}
       instructions={sitting.nextInstructions}
       paperType={sitting.nextPaperType}
       continueAttemptId={attemptId}
-      rankingExcluded="component"
+      rankingExcluded={sitting.mode === "full" ? null : "component"}
       testId="exam-continue-component"
     />
   ) : null;
