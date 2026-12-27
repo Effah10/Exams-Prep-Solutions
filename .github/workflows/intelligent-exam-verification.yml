@@ -49,6 +49,7 @@ jobs:
       EPS_LOCAL_DB_URL: postgresql://postgres:postgres@127.0.0.1:55431/postgres
       EPS_LOCAL_SUPABASE_DB_URL: postgresql://postgres:postgres@127.0.0.1:55431/postgres
       HELD: /tmp/eps-held-exam-migrations
+      EPS_RECORD_HELD_MIGRATIONS: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -78,7 +79,7 @@ jobs:
         if: matrix.scenario == 'upgrade'
         run: |
           bash scripts/local-018-admin-team-verify/ci-apply-held.sh 20261226200000
-          psql "$EPS_LOCAL_DB_URL" -v ON_ERROR_STOP=1 --single-transaction -f "$HELD/20261227120000_178_atomic_exam_paper_publication.sql"
+          bash scripts/local-018-admin-team-verify/ci-apply-held.sh 20261227120000 20261226200000
       - name: Restore migration files for repository tests
         run: mv "$HELD"/*.sql supabase/migrations/
       - name: Run regression tests and publish failure diagnostics
