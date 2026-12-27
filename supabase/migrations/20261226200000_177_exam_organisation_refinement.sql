@@ -820,6 +820,9 @@ create table if not exists public.exam_sittings (
 
 alter table public.exam_sittings add column if not exists client_request_id uuid;
 alter table public.exam_sittings add column if not exists focus_component_key text not null default '';
+alter table public.exam_sittings add column if not exists ranking_participate boolean;
+alter table public.exam_sittings add column if not exists ranking_nickname text;
+alter table public.exam_sittings add column if not exists ranking_withdrawn_at timestamptz;
 
 create table if not exists public.exam_sitting_steps (
   sitting_id uuid not null references public.exam_sittings(id) on delete cascade,
@@ -965,16 +968,14 @@ begin
   )
   where id = p_attempt_id and student_id = p_student_id;
 
-  -- Start froze ranking before sitting metadata existed. A premature true freeze
-  -- cannot remain on an incomplete or component sitting. Genuine false decisions
-  -- for ineligibility, consent or withdrawal stay false and are never reopened.
-  if v_attempt.ranking_opt_in is true then
-    update public.exam_attempts
-    set ranking_opt_in = null,
-        ranking_nickname = null,
-        ranking_conditions_hash = null
-    where id = p_attempt_id;
-  end if;
+  -- Start froze ranking before sitting metadata existed. Re-apply the sitting-start
+  -- snapshot. Live consent, nickname or withdrawal changes after the sitting starts
+  -- must not rewrite that frozen decision.
+  update public.exam_attempts
+  set ranking_opt_in = null,
+      ranking_nickname = null,
+      ranking_conditions_hash = null
+  where id = p_attempt_id;
   perform public.ranking_freeze_attempt(p_attempt_id);
 end;
 $$;
@@ -1046,6 +1047,7 @@ declare
   v_existing uuid;
   v_member record;
   v_order integer := 0;
+  v_part public.student_ranking_participation%rowtype;
 begin
   v_uid := public.student_practice_assert_access();
   if p_client_request_id is null or v_mode not in ('full', 'objectives', 'component', 'theory') then
@@ -1118,9 +1120,26 @@ begin
     raise exception 'LEARNING_PAPER_UNAVAILABLE' using errcode = 'P0002';
   end if;
 
-  insert into public.exam_sittings (student_id, group_id, mode, status, client_request_id, focus_component_key)
-  values (v_uid, p_group_id, v_mode, 'in_progress', p_client_request_id, v_focus)
-  returning id into v_sitting;
+  begin
+    perform public.ranking_set_lock_timeout();
+    select * into v_part
+    from public.student_ranking_participation
+    where student_id = v_uid
+    for share;
+  exception
+    when lock_not_available then
+      raise exception 'RANKING_BUSY' using errcode = 'P0001';
+  end;
+
+  insert into public.exam_sittings (
+    student_id, group_id, mode, status, client_request_id, focus_component_key,
+    ranking_participate, ranking_nickname, ranking_withdrawn_at
+  ) values (
+    v_uid, p_group_id, v_mode, 'in_progress', p_client_request_id, v_focus,
+    coalesce(v_part.participate, false),
+    v_part.nickname,
+    v_part.withdrawn_at
+  ) returning id into v_sitting;
 
   for v_member in
     select m.paper_id, m.component_key, m.component_order
@@ -1335,6 +1354,7 @@ begin
         where sitting_id = v_sitting and attempt_id is not null
       loop
         perform public.ranking_freeze_attempt(v_attempt);
+        perform public.ranking_try_record(v_attempt);
       end loop;
     end if;
   end if;
@@ -1365,14 +1385,18 @@ declare
   v_sitting uuid;
   v_mode text;
   v_complete boolean;
+  v_sit_participate boolean;
+  v_sit_nickname text;
+  v_sit_withdrawn timestamptz;
 begin
   select * into v_attempt from public.exam_attempts where id = p_attempt_id for update;
   if not found or v_attempt.ranking_opt_in is not null then
     return;
   end if;
 
-  select st.sitting_id, s.mode, s.status = 'completed'
-    into v_sitting, v_mode, v_complete
+  select st.sitting_id, s.mode, s.status = 'completed',
+         s.ranking_participate, s.ranking_nickname, s.ranking_withdrawn_at
+    into v_sitting, v_mode, v_complete, v_sit_participate, v_sit_nickname, v_sit_withdrawn
   from public.exam_sitting_steps st
   join public.exam_sittings s on s.id = st.sitting_id
   where st.attempt_id = p_attempt_id;
@@ -1419,7 +1443,33 @@ begin
     return;
   end if;
 
-  -- Consent is frozen at start. Temporary sitting incompleteness is not itself a decision.
+  -- Full sittings freeze consent and nickname from the sitting start snapshot.
+  -- Later live participation changes are ignored. Temporary incompleteness is not a decision.
+  if v_sitting is not null and v_mode = 'full' then
+    v_problem := public.ranking_nickname_problem(v_attempt.student_id, v_sit_nickname);
+    v_hash := public.ranking_conditions_hash(p_attempt_id);
+    if v_sit_participate is not true
+       or v_sit_withdrawn is not null
+       or v_problem is not null
+       or v_hash is null
+    then
+      update public.exam_attempts set ranking_opt_in = false where id = p_attempt_id;
+      return;
+    end if;
+    if v_complete is not true then
+      update public.exam_attempts
+      set ranking_nickname = public.ranking_normalize_nickname(v_sit_nickname),
+          ranking_conditions_hash = v_hash
+      where id = p_attempt_id;
+      return;
+    end if;
+    update public.exam_attempts
+    set ranking_opt_in = true,
+        ranking_nickname = public.ranking_normalize_nickname(v_sit_nickname),
+        ranking_conditions_hash = v_hash
+    where id = p_attempt_id;
+    return;
+  end if;
 
   begin
     perform public.ranking_set_lock_timeout();
@@ -1441,11 +1491,6 @@ begin
      or v_hash is null
   then
     update public.exam_attempts set ranking_opt_in = false where id = p_attempt_id;
-    return;
-  end if;
-
-  -- An unfinished full sitting stays undecided so completion can record the start-time consent.
-  if v_sitting is not null and v_mode = 'full' and v_complete is not true then
     return;
   end if;
 

@@ -329,8 +329,190 @@ test("a consented unfinished full sitting stays ranking-undecided", async () => 
       [groupId, "78787878-1010-4101-8101-787878787878"],
     );
     const attemptId = (started.rows[0]?.payload as { attemptId: string }).attemptId;
-    const sitting = await client.query("select ranking_opt_in from public.exam_attempts where id=$1", [attemptId]);
+    const sitting = await client.query(
+      "select ranking_opt_in, ranking_nickname from public.exam_attempts where id=$1",
+      [attemptId],
+    );
     assert.equal(sitting.rows[0]?.ranking_opt_in, null);
+    assert.equal(sitting.rows[0]?.ranking_nickname, "Org Rank");
+    const snapshot = await client.query(
+      `select ranking_participate, ranking_nickname from public.exam_sittings
+       where student_id=$1 and group_id=$2 and mode='full'`,
+      [STUDENT_ID, groupId],
+    );
+    assert.equal(snapshot.rows[0]?.ranking_participate, true);
+    assert.equal(snapshot.rows[0]?.ranking_nickname, "Org Rank");
+  });
+  if (result === "skipped") return;
+});
+
+test("official full sitting freezes ranking consent, nickname and withdrawal at start", async () => {
+  const result = await withFixture(async (client) => {
+    await client.query("update public.exam_papers set status='published' where id = any($1)", [[PART_A, PART_B, THEORY]]);
+    const groupId = await confirmGroup(client);
+    await client.query("update public.ranking_settings set launch_at = now() - interval '1 day' where singleton");
+    await client.query(
+      `insert into public.student_ranking_participation(student_id, participate, nickname)
+       values ($1, true, 'Start Nick')`,
+      [STUDENT_ID],
+    );
+    await actAs(client, STUDENT_ID);
+    const started = await client.query(
+      "select public.student_start_exam_sitting($1,'full',null,$2) as payload",
+      [groupId, "78787878-2020-4202-8202-787878787878"],
+    );
+    const sittingId = (started.rows[0]?.payload as { examSittingId: string; attemptId: string }).examSittingId;
+    const attemptA = (started.rows[0]?.payload as { attemptId: string }).attemptId;
+    const afterStart = await client.query(
+      "select ranking_opt_in, ranking_nickname from public.exam_attempts where id=$1",
+      [attemptA],
+    );
+    assert.equal(afterStart.rows[0]?.ranking_opt_in, null);
+    assert.equal(afterStart.rows[0]?.ranking_nickname, "Start Nick");
+
+    await client.query(
+      "update public.student_ranking_participation set nickname='Changed Nick' where student_id=$1",
+      [STUDENT_ID],
+    );
+    await client.query("select public.student_learning_submit($1, null)", [attemptA]);
+    const afterA = await client.query(
+      "select ranking_opt_in, ranking_nickname from public.exam_attempts where id=$1",
+      [attemptA],
+    );
+    assert.equal(afterA.rows[0]?.ranking_opt_in, null);
+    assert.equal(afterA.rows[0]?.ranking_nickname, "Start Nick");
+
+    const continuedB = await client.query(
+      "select public.student_continue_exam_sitting($1,$2) as payload",
+      [attemptA, "78787878-2020-4202-8202-787878787879"],
+    );
+    const attemptB = (continuedB.rows[0]?.payload as { attemptId: string }).attemptId;
+    const afterB = await client.query(
+      "select ranking_opt_in, ranking_nickname from public.exam_attempts where id=$1",
+      [attemptB],
+    );
+    assert.equal(afterB.rows[0]?.ranking_opt_in, null);
+    assert.equal(afterB.rows[0]?.ranking_nickname, "Start Nick");
+
+    await client.query(
+      `update public.student_ranking_participation
+       set participate=false, withdrawn_at=now(), last_withdrawal_at=now()
+       where student_id=$1`,
+      [STUDENT_ID],
+    );
+    await client.query("select public.student_learning_submit($1, null)", [attemptB]);
+    const continuedC = await client.query(
+      "select public.student_continue_exam_sitting($1,$2) as payload",
+      [attemptB, "78787878-2020-4202-8202-787878787880"],
+    );
+    const attemptC = (continuedC.rows[0]?.payload as { attemptId: string }).attemptId;
+    await client.query("select public.student_learning_submit($1, null)", [attemptC]);
+
+    const completed = await client.query(
+      `select st.component_key, ea.ranking_opt_in, ea.ranking_nickname, s.status
+       from public.exam_sitting_steps st
+       join public.exam_attempts ea on ea.id=st.attempt_id
+       join public.exam_sittings s on s.id=st.sitting_id
+       where st.sitting_id=$1
+       order by st.component_order`,
+      [sittingId],
+    );
+    assert.equal(completed.rows[0]?.status, "completed");
+    assert.equal(completed.rows[0]?.ranking_opt_in, true);
+    assert.equal(completed.rows[0]?.ranking_nickname, "Start Nick");
+    assert.equal(completed.rows[1]?.ranking_opt_in, true);
+    assert.equal(completed.rows[1]?.ranking_nickname, "Start Nick");
+    assert.equal(completed.rows[2]?.ranking_opt_in, false);
+
+    const entries = await client.query(
+      `select nickname_frozen, hidden_by_withdrawal
+       from public.ranking_entries where student_id=$1`,
+      [STUDENT_ID],
+    );
+    assert.ok(entries.rows.length >= 1, "start-time consent still records official objective components");
+    assert.equal(entries.rows.every((row) => row.nickname_frozen === "Start Nick"), true);
+    assert.equal(entries.rows.every((row) => row.hidden_by_withdrawal === true), true);
+
+    await client.query(
+      `update public.student_ranking_participation
+       set participate=false, nickname='Start Nick', withdrawn_at=null
+       where student_id=$1`,
+      [STUDENT_ID],
+    );
+    const inverse = await client.query(
+      "select public.student_start_exam_sitting($1,'full',null,$2) as payload",
+      [groupId, "78787878-3030-4303-8303-787878787878"],
+    );
+    const inverseSitting = (inverse.rows[0]?.payload as { examSittingId: string; attemptId: string }).examSittingId;
+    const inverseA = (inverse.rows[0]?.payload as { attemptId: string }).attemptId;
+    const inverseStart = await client.query(
+      "select ranking_opt_in from public.exam_attempts where id=$1",
+      [inverseA],
+    );
+    assert.equal(inverseStart.rows[0]?.ranking_opt_in, false);
+    await client.query(
+      `update public.student_ranking_participation
+       set participate=true, nickname='Late Nick', withdrawn_at=null
+       where student_id=$1`,
+      [STUDENT_ID],
+    );
+    await client.query("select public.student_learning_submit($1, null)", [inverseA]);
+    const inverseB = ((await client.query(
+      "select public.student_continue_exam_sitting($1,$2) as payload",
+      [inverseA, "78787878-3030-4303-8303-787878787879"],
+    )).rows[0]?.payload as { attemptId: string }).attemptId;
+    await client.query("select public.student_learning_submit($1, null)", [inverseB]);
+    const inverseC = ((await client.query(
+      "select public.student_continue_exam_sitting($1,$2) as payload",
+      [inverseB, "78787878-3030-4303-8303-787878787880"],
+    )).rows[0]?.payload as { attemptId: string }).attemptId;
+    await client.query("select public.student_learning_submit($1, null)", [inverseC]);
+    const inverseDone = await client.query(
+      `select ea.ranking_opt_in, ea.ranking_nickname
+       from public.exam_sitting_steps st
+       join public.exam_attempts ea on ea.id=st.attempt_id
+       where st.sitting_id=$1
+       order by st.component_order`,
+      [inverseSitting],
+    );
+    assert.equal(inverseDone.rows.every((row) => row.ranking_opt_in === false), true);
+    assert.equal(inverseDone.rows.every((row) => row.ranking_nickname == null), true);
+  });
+  if (result === "skipped") return;
+});
+
+test("standalone official ranking freeze still uses start-time participation", async () => {
+  const result = await withFixture(async (client) => {
+    await client.query("update public.exam_papers set status='published' where id=$1", [PART_A]);
+    await client.query("update public.ranking_settings set launch_at = now() - interval '1 day' where singleton");
+    await client.query(
+      `insert into public.student_ranking_participation(student_id, participate, nickname)
+       values ($1, true, 'Solo Nick')`,
+      [STUDENT_ID],
+    );
+    await actAs(client, STUDENT_ID);
+    const started = await client.query(
+      "select public.student_start_past_paper($1,$2,null,null) as payload",
+      [PART_A, "78787878-4040-4404-8404-787878787878"],
+    );
+    const attemptId = String((started.rows[0]?.payload as { attemptId: string }).attemptId);
+    const frozen = await client.query(
+      "select ranking_opt_in, ranking_nickname from public.exam_attempts where id=$1",
+      [attemptId],
+    );
+    assert.equal(frozen.rows[0]?.ranking_opt_in, true);
+    assert.equal(frozen.rows[0]?.ranking_nickname, "Solo Nick");
+    await client.query(
+      "update public.student_ranking_participation set nickname='Later Nick' where student_id=$1",
+      [STUDENT_ID],
+    );
+    await client.query("select public.ranking_freeze_attempt($1)", [attemptId]);
+    const kept = await client.query(
+      "select ranking_opt_in, ranking_nickname from public.exam_attempts where id=$1",
+      [attemptId],
+    );
+    assert.equal(kept.rows[0]?.ranking_opt_in, true);
+    assert.equal(kept.rows[0]?.ranking_nickname, "Solo Nick");
   });
   if (result === "skipped") return;
 });
