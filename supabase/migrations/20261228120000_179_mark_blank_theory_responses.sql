@@ -1,3 +1,52 @@
+-- Private marking material must never be embedded in the student-visible snapshot.
+create table public.theory_attempt_marking_inputs (
+  attempt_question_id uuid primary key references public.attempt_questions(id) on delete cascade,
+  question_revision text not null,
+  scheme jsonb not null,
+  guide jsonb,
+  has_explicit_guide boolean not null,
+  reference jsonb not null
+);
+alter table public.theory_attempt_marking_inputs enable row level security;
+revoke all on public.theory_attempt_marking_inputs from public, anon, authenticated;
+
+create function public.freeze_theory_attempt_marking_input()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_question public.questions%rowtype;
+  v_guide public.theory_auto_guides%rowtype;
+  v_revision text;
+  v_snapshot_revision text;
+begin
+  select * into v_question from public.questions where id = new.question_id;
+  if not found or v_question.question_type <> 'theory' then return new; end if;
+  v_revision := public.theory_auto_content_revision(v_question.question_text, v_question.version,
+    public.theory_delivery_nodes(new.question_id));
+  v_snapshot_revision := public.theory_auto_content_revision(new.question_snapshot->>'questionText',
+    nullif(new.question_snapshot->>'version', '')::integer, new.question_snapshot->'nodes');
+  select * into v_guide from public.theory_auto_guides where question_id = new.question_id;
+  insert into public.theory_attempt_marking_inputs (
+    attempt_question_id, question_revision, scheme, guide, has_explicit_guide, reference
+  ) values (
+    new.id, v_revision, public.theory_assessment_scheme(new.question_snapshot, new.maximum_marks),
+    case when v_guide.enabled and v_guide.approved_revision = v_guide.content_revision
+      and v_guide.answer_kind = 'typed' then to_jsonb(v_guide) end,
+    v_guide.question_id is not null,
+    case when v_revision = v_snapshot_revision then public.theory_auto_resolve_reference(new.question_id)
+      else jsonb_build_object('ok', false, 'issue', 'question_changed') end
+  );
+  return new;
+end;
+$$;
+revoke all on function public.freeze_theory_attempt_marking_input() from public, anon, authenticated;
+create trigger freeze_theory_attempt_marking_input
+after insert on public.attempt_questions for each row
+execute function public.freeze_theory_attempt_marking_input();
+
 -- Mark selected blank theory responses at submission without dispatching a provider.
 -- Keep the existing assessment release and moderation requirements.
 create or replace function public.theory_auto_enqueue_attempt(p_attempt_id uuid)
@@ -26,6 +75,7 @@ declare
   v_reference jsonb;
   v_default_guide jsonb;
   v_default_criteria jsonb;
+  v_input public.theory_attempt_marking_inputs%rowtype;
   v_part record;
   v_part_sum numeric;
 begin
@@ -48,10 +98,18 @@ begin
     v_reason := null;
     v_default_guide := null;
     v_guide := null;
-    select * into v_guide from public.theory_auto_guides g
-    where g.question_id = v_row.question_id and g.enabled = true and g.approved_revision = g.content_revision and g.answer_kind = 'typed';
-    select * into v_question from public.questions where id = v_row.question_id;
-    v_scheme := public.theory_assessment_scheme(v_row.question_snapshot, v_row.maximum_marks);
+    select * into v_input from public.theory_attempt_marking_inputs where attempt_question_id = v_row.id;
+    if found then
+      v_guide := jsonb_populate_record(null::public.theory_auto_guides, v_input.guide);
+      v_scheme := v_input.scheme;
+      v_live_revision := v_input.question_revision;
+    else
+      select * into v_guide from public.theory_auto_guides g
+      where g.question_id = v_row.question_id and g.enabled = true and g.approved_revision = g.content_revision and g.answer_kind = 'typed';
+      select * into v_question from public.questions where id = v_row.question_id;
+      v_scheme := public.theory_assessment_scheme(v_row.question_snapshot, v_row.maximum_marks);
+      v_live_revision := public.theory_auto_content_revision(v_question.question_text, v_question.version, public.theory_delivery_nodes(v_row.question_id));
+    end if;
     -- Only a known typed response shape may be treated as blank. Unknown media
     -- or malformed responses must continue through the existing review path.
     v_blank := false;
@@ -67,7 +125,7 @@ begin
     if v_blank and (v_scheme->>'mode') not in ('unconfigured', 'conflict')
         and coalesce((v_scheme->>'maximum')::numeric, 0) > 0
         and jsonb_array_length(coalesce(v_scheme->'targets', '[]'::jsonb)) > 0
-        and not exists (select 1 from public.theory_auto_jobs where attempt_question_id = v_row.id)
+        and not exists (select 1 from public.theory_auto_jobs where attempt_question_id = v_row.id and status <> 'superseded')
         and not exists (select 1 from public.theory_assessment_marks where attempt_question_id = v_row.id)
         and not exists (select 1 from public.theory_assessment_questions where attempt_question_id = v_row.id) then
       select jsonb_build_object(
@@ -79,7 +137,7 @@ begin
         operation_id, attempt_id, attempt_question_id, question_id, guide_revision,
         snapshot, status, result, awarded_total, maximum_total
       ) values (
-        v_operation, p_attempt_id, v_row.id, v_row.question_id, 'none',
+        v_operation, p_attempt_id, v_row.id, v_row.question_id, repeat('0', 64),
         jsonb_build_object('scheme', v_scheme, 'zeroReason', 'unanswered'),
         'successful', v_zero, 0, (v_scheme->>'maximum')::numeric
       )
@@ -88,7 +146,7 @@ begin
       if found then
         insert into public.theory_auto_operations (
           id, job_id, attempt_question_id, guide_revision, status, completed_at, outcome
-        ) values (v_operation, v_job.id, v_row.id, 'none', 'successful', clock_timestamp(),
+        ) values (v_operation, v_job.id, v_row.id, v_job.guide_revision, 'successful', clock_timestamp(),
           jsonb_build_object('reason', 'unanswered', 'providerCalled', false));
         perform public.theory_auto_apply_success(v_job, v_zero);
         v_count := v_count + 1;
@@ -98,19 +156,18 @@ begin
     if v_blank and exists (select 1 from public.theory_auto_jobs where attempt_question_id = v_row.id) then
       continue;
     end if;
-    v_live_revision := public.theory_auto_content_revision(v_question.question_text, v_question.version, public.theory_delivery_nodes(v_row.question_id));
     v_snapshot_revision := public.theory_auto_content_revision(
       v_row.question_snapshot ->> 'questionText',
       nullif(v_row.question_snapshot ->> 'version', '')::integer,
       v_row.question_snapshot -> 'nodes'
     );
     if v_guide.question_id is null
-        and not exists (select 1 from public.theory_auto_guides where question_id = v_row.question_id)
+        and v_input.attempt_question_id is not null and not v_input.has_explicit_guide
         and v_live_revision is not null and v_snapshot_revision = v_live_revision
         and v_scheme->>'mode' in ('whole', 'parts')
         and (v_scheme->>'maximum')::numeric > 0
         and jsonb_typeof(coalesce(v_row.theory_responses, '{}'::jsonb)) = 'object' then
-      v_reference := public.theory_auto_resolve_reference(v_row.question_id);
+      v_reference := v_input.reference;
       if not exists (
         select 1 from jsonb_each(coalesce(v_row.theory_responses, '{}'::jsonb)) entry
         where jsonb_typeof(entry.value) <> 'object'
@@ -475,3 +532,66 @@ $$;
 
 revoke all on function public.student_theory_auto_state(uuid) from public, anon;
 grant execute on function public.student_theory_auto_state(uuid) to authenticated;
+
+-- Explicit recovery only for entirely blank, unmarked attempts with no
+-- dispatched provider calls. Preserve prior job records for audit.
+create function public.admin_recover_blank_theory_assessment(p_attempt_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+set lock_timeout = '5s'
+as $$
+declare
+  v_actor uuid := auth.uid();
+begin
+  if v_actor is null or not public.admin_has_permission('assessments.mark') then
+    raise exception 'AUTO_MARK_FORBIDDEN' using errcode = '42501';
+  end if;
+  perform 1 from public.exam_attempts where id = p_attempt_id
+    and status in ('submitted', 'auto_submitted')
+    and practice_setup->>'questionType' = 'theory' for update;
+  if not found or exists (
+    select 1 from public.theory_assessments where attempt_id = p_attempt_id and status = 'marked'
+  ) or exists (
+    select 1 from public.theory_assessment_marks m join public.attempt_questions aq on aq.id = m.attempt_question_id
+    where aq.attempt_id = p_attempt_id
+  ) or exists (
+    select 1 from public.theory_assessment_questions where attempt_id = p_attempt_id
+  ) then
+    raise exception 'AUTO_RECOVERY_INELIGIBLE' using errcode = 'P0001';
+  end if;
+  perform 1 from public.theory_auto_jobs where attempt_id = p_attempt_id order by id for update;
+  if exists (
+    select 1 from public.theory_auto_jobs where attempt_id = p_attempt_id
+      and (status <> 'needs_review' or dispatched_at is not null)
+  ) or exists (
+    select 1 from public.attempt_questions aq
+    join public.attempt_answers a on a.attempt_question_id = aq.id
+    where aq.attempt_id = p_attempt_id and aq.selected_for_submission
+      and (jsonb_typeof(coalesce(a.theory_responses, '{}'::jsonb)) <> 'object' or exists (
+        select 1 from jsonb_each(case when jsonb_typeof(a.theory_responses) = 'object'
+          then a.theory_responses else '{}'::jsonb end) entry
+        where jsonb_typeof(entry.value) <> 'object'
+          or (entry.value ? 'text' and jsonb_typeof(entry.value->'text') is distinct from 'string')
+          or coalesce(entry.value->>'text', '') ~ '[^[:space:]]'
+          or (entry.value - 'text' - 'revision' - 'savedAt') <> '{}'::jsonb
+      ))
+  ) then
+    raise exception 'AUTO_RECOVERY_INELIGIBLE' using errcode = 'P0001';
+  end if;
+  update public.theory_auto_jobs set status = 'superseded', updated_at = now() where attempt_id = p_attempt_id;
+  perform public.theory_auto_enqueue_attempt(p_attempt_id);
+  if not exists (
+    select 1 from public.theory_assessments where attempt_id = p_attempt_id and status = 'marked'
+      and released_automatically and awarded_total = 0
+  ) then
+    raise exception 'AUTO_RECOVERY_INELIGIBLE' using errcode = 'P0001';
+  end if;
+  perform public.admin_write_audit(v_actor, 'recover_blank_theory_assessment', 'exam_attempt',
+    p_attempt_id, jsonb_build_object('origin', 'deterministic_blank'));
+  return true;
+end;
+$$;
+revoke all on function public.admin_recover_blank_theory_assessment(uuid) from public, anon;
+grant execute on function public.admin_recover_blank_theory_assessment(uuid) to authenticated;

@@ -211,6 +211,8 @@ test("organised creation applies explicit provenance through the audited classif
 
 test("blank theory submission releases a system-attributed zero without provider dispatch", async (t) => {
   const result = await withFixture(async (client) => {
+    await client.query("update public.exam_paper_questions set marks = 10 where paper_id = $1", [THEORY]);
+    await client.query("update public.questions set model_answer = 'Original reference' where id = (select question_id from public.exam_paper_questions where paper_id = $1)", [THEORY]);
     await client.query("update public.exam_papers set status = 'published' where id = $1", [THEORY]);
     await actAs(client, STUDENT_ID);
     const started = await client.query(
@@ -219,7 +221,12 @@ test("blank theory submission releases a system-attributed zero without provider
     );
     const attemptId = (started.rows[0]?.payload as { attemptId?: string } | undefined)?.attemptId;
     assert.ok(attemptId);
-    await client.query("update public.attempt_questions set maximum_marks = 10 where attempt_id = $1", [attemptId]);
+    await client.query("update public.questions set model_answer = 'Later edit' where id = (select question_id from public.exam_paper_questions where paper_id = $1)", [THEORY]);
+    const frozen = await client.query(
+      "select f.reference->>'referenceAnswer' as reference from public.theory_attempt_marking_inputs f join public.attempt_questions aq on aq.id = f.attempt_question_id where aq.attempt_id = $1",
+      [attemptId],
+    );
+    assert.equal(frozen.rows[0]?.reference, "Original reference");
     await client.query("select public.student_learning_submit($1, null)", [attemptId]);
     const mark = await client.query(
       "select status, awarded_total, maximum_total, assessed_by, released_automatically from public.theory_assessments where attempt_id = $1",
@@ -235,6 +242,9 @@ test("blank theory submission releases a system-attributed zero without provider
     assert.deepEqual(operations.rows, [{ status: "successful", dispatched_at: null }]);
     const audit = await client.query("select attempt_id from public.theory_automatic_releases where attempt_id = $1", [attemptId]);
     assert.equal(audit.rows.length, 1);
+    await expectError(client, "select public.admin_recover_blank_theory_assessment($1)", [attemptId], /AUTO_MARK_FORBIDDEN/);
+    await actAs(client, ADMIN_ID);
+    await expectError(client, "select public.admin_recover_blank_theory_assessment($1)", [attemptId], /AUTO_RECOVERY_INELIGIBLE/);
   });
   if (result === "skipped") t.skip("requires a disposable local database");
 });
