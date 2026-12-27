@@ -184,6 +184,8 @@ declare
   v_association jsonb;
   v_candidates uuid[];
   v_number text;
+  v_source text := nullif(btrim(payload->>'source_classification'), '');
+  v_classified jsonb;
 begin
   if auth.uid() is null or not public.admin_has_permission('content.edit') then
     raise exception 'ADMIN_PERMISSION_DENIED' using errcode = '42501';
@@ -222,9 +224,6 @@ begin
       return v_candidates[1];
     end if;
   end if;
-  if nullif(btrim(payload->>'source_classification'), '') is not null then
-    raise exception 'EXAM_GROUP_DESTINATION_NOT_DRAFT' using errcode = 'P0001';
-  end if;
   v_number := case p_component_key
     when 'p1_part_a' then '1A' when 'p1_part_b' then '1B' when 'p1_complete' then '1'
     when 'objective' then '1' when 'p2_complete' then '2' when 'theory' then '2'
@@ -233,6 +232,13 @@ begin
     payload := payload || jsonb_build_object('paper_number', v_number);
   end if;
   v_id := public.admin_save_exam_paper(payload);
+  if v_source is not null then
+    v_classified := public.admin_set_exam_paper_source_classification(array[v_id], v_source);
+    if coalesce((v_classified->>'updated')::integer, 0)
+        + coalesce((v_classified->>'unchanged')::integer, 0) <> 1 then
+      raise exception 'EXAM_GROUP_SOURCE_FAILED' using errcode = 'P0001';
+    end if;
+  end if;
   v_association := public.admin_organise_exam_component(v_id, p_profile_key, p_expected_components,
     p_component_key, p_component_label, p_component_order);
   if v_association->>'ok' is distinct from 'true' or v_association->>'groupId' is null then

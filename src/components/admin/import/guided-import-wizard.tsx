@@ -7,7 +7,7 @@ import { ArrowLeft, ArrowRight, Check, FileUp, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 
 import { AdminSelect } from "@/components/admin/content/admin-select";
 import { ConfirmDialog } from "@/components/admin/content/exam-paper-ui";
@@ -87,6 +87,17 @@ const EXAMS = [
 ];
 
 const SESSION_VALUES = ["may_june", "nov_dec", "custom"] as const;
+
+function subscribeImportProgress(listener: () => void) {
+  window.addEventListener("eps-import-progress", listener);
+  return () => window.removeEventListener("eps-import-progress", listener);
+}
+
+function readImportProgress(key: string) {
+  try { return sessionStorage.getItem(key); } catch { return null; }
+}
+
+const emptyImportProgress = () => null;
 
 const DOCUMENT_CONTENT_TYPES = [
   { value: "objective", label: "Objective" },
@@ -245,8 +256,17 @@ export function GuidedImportWizard({
   const targetPaperId = active.id === initialPaperId ? targetPaper?.id || examPaperId || null : null;
   const recoveryKey = targetPaperId || active.id;
   const workspaceKey = `eps.import.workspace.${JSON.stringify([initialTargetPaper?.id || examPaperId || "", active.country, active.subjectId, active.exam, active.year, active.session])}`;
-  const workspaceBatchIds = workspace?.key === workspaceKey ? workspace.batchIds : [];
-  const recoveryBatchId = recovery?.key === recoveryKey ? recovery.batchId : null;
+  const storedWorkspace = useSyncExternalStore(subscribeImportProgress, () => readImportProgress(workspaceKey), emptyImportProgress);
+  const storedRecovery = useSyncExternalStore(subscribeImportProgress, () => readImportProgress(`eps.import.lastBatch.${recoveryKey}`), emptyImportProgress);
+  const rememberedBatchIds = useMemo(() => {
+    try {
+      const stored: unknown = JSON.parse(storedWorkspace ?? "[]");
+      return Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id)).slice(-12) : [];
+    } catch { return []; }
+  }, [storedWorkspace]);
+  const workspaceBatchIds = workspace?.key === workspaceKey ? workspace.batchIds : rememberedBatchIds;
+  const recoveryBatchId = recovery?.key === recoveryKey ? recovery.batchId
+    : storedRecovery && /^[0-9a-f-]{36}$/i.test(storedRecovery) ? storedRecovery : null;
 
   const rememberBatch = (batchId: string) => {
     setRecovery({ key: recoveryKey, batchId });
@@ -255,31 +275,12 @@ export function GuidedImportWizard({
       const next = [...new Set([...workspaceBatchIds, batchId])].slice(-12);
       setWorkspace({ key: workspaceKey, batchIds: next });
       sessionStorage.setItem(workspaceKey, JSON.stringify(next));
+      window.dispatchEvent(new Event("eps-import-progress"));
     } catch {
       /* private mode */
     }
   };
 
-  useEffect(() => {
-    try {
-      const stored: unknown = JSON.parse(sessionStorage.getItem(workspaceKey) ?? "[]");
-      if (Array.isArray(stored)) setWorkspace({
-        key: workspaceKey,
-        batchIds: stored.filter((id): id is string => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id)).slice(-12),
-      });
-    } catch {
-      // Uploaded batches remain available in the Import Centre history.
-    }
-  }, [workspaceKey]);
-
-  useEffect(() => {
-    try {
-      const stored = sessionStorage.getItem(`eps.import.lastBatch.${recoveryKey}`);
-      if (stored && /^[0-9a-f-]{36}$/i.test(stored)) setRecovery({ key: recoveryKey, batchId: stored });
-    } catch {
-      /* private mode */
-    }
-  }, [recoveryKey]);
   const targetLabel = targetPaper
     ? [
         targetPaper.subjectName,
@@ -565,7 +566,7 @@ export function GuidedImportWizard({
         if (papers.length > 1) return;
         // Soft refresh before push raced Review load and wiped wizard recovery state.
         // A full navigation avoids a soft-navigation race with the review load.
-        window.location.assign(`${adminRoutes.questions}/import/${questionBatchId}`);
+        window.location.assign(new URL(`${adminRoutes.questions}/import/${questionBatchId}`, window.location.origin));
       } catch {
         if (questionBatchId) {
           rememberBatch(questionBatchId);

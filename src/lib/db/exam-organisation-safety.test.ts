@@ -188,6 +188,27 @@ test("an import reuses its confirmed draft destination without changing provenan
   if (result === "skipped") t.skip("requires a disposable local database");
 });
 
+test("organised creation applies explicit provenance through the audited classification RPC", async (t) => {
+  const result = await withFixture(async (client) => {
+    await actAs(client, ADMIN_ID);
+    const sql = `select public.admin_save_organised_exam_paper(
+      jsonb_build_object('subject_id', subject_id, 'year', 2018, 'session', session,
+        'country_code', country_code, 'exam_body', exam_body, 'examination', examination,
+        'paper_type', paper_type, 'source_classification', $2::text),
+      'english_language', array['p1_part_a','p1_part_b','p2_complete'],
+      'p1_part_a', 'Ignored', 1, true
+    ) as id from public.exam_papers where id = $1`;
+    await expectError(client, sql, [PART_A, "unknown"], /PAPER_SOURCE_INVALID/);
+    const first = await client.query(sql, [PART_A, "practice_adaptation"]);
+    const repeat = await client.query(sql, [PART_A, "practice_adaptation"]);
+    assert.ok(first.rows[0]?.id);
+    assert.equal(repeat.rows[0]?.id, first.rows[0]?.id);
+    const paper = await client.query("select source_classification from public.exam_papers where id = $1", [first.rows[0]?.id]);
+    assert.equal(paper.rows[0]?.source_classification, "practice_adaptation");
+  });
+  if (result === "skipped") t.skip("requires a disposable local database");
+});
+
 async function confirmGroup(client: SqlClient) {
   await actAs(client, ADMIN_ID);
   const result = await client.query(
