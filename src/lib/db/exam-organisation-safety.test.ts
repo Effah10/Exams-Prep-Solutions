@@ -267,7 +267,7 @@ test("mixed theory releases only after section B closes and excludes objective m
       "insert into public.attempt_questions(attempt_id, question_id, display_order, question_snapshot, maximum_marks, selected_for_submission) select $1, question_id, 99, jsonb_build_object('questionType', 'objective'), 1, true from public.exam_paper_questions where paper_id = $2",
       [attemptId, PART_A],
     );
-    await client.query("select public.student_learning_submit($1, null)", [attemptId]);
+    await client.query("select public.student_learning_submit($1, 'B')", [attemptId]);
     const state = await client.query("select public.student_theory_auto_state($1) as payload", [attemptId]);
     const payload = state.rows[0]?.payload as { phase: string; submitted: number; completed: number };
     assert.deepEqual([payload.phase, payload.submitted, payload.completed], ["complete", 1, 1]);
