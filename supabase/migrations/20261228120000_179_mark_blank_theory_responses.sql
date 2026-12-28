@@ -80,7 +80,7 @@ declare
   v_part_sum numeric;
 begin
   select * into v_attempt from public.exam_attempts where id = p_attempt_id for update;
-  if not found or coalesce(v_attempt.practice_setup ->> 'questionType', '') is distinct from 'theory' then
+  if not found or not public.theory_marking_attempt_eligible(v_attempt) then
     return 0;
   end if;
   if v_attempt.status not in ('submitted', 'auto_submitted')
@@ -93,6 +93,7 @@ begin
     from public.attempt_questions aq
     left join public.attempt_answers aa on aa.attempt_question_id = aq.id
     where aq.attempt_id = p_attempt_id and aq.selected_for_submission
+      and aq.question_snapshot->>'questionType' = 'theory'
     order by aq.display_order
   loop
     v_reason := null;
@@ -342,7 +343,21 @@ begin
   end if;
 
   -- Compulsory/optional selection must be complete before any automatic release.
-  if not public.student_theory_selection_ready(p_attempt_id) then
+  if exists (
+    select 1 from public.exam_attempts a where a.id = p_attempt_id and (
+      (a.practice_setup->>'questionType' = 'theory' and not public.student_theory_selection_ready(a.id))
+      or (a.paper_snapshot->>'mixedTheorySelectionVersion' = '1' and exists (
+        select 1
+        from jsonb_array_elements(public.mixed_theory_selection_sections(a.paper_snapshot)) s(section)
+        where (s.section->>'pick')::integer is distinct from (
+          select count(*)::integer from public.attempt_questions aq
+          where aq.attempt_id = a.id and aq.selected_for_submission
+            and aq.question_snapshot->>'questionType' = 'theory'
+            and (s.section->'questionIds') ? aq.question_id::text
+        )
+      ))
+    )
+  ) then
     return false;
   end if;
 
@@ -352,6 +367,7 @@ begin
     from public.attempt_questions aq
     where aq.attempt_id = p_attempt_id
       and aq.selected_for_submission
+      and aq.question_snapshot->>'questionType' = 'theory'
       and aq.id is distinct from p_assume_satisfied
       and not public.theory_auto_question_satisfied(aq.id)
   ) into v_ready;
@@ -363,6 +379,7 @@ begin
     select aq.id, aq.question_snapshot, aq.maximum_marks
     from public.attempt_questions aq
     where aq.attempt_id = p_attempt_id and aq.selected_for_submission
+      and aq.question_snapshot->>'questionType' = 'theory'
   loop
     v_scheme := public.theory_assessment_scheme(v_mark.question_snapshot, v_mark.maximum_marks);
     if coalesce(v_scheme->>'mode', 'unconfigured') in ('unconfigured', 'conflict')
@@ -395,7 +412,8 @@ begin
   select m.updated_by into v_human
   from public.theory_assessment_marks m
   join public.attempt_questions aq on aq.id = m.attempt_question_id
-  where aq.attempt_id = p_attempt_id and aq.selected_for_submission and m.updated_by is not null
+  where aq.attempt_id = p_attempt_id and aq.selected_for_submission
+      and aq.question_snapshot->>'questionType' = 'theory' and m.updated_by is not null
   order by coalesce(m.updated_by = p_approver, false) desc, m.updated_at desc, m.updated_by
   limit 1;
 
@@ -455,7 +473,7 @@ begin
     raise exception 'PRACTICE_NOT_FOUND' using errcode = 'P0002';
   end if;
   if v_attempt.status not in ('submitted', 'auto_submitted') then return null; end if;
-  if coalesce(v_attempt.practice_setup ->> 'questionType', '') is distinct from 'theory' then
+  if not public.theory_marking_attempt_eligible(v_attempt) then
     return null;
   end if;
   select status = 'marked' into v_marked from public.theory_assessments where attempt_id = p_attempt_id;
@@ -470,6 +488,7 @@ begin
       order by j.updated_at desc, j.id desc limit 1
     ) job on true
     where aq.attempt_id = p_attempt_id and aq.selected_for_submission
+      and aq.question_snapshot->>'questionType' = 'theory'
     order by aq.display_order
   loop
     v_submitted := v_submitted + 1;
@@ -517,7 +536,7 @@ begin
     return null;
   end if;
   v_phase := case
-    when v_marked or (v_completed = v_submitted and v_queued = 0 and v_marking = 0 and v_review = 0) then 'complete'
+    when v_marked then 'complete'
     when v_queued > 0 or v_marking > 0 then case when v_completed > 0 then 'partial' else 'marking' end
     when v_review > 0 then case when v_completed > 0 then 'partial' else 'review' end
     else 'review'
@@ -573,6 +592,7 @@ begin
     select 1 from public.attempt_questions aq
     join public.attempt_answers a on a.attempt_question_id = aq.id
     where aq.attempt_id = p_attempt_id and aq.selected_for_submission
+      and aq.question_snapshot->>'questionType' = 'theory'
       and (jsonb_typeof(coalesce(a.theory_responses, '{}'::jsonb)) <> 'object' or exists (
         select 1 from jsonb_each(case when jsonb_typeof(a.theory_responses) = 'object'
           then a.theory_responses else '{}'::jsonb end) entry
@@ -599,3 +619,75 @@ end;
 $$;
 revoke all on function public.admin_recover_blank_theory_assessment(uuid) from public, anon;
 grant execute on function public.admin_recover_blank_theory_assessment(uuid) to authenticated;
+
+create or replace function public.theory_auto_apply_success(p_job public.theory_auto_jobs, p_result jsonb)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_mark record;
+  v_now timestamptz := clock_timestamp();
+begin
+  if exists (
+    select 1 from public.theory_assessments ta
+    where ta.attempt_id = p_job.attempt_id and ta.status = 'marked'
+  ) then
+    raise exception 'AUTO_RESULT_CONFLICT' using errcode = 'P0001';
+  end if;
+  if exists (
+    select 1 from public.theory_assessment_marks m
+    where m.attempt_question_id = p_job.attempt_question_id and m.updated_by is not null
+  ) then
+    raise exception 'AUTO_RESULT_CONFLICT' using errcode = 'P0001';
+  end if;
+
+  insert into public.theory_assessments (attempt_id, status, revision, created_at, updated_at)
+  values (p_job.attempt_id, 'in_progress', 1, v_now, v_now)
+  on conflict (attempt_id) do nothing;
+
+  for v_mark in
+    select key, value::numeric as awarded
+    from jsonb_each_text(coalesce(p_result -> 'nodeMarks', '{}'::jsonb))
+  loop
+    insert into public.theory_assessment_marks (attempt_question_id, node_key, marks_awarded, updated_by, updated_at)
+    values (p_job.attempt_question_id, v_mark.key, v_mark.awarded, null, v_now)
+    on conflict (attempt_question_id, node_key) do update
+    set marks_awarded = excluded.marks_awarded, updated_at = excluded.updated_at
+    where theory_assessment_marks.updated_by is null;
+  end loop;
+
+  if p_result ->> 'feedback' is not null then
+    insert into public.theory_assessment_questions (attempt_question_id, attempt_id, comment, updated_by, updated_at)
+    values (p_job.attempt_question_id, p_job.attempt_id, p_result ->> 'feedback', null, v_now)
+    on conflict (attempt_question_id) do update
+    set comment = excluded.comment, updated_at = excluded.updated_at
+    where theory_assessment_questions.updated_by is null;
+  end if;
+
+  -- Centralize readiness and attribution in the assessment release function.
+  perform public.theory_auto_try_release_attempt(p_job.attempt_id, null, p_job.attempt_question_id);
+end;
+$$;
+
+-- Section B may close in a separate update after the status transition.
+create or replace function public.theory_auto_enqueue_on_submit()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if public.theory_marking_attempt_eligible(new)
+     and not public.theory_marking_attempt_eligible(old) then
+    perform public.theory_auto_enqueue_attempt(new.id);
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger theory_auto_enqueue_on_submit on public.exam_attempts;
+create trigger theory_auto_enqueue_on_submit
+after update of status, active_section, section_b_closed_at on public.exam_attempts
+for each row execute function public.theory_auto_enqueue_on_submit();

@@ -41,7 +41,7 @@ export function TheoryAutoStatus({
       stateRef.current = next;
       setState(next);
       onChangeRef.current?.(next);
-      if ((next.phase === "complete" || next.phase === "partial") && !refreshed.current) {
+      if (next.phase === "complete" && !refreshed.current) {
         refreshed.current = true;
         // Celebration is consumed on the results view after refresh (DB one-shot, not sessionStorage).
         router.refresh();
@@ -91,7 +91,7 @@ export function TheoryAutoStatus({
         stateRef.current = next;
         setState(next);
         onChangeRef.current?.(next);
-        if ((next.phase === "complete" || next.phase === "partial") && !refreshed.current) {
+        if (next.phase === "complete" && !refreshed.current) {
           refreshed.current = true;
           router.refresh();
         }

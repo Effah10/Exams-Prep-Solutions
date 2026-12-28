@@ -9,6 +9,7 @@ import { StartPaperButton } from "@/components/student/past-papers/start-paper-b
 import { pastPaperAttemptHref } from "@/lib/student/past-papers/links";
 import { MixedPastPaperResultsView } from "@/components/student/past-papers/mixed-past-paper-results-view";
 import { PracticeResultsView } from "@/components/student/practice/practice-results-view";
+import { TheoryAutoStatus } from "@/components/student/past-papers/theory-auto-status";
 import { TheoryResultsView } from "@/components/student/past-papers/theory-results-view";
 import { isMixedPastPaperSession, isTheoryPastPaper, skippedSectionB } from "@/lib/student/past-papers/types";
 import { questionLayout, questionTextForLayout } from "@/lib/student/attempt-layout";
