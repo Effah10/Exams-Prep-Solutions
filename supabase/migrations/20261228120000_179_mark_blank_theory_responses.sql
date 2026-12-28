@@ -217,11 +217,15 @@ begin
     elsif (v_scheme ->> 'mode') in ('unconfigured', 'conflict') or (v_scheme ->> 'maximum')::numeric is distinct from v_guide.maximum then
       v_reason := 'allocation_mismatch';
       v_revision := v_guide.content_revision;
-    elsif exists (
-      select 1 from jsonb_each(coalesce(v_row.theory_responses, '{}'::jsonb)) entry
-      where jsonb_typeof(entry.value) = 'object'
-        and (entry.value ? 'attachment' or entry.value ? 'diagram' or entry.value ? 'handwriting')
-    ) then
+    elsif jsonb_typeof(coalesce(v_row.theory_responses, '{}'::jsonb)) <> 'object'
+      or exists (
+        select 1 from jsonb_each(case when jsonb_typeof(v_row.theory_responses) = 'object'
+          then v_row.theory_responses else '{}'::jsonb end) entry
+        where jsonb_typeof(entry.value) <> 'object'
+          or jsonb_typeof(entry.value->'text') is distinct from 'string'
+          or char_length(entry.value->>'text') > 20000
+          or (entry.value - 'text' - 'revision' - 'savedAt') <> '{}'::jsonb
+      ) then
       v_reason := 'unsupported_answer';
       v_revision := v_guide.content_revision;
     elsif v_guide.marking_mode = 'reference' then

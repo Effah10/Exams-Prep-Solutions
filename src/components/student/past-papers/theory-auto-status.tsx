@@ -59,7 +59,7 @@ export function TheoryAutoStatus({
         pollsRef.current += 1;
         setPolls(pollsRef.current);
         if (next) apply(next);
-        if (next && theoryAutoInFlight(next) && pollsRef.current < THEORY_AUTO_POLL_LIMIT) schedule();
+        schedule();
       }, THEORY_AUTO_POLL_MS);
     };
 

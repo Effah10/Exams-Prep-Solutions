@@ -87,7 +87,7 @@ async function withFixture(run: (client: SqlClient) => Promise<void>): Promise<"
          paper_number,duration_minutes,expected_question_count,source_classification,instructions)
        select v.id, s.id, 2016, v.title, v.kind::public.exam_paper_type, 'draft', 'WAEC', 'WASSCE', 'may_june', 'GH',
               v.num, v.duration, 1, 'official_past_paper', v.instructions
-       from (select id from public.subjects where slug = 'english-language' or name ilike '%english%' order by id limit 1) s
+       from (select id from public.subjects where slug = 'english-language') s
        cross join (values
          ($1::uuid, 'Org Part A', 'objective', '1', 60, 'Answer all questions.'),
          ($2::uuid, 'Org Part B', 'objective', '1B', 45, 'Answer all questions.'),
