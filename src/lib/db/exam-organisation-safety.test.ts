@@ -253,19 +253,33 @@ test("mixed theory releases only after section B closes and excludes objective m
   const result = await withFixture(async (client) => {
     await client.query("update public.exam_paper_questions set marks = 10 where paper_id = $1", [THEORY]);
     await client.query("update public.exam_papers set status = 'published' where id = $1", [THEORY]);
+    await client.query("update public.exam_papers set status = 'published' where id = $1", [PART_A]);
     await actAs(client, STUDENT_ID);
     const started = await client.query(
       "select public.student_start_past_paper($1, gen_random_uuid(), null, null) as payload", [THEORY],
     );
     const attemptId = (started.rows[0]?.payload as { attemptId?: string } | undefined)?.attemptId;
     assert.ok(attemptId);
+    const objective = await client.query(
+      "select public.student_start_past_paper($1, gen_random_uuid(), null, null) as payload", [PART_A],
+    );
+    const objectiveId = (objective.rows[0]?.payload as { attemptId?: string } | undefined)?.attemptId;
+    assert.ok(objectiveId);
     await client.query(
-      "update public.exam_attempts set practice_setup = practice_setup || jsonb_build_object('questionType', 'mixed'), section_mode = 'sectioned', active_section = 'B', section_b_expires_at = now() + interval '1 hour' where id = $1",
+      "update public.exam_attempts set practice_setup = practice_setup || jsonb_build_object('questionType', 'mixed', 'actualCount', 2), section_mode = 'sectioned', active_section = 'B', section_b_expires_at = now() + interval '1 hour' where id = $1",
       [attemptId],
     );
     await client.query(
-      "insert into public.attempt_questions(attempt_id, question_id, display_order, question_snapshot, maximum_marks, selected_for_submission) select $1, question_id, 99, jsonb_build_object('questionType', 'objective'), 1, true from public.exam_paper_questions where paper_id = $2",
-      [attemptId, PART_A],
+      `with inserted as (
+        insert into public.attempt_questions(attempt_id, question_id, display_order, question_snapshot, maximum_marks, selected_for_submission)
+        select $1, question_id, 99, question_snapshot, maximum_marks, true
+        from public.attempt_questions where attempt_id = $2 returning id, question_id
+      )
+      insert into public.attempt_answer_keys(attempt_question_id, answer_key_snapshot)
+      select inserted.id, ak.answer_key_snapshot from inserted
+      join public.attempt_questions original on original.attempt_id = $2 and original.question_id = inserted.question_id
+      join public.attempt_answer_keys ak on ak.attempt_question_id = original.id`,
+      [attemptId, objectiveId],
     );
     await client.query("select public.student_learning_submit($1, 'B')", [attemptId]);
     const state = await client.query("select public.student_theory_auto_state($1) as payload", [attemptId]);
