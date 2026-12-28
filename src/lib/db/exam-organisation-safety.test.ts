@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import path from "node:path";
 import test from "node:test";
+import { createAutoFakeProvider, processAutoJobs, type ClaimedAutoJob } from "../ai/theory-assessment/auto-worker.ts";
 import { lockLocalRpcFixture } from "./local-rpc-fixture-lock.ts";
 
 const localUrl = process.env.EPS_LOCAL_DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:55431/postgres";
@@ -283,6 +284,73 @@ test("mixed theory releases only after section B closes and excludes objective m
     assert.deepEqual(assessment.rows, [{ awarded_total: "0.00", maximum_total: "10.00", released_automatically: true }]);
   });
   if (result === "skipped") t.skip("requires a disposable local database");
+});
+
+test("new workers complete frozen model and provisional jobs through the database", async (t) => {
+  for (const [reference, expected] of [["A supplied answer", "model_answer"], [null, "provisional"], ["x".repeat(20001), "invalid_reference"]] as const) {
+    const result = await withFixture(async (client) => {
+      await client.query("update public.exam_paper_questions set marks = 10 where paper_id = $1", [THEORY]);
+      await client.query(
+        "update public.questions set model_answer = $2 where id = (select question_id from public.exam_paper_questions where paper_id = $1)",
+        [THEORY, reference],
+      );
+      await client.query("update public.exam_papers set status = 'published' where id = $1", [THEORY]);
+      await actAs(client, STUDENT_ID);
+      const started = await client.query(
+        "select public.student_start_past_paper($1, gen_random_uuid(), null, null) as payload", [THEORY],
+      );
+      const attemptId = (started.rows[0]?.payload as { attemptId?: string } | undefined)?.attemptId;
+      assert.ok(attemptId);
+      const question = await client.query("select id, question_snapshot->'nodes'->0->>'key' as key from public.attempt_questions where attempt_id = $1", [attemptId]);
+      await client.query("select public.student_learning_save_theory_response($1, $2, $3, $4, 1)",
+        [attemptId, question.rows[0]?.id, question.rows[0]?.key, "Assess this answer"]);
+      await client.query("select public.student_learning_submit($1, null)", [attemptId]);
+      const job = await client.query(
+        "select status, review_reason, snapshot#>>'{guide,referenceSource}' as source from public.theory_auto_jobs where attempt_id = $1",
+        [attemptId],
+      );
+      if (expected === "invalid_reference") {
+        assert.deepEqual(job.rows, [{ status: "needs_review", review_reason: expected, source: null }]);
+        return;
+      }
+      assert.deepEqual(job.rows, [{ status: "queued", review_reason: null, source: expected }]);
+      const legacy = await client.query("select public.theory_auto_claim_jobs('legacy', 40) as payload");
+      assert.equal((legacy.rows[0]?.payload as ClaimedAutoJob[]).some((item) => item.attemptId === attemptId), false);
+      const run = await processAutoJobs({
+        provider: createAutoFakeProvider(), rollout: true, workerId: "integration-v2", limit: 40,
+        concurrency: 1, budgetMs: 5000, timeoutMs: 1000, maxOutputTokens: 500,
+        store: {
+          async claim(worker, limit) {
+            const claimed = await client.query("select public.theory_auto_claim_jobs_v2($1, $2) as payload", [worker, limit]);
+            type FrozenJob = Omit<ClaimedAutoJob, "snapshot"> & {
+              snapshot: ClaimedAutoJob["snapshot"] & { questionSnapshot: { questionText: string } };
+            };
+            return (claimed.rows[0]?.payload as FrozenJob[])
+              .filter((item) => item.attemptId === attemptId)
+              .map((item) => ({ ...item, snapshot: { ...item.snapshot, question: { text: item.snapshot.questionSnapshot.questionText, parts: [] } } }));
+          },
+          async dispatch(...args) {
+            const row = await client.query("select public.theory_auto_mark_dispatched($1, $2, $3, $4, $5) as payload", args);
+            return row.rows[0]?.payload as { ok: boolean };
+          },
+          async complete(...args) {
+            const row = await client.query("select public.theory_auto_complete_job($1, $2, $3) as payload", args);
+            return row.rows[0]?.payload as { ok: boolean };
+          },
+          async release(...args) {
+            await client.query("select public.theory_auto_release_lease($1, $2, $3)", args);
+          },
+        },
+      });
+      assert.equal(run.providerCalls, 1);
+      const assessment = await client.query(
+        "select ta.status, ta.released_automatically, ea.maximum_score from public.theory_assessments ta join public.exam_attempts ea on ea.id = ta.attempt_id where ta.attempt_id = $1",
+        [attemptId],
+      );
+      assert.deepEqual(assessment.rows, [{ status: "marked", released_automatically: true, maximum_score: "10.00" }]);
+    });
+    if (result === "skipped") { t.skip("requires a disposable local database"); return; }
+  }
 });
 
 async function confirmGroup(client: SqlClient) {

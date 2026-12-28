@@ -21,7 +21,7 @@ function store(): AutoJobStore {
   const admin = createSupabaseAdminClient();
   return {
     async claim(worker, limit) {
-      const { data, error } = await admin.rpc("theory_auto_claim_jobs", { p_worker: worker, p_limit: limit });
+      const { data, error } = await admin.rpc("theory_auto_claim_jobs_v2", { p_worker: worker, p_limit: limit });
       if (error) throw new Error(error.message);
       const rows = Array.isArray(data) ? data : [];
       return rows.flatMap((item): ClaimedAutoJob[] => {

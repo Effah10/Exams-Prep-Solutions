@@ -1,3 +1,68 @@
+-- Validate stored typed responses once, before blank detection or guide selection.
+create function public.theory_auto_responses_valid(p_responses jsonb, p_snapshot jsonb)
+returns boolean language sql immutable set search_path = ''
+as $$
+  select jsonb_typeof(coalesce(p_responses, '{}'::jsonb)) = 'object'
+    and not exists (
+      select 1
+      from jsonb_each(case when jsonb_typeof(p_responses) = 'object'
+        then p_responses else '{}'::jsonb end) entry
+      where jsonb_typeof(entry.value) <> 'object'
+        or jsonb_typeof(entry.value->'text') is distinct from 'string'
+        or char_length(entry.value->>'text') > 20000
+        or (entry.value - 'text' - 'revision' - 'savedAt') <> '{}'::jsonb
+        or (entry.value ? 'revision' and jsonb_typeof(entry.value->'revision') <> 'number')
+        or (entry.value ? 'savedAt' and jsonb_typeof(entry.value->'savedAt') <> 'string')
+        or not exists (
+          select 1 from jsonb_array_elements(case when jsonb_typeof(p_snapshot->'nodes') = 'array'
+            then p_snapshot->'nodes' else '[]'::jsonb end) node
+          where node->>'key' = entry.key and node->'answerable' = 'true'::jsonb
+        )
+    );
+$$;
+revoke all on function public.theory_auto_responses_valid(jsonb, jsonb) from public, anon, authenticated;
+
+create function public.theory_auto_freeze_reference(p_question_id uuid, p_model text)
+returns jsonb language plpgsql stable set search_path = ''
+as $$
+declare
+  v_reference jsonb;
+  v_count integer;
+  v_approved integer;
+  v_invalid integer;
+  v_size integer;
+begin
+  select count(*), count(*) filter (where approval_status = 'approved'),
+    count(*) filter (where approval_status = 'approved' and
+      coalesce(char_length(t.text), 0) not between 1 and 20000),
+    sum(char_length(t.text)) filter (where approval_status = 'approved')
+  into v_count, v_approved, v_invalid, v_size
+  from public.theory_suggested_solutions sol
+  cross join lateral (select btrim(public.theory_auto_suggestion_plain_text(sol.working_content)) as text) t
+  where sol.question_id = p_question_id;
+
+  if v_invalid > 0 or v_size + greatest(v_approved - 1, 0) * 2 > 20000 then
+    return jsonb_build_object('ok', false, 'issue', 'invalid_reference');
+  end if;
+  if exists (
+    select 1 from public.theory_suggested_solutions sol
+    where sol.question_id = p_question_id and sol.approval_status = 'approved' and sol.part_id is not null
+    group by sol.part_id having count(distinct sol.working_content) > 1
+  ) then
+    return jsonb_build_object('ok', false, 'issue', 'conflicting_reference');
+  end if;
+
+  v_reference := public.theory_auto_resolve_reference(p_question_id);
+  if v_reference->'ok' = 'true'::jsonb then return v_reference; end if;
+  if v_count = 0 and nullif(btrim(p_model), '') is null then
+    return jsonb_build_object('ok', false, 'issue', 'reference_absent');
+  end if;
+  return jsonb_build_object('ok', false, 'issue',
+    case when v_reference->>'issue' = 'answer_not_approved' then 'answer_not_approved' else 'invalid_reference' end);
+end;
+$$;
+revoke all on function public.theory_auto_freeze_reference(uuid, text) from public, anon, authenticated;
+
 -- Private marking material must never be embedded in the student-visible snapshot.
 create table public.theory_attempt_marking_inputs (
   attempt_question_id uuid primary key references public.attempt_questions(id) on delete cascade,
@@ -36,7 +101,7 @@ begin
     case when v_guide.enabled and v_guide.approved_revision = v_guide.content_revision
       and v_guide.answer_kind = 'typed' then to_jsonb(v_guide) end,
     v_guide.question_id is not null,
-    case when v_revision = v_snapshot_revision then public.theory_auto_resolve_reference(new.question_id)
+    case when v_revision = v_snapshot_revision then public.theory_auto_freeze_reference(new.question_id, v_question.model_answer)
       else jsonb_build_object('ok', false, 'issue', 'question_changed') end
   );
   return new;
@@ -70,6 +135,8 @@ declare
   v_job_id uuid;
   v_count integer := 0;
   v_blank boolean;
+  v_response_valid boolean;
+  v_allocation_valid boolean;
   v_zero jsonb;
   v_job public.theory_auto_jobs%rowtype;
   v_reference jsonb;
@@ -113,19 +180,22 @@ begin
     end if;
     -- Only a known typed response shape may be treated as blank. Unknown media
     -- or malformed responses must continue through the existing review path.
+    select coalesce(v_scheme->>'mode' in ('whole', 'parts'), false)
+      and count(*) > 0
+      and count(distinct target->>'key') = count(*)
+      and bool_and((target->>'maximum')::numeric > 0)
+      and sum((target->>'maximum')::numeric) = (v_scheme->>'maximum')::numeric
+    into v_allocation_valid
+    from jsonb_array_elements(coalesce(v_scheme->'targets', '[]'::jsonb)) target;
+    v_response_valid := public.theory_auto_responses_valid(v_row.theory_responses, v_row.question_snapshot);
     v_blank := false;
-    if jsonb_typeof(coalesce(v_row.theory_responses, '{}'::jsonb)) = 'object' then
+    if v_response_valid then
       v_blank := not exists (
         select 1 from jsonb_each(coalesce(v_row.theory_responses, '{}'::jsonb)) entry
-        where jsonb_typeof(entry.value) <> 'object'
-          or (entry.value ? 'text' and jsonb_typeof(entry.value->'text') is distinct from 'string')
-          or coalesce(entry.value->>'text', '') ~ '[^[:space:]]'
-          or (entry.value - 'text' - 'revision' - 'savedAt') <> '{}'::jsonb
+        where entry.value->>'text' ~ '[^[:space:]]'
       );
     end if;
-    if v_blank and (v_scheme->>'mode') not in ('unconfigured', 'conflict')
-        and coalesce((v_scheme->>'maximum')::numeric, 0) > 0
-        and jsonb_array_length(coalesce(v_scheme->'targets', '[]'::jsonb)) > 0
+    if v_blank and v_allocation_valid
         and not exists (select 1 from public.theory_auto_jobs where attempt_question_id = v_row.id and status <> 'superseded')
         and not exists (select 1 from public.theory_assessment_marks where attempt_question_id = v_row.id)
         and not exists (select 1 from public.theory_assessment_questions where attempt_question_id = v_row.id) then
@@ -162,19 +232,20 @@ begin
       nullif(v_row.question_snapshot ->> 'version', '')::integer,
       v_row.question_snapshot -> 'nodes'
     );
-    if v_guide.question_id is null
+    if not v_response_valid then
+      v_reason := 'unsupported_answer';
+      v_revision := coalesce(v_guide.content_revision, 'none');
+    elsif not v_allocation_valid then
+      v_reason := 'allocation_mismatch';
+      v_revision := coalesce(v_guide.content_revision, 'none');
+    elsif v_guide.question_id is null
         and v_input.attempt_question_id is not null and not v_input.has_explicit_guide
         and v_live_revision is not null and v_snapshot_revision = v_live_revision
         and v_scheme->>'mode' in ('whole', 'parts')
         and (v_scheme->>'maximum')::numeric > 0
-        and jsonb_typeof(coalesce(v_row.theory_responses, '{}'::jsonb)) = 'object' then
+    then
       v_reference := v_input.reference;
-      if not exists (
-        select 1 from jsonb_each(coalesce(v_row.theory_responses, '{}'::jsonb)) entry
-        where jsonb_typeof(entry.value) <> 'object'
-          or (entry.value ? 'text' and jsonb_typeof(entry.value->'text') is distinct from 'string')
-          or (entry.value - 'text' - 'revision' - 'savedAt') <> '{}'::jsonb
-      ) then
+      if v_reference->'ok' = 'true'::jsonb or v_reference->>'issue' = 'reference_absent' then
         -- The allocation is frozen per answerable node. The provider can assess
         -- correctness within it but cannot create new scoring targets.
         select coalesce(jsonb_agg(jsonb_build_object(
@@ -205,7 +276,7 @@ begin
           v_default_guide := v_default_guide || jsonb_build_object('revision', v_revision);
         end if;
       else
-        v_reason := 'missing_or_unapproved_guide';
+        v_reason := coalesce(v_reference->>'issue', 'invalid_reference');
         v_revision := 'none';
       end if;
     elsif v_guide.question_id is null then
@@ -217,17 +288,6 @@ begin
       v_revision := v_guide.content_revision;
     elsif (v_scheme ->> 'mode') in ('unconfigured', 'conflict') or (v_scheme ->> 'maximum')::numeric is distinct from v_guide.maximum then
       v_reason := 'allocation_mismatch';
-      v_revision := v_guide.content_revision;
-    elsif jsonb_typeof(coalesce(v_row.theory_responses, '{}'::jsonb)) <> 'object'
-      or exists (
-        select 1 from jsonb_each(case when jsonb_typeof(v_row.theory_responses) = 'object'
-          then v_row.theory_responses else '{}'::jsonb end) entry
-        where jsonb_typeof(entry.value) <> 'object'
-          or jsonb_typeof(entry.value->'text') is distinct from 'string'
-          or char_length(entry.value->>'text') > 20000
-          or (entry.value - 'text' - 'revision' - 'savedAt') <> '{}'::jsonb
-      ) then
-      v_reason := 'unsupported_answer';
       v_revision := v_guide.content_revision;
     elsif v_guide.marking_mode = 'reference' then
       if v_guide.reference_answer is null or char_length(btrim(v_guide.reference_answer)) < 1 then
@@ -258,6 +318,7 @@ begin
     end if;
 
     v_snapshot := jsonb_build_object(
+      'workerVersion', 2,
       'questionSnapshot', v_row.question_snapshot,
       'responses', coalesce(v_row.theory_responses, '{}'::jsonb),
       'scheme', v_scheme,
@@ -437,6 +498,8 @@ begin
   end if;
   insert into public.theory_automatic_releases (attempt_id, awarded_total, maximum_total, released_at)
   values (p_attempt_id, v_awarded, v_maximum, v_now);
+  perform public.ranking_sync_theory_scores(p_attempt_id);
+  perform public.ranking_try_record(p_attempt_id);
   return true;
 end;
 $$;
@@ -593,14 +656,14 @@ begin
     join public.attempt_answers a on a.attempt_question_id = aq.id
     where aq.attempt_id = p_attempt_id and aq.selected_for_submission
       and aq.question_snapshot->>'questionType' = 'theory'
-      and (jsonb_typeof(coalesce(a.theory_responses, '{}'::jsonb)) <> 'object' or exists (
-        select 1 from jsonb_each(case when jsonb_typeof(a.theory_responses) = 'object'
-          then a.theory_responses else '{}'::jsonb end) entry
-        where jsonb_typeof(entry.value) <> 'object'
-          or (entry.value ? 'text' and jsonb_typeof(entry.value->'text') is distinct from 'string')
-          or coalesce(entry.value->>'text', '') ~ '[^[:space:]]'
-          or (entry.value - 'text' - 'revision' - 'savedAt') <> '{}'::jsonb
-      ))
+      and (
+        not public.theory_auto_responses_valid(a.theory_responses, aq.question_snapshot)
+        or exists (
+          select 1 from jsonb_each(case when jsonb_typeof(a.theory_responses) = 'object'
+            then a.theory_responses else '{}'::jsonb end) entry
+          where entry.value->>'text' ~ '[^[:space:]]'
+        )
+      )
   ) then
     raise exception 'AUTO_RECOVERY_INELIGIBLE' using errcode = 'P0001';
   end if;
@@ -691,3 +754,61 @@ drop trigger theory_auto_enqueue_on_submit on public.exam_attempts;
 create trigger theory_auto_enqueue_on_submit
 after update of status, active_section, section_b_closed_at on public.exam_attempts
 for each row execute function public.theory_auto_enqueue_on_submit();
+
+-- Legacy application instances keep claiming legacy jobs only.
+create or replace function public.theory_auto_claim_jobs_for_version(p_worker text, p_limit integer, p_version integer)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_limit integer := least(greatest(coalesce(p_limit, 1), 1), 40);
+  v_rows jsonb;
+begin
+  if p_worker is null or char_length(btrim(p_worker)) not between 1 and 80 then
+    raise exception 'AUTO_MARK_WORKER' using errcode = 'P0001';
+  end if;
+  perform public.theory_auto_recover_leases();
+  with picked as (
+    select id
+    from public.theory_auto_jobs
+    where status = 'queued' and dispatched_at is null
+      and coalesce(snapshot->'workerVersion', '1'::jsonb) in ('1'::jsonb, to_jsonb(p_version))
+    order by created_at, id
+    for update skip locked
+    limit v_limit
+  ),
+  claimed as (
+    update public.theory_auto_jobs job
+    set status = 'leased',
+        lease_owner = btrim(p_worker),
+        lease_until = clock_timestamp() + interval '2 minutes',
+        updated_at = clock_timestamp()
+    from picked
+    where job.id = picked.id
+    returning job.id, job.operation_id, job.attempt_id, job.attempt_question_id, job.snapshot
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', id,
+    'operationId', operation_id,
+    'attemptId', attempt_id,
+    'attemptQuestionId', attempt_question_id,
+    'snapshot', snapshot
+  )), '[]'::jsonb) into v_rows from claimed;
+  return v_rows;
+end;
+$$;
+
+revoke all on function public.theory_auto_claim_jobs_for_version(text, integer, integer) from public, anon, authenticated;
+alter function public.theory_auto_claim_jobs_for_version(text, integer, integer) set lock_timeout = '5s';
+
+create or replace function public.theory_auto_claim_jobs(p_worker text, p_limit integer)
+returns jsonb language sql security definer set search_path = ''
+as $$ select public.theory_auto_claim_jobs_for_version(p_worker, p_limit, 1); $$;
+
+create function public.theory_auto_claim_jobs_v2(p_worker text, p_limit integer)
+returns jsonb language sql security definer set search_path = ''
+as $$ select public.theory_auto_claim_jobs_for_version(p_worker, p_limit, 2); $$;
+revoke all on function public.theory_auto_claim_jobs_v2(text, integer) from public, anon, authenticated;
+grant execute on function public.theory_auto_claim_jobs_v2(text, integer) to service_role;
