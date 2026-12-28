@@ -255,14 +255,15 @@ test("mixed theory releases only after section B closes and excludes objective m
       "update public.exam_paper_questions set marks = 10, display_order = 2, source_number = 2 where paper_id = $1", [THEORY],
     );
     await client.query(
+      `update public.exam_papers set paper_type = 'mixed', section_a_duration_minutes = 60,
+      section_b_duration_minutes = 60, expected_question_count = 2 where id = $1`, [THEORY],
+    );
+    await client.query(
       `insert into public.exam_paper_questions(paper_id,question_id,display_order,source_number,marks)
       select $1, question_id, 1, 1, 1 from public.exam_paper_questions where paper_id = $2`,
       [THEORY, PART_A],
     );
-    await client.query(
-      `update public.exam_papers set paper_type = 'mixed', status = 'published',
-      section_a_duration_minutes = 60, section_b_duration_minutes = 60, expected_question_count = 2 where id = $1`, [THEORY],
-    );
+    await client.query("update public.exam_papers set status = 'published' where id = $1", [THEORY]);
     await actAs(client, STUDENT_ID);
     const started = await client.query(
       "select public.student_start_past_paper($1, gen_random_uuid(), null, null) as payload", [THEORY],
