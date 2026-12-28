@@ -64,9 +64,13 @@ export default async function PastPaperResultsPage({params}:{params:Promise<{att
     );
   }
   if (skippedSectionB(result.data) || isMixedPastPaperSession(result.data) || (result.data.theoryReview?.length ?? 0) > 0) {
+    const autoMarking = skippedSectionB(result.data) ? null : await loadTheoryAutoState(attemptId);
     return (
       <>
       {continueControl}
+      {autoMarking && autoMarking.phase !== "complete" ? (
+        <TheoryAutoStatus attemptId={attemptId} initial={autoMarking} />
+      ) : null}
       <MixedPastPaperResultsView
         session={result.data}
         subjectName={subject?.name ?? t("subjectFallback")}
