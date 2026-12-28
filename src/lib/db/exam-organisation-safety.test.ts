@@ -302,6 +302,15 @@ test("new workers complete frozen model and provisional jobs through the databas
       const attemptId = (started.rows[0]?.payload as { attemptId?: string } | undefined)?.attemptId;
       assert.ok(attemptId);
       const question = await client.query("select id, question_snapshot->'nodes'->0->>'key' as key from public.attempt_questions where attempt_id = $1", [attemptId]);
+      const validation = await client.query(
+        `select public.theory_auto_responses_valid(jsonb_build_object($2::text, jsonb_build_object('text', repeat('x', 20000))), question_snapshot) as boundary,
+        public.theory_auto_responses_valid(jsonb_build_object($2::text, jsonb_build_object('text', repeat('x', 20001))), question_snapshot) as oversized,
+        public.theory_auto_responses_valid(jsonb_build_object($2::text, '{}'::jsonb), question_snapshot) as missing_text,
+        public.theory_auto_responses_valid('{"unknown-target":{"text":"answer"}}', question_snapshot) as unrelated
+        from public.attempt_questions where id = $1`,
+        [question.rows[0]?.id, question.rows[0]?.key],
+      );
+      assert.deepEqual(validation.rows, [{ boundary: true, oversized: false, missing_text: false, unrelated: false }]);
       await client.query("select public.student_learning_save_theory_response($1, $2, $3, $4, 1)",
         [attemptId, question.rows[0]?.id, question.rows[0]?.key, "Assess this answer"]);
       await client.query("select public.student_learning_submit($1, null)", [attemptId]);
@@ -314,8 +323,12 @@ test("new workers complete frozen model and provisional jobs through the databas
         return;
       }
       assert.deepEqual(job.rows, [{ status: "queued", review_reason: null, source: expected }]);
+      const privilege = await client.query(
+        "select has_function_privilege('authenticated', 'public.theory_auto_claim_jobs_v2(text,integer)', 'execute') as allowed",
+      );
+      assert.equal(privilege.rows[0]?.allowed, false);
       const legacy = await client.query("select public.theory_auto_claim_jobs('legacy', 40) as payload");
-      assert.equal((legacy.rows[0]?.payload as ClaimedAutoJob[]).some((item) => item.attemptId === attemptId), false);
+      assert.equal((legacy.rows[0]?.payload as Array<{ attemptId: string }>).some((item) => item.attemptId === attemptId), false);
       const run = await processAutoJobs({
         provider: createAutoFakeProvider(), rollout: true, workerId: "integration-v2", limit: 40,
         concurrency: 1, budgetMs: 5000, timeoutMs: 1000, maxOutputTokens: 500,
@@ -323,6 +336,7 @@ test("new workers complete frozen model and provisional jobs through the databas
           async claim(worker, limit) {
             const claimed = await client.query("select public.theory_auto_claim_jobs_v2($1, $2) as payload", [worker, limit]);
             type FrozenJob = Omit<ClaimedAutoJob, "snapshot"> & {
+              attemptId: string;
               snapshot: ClaimedAutoJob["snapshot"] & { questionSnapshot: { questionText: string } };
             };
             return (claimed.rows[0]?.payload as FrozenJob[])
