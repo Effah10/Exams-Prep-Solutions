@@ -1786,6 +1786,8 @@
       "continueNamedComponent": "Continua con {component}",
       "requiredAnswers": "Rispondi a {count}",
       "literatureObjective": "Oggettiva di letteratura",
+      "literatureObjectiveShort": "Lett. ogg.",
+      "componentDurationShort": "{duration} min",
       "componentKeys": {
         "p1_part_a": "Prova 1 Parte A",
         "p1_part_b": "Prova 1 Parte B",

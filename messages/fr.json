@@ -1786,6 +1786,8 @@
       "continueNamedComponent": "Continuer vers {component}",
       "requiredAnswers": "Répondre à {count}",
       "literatureObjective": "Objectif littérature",
+      "literatureObjectiveShort": "Obj. littérature",
+      "componentDurationShort": "{duration} min",
       "componentKeys": {
         "p1_part_a": "Épreuve 1 partie A",
         "p1_part_b": "Épreuve 1 partie B",

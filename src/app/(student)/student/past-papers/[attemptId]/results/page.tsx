@@ -37,6 +37,10 @@ export default async function PastPaperResultsPage({params}:{params:Promise<{att
         : exams("continueNextComponent")}
       duration={sitting.nextDurationMinutes}
       instructions={sitting.nextInstructions}
+      previewHeading={[subject?.name, sitting.nextPaper?.year, nextComponent ? exams(`componentKeys.${nextComponent}`) : sitting.nextPaper?.title].filter(Boolean).join(" · ") || null}
+      questionCount={sitting.nextPaper?.questionCount}
+      answerCount={sitting.nextPaper?.answerCount}
+      selectionSections={sitting.nextPaper?.selectionSections}
       paperType={sitting.nextPaperType}
       continueAttemptId={attemptId}
       rankingExcluded={sitting.mode === "full" ? null : "component"}

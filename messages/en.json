@@ -1786,6 +1786,8 @@
       "continueNamedComponent": "Continue to {component}",
       "requiredAnswers": "Answer {count}",
       "literatureObjective": "Literature objective",
+      "literatureObjectiveShort": "Literature Obj.",
+      "componentDurationShort": "{duration} min",
       "componentKeys": {
         "p1_part_a": "Paper 1 Part A",
         "p1_part_b": "Paper 1 Part B",
