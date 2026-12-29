@@ -21,7 +21,7 @@ function store(): AutoJobStore {
   const admin = createSupabaseAdminClient();
   return {
     async claim(worker, limit) {
-      const { data, error } = await admin.rpc("theory_auto_claim_jobs", { p_worker: worker, p_limit: limit });
+      const { data, error } = await admin.rpc("theory_auto_claim_jobs_v2", { p_worker: worker, p_limit: limit });
       if (error) throw new Error(error.message);
       const rows = Array.isArray(data) ? data : [];
       return rows.flatMap((item): ClaimedAutoJob[] => {
@@ -29,12 +29,21 @@ function store(): AutoJobStore {
         const row = item as Record<string, unknown>;
         const snapshot = row.snapshot && typeof row.snapshot === "object" ? row.snapshot as Record<string, unknown> : {};
         const guide = parseFrozenAutoGuide(snapshot.guide);
+        const frozen = snapshot.questionSnapshot && typeof snapshot.questionSnapshot === "object"
+          ? snapshot.questionSnapshot as Record<string, unknown> : null;
+        const question = typeof frozen?.questionText === "string" ? {
+          text: frozen.questionText.slice(0, 12000),
+          parts: (Array.isArray(frozen.nodes) ? frozen.nodes : []).slice(0, 60).flatMap((node) =>
+            node && typeof node.key === "string" && typeof node.prompt === "string"
+              ? [{ key: node.key, prompt: node.prompt.slice(0, 2000) }] : []),
+        } : undefined;
         if (typeof row.id !== "string" || typeof row.operationId !== "string") return [];
         return [{
           id: row.id,
           operationId: row.operationId,
           snapshot: {
             guide,
+            question,
             responses: snapshot.responses && typeof snapshot.responses === "object" ? snapshot.responses as ClaimedAutoJob["snapshot"]["responses"] : {},
           },
         }];

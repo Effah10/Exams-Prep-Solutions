@@ -1,3 +1,4 @@
+
 {
   "common": {
     "pleaseWait": "Attendere…",
@@ -1782,8 +1783,11 @@
       "practiseComponent": "Esercitati: {name}",
       "objectiveComponent": "Componente oggettiva {number}",
       "continueNextComponent": "Continua con la componente successiva",
+      "continueNamedComponent": "Continua con {component}",
       "requiredAnswers": "Rispondi a {count}",
       "literatureObjective": "Oggettiva di letteratura",
+      "literatureObjectiveShort": "Lett. ogg.",
+      "componentDurationShort": "{duration} min",
       "componentKeys": {
         "p1_part_a": "Prova 1 Parte A",
         "p1_part_b": "Prova 1 Parte B",
@@ -2539,6 +2543,7 @@
       "auto": {
         "progress": "{completed} di {submitted, plural, one {# risposta} other {# risposte}} corrette",
         "pendingReview": "Risultato in attesa di verifica",
+        "provisionalMarks": "Punteggio di pratica stimato dall’IA",
         "stillWorking": "Puoi lasciare questa pagina e tornare. La correzione continua, senza un tempo promesso.",
         "queued": "{count, plural, one {# risposta è in attesa di correzione.} other {# risposte sono in attesa di correzione.}}",
         "counts": {
@@ -5323,6 +5328,7 @@
         "notFound": "Questa prova non è stata trovata.",
         "archived": "Ripristina questa prova archiviata come bozza prima di modificarla.",
         "incompatible": "Questi dati non sono compatibili con le domande collegate.",
+        "groupingFailed": "Impossibile raggruppare la componente. Verifica la sessione o salva senza selezionare una componente.",
         "saveFailed": "Impossibile salvare la prova. Riprova."
       },
       "statusErrors": {
@@ -5855,6 +5861,8 @@
       "associateTitle": "Associa le componenti d’esame",
       "associateBody": "Seleziona le prove della stessa sessione verificata, visualizza l’anteprima e conferma l’identità di ogni componente. Le prove non vengono unite solo per materia e anno.",
       "associateComponent": "Identità della componente",
+      "componentPlaceholder": "Seleziona una componente",
+      "componentTheoryCombinedSitting": "Prova 2 teorica (sessione con prova 1 completa)",
       "associateChoose": "Scegli la componente",
       "associatePaperNumber": "Prova {number}",
       "associateSourceUnset": "Fonte non impostata",

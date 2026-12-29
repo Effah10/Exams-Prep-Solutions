@@ -293,11 +293,11 @@ function ExamCard({
             <li key={component.componentKey}>
               <span className={styles.detailLabel}>{componentDisplayLabel(t, component.componentKey, component.componentLabel)}</span>
               <span>
-                {component.componentKey === "p1_part_b" ? `${t("literatureObjective")} · ` : typeLabel(t, component.paper.paperType) ? `${typeLabel(t, component.paper.paperType)} · ` : ""}
+                {component.componentKey === "p1_part_b" ? <><abbr title={t("literatureObjective")}>{t("literatureObjectiveShort")}</abbr>{" · "}</> : typeLabel(t, component.paper.paperType) ? `${typeLabel(t, component.paper.paperType)} · ` : ""}
                 {component.paper.paperType === "theory"
                   ? t("availableQuestions", { count: component.paper.questionCount })
                   : t("questionsOnly", { count: component.paper.questionCount })}
-                {component.paper.durationMinutes != null ? ` · ${t("componentDuration", { duration: component.paper.durationMinutes })}` : ""}
+                {component.paper.durationMinutes != null ? <>{" · "}<abbr title={t("componentDuration", { duration: component.paper.durationMinutes })}>{t("componentDurationShort", { duration: component.paper.durationMinutes })}</abbr></> : null}
                 {component.paper.answerCount ? ` · ${t("previewAnswerCount", { count: component.paper.answerCount })}` : ""}
               </span>
             </li>

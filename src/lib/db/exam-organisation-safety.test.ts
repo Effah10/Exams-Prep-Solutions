@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import path from "node:path";
 import test from "node:test";
+import { createAutoFakeProvider, processAutoJobs, type ClaimedAutoJob } from "../ai/theory-assessment/auto-worker.ts";
 import { lockLocalRpcFixture } from "./local-rpc-fixture-lock.ts";
 
 const localUrl = process.env.EPS_LOCAL_DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:55431/postgres";
@@ -87,7 +88,7 @@ async function withFixture(run: (client: SqlClient) => Promise<void>): Promise<"
          paper_number,duration_minutes,expected_question_count,source_classification,instructions)
        select v.id, s.id, 2016, v.title, v.kind::public.exam_paper_type, 'draft', 'WAEC', 'WASSCE', 'may_june', 'GH',
               v.num, v.duration, 1, 'official_past_paper', v.instructions
-       from (select id from public.subjects where slug = 'english-language' or name ilike '%english%' order by id limit 1) s
+       from (select id from public.subjects where slug = 'english-language') s
        cross join (values
          ($1::uuid, 'Org Part A', 'objective', '1', 60, 'Answer all questions.'),
          ($2::uuid, 'Org Part B', 'objective', '1B', 45, 'Answer all questions.'),
@@ -207,6 +208,163 @@ test("organised creation applies explicit provenance through the audited classif
     assert.equal(paper.rows[0]?.source_classification, "practice_adaptation");
   });
   if (result === "skipped") t.skip("requires a disposable local database");
+});
+
+test("blank theory submission releases a system-attributed zero without provider dispatch", async (t) => {
+  const result = await withFixture(async (client) => {
+    await client.query("update public.exam_paper_questions set marks = 10 where paper_id = $1", [THEORY]);
+    await client.query("update public.questions set model_answer = 'Original reference' where id = (select question_id from public.exam_paper_questions where paper_id = $1)", [THEORY]);
+    await client.query("update public.exam_papers set status = 'published' where id = $1", [THEORY]);
+    await actAs(client, STUDENT_ID);
+    const started = await client.query(
+      "select public.student_start_past_paper($1, gen_random_uuid(), null, null) as payload",
+      [THEORY],
+    );
+    const attemptId = (started.rows[0]?.payload as { attemptId?: string } | undefined)?.attemptId;
+    assert.ok(attemptId);
+    await client.query("update public.questions set model_answer = 'Later edit' where id = (select question_id from public.exam_paper_questions where paper_id = $1)", [THEORY]);
+    const frozen = await client.query(
+      "select f.reference->>'referenceAnswer' as reference from public.theory_attempt_marking_inputs f join public.attempt_questions aq on aq.id = f.attempt_question_id where aq.attempt_id = $1",
+      [attemptId],
+    );
+    assert.equal(frozen.rows[0]?.reference, "Original reference");
+    await client.query("select public.student_learning_submit($1, null)", [attemptId]);
+    const mark = await client.query(
+      "select status, awarded_total, maximum_total, assessed_by, released_automatically from public.theory_assessments where attempt_id = $1",
+      [attemptId],
+    );
+    assert.deepEqual(mark.rows[0], {
+      status: "marked", awarded_total: "0.00", maximum_total: "10.00", assessed_by: null, released_automatically: true,
+    });
+    const operations = await client.query(
+      "select o.status, o.dispatched_at from public.theory_auto_operations o join public.theory_auto_jobs j on j.id = o.job_id where j.attempt_id = $1",
+      [attemptId],
+    );
+    assert.deepEqual(operations.rows, [{ status: "successful", dispatched_at: null }]);
+    const audit = await client.query("select attempt_id from public.theory_automatic_releases where attempt_id = $1", [attemptId]);
+    assert.equal(audit.rows.length, 1);
+    await expectError(client, "select public.admin_recover_blank_theory_assessment($1)", [attemptId], /AUTO_MARK_FORBIDDEN/);
+    await actAs(client, ADMIN_ID);
+    await expectError(client, "select public.admin_recover_blank_theory_assessment($1)", [attemptId], /AUTO_RECOVERY_INELIGIBLE/);
+  });
+  if (result === "skipped") t.skip("requires a disposable local database");
+});
+
+test("mixed theory releases only after section B closes and excludes objective marks", async (t) => {
+  const result = await withFixture(async (client) => {
+    await client.query(
+      "update public.exam_paper_questions set marks = 10, display_order = 2, source_number = 2 where paper_id = $1", [THEORY],
+    );
+    await client.query(
+      `update public.exam_papers set paper_type = 'mixed', section_a_duration_minutes = 60,
+      section_b_duration_minutes = 60, expected_question_count = 2 where id = $1`, [THEORY],
+    );
+    await client.query(
+      `insert into public.exam_paper_questions(paper_id,question_id,display_order,source_number,marks)
+      select $1, question_id, 1, 1, 1 from public.exam_paper_questions where paper_id = $2`,
+      [THEORY, PART_A],
+    );
+    await client.query("update public.exam_papers set status = 'published' where id = $1", [THEORY]);
+    await actAs(client, STUDENT_ID);
+    const started = await client.query(
+      "select public.student_start_past_paper($1, gen_random_uuid(), null, null) as payload", [THEORY],
+    );
+    const attemptId = (started.rows[0]?.payload as { attemptId?: string } | undefined)?.attemptId;
+    assert.ok(attemptId);
+    await client.query("select public.student_learning_submit($1, 'A')", [attemptId]);
+    await client.query("select public.student_start_section_b($1)", [attemptId]);
+    await client.query("select public.student_learning_submit($1, 'B')", [attemptId]);
+    const state = await client.query("select public.student_theory_auto_state($1) as payload", [attemptId]);
+    const payload = state.rows[0]?.payload as { phase: string; submitted: number; completed: number };
+    assert.deepEqual([payload.phase, payload.submitted, payload.completed], ["complete", 1, 1]);
+    const assessment = await client.query(
+      "select awarded_total, maximum_total, released_automatically from public.theory_assessments where attempt_id = $1",
+      [attemptId],
+    );
+    assert.deepEqual(assessment.rows, [{ awarded_total: "0.00", maximum_total: "10.00", released_automatically: true }]);
+  });
+  if (result === "skipped") t.skip("requires a disposable local database");
+});
+
+test("new workers complete frozen model and provisional jobs through the database", async (t) => {
+  for (const [reference, expected] of [["A supplied answer", "model_answer"], [null, "provisional"], ["x".repeat(20001), "invalid_reference"]] as const) {
+    const result = await withFixture(async (client) => {
+      await client.query("update public.exam_paper_questions set marks = 10 where paper_id = $1", [THEORY]);
+      await client.query(
+        "update public.questions set model_answer = $2 where id = (select question_id from public.exam_paper_questions where paper_id = $1)",
+        [THEORY, reference],
+      );
+      await client.query("update public.exam_papers set status = 'published' where id = $1", [THEORY]);
+      await actAs(client, STUDENT_ID);
+      const started = await client.query(
+        "select public.student_start_past_paper($1, gen_random_uuid(), null, null) as payload", [THEORY],
+      );
+      const attemptId = (started.rows[0]?.payload as { attemptId?: string } | undefined)?.attemptId;
+      assert.ok(attemptId);
+      const question = await client.query("select id, question_snapshot->'nodes'->0->>'key' as key from public.attempt_questions where attempt_id = $1", [attemptId]);
+      const validation = await client.query(
+        `select public.theory_auto_responses_valid(jsonb_build_object($2::text, jsonb_build_object('text', repeat('x', 20000))), question_snapshot) as boundary,
+        public.theory_auto_responses_valid(jsonb_build_object($2::text, jsonb_build_object('text', repeat('x', 20001))), question_snapshot) as oversized,
+        public.theory_auto_responses_valid(jsonb_build_object($2::text, '{}'::jsonb), question_snapshot) as missing_text,
+        public.theory_auto_responses_valid('{"unknown-target":{"text":"answer"}}', question_snapshot) as unrelated
+        from public.attempt_questions where id = $1`,
+        [question.rows[0]?.id, question.rows[0]?.key],
+      );
+      assert.deepEqual(validation.rows, [{ boundary: true, oversized: false, missing_text: false, unrelated: false }]);
+      await client.query("select public.student_learning_save_theory_response($1, $2, $3, $4, 1)",
+        [attemptId, question.rows[0]?.id, question.rows[0]?.key, "Assess this answer"]);
+      await client.query("select public.student_learning_submit($1, null)", [attemptId]);
+      const job = await client.query(
+        "select status, review_reason, snapshot#>>'{guide,referenceSource}' as source from public.theory_auto_jobs where attempt_id = $1",
+        [attemptId],
+      );
+      if (expected === "invalid_reference") {
+        assert.deepEqual(job.rows, [{ status: "needs_review", review_reason: expected, source: null }]);
+        return;
+      }
+      assert.deepEqual(job.rows, [{ status: "queued", review_reason: null, source: expected }]);
+      const privilege = await client.query(
+        "select has_function_privilege('authenticated', 'public.theory_auto_claim_jobs_v2(text,integer)', 'execute') as allowed",
+      );
+      assert.equal(privilege.rows[0]?.allowed, false);
+      const legacy = await client.query("select public.theory_auto_claim_jobs('legacy', 40) as payload");
+      assert.equal((legacy.rows[0]?.payload as Array<{ attemptId: string }>).some((item) => item.attemptId === attemptId), false);
+      const run = await processAutoJobs({
+        provider: createAutoFakeProvider(), rollout: true, workerId: "integration-v2", limit: 40,
+        concurrency: 1, budgetMs: 5000, timeoutMs: 1000, maxOutputTokens: 500,
+        store: {
+          async claim(worker, limit) {
+            const claimed = await client.query("select public.theory_auto_claim_jobs_v2($1, $2) as payload", [worker, limit]);
+            type FrozenJob = Omit<ClaimedAutoJob, "snapshot"> & {
+              attemptId: string;
+              snapshot: ClaimedAutoJob["snapshot"] & { questionSnapshot: { questionText: string } };
+            };
+            return (claimed.rows[0]?.payload as FrozenJob[])
+              .filter((item) => item.attemptId === attemptId)
+              .map((item) => ({ ...item, snapshot: { ...item.snapshot, question: { text: item.snapshot.questionSnapshot.questionText, parts: [] } } }));
+          },
+          async dispatch(...args) {
+            const row = await client.query("select public.theory_auto_mark_dispatched($1, $2, $3, $4, $5) as payload", args);
+            return row.rows[0]?.payload as { ok: boolean };
+          },
+          async complete(...args) {
+            const row = await client.query("select public.theory_auto_complete_job($1, $2, $3) as payload", args);
+            return row.rows[0]?.payload as { ok: boolean };
+          },
+          async release(...args) {
+            await client.query("select public.theory_auto_release_lease($1, $2, $3)", args);
+          },
+        },
+      });
+      assert.equal(run.providerCalls, 1);
+      const assessment = await client.query(
+        "select ta.status, ta.released_automatically, ea.maximum_score from public.theory_assessments ta join public.exam_attempts ea on ea.id = ta.attempt_id where ta.attempt_id = $1",
+        [attemptId],
+      );
+      assert.deepEqual(assessment.rows, [{ status: "marked", released_automatically: true, maximum_score: "10.00" }]);
+    });
+    if (result === "skipped") { t.skip("requires a disposable local database"); return; }
+  }
 });
 
 async function confirmGroup(client: SqlClient) {

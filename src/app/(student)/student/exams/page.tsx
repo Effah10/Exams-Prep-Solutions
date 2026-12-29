@@ -4,8 +4,10 @@ import {StudentExamsView} from "@/components/student/past-papers/student-exams-v
 import {buildExamCataloguePage, parseExamCatalogueQuery} from "@/lib/student/past-papers/exam-catalogue-page";
 import {loadExamsCatalogue} from "@/lib/student/past-papers/queries";
 import {loadRankingParticipation} from "@/lib/student/rankings/queries";
+import {requireStudent} from "@/lib/auth/require-student";
 export async function generateMetadata():Promise<Metadata>{const t=await getTranslations("student.exams");return{title:t("title")};}
 export default async function StudentExamsPage({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}){
+  await requireStudent();
   const [raw,result,ranking]=await Promise.all([searchParams,loadExamsCatalogue(),loadRankingParticipation()]);
   const query=parseExamCatalogueQuery(raw);
   const catalogue=result.status==="ok"

@@ -1,3 +1,4 @@
+
 {
   "common": {
     "pleaseWait": "Veuillez patienter…",
@@ -1782,8 +1783,11 @@
       "practiseComponent": "S’entraîner : {name}",
       "objectiveComponent": "Composante objective {number}",
       "continueNextComponent": "Continuer vers la composante suivante",
+      "continueNamedComponent": "Continuer vers {component}",
       "requiredAnswers": "Répondre à {count}",
       "literatureObjective": "Objectif littérature",
+      "literatureObjectiveShort": "Obj. littérature",
+      "componentDurationShort": "{duration} min",
       "componentKeys": {
         "p1_part_a": "Épreuve 1 partie A",
         "p1_part_b": "Épreuve 1 partie B",
@@ -2539,6 +2543,7 @@
       "auto": {
         "progress": "{completed} sur {submitted, plural, one {# réponse} other {# réponses}} corrigée(s)",
         "pendingReview": "Résultat en attente de vérification",
+        "provisionalMarks": "Note d’entraînement estimée par IA",
         "stillWorking": "Vous pouvez quitter cette page et revenir. La correction continue, sans délai annoncé.",
         "queued": "{count, plural, one {# réponse attend d’être notée.} other {# réponses attendent d’être notées.}}",
         "counts": {
@@ -5323,6 +5328,7 @@
         "notFound": "Cette épreuve est introuvable.",
         "archived": "Restaurez cette épreuve archivée en brouillon avant de la modifier.",
         "incompatible": "Ces détails ne sont pas compatibles avec les questions liées.",
+        "groupingFailed": "La composante ne peut pas être regroupée. Vérifiez la session ou enregistrez sans sélectionner de composante.",
         "saveFailed": "Impossible d’enregistrer l’épreuve. Réessayez."
       },
       "statusErrors": {
@@ -5855,6 +5861,8 @@
       "associateTitle": "Associer les composantes d’examen",
       "associateBody": "Sélectionnez les épreuves de la même session vérifiée, prévisualisez l’association, puis confirmez l’identité de chaque composante. Les épreuves ne sont pas fusionnées à partir de la matière et de l’année seules.",
       "associateComponent": "Identité de la composante",
+      "componentPlaceholder": "Sélectionner une composante",
+      "componentTheoryCombinedSitting": "Épreuve 2 théorique (session avec épreuve 1 complète)",
       "associateChoose": "Choisir la composante",
       "associatePaperNumber": "Épreuve {number}",
       "associateSourceUnset": "Source non définie",

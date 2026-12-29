@@ -97,11 +97,18 @@ export async function loadExamSittingStatus(attemptId: string) {
   if (error || !data || typeof data !== "object") return null;
   const row = data as Record<string, unknown>;
   if (row.sitting !== true || !row.nextPaperId) return null;
+  const catalogue = await loadExamsCatalogue();
+  const nextPaper = catalogue.status === "ok"
+    ? catalogue.papers.find((paper) => paper.id === row.nextPaperId)
+    : undefined;
   return {
     nextPaperId: String(row.nextPaperId),
+    nextComponentKey: typeof row.nextComponentKey === "string" ? row.nextComponentKey : null,
+    mode: typeof row.mode === "string" ? row.mode : null,
     nextInstructions: row.nextInstructions ? String(row.nextInstructions) : null,
     nextDurationMinutes: row.nextDurationMinutes == null ? null : Number(row.nextDurationMinutes),
     nextPaperType: row.nextPaperType ? String(row.nextPaperType) : "objective",
+    nextPaper,
   };
 }
 

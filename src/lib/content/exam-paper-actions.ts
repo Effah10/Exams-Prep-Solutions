@@ -82,7 +82,7 @@ function paperError(error: { code?: string; message?: string } | null): ExamPape
   if (error?.code === "42501") return "permission";
   if (error?.message?.includes("PAPER_DUPLICATE") || error?.code === "23505") return "duplicate";
   if (error?.message?.includes("EXAM_GROUP_DUPLICATE_COMPONENT") || error?.message?.includes("EXAM_GROUP_IDENTITY_EXISTS")) return "duplicate";
-  if (error?.message?.includes("EXAM_GROUP_")) return "incompatible";
+  if (error?.message?.includes("EXAM_GROUP_")) return "groupingFailed";
   if (error?.message?.includes("PAPER_NOT_FOUND") || error?.code === "P0002") return "notFound";
   if (error?.message?.includes("PAPER_ARCHIVED") || error?.code === "55000") return "archived";
   if (error?.message?.includes("INCOMPATIBLE") || error?.code === "23514") return "incompatible";
@@ -139,6 +139,16 @@ async function saveExamPaper(previous: ExamPaperFormState, formData: FormData, d
   const supabase = await client("content.draftWrite");
   if (!supabase) return { error: "permission", attempt };
   const componentKey = String(formData.get("confirmedComponent") ?? "");
+  if (componentKey && (!draft.countryCode || !draft.year)) {
+    return {
+      error: "groupingFailed",
+      fieldErrors: {
+        ...(!draft.countryCode ? { countryCode: "countryInvalid" as const } : {}),
+        ...(!draft.year ? { year: "yearInvalid" as const } : {}),
+      },
+      attempt,
+    };
+  }
   if (draft.id && draft.session) {
     const { data: current } = await supabase.from("exam_papers").select("status, session").eq("id", draft.id).maybeSingle();
     if (current?.status === "published" && current.session !== draft.session) {

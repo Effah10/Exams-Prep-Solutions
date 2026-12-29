@@ -221,6 +221,7 @@ export async function loadExamsCatalogue(): Promise<
     });
     return { status: "ok", entitled: row.entitled === true, papers, fullExamPairs, examGroups };
   } catch {
+    console.error("student_exams_catalogue unexpected failure");
     return { status: "error" };
   }
 }

@@ -47,6 +47,7 @@ export function StartPaperButton({
   examSitting = null,
   componentSummaries = [],
   continueAttemptId = null,
+  previewHeading = null,
 }: {
   paperId: string;
   label: string;
@@ -69,6 +70,7 @@ export function StartPaperButton({
     selectionSections?: { label: string; title: string | null; mode: "all" | "choose"; pick: number | null }[];
   }>;
   continueAttemptId?: string | null;
+  previewHeading?: string | null;
 }) {
   const t = useTranslations("student.pastPapers");
   const exams = useTranslations("student.exams");
@@ -135,6 +137,11 @@ export function StartPaperButton({
       {error ? <p className={styles.practiceNote} role="alert">{t("errors.start")}</p> : null}
       <Dialog open={open} onClose={() => setOpen(false)} title={exams("prepareTitle")} description={exams("prepareBody")}>
         <div className={styles.practiceBody} data-testid="exam-prepare">
+          {previewHeading ? (
+            <p className={styles.practiceNote}>
+              <strong>{previewHeading}</strong>{" · "}{exams("componentDuration", { duration })}
+            </p>
+          ) : null}
           {questionCount ? <p className={styles.practiceNote}>{t("previewQuestionCount", { count: questionCount })}</p> : null}
           {answerCount ? <p className={styles.practiceNote}>{t("previewAnswerCount", { count: answerCount })}</p> : null}
           {componentSummaries.length ? componentSummaries.map((component) => (

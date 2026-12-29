@@ -11,6 +11,7 @@ export type ClaimedAutoJob = {
   operationId: string;
   snapshot: {
     guide: AutoGuide | null;
+    question?: { text: string; parts: Array<{ key: string; prompt: string }> };
     responses: Record<string, { text?: string } | string>;
   };
 };
@@ -93,6 +94,8 @@ const SYSTEM_CRITERIA = [
   "Accept paraphrase, short valid answers, common abbreviations, and mathematical notation. Do not score by length or spelling alone.",
   "Clearly incorrect, irrelevant, or meaningless answers score zero on the relevant criteria with short respectful feedback.",
   "For multipart answers, mark each part against its criteria; keep credit for correct parts when others are wrong or blank.",
+  "If referenceSource is provisional, derive a practice-only rubric from the question before scoring. Never claim to use an official marking scheme.",
+  "Use any supplied reference answer as evidence, scoped to the corresponding question part.",
   "Reserve {\"decision\":\"needs_review\",\"summary\":\"...\"} only when two fair marks are genuinely plausible. Do not use needs_review for clearly wrong or meaningless answers.",
   "summary is shown to the student. Talk about the answer. Do not quote the marking guide.",
 ].join(" ");
@@ -131,6 +134,8 @@ function promptFor(job: ClaimedAutoJob, guide: AutoGuide) {
   return JSON.stringify({
     guide: {
       markingMode: "criteria",
+      referenceSource: guide.referenceSource,
+      referenceAnswer: guide.referenceAnswer,
       maximum: guide.maximum,
       partialCreditRules: guide.effectivePartialCreditRules,
       units: guide.units,
@@ -143,6 +148,7 @@ function promptFor(job: ClaimedAutoJob, guide: AutoGuide) {
         alternatives: item.alternatives,
       })),
     },
+    question: job.snapshot.question,
     answer: job.snapshot.responses,
   });
 }
@@ -202,6 +208,10 @@ export async function processAutoJobs(input: {
       await save(input.store, job, { kind: "successful", providerCalled: false, result: blankAutoResult(guide) });
       return;
     }
+    if (guide.referenceSource && !job.snapshot.question?.text.trim()) {
+      await save(input.store, job, { kind: "needs_review", reason: "missing_question_context", providerCalled: false });
+      return;
+    }
     if (Date.now() - started + input.timeoutMs > input.budgetMs) {
       await input.store.release(job.id, job.operationId, input.workerId);
       return;
@@ -241,6 +251,15 @@ export async function processAutoJobs(input: {
     if (!checked.ok) {
       const reason = "reason" in checked && checked.reason === "needs_review" ? "ambiguous_mark" : "invalid_output";
       await save(input.store, job, { kind: "needs_review", reason, usage });
+      return;
+    }
+    if (guide.markingMode === "criteria" && Object.entries(checked.result.nodeMarks).some(([key, marks]) => {
+      if (!key || marks === 0) return false;
+      const answer = job.snapshot.responses[key];
+      const partText = typeof answer === "string" ? answer : answer?.text;
+      return typeof partText !== "string" || !partText.trim();
+    })) {
+      await save(input.store, job, { kind: "needs_review", reason: "invalid_output", usage });
       return;
     }
     await save(input.store, job, { kind: "successful", providerCalled: true, result: checked.result, usage });
