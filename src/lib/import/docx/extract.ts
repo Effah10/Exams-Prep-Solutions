@@ -407,6 +407,7 @@ type SharedPassageContext = {
   title: string;
   start: number | null;
   end: number | null;
+  indices?: number[];
   paragraphs: Run[][];
 };
 
@@ -644,10 +645,18 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
   let activePart: string | null = null;
   let activeSection: string | null = null;
   let sectionInstructions: string[] = [];
+  let category: string | null = null;
+  let paperDirection: string | null = null;
   let activePassage: SharedPassageContext | null = null;
 
   for (const [offset, block] of blocks.entries()) {
     if (block.kind === "table") {
+      if (activePassage && !current && block.text && !block.unsupported.length) {
+        activePassage.indices?.push(block.index);
+        const runs = [{ text: block.text, bold: false, italic: false, underline: false, highlight: null, color: null }];
+        activePassage.paragraphs.push(runs);
+        continue;
+      }
       const target = current ?? document;
       if (current) {
         current.unsupported.push(...block.unsupported);
@@ -696,6 +705,7 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
     if (role.kind === "empty") {
       if (block.unsupported.length) {
         const target = current ?? document;
+        if (activePassage && !current) activePassage.indices?.push(block.index);
         if (current) {
           current.unsupported.push(...block.unsupported);
           current.all.push(block.index);
@@ -707,10 +717,39 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
 
     if (role.kind === "text") {
       const trimmedText = plain(role.runs);
-      const passageMatch = PASSAGE_HEADING.exec(trimmedText);
-      if (passageMatch && (!current || current.phase === "after")) {
+      // Bound a passage by document position as well as printed number. A new
+      // option may restart at exactly the same number as the preceding option.
+      const boundary = !current || current.phase === "after" || current.options.length >= expectedOptions;
+      const range = /^(?=.{1,360}$)(?=.*\b(?:use|study|read|based|apply|refer|following|extract|passage|figure|table|diagram|information|experiment|scenario|data|below)\b)(?!.*\b(?:answers?|solutions?|explanations?|marking)\s*(?:key|scheme|:))(.+?\bquestions?\s+(\d{1,3})\s*(?:to|through|and|[-\u2013\u2014])\s*(\d{1,3})\b.*)$/i.exec(trimmedText);
+      const passageMatch = PASSAGE_HEADING.exec(trimmedText) ?? (range && Number(range[2]) <= Number(range[3]) ? range : null);
+      if (boundary && /^(prose|drama|poetry)[:.]?$/i.test(trimmedText)) {
+        category = trimmedText;
+        current = null;
+        activeSection = null;
+        activePassage = null;
+        sectionInstructions = [];
+        preamble.push({ paragraph: block.index, text: trimmedText });
+        continue;
+      }
+      if (boundary && /^(?:answer|attempt|choose|select)\b.*\b(?:either|any (?:one )?set|alternative|from each)\b/i.test(trimmedText)) {
+        current = null;
+        activePassage = null;
+        sectionInstructions.push(trimmedText);
+        preamble.push({paragraph:block.index,text:trimmedText});
+        warn(document, "unsupported_content", "warning", "Confirm the alternative sets and required counts on the draft paper before publication.", {paragraphs:[block.index]});
+        continue;
+      }
+      if (boundary && /^(?:answers?|solutions?|marking scheme|explanations?)(?:\s+key)?\s*[:.]?$/i.test(trimmedText)) {
+        activePassage = null;
+        sectionInstructions = [];
+        if (!current) break;
+        current.phase = "after";
+        continue;
+      }
+      if (passageMatch && boundary) {
         current = null;
         activePassage = {
+          indices: [block.index],
           title: passageMatch[1].trim(),
           start: passageMatch[2] ? Number(passageMatch[2]) : null,
           end: passageMatch[3] ? Number(passageMatch[3]) : null,
@@ -718,15 +757,16 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
         };
         continue;
       }
-      if (SUBSECTION_HEADING.test(trimmedText) && (!current || current.phase === "after")) {
+      if (SUBSECTION_HEADING.test(trimmedText) && boundary) {
         current = null;
         activePassage = null;
         sectionInstructions = [];
         if (PART_HEADING.test(trimmedText)) {
+          category = null;
           activePart = trimmedText;
           activeSection = null;
         } else if (SECTION_HEADING.test(trimmedText)) {
-          activeSection = trimmedText;
+          activeSection = [category, trimmedText].filter(Boolean).join(" \u00b7 ");
         }
         preamble.push({ paragraph: block.index, text: trimmedText });
         continue;
@@ -785,7 +825,7 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
             : true;
         if (inRange) {
           const body = activePassage.paragraphs.map(runsToRich).filter(Boolean).join("\n\n");
-          if (body) {
+          if (body || activePassage.start != null) {
             sharedPassage = { title: activePassage.title, body };
           }
         } else if (activePassage.end != null && role.number != null && role.number > activePassage.end) {
@@ -793,8 +833,8 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
         }
       }
       const sectionContext: SectionContext | null =
-        activePart || activeSection || sectionInstructions.length > 0
-          ? { part: activePart, section: activeSection, instructions: [...sectionInstructions] }
+        activePart || activeSection || category || sectionInstructions.length > 0 || paperDirection
+          ? { part: activePart, section: activeSection ?? category, instructions: [...(paperDirection ? [paperDirection] : []), ...sectionInstructions] }
           : null;
       current = {
         sequence: drafts.length + 1,
@@ -808,7 +848,7 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
         explanation: [],
         explicitAnswer: null,
         metadata: {},
-        all: [block.index],
+        all: [...(sharedPassage ? activePassage?.indices ?? [] : []), block.index],
         unsupported: [...block.unsupported],
         warnings: [],
         phase: "stem",
@@ -832,11 +872,13 @@ export function extractQuestions(blocks: Block[], options: ExtractOptions = {}):
     if (!current) {
       if (role.kind === "text") {
         if (activePassage) {
+          activePassage.indices?.push(block.index);
           activePassage.paragraphs.push(role.runs);
-        } else if (activePart || activeSection) {
+        } else if (activePart || activeSection || category) {
           const rich = runsToRich(role.runs);
           if (rich) sectionInstructions.push(rich);
         } else {
+          if (/^(?:answer|attempt|choose|select|instructions?[:.])\b/i.test(block.text.trim()) && !/^(?:answer|answers)\s*(?:key|:|scheme)/i.test(block.text.trim())) paperDirection = block.text.trim();
           preamble.push({ paragraph: block.index, text: plain(role.runs) });
         }
       } else warn(document, "orphan_content", "warning", `Paragraph ${block.index} looks like part of a question but appears before the first question.`, { paragraphs: [block.index] });
@@ -1070,7 +1112,7 @@ function finalise(d: Draft, expectedOptions: number): ExtractedQuestion {
   if (d.sectionContext?.instructions.length) contextBlocks.push(...d.sectionContext.instructions);
   if (d.sharedPassage) {
     contextBlocks.push(`**${d.sharedPassage.title}**`);
-    contextBlocks.push(d.sharedPassage.body);
+    if (d.sharedPassage.body) contextBlocks.push(d.sharedPassage.body);
   }
   const stemBody =
     rawStem ||
@@ -1268,7 +1310,8 @@ const DIAGRAM_BRIDGE = /Use the diagram(?: below)? to answer questions?\s+(\d+)(
 
 /** Move “Use the diagram below to answer question N” (and following empty image paras) onto question N. */
 function rehomeDiagramBridges(questions: ExtractedQuestion[], drafts: Draft[], blocks: Block[]) {
-  const byNumber = new Map(questions.filter((q) => q.sourceNumber != null).map((q) => [q.sourceNumber!, q]));
+  const numbers = questions.map(q => q.sourceNumber);
+  const byNumber = new Map(questions.filter((q) => q.sourceNumber != null && numbers.indexOf(q.sourceNumber) === numbers.lastIndexOf(q.sourceNumber)).map((q) => [q.sourceNumber!, q]));
   const draftBySeq = new Map(drafts.map((d) => [d.sequence, d]));
 
   for (const q of questions) {
@@ -1365,7 +1408,7 @@ function shapeParagraphGroups(q: ExtractedQuestion, blocks: Block[]) {
       : []) as number[],
   );
   const inStemWindow = (index: number) =>
-    index > q.paragraphs.question && (!Number.isFinite(firstOption) || index < firstOption) && !optionParas.has(index);
+    (index < q.paragraphs.question && q.paragraphs.all.includes(index)) || (index > q.paragraphs.question && (!Number.isFinite(firstOption) || index < firstOption) && !optionParas.has(index));
 
   const groups: { role: ExtractedAsset["role"]; paragraphs: number[] }[] = [];
   let current: { role: ExtractedAsset["role"]; paragraphs: number[] } | null = null;

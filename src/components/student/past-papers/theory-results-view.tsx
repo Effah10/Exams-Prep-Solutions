@@ -102,13 +102,13 @@ export function TheoryResultsView({
     if (!assessment) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
+      markViewedOnce();
       void consumeResultCelebrationAction(session.attemptId).then((result) => {
         if (cancelled) return;
         if (result.ok && result.celebrate) {
           setCelebrateOpen(true);
           return;
         }
-        markViewedOnce();
       });
     }, 0);
     return () => {

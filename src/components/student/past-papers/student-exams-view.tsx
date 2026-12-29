@@ -170,6 +170,7 @@ function FullExamCard({
 }) {
   return (
     <li className={styles.card} data-testid="full-exam-card" data-session={session ?? "unknown"}>
+        <div className={styles.cardInfo}>
       <div className={styles.cardHead}>
         <h2 className={styles.subject}>{subjectName}</h2>
         <span className={styles.typeBadge} data-type="full">{t("types.full")}</span>
@@ -197,7 +198,8 @@ function FullExamCard({
         </li>
       </ul>
       {resume ? <p className={styles.inProgress}>{t("inProgress")}</p> : null}
-      <div className={styles.cardActions}>
+      </div>
+        <div className={styles.cardActions}>
         {resume ? (
           <ResumeLink t={t} attemptId={resume} />
         ) : canStart && full ? (
@@ -280,6 +282,7 @@ function ExamCard({
     const canStart = Boolean(entry.complete && entitled && first && entry.components.every((component) => component.paper.startable && component.paper.durationMinutes));
     return (
       <li className={styles.card} data-testid="full-exam-card" data-session={first?.session ?? "unknown"}>
+        <div className={styles.cardInfo}>
         <div className={styles.cardHead}>
           <h2 className={styles.subject}>{entry.subjectName}</h2>
           <span className={styles.typeBadge} data-type="full">{entry.complete ? t("types.full") : t("incompleteGroup")}</span>
@@ -293,17 +296,22 @@ function ExamCard({
             <li key={component.componentKey}>
               <span className={styles.detailLabel}>{componentDisplayLabel(t, component.componentKey, component.componentLabel)}</span>
               <span>
-                {component.componentKey === "p1_part_b" ? <><abbr title={t("literatureObjective")}>{t("literatureObjectiveShort")}</abbr>{" · "}</> : typeLabel(t, component.paper.paperType) ? `${typeLabel(t, component.paper.paperType)} · ` : ""}
-                {component.paper.paperType === "theory"
-                  ? t("availableQuestions", { count: component.paper.questionCount })
-                  : t("questionsOnly", { count: component.paper.questionCount })}
-                {component.paper.durationMinutes != null ? <>{" · "}<abbr title={t("componentDuration", { duration: component.paper.durationMinutes })}>{t("componentDurationShort", { duration: component.paper.durationMinutes })}</abbr></> : null}
-                {component.paper.answerCount ? ` · ${t("previewAnswerCount", { count: component.paper.answerCount })}` : ""}
+                <abbr title={[
+                  component.componentKey === "p1_part_b" ? t("literatureObjective") : typeLabel(t, component.paper.paperType),
+                  t("questionsOnly", { count: component.paper.questionCount }),
+                  component.paper.durationMinutes != null && t("componentDuration", { duration: component.paper.durationMinutes }),
+                  component.paper.answerCount && t("previewAnswerCount", { count: component.paper.answerCount }),
+                ].filter(Boolean).join(" · ")}>
+                  {t("compactQuestions", { count: component.paper.questionCount })}
+                  {component.paper.durationMinutes != null && <>{" · "}{t("componentDurationShort", { duration: component.paper.durationMinutes })}</>}
+                  {component.paper.answerCount ? <>{" · "}{t("compactAnswer", { count: component.paper.answerCount })}</> : null}
+                </abbr>
               </span>
             </li>
           ))}
         </ul>
         {resume ? <p className={styles.inProgress}>{t("inProgress")}</p> : null}
+        </div>
         <div className={styles.cardActions}>
           {resume ? (
             <ResumeLink t={t} attemptId={resume} />
@@ -459,6 +467,7 @@ function ExamCard({
   const label = typeLabel(t, paper.paperType);
   return (
     <li className={styles.card} data-testid="exam-card" data-session={paper.session ?? "unknown"} data-type={paper.paperType}>
+        <div className={styles.cardInfo}>
       <div className={styles.cardHead}>
         <h2 className={styles.subject}>{paper.subjectName}</h2>
         {label ? (
@@ -473,7 +482,8 @@ function ExamCard({
       <ProvenanceNote t={t} paper={paper} />
       <PaperDetails t={t} paper={paper} />
       {paper.resumeAttemptId ? <p className={styles.inProgress}>{t("inProgress")}</p> : null}
-      <div className={styles.cardActions}>
+      </div>
+        <div className={styles.cardActions}>
         {paper.resumeAttemptId ? (
           <ResumeLink t={t} attemptId={paper.resumeAttemptId} />
         ) : entitled && paper.startable && paper.durationMinutes ? (
@@ -511,6 +521,9 @@ export function StudentExamsView({
   ranking?: Ranking;
 }) {
   const t = useTranslations("student.exams");
+  const directionAction = query.sort === "subject"
+    ? t(query.direction === "asc" ? "reverseAlphabet" : "alphabet")
+    : t(query.direction === "asc" ? "newestFirst" : "oldestFirst");
   const router = useRouter();
   const [, startTransition] = useTransition();
   const params = useSearchParams();
@@ -650,8 +663,8 @@ export function StudentExamsView({
             type="button"
             className={styles.sortDirection}
             data-testid="exam-sort-direction"
-            aria-label={query.direction === "asc" ? t("sortAscending") : t("sortDescending")}
-            title={query.direction === "asc" ? t("sortAscending") : t("sortDescending")}
+            aria-label={directionAction}
+            data-tooltip={directionAction}
             onClick={() => navigateFilters({ dir: query.direction === "asc" ? "desc" : "asc" })}
           >
             {query.direction === "asc" ? <ArrowUpNarrowWide aria-hidden="true" size={20} /> : <ArrowDownWideNarrow aria-hidden="true" size={20} />}

@@ -809,3 +809,32 @@ test("students cannot start or detach another student's sitting", async () => {
   });
   if (result === "skipped") return;
 });
+
+test("180: alternatives are validated before capture and the trend is owner scoped", async t => {
+  const result = await withFixture(async (client) => {
+    await actAs(client, STUDENT_ID);
+    await expectError(client, "select public.admin_confirm_objective_options($1,null)", [PART_A], /PERMISSION_DENIED/);
+    const rules = [{label:"Prose", options:[[1,1],[2,2]]}];
+    const confirm = "select public.admin_confirm_objective_options($1,$2::jsonb)";
+    await actAs(client, ADMIN_ID);
+    await expectError(client, confirm, [PART_A,JSON.stringify(rules)], /INVALID_OPTIONS/);
+    await client.query("insert into public.exam_paper_questions(paper_id,question_id,display_order,source_number) select $1,question_id,2,2 from public.exam_paper_questions where paper_id=$2", [PART_A,PART_B]);
+    await client.query("update public.exam_papers set expected_question_count=2 where id=$1", [PART_A]);
+    await client.query(confirm,[PART_A,JSON.stringify(rules)]);
+    await client.query("select public.admin_publish_exam_paper($1,true)",[PART_A]);
+    await actAs(client, STUDENT_ID);
+    await expectError(client, "select public.student_start_past_paper($1,gen_random_uuid(),null,null)", [PART_A], /SELECTION_REQUIRED/);
+    await expectError(client, "select public.student_start_selected(gen_random_uuid(),$2,$1)", [PART_A,JSON.stringify({[PART_A]:[2]})], /INVALID_SELECTION/);
+    const result = await client.query("select public.student_start_selected(gen_random_uuid(),$2,$1) as payload", [PART_A,JSON.stringify({[PART_A]:[1]})]);
+    const id = (result.rows[0]?.payload as {attemptId:string}).attemptId;
+    const rows = await client.query("select source_number from public.attempt_questions where attempt_id=$1",[id]);
+    assert.deepEqual(rows.rows.map(row=>Number(row.source_number)),[2]);
+    await client.query("select public.student_learning_submit($1,null)",[id]);
+    const scores = await client.query("select * from public.student_performance_trend() where kind='objective'");
+    assert.equal(scores.rows[0]?.assessments,1);
+    assert.equal(Number(scores.rows[0]?.total_percent),0);
+    await actAs(client, OTHER_ID);
+    assert.equal((await client.query("select * from public.student_performance_trend()")).rows.length,0);
+  });
+  if (result === "skipped") t.skip("requires a disposable local database");
+});

@@ -118,8 +118,7 @@ export function PracticeResultsView({
     const timer = window.setTimeout(() => {
       const showCelebrate = consumeResultsCelebration(session.attemptId);
       setCelebrateOpen(showCelebrate);
-      // Acknowledge only once results are presented — not while the completion dialog blocks review.
-      if (!showCelebrate) markViewedOnce();
+      markViewedOnce();
     }, 0);
     return () => window.clearTimeout(timer);
   }, [forceCelebrate, markViewedOnce, session.attemptId]);

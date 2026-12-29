@@ -2,7 +2,9 @@
 
 import { MinusCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useMemo } from "react";
+import { markResultViewedAction } from "@/lib/student/results/viewed-actions";
+import { useStudentResultsUnread } from "../results/results-unread-provider";
+import { useEffect, useMemo } from "react";
 
 import { TheoryPartTree, TheoryStem } from "@/components/content/theory-question-content";
 import { PracticeResultsView } from "@/components/student/practice/practice-results-view";
@@ -92,6 +94,16 @@ export function MixedPastPaperResultsView({
   const sections = useMemo(() => mixedPaperSections(session.questions), [session.questions]);
   const skipped = skippedSectionB(session);
   const marked = session.theoryAssessment?.status === "marked" ? session.theoryAssessment : null;
+  const { refresh } = useStudentResultsUnread();
+  useEffect(() => {
+    if (!marked && !skipped) return;
+    const timer = window.setTimeout(() => {
+      void markResultViewedAction(session.attemptId).then(result => {
+        if (result.ok) refresh();
+      });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [marked, skipped, refresh, session.attemptId]);
   const theoryStatus = marked
     ? t("sectionBResult", { awarded: marked.awarded, maximum: marked.maximum })
     : t("theoryAwaitingMarking");

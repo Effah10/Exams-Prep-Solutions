@@ -54,16 +54,17 @@ export async function startExamSittingAction(input: {
   groupId: string;
   mode: "full" | "objectives" | "component" | "theory";
   componentKey: string | null;
-  clientRequestId: string;
+  choices?: Record<string, number[]>; clientRequestId: string;
 }) {
   await requireStudent();
   try {
     const s = await createSupabaseServerClient();
-    const { data, error } = await s.rpc("student_start_exam_sitting", {
-      p_group_id: input.groupId,
+    const { data, error } = await s.rpc("student_start_selected", {
+      p_choices: input.choices ?? {},
+      p_group: input.groupId,
       p_mode: input.mode,
-      p_component_key: input.componentKey,
-      p_client_request_id: input.clientRequestId,
+      p_component: input.componentKey,
+      p_request: input.clientRequestId,
     });
     if (error) return { status: "error" as const, code: mapRpcError(error.message) };
     const session = parsePastPaperSession(data);
@@ -74,13 +75,14 @@ export async function startExamSittingAction(input: {
   }
 }
 
-export async function continueExamSittingAction(input: { attemptId: string; clientRequestId: string }) {
+export async function continueExamSittingAction(input: { attemptId: string; choices?: Record<string, number[]>; clientRequestId: string }) {
   await requireStudent();
   try {
     const s = await createSupabaseServerClient();
-    const { data, error } = await s.rpc("student_continue_exam_sitting", {
-      p_attempt_id: input.attemptId,
-      p_client_request_id: input.clientRequestId,
+    const { data, error } = await s.rpc("student_start_selected", {
+      p_choices: input.choices ?? {},
+      p_previous: input.attemptId,
+      p_request: input.clientRequestId,
     });
     if (error) return { status: "error" as const, code: mapRpcError(error.message) };
     const session = parsePastPaperSession(data);
@@ -114,7 +116,7 @@ export async function loadExamSittingStatus(attemptId: string) {
 
 export async function startPastPaperAction(input: {
   paperId: string;
-  clientRequestId: string;
+  choices?: Record<string, number[]>; clientRequestId: string;
   /** When starting the Objective half of a Full exam, continue into this theory paper after submit. */
   followOnTheoryPaperId?: string | null;
   /** Run one section of a timed mixed paper on its own (practice, outside official rankings). */
@@ -141,10 +143,11 @@ export async function startPastPaperAction(input: {
       }
     }
     const s = await createSupabaseServerClient();
-    const { data, error } = await s.rpc("student_start_past_paper", {
-      p_paper_id: input.paperId,
-      p_client_request_id: input.clientRequestId,
-      p_follow_on_theory_paper_id: input.followOnTheoryPaperId ?? null,
+    const { data, error } = await s.rpc("student_start_selected", {
+      p_choices: input.choices ?? {},
+      p_paper: input.paperId,
+      p_request: input.clientRequestId,
+      p_follow: input.followOnTheoryPaperId ?? null,
       p_scope: input.scope ?? null,
     });
     if (error) return { status: "error" as const, code: mapRpcError(error.message) };
@@ -360,4 +363,12 @@ export async function finishSectionAOnlyAction(attemptId: string) {
   } catch {
     return { status: "error" as const };
   }
+}
+
+export async function objectiveOptionsAction(paper: string | null, group: string | null, previous: string | null) {
+  await requireStudent();
+  const s = await createSupabaseServerClient();
+  const {data,error} = await s.rpc("student_objective_options", {p_paper:paper,p_group:group,p_previous:previous});
+  if (error || !Array.isArray(data)) return null;
+  return data as Array<{id:string;title:string;available:number;groups:Array<{label:string;options:[number,number][]}>}>;
 }

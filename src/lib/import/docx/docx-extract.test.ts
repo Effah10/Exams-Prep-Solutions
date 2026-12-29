@@ -1438,3 +1438,30 @@ test("Core Mathematics 2026 theory fixture extracts 13 questions with four-level
   assert.deepEqual(assets, ["3:question", "8:explanation", "11:explanation", "13:explanation"]);
   assert.doesNotMatch(JSON.stringify(questions.map((q) => q.prompt)), /Answer:/);
 });
+
+test("literature alternatives scope extracts by section even with identical numbering", () => {
+  const items = ["PART B: LITERATURE", "Answer one set in each category."];
+  for (const category of ["PROSE","DRAMA","POETRY"]) {
+    items.push(category);
+    for (const set of ["I","II"]) {
+      items.push("SECTION " + set, "Read the extract below and answer questions 51 to 52.", category + " text " + set + ".");
+      for (const number of [51,52]) items.push(number + ". What happened?", "A. First", "B. Second", "C. Third", "D. Fourth");
+    }
+  }
+  const questions = extract(docx(items.map(line=>p(line)).join(""))).questions;
+  assert.equal(questions.length,12);
+  for (const [i,q] of questions.entries()) {
+    assert.equal(q.sourceNumber,51+i%2);
+    const category = ["PROSE","DRAMA","POETRY"][Math.floor(i/4)];
+    const set = i%4 < 2 ? "I" : "II";
+    assert.ok(q.stem.includes(category+" text "+set+"."), q.stem);
+    assert.equal(q.stem.match(/ text /g)?.length,1);
+  }
+});
+
+test("comprehension, mathematics and science ranges stop at the last source number", () => {
+  for (const instruction of ["Read the passage for questions 1-2.", "Use the following information for questions 1 to 2.", "Study the diagram below to answer questions 1 and 2."]) {
+    const result = extract(docx([instruction,"Let x = 3.", ...[1,2,3].flatMap(n=>[n+". Which is true?","A. Yes","B. No","C. Possibly","D. Never"])].map(line=>p(line)).join("")));
+    assert.deepEqual(result.questions.map(q=>q.stem.includes("Let x = 3.")), [true,true,false]);
+  }
+});

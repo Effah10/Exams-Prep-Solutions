@@ -1585,7 +1585,7 @@ export function ImportWorkspace({
               destinationPreference={batch.destinationModePreference}
               requestedSession={batch.requestedSession ?? null}
               sections={batch.sections}
-              items={batch.items}
+              items={allItems.map(({ item }) => item)}
               papers={papers}
               subjects={subjects}
               onChanged={(error) => {

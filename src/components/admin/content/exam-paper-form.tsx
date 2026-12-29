@@ -398,7 +398,7 @@ function ExamPaperFormFields({
             />
           )}
         </Field>
-        <ConfirmedExamComponentField subject={subjects.find((subject) => subject.id === subjectId)?.name} paperType={paperType} />
+        <ConfirmedExamComponentField key={subjectId + paperType} value={values?.confirmedComponent} subject={subjects.find((subject) => subject.id === subjectId)?.name} paperType={paperType} />
         <Field id="session" label={t("fields.session")} error={errors.session} hint={t("sessionHint")} requirement={sessionRequirement}>
           {({ invalid, describedBy }) => (
             <>

@@ -60,3 +60,12 @@ export async function loadProgressHistory(input: {
     return { status: "error" };
   }
 }
+
+export type TrendRow = { day: string; subject_id: string; kind: "objective" | "theory"; assessments: number; total_percent: number };
+
+export async function loadPerformanceTrend(): Promise<TrendRow[] | null> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc("student_performance_trend");
+  if (error || !Array.isArray(data)) return null;
+  return data as TrendRow[];
+}

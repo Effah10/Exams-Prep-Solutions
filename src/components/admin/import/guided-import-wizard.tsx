@@ -45,6 +45,7 @@ export type GuidedImportTargetPaper = {
   examination: string | null;
   session: string | null;
   countryCode: string | null;
+  confirmedComponent?: string;
   paperNumber: string | null;
   status: string;
   questionCount: number;
@@ -129,13 +130,13 @@ function mapExamBody(value: string | null | undefined) {
 function emptyPaper(target?: GuidedImportTargetPaper | null): PaperDraft {
   return {
     id: newPaperId(),
-    country: target?.countryCode || "GH",
+    country: target?.countryCode ?? "",
     subjectId: target?.subjectId || "",
     exam: mapExamBody(target?.examination || target?.examBody),
     year: target?.year != null ? String(target.year) : "",
     session: mapPaperSession(target?.session),
     paperNumber: target?.paperNumber || "",
-    confirmedComponent: "",
+    confirmedComponent: target?.confirmedComponent ?? "",
     paperType:
       target?.paperType === "theory" || target?.paperType === "objective" || target?.paperType === "mixed"
         ? target.paperType
@@ -348,7 +349,7 @@ export function GuidedImportWizard({
   };
 
   const detailsReady = Boolean(
-    active.subjectId && active.exam && active.year && active.session && active.paperType && active.country,
+    active.subjectId && active.exam && active.year && active.session && active.paperType,
   );
   const sessionSuggestion = !active.session
     ? activeSlotFiles(active)
@@ -478,13 +479,15 @@ export function GuidedImportWizard({
 
       try {
         let destinationPaperId = targetPaperId;
-        if (!destinationPaperId && active.confirmedComponent) {
+        if (active.confirmedComponent && !targetPaper?.confirmedComponent) {
+          if (targetPaper && (targetPaper.status !== "draft")) { setError("paperContextConflict"); return; }
           const details = new FormData();
           for (const [name, value] of Object.entries({
-            subjectId: active.subjectId, year: active.year, session: active.session,
+            id: destinationPaperId ?? "", subjectId: active.subjectId, year: active.year, session: active.session,
             countryCode: active.country, examBody: "WAEC", examination: active.exam,
             paperNumber: active.paperNumber, paperType: active.paperType,
-            confirmedComponent: active.confirmedComponent,
+            confirmedComponent: active.confirmedComponent.startsWith("custom:") ? "custom" : active.confirmedComponent,
+            customComponent: active.confirmedComponent.slice(7),
           })) details.set(name, value);
           const destination = await prepareExamComponentImportAction(details);
           if (!destination.paperId) {
@@ -696,13 +699,12 @@ export function GuidedImportWizard({
           <div>
             <label id="gi-country-label" htmlFor="gi-country" className={common.label}>
               {t("country")}
-              <RequiredMark />
             </label>
             <AdminSelect
               id="gi-country"
               labelId="gi-country-label"
               value={active.country}
-              options={COUNTRIES}
+              options={[{value:"", label:"?"}, ...COUNTRIES.filter(item => item.value)]}
               onChange={(value) => updateActive({ country: value })}
             />
           </div>
@@ -803,11 +805,13 @@ export function GuidedImportWizard({
               data-testid="guided-paper-number"
             />
             <ExamComponentNumberOptions id="guided-component-numbers" subject={subjectName} paperType={active.paperType} />
-            {!targetPaperId ? (
+            {targetPaperId && targetPaper?.confirmedComponent ? (
+              <p>{papersT("associateComponent")} · {targetPaper.confirmedComponent.startsWith("custom:") ? targetPaper.confirmedComponent.slice(7) : papersT(`componentLabels.${targetPaper.confirmedComponent === "p2_complete_combined" ? "p2_complete" : targetPaper.confirmedComponent}` as "componentLabels.theory")}</p>
+            ) : (
               <ConfirmedExamComponentField subject={subjectName} paperType={active.paperType}
                 value={active.confirmedComponent}
                 onChange={(confirmedComponent) => updateActive({ confirmedComponent })} />
-            ) : null}
+            )}
           </div>
           <div>
             <label id="gi-type-label" htmlFor="gi-type" className={common.label}>

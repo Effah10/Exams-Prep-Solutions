@@ -1,5 +1,7 @@
 "use server";
 
+import { parseObjectiveOptions } from "./objective-options";
+
 import { createHash } from "node:crypto";
 
 import { revalidatePath } from "next/cache";
@@ -344,7 +346,7 @@ export async function openEnglishExamAction(formData: FormData): Promise<Structu
   const subjectId = String(formData.get("subjectId") ?? "");
   const year = Number(formData.get("year"));
   const session = parseExamPaperSession(formData.get("session"));
-  const countryCode = String(formData.get("countryCode") ?? "GH").trim().toUpperCase();
+  const countryCode = String(formData.get("countryCode") ?? "").trim().toUpperCase();
   const examBody = String(formData.get("examBody") ?? "WAEC").trim();
   const examination = String(formData.get("examination") ?? "WASSCE").trim();
   const candidateCategory = parseCandidateCategory(formData.get("candidateCategory"));
@@ -354,7 +356,7 @@ export async function openEnglishExamAction(formData: FormData): Promise<Structu
     !isUuid(subjectId) ||
     !Number.isInteger(year) || year < 1950 || year > 2100 ||
     !session ||
-    !/^[A-Z]{2}$/.test(countryCode) ||
+    (countryCode && !/^[A-Z]{2}$/.test(countryCode)) ||
     !examBody || examBody.length > 40 || !examination || examination.length > 80 ||
     candidateCategory === undefined || examVersion === undefined || !source
   ) {
@@ -363,16 +365,16 @@ export async function openEnglishExamAction(formData: FormData): Promise<Structu
   const supabase = await client("content.publish");
   if (!supabase) return { ok: false, error: "permission" };
 
-  const { data: rows, error: lookupError } = await supabase
+  const lookup = supabase
     .from("exam_papers")
     .select("id, paper_number, status, candidate_category, exam_version, source_classification, structure")
     .eq("subject_id", subjectId)
     .eq("year", year)
     .eq("session", session)
-    .eq("country_code", countryCode)
     .eq("exam_body", examBody)
     .in("paper_number", ["1", "2"])
     .neq("status", "archived");
+  const { data: rows, error: lookupError } = countryCode ? await lookup.eq("country_code",countryCode) : { data: [], error: null };
   if (lookupError) return { ok: false, error: "saveFailed" };
   const sameIdentity = ((rows ?? []) as IdentityRow[]).filter(
     (row) =>
@@ -404,7 +406,7 @@ export async function openEnglishExamAction(formData: FormData): Promise<Structu
           paper_number: paperNumber,
           paper_type: paperNumber === "1" ? "objective" : "theory",
           session,
-          country_code: countryCode,
+          country_code: countryCode || null,
           duration_minutes: paperNumber === "1" ? "60" : "120",
           section_a_duration_minutes: null,
           section_b_duration_minutes: null,
@@ -491,4 +493,14 @@ export async function componentChecklistAction(paperId: string): Promise<Structu
     };
   });
   return { ok: true, components };
+}
+
+export async function confirmObjectiveOptions(form: FormData) {
+  const id = String(form.get("paperId"));
+  const rules = parseObjectiveOptions(String(form.get("ranges") ?? ""), Number(form.get("count")));
+  const db = await client("content.edit");
+  if (!db || !isUuid(id) || !rules) return false;
+  const { error } = await db.rpc("admin_confirm_objective_options", { p_id: id, p_rules: rules.length ? rules : null });
+  if (!error) refresh(id);
+  return !error;
 }

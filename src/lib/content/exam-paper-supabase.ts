@@ -23,9 +23,10 @@ type Named = { name: string } | { name: string }[] | null;
 const nameOf = (value: Named) => (Array.isArray(value) ? value[0]?.name : value?.name) ?? "";
 
 const PAPER_SELECT =
-  "id, subject_id, title, exam_body, examination, year, paper_number, paper_type, session, country_code, duration_minutes, section_a_duration_minutes, section_b_duration_minutes, instructions, expected_question_count, question_selection_rule, question_selection_config, status, first_published_at, last_published_at, updated_at, ai_theory_marking, source_classification, candidate_category, exam_version, structure, subjects(name)";
+  "id, objective_options, subject_id, title, exam_body, examination, year, paper_number, paper_type, session, country_code, duration_minutes, section_a_duration_minutes, section_b_duration_minutes, instructions, expected_question_count, question_selection_rule, question_selection_config, status, first_published_at, last_published_at, updated_at, ai_theory_marking, source_classification, candidate_category, exam_version, structure, subjects(name)";
 
 type PaperRow = {
+  objective_options?: {groups: {label:string; options: [number,number][]}[]}|null;
   id: string;
   subject_id: string;
   title: string | null;
@@ -343,11 +344,20 @@ export async function getExamPaper(id: string): Promise<{ ok: true; data: ExamPa
       rubricReady,
     };
   });
+  const { data: membership } = await supabase.from("exam_group_members")
+    .select("component_key, component_label, exam_groups(expected_components)").eq("paper_id", id).maybeSingle();
+  const group = Array.isArray(membership?.exam_groups) ? membership.exam_groups[0] : membership?.exam_groups;
+  const confirmedComponent = membership
+    ? membership.component_key === "p2_complete" && group?.expected_components?.includes("p1_complete")
+      ? "p2_complete_combined" : membership.component_key.startsWith("custom_") ? "custom:" + membership.component_label : membership.component_key
+    : (await supabase.from("exam_papers").select("standalone_component").eq("id",id).maybeSingle()).data?.standalone_component;
   const classifiedSession = row.status === "published" ? row.session ?? "" : row.session;
   return {
     ok: true,
     data: {
       ...listItem(row, withSessionRequirement(ready, classifiedSession)),
+      confirmedComponent: confirmedComponent ?? "",
+      objectiveOptions: row.objective_options?.groups.map(g => g.label+": "+g.options.map(pair=>pair.join("-")).join(" | ")).join("\n") ?? "",
       durationMinutes: row.duration_minutes,
       sectionADurationMinutes: row.section_a_duration_minutes ?? null,
       sectionBDurationMinutes: row.section_b_duration_minutes ?? null,

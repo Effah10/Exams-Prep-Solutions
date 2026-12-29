@@ -48,7 +48,7 @@ export async function confirmExamGroupAction(input: {
   const paperIds = input.members.map((member) => member.paperId);
   const { data: papers } = await supabase
     .from("exam_papers")
-    .select("id, year, session, country_code, exam_body, examination, source_classification, candidate_category, exam_version, paper_type, duration_minutes, title, subjects(name)")
+    .select("id, year, session, country_code, exam_body, examination, source_classification, candidate_category, exam_version, standalone_component, paper_type, duration_minutes, title, subjects(name)")
     .in("id", paperIds);
   const associationPapers: AssociationPaper[] = (papers ?? []).map((paper) => {
     const subject = Array.isArray(paper.subjects) ? paper.subjects[0]?.name : (paper.subjects as { name?: string } | null)?.name;
@@ -63,6 +63,7 @@ export async function confirmExamGroupAction(input: {
       sourceClassification: paper.source_classification ? String(paper.source_classification) : null,
       candidateCategory: paper.candidate_category ? String(paper.candidate_category) : null,
       examVersion: paper.exam_version ? String(paper.exam_version) : null,
+      standaloneComponent: paper.standalone_component ?? null,
       paperType: paper.paper_type ? String(paper.paper_type) : null,
       title: paper.title ? String(paper.title) : null,
       durationMinutes: paper.duration_minutes == null ? null : Number(paper.duration_minutes),
@@ -135,6 +136,7 @@ export async function loadImportGroupChecklistAction(paperId: string) {
   const confirmed = result.confirmed;
   return {
     paperId,
+    persisted: result.paper?.persisted ?? null,
     suggestion: result.suggestion?.componentLabel ?? null,
     suggestionKey: result.suggestion?.componentKey ?? null,
     compatibleCount: result.candidates.length,

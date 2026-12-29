@@ -151,6 +151,7 @@ export default async function AdminImportListPage({
               session: paper.session,
               countryCode: paper.countryCode,
               paperNumber: paper.paperNumber,
+              confirmedComponent: paper.confirmedComponent,
               status: paper.status,
               questionCount: paper.readiness.memberCount,
             }

@@ -1,5 +1,7 @@
 "use client";
 
+import { readTheoryDrafts, restoreTheoryDrafts, writeTheoryDrafts } from "@/lib/student/theory-drafts";
+
 import { ArrowLeft, ArrowRight, Flag } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -150,7 +152,9 @@ function TheoryPastPaperSessionBody({
   const revisions = useRef(new Map<string, number>());
   const timers = useRef(new Map<string, number>());
   const pending = useRef(new Map<string, { questionId: string; nodeKey: string; text: string; revision: number }>());
-  const persistRef = useRef<(questionId: string, nodeKey: string, text: string, revision: number) => Promise<void>>(async () => {});
+  const writes = useRef(new Map<string, Promise<boolean>>());
+  const selectionWrite = useRef<Promise<void>>(Promise.resolve());
+  const persistRef = useRef<(questionId: string, nodeKey: string, text: string, revision: number) => Promise<boolean>>(async () => false);
   const [remaining, setRemaining] = useState(() => remainingPastPaperMs(session.expiresAt, session.serverNow, 0));
   const counts = useMemo(() => theoryPastPaperCounts(session.questions), [session.questions]);
   const resolveAssetUrl = useMemo(
@@ -181,7 +185,7 @@ function TheoryPastPaperSessionBody({
       : t("selectionAnswerAllCount", { count: session.questions.length });
 
   function chooseQuestion(question: TheoryPastPaperQuestion, selected: boolean) {
-    if (!choosesQuestions || question.required) return;
+    if (!choosesQuestions || question.required || finishing) return;
     if (selected && !theoryQuestionIncluded(question) && counts.selected >= selectionTarget) {
       setError(t("selectionLimit", { count: selectionTarget }));
       return;
@@ -193,7 +197,8 @@ function TheoryPastPaperSessionBody({
       window.sessionStorage.setItem(includedKey(session.attemptId), JSON.stringify(Object.fromEntries(questions.map((item) => [item.attemptQuestionId, item.included !== false]))));
       return;
     }
-    void setTheorySelectionAction({ attemptId: session.attemptId, attemptQuestionId: question.attemptQuestionId, selected }).then((result) => {
+    selectionWrite.current = selectionWrite.current.then(async () => {
+      const result = await setTheorySelectionAction({ attemptId: session.attemptId, attemptQuestionId: question.attemptQuestionId, selected });
       if (result.status === "closed" && isTheoryPastPaper(result.data)) {
         router.push(result.href);
         return;
@@ -228,7 +233,6 @@ function TheoryPastPaperSessionBody({
 
   async function persist(questionId: string, nodeKey: string, text: string, revision: number) {
     const token = `${questionId}:${nodeKey}`;
-    pending.current.delete(token);
     if (fixtureMode) {
       setSession((prev) => {
         const next = {
@@ -241,8 +245,9 @@ function TheoryPastPaperSessionBody({
         window.sessionStorage.setItem(storeKey(prev.attemptId), JSON.stringify(snapshot));
         return next;
       });
+      pending.current.delete(token);
       setSaveState("saved");
-      return;
+      return true;
     }
     const result = await saveTheoryResponseAction({
       attemptId: session.attemptId,
@@ -253,16 +258,21 @@ function TheoryPastPaperSessionBody({
     });
     if (result.status === "closed") {
       setSession(result.data.delivery === "theory" ? result.data : session);
+      writeTheoryDrafts(session.attemptId, []);
       router.replace(result.href);
-      return;
+      return false;
     }
     if (result.status === "error") {
       setSaveState("failed");
       setError(t("saveFailed"));
-      return;
+      return false;
     }
     revisions.current.set(token, Math.max(revisions.current.get(token) ?? 0, result.revision));
-    if (result.ignoredStale) {
+    if (pending.current.get(token)?.revision === revision) {
+      pending.current.delete(token);
+      writeTheoryDrafts(session.attemptId, pending.current.values());
+    }
+    if (result.ignoredStale && !pending.current.has(token)) {
       setSession((prev) => ({
         ...prev,
         questions: prev.questions.map((question) => question.attemptQuestionId === questionId
@@ -270,28 +280,55 @@ function TheoryPastPaperSessionBody({
           : question),
       }));
     }
-    setSaveState("saved");
+    setSaveState(pending.current.size ? "saving" : "saved");
+    return true;
+  }
+
+  function send(questionId: string, nodeKey: string, text: string, revision: number) {
+    const token = questionId + ":" + nodeKey;
+    const earlier = writes.current.get(token);
+    const request = (earlier ?? Promise.resolve(true)).then(() => {
+      if (pending.current.get(token)?.revision !== revision) return true;
+      return persist(questionId, nodeKey, text, revision);
+    }).catch(() => {setSaveState("failed"); return false;}).finally(() => {
+      if (writes.current.get(token) === request) writes.current.delete(token);
+    });
+    writes.current.set(token, request);
+    return request;
   }
 
   useEffect(() => {
-    persistRef.current = persist;
+    persistRef.current = send;
   });
 
   async function flush() {
     for (const timer of timers.current.values()) window.clearTimeout(timer);
     timers.current.clear();
-    const writes = [...pending.current.values()];
-    pending.current.clear();
-    if (!writes.length) return;
-    await Promise.all(writes.map((write) => persist(write.questionId, write.nodeKey, write.text, write.revision)));
+    await selectionWrite.current;
+    const queued = [...pending.current.values()];
+    const saved = await Promise.all(queued.map(write => send(write.questionId, write.nodeKey, write.text, write.revision)));
+    return saved.every(Boolean) && pending.current.size === 0;
   }
 
   useEffect(() => () => {
     for (const timer of timers.current.values()) window.clearTimeout(timer);
     timers.current.clear();
     for (const write of pending.current.values()) void persistRef.current(write.questionId, write.nodeKey, write.text, write.revision);
-    pending.current.clear();
   }, []);
+
+  useEffect(() => {
+    if (fixtureMode || initialSession.status !== "in_progress") return;
+    const drafts = readTheoryDrafts(initialSession.attemptId);
+    if (!drafts.length) return;
+    const restored = restoreTheoryDrafts(initialSession.questions, drafts, (q,key) => q.question.nodes.some(node => node.key === key && node.answerable));
+    pending.current = restored.pending;
+    writeTheoryDrafts(initialSession.attemptId, restored.pending.values());
+    const recovery = window.setTimeout(() => {
+      setSession(latest => ({...latest, questions:restored.questions}));
+      for (const d of restored.pending.values()) void persistRef.current(d.questionId,d.nodeKey,d.text,d.revision);
+    }, 0);
+    return () => window.clearTimeout(recovery);
+  }, [initialSession, fixtureMode]);
 
   if (!current) return <p role="status">{t("errors.load")}</p>;
 
@@ -310,10 +347,11 @@ function TheoryPastPaperSessionBody({
     const existing = timers.current.get(token);
     if (existing) window.clearTimeout(existing);
     pending.current.set(token, { questionId: question.attemptQuestionId, nodeKey, text, revision });
+    if (!fixtureMode) writeTheoryDrafts(session.attemptId, pending.current.values());
     timers.current.set(token, window.setTimeout(() => {
       timers.current.delete(token);
       const latest = pending.current.get(token);
-      if (latest) void persist(latest.questionId, latest.nodeKey, latest.text, latest.revision);
+      if (latest) void send(latest.questionId, latest.nodeKey, latest.text, latest.revision);
     }, SAVE_DELAY_MS));
   }
 
@@ -322,7 +360,8 @@ function TheoryPastPaperSessionBody({
   }
 
   function openReview() {
-    void flush().then(() => {
+    void flush().then((saved) => {
+      if (!saved) { setError(t("saveFailed")); return; }
       if (!selectionReady) {
         setError(t("selectionShort", { selected: counts.selected, target: selectionTarget }));
         return;
@@ -354,7 +393,7 @@ function TheoryPastPaperSessionBody({
   function finish() {
     if (finishing) return;
     startFinish(async () => {
-      await flush();
+      if (!await flush()) { setConfirm(false); setError(t("saveFailed")); return; }
       if (!selectionReady) {
         setConfirm(false);
         setError(t("selectionShort", { selected: counts.selected, target: selectionTarget }));
@@ -380,6 +419,7 @@ function TheoryPastPaperSessionBody({
         return;
       }
       if (result.status === "ok") {
+        writeTheoryDrafts(session.attemptId, []);
         markResultsCelebration(session.attemptId);
         router.push(result.href);
       }
@@ -411,6 +451,8 @@ function TheoryPastPaperSessionBody({
           aria-label={t("answerLabel", { part: node.label || t("questionLabel", { number: current.question.sourceNumber ?? index + 1 }) })}
           aria-describedby={countsWords ? countId : undefined}
           value={text}
+          maxLength={20000}
+          disabled={finishing || remaining === 0}
           onChange={(event) => schedule(current, node.key, event.target.value)}
         />
         {countsWords ? <WordCount text={text} id={countId} /> : null}

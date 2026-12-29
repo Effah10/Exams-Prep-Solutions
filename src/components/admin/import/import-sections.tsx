@@ -107,6 +107,7 @@ export function ImportSections({
   return (
     <section id="import-sections" className={styles.sectionList} aria-label={t("sectionsTitle")}>
       <ImportSetupPanel
+        checklist={<ImportGroupChecklist key={items.filter(item => item.savedQuestionId).length} paperId={linked?.examPaperId ?? null} />}
         batchId={batchId}
         paperId={linked?.examPaperId ?? null}
         paperStatus={linked?.linkedPaper?.status ?? null}
@@ -119,7 +120,6 @@ export function ImportSections({
         existingDurationMinutes={linked?.linkedPaper?.durationMinutes ?? null}
         existingExpectedQuestionCount={linked?.linkedPaper?.expectedQuestionCount ?? null}
       />
-      <ImportGroupChecklist paperId={linked?.examPaperId ?? null} />
       {documentKind === "mixed" ? (
         <div className={styles.destinationModeBar} data-testid="import-destination-mode">
           <p className={styles.hint}>{t("destinationModeHint")}</p>

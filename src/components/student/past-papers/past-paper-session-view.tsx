@@ -1,5 +1,7 @@
 ﻿"use client";
 
+import { readTheoryDrafts, restoreTheoryDrafts, writeTheoryDrafts } from "@/lib/student/theory-drafts";
+
 import { ArrowLeft, ArrowRight, CheckCircle2, Flag, Info, List } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -10,7 +12,7 @@ import { RichContent } from "@/components/content/rich-content";
 import { TheoryPartTree, TheoryStem } from "@/components/content/theory-question-content";
 import { Dialog } from "@/components/ui/dialog";
 import { ExamSectionHeading, PassageSplit } from "@/components/student/exam/exam-layout";
-import { questionLayout, questionTextForLayout } from "@/lib/student/attempt-layout";
+import { separateQuestionContext, questionLayout, questionTextForLayout } from "@/lib/student/attempt-layout";
 import {
   AnswerSaveStatus,
   ObjectiveQuestionCard,
@@ -100,6 +102,7 @@ function TheoryNodes({
   if (!nodes.some((node) => node.parentKey === null)) {
     return (
       <textarea
+        maxLength={20000}
         id={`theory-${attemptQuestionId}-`}
         rows={4}
         disabled={disabled}
@@ -119,6 +122,7 @@ function TheoryNodes({
       renderAnswer={(node) =>
         node.answerable ? (
           <textarea
+        maxLength={20000}
             id={`theory-${attemptQuestionId}-${node.key}`}
             rows={4}
             disabled={disabled}
@@ -356,6 +360,17 @@ export function PastPaperSessionView({
     });
   };
 
+  useEffect(() => {
+    const drafts = readTheoryDrafts(initialSession.attemptId);
+    if (!drafts.length || initialSession.status !== "in_progress") return;
+    const restored = restoreTheoryDrafts(initialSession.questions, drafts,
+      (question, key) => question.theoryNodes?.some(node => node.key === key && node.answerable) === true);
+    theoryPending.current = restored.pending;
+    writeTheoryDrafts(initialSession.attemptId, restored.pending.values());
+    const timer = window.setTimeout(() => setSession(current => ({...current,questions:restored.questions})), 0);
+    return () => window.clearTimeout(timer);
+  }, [initialSession]);
+
   const persistTheory = async (token: string) => {
     const item = theoryPending.current.get(token);
     if (!item) return true;
@@ -369,11 +384,17 @@ export function PastPaperSessionView({
       });
       if (result.status === "ok" && result.text === item.text) {
         theoryRevisions.current.set(token, Math.max(result.revision, theoryRevisions.current.get(token) ?? 0));
-        if (theoryPending.current.get(token) === item) theoryPending.current.delete(token);
+        if (theoryPending.current.get(token) === item) {
+          theoryPending.current.delete(token);
+          writeTheoryDrafts(session.attemptId, theoryPending.current.values());
+        }
         return true;
       }
       if (result.status === "ok" && theoryPending.current.get(token) === item) {
-        theoryPending.current.set(token, { ...item, revision: result.revision + 1 });
+        // Another tab saved a newer response. Refresh before overwriting it.
+        theoryPending.current.delete(token);
+        writeTheoryDrafts(session.attemptId, theoryPending.current.values());
+        updateQuestion(item.questionId, {responses: {...session.questions.find(q=>q.attemptQuestionId === item.questionId)?.responses,[item.nodeKey]:{text:result.text,revision:result.revision}}});
       }
     } catch {
       // Keep the local draft queued for retry.
@@ -402,6 +423,7 @@ export function PastPaperSessionView({
       text,
       revision: nextRev,
     });
+    writeTheoryDrafts(session.attemptId, theoryPending.current.values());
     theoryTimers.current.set(
       token,
       window.setTimeout(() => {
@@ -980,6 +1002,8 @@ export function PastPaperSessionView({
               question.question.sourceNumber ?? null,
               session.questions[abs - 1]?.attemptQuestionId,
             );
+            const nearby = session.questions[pairAbsolutes[pairOffset === 0 ? 1 : pairOffset - 1]]?.question.questionText;
+            const presented = separateQuestionContext(questionTextForLayout(question.question.questionText, layout), nearby, pairOffset > 0);
             const pageLayout = pairOffset === 0 || !layout.passageContinues
               ? layout
               : { ...layout, passage: null };
@@ -987,6 +1011,7 @@ export function PastPaperSessionView({
             return (
               <div key={question.attemptQuestionId}>
               {showHeading ? <ExamSectionHeading layout={layout} /> : null}
+              {presented.context && <aside style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",marginBlock:"1rem"}}><RichContent source={presented.context} /></aside>}
               <PassageSplit layout={pageLayout}>
               <ObjectiveQuestionCard
                 headingId={paging.headingId(visiblePos)}
@@ -1012,7 +1037,7 @@ export function PastPaperSessionView({
                     {question.flagged ? t("flagged") : t("flag")}
                   </button>
                 }
-            questionText={questionTextForLayout(question.question.questionText, layout)}
+            questionText={presented.text}
             groupLabel={t("questionLabel", { number: position })}
             options={question.question.options}
                 optionState={(optionId) =>

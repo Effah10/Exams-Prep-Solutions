@@ -849,6 +849,12 @@ export async function loadImportBatch(supabase: Client, batchId: string): Promis
     ...sectionPaperIds,
     ...(batch.exam_paper_id ? [String(batch.exam_paper_id)] : []),
   ]);
+  // Use the same membership snapshot for the summary and the post-save checklist.
+  for (const section of sections) {
+    if (section.examPaperId && section.linkedPaper && membersByPaper.has(section.examPaperId)) {
+      section.linkedPaper.questionCount = membersByPaper.get(section.examPaperId)!.size;
+    }
+  }
   const membershipSummary = sections.length
     ? missingMembershipsByDestination({
         sections: sections.map((section) => ({

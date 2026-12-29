@@ -20,6 +20,7 @@ import {
 } from "@/lib/import/import-setup-actions";
 
 export function ImportSetupPanel({
+  checklist,
   batchId,
   paperId,
   paperStatus,
@@ -32,6 +33,7 @@ export function ImportSetupPanel({
   existingDurationMinutes = null,
   existingExpectedQuestionCount = null,
 }: {
+  checklist?: React.ReactNode;
   batchId: string;
   paperId: string | null;
   paperStatus: string | null;
@@ -58,7 +60,7 @@ export function ImportSetupPanel({
   const [notice, setNotice] = useState<string | null>(null);
   const [justConfirmed, setJustConfirmed] = useState(false);
   const [pending, startTransition] = useTransition();
-  if (!activeInstructions && !proposal.sections.length) return null;
+  if (!activeInstructions && !proposal.sections.length) return <>{checklist}</>;
   const published = paperStatus === "published";
   const compare = {
     instructions: activeInstructions,
@@ -74,17 +76,27 @@ export function ImportSetupPanel({
   const lifecycle = importSetupLifecycle({ saving: pending, matches, wouldReplace: wouldOverwrite });
   const missingSectionText = activeSections.some((section) => section.prompts.length === 0);
 
+  const confirmed = lifecycle === "confirmed";
+  const Container = confirmed ? "details" : "section";
   return (
-    <section className={styles.setupPanel} data-testid="import-setup-panel" data-lifecycle={lifecycle}>
-      <header className={styles.setupHead}>
+    <Container className={styles.setupPanel} data-testid="import-setup-panel" data-lifecycle={lifecycle}>
+      {confirmed ? (
+        <summary className={styles.confirmedSummary}>
+          {!activeDuration && <span className={styles.setupWarning}>{t("setupDurationMissing")}</span>}
+          {!proposal.confident && <span className={styles.setupWarning}>{t("setupProposalUncertain")}</span>}
+          {missingSectionText && <span className={styles.setupWarning}>{t("setupProposalUncertain")}</span>}
+          <strong>{t("setupConfirmedStatus")}</strong>
+          <span>{t("setupTotals", { sections: activeSections.length, count: questionCount })}</span>
+          {proposal.totalAnswers && <span>{t("setupProposalReady", { count: proposal.totalAnswers })}</span>}
+        </summary>
+      ) : <header className={styles.setupHead}>
         <h2>{t("setupTitle")}</h2>
         <p className={styles.setupStatus} data-testid="import-setup-status">
-          {lifecycle === "confirmed" ? t("setupConfirmedStatus")
-            : lifecycle === "saving" ? t("setupSaving")
+          {lifecycle === "saving" ? t("setupSaving")
               : lifecycle === "modified" ? t("setupModified")
                 : t("setupPending")}
         </p>
-      </header>
+      </header>}
 
       <section className={styles.setupBlock}>
         <h3>{t("setupInstructionsHeading")}</h3>
@@ -186,7 +198,7 @@ export function ImportSetupPanel({
               }
               setReplace(false);
               setJustConfirmed(true);
-              setNotice(t("setupConfirmed"));
+              setNotice(null);
               router.refresh();
             });
           }}
@@ -194,8 +206,8 @@ export function ImportSetupPanel({
           {pending ? t("setupSaving") : t("setupConfirm")}
         </button>
       ) : null}
-      {lifecycle === "confirmed" ? <p className={styles.setupConfirmed} role="status">{t("setupConfirmedStatus")}</p> : null}
+      {checklist}
       {notice ? <p role="status">{notice}</p> : null}
-    </section>
+    </Container>
   );
 }

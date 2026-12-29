@@ -5,11 +5,13 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { BackToPapers, ExamPaperForm, ExamPaperHeader } from "@/components/admin/content/exam-paper-form";
 import { ExamPaperAnswersReview } from "@/components/admin/content/exam-paper-answers-review";
 import { ExamPaperMarkingSchemePanel } from "@/components/admin/content/exam-paper-marking-scheme";
+import { ObjectiveOptions } from "./objective-options";
 import { ExamPaperStructurePanel } from "@/components/admin/content/exam-paper-structure-panel";
 import { ExamPaperTheoryCorrection } from "@/components/admin/content/exam-paper-theory-correction";
 import { ExamPaperStructureRecoveryPanel } from "@/components/admin/content/exam-paper-structure-recovery-panel";
 import { ExamPaperMembers } from "@/components/admin/content/exam-paper-members";
 import { Banner, EmptyPanel, PageHead } from "@/components/admin/content/content-parts";
+import { ExamGroupAssociation } from "./exam-group-association";
 import { ExamPaperCatalogue } from "@/components/admin/content/exam-paper-catalogue";
 import { ExamPaperPagination } from "@/components/admin/content/exam-paper-pagination";
 import type { BulkPaperRow } from "@/components/admin/content/exam-paper-bulk-list";
@@ -121,11 +123,12 @@ export async function ExamPaperListView({
         title={t("title")}
         subtitle={t("subtitle")}
         actions={
-          canEdit ? (
-            <Button href={newHref} data-testid="exam-paper-new">
+          <div className={styles.catalogueActions}>
+            {canEdit && <Button href={newHref} data-testid="exam-paper-new">
               <Plus aria-hidden="true" size={16} /> {t("newPaper")}
-            </Button>
-          ) : null
+            </Button>}
+            {subjects && canChangeStatus && <ExamGroupAssociation canEdit={canChangeStatus} subjects={subjects} yearOptions={years} />}
+          </div>
         }
       />
       {/* Sticky ?notice=deleted is no longer used for draft-reset (client toast). Keep for legacy redirects only. */}
@@ -436,6 +439,8 @@ export async function ExamPaperDetailView({
             readOnly={!canModify}
             aiTheoryMarking={paper.aiTheoryMarking}
           />
+          {canModify && paper.status === "draft" && paper.paperType === "objective" && paper.members.length > 1 &&
+            <ObjectiveOptions id={paper.id} count={paper.members.length} value={paper.objectiveOptions ?? ""} />}
           <ExamPaperStructurePanel paperId={paper.id} canModify={canModify} canPublish={canPublish} />
           {paper.paperType === "theory" && !paper.structureProfile && paper.subjectName.toLowerCase().includes("english") ? (
             <ExamPaperTheoryCorrection paperId={paper.id} canPublish={canPublish} instructions={paper.instructions} />
