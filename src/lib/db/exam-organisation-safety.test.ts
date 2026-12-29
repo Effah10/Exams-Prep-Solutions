@@ -827,7 +827,7 @@ test("180: alternatives are validated before capture and the trend is owner scop
     await expectError(client, "select public.student_start_selected(gen_random_uuid(),$2,$1)", [PART_A,JSON.stringify({[PART_A]:[2]})], /INVALID_SELECTION/);
     const result = await client.query("select public.student_start_selected(gen_random_uuid(),$2,$1) as payload", [PART_A,JSON.stringify({[PART_A]:[1]})]);
     const id = (result.rows[0]?.payload as {attemptId:string}).attemptId;
-    const rows = await client.query("select source_number from public.attempt_questions where attempt_id=$1",[id]);
+    const rows = await client.query("select question_snapshot->>'sourceNumber' as source_number from public.attempt_questions where attempt_id=$1",[id]);
     assert.deepEqual(rows.rows.map(row=>Number(row.source_number)),[2]);
     await client.query("select public.student_learning_submit($1,null)",[id]);
     const scores = await client.query("select * from public.student_performance_trend() where kind='objective'");

@@ -164,8 +164,8 @@ function TheoryPastPaperSessionBody({
   const current = session.questions[index];
   const currentLayout = questionLayout(
     initialSession.layout,
-    current.attemptQuestionId,
-    current.question.sourceNumber,
+    current?.attemptQuestionId ?? "",
+    current?.question.sourceNumber ?? null,
     session.questions[index - 1]?.attemptQuestionId,
   );
   const selectionTarget = theorySelectionTarget(session.paper, session.questions.length);
@@ -272,13 +272,16 @@ function TheoryPastPaperSessionBody({
       pending.current.delete(token);
       writeTheoryDrafts(session.attemptId, pending.current.values());
     }
-    if (result.ignoredStale && !pending.current.has(token)) {
+    if (result.ignoredStale && result.text !== text && !pending.current.has(token)) {
       setSession((prev) => ({
         ...prev,
         questions: prev.questions.map((question) => question.attemptQuestionId === questionId
           ? { ...question, responses: { ...question.responses, [nodeKey]: { text: result.text, revision: result.revision } } }
           : question),
       }));
+      setSaveState("failed");
+      setError(t("saveFailed"));
+      return false;
     }
     setSaveState(pending.current.size ? "saving" : "saved");
     return true;

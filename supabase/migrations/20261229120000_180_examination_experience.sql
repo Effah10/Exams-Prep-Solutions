@@ -591,3 +591,62 @@ exception
     raise;
 end;
 $$;
+
+-- Freeze supplemental material privately alongside the marking inputs. Match
+-- approved sources only when the paper and topic supply an exact scope.
+alter table public.theory_attempt_marking_inputs add column academic_context jsonb;
+create function public.theory_freeze_academic_context()
+returns trigger language plpgsql security definer set search_path='' as $$
+begin
+  select (
+    select jsonb_agg(jsonb_build_object('title', matched.title, 'text', matched.body))
+    from (
+      select k.document_title as title, left(sec.body_text,1000) as body
+      from public.tutor_knowledge_sources k
+      join public.tutor_knowledge_versions ver on ver.source_id=k.id and ver.status='approved'
+      join public.tutor_knowledge_sections sec on sec.version_id=ver.id
+      where k.subject_id=q.subject_id and k.country_code=p.country_code
+        and k.curriculum_code='wassce' and lower(p.examination)='wassce'
+        and k.level_code='shs' and k.language_code='en' and k.resource_kind='syllabus_objective'
+        and lower(btrim(sec.section_label))=lower(btrim(t.name))
+      order by k.id, sec.section_order
+      limit 2
+    ) matched
+  ) into new.academic_context
+  from public.attempt_questions aq
+  join public.exam_attempts a on a.id=aq.attempt_id
+  join public.questions q on q.id=aq.question_id
+  join public.topics t on t.id=q.topic_id
+  join public.exam_papers p on p.id=case when a.follow_on_paper_id is not null then a.follow_on_paper_id else a.exam_paper_id end
+  where aq.id=new.attempt_question_id;
+  return new;
+end;
+$$;
+revoke all on function public.theory_freeze_academic_context() from public, anon, authenticated;
+create trigger theory_freeze_academic_context before insert on public.theory_attempt_marking_inputs
+for each row execute function public.theory_freeze_academic_context();
+
+create function public.theory_attach_job_context()
+returns trigger language plpgsql security definer set search_path='' as $$
+declare
+  v_context jsonb;
+  v_passage text;
+begin
+  if new.status <> 'queued' then return new; end if;
+  select ap.body, i.academic_context into v_passage, v_context
+  from public.attempt_questions aq
+  left join public.attempt_passages ap on ap.attempt_id=aq.attempt_id
+    and ap.passage_id::text=aq.question_snapshot->>'passageId'
+  left join public.theory_attempt_marking_inputs i on i.attempt_question_id=aq.id
+  where aq.id=new.attempt_question_id and aq.attempt_id=new.attempt_id;
+  new.snapshot := new.snapshot || jsonb_strip_nulls(jsonb_build_object(
+    'academicContext', v_context,
+    'passage', case when char_length(v_passage) <= 16000 then v_passage end,
+    'passageTooLong', case when char_length(v_passage) > 16000 then true end
+  ));
+  return new;
+end;
+$$;
+revoke all on function public.theory_attach_job_context() from public, anon, authenticated;
+create trigger theory_attach_job_context before insert on public.theory_auto_jobs
+for each row execute function public.theory_attach_job_context();

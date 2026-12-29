@@ -5,7 +5,7 @@ import { readTheoryDrafts, restoreTheoryDrafts, writeTheoryDrafts } from "@/lib/
 import { ArrowLeft, ArrowRight, CheckCircle2, Flag, Info, List } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 
 import { RichContent } from "@/components/content/rich-content";
@@ -360,6 +360,10 @@ export function PastPaperSessionView({
     });
   };
 
+  const resumeTheorySaves = useEffectEvent(() => {
+    for (const token of theoryPending.current.keys()) void persistTheory(token);
+  });
+
   useEffect(() => {
     const drafts = readTheoryDrafts(initialSession.attemptId);
     if (!drafts.length || initialSession.status !== "in_progress") return;
@@ -367,7 +371,10 @@ export function PastPaperSessionView({
       (question, key) => question.theoryNodes?.some(node => node.key === key && node.answerable) === true);
     theoryPending.current = restored.pending;
     writeTheoryDrafts(initialSession.attemptId, restored.pending.values());
-    const timer = window.setTimeout(() => setSession(current => ({...current,questions:restored.questions})), 0);
+    const timer = window.setTimeout(() => {
+      setSession(current => ({...current,questions:restored.questions}));
+      resumeTheorySaves();
+    }, 0);
     return () => window.clearTimeout(timer);
   }, [initialSession]);
 

@@ -4,7 +4,8 @@ const url = process.env.NEXT_PUBLIC_APP_URL
 try {
   if (!secret || !url) throw new Error()
   const base = new URL(url)
-  if (base.username || base.password || base.protocol !== "https:" && !["localhost","127.0.0.1"].includes(base.hostname)) throw new Error()
+  const loopback = base.protocol === "http:" && ["localhost", "127.0.0.1"].includes(base.hostname)
+  if (base.username || base.password || (base.protocol !== "https:" && !loopback)) throw new Error()
   const response = await fetch(new URL("/api/internal/theory-auto-mark", base), {
     method: "POST",
     headers: { "x-theory-auto-secret": secret },
