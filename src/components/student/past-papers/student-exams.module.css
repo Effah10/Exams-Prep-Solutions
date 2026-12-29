@@ -1,5 +1,7 @@
 .page {
   display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   container-type: inline-size;
   container-name: exams;
@@ -541,4 +543,9 @@
 }
 
 .sortDirection:is(:hover,:focus-visible)::after { max-width: min(15rem, 70vw); white-space: normal; width: max-content; }
-@media (max-width: 359px) { .card { padding-inline: .7rem; } .cardActions > * { min-width: 0; overflow-wrap: anywhere; } }
+@media (max-width: 359px) {
+  .filters { padding-inline: .65rem; }
+  .filterPrimary, .filters label, .searchField input { min-width: 0; }
+  .card { padding-inline: .7rem; }
+  .cardActions > * { min-width: 0; overflow-wrap: anywhere; }
+}

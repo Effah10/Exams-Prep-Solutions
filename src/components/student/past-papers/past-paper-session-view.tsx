@@ -342,14 +342,6 @@ export function PastPaperSessionView({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only re-clamp when section size changes
   }, [visibleIndices.length]);
 
-  // The section payload intentionally contains no questions while the student is
-  // between sections. Treat an empty active section as an error, but allow the
-  // break screen below to render when Section A has been closed.
-  const isSectionBreak = sectioned && session.section.activeSection === "break";
-  if (session.questions.length === 0 && !isSectionBreak) {
-    return <p role="alert">{t("errors.empty")}</p>;
-  }
-
   const select = (question: Question, option: QuestionCardOption) => {
     if (expired) return;
     const revision = saves.queue.select(question.attemptQuestionId, option.id);
@@ -359,24 +351,6 @@ export function PastPaperSessionView({
       selectionRevision: revision,
     });
   };
-
-  const resumeTheorySaves = useEffectEvent(() => {
-    for (const token of theoryPending.current.keys()) void persistTheory(token);
-  });
-
-  useEffect(() => {
-    const drafts = readTheoryDrafts(initialSession.attemptId);
-    if (!drafts.length || initialSession.status !== "in_progress") return;
-    const restored = restoreTheoryDrafts(initialSession.questions, drafts,
-      (question, key) => question.theoryNodes?.some(node => node.key === key && node.answerable) === true);
-    theoryPending.current = restored.pending;
-    writeTheoryDrafts(initialSession.attemptId, restored.pending.values());
-    const timer = window.setTimeout(() => {
-      setSession(current => ({...current,questions:restored.questions}));
-      resumeTheorySaves();
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [initialSession]);
 
   const persistTheory = async (token: string) => {
     const item = theoryPending.current.get(token);
@@ -409,6 +383,32 @@ export function PastPaperSessionView({
     setSubmitError(t("theorySaveRetry"));
     return false;
   };
+
+  const resumeTheorySaves = useEffectEvent(() => {
+    for (const token of theoryPending.current.keys()) void persistTheory(token);
+  });
+
+  useEffect(() => {
+    const drafts = readTheoryDrafts(initialSession.attemptId);
+    if (!drafts.length || initialSession.status !== "in_progress") return;
+    const restored = restoreTheoryDrafts(initialSession.questions, drafts,
+      (question, key) => question.theoryNodes?.some(node => node.key === key && node.answerable) === true);
+    theoryPending.current = restored.pending;
+    writeTheoryDrafts(initialSession.attemptId, restored.pending.values());
+    const timer = window.setTimeout(() => {
+      setSession(current => ({...current,questions:restored.questions}));
+      resumeTheorySaves();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [initialSession]);
+
+  // The section payload intentionally contains no questions while the student is
+  // between sections. Treat an empty active section as an error, but allow the
+  // break screen below to render when Section A has been closed.
+  const isSectionBreak = sectioned && session.section.activeSection === "break";
+  if (session.questions.length === 0 && !isSectionBreak) {
+    return <p role="alert">{t("errors.empty")}</p>;
+  }
 
   const saveTheoryNode = (question: Question, nodeKey: string, text: string) => {
     if (expired) return;
