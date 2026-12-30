@@ -847,6 +847,7 @@ a.chip[data-active] {
 .headActions {
   display: flex;
   flex-shrink: 0;
+  max-width: 100%;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
