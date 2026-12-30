@@ -1,4 +1,4 @@
--- Read only. Run before and after applying migrations 180 and 181.
+-- Read only. Run before and after applying migrations 180, 181 and 182.
 -- Before: every row says "ready for release". After: every row says "released".
 -- Any "STOP" row means production differs from the reviewed schema. Do not continue.
 begin read only;
@@ -13,7 +13,12 @@ with functions(name, before_md5, after_md5) as (
     ('public.student_performance_trend()', null, '718134d647edbc32a588862e9104f44a'),
     ('public.student_result_is_released(public.exam_attempts)', '44ae7e376dbc767b0e547dcd475104b1', '5460ab4b58e7d9d69011248e9ff4a6d3'),
     ('public.student_start_past_paper(uuid,uuid,uuid,text)', 'ce7425f1cde7aa400c5c81120947cd1d', '0d9301e4d6585a83dc2a899e38b3727e'),
-    ('public.student_start_selected(uuid,jsonb,uuid,uuid,text,uuid,text,text,uuid)', null, 'd98f7f8a6165eb5d6dee1ca16ef35be2'),
+    ('public.student_start_selected(uuid,jsonb,uuid,uuid,text,uuid,text,text,uuid)', null, '8e8e42099d27fcff06c53fd2c86aadc9'),
+    ('public.student_learning_submit(uuid,text)', '9ee14f1dcb208fb364f2539b73805425', 'd3301fb97303af0e1bc4b641cfc33edd'),
+    ('public.student_mock_submit(uuid)', 'fb92b1dd695c97d318afae925162b3d0', '73ce2dc46a27abab3d22f7b7a1e3447c'),
+    ('public.student_submit_objective_practice(uuid)', '5f5b8f4eaf750ee2504e21220ef5bf57', 'da8ba69f33af174e8d6ccd248da6295d'),
+    ('public.student_limit_attempt_starts()', null, '86da898cd6d4d74d749024054e9b9f8c'),
+    ('public.student_limit_repeat_submission()', null, '218d05fc1c35e02d990a5155459f2753'),
     ('public.student_theory_auto_state(uuid)', 'b2feccb0d8a359e4672df659fa9944b5', '784948d2cca00f8732a4c645a34ace4e'),
     ('public.theory_attach_job_context()', null, '0299ffd21231d962688bac8d32f1f9aa'),
     ('public.theory_attempt_has_teacher_draft(uuid)', null, 'f4e700f3c6cbcfe745f9bbc6e18a11ff'),
@@ -42,7 +47,7 @@ select 'history ' || h.v, case
     when h.v = '20261228120000' and m.version is null then 'STOP: migration 179 is not recorded'
     when h.v = '20261228120000' then 'recorded'
     when m.version is null then 'ready for release' else 'released' end
-from (values ('20261228120000'), ('20261229120000'), ('20261230120000')) h(v)
+from (values ('20261228120000'), ('20261229120000'), ('20261230120000'), ('20261231120000')) h(v)
 left join supabase_migrations.schema_migrations m on m.version = h.v
 order by 1;
 
