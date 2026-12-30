@@ -15,6 +15,13 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("title") };
 }
 
+function campaignDisplayStatus(campaign: { status: string; starts_at: string; ends_at: string | null }) {
+  const now = Date.now();
+  if (campaign.status === "paused") return "paused";
+  if (campaign.status === "expired" || (campaign.ends_at && Date.parse(campaign.ends_at) <= now)) return "expired";
+  return Date.parse(campaign.starts_at) > now ? "scheduled" : "active";
+}
+
 export default async function AdminPromotionsPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; notice?: string; edit?: string; create?: string }> }) {
   const gate = await requireAdminPermission("payments.view");
   if (!gate.ok) return gate.reason === "denied" ? null : <AdminAccessState state="forbidden" />;
@@ -41,13 +48,7 @@ export default async function AdminPromotionsPage({ searchParams }: { searchPara
     stats.set(row.promotion_id, current);
   }
 
-  const now = Date.now();
-  const results = (campaigns ?? []).map((campaign) => ({
-    ...campaign,
-    displayStatus: campaign.status === "paused" ? "paused"
-      : campaign.status === "expired" || (campaign.ends_at && Date.parse(campaign.ends_at) <= now) ? "expired"
-      : Date.parse(campaign.starts_at) > now ? "scheduled" : "active",
-  }));
+  const results = (campaigns ?? []).map((campaign) => ({ ...campaign, displayStatus: campaignDisplayStatus(campaign) }));
   const search = typeof q === "string" ? q.trim().toLowerCase() : "";
   const visible = results.filter((campaign) =>
     (!search || (campaign.name + " " + campaign.code).toLowerCase().includes(search)) &&

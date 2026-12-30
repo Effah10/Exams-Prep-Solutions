@@ -19,7 +19,7 @@ import {
   prepareMissingPaperAnswersAction,
   reviewPaperTheoryGuideRepairsAction,
   suggestPaperAnswerAndMarksAction,
-  useAiForTheoryMarkingAction,
+  useAiForTheoryMarkingAction as requestAiTheoryMarking,
 } from "@/lib/content/paper-answers-actions";
 import type {
   BulkApprovalFailureItem,
@@ -142,14 +142,24 @@ function ReviewCard({
   const marksCheck = validatePointsAgainstScheme(points, row.printedMarks != null ? maximum : null, row.creditCap);
   const hasFigure = row.figures.length > 0;
 
-  useEffect(() => {
+  const [loadedRow, setLoadedRow] = useState(row);
+  if (
+    loadedRow.questionId !== row.questionId
+    || loadedRow.updatedAt !== row.updatedAt
+    || loadedRow.modelAnswer !== row.modelAnswer
+    || loadedRow.points !== row.points
+    || loadedRow.parts !== row.parts
+    || loadedRow.diagramFlag !== row.diagramFlag
+    || loadedRow.hasImportedSuggestion !== row.hasImportedSuggestion
+  ) {
+    setLoadedRow(row);
     setModelAnswer(row.modelAnswer);
     setPoints(meaningfulPoints(row.points));
     setParts(row.parts ?? []);
     setMarksEntry(meaningfulPoints(row.points).length ? "ready" : row.modelAnswer.trim() || row.hasImportedSuggestion ? "none" : "manual");
     setUpdatedAt(row.updatedAt);
     setDiagramFlag(row.diagramFlag);
-  }, [row.questionId, row.updatedAt, row.modelAnswer, row.points, row.parts, row.diagramFlag, row.hasImportedSuggestion]);
+  }
 
   const updatePartsAndSync = (updater: (current: PaperAnswerPartReview[]) => PaperAnswerPartReview[]) => {
     setParts((current) => {
@@ -235,7 +245,7 @@ function ReviewCard({
     setStatusNote(t("answersReview.suggesting"));
     setSuggesting(true);
     startTransition(async () => {
-      const result = await useAiForTheoryMarkingAction({ paperId, questionIds: [row.questionId] });
+      const result = await requestAiTheoryMarking({ paperId, questionIds: [row.questionId] });
       setSuggesting(false);
       if ("error" in result) {
         setStatusNote(null);
@@ -825,7 +835,7 @@ export function ExamPaperAnswersReview({
     setError(null);
     setPrepareNotice(t("answersReview.preparing"));
     startTransition(async () => {
-      const result = await useAiForTheoryMarkingAction({ paperId, questionIds: targetIds });
+      const result = await requestAiTheoryMarking({ paperId, questionIds: targetIds });
       if ("error" in result) {
         setPrepareNotice(null);
         setError(t(`answersReview.errors.${result.error}` as "answersReview.errors.saveFailed"));
@@ -891,7 +901,7 @@ export function ExamPaperAnswersReview({
           (r) => targetIds.includes(r.questionId) && !r.staffApproved && !r.modelAnswer.trim(),
         );
         if (needing.length > 0) {
-          const aiResult = await useAiForTheoryMarkingAction({
+          const aiResult = await requestAiTheoryMarking({
             paperId,
             questionIds: needing.map((r) => r.questionId),
           });

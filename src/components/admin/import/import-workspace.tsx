@@ -259,6 +259,11 @@ export function ImportWorkspace({
   const [selectedId, setSelectedId] = useState<string | null>(initialItemId ?? null);
   const [notice, setNotice] = useState<string | null>(null);
   const [removedItemIds, setRemovedItemIds] = useState<Set<string>>(() => new Set());
+  const [removedBatchId, setRemovedBatchId] = useState(batch.id);
+  if (removedBatchId !== batch.id) {
+    setRemovedBatchId(batch.id);
+    setRemovedItemIds(new Set());
+  }
   const [publishIssues, setPublishIssues] = useState<PublishIssue[] | null>(null);
   const [exactReusePreview, setExactReusePreview] = useState<ExactReusePreview | null>(null);
   const [navOpen, setNavOpen] = useState(false);
@@ -300,10 +305,6 @@ export function ImportWorkspace({
     Object.fromEntries(batch.items.map((item) => [item.id, item.updatedAt])),
   );
   const [, startTransition] = useTransition();
-
-  useEffect(() => {
-    setRemovedItemIds(new Set());
-  }, [batch.id]);
 
   const workspaceItems = useMemo(
     () => batch.items.filter((item) => !removedItemIds.has(item.id)),

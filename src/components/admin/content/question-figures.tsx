@@ -108,10 +108,7 @@ export function QuestionFiguresField({
   const pathsKey = figures.map((figure) => figure.path).join("|");
   useEffect(() => {
     const paths = figures.map((figure) => figure.path);
-    if (!paths.length) {
-      setUrls({});
-      return;
-    }
+    if (!paths.length) return;
     let cancelled = false;
     void signEpsAssetsAction(paths).then((result) => {
       if (!cancelled && "ok" in result && result.ok) setUrls(result.urls);

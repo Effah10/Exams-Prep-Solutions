@@ -12,10 +12,7 @@ export function useEpsAssetUrls(...texts: string[]) {
   const [urls, setUrls] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    if (!paths.length) {
-      setUrls({});
-      return;
-    }
+    if (!paths.length) return;
     let cancelled = false;
     void signEpsAssetsAction(paths).then((result) => {
       if (!cancelled && "ok" in result && result.ok) setUrls(result.urls);
@@ -25,5 +22,5 @@ export function useEpsAssetUrls(...texts: string[]) {
     };
   }, [paths.join("|")]);
 
-  return useMemo(() => (Object.keys(urls).length ? buildResolveAssetUrl(urls) : undefined), [urls]);
+  return useMemo(() => (paths.length && Object.keys(urls).length ? buildResolveAssetUrl(urls) : undefined), [paths.length, urls]);
 }

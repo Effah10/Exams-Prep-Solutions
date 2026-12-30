@@ -2,7 +2,7 @@
 
 import { Loader2, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 
 import c from "@/components/admin/content/admin-content.module.css";
@@ -64,11 +64,6 @@ export function QuestionDeleteControl({
     });
   }, [questionId, reset, t]);
 
-  useEffect(() => {
-    if (!open) return;
-    loadPreview();
-  }, [open, loadPreview]);
-
   if (questionStatus !== "draft") return null;
 
   const confirmDelete = () => {
@@ -94,7 +89,7 @@ export function QuestionDeleteControl({
 
   return (
     <>
-      <button type="button" className={c.buttonSecondary} data-testid="question-delete-open" disabled={pending} onClick={() => setOpen(true)}>
+      <button type="button" className={c.buttonSecondary} data-testid="question-delete-open" disabled={pending} onClick={() => { setOpen(true); loadPreview(); }}>
         <Trash2 aria-hidden="true" size={15} /> {t("button")}
       </button>
       <AdminDialog open={open} title={t("title")} description={preview ? t("body", { preview: preview.question.preview }) : t("loadingBody")} onClose={() => setOpen(false)}>

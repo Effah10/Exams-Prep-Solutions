@@ -82,18 +82,14 @@ export function StudentRankingsView({
   const selectedPaper = papersForSubject.find((paper) => paper.id === current.paper) ?? null;
   const cohorts = selectedPaper?.cohorts ?? [];
 
-  const standingsKey = useMemo(() => {
-    if (!board?.cohortId) return null;
-    return standingsStorageKey(buildStandingsGroupKey(board.cohortId, current.period));
-  }, [board?.cohortId, current.period]);
+  const cohortId = board?.cohortId;
+  const standingsKey = cohortId ? standingsStorageKey(buildStandingsGroupKey(cohortId, current.period)) : null;
 
   useEffect(() => {
     snapshotWritten.current = false;
-    if (!standingsKey) {
-      setPreviousRanks({});
-      return;
-    }
-    setPreviousRanks(readPreviousStandings(standingsKey));
+    // Read before the next effect replaces the stored snapshot.
+    const ranks = standingsKey ? readPreviousStandings(standingsKey) : {};
+    queueMicrotask(() => setPreviousRanks(ranks));
   }, [standingsKey, board?.paperId, board?.page]);
 
   useEffect(() => {

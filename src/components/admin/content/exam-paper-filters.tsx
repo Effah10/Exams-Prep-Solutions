@@ -50,7 +50,7 @@ export function ExamPaperFiltersBar({
   const [, startTransition] = useTransition();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const progressRef = useRef<ReturnType<typeof createFilterNavigationProgress> | null>(null);
-  if (!progressRef.current) progressRef.current = createFilterNavigationProgress("admin-exam-filters");
+  if (progressRef.current == null) progressRef.current = createFilterNavigationProgress("admin-exam-filters");
   const [query, setQuery] = useState(filters.q);
   const [querySource, setQuerySource] = useState(filters.q);
   const archivedView = filters.view === "archived";
