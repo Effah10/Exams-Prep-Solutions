@@ -33,6 +33,18 @@ for (const locale of locales) {
   }
 }
 
+// A "?" inside a word or before a lower-case letter is a character lost to a wrong file encoding.
+const lostCharacter = /[\p{L}}]\?[\p{L}{]|(?:^|\s)\?\p{L}|\s\?\s+\p{Ll}/u;
+for (const locale of locales) {
+  for (const line of readFileSync(join(messagesDir, `${locale}.json`), "utf8").split("\n")) {
+    const text = /^\s*"[^"]+": "(.*)",?\r?$/.exec(line)?.[1];
+    if (text && lostCharacter.test(text.replace(/\\n/g, " ").replace(/https?:\S+/g, ""))) {
+      console.error(`Lost character in ${locale}: ${line.trim()}`);
+      failed = true;
+    }
+  }
+}
+
 if (failed) {
   process.exit(1);
 }

@@ -9,7 +9,7 @@ export function parseObjectiveOptions(value: string, count: number) {
     const options: [number, number][] = [];
     let size = 0;
     for (const part of match[2].split("|")) {
-      const range = /^\s*(\d{1,5})\s*[-??]\s*(\d{1,5})\s*$/.exec(part);
+      const range = /^\s*(\d{1,5})\s*[-\u2013\u2014]\s*(\d{1,5})\s*$/.exec(part);
       if (!range) return null;
       const from = Number(range[1]);
       const to = Number(range[2]);

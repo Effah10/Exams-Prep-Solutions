@@ -704,7 +704,7 @@ export function GuidedImportWizard({
               id="gi-country"
               labelId="gi-country-label"
               value={active.country}
-              options={[{value:"", label:"?"}, ...COUNTRIES.filter(item => item.value)]}
+              options={[{ value: "", label: "—" }, ...COUNTRIES.filter(item => item.value)]}
               onChange={(value) => updateActive({ country: value })}
             />
           </div>
