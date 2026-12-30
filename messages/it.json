@@ -1380,6 +1380,7 @@
         "contentUnavailable": "Questo contenuto di pratica non è più disponibile.",
         "alreadyCompleted": "Questa attività è già completa.",
         "busy": "Il piano è occupato. Riprova tra un momento.",
+        "startLimit": "Hai iniziato molte sessioni in poco tempo. Aspetta qualche minuto, poi riprova.",
         "forbidden": "Non puoi modificare questo piano di ripasso.",
         "conflict": "Questa azione non è riuscita. Aggiorna e riprova.",
         "generic": "Qualcosa è andato storto. Aggiorna e riprova."
@@ -1889,6 +1890,7 @@
         "pool": "Scegli un numero disponibile.",
         "insufficient": "Il gruppo ora contiene {count} domande. Scegli un numero inferiore o un’altra difficoltà.",
         "start": "Impossibile avviare. Aggiorna e riprova.",
+        "startLimit": "Hai iniziato molte sessioni in poco tempo. Aspetta qualche minuto, poi riprova.",
         "poolEmpty": "Questa materia non ha ancora domande idonee per il tipo selezionato."
       },
       "session": {
@@ -1907,6 +1909,7 @@
         "instantHint": "Attivare una risposta la invia e la blocca.",
         "saveError": "Impossibile salvare. Aggiorna prima di continuare.",
         "submitError": "Impossibile inviare la simulazione.",
+        "submitLimit": "La tua consegna è già stata ricevuta. Aspetta qualche minuto, poi aggiorna questa pagina.",
         "previous": "Precedente",
         "next": "Avanti",
         "checkedCounts": "{checked} di {total} verificate",
@@ -2684,6 +2687,7 @@
       },
       "errors": {
         "start": "Impossibile avviare questa prova. Riprova.",
+        "startLimit": "Hai iniziato molte sessioni in poco tempo. Aspetta qualche minuto, poi riprova.",
         "load": "Impossibile caricare questa prova passata.",
         "resultsLoad": "Impossibile caricare questi risultati.",
         "empty": "Questa prova non contiene domande.",
@@ -2691,6 +2695,7 @@
         "save": "Impossibile salvare la risposta. Riprova.",
         "flag": "Impossibile salvare il contrassegno.",
         "submit": "Impossibile consegnare la prova. Riprova.",
+        "submitLimit": "La tua consegna è già stata ricevuta. Aspetta qualche minuto, poi aggiorna questa pagina.",
         "selection": "Impossibile salvare la selezione. Riprova."
       },
       "instructionsLabel": "Istruzioni della prova"
@@ -2750,6 +2755,8 @@
       "subjectFallback": "Materia",
       "errors": {
         "start_failed": "Impossibile avviare la pratica. Riprova.",
+        "start_limit": "Hai iniziato molte sessioni in poco tempo. Aspetta qualche minuto, poi riprova.",
+        "submit_limit": "La tua consegna è già stata ricevuta. Aspetta qualche minuto, poi aggiorna questa pagina.",
         "save_failed": "Impossibile salvare la risposta. Riprova.",
         "submit_failed": "Impossibile inviare la pratica. Riprova.",
         "not_entitled": "Per iniziare a esercitarti serve una prova o un abbonamento attivo.",

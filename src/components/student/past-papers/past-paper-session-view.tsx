@@ -594,7 +594,7 @@ export function PastPaperSessionView({
             selected: choices.filter((row) => row.section === incomplete.section && row.selected).length,
             target: incomplete.target,
           })
-        : t("submitFailedRetry"));
+        : t("code" in result && result.code === "submit_limit" ? "errors.submitLimit" : "submitFailedRetry"));
       }
     });
 

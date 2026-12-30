@@ -20,6 +20,7 @@ function mapRevisionError(message: string) {
   if (message.includes("REVISION_REQUEST_MISMATCH")) return "request_mismatch";
   if (message.includes("REVISION_CONFLICT") || message.includes("REVISION_BAD_REQUEST")) return "conflict";
   if (message.includes("PRACTICE_NOT_ENTITLED")) return "not_entitled";
+  if (message.includes("EXAM_START_LIMIT")) return "start_limit";
   return "start_failed";
 }
 

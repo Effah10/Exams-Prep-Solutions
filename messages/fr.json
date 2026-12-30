@@ -1380,6 +1380,7 @@
         "contentUnavailable": "Ce contenu d’entraînement n’est plus disponible.",
         "alreadyCompleted": "Cette activité est déjà terminée.",
         "busy": "Le plan est occupé. Réessayez dans un instant.",
+        "startLimit": "Vous avez commencé beaucoup de sessions en peu de temps. Attendez quelques minutes, puis réessayez.",
         "forbidden": "Vous ne pouvez pas modifier ce plan de révision.",
         "conflict": "Cette action n’a pas pu être menée. Actualisez et réessayez.",
         "generic": "Une erreur s’est produite. Actualisez et réessayez."
@@ -1889,6 +1890,7 @@
         "pool": "Choisissez un nombre disponible.",
         "insufficient": "Le groupe ne contient plus que {count} questions. Choisissez un nombre inférieur ou une autre difficulté.",
         "start": "Impossible de démarrer. Actualisez puis réessayez.",
+        "startLimit": "Vous avez commencé beaucoup de sessions en peu de temps. Attendez quelques minutes, puis réessayez.",
         "poolEmpty": "Cette matière n’a pas encore de questions éligibles pour le type sélectionné."
       },
       "session": {
@@ -1907,6 +1909,7 @@
         "instantHint": "Activer une réponse la soumet et la verrouille.",
         "saveError": "Impossible d’enregistrer. Actualisez avant de continuer.",
         "submitError": "Impossible d’envoyer l’examen.",
+        "submitLimit": "Votre envoi a déjà été reçu. Attendez quelques minutes, puis actualisez cette page.",
         "previous": "Précédent",
         "next": "Suivant",
         "checkedCounts": "{checked} sur {total} vérifiées",
@@ -2684,6 +2687,7 @@
       },
       "errors": {
         "start": "Impossible de démarrer ce sujet. Réessayez.",
+        "startLimit": "Vous avez commencé beaucoup de sessions en peu de temps. Attendez quelques minutes, puis réessayez.",
         "load": "Impossible de charger cet ancien sujet.",
         "resultsLoad": "Impossible de charger ces résultats.",
         "empty": "Ce sujet ne contient aucune question.",
@@ -2691,6 +2695,7 @@
         "save": "Impossible d’enregistrer votre réponse. Réessayez.",
         "flag": "Impossible d’enregistrer la marque.",
         "submit": "Impossible de remettre le sujet. Réessayez.",
+        "submitLimit": "Votre envoi a déjà été reçu. Attendez quelques minutes, puis actualisez cette page.",
         "selection": "Impossible d’enregistrer la sélection. Réessayez."
       },
       "instructionsLabel": "Instructions de l'épreuve"
@@ -2750,6 +2755,8 @@
       "subjectFallback": "Matière",
       "errors": {
         "start_failed": "Impossible de démarrer l’entraînement. Réessayez.",
+        "start_limit": "Vous avez commencé beaucoup de sessions en peu de temps. Attendez quelques minutes, puis réessayez.",
+        "submit_limit": "Votre envoi a déjà été reçu. Attendez quelques minutes, puis actualisez cette page.",
         "save_failed": "Impossible d’enregistrer cette réponse. Réessayez.",
         "submit_failed": "Impossible d’envoyer l’entraînement. Réessayez.",
         "not_entitled": "Un essai ou un abonnement actif est nécessaire pour commencer à vous entraîner.",

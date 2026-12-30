@@ -76,12 +76,12 @@ export function StartPaperButton({
   const exams = useTranslations("student.exams");
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<"start" | "startLimit" | null>(null);
   const [open, setOpen] = useState(false);
   const [options,setOptions] = useState<Awaited<ReturnType<typeof objectiveOptionsAction>>>(null);
   const [choices,setChoices] = useState<Record<string,number[]>>({});
   const prepare = () => {
-    setError(false);
+    setError(null);
     setOpen(true);
     setOptions(null);
     setChoices({});
@@ -89,12 +89,12 @@ export function StartPaperButton({
       const group = examSitting && ["full","objectives"].includes(examSitting.mode) ? examSitting.groupId : null;
       const list = await objectiveOptionsAction(continueAttemptId || group ? null : paperId,group,continueAttemptId).catch(()=>null);
       setOptions(list);
-      setError(!list);
+      setError(list ? null : "start");
     });
   };
   const ready = options?.every(p => p.groups.every((_,i) => Number.isInteger(choices[p.id]?.[i])));
   const begin = () => start(async () => {
-    setError(false);
+    setError(null);
     const result = continueAttemptId
       ? await continueExamSittingAction({ attemptId: continueAttemptId, choices, clientRequestId: crypto.randomUUID() })
       : examSitting
@@ -117,7 +117,7 @@ export function StartPaperButton({
       router.push(result.href);
     } else {
       setOpen(false);
-      setError(true);
+      setError(result.code === "start_limit" ? "startLimit" : "start");
     }
   });
   const rankingNote = rankingExcluded === "component"
@@ -149,7 +149,7 @@ export function StartPaperButton({
       >
         {label}
       </button>
-      {error ? <p className={styles.practiceNote} role="alert">{t("errors.start")}</p> : null}
+      {error ? <p className={styles.practiceNote} role="alert">{t(`errors.${error}`)}</p> : null}
       <Dialog open={open} onClose={() => setOpen(false)} title={exams("prepareTitle")} description={exams("prepareBody")}>
         <div className={styles.practiceBody} data-testid="exam-prepare">
           {previewHeading ? (
@@ -211,7 +211,7 @@ export function StartPaperButton({
               </fieldset>)}
             </section>;
           })}
-          {error && <p role="alert">{t("errors.start")}</p>}
+          {error && <p role="alert">{t(`errors.${error}`)}</p>}
           <div className={styles.practiceActions}>
             <button className={styles.practicePrimary} type="button" disabled={pending || !ready} onClick={begin} data-testid="exam-confirm-ready">
               {pending ? t("starting") : exams("confirmReady")}

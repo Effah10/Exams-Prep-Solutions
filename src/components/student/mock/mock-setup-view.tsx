@@ -185,7 +185,7 @@ function MockSetupForm({ catalogue, initialSubject }: { catalogue: MockCatalogue
       if (result.status === "ok") router.push(result.href);
       else if (result.status === "insufficient")
         setError(t("errors.insufficient", { count: result.availableCount }));
-      else setError(t("errors.start"));
+      else setError(t(result.code === "start_limit" ? "errors.startLimit" : "errors.start"));
     });
 
   if (!catalogue.entitled) {

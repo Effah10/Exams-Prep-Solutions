@@ -461,7 +461,7 @@ function TheoryPastPaperSessionBody({
         setError(
           "code" in result && result.code === "selection_incomplete"
             ? t("selectionShort", { selected: counts.selected, target: selectionTarget })
-            : t("errors.submit"),
+            : t("code" in result && result.code === "submit_limit" ? "errors.submitLimit" : "errors.submit"),
         );
       }
     });

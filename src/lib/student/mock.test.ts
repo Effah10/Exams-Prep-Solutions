@@ -129,6 +129,8 @@ test("theory mock session parser keeps assessment awaiting", () => {
 test("mapRpcError recognises mock learning signals", () => {
   assert.equal(mapRpcError("LEARNING_POOL_CHANGED"), "pool_changed");
   assert.equal(mapRpcError("LEARNING_USE_CHECK"), "use_check");
+  assert.equal(mapRpcError("EXAM_START_LIMIT"), "start_limit");
+  assert.equal(mapRpcError("EXAM_SUBMIT_LIMIT"), "submit_limit");
   assert.equal(mapRpcError("PRACTICE_ANSWER_LOCKED"), "selection_locked");
   assert.equal(mapRpcError("PRACTICE_CAPTURE_MISMATCH"), "capture_mismatch");
 });

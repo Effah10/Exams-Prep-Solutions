@@ -25,6 +25,8 @@ export function mapRpcError(message: string): string {
   if (message.includes("PRACTICE_TOPIC_UNAVAILABLE")) return "topic_unavailable";
   if (message.includes("LEARNING_POOL_CHANGED")) return "pool_changed";
   if (message.includes("LEARNING_USE_CHECK")) return "use_check";
+  if (message.includes("EXAM_START_LIMIT")) return "start_limit";
+  if (message.includes("EXAM_SUBMIT_LIMIT")) return "submit_limit";
   return "rpc_failed";
 }
 

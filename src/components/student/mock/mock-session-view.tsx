@@ -150,7 +150,7 @@ export function MockSessionView({ initialSession, subjectName, watermarkName }: 
       router.push(result.href);
     } else {
       setConfirm(false);
-      setSubmitError(t("submitError"));
+      setSubmitError(t(result.code === "submit_limit" ? "submitLimit" : "submitError"));
     }
   });
 

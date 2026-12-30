@@ -1059,3 +1059,138 @@ test("theory choice rules enforce compulsory questions, limits and replacements"
     if (result === "skipped") { t.skip("requires a disposable local database"); return; }
   }
 });
+
+const startPaper = "select public.student_start_selected(gen_random_uuid(),'{}',$1) as payload";
+
+async function publishAll(client: SqlClient) {
+  await client.query("update public.exam_paper_questions set marks = 10 where paper_id = $1", [THEORY]);
+  await client.query("update public.exam_papers set status='published' where id = any($1)", [[PART_A, PART_B, THEORY]]);
+}
+
+test("182: rapid starts are refused without affecting exams already open", async (t) => {
+  const result = await withFixture(async (client) => {
+    await publishAll(client);
+    const groupId = await confirmGroup(client);
+    await actAs(client, STUDENT_ID);
+    const attemptOf = (payload: unknown) => (payload as { attemptId: string }).attemptId;
+
+    // A sitting and nine more starts are ordinary activity.
+    const sitting = attemptOf((await client.query("select public.student_start_exam_sitting($1,'full',null,gen_random_uuid()) as payload", [groupId])).rows[0]?.payload);
+    const request = "56565656-8888-4888-8888-565656565656";
+    const first = "select public.student_start_selected($2,'{}',$1) as payload";
+    const theory = attemptOf((await client.query(first, [THEORY, request])).rows[0]?.payload);
+    for (let count = 2; count < 10; count += 1) await client.query(startPaper, [PART_A]);
+
+    // Every route to a new attempt is refused, including calling the older function directly.
+    await expectError(client, startPaper, [PART_A], /EXAM_START_LIMIT/);
+    await expectError(client, "select public.student_start_past_paper($1,gen_random_uuid(),null,null)", [PART_A], /EXAM_START_LIMIT/);
+    const subject = (await client.query("select subject_id from public.exam_papers where id=$1", [PART_A])).rows[0]?.subject_id;
+    await expectError(client, "select public.student_start_objective_practice($1,null,1,gen_random_uuid())", [subject], /EXAM_START_LIMIT/);
+    await expectError(client, "select public.student_start_mock($1,1,'mixed','end',true,null,gen_random_uuid(),'objective','untimed')", [subject], /EXAM_START_LIMIT/);
+
+    // Retrying an earlier start still opens it, and reopening the sitting still works.
+    assert.equal(attemptOf((await client.query(first, [THEORY, request])).rows[0]?.payload), theory);
+    assert.equal(attemptOf((await client.query("select public.student_start_exam_sitting($1,'full',null,gen_random_uuid()) as payload", [groupId])).rows[0]?.payload), sitting);
+
+    // Autosaving, submitting and moving to the sitting's next component continue as normal.
+    const deadline = async () => String((await client.query("select expires_at from public.exam_attempts where id=$1", [theory])).rows[0]?.expires_at);
+    const before = await deadline();
+    const question = (await client.query("select id, question_snapshot->'nodes'->0->>'key' as key from public.attempt_questions where attempt_id=$1", [theory])).rows[0];
+    for (let revision = 1; revision <= 60; revision += 1) {
+      await client.query("select public.student_learning_save_theory_response($1,$2,$3,$4,$5)", [theory, question?.id, question?.key, `Draft ${revision}`, revision]);
+    }
+    assert.equal(await deadline(), before);
+    await client.query("select public.student_learning_submit($1,null)", [theory]);
+    await client.query("select public.student_learning_submit($1,null)", [sitting]);
+    const next = attemptOf((await client.query("select public.student_start_selected(gen_random_uuid(),'{}',null,null,null,null,null,null,$1) as payload", [sitting])).rows[0]?.payload);
+    assert.notEqual(next, sitting);
+    await expectError(client, startPaper, [PART_A], /EXAM_START_LIMIT/);
+  });
+  if (result === "skipped") t.skip("requires a disposable local database");
+});
+
+test("182: the start limit is per student, covers longer periods and clears by itself", async (t) => {
+  const result = await withFixture(async (client) => {
+    await publishAll(client);
+    const age = (minutes: number) => client.query("update public.exam_attempts set created_at = clock_timestamp() - make_interval(mins => $2) where student_id=$1", [STUDENT_ID, minutes]);
+    const copy = (count: number) => client.query(
+      `insert into public.exam_attempts(student_id, subject_id, mode, learning_mode, status, client_request_id, created_at)
+       select $1, subject_id, 'practice', 'learn', 'abandoned', gen_random_uuid(), clock_timestamp() from public.exam_papers, generate_series(1,$2::int) where id=$3`,
+      [STUDENT_ID, count, PART_A],
+    );
+    await actAs(client, STUDENT_ID);
+    for (let count = 0; count < 10; count += 1) await client.query(startPaper, [PART_A]);
+    await expectError(client, startPaper, [PART_A], /EXAM_START_LIMIT/);
+
+    await actAs(client, OTHER_ID);
+    await client.query(startPaper, [PART_A]);
+
+    await actAs(client, STUDENT_ID);
+    await age(6);
+    await client.query(startPaper, [PART_A]);
+
+    // Maintenance is not limited, and its rows still count towards the student's own total.
+    await actAs(client, ADMIN_ID);
+    await copy(29);
+    await age(30);
+    await actAs(client, STUDENT_ID);
+    await expectError(client, startPaper, [PART_A], /EXAM_START_LIMIT/);
+    await age(61);
+    await client.query(startPaper, [PART_A]);
+    await actAs(client, ADMIN_ID);
+    await copy(109);
+    await age(23 * 60);
+    await actAs(client, STUDENT_ID);
+    await expectError(client, startPaper, [PART_A], /EXAM_START_LIMIT/);
+    await age(24 * 60 + 1);
+    await client.query(startPaper, [PART_A]);
+  });
+  if (result === "skipped") t.skip("requires a disposable local database");
+});
+
+test("182: only submissions that change nothing are limited", async (t) => {
+  const result = await withFixture(async (client) => {
+    await publishAll(client);
+    await actAs(client, STUDENT_ID);
+    const begin = async (paper: string) => ((await client.query(startPaper, [paper])).rows[0]?.payload as { attemptId: string }).attemptId;
+    const submit = "select public.student_learning_submit($1,null)";
+    const status = async (id: string) => (await client.query("select status::text from public.exam_attempts where id=$1", [id])).rows[0]?.status;
+    const [done, open, expiring] = [await begin(PART_A), await begin(THEORY), await begin(PART_B)];
+    const subject = (await client.query("select subject_id from public.exam_papers where id=$1", [PART_A])).rows[0]?.subject_id;
+    const practice = ((await client.query("select public.student_start_objective_practice($1,null,1,gen_random_uuid()) as payload", [subject])).rows[0]?.payload as { attemptId: string }).attemptId;
+
+    // Double clicks and retries after a lost reply still get the result back.
+    for (let count = 0; count < 21; count += 1) await client.query(submit, [done]);
+    await expectError(client, submit, [done], /EXAM_SUBMIT_LIMIT/);
+
+    // Work that is still open can always be submitted, by the student or by the clock.
+    await client.query(submit, [open]);
+    assert.equal(await status(open), "submitted");
+    await client.query("update public.exam_attempts set started_at = started_at - interval '3 hours', expires_at = clock_timestamp() - interval '1 second' where id=$1", [expiring]);
+    await client.query(submit, [expiring]);
+    assert.equal(await status(expiring), "auto_submitted");
+    await client.query("select public.student_submit_objective_practice($1)", [practice]);
+    assert.equal(await status(practice), "submitted");
+    await expectError(client, "select public.student_submit_objective_practice($1)", [practice], /EXAM_SUBMIT_LIMIT/);
+    const jobs = await client.query("select count(*)::int as n from public.theory_auto_jobs where attempt_id=$1", [open]);
+    assert.equal(jobs.rows[0]?.n, 1);
+
+    await client.query("update public.student_submission_limits set window_started_at = clock_timestamp() - interval '6 minutes' where student_id=$1", [STUDENT_ID]);
+    await client.query(submit, [done]);
+  });
+  if (result === "skipped") t.skip("requires a disposable local database");
+});
+
+test("182: students cannot read, reset or bypass the limits", async (t) => {
+  const result = await withFixture(async (client) => {
+    await actAs(client, STUDENT_ID);
+    await client.query("set local role authenticated");
+    await expectError(client, "select * from public.student_submission_limits", [], /permission denied/);
+    await expectError(client, "delete from public.student_submission_limits", [], /permission denied/);
+    await expectError(client, "select public.student_limit_repeat_submission()", [], /permission denied/);
+    await expectError(client, "delete from public.exam_attempts", [], /permission denied/);
+    await expectError(client, "update public.exam_attempts set created_at = now() - interval '2 days'", [], /permission denied/);
+    await client.query("reset role");
+  });
+  if (result === "skipped") t.skip("requires a disposable local database");
+});
