@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { readTheoryDrafts, restoreTheoryDrafts, writeTheoryDrafts } from "@/lib/student/theory-drafts";
+import { readTheoryDrafts, restoreTheoryDrafts, startSaveRetry, writeTheoryDrafts } from "@/lib/student/theory-drafts";
 
 import { ArrowLeft, ArrowRight, CheckCircle2, Flag, Info, List } from "lucide-react";
 import Link from "next/link";
@@ -235,6 +235,7 @@ export function PastPaperSessionView({
     .map((visiblePos) => visibleIndices[visiblePos])
     .filter((value): value is number => typeof value === "number");
 
+  const [theoryRetry, setTheoryRetry] = useState(false);
   const theoryTimers = useRef(new Map<string, number>());
   const theoryWrites = useRef(new Map<string, Promise<boolean>>());
   const theoryRevisions = useRef(new Map<string, number>());
@@ -370,6 +371,10 @@ export function PastPaperSessionView({
           theoryPending.current.delete(token);
           writeTheoryDrafts(session.attemptId, theoryPending.current.values());
         }
+        if (!theoryPending.current.size) {
+          setTheoryRetry(false);
+          setSubmitError(previous => previous === t("theorySaveRetry") ? "" : previous);
+        }
         return true;
       }
       if (result.status === "ok" && theoryPending.current.get(token) === item) {
@@ -381,8 +386,10 @@ export function PastPaperSessionView({
           responses: { ...question.responses, [item.nodeKey]: { text: result.text, revision: result.revision } },
         }));
       }
+      setTheoryRetry(result.status !== "closed" && theoryPending.current.size > 0);
     } catch {
       // Keep the local draft queued for retry.
+      setTheoryRetry(true);
     }
     setSubmitError(t("theorySaveRetry"));
     return false;
@@ -400,8 +407,17 @@ export function PastPaperSessionView({
   };
 
   const resumeTheorySaves = useEffectEvent(() => {
-    for (const token of theoryPending.current.keys()) void persistTheory(token);
+    for (const token of theoryPending.current.keys()) {
+      // A scheduled or running save already covers this answer.
+      if (theoryTimers.current.has(token) || theoryWrites.current.has(token)) continue;
+      void persistTheory(token);
+    }
   });
+
+  useEffect(() => {
+    if (!theoryRetry) return;
+    return startSaveRetry(() => resumeTheorySaves());
+  }, [theoryRetry]);
 
   useEffect(() => {
     const drafts = readTheoryDrafts(initialSession.attemptId);

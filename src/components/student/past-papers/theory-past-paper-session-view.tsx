@@ -1,11 +1,11 @@
 "use client";
 
-import { readTheoryDrafts, restoreTheoryDrafts, writeTheoryDrafts } from "@/lib/student/theory-drafts";
+import { readTheoryDrafts, restoreTheoryDrafts, startSaveRetry, writeTheoryDrafts } from "@/lib/student/theory-drafts";
 
 import { ArrowLeft, ArrowRight, Flag } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { RichContent } from "@/components/content/rich-content";
@@ -291,6 +291,7 @@ function TheoryPastPaperSessionBody({
       return false;
     }
     setSaveState(pending.current.size ? "saving" : "saved");
+    if (!pending.current.size) setError(previous => previous === t("saveFailed") ? "" : previous);
     return true;
   }
 
@@ -300,7 +301,7 @@ function TheoryPastPaperSessionBody({
     const request = (earlier ?? Promise.resolve(true)).then(() => {
       if (pending.current.get(token)?.revision !== revision) return true;
       return persist(questionId, nodeKey, text, revision);
-    }).catch(() => {setSaveState("failed"); return false;}).finally(() => {
+    }).catch(() => {setSaveState("failed"); setError(t("saveFailed")); return false;}).finally(() => {
       if (writes.current.get(token) === request) writes.current.delete(token);
     });
     writes.current.set(token, request);
@@ -340,16 +341,27 @@ function TheoryPastPaperSessionBody({
     return () => window.clearTimeout(recovery);
   }, [initialSession, fixtureMode]);
 
+  const resumeSaves = useEffectEvent(() => {
+    for (const [token, draft] of pending.current) {
+      // A scheduled or running save already covers this answer.
+      if (timers.current.has(token) || writes.current.has(token)) continue;
+      void persistRef.current(draft.questionId, draft.nodeKey, draft.text, draft.revision);
+    }
+  });
+
   useEffect(() => {
     if (fixtureMode) return;
-    const reconnect = () => {
-      for (const draft of pending.current.values()) {
-        void persistRef.current(draft.questionId, draft.nodeKey, draft.text, draft.revision);
-      }
-    };
+    const reconnect = () => resumeSaves();
     window.addEventListener("online", reconnect);
     return () => window.removeEventListener("online", reconnect);
   }, [fixtureMode]);
+
+  // One failed answer can remain queued after another one saves ("saving").
+  const savesUnfinished = !fixtureMode && (saveState === "failed" || saveState === "saving");
+  useEffect(() => {
+    if (!savesUnfinished) return;
+    return startSaveRetry(() => resumeSaves());
+  }, [savesUnfinished]);
 
   if (!current) return <p role="status">{t("errors.load")}</p>;
 
