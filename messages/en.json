@@ -4592,6 +4592,8 @@
         "waitingHint": "Queued answers are waiting for the marking processor.",
         "finishing": "Finishing results…",
         "finishingHint": "Answers are marked. Publishing the student result.",
+        "awaitingFinalise": "Every answer is marked. The result is not published yet.",
+        "awaitingFinaliseNext": "This paper includes marks or comments entered by a teacher. Check them, then choose Mark manually and Finalise marks.",
         "dailyCap": "Daily marking limit reached.",
         "dailyCapNext": "New answers stay queued until tomorrow. Cron will continue then.",
         "dailyCapWhileMarking": "Daily limit reached for remaining queued answers. Active marking continues.",

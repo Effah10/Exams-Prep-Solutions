@@ -4732,6 +4732,8 @@
         "waitingHint": "Les réponses en file attendent le processeur de correction.",
         "finishing": "Finalisation des résultats…",
         "finishingHint": "Les réponses sont corrigées. Publication du résultat élève.",
+        "awaitingFinalise": "Toutes les réponses sont corrigées. Le résultat n’est pas encore publié.",
+        "awaitingFinaliseNext": "Cette copie contient des notes ou des commentaires saisis par un enseignant. Vérifiez-les, puis choisissez Corriger manuellement et Finaliser les notes.",
         "dailyCap": "Limite quotidienne de correction atteinte.",
         "dailyCapNext": "Les nouvelles réponses restent en file jusqu’à demain. Le cron reprendra alors.",
         "dailyCapWhileMarking": "Limite atteinte pour les réponses encore en file. La correction en cours continue.",

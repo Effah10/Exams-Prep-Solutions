@@ -4732,6 +4732,8 @@
         "waitingHint": "Le risposte in coda attendono il processore di correzione.",
         "finishing": "Completamento risultati…",
         "finishingHint": "Le risposte sono corrette. Pubblicazione del risultato studente.",
+        "awaitingFinalise": "Tutte le risposte sono corrette. Il risultato non è ancora pubblicato.",
+        "awaitingFinaliseNext": "Questa prova contiene punteggi o commenti inseriti da un docente. Controllali, poi scegli Correggi manualmente e Finalizza punteggi.",
         "dailyCap": "Limite giornaliero di correzione raggiunto.",
         "dailyCapNext": "Le nuove risposte restano in coda fino a domani. Il cron riprenderà allora.",
         "dailyCapWhileMarking": "Limite raggiunto per le risposte ancora in coda. La correzione attiva continua.",

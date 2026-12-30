@@ -17,6 +17,7 @@ import {
   type MarkPaperProgress,
   type MarkTheoryPaperBlocker,
 } from "@/lib/admin/theory-auto-guide-actions";
+import { progressQuestionsToApply } from "@/lib/admin/theory-marking-progress";
 import type { TheoryAutoProcessingStatus } from "@/lib/admin/theory-auto-processing";
 import { finaliseTheoryAssessmentAction, saveTheoryMarksAction } from "@/lib/admin/theory-marking-actions";
 import {
@@ -45,13 +46,15 @@ const ISSUE_CODES = ["selection_incomplete", "nothing_selected", "marks_not_conf
 type IssueCode = (typeof ISSUE_CODES)[number];
 const isIssueCode = (code: string): code is IssueCode => (ISSUE_CODES as readonly string[]).includes(code);
 
-const MANUAL_FINALISE_ISSUE_CODES = new Set<IssueCode>(["marks_not_configured", "part_marks_conflict", "not_reviewed"]);
+// "not_reviewed" is left out: it describes page load, and the live totals already check it.
+const MANUAL_FINALISE_ISSUE_CODES = new Set<IssueCode>(["marks_not_configured", "part_marks_conflict"]);
 
 type MarkPaperPhase =
   | "preparing"
   | "waiting"
   | "marking"
   | "finishing"
+  | "awaiting_finalise"
   | "marked"
   | "needs_attention"
   | "daily_cap"
@@ -325,7 +328,7 @@ export function TheoryMarkingView({
     setMarkPaperProgress(progress);
     if (progress.phase === "daily_cap") setMarkPaperPhase("daily_cap");
     else if (progress.phase === "marked" || progress.assessment?.status === "marked") setMarkPaperPhase("marked");
-    else if (progress.phase === "finishing") setMarkPaperPhase("finishing");
+    else if (progress.phase === "finishing") setMarkPaperPhase(progress.awaitingFinalise ? "awaiting_finalise" : "finishing");
     else if (progress.phase === "marking") setMarkPaperPhase("marking");
     else if (progress.phase === "waiting") setMarkPaperPhase("waiting");
     else setMarkPaperPhase("needs_attention");
@@ -337,9 +340,21 @@ export function TheoryMarkingView({
       })));
     }
 
+    const editing = new Set([...timers.current.keys(), ...questions.flatMap((question) => {
+      const draft = draftsRef.current[question.attemptQuestionId];
+      const marks = draftMarks(question, draft);
+      const unsaved = !marks || !sameSaved({ marks, comment: draft.comment }, savedRef.current[question.attemptQuestionId]);
+      return unsaved ? [question.attemptQuestionId] : [];
+    })]);
+    const incoming = progressQuestionsToApply({
+      questions: progress.questions,
+      replyRevision: progress.assessment?.revision ?? null,
+      currentRevision: revisionRef.current,
+      editing,
+    });
     setSaved((current) => {
       const next = { ...current };
-      for (const question of progress.questions) {
+      for (const question of incoming) {
         const prev = next[question.attemptQuestionId] ?? { marks: {}, comment: "" };
         next[question.attemptQuestionId] = {
           marks: Object.keys(question.marks).length > 0 ? question.marks : prev.marks,
@@ -351,7 +366,7 @@ export function TheoryMarkingView({
     });
     setDrafts((current) => {
       const next = { ...current };
-      for (const question of progress.questions) {
+      for (const question of incoming) {
         if (Object.keys(question.marks).length === 0) continue;
         const prev = next[question.attemptQuestionId] ?? { marks: {}, comment: "" };
         next[question.attemptQuestionId] = {
@@ -376,9 +391,9 @@ export function TheoryMarkingView({
       setSaveState("finalised");
       revisionRef.current = progress.assessment.revision;
     } else if (progress.assessment?.revision != null) {
-      revisionRef.current = progress.assessment.revision;
+      revisionRef.current = Math.max(revisionRef.current, progress.assessment.revision);
     }
-  }, []);
+  }, [questions]);
 
   const stopPolling = useCallback(() => {
     pollingRef.current = false;
@@ -425,6 +440,11 @@ export function TheoryMarkingView({
     }
 
     if (progress.phase === "finishing") {
+      if (progress.awaitingFinalise) {
+        stopPolling();
+        router.refresh();
+        return;
+      }
       finishingPollsRef.current += 1;
       if (finishingPollsRef.current >= THEORY_MARK_PAPER_FINISHING_LIMIT) {
         if (progress.issues.length > 0) {
@@ -484,7 +504,7 @@ export function TheoryMarkingView({
       }
       applyProgress(progress);
       if (progress.assessment?.status === "marked") return;
-      if (progress.waiting + progress.marking > 0 || progress.phase === "finishing") {
+      if (progress.waiting + progress.marking > 0 || (progress.phase === "finishing" && !progress.awaitingFinalise)) {
         pollingRef.current = true;
         setMarkPaperPending(true);
         pollCountRef.current = 0;
@@ -589,6 +609,7 @@ export function TheoryMarkingView({
       needsAttention: result.needsAttention,
       selected: questions.length,
       dailyCapReached: false,
+      awaitingFinalise: false,
       structureMaximum: result.structureMaximum,
       assessment: null,
       questions: [],
@@ -886,7 +907,7 @@ export function TheoryMarkingView({
                     data-phase={markPaperPhase}
                   >
                     <div className={styles.progressCardHead}>
-                      {markPaperPhase === "marked" ? (
+                      {markPaperPhase === "marked" || markPaperPhase === "awaiting_finalise" ? (
                         <CheckCircle2 size={18} aria-hidden="true" />
                       ) : markPaperPhase === "needs_attention" || markPaperPhase === "daily_cap" || markPaperPhase === "worker_unavailable" ? (
                         <AlertTriangle size={18} aria-hidden="true" />
@@ -898,6 +919,8 @@ export function TheoryMarkingView({
                           ? markPaperText("markPaper.preparing")
                           : markPaperPhase === "finishing"
                             ? markPaperText("markPaper.finishing")
+                            : markPaperPhase === "awaiting_finalise"
+                            ? markPaperText("markPaper.awaitingFinalise")
                             : markPaperPhase === "daily_cap"
                               ? markPaperText("markPaper.dailyCap")
                               : markPaperPhase === "worker_unavailable"
@@ -943,6 +966,9 @@ export function TheoryMarkingView({
                     ) : null}
                     {markPaperPhase === "marking" && markPaperProgress?.dailyCapReached ? (
                       <p className={styles.progressCardHint}>{markPaperText("markPaper.dailyCapWhileMarking")}</p>
+                    ) : null}
+                    {markPaperPhase === "awaiting_finalise" ? (
+                      <p className={styles.progressCardHint}>{markPaperText("markPaper.awaitingFinaliseNext")}</p>
                     ) : null}
                     {markPaperPhase === "daily_cap" ? (
                       <p className={styles.progressCardHint}>{markPaperText("markPaper.dailyCapNext")}</p>
