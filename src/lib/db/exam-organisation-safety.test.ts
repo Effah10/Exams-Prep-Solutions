@@ -948,3 +948,114 @@ test("181: automatic marking never publishes over a teacher's draft marks or com
     if (result === "skipped") { t.skip("requires a disposable local database"); return; }
   }
 });
+
+/** Extends a one-question fixture paper to the given number of published questions. */
+async function addQuestions(client: SqlClient, paperId: string, total: number, kind: "objective" | "theory") {
+  for (let position = 2; position <= total; position += 1) {
+    const question = await client.query(
+      `insert into public.questions(subject_id,question_type,question_text,status)
+       select subject_id, $2::public.question_type, 'Question ' || $3::text, 'published' from public.exam_papers where id = $1 returning id`,
+      [paperId, kind, position],
+    );
+    await client.query("insert into public.exam_paper_questions(paper_id,question_id,display_order,source_number) values ($1,$2,$3,$3)", [paperId, question.rows[0]?.id, position]);
+    if (kind === "objective") {
+      await client.query(
+        "insert into public.question_options(question_id, option_label, option_text, is_correct, display_order) values ($1,'A','Yes',true,1), ($1,'B','No',false,2)",
+        [question.rows[0]?.id],
+      );
+    }
+  }
+  await client.query("update public.exam_papers set expected_question_count = $2 where id = $1", [paperId, total]);
+}
+
+test("180: chosen objective sets keep their count, answers and score through resume and retry", async (t) => {
+  const result = await withFixture(async (client) => {
+    // Position 1 is compulsory. Prose offers 2-3 or 4-5; Drama offers 6, 7 or 8.
+    await addQuestions(client, PART_A, 8, "objective");
+    await actAs(client, ADMIN_ID);
+    const rules = [{ label: "Prose", options: [[2, 3], [4, 5]] }, { label: "Drama", options: [[6, 6], [7, 7], [8, 8]] }];
+    await client.query("select public.admin_confirm_objective_options($1,$2::jsonb)", [PART_A, JSON.stringify(rules)]);
+    await client.query("select public.admin_publish_exam_paper($1,true)", [PART_A]);
+
+    await actAs(client, STUDENT_ID);
+    const start = "select public.student_start_selected($3::uuid,$2::jsonb,$1::uuid) as payload";
+    const request = "56565656-1111-4111-8111-565656565656";
+    for (const choice of [[1], [1, 3], [1, -1], [1, "2"], [1, 2, 0]]) {
+      await expectError(client, start, [PART_A, JSON.stringify({ [PART_A]: choice }), request], /SELECTION_REQUIRED|INVALID_SELECTION/);
+    }
+    const choices = JSON.stringify({ [PART_A]: [1, 2] });
+    const attemptId = ((await client.query(start, [PART_A, choices, request])).rows[0]?.payload as { attemptId: string }).attemptId;
+    const questions = async () => (await client.query(
+      "select id, (question_snapshot->>'sourceNumber')::int as number from public.attempt_questions where attempt_id=$1 order by display_order", [attemptId],
+    )).rows as Array<{ id: string; number: number }>;
+    assert.deepEqual((await questions()).map((row) => row.number), [1, 4, 5, 8]);
+
+    // A repeated request, even with other choices, returns the same attempt unchanged.
+    const again = (await client.query(start, [PART_A, JSON.stringify({ [PART_A]: [0, 0] }), request])).rows[0]?.payload as { attemptId: string };
+    assert.equal(again.attemptId, attemptId);
+    assert.equal((await client.query("select 1 from public.exam_attempts where student_id=$1", [STUDENT_ID])).rows.length, 1);
+    assert.deepEqual((await questions()).map((row) => row.number), [1, 4, 5, 8]);
+
+    // Three of the four are answered, two of them correctly.
+    for (const [index, label] of [[0, "A"], [1, "A"], [2, "B"]] as const) {
+      const question = (await questions())[index]!;
+      const option = await client.query(
+        "select o->>'id' as id from public.attempt_questions, jsonb_array_elements(question_snapshot->'options') o where attempt_questions.id=$1 and o->>'label'=$2", [question.id, label],
+      );
+      assert.ok(option.rows[0]?.id);
+      await client.query("select public.student_learning_save_answer($1,$2,$3,1)", [attemptId, question.id, option.rows[0]?.id]);
+    }
+    const resumed = (await client.query("select public.student_learning_payload($1) as payload", [attemptId])).rows[0]?.payload as { questions: Array<{ selection: unknown }> };
+    assert.equal(resumed.questions.length, 4);
+    assert.equal(resumed.questions.filter((row) => row.selection !== null).length, 3);
+
+    await client.query("select public.student_learning_submit($1,null)", [attemptId]);
+    await client.query("select public.student_learning_submit($1,null)", [attemptId]);
+    const score = (await client.query("select objective_score::float as awarded, maximum_score::float as maximum from public.exam_attempts where id=$1", [attemptId])).rows[0];
+    assert.deepEqual({ ...score }, { awarded: 2, maximum: 4 });
+  });
+  if (result === "skipped") t.skip("requires a disposable local database");
+});
+
+test("theory choice rules enforce compulsory questions, limits and replacements", async (t) => {
+  for (const rule of ["answer_any", "required_plus_any"] as const) {
+    const result = await withFixture(async (client) => {
+      await addQuestions(client, THEORY, 4, "theory");
+      await client.query("update public.exam_paper_questions set marks = 10 where paper_id = $1", [THEORY]);
+      const bank = (await client.query("select question_id from public.exam_paper_questions where paper_id=$1 order by display_order", [THEORY])).rows.map((row) => String(row.question_id));
+      const config = rule === "answer_any" ? { count: 2 } : { requiredQuestionIds: [bank[3]], additionalCount: 1 };
+      await client.query("update public.exam_papers set question_selection_rule=$2, question_selection_config=$3::jsonb, status='published' where id=$1", [THEORY, rule, JSON.stringify(config)]);
+      await actAs(client, STUDENT_ID);
+      const attemptId = ((await client.query("select public.student_start_past_paper($1,gen_random_uuid(),null,null) as payload", [THEORY])).rows[0]?.payload as { attemptId: string }).attemptId;
+      const rows = (await client.query("select id, question_snapshot->'nodes'->0->>'key' as key from public.attempt_questions where attempt_id=$1 order by display_order", [attemptId])).rows as Array<{ id: string; key: string }>;
+      const choose = "select public.student_learning_set_theory_selection($1,$2,$3) as payload";
+      const selected = async () => (await client.query("select display_order from public.attempt_questions where attempt_id=$1 and selected_for_submission order by display_order", [attemptId])).rows.map((row) => Number(row.display_order));
+      const submit = "select public.student_learning_submit($1,null)";
+
+      assert.deepEqual(await selected(), rule === "answer_any" ? [] : [3]);
+      await expectError(client, submit, [attemptId], /THEORY_SELECTION_INCOMPLETE/);
+      await client.query("select public.student_learning_save_theory_response($1,$2,$3,'Kept answer',1)", [attemptId, rows[0]!.id, rows[0]!.key]);
+      await client.query(choose, [attemptId, rows[0]!.id, true]);
+      if (rule === "answer_any") await client.query(choose, [attemptId, rows[3]!.id, true]);
+      else await expectError(client, choose, [attemptId, rows[3]!.id, false], /THEORY_SELECTION_REQUIRED/);
+      await expectError(client, choose, [attemptId, rows[1]!.id, true], /THEORY_SELECTION_LIMIT/);
+
+      // Replacing an optional choice keeps the first answer but submits only the replacement.
+      await client.query(choose, [attemptId, rows[0]!.id, false]);
+      await expectError(client, submit, [attemptId], /THEORY_SELECTION_INCOMPLETE/);
+      await client.query(choose, [attemptId, rows[1]!.id, true]);
+      await client.query(choose, [attemptId, rows[1]!.id, true]);
+      assert.deepEqual(await selected(), [1, 3]);
+      const kept = await client.query("select theory_responses->$2->>'text' as text from public.attempt_answers where attempt_question_id=$1", [rows[0]!.id, rows[0]!.key]);
+      assert.equal(kept.rows[0]?.text, "Kept answer");
+
+      await client.query(submit, [attemptId]);
+      const closed = (await client.query(choose, [attemptId, rows[0]!.id, true])).rows[0]?.payload as { closed?: boolean };
+      assert.equal(closed.closed, true);
+      assert.deepEqual(await selected(), [1, 3]);
+      const assessment = (await client.query("select status::text, awarded_total::float as awarded, maximum_total::float as maximum from public.theory_assessments where attempt_id=$1", [attemptId])).rows[0];
+      assert.deepEqual({ ...assessment }, { status: "marked", awarded: 0, maximum: 20 });
+    });
+    if (result === "skipped") { t.skip("requires a disposable local database"); return; }
+  }
+});
