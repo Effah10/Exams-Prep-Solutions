@@ -1521,7 +1521,7 @@
       "yourScore": "Votre score",
       "yourRank": "Votre rang",
       "rankOf": "#{rank} sur {count}",
-      "percentile": "Percentile",
+      "percentile": "Centile",
       "averageScore": "Moyenne",
       "topPerformers": "Meilleurs resultats · {paper}",
       "youWithNickname": "Vous · {nickname}",
@@ -2005,22 +2005,22 @@
         "failed": "Le paiement a échoué.",
         "backToPlans": "Retour aux forfaits",
         "promo": {
-          "invalid": "That discount code is not valid.",
-          "expired": "That discount code has expired.",
-          "exhausted": "That discount code has no uses left.",
-          "ineligible": "That discount code does not apply to this plan."
+          "invalid": "Ce code de réduction n’est pas valable.",
+          "expired": "Ce code de réduction a expiré.",
+          "exhausted": "Ce code de réduction ne peut plus être utilisé.",
+          "ineligible": "Ce code de réduction ne s’applique pas à cette formule."
         }
       },
       "invalidTitle": "Cette formule n’est pas disponible",
       "invalidBody": "Le lien de formule est manquant ou non reconnu. Choisissez une formule dans la liste.",
       "chooseAnother": "Choisir une formule",
-      "historyTitle": "Payment history",
+      "historyTitle": "Historique des paiements",
       "renewPlan": "Renouveler {plan}",
       "remainingDays": "{days} jours d’accès restants",
-      "historyEmpty": "No payments yet.",
+      "historyEmpty": "Aucun paiement pour le moment.",
       "viewReceipt": "Voir le reçu",
-      "checkStatus": "Check payment status",
-      "noRenewal": "No automatic renewal.",
+      "checkStatus": "Vérifier l’état du paiement",
+      "noRenewal": "Pas de renouvellement automatique.",
       "extensionNote": "Le temps d’essai ou payé non utilisé est conservé. La période achetée s’ajoute après l’expiration en cours. En cas de changement de formule, les avantages de la nouvelle formule s’appliquent dès la confirmation.",
       "receipt": {
         "subscriptionLabel": "Abonnement",
@@ -2670,17 +2670,17 @@
       "subjectFallback": "Matière",
       "backToPapers": "Retour aux anciens sujets",
       "assessed": {
-        "title": "Assessed",
+        "title": "Corrigé",
         "score": "{awarded} / {maximum} ({percentage}%)",
         "percentage": "{percentage}%",
-        "markedOn": "Marked {when}",
-        "questionMarks": "{awarded} / {maximum} marks",
-        "partMarks": "Marks: {awarded} / {maximum}",
-        "comment": "Marker's comment",
-        "noComment": "No feedback was saved for this answer.",
-        "practicePaperPercentage": "Practice paper percentage: {percentage}%",
-        "componentLine": "{label}: {earned} / {attainable} → {contribution}% (weight {weight}%)",
-        "rawMarks": "Raw marks: {awarded} / {maximum} ({percentage}%) — not the practice result when weights apply"
+        "markedOn": "Corrigé le {when}",
+        "questionMarks": "{awarded} / {maximum} points",
+        "partMarks": "Points : {awarded} / {maximum}",
+        "comment": "Commentaire du correcteur",
+        "noComment": "Aucun commentaire n’a été enregistré pour cette réponse.",
+        "practicePaperPercentage": "Pourcentage de l’épreuve d’entraînement : {percentage}%",
+        "componentLine": "{label} : {earned} / {attainable} → {contribution}% (coefficient {weight}%)",
+        "rawMarks": "Points bruts : {awarded} / {maximum} ({percentage}%) — ce n’est pas le résultat de l’épreuve lorsque des coefficients s’appliquent"
       },
       "errors": {
         "start": "Impossible de démarrer ce sujet. Réessayez.",
@@ -2870,7 +2870,7 @@
         "modePractice": "Pratique rapide",
         "viewResults": "Voir mes résultats"
       },
-      "practicePaperPercentage": "Practice paper percentage: {percent}%"
+      "practicePaperPercentage": "Pourcentage de l’épreuve d’entraînement : {percent}%"
     },
     "help": {
       "howCanWeHelp": "Comment pouvons-nous vous aider ?",
@@ -5486,11 +5486,11 @@
         }
       },
       "memberFilters": {
-        "label": "Filter questions in this paper",
-        "all": "All",
-        "objective": "Objective",
-        "theory": "Theory",
-        "attention": "Needs attention"
+        "label": "Filtrer les questions de cette épreuve",
+        "all": "Toutes",
+        "objective": "Objectives",
+        "theory": "Théoriques",
+        "attention": "À vérifier"
       },
       "answersReview": {
         "title": "Review answers and marks",

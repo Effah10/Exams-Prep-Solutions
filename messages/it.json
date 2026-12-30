@@ -2005,22 +2005,22 @@
         "failed": "Il pagamento non è riuscito.",
         "backToPlans": "Torna ai piani",
         "promo": {
-          "invalid": "That discount code is not valid.",
-          "expired": "That discount code has expired.",
-          "exhausted": "That discount code has no uses left.",
-          "ineligible": "That discount code does not apply to this plan."
+          "invalid": "Questo codice sconto non è valido.",
+          "expired": "Questo codice sconto è scaduto.",
+          "exhausted": "Questo codice sconto non può più essere utilizzato.",
+          "ineligible": "Questo codice sconto non si applica a questo piano."
         }
       },
       "invalidTitle": "Quel piano non è disponibile",
       "invalidBody": "Il link del piano manca o non è riconosciuto. Scegli un piano dall’elenco.",
       "chooseAnother": "Scegli un piano",
-      "historyTitle": "Payment history",
+      "historyTitle": "Cronologia dei pagamenti",
       "renewPlan": "Rinnova {plan}",
       "remainingDays": "{days} giorni di accesso rimanenti",
-      "historyEmpty": "No payments yet.",
+      "historyEmpty": "Ancora nessun pagamento.",
       "viewReceipt": "Vedi ricevuta",
-      "checkStatus": "Check payment status",
-      "noRenewal": "No automatic renewal.",
+      "checkStatus": "Verifica lo stato del pagamento",
+      "noRenewal": "Nessun rinnovo automatico.",
       "extensionNote": "Il tempo di prova o pagato non usato viene mantenuto. Il periodo acquistato si aggiunge dopo la scadenza attuale. Se cambi piano, i vantaggi del nuovo piano valgono dalla conferma.",
       "receipt": {
         "subscriptionLabel": "Abbonamento",
@@ -2670,17 +2670,17 @@
       "subjectFallback": "Materia",
       "backToPapers": "Torna alle prove passate",
       "assessed": {
-        "title": "Assessed",
+        "title": "Corretto",
         "score": "{awarded} / {maximum} ({percentage}%)",
         "percentage": "{percentage}%",
-        "markedOn": "Marked {when}",
-        "questionMarks": "{awarded} / {maximum} marks",
-        "partMarks": "Marks: {awarded} / {maximum}",
-        "comment": "Marker's comment",
-        "noComment": "No feedback was saved for this answer.",
-        "practicePaperPercentage": "Practice paper percentage: {percentage}%",
-        "componentLine": "{label}: {earned} / {attainable} → {contribution}% (weight {weight}%)",
-        "rawMarks": "Raw marks: {awarded} / {maximum} ({percentage}%) — not the practice result when weights apply"
+        "markedOn": "Corretto il {when}",
+        "questionMarks": "{awarded} / {maximum} punti",
+        "partMarks": "Punti: {awarded} / {maximum}",
+        "comment": "Commento del correttore",
+        "noComment": "Nessun commento è stato salvato per questa risposta.",
+        "practicePaperPercentage": "Percentuale della prova di esercitazione: {percentage}%",
+        "componentLine": "{label}: {earned} / {attainable} → {contribution}% (peso {weight}%)",
+        "rawMarks": "Punti grezzi: {awarded} / {maximum} ({percentage}%) — non è il risultato della prova quando si applicano i pesi"
       },
       "errors": {
         "start": "Impossibile avviare questa prova. Riprova.",
@@ -2870,7 +2870,7 @@
         "modePractice": "Pratica rapida",
         "viewResults": "Vedi i miei risultati"
       },
-      "practicePaperPercentage": "Practice paper percentage: {percent}%"
+      "practicePaperPercentage": "Percentuale della prova di esercitazione: {percent}%"
     },
     "help": {
       "howCanWeHelp": "Come possiamo aiutarti?",
@@ -5486,11 +5486,11 @@
         }
       },
       "memberFilters": {
-        "label": "Filter questions in this paper",
-        "all": "All",
-        "objective": "Objective",
-        "theory": "Theory",
-        "attention": "Needs attention"
+        "label": "Filtra le domande di questa prova",
+        "all": "Tutte",
+        "objective": "Oggettive",
+        "theory": "Teoriche",
+        "attention": "Da verificare"
       },
       "answersReview": {
         "title": "Review answers and marks",
