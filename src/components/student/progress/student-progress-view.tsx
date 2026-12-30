@@ -6,9 +6,9 @@ import { PerformanceTrend } from "./performance-trend";
 import { loadPerformanceTrend } from "@/lib/student/progress/queries";
 import { formatNumber } from "@/i18n/display";
 import { studentRoutes } from "@/lib/constants/routes";
-import { type ProgressMode } from "@/lib/student/progress/links";
+import { progressPracticeHref, type ProgressMode } from "@/lib/student/progress/links";
 import type { RankingSummary } from "@/lib/student/rankings/types";
-import type { ProgressHistory, ProgressSummary } from "@/lib/student/progress/parse";
+import type { ProgressHistory, ProgressSummary, ProgressTopic } from "@/lib/student/progress/parse";
 import type { ProgressNewResult } from "@/lib/student/results/progress-notifications";
 import { ProgressHistory as ProgressHistoryPanel } from "./progress-history";
 import { ProgressNewResults } from "./progress-new-results";
@@ -186,6 +186,26 @@ async function ProgressBody({
         </section>
 
         <PerformanceTrend rows={fixture ? [] : await loadPerformanceTrend()} subjects={summary.subjects.map(({ id, name }) => ({ id, name }))} />
+
+        <section className={styles.panel}>
+          <h2>{t("weakTitle")}</h2>
+          <p className={styles.note}>{t("weakHint", { minimum: summary.minimumEvidence, weak: summary.weakAccuracyBelow })}</p>
+          <div className={styles.panelBody} tabIndex={0} role="region" aria-label={t("weakTitle")}>
+          {summary.weakTopics.length === 0 ? <p className={styles.note}>{t("weakEmpty")}</p> : (
+            <ul className={styles.list}>
+              {summary.weakTopics.map((topic) => <Topic key={`${topic.subjectId}:${topic.topicId}`} topic={topic} locale={locale} practise />)}
+            </ul>
+          )}
+          {summary.limitedTopics.length > 0 ? (
+            <details className={styles.limited}>
+              <summary>{t("limitedTitle")}</summary>
+              <ul className={styles.list}>
+                {summary.limitedTopics.map((topic) => <Topic key={`${topic.subjectId}:${topic.topicId}`} topic={topic} locale={locale} practise={false} />)}
+              </ul>
+            </details>
+          ) : null}
+          </div>
+        </section>
       </div>
 
       <ProgressHistoryPanel
@@ -199,5 +219,19 @@ async function ProgressBody({
         fixture={fixture}
       />
     </div>
+  );
+}
+
+async function Topic({ topic, locale, practise }: { topic: ProgressTopic; locale: string; practise: boolean }) {
+  const t = await getTranslations("student.progress");
+  return (
+    <li className={styles.topic}>
+      <div>
+        <h3>{topic.topicName ?? t("untitledTopic")}</h3>
+        <p className={styles.meta}>{t("topicMeta", { scored: topic.scored, correct: topic.correct, value: formatNumber(topic.accuracy, locale) })}</p>
+      </div>
+      {practise && topic.practiseAvailable ? <Button href={progressPracticeHref(topic.subjectSlug, topic.topicId)} variant="secondary" className={styles.results}>{t("practise")}</Button> : null}
+      {practise && !topic.practiseAvailable ? <p className={styles.note}>{t("practiseUnavailable")}</p> : null}
+    </li>
   );
 }

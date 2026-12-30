@@ -662,3 +662,5 @@
 .trendBars small { height: 0; transform: translateY(.25rem); }
 .trendBars [role=tooltip] { display: none; position: absolute; inset: auto 0 100%; background: var(--student-surface); padding: .45rem; border: 1px solid var(--student-border); border-radius: .45rem; font-size: .85rem; }
 .trendBars button:is(:focus,:hover) [role=tooltip] { display: block; }
+
+.columns > .panel:last-child:nth-child(odd) { grid-column: 1 / -1; }
