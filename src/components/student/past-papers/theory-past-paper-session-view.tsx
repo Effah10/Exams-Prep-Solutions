@@ -192,7 +192,8 @@ function TheoryPastPaperSessionBody({
     }
     setError("");
     const questions = session.questions.map((item) => item.attemptQuestionId === question.attemptQuestionId ? { ...item, included: selected } : item);
-    setSession({ ...session, questions });
+    setSession(latest => ({ ...latest, questions: latest.questions.map(item =>
+      item.attemptQuestionId === question.attemptQuestionId ? { ...item, included: selected } : item) }));
     if (fixtureMode) {
       window.sessionStorage.setItem(includedKey(session.attemptId), JSON.stringify(Object.fromEntries(questions.map((item) => [item.attemptQuestionId, item.included !== false]))));
       return;
@@ -210,6 +211,12 @@ function TheoryPastPaperSessionBody({
         }));
         setError(result.code === "selection_limit" ? t("selectionLimit", { count: selectionTarget }) : t("errors.selection"));
       }
+    }).catch(() => {
+      setSession(latest => ({
+        ...latest, questions: latest.questions.map(item => item.attemptQuestionId === question.attemptQuestionId
+          ? { ...item, included: !selected } : item),
+      }));
+      setError(t("errors.selection"));
     });
   }
 
@@ -332,6 +339,17 @@ function TheoryPastPaperSessionBody({
     }, 0);
     return () => window.clearTimeout(recovery);
   }, [initialSession, fixtureMode]);
+
+  useEffect(() => {
+    if (fixtureMode) return;
+    const reconnect = () => {
+      for (const draft of pending.current.values()) {
+        void persistRef.current(draft.questionId, draft.nodeKey, draft.text, draft.revision);
+      }
+    };
+    window.addEventListener("online", reconnect);
+    return () => window.removeEventListener("online", reconnect);
+  }, [fixtureMode]);
 
   if (!current) return <p role="status">{t("errors.load")}</p>;
 

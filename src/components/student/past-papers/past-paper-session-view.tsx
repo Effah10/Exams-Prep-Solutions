@@ -236,15 +236,16 @@ export function PastPaperSessionView({
     .filter((value): value is number => typeof value === "number");
 
   const theoryTimers = useRef(new Map<string, number>());
+  const theoryWrites = useRef(new Map<string, Promise<boolean>>());
   const theoryRevisions = useRef(new Map<string, number>());
   const theoryPending = useRef(
     new Map<string, { questionId: string; nodeKey: string; text: string; revision: number }>(),
   );
 
-  const updateQuestion = useCallback((id: string, patch: Partial<Question>) => {
+  const updateQuestion = useCallback((id: string, patch: Partial<Question> | ((question: Question) => Partial<Question>)) => {
     setSession((prev) => ({
       ...prev,
-      questions: prev.questions.map((q) => (q.attemptQuestionId === id ? { ...q, ...patch } : q)),
+      questions: prev.questions.map((q) => (q.attemptQuestionId === id ? { ...q, ...(typeof patch === 'function' ? patch(q) : patch) } : q)),
     }));
   }, []);
 
@@ -352,7 +353,7 @@ export function PastPaperSessionView({
     });
   };
 
-  const persistTheory = async (token: string) => {
+  const savePendingTheory = async (token: string) => {
     const item = theoryPending.current.get(token);
     if (!item) return true;
     try {
@@ -372,16 +373,30 @@ export function PastPaperSessionView({
         return true;
       }
       if (result.status === "ok" && theoryPending.current.get(token) === item) {
+        theoryRevisions.current.set(token, result.revision);
         // Another tab saved a newer response. Refresh before overwriting it.
         theoryPending.current.delete(token);
         writeTheoryDrafts(session.attemptId, theoryPending.current.values());
-        updateQuestion(item.questionId, {responses: {...session.questions.find(q=>q.attemptQuestionId === item.questionId)?.responses,[item.nodeKey]:{text:result.text,revision:result.revision}}});
+        updateQuestion(item.questionId, question => ({
+          responses: { ...question.responses, [item.nodeKey]: { text: result.text, revision: result.revision } },
+        }));
       }
     } catch {
       // Keep the local draft queued for retry.
     }
     setSubmitError(t("theorySaveRetry"));
     return false;
+  };
+
+  const persistTheory = (token: string) => {
+    const previous = theoryWrites.current.get(token);
+    const write = (previous ?? Promise.resolve(true))
+      .then(() => savePendingTheory(token))
+      .finally(() => {
+        if (theoryWrites.current.get(token) === write) theoryWrites.current.delete(token);
+      });
+    theoryWrites.current.set(token, write);
+    return write;
   };
 
   const resumeTheorySaves = useEffectEvent(() => {
@@ -402,6 +417,12 @@ export function PastPaperSessionView({
     return () => window.clearTimeout(timer);
   }, [initialSession]);
 
+  useEffect(() => {
+    const reconnect = () => resumeTheorySaves();
+    window.addEventListener("online", reconnect);
+    return () => window.removeEventListener("online", reconnect);
+  }, []);
+
   // The section payload intentionally contains no questions while the student is
   // between sections. Treat an empty active section as an error, but allow the
   // break screen below to render when Section A has been closed.
@@ -419,9 +440,9 @@ export function PastPaperSessionView({
       theoryRevisions.current.get(token) ?? 0,
     );
     const nextRev = prevRev + 1;
-    updateQuestion(question.attemptQuestionId, {
-      responses: { ...(question.responses ?? {}), [nodeKey]: { text, revision: nextRev } },
-    });
+    updateQuestion(question.attemptQuestionId, latest => ({
+      responses: { ...latest.responses, [nodeKey]: { text, revision: nextRev } },
+    }));
     const existing = theoryTimers.current.get(token);
     if (existing) window.clearTimeout(existing);
     theoryPending.current.set(token, {
