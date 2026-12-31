@@ -24,7 +24,7 @@ export function QuestionDeletedFlash() {
     try {
       if (sessionStorage.getItem(FLASH_KEY) !== "1") return;
       sessionStorage.removeItem(FLASH_KEY);
-      setShow(true);
+      queueMicrotask(() => setShow(true));
     } catch {
       /* ignore */
     }

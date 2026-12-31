@@ -126,6 +126,7 @@ export type ComponentSuggestion = {
 };
 
 export type AssociationPaper = {
+  standaloneComponent?: string | null;
   id: string;
   subjectName: string;
   year: number | null;
@@ -435,6 +436,11 @@ function componentTypeOk(componentKey: string, paperType: string | null): boolea
   return paperType === "objective" || paperType === "theory" || paperType === "mixed" || paperType === "practical";
 }
 
+export function customIdentity(paper: AssociationPaper) {
+  const label = paper.standaloneComponent?.startsWith("custom:") ? paper.standaloneComponent.slice(7) : null;
+  return label ? { key: "custom_" + paper.id.replaceAll("-", ""), label } : null;
+}
+
 export function validateExamAssociation(input: {
   profileKey?: OrganisationProfileKey;
   papers: AssociationPaper[];
@@ -451,6 +457,13 @@ export function validateExamAssociation(input: {
   if (conflictId) issues.push({ code: "identity_conflict", paperId: conflictId });
   if (papers.some((paper) => profileForSubject(paper.subjectName) !== profile && profile !== "custom")) {
     issues.push({ code: "profile_mismatch" });
+  }
+  if (profile === "custom") {
+    const names = papers.map(paper => customIdentity(paper)?.label.toLowerCase());
+    if (papers.some(paper => !customIdentity(paper) || input.components[paper.id] !== customIdentity(paper)?.key)) {
+      issues.push({ code: "need_component" });
+    }
+    if (new Set(names).size !== names.length) issues.push({ code: "duplicate_component" });
   }
   const confirmedKeys = papers.map((paper) => input.components[paper.id]).filter(Boolean);
   if (papers.some((paper) => !input.components[paper.id])) issues.push({ code: "need_component" });
@@ -478,7 +491,7 @@ export function validateExamAssociation(input: {
       return {
         paperId: paper.id,
         componentKey,
-        componentLabel: componentLabelForProfile(profile, componentKey),
+        componentLabel: customIdentity(paper)?.label ?? componentLabelForProfile(profile, componentKey),
         componentOrder: canonicalComponentOrder(profile, componentKey, expected),
       };
     })

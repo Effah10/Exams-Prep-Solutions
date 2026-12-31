@@ -1,8 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useId } from "react";
-import { AdminSelect, AdminSelectField } from "./admin-select";
+import { useId, useState } from "react";
+import { AdminSelect } from "./admin-select";
 import common from "./admin-content.module.css";
 import { ORGANISATION_PROFILES, profileForSubject } from "@/lib/content/exam-organisation";
 
@@ -45,11 +45,14 @@ export function ConfirmedExamComponentField({ subject, paperType, value, onChang
   const options = subject && profile !== "custom"
     ? ORGANISATION_PROFILES[profile].components.filter((component) => component.paperType === paperType)
     : [];
-  if (!options.length) return null;
+  const [selected, setSelected] = useState(value ?? "");
+  const current = onChange ? value ?? "" : selected;
+  const custom = current.startsWith("custom:");
   const select = {
-    id, labelId: `${id}-label`, name: "confirmedComponent",
+    id, labelId: `${id}-label`,
     options: [
       { value: "", label: t("componentPlaceholder") },
+      { value: "custom", label: t("customComponent") },
       ...options.map(({ key }) => ({ value: key, label: t(`componentLabels.${key as keyof typeof examComponentNumbers}`) })),
       ...(profile === "english_language" && paperType === "theory"
         ? [{ value: "p2_complete_combined", label: t("componentTheoryCombinedSitting") }] : []),
@@ -58,11 +61,14 @@ export function ConfirmedExamComponentField({ subject, paperType, value, onChang
   return (
     <div>
       <label id={select.labelId} htmlFor={id} className={common.label}>{t("associateComponent")}</label>
-      {onChange ? (
-        <AdminSelect {...select} value={select.options.some((option) => option.value === value) ? value ?? "" : ""} onChange={onChange} />
-      ) : (
-        <AdminSelectField {...select} defaultValue="" key={`${subject}:${paperType}`} />
-      )}
+      <AdminSelect {...select}
+        value={custom ? "custom" : select.options.some(option => option.value === current) ? current : ""}
+        onChange={(key) => (onChange ?? setSelected)(key === "custom" ? "custom:" : key)}
+      />
+      <input type="hidden" name="confirmedComponent" value={custom ? "custom" : current} />
+      {custom && <input className={common.input} aria-label={t("customComponent")} name="customComponent"
+        required maxLength={52} value={current.slice(7)}
+        onChange={event => (onChange ?? setSelected)("custom:" + event.target.value)} />}
     </div>
   );
 }

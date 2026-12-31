@@ -644,3 +644,23 @@
   .attempt .rowActions,
   .attemptNew .rowActions { grid-area: results; justify-self: end; }
 }
+
+.trendControls, .trendStats { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: space-between; }
+.trendControls > * { border: 1px solid var(--student-border); padding: .45rem .6rem; border-radius: .7rem; font: inherit; font-size: .875rem; color: inherit; background: var(--student-surface); max-width: 100%; }
+.trendControls select { flex: 1 1 10rem; min-width: 0; }
+.trendControls button { cursor: pointer; }
+.trendControls [aria-pressed=true] { background: var(--student-navy); color: white; }
+.trendStats { font-size: .87rem; margin-block: .75rem; }
+.trendStats strong { display: block; font-size: 1.25rem; }
+.plot { position: relative; display: grid; grid-template-columns: auto minmax(0,1fr); gap: .55rem; margin: 1rem 0 2rem; }
+.plot > div:first-child { display: flex; flex-direction: column; justify-content: space-between; height: 11rem; font-size: .75rem; }
+.plot > div:first-child span { line-height: 0; }
+.trendBars { display: flex; height: 11rem; gap: .6rem; overflow: auto; padding: 0 .4rem 2rem; box-sizing: content-box; background: repeating-linear-gradient(to bottom,var(--student-border) 0 1px,transparent 1px 2.75rem); }
+.trendBars button { flex: 1 0 3rem; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding: 0; background: transparent; border: 0; color: inherit; cursor: pointer; }
+.trendBars button:focus-visible { outline-offset: -2px; }
+.trendBars button > span:first-child { width: 80%; max-width: 4rem; background: var(--student-navy); border-radius: .5rem .5rem 0 0; min-height: 2px; }
+.trendBars small { height: 0; transform: translateY(.25rem); }
+.trendBars [role=tooltip] { display: none; position: absolute; inset: auto 0 100%; background: var(--student-surface); padding: .45rem; border: 1px solid var(--student-border); border-radius: .45rem; font-size: .85rem; }
+.trendBars button:is(:focus,:hover) [role=tooltip] { display: block; }
+
+.columns > .panel:last-child:nth-child(odd) { grid-column: 1 / -1; }

@@ -95,3 +95,25 @@ export function countWords(text: string): number {
   const trimmed = text.trim();
   return trimmed ? trimmed.split(/\s+/u).length : 0;
 }
+
+/** Only collapse literal, leading context shared on the same visible page.
+ * No range lookups by source number, and no dependency on live paper text. */
+export function separateQuestionContext(text: string, neighbour?: string, preceding = false) {
+  const blocks = text.split(/\n{2,}/);
+  const other = neighbour?.split(/\n{2,}/) ?? [];
+  const header = /^\*\*\s*(?:(?:PART|SECTION|PASSAGE)\s+|PROSE|DRAMA|POETRY|.*\bquestions?\s+\d+).*?\*\*$/i;
+  const direction = /^(?:use|answer|read|study|attempt|select|choose|instructions?[:.]|refer)\b/i;
+  let i = 0;
+  let ranged = false;
+  while (i < blocks.length-1) {
+    const block = blocks[i].trim();
+    if (header.test(block) || direction.test(block)) {
+      ranged ||= /^\*\*(?:passage\s+|.*?questions?\s+\d+)/i.test(block);
+    } else if (!ranged && !(i>0 && i < other.length-1 && other[i] === blocks[i])) break;
+    i++;
+  }
+  if (!i) return { text, context: "" };
+  let skip = 0;
+  if (preceding) while (skip < i && skip < other.length-1 && blocks[skip] === other[skip]) skip++;
+  return {context:blocks.slice(skip,i).join("\n\n"),text:blocks.slice(i).join("\n\n")};
+}

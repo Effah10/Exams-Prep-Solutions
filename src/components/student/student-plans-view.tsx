@@ -82,6 +82,10 @@ export async function StudentPlansView({ access }: { access: StudentAccessSummar
   );
 }
 
+function millisecondsUntil(date: string) {
+  return Math.max(0, Date.parse(date) - Date.now());
+}
+
 export async function AccessStatusCard({ access }: { access: StudentAccessSummaryResult }) {
   const t = await getTranslations("student.plans");
   const locale = await getLocale();
@@ -102,7 +106,7 @@ export async function AccessStatusCard({ access }: { access: StudentAccessSummar
 
   if (access.access.kind === "active") {
     const active = access.access;
-    const left = Math.max(0, Date.parse(active.expiresAt) - Date.now());
+    const left = millisecondsUntil(active.expiresAt);
     const duration = active.startsAt ? Date.parse(active.expiresAt) - Date.parse(active.startsAt) : 0;
     return (
       <section className={cn(styles.statusCard, styles.statusActive)} aria-live="polite">

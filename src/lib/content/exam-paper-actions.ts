@@ -93,7 +93,7 @@ function paperError(error: { code?: string; message?: string } | null): ExamPape
 export async function saveExamPaperAction(previous: ExamPaperFormState, formData: FormData): Promise<ExamPaperFormState> {
   const draft = readExamPaperForm(formData);
   const result = await saveExamPaper(previous, formData, draft);
-  return { ...result, values: draft };
+  return { ...result, values: {...draft, confirmedComponent: standaloneComponent(formData, String(formData.get("confirmedComponent") ?? ""))} };
 }
 
 async function componentOrganisation(supabase: Client, draft: ExamPaperDraft, key: string) {
@@ -116,16 +116,34 @@ async function componentOrganisation(supabase: Client, draft: ExamPaperDraft, ke
   };
 }
 
+function standaloneComponent(form: FormData, key: string) {
+  const name = String(form.get("customComponent") ?? "").normalize("NFKC").trim().replace(/\s+/gu, " ");
+  if (key !== "custom") return key;
+  return name && name.length <= 52 && /^[\p{L}\p{N}][\p{L}\p{N} .&'()/-]*$/u.test(name) ? "custom:" + name : "";
+}
+
 export async function prepareExamComponentImportAction(formData: FormData) {
   const draft = readExamPaperForm(formData);
-  if (draft.id || !validateExamPaper(draft).ok) return { error: "invalid" as const };
+  if ((draft.id && !isUuid(draft.id)) || !validateExamPaper(draft).ok) return { error: "invalid" as const };
   const supabase = await client("content.edit");
   if (!supabase) return { error: "permission" as const };
-  const organisation = await componentOrganisation(supabase, draft, String(formData.get("confirmedComponent") ?? ""));
-  if (!organisation) return { error: "invalid" as const };
-  const { data, error } = await supabase.rpc("admin_save_organised_exam_paper", {
-    payload: examPaperPayload(draft), ...organisation, p_reuse_draft: true,
-  });
+  const key = String(formData.get("confirmedComponent") ?? "");
+  const identity = standaloneComponent(formData, key);
+  if (!identity) return { error: "invalid" as const };
+  const organisation = key === "custom" ? null : await componentOrganisation(supabase, draft, key);
+  if (key !== "custom" && !organisation) return { error: "invalid" as const };
+  const payload = examPaperPayload(draft);
+  if (draft.id) {
+    // The wizard may identify a linked draft, but never replace its metadata.
+    const {data: target,error} = await supabase.from("exam_papers").select("*").eq("id",draft.id).single();
+    if (error || !target || target.status !== "draft" || target.subject_id !== draft.subjectId ||
+        target.paper_type !== draft.paperType || target.session !== draft.session || target.year !== Number(draft.year) ||
+        target.standalone_component && target.standalone_component !== identity) return { error: "invalid" as const };
+    Object.assign(payload,target);
+  }
+  const { data, error } = organisation && draft.countryCode
+    ? await supabase.rpc("admin_save_organised_exam_paper", { payload, ...organisation, p_reuse_draft: true })
+    : await supabase.rpc("admin_save_component_draft", { payload, p_identity: identity, p_reuse: true });
   if (error || typeof data !== "string") return { error: paperError(error) ?? "saveFailed" };
   refresh(data);
   return { paperId: data };
@@ -139,21 +157,21 @@ async function saveExamPaper(previous: ExamPaperFormState, formData: FormData, d
   const supabase = await client("content.draftWrite");
   if (!supabase) return { error: "permission", attempt };
   const componentKey = String(formData.get("confirmedComponent") ?? "");
-  if (componentKey && (!draft.countryCode || !draft.year)) {
-    return {
-      error: "groupingFailed",
-      fieldErrors: {
-        ...(!draft.countryCode ? { countryCode: "countryInvalid" as const } : {}),
-        ...(!draft.year ? { year: "yearInvalid" as const } : {}),
-      },
-      attempt,
-    };
+  const identity = standaloneComponent(formData, componentKey);
+  if (componentKey && !identity) return { error: "invalid", attempt };
+    const organisation = componentKey && componentKey !== "custom" ? await componentOrganisation(supabase, draft, componentKey) : null;
+  if (componentKey && componentKey !== "custom" && !organisation) return { error: "invalid", attempt };
+  const payload = examPaperPayload(draft);
+  const membership = draft.id ? await supabase.from("exam_group_members").select("component_key,component_label").eq("paper_id", draft.id).maybeSingle() : null;
+  if (membership?.error) return { error: "saveFailed", attempt };
+  const linked = membership?.data;
+  if (linked && (linked.component_key.startsWith("custom_") ? identity !== "custom:" + linked.component_label : linked.component_key !== organisation?.p_component_key)) {
+    return { error: "groupingFailed", attempt };
   }
   if (draft.id && draft.session) {
     const { data: current } = await supabase.from("exam_papers").select("status, session").eq("id", draft.id).maybeSingle();
     if (current?.status === "published" && current.session !== draft.session) {
-      if (componentKey) return { error: "invalid", fieldErrors: { session: "sessionConfirmRequired" }, attempt };
-      if (formData.get("confirmSessionChange") !== "1") {
+      if (linked || formData.get("confirmSessionChange") !== "1") {
         return { error: "invalid", fieldErrors: { session: "sessionConfirmRequired" }, attempt };
       }
       const changed = await supabase.rpc("admin_set_exam_paper_sessions", {
@@ -164,12 +182,13 @@ async function saveExamPaper(previous: ExamPaperFormState, formData: FormData, d
       if (changed.error) return { error: paperError(changed.error), attempt };
     }
   }
-  const organisation = componentKey ? await componentOrganisation(supabase, draft, componentKey) : null;
-  if (componentKey && !organisation) return { error: "invalid", attempt };
-  const payload = examPaperPayload(draft);
-  const { data, error } = organisation
+  const { data, error } = linked
+    ? await supabase.rpc("admin_save_exam_paper", { payload })
+    : organisation && draft.countryCode && draft.year && draft.session
     ? await supabase.rpc("admin_save_organised_exam_paper", { payload, ...organisation })
-    : await supabase.rpc("admin_save_exam_paper", { payload });
+    : identity || draft.id
+      ? await supabase.rpc("admin_save_component_draft", { payload, p_identity: identity || null })
+      : await supabase.rpc("admin_save_exam_paper", { payload });
   if (error?.message?.includes("THEORY_SELECTION_INVALID") || error?.message?.includes("THEORY_SELECTION_RULE_UNSUPPORTED")) {
     return { error: "invalid", fieldErrors: { questionSelectionRule: "selectionRuleInvalid" }, attempt };
   }

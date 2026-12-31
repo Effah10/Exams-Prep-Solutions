@@ -44,6 +44,11 @@ function store(): AutoJobStore {
           snapshot: {
             guide,
             question,
+            passage: typeof snapshot.passage === "string" ? snapshot.passage.slice(0,16000) : undefined,
+            passageTooLong: snapshot.passageTooLong === true,
+            academicContext: Array.isArray(snapshot.academicContext) ? snapshot.academicContext.slice(0,2).flatMap(item =>
+              item && typeof item.title === "string" && typeof item.text === "string"
+                ? [{ title:item.title.slice(0,200), text:item.text.slice(0,1000) }] : []) : undefined,
             responses: snapshot.responses && typeof snapshot.responses === "object" ? snapshot.responses as ClaimedAutoJob["snapshot"]["responses"] : {},
           },
         }];

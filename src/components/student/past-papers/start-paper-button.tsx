@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 
 import styles from "@/components/student/student-subjects.module.css";
 import { Dialog } from "@/components/ui/dialog";
-import { continueExamSittingAction, startExamSittingAction, startPastPaperAction } from "@/lib/student/past-papers/actions";
+import { objectiveOptionsAction, continueExamSittingAction, startExamSittingAction, startPastPaperAction } from "@/lib/student/past-papers/actions";
 
 const FULL_EXAM_FOLLOW_ON_KEY = "eps:full-exam-follow-on";
 
@@ -76,22 +76,37 @@ export function StartPaperButton({
   const exams = useTranslations("student.exams");
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<"start" | "startLimit" | null>(null);
   const [open, setOpen] = useState(false);
+  const [options,setOptions] = useState<Awaited<ReturnType<typeof objectiveOptionsAction>>>(null);
+  const [choices,setChoices] = useState<Record<string,number[]>>({});
+  const prepare = () => {
+    setError(null);
+    setOpen(true);
+    setOptions(null);
+    setChoices({});
+    start(async () => {
+      const group = examSitting && ["full","objectives"].includes(examSitting.mode) ? examSitting.groupId : null;
+      const list = await objectiveOptionsAction(continueAttemptId || group ? null : paperId,group,continueAttemptId).catch(()=>null);
+      setOptions(list);
+      setError(list ? null : "start");
+    });
+  };
+  const ready = options?.every(p => p.groups.every((_,i) => Number.isInteger(choices[p.id]?.[i])));
   const begin = () => start(async () => {
-    setError(false);
+    setError(null);
     const result = continueAttemptId
-      ? await continueExamSittingAction({ attemptId: continueAttemptId, clientRequestId: crypto.randomUUID() })
+      ? await continueExamSittingAction({ attemptId: continueAttemptId, choices, clientRequestId: crypto.randomUUID() })
       : examSitting
         ? await startExamSittingAction({
             groupId: examSitting.groupId,
             mode: examSitting.mode,
             componentKey: examSitting.componentKey ?? null,
-            clientRequestId: crypto.randomUUID(),
+            choices, clientRequestId: crypto.randomUUID(),
           })
         : await startPastPaperAction({
             paperId,
-            clientRequestId: crypto.randomUUID(),
+            choices, clientRequestId: crypto.randomUUID(),
             followOnTheoryPaperId,
             scope,
           });
@@ -102,7 +117,7 @@ export function StartPaperButton({
       router.push(result.href);
     } else {
       setOpen(false);
-      setError(true);
+      setError(result.code === "start_limit" ? "startLimit" : "start");
     }
   });
   const rankingNote = rankingExcluded === "component"
@@ -129,12 +144,12 @@ export function StartPaperButton({
         className={triggerClassName ?? styles.topicPractice}
         type="button"
         disabled={pending}
-        onClick={() => setOpen(true)}
+        onClick={prepare}
         data-testid={testId}
       >
         {label}
       </button>
-      {error ? <p className={styles.practiceNote} role="alert">{t("errors.start")}</p> : null}
+      {error ? <p className={styles.practiceNote} role="alert">{t(`errors.${error}`)}</p> : null}
       <Dialog open={open} onClose={() => setOpen(false)} title={exams("prepareTitle")} description={exams("prepareBody")}>
         <div className={styles.practiceBody} data-testid="exam-prepare">
           {previewHeading ? (
@@ -142,7 +157,7 @@ export function StartPaperButton({
               <strong>{previewHeading}</strong>{" · "}{exams("componentDuration", { duration })}
             </p>
           ) : null}
-          {questionCount ? <p className={styles.practiceNote}>{t("previewQuestionCount", { count: questionCount })}</p> : null}
+          {questionCount && !options?.length ? <p className={styles.practiceNote}>{t("previewQuestionCount", { count: questionCount })}</p> : null}
           {answerCount ? <p className={styles.practiceNote}>{t("previewAnswerCount", { count: answerCount })}</p> : null}
           {componentSummaries.length ? componentSummaries.map((component) => (
             <section key={component.label}>
@@ -177,8 +192,28 @@ export function StartPaperButton({
           <p className={styles.practiceNote}>{t("timerWarning")}</p>
           <p className={styles.practiceNote}>{exams("prepareNoAttempt")}</p>
           {rankingNote ? <p className={styles.practiceNote}>{rankingNote}</p> : null}
+          {options?.map(p => {
+            const required = p.groups.reduce((n,g)=>n-(g.options.length-1)*(g.options[0][1]-g.options[0][0]+1),p.available);
+            return <section key={p.id}>
+              <strong>{p.title}</strong>
+              <p>{exams("optionCount",{available:p.available,required})}</p>
+              {p.groups.map((g,i)=><fieldset key={i}>
+                <legend>{g.label}</legend>
+                {g.options.map(([from,to],j)=><label key={j} style={{display:"block"}}>
+                  <input type="radio" name={p.id+i} checked={choices[p.id]?.[i]===j} onChange={()=>{
+                    setChoices(old=>{
+                      const values=[...(old[p.id]??[])];
+                      values[i]=j;
+                      return {...old,[p.id]:values};
+                    });
+                  }}/> {exams("optionRange",{from,to})}
+                </label>)}
+              </fieldset>)}
+            </section>;
+          })}
+          {error && <p role="alert">{t(`errors.${error}`)}</p>}
           <div className={styles.practiceActions}>
-            <button className={styles.practicePrimary} type="button" disabled={pending} onClick={begin} data-testid="exam-confirm-ready">
+            <button className={styles.practicePrimary} type="button" disabled={pending || !ready} onClick={begin} data-testid="exam-confirm-ready">
               {pending ? t("starting") : exams("confirmReady")}
             </button>
             <button className={styles.practiceSecondary} type="button" disabled={pending} onClick={() => setOpen(false)}>{exams("backToCatalogue")}</button>

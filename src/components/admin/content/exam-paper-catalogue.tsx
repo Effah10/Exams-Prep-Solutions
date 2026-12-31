@@ -3,7 +3,6 @@
 import { useState } from "react";
 
 import { ExamPaperBulkList, type BulkPaperRow } from "@/components/admin/content/exam-paper-bulk-list";
-import { ExamGroupAssociation } from "@/components/admin/content/exam-group-association";
 import { ExamPaperFiltersBar } from "@/components/admin/content/exam-paper-filters";
 import styles from "@/components/admin/content/exam-paper.module.css";
 import type { ExamPaperFilters } from "@/lib/content/exam-paper-rules";
@@ -33,9 +32,6 @@ export function ExamPaperCatalogue({
 
   return (
     <>
-      <div className={styles.catalogueActions}>
-        <ExamGroupAssociation canEdit={canChangeStatus} subjects={subjects} yearOptions={yearOptions} />
-      </div>
       <ExamPaperFiltersBar
         filters={filters}
         subjects={subjects}

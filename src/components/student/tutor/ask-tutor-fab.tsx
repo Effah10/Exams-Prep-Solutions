@@ -16,6 +16,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { useMounted } from "@/components/student/tutor/use-mounted";
 import { askStudentTutorAction } from "@/lib/student/tutor-actions";
 import { shouldHideStudentBottomNav } from "@/lib/student/navigation";
 import {
@@ -87,11 +88,9 @@ export function AskTutorFab({ tutorIncluded }: { tutorIncluded: boolean }) {
   const t = useTranslations("student.tutor");
   const visible = shouldShowAskTutorFab(pathname, tutorIncluded);
   const panelId = useId();
-  const [mounted, setMounted] = useState(false);
+  const mounted = useMounted();
   const [position, setPosition] = useState<TutorFabPosition | null>(null);
   const [open, setOpen] = useState(false);
-  const [flipDown, setFlipDown] = useState(false);
-  const [flipRight, setFlipRight] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [question, setQuestion] = useState("");
   const [error, setError] = useState<(typeof ERRORS)[number] | null>(null);
@@ -105,10 +104,6 @@ export function AskTutorFab({ tutorIncluded }: { tutorIncluded: boolean }) {
   } | null>(null);
   const suppressClickRef = useRef(false);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
   const syncPosition = useCallback(() => {
     const viewport = { width: window.innerWidth, height: window.innerHeight };
     const bottomNavVisible = !shouldHideStudentBottomNav(pathname);
@@ -121,30 +116,22 @@ export function AskTutorFab({ tutorIncluded }: { tutorIncluded: boolean }) {
       viewport,
     );
     setPosition(next);
-    if (open) {
-      const placement = panelPlacement(next, viewport);
-      setFlipDown(placement.flipDown);
-      setFlipRight(placement.flipRight);
-    }
-  }, [pathname, open]);
+  }, [pathname]);
+
+  if (!visible && open) setOpen(false);
 
   useEffect(() => {
-    if (!visible) {
-      setOpen(false);
-      return;
-    }
-    syncPosition();
+    if (!visible) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) syncPosition();
+    });
     window.addEventListener("resize", syncPosition);
-    return () => window.removeEventListener("resize", syncPosition);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("resize", syncPosition);
+    };
   }, [visible, syncPosition]);
-
-  useEffect(() => {
-    if (!open || !position) return;
-    const viewport = { width: window.innerWidth, height: window.innerHeight };
-    const placement = panelPlacement(position, viewport);
-    setFlipDown(placement.flipDown);
-    setFlipRight(placement.flipRight);
-  }, [open, position]);
 
   useEffect(() => {
     if (!open) return;
@@ -160,6 +147,7 @@ export function AskTutorFab({ tutorIncluded }: { tutorIncluded: boolean }) {
 
   if (!mounted || !visible || !position) return null;
   const currentPosition = position;
+  const { flipDown, flipRight } = panelPlacement(position, { width: window.innerWidth, height: window.innerHeight });
   // Prefer the student shell so portal CSS inherits --student-* tokens and theme.
   // Fall back to document.body only if the shell is missing (tests / edge mounts).
   const portalHost =

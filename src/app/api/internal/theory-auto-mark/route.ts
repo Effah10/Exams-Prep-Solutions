@@ -25,6 +25,11 @@ export async function POST(request: Request) {
     return new NextResponse(null, { status: 404 });
   }
   if (!config.rollout) return NextResponse.json({ claimed: 0, enabled: false });
-  const result = await runTheoryAutoWorker("hostinger-cron");
-  return NextResponse.json({ claimed: result.claimed, enabled: true });
+  try {
+    const result = await runTheoryAutoWorker("hostinger-cron");
+    return NextResponse.json({ claimed: result.claimed, enabled: result.enabled });
+  } catch {
+    console.error("Theory marking worker could not complete a pass");
+    return NextResponse.json({ error: "worker_unavailable" }, { status: 503 });
+  }
 }

@@ -286,6 +286,37 @@ test("mixed theory releases only after section B closes and excludes objective m
   if (result === "skipped") t.skip("requires a disposable local database");
 });
 
+/** Marks this attempt's queued answers through the real queue functions with the fake provider. */
+async function runFakeWorker(client: SqlClient, attemptId: string) {
+  return processAutoJobs({
+    provider: createAutoFakeProvider(), rollout: true, workerId: "integration-v2", limit: 40,
+    concurrency: 1, budgetMs: 5000, timeoutMs: 1000, maxOutputTokens: 500,
+    store: {
+      async claim(worker, limit) {
+        const claimed = await client.query("select public.theory_auto_claim_jobs_v2($1, $2) as payload", [worker, limit]);
+        type FrozenJob = Omit<ClaimedAutoJob, "snapshot"> & {
+          attemptId: string;
+          snapshot: ClaimedAutoJob["snapshot"] & { questionSnapshot: { questionText: string } };
+        };
+        return (claimed.rows[0]?.payload as FrozenJob[])
+          .filter((item) => item.attemptId === attemptId)
+          .map((item) => ({ ...item, snapshot: { ...item.snapshot, question: { text: item.snapshot.questionSnapshot.questionText, parts: [] } } }));
+      },
+      async dispatch(...args) {
+        const row = await client.query("select public.theory_auto_mark_dispatched($1, $2, $3, $4, $5) as payload", args);
+        return row.rows[0]?.payload as { ok: boolean };
+      },
+      async complete(...args) {
+        const row = await client.query("select public.theory_auto_complete_job($1, $2, $3) as payload", args);
+        return row.rows[0]?.payload as { ok: boolean };
+      },
+      async release(...args) {
+        await client.query("select public.theory_auto_release_lease($1, $2, $3)", args);
+      },
+    },
+  });
+}
+
 test("new workers complete frozen model and provisional jobs through the database", async (t) => {
   for (const [reference, expected] of [["A supplied answer", "model_answer"], [null, "provisional"], ["x".repeat(20001), "invalid_reference"]] as const) {
     const result = await withFixture(async (client) => {
@@ -329,33 +360,7 @@ test("new workers complete frozen model and provisional jobs through the databas
       assert.equal(privilege.rows[0]?.allowed, false);
       const legacy = await client.query("select public.theory_auto_claim_jobs('legacy', 40) as payload");
       assert.equal((legacy.rows[0]?.payload as Array<{ attemptId: string }>).some((item) => item.attemptId === attemptId), false);
-      const run = await processAutoJobs({
-        provider: createAutoFakeProvider(), rollout: true, workerId: "integration-v2", limit: 40,
-        concurrency: 1, budgetMs: 5000, timeoutMs: 1000, maxOutputTokens: 500,
-        store: {
-          async claim(worker, limit) {
-            const claimed = await client.query("select public.theory_auto_claim_jobs_v2($1, $2) as payload", [worker, limit]);
-            type FrozenJob = Omit<ClaimedAutoJob, "snapshot"> & {
-              attemptId: string;
-              snapshot: ClaimedAutoJob["snapshot"] & { questionSnapshot: { questionText: string } };
-            };
-            return (claimed.rows[0]?.payload as FrozenJob[])
-              .filter((item) => item.attemptId === attemptId)
-              .map((item) => ({ ...item, snapshot: { ...item.snapshot, question: { text: item.snapshot.questionSnapshot.questionText, parts: [] } } }));
-          },
-          async dispatch(...args) {
-            const row = await client.query("select public.theory_auto_mark_dispatched($1, $2, $3, $4, $5) as payload", args);
-            return row.rows[0]?.payload as { ok: boolean };
-          },
-          async complete(...args) {
-            const row = await client.query("select public.theory_auto_complete_job($1, $2, $3) as payload", args);
-            return row.rows[0]?.payload as { ok: boolean };
-          },
-          async release(...args) {
-            await client.query("select public.theory_auto_release_lease($1, $2, $3)", args);
-          },
-        },
-      });
+      const run = await runFakeWorker(client, attemptId);
       assert.equal(run.providerCalls, 1);
       const assessment = await client.query(
         "select ta.status, ta.released_automatically, ea.maximum_score from public.theory_assessments ta join public.exam_attempts ea on ea.id = ta.attempt_id where ta.attempt_id = $1",
@@ -808,4 +813,384 @@ test("students cannot start or detach another student's sitting", async () => {
     assert.equal((status.rows[0]?.payload as { sitting: boolean }).sitting, false);
   });
   if (result === "skipped") return;
+});
+
+test("180: alternatives are validated before capture and the trend is owner scoped", async t => {
+  const result = await withFixture(async (client) => {
+    await actAs(client, STUDENT_ID);
+    await expectError(client, "select public.admin_confirm_objective_options($1,null)", [PART_A], /PERMISSION_DENIED/);
+    const rules = [{label:"Prose", options:[[1,1],[2,2]]}];
+    const confirm = "select public.admin_confirm_objective_options($1,$2::jsonb)";
+    await actAs(client, ADMIN_ID);
+    await expectError(client, confirm, [PART_A,JSON.stringify(rules)], /INVALID_OPTIONS/);
+    await client.query("insert into public.exam_paper_questions(paper_id,question_id,display_order,source_number) select $1,question_id,2,2 from public.exam_paper_questions where paper_id=$2", [PART_A,PART_B]);
+    await client.query("update public.exam_papers set expected_question_count=2 where id=$1", [PART_A]);
+    await client.query(confirm,[PART_A,JSON.stringify(rules)]);
+    await client.query("select public.admin_publish_exam_paper($1,true)",[PART_A]);
+    await actAs(client, STUDENT_ID);
+    await expectError(client, "select public.student_start_past_paper($1,gen_random_uuid(),null,null)", [PART_A], /SELECTION_REQUIRED/);
+    await expectError(client, "select public.student_start_selected(gen_random_uuid(),$2,$1)", [PART_A,JSON.stringify({[PART_A]:[2]})], /INVALID_SELECTION/);
+    const result = await client.query("select public.student_start_selected(gen_random_uuid(),$2,$1) as payload", [PART_A,JSON.stringify({[PART_A]:[1]})]);
+    const id = (result.rows[0]?.payload as {attemptId:string}).attemptId;
+    const rows = await client.query("select question_snapshot->>'sourceNumber' as source_number from public.attempt_questions where attempt_id=$1",[id]);
+    assert.deepEqual(rows.rows.map(row=>Number(row.source_number)),[2]);
+    await client.query("select public.student_learning_submit($1,null)",[id]);
+    const scores = await client.query("select * from public.student_performance_trend() where kind='objective'");
+    assert.equal(scores.rows[0]?.assessments,1);
+    assert.equal(Number(scores.rows[0]?.total_percent),0);
+    await actAs(client, OTHER_ID);
+    assert.equal((await client.query("select * from public.student_performance_trend()")).rows.length,0);
+  });
+  if (result === "skipped") t.skip("requires a disposable local database");
+});
+
+test("181: a teacher's draft marks stay private and editable until finalised", async (t) => {
+  const result = await withFixture(async (client) => {
+    await client.query("update public.exam_paper_questions set marks = 10 where paper_id = $1", [THEORY]);
+    await client.query("update public.exam_papers set status = 'published' where id = $1", [THEORY]);
+    await actAs(client, STUDENT_ID);
+    const started = await client.query("select public.student_start_past_paper($1, gen_random_uuid(), null, null) as payload", [THEORY]);
+    const attemptId = (started.rows[0]?.payload as { attemptId: string }).attemptId;
+    const question = (await client.query("select id, question_snapshot->'nodes'->0->>'key' as key from public.attempt_questions where attempt_id = $1", [attemptId])).rows[0];
+    await client.query("select public.student_learning_save_theory_response($1, $2, $3, 'A typed answer', 1)", [attemptId, question?.id, question?.key]);
+    await client.query("select public.student_learning_submit($1, null)", [attemptId]);
+
+    await actAs(client, ADMIN_ID);
+    const save = async (mark: number, comment: string, revision: number) => (await client.query(
+      "select public.admin_save_theory_assessment_question($1, $2, jsonb_build_object($3::text, $4::numeric), $5, $6) as payload",
+      [attemptId, question?.id, question?.key, mark, comment, revision],
+    )).rows[0]?.payload as { revision: number };
+    const state = async () => (await client.query("select status::text, awarded_total from public.theory_assessments where attempt_id = $1", [attemptId])).rows[0];
+
+    const first = await save(3, "", 0);
+    assert.equal((await state())?.status, "in_progress");
+    const second = await save(7, "Add one more example.", first.revision);
+    assert.equal((await state())?.status, "in_progress");
+    const releases = await client.query("select 1 from public.theory_automatic_releases where attempt_id = $1", [attemptId]);
+    assert.equal(releases.rows.length, 0);
+
+    await client.query("select public.admin_finalise_theory_assessment($1, $2)", [attemptId, second.revision]);
+    const final = await state();
+    assert.equal(final?.status, "marked");
+    assert.equal(Number(final?.awarded_total), 7);
+    const comment = await client.query("select comment from public.theory_assessment_questions where attempt_id = $1", [attemptId]);
+    assert.equal(comment.rows[0]?.comment, "Add one more example.");
+  });
+  if (result === "skipped") t.skip("requires a disposable local database");
+});
+
+test("181: automatic marking never publishes over a teacher's draft marks or comments", async (t) => {
+  for (const draft of ["mark", "comment", "none"] as const) {
+    const result = await withFixture(async (client) => {
+      await client.query(
+        `with q as (insert into public.questions(subject_id,question_type,question_text,status)
+           select subject_id, 'theory', 'Second theory question', 'published' from public.exam_papers where id = $1 returning id)
+         insert into public.exam_paper_questions(paper_id,question_id,display_order,source_number) select $1, id, 2, 2 from q`,
+        [THEORY],
+      );
+      await client.query("update public.exam_paper_questions set marks = 10 where paper_id = $1", [THEORY]);
+      await client.query("update public.exam_papers set status = 'published', expected_question_count = 2 where id = $1", [THEORY]);
+      await actAs(client, STUDENT_ID);
+      const started = await client.query("select public.student_start_past_paper($1, gen_random_uuid(), null, null) as payload", [THEORY]);
+      const attemptId = (started.rows[0]?.payload as { attemptId: string }).attemptId;
+      const questions = (await client.query(
+        "select id, question_snapshot->'nodes'->0->>'key' as key from public.attempt_questions where attempt_id = $1 order by display_order", [attemptId],
+      )).rows as Array<{ id: string; key: string }>;
+      for (const question of questions) {
+        await client.query("select public.student_learning_save_theory_response($1, $2, $3, 'A typed answer', 1)", [attemptId, question.id, question.key]);
+      }
+      await client.query("select public.student_learning_submit($1, null)", [attemptId]);
+
+      await actAs(client, ADMIN_ID);
+      const revision = async () => Number((await client.query("select revision from public.theory_assessments where attempt_id = $1", [attemptId])).rows[0]?.revision ?? 0);
+      const save = async (question: { id: string }, marks: Record<string, number>, comment: string) => client.query(
+        "select public.admin_save_theory_assessment_question($1, $2, $3::jsonb, $4, $5)",
+        [attemptId, question.id, JSON.stringify(marks), comment, await revision()],
+      );
+      if (draft === "mark") await save(questions[0]!, { [questions[0]!.key]: 6 }, "Teacher comment");
+      if (draft === "comment") await save(questions[0]!, {}, "Teacher comment");
+
+      const run = await runFakeWorker(client, attemptId);
+      assert.equal(run.providerCalls, draft === "mark" ? 1 : 2);
+      const status = async () => (await client.query("select status::text from public.theory_assessments where attempt_id = $1", [attemptId])).rows[0]?.status;
+      const progress = async () => (await client.query("select public.admin_theory_mark_paper_progress($1) as payload", [attemptId])).rows[0]?.payload as { phase: string; awaitingFinalise: boolean };
+      if (draft === "none") {
+        assert.equal(await status(), "marked");
+        assert.equal((await progress()).awaitingFinalise, false);
+        return;
+      }
+
+      // Every answer is marked, but nothing reaches the student and the teacher's work is intact.
+      assert.equal(await status(), "in_progress");
+      const pending = await progress();
+      assert.deepEqual([pending.phase, pending.awaitingFinalise], ["finishing", true]);
+      const release = await client.query("select public.theory_auto_try_release_attempt($1, $2) as released", [attemptId, ADMIN_ID]);
+      assert.equal(release.rows[0]?.released, false);
+      assert.equal((await client.query("select 1 from public.theory_automatic_releases where attempt_id = $1", [attemptId])).rows.length, 0);
+      const comment = async () => (await client.query("select comment from public.theory_assessment_questions where attempt_question_id = $1", [questions[0]!.id])).rows[0]?.comment;
+      assert.equal(await comment(), "Teacher comment");
+      await actAs(client, STUDENT_ID);
+      const seen = (await client.query("select public.student_theory_auto_state($1) as payload", [attemptId])).rows[0]?.payload as { phase: string; questions: Array<{ state: string; awarded: number | null; feedback: string | null }> };
+      assert.equal(seen.phase, "review");
+      assert.deepEqual(seen.questions.map(({ state, awarded, feedback }) => ({ state, awarded, feedback })), [
+        { state: "review", awarded: null, feedback: null }, { state: "review", awarded: null, feedback: null },
+      ]);
+
+      await actAs(client, ADMIN_ID);
+      await client.query("select public.admin_finalise_theory_assessment($1, $2)", [attemptId, await revision()]);
+      assert.equal(await status(), "marked");
+      assert.equal(await comment(), "Teacher comment");
+      if (draft === "mark") {
+        const mark = await client.query("select marks_awarded from public.theory_assessment_marks where attempt_question_id = $1", [questions[0]!.id]);
+        assert.equal(Number(mark.rows[0]?.marks_awarded), 6);
+      }
+    });
+    if (result === "skipped") { t.skip("requires a disposable local database"); return; }
+  }
+});
+
+/** Extends a one-question fixture paper to the given number of published questions. */
+async function addQuestions(client: SqlClient, paperId: string, total: number, kind: "objective" | "theory") {
+  for (let position = 2; position <= total; position += 1) {
+    const question = await client.query(
+      `insert into public.questions(subject_id,question_type,question_text,status)
+       select subject_id, $2::public.question_type, 'Question ' || $3::text, 'published' from public.exam_papers where id = $1 returning id`,
+      [paperId, kind, position],
+    );
+    await client.query("insert into public.exam_paper_questions(paper_id,question_id,display_order,source_number) values ($1,$2,$3,$3)", [paperId, question.rows[0]?.id, position]);
+    if (kind === "objective") {
+      await client.query(
+        "insert into public.question_options(question_id, option_label, option_text, is_correct, display_order) values ($1,'A','Yes',true,1), ($1,'B','No',false,2)",
+        [question.rows[0]?.id],
+      );
+    }
+  }
+  await client.query("update public.exam_papers set expected_question_count = $2 where id = $1", [paperId, total]);
+}
+
+test("180: chosen objective sets keep their count, answers and score through resume and retry", async (t) => {
+  const result = await withFixture(async (client) => {
+    // Position 1 is compulsory. Prose offers 2-3 or 4-5; Drama offers 6, 7 or 8.
+    await addQuestions(client, PART_A, 8, "objective");
+    await actAs(client, ADMIN_ID);
+    const rules = [{ label: "Prose", options: [[2, 3], [4, 5]] }, { label: "Drama", options: [[6, 6], [7, 7], [8, 8]] }];
+    await client.query("select public.admin_confirm_objective_options($1,$2::jsonb)", [PART_A, JSON.stringify(rules)]);
+    await client.query("select public.admin_publish_exam_paper($1,true)", [PART_A]);
+
+    await actAs(client, STUDENT_ID);
+    const start = "select public.student_start_selected($3::uuid,$2::jsonb,$1::uuid) as payload";
+    const request = "56565656-1111-4111-8111-565656565656";
+    for (const choice of [[1], [1, 3], [1, -1], [1, "2"], [1, 2, 0]]) {
+      await expectError(client, start, [PART_A, JSON.stringify({ [PART_A]: choice }), request], /SELECTION_REQUIRED|INVALID_SELECTION/);
+    }
+    const choices = JSON.stringify({ [PART_A]: [1, 2] });
+    const attemptId = ((await client.query(start, [PART_A, choices, request])).rows[0]?.payload as { attemptId: string }).attemptId;
+    const questions = async () => (await client.query(
+      "select id, (question_snapshot->>'sourceNumber')::int as number from public.attempt_questions where attempt_id=$1 order by display_order", [attemptId],
+    )).rows as Array<{ id: string; number: number }>;
+    assert.deepEqual((await questions()).map((row) => row.number), [1, 4, 5, 8]);
+
+    // A repeated request, even with other choices, returns the same attempt unchanged.
+    const again = (await client.query(start, [PART_A, JSON.stringify({ [PART_A]: [0, 0] }), request])).rows[0]?.payload as { attemptId: string };
+    assert.equal(again.attemptId, attemptId);
+    assert.equal((await client.query("select 1 from public.exam_attempts where student_id=$1", [STUDENT_ID])).rows.length, 1);
+    assert.deepEqual((await questions()).map((row) => row.number), [1, 4, 5, 8]);
+
+    // Three of the four are answered, two of them correctly.
+    for (const [index, label] of [[0, "A"], [1, "A"], [2, "B"]] as const) {
+      const question = (await questions())[index]!;
+      const option = await client.query(
+        "select o->>'id' as id from public.attempt_questions, jsonb_array_elements(question_snapshot->'options') o where attempt_questions.id=$1 and o->>'label'=$2", [question.id, label],
+      );
+      assert.ok(option.rows[0]?.id);
+      await client.query("select public.student_learning_save_answer($1,$2,$3,1)", [attemptId, question.id, option.rows[0]?.id]);
+    }
+    const resumed = (await client.query("select public.student_learning_payload($1) as payload", [attemptId])).rows[0]?.payload as { questions: Array<{ selection: unknown }> };
+    assert.equal(resumed.questions.length, 4);
+    assert.equal(resumed.questions.filter((row) => row.selection !== null).length, 3);
+
+    await client.query("select public.student_learning_submit($1,null)", [attemptId]);
+    await client.query("select public.student_learning_submit($1,null)", [attemptId]);
+    const score = (await client.query("select objective_score::float as awarded, maximum_score::float as maximum from public.exam_attempts where id=$1", [attemptId])).rows[0];
+    assert.deepEqual({ ...score }, { awarded: 2, maximum: 4 });
+  });
+  if (result === "skipped") t.skip("requires a disposable local database");
+});
+
+test("theory choice rules enforce compulsory questions, limits and replacements", async (t) => {
+  for (const rule of ["answer_any", "required_plus_any"] as const) {
+    const result = await withFixture(async (client) => {
+      await addQuestions(client, THEORY, 4, "theory");
+      await client.query("update public.exam_paper_questions set marks = 10 where paper_id = $1", [THEORY]);
+      const bank = (await client.query("select question_id from public.exam_paper_questions where paper_id=$1 order by display_order", [THEORY])).rows.map((row) => String(row.question_id));
+      const config = rule === "answer_any" ? { count: 2 } : { requiredQuestionIds: [bank[3]], additionalCount: 1 };
+      await client.query("update public.exam_papers set question_selection_rule=$2, question_selection_config=$3::jsonb, status='published' where id=$1", [THEORY, rule, JSON.stringify(config)]);
+      await actAs(client, STUDENT_ID);
+      const attemptId = ((await client.query("select public.student_start_past_paper($1,gen_random_uuid(),null,null) as payload", [THEORY])).rows[0]?.payload as { attemptId: string }).attemptId;
+      const rows = (await client.query("select id, question_snapshot->'nodes'->0->>'key' as key from public.attempt_questions where attempt_id=$1 order by display_order", [attemptId])).rows as Array<{ id: string; key: string }>;
+      const choose = "select public.student_learning_set_theory_selection($1,$2,$3) as payload";
+      const selected = async () => (await client.query("select display_order from public.attempt_questions where attempt_id=$1 and selected_for_submission order by display_order", [attemptId])).rows.map((row) => Number(row.display_order));
+      const submit = "select public.student_learning_submit($1,null)";
+
+      assert.deepEqual(await selected(), rule === "answer_any" ? [] : [3]);
+      await expectError(client, submit, [attemptId], /THEORY_SELECTION_INCOMPLETE/);
+      await client.query("select public.student_learning_save_theory_response($1,$2,$3,'Kept answer',1)", [attemptId, rows[0]!.id, rows[0]!.key]);
+      await client.query(choose, [attemptId, rows[0]!.id, true]);
+      if (rule === "answer_any") await client.query(choose, [attemptId, rows[3]!.id, true]);
+      else await expectError(client, choose, [attemptId, rows[3]!.id, false], /THEORY_SELECTION_REQUIRED/);
+      await expectError(client, choose, [attemptId, rows[1]!.id, true], /THEORY_SELECTION_LIMIT/);
+
+      // Replacing an optional choice keeps the first answer but submits only the replacement.
+      await client.query(choose, [attemptId, rows[0]!.id, false]);
+      await expectError(client, submit, [attemptId], /THEORY_SELECTION_INCOMPLETE/);
+      await client.query(choose, [attemptId, rows[1]!.id, true]);
+      await client.query(choose, [attemptId, rows[1]!.id, true]);
+      assert.deepEqual(await selected(), [1, 3]);
+      const kept = await client.query("select theory_responses->$2->>'text' as text from public.attempt_answers where attempt_question_id=$1", [rows[0]!.id, rows[0]!.key]);
+      assert.equal(kept.rows[0]?.text, "Kept answer");
+
+      await client.query(submit, [attemptId]);
+      const closed = (await client.query(choose, [attemptId, rows[0]!.id, true])).rows[0]?.payload as { closed?: boolean };
+      assert.equal(closed.closed, true);
+      assert.deepEqual(await selected(), [1, 3]);
+      const assessment = (await client.query("select status::text, awarded_total::float as awarded, maximum_total::float as maximum from public.theory_assessments where attempt_id=$1", [attemptId])).rows[0];
+      assert.deepEqual({ ...assessment }, { status: "marked", awarded: 0, maximum: 20 });
+    });
+    if (result === "skipped") { t.skip("requires a disposable local database"); return; }
+  }
+});
+
+const startPaper = "select public.student_start_selected(gen_random_uuid(),'{}',$1) as payload";
+
+async function publishAll(client: SqlClient) {
+  await client.query("update public.exam_paper_questions set marks = 10 where paper_id = $1", [THEORY]);
+  await client.query("update public.exam_papers set status='published' where id = any($1)", [[PART_A, PART_B, THEORY]]);
+}
+
+test("182: rapid starts are refused without affecting exams already open", async (t) => {
+  const result = await withFixture(async (client) => {
+    await publishAll(client);
+    const groupId = await confirmGroup(client);
+    await actAs(client, STUDENT_ID);
+    const attemptOf = (payload: unknown) => (payload as { attemptId: string }).attemptId;
+
+    // A sitting and nine more starts are ordinary activity.
+    const sitting = attemptOf((await client.query("select public.student_start_exam_sitting($1,'full',null,gen_random_uuid()) as payload", [groupId])).rows[0]?.payload);
+    const request = "56565656-8888-4888-8888-565656565656";
+    const first = "select public.student_start_selected($2,'{}',$1) as payload";
+    const theory = attemptOf((await client.query(first, [THEORY, request])).rows[0]?.payload);
+    for (let count = 2; count < 10; count += 1) await client.query(startPaper, [PART_A]);
+
+    // Every route to a new attempt is refused, including calling the older function directly.
+    await expectError(client, startPaper, [PART_A], /EXAM_START_LIMIT/);
+    await expectError(client, "select public.student_start_past_paper($1,gen_random_uuid(),null,null)", [PART_A], /EXAM_START_LIMIT/);
+    const subject = (await client.query("select subject_id from public.exam_papers where id=$1", [PART_A])).rows[0]?.subject_id;
+    await expectError(client, "select public.student_start_objective_practice($1,null,1,gen_random_uuid())", [subject], /EXAM_START_LIMIT/);
+    await expectError(client, "select public.student_start_mock($1,1,'mixed','end',true,null,gen_random_uuid(),'objective','untimed')", [subject], /EXAM_START_LIMIT/);
+
+    // Retrying an earlier start still opens it, and reopening the sitting still works.
+    assert.equal(attemptOf((await client.query(first, [THEORY, request])).rows[0]?.payload), theory);
+    assert.equal(attemptOf((await client.query("select public.student_start_exam_sitting($1,'full',null,gen_random_uuid()) as payload", [groupId])).rows[0]?.payload), sitting);
+
+    // Autosaving, submitting and moving to the sitting's next component continue as normal.
+    const deadline = async () => String((await client.query("select expires_at from public.exam_attempts where id=$1", [theory])).rows[0]?.expires_at);
+    const before = await deadline();
+    const question = (await client.query("select id, question_snapshot->'nodes'->0->>'key' as key from public.attempt_questions where attempt_id=$1", [theory])).rows[0];
+    for (let revision = 1; revision <= 60; revision += 1) {
+      await client.query("select public.student_learning_save_theory_response($1,$2,$3,$4,$5)", [theory, question?.id, question?.key, `Draft ${revision}`, revision]);
+    }
+    assert.equal(await deadline(), before);
+    await client.query("select public.student_learning_submit($1,null)", [theory]);
+    await client.query("select public.student_learning_submit($1,null)", [sitting]);
+    const next = attemptOf((await client.query("select public.student_start_selected(gen_random_uuid(),'{}',null,null,null,null,null,null,$1) as payload", [sitting])).rows[0]?.payload);
+    assert.notEqual(next, sitting);
+    await expectError(client, startPaper, [PART_A], /EXAM_START_LIMIT/);
+  });
+  if (result === "skipped") t.skip("requires a disposable local database");
+});
+
+test("182: the start limit is per student, covers longer periods and clears by itself", async (t) => {
+  const result = await withFixture(async (client) => {
+    await publishAll(client);
+    const age = (minutes: number) => client.query("update public.exam_attempts set created_at = clock_timestamp() - make_interval(mins => $2) where student_id=$1", [STUDENT_ID, minutes]);
+    const copy = (count: number) => client.query(
+      `insert into public.exam_attempts(student_id, subject_id, mode, learning_mode, status, client_request_id, created_at)
+       select $1, subject_id, 'practice', 'learn', 'abandoned', gen_random_uuid(), clock_timestamp() from public.exam_papers, generate_series(1,$2::int) where id=$3`,
+      [STUDENT_ID, count, PART_A],
+    );
+    await actAs(client, STUDENT_ID);
+    for (let count = 0; count < 10; count += 1) await client.query(startPaper, [PART_A]);
+    await expectError(client, startPaper, [PART_A], /EXAM_START_LIMIT/);
+
+    await actAs(client, OTHER_ID);
+    await client.query(startPaper, [PART_A]);
+
+    await actAs(client, STUDENT_ID);
+    await age(6);
+    await client.query(startPaper, [PART_A]);
+
+    // Maintenance is not limited, and its rows still count towards the student's own total.
+    await actAs(client, ADMIN_ID);
+    await copy(29);
+    await age(30);
+    await actAs(client, STUDENT_ID);
+    await expectError(client, startPaper, [PART_A], /EXAM_START_LIMIT/);
+    await age(61);
+    await client.query(startPaper, [PART_A]);
+    await actAs(client, ADMIN_ID);
+    await copy(109);
+    await age(23 * 60);
+    await actAs(client, STUDENT_ID);
+    await expectError(client, startPaper, [PART_A], /EXAM_START_LIMIT/);
+    await age(24 * 60 + 1);
+    await client.query(startPaper, [PART_A]);
+  });
+  if (result === "skipped") t.skip("requires a disposable local database");
+});
+
+test("182: only submissions that change nothing are limited", async (t) => {
+  const result = await withFixture(async (client) => {
+    await publishAll(client);
+    await actAs(client, STUDENT_ID);
+    const begin = async (paper: string) => ((await client.query(startPaper, [paper])).rows[0]?.payload as { attemptId: string }).attemptId;
+    const submit = "select public.student_learning_submit($1,null)";
+    const status = async (id: string) => (await client.query("select status::text from public.exam_attempts where id=$1", [id])).rows[0]?.status;
+    const [done, open, expiring] = [await begin(PART_A), await begin(THEORY), await begin(PART_B)];
+    const subject = (await client.query("select subject_id from public.exam_papers where id=$1", [PART_A])).rows[0]?.subject_id;
+    const practice = ((await client.query("select public.student_start_objective_practice($1,null,1,gen_random_uuid()) as payload", [subject])).rows[0]?.payload as { attemptId: string }).attemptId;
+
+    // Double clicks and retries after a lost reply still get the result back.
+    for (let count = 0; count < 21; count += 1) await client.query(submit, [done]);
+    await expectError(client, submit, [done], /EXAM_SUBMIT_LIMIT/);
+
+    // Work that is still open can always be submitted, by the student or by the clock.
+    await client.query(submit, [open]);
+    assert.equal(await status(open), "submitted");
+    await client.query("update public.exam_attempts set started_at = started_at - interval '3 hours', expires_at = clock_timestamp() - interval '1 second' where id=$1", [expiring]);
+    await client.query(submit, [expiring]);
+    assert.equal(await status(expiring), "auto_submitted");
+    await client.query("select public.student_submit_objective_practice($1)", [practice]);
+    assert.equal(await status(practice), "submitted");
+    await expectError(client, "select public.student_submit_objective_practice($1)", [practice], /EXAM_SUBMIT_LIMIT/);
+    const jobs = await client.query("select count(*)::int as n from public.theory_auto_jobs where attempt_id=$1", [open]);
+    assert.equal(jobs.rows[0]?.n, 1);
+
+    await client.query("update public.student_submission_limits set window_started_at = clock_timestamp() - interval '6 minutes' where student_id=$1", [STUDENT_ID]);
+    await client.query(submit, [done]);
+  });
+  if (result === "skipped") t.skip("requires a disposable local database");
+});
+
+test("182: students cannot read, reset or bypass the limits", async (t) => {
+  const result = await withFixture(async (client) => {
+    await actAs(client, STUDENT_ID);
+    await client.query("set local role authenticated");
+    await expectError(client, "select * from public.student_submission_limits", [], /permission denied/);
+    await expectError(client, "delete from public.student_submission_limits", [], /permission denied/);
+    await expectError(client, "select public.student_limit_repeat_submission()", [], /permission denied/);
+    await expectError(client, "delete from public.exam_attempts", [], /permission denied/);
+    await expectError(client, "update public.exam_attempts set created_at = now() - interval '2 days'", [], /permission denied/);
+    await client.query("reset role");
+  });
+  if (result === "skipped") t.skip("requires a disposable local database");
 });

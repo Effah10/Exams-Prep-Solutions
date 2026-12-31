@@ -474,6 +474,8 @@ export type MarkPaperProgress = {
   needsAttention: number;
   selected: number;
   dailyCapReached: boolean;
+  /** A teacher's draft holds the result until they finalise it. */
+  awaitingFinalise: boolean;
   structureMaximum: number | null;
   assessment: {
     status: string;
@@ -542,6 +544,7 @@ function parseMarkPaperProgress(data: unknown): MarkPaperProgress | null {
     needsAttention: Number(row.needsAttention) || 0,
     selected: Number(row.selected) || 0,
     dailyCapReached: row.dailyCapReached === true,
+    awaitingFinalise: row.awaitingFinalise === true,
     structureMaximum: Number.isFinite(structureMaximum) ? structureMaximum : null,
     assessment: assessmentRaw && typeof assessmentRaw.status === "string"
       ? {

@@ -86,11 +86,22 @@ export function DraftResetDialog({
   const loadedKey = useRef<string | null>(null);
   const pendingSuccess = useRef<DraftResetConfirmResult | null>(null);
 
+  const [shown, setShown] = useState({ open, initialMode });
+  if (shown.open !== open || shown.initialMode !== initialMode) {
+    setShown({ open, initialMode });
+    setMode(initialMode);
+  }
+  const previewKey = open ? `${mode}:${batchId ?? ""}:${paperId ?? ""}` : null;
+  const [shownPreviewKey, setShownPreviewKey] = useState<string | null>(null);
+  if (shownPreviewKey !== previewKey) {
+    setShownPreviewKey(previewKey);
+    setPreview(null);
+    setLoadError(null);
+    setConfirmError(null);
+  }
+
   const loadPreview = useCallback(
-    (options?: { keepConfirmError?: boolean }) => {
-      setLoadError(null);
-      setPreview(null);
-      if (!options?.keepConfirmError) setConfirmError(null);
+    () => {
       startTransition(async () => {
         const response = await previewDraftResetAction({
           mode,
@@ -110,10 +121,6 @@ export function DraftResetDialog({
   useEffect(() => {
     if (!open) {
       loadedKey.current = null;
-      setMode(initialMode);
-      setPreview(null);
-      setLoadError(null);
-      setConfirmError(null);
       const success = pendingSuccess.current;
       pendingSuccess.current = null;
       if (success) {
@@ -122,15 +129,10 @@ export function DraftResetDialog({
       }
       return;
     }
-    const key = `${mode}:${batchId ?? ""}:${paperId ?? ""}`;
-    if (loadedKey.current === key) return;
-    loadedKey.current = key;
+    if (loadedKey.current === previewKey) return;
+    loadedKey.current = previewKey;
     loadPreview();
-  }, [batchId, initialMode, loadPreview, mode, onSuccess, open, paperId]);
-
-  useEffect(() => {
-    if (open) setMode(initialMode);
-  }, [initialMode, open]);
+  }, [loadPreview, onSuccess, open, previewKey]);
 
   const blocked = Boolean(preview?.block);
   const paper = preview?.paper;
@@ -151,8 +153,10 @@ export function DraftResetDialog({
       if ("error" in response) {
         setConfirmError(errorMessage(t, response.error, response.detail));
         if (response.error === "stale_preview") {
-          loadedKey.current = `${mode}:${batchId ?? ""}:${paperId ?? ""}`;
-          loadPreview({ keepConfirmError: true });
+          loadedKey.current = previewKey;
+          setLoadError(null);
+          setPreview(null);
+          loadPreview();
         }
         return;
       }

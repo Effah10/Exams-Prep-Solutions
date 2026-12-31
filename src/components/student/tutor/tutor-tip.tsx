@@ -10,6 +10,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { useMounted } from "./use-mounted";
 import styles from "./tutor-tip.module.css";
 
 const SHOW_DELAY_MS = 380;
@@ -112,11 +113,7 @@ export function TutorTip({
   const timerRef = useRef<number | null>(null);
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState<TipCoords | null>(null);
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useMounted();
 
   const clearTimer = useCallback(() => {
     if (timerRef.current != null) {

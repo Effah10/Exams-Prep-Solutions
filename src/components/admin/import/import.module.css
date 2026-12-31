@@ -2749,3 +2749,7 @@ details.theoryCard > summary:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .spin { animation: none; }
 }
+
+.confirmedSummary { cursor: pointer; color: var(--admin-ink); overflow-wrap: anywhere; }
+.confirmedSummary span { margin-inline-start: .75rem; font-size: .9rem; }
+.confirmedSummary::marker { color: var(--admin-success, #008750); }

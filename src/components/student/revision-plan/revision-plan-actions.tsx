@@ -13,6 +13,7 @@ function errorMessage(t: ReturnType<typeof useTranslations>, code: string) {
   if (code === "not_entitled") return t("errors.notEntitled");
   if (code === "content_unavailable") return t("errors.contentUnavailable");
   if (code === "already_completed") return t("errors.alreadyCompleted");
+  if (code === "start_limit") return t("errors.startLimit");
   if (code === "busy") return t("errors.busy");
   if (code === "forbidden") return t("errors.forbidden");
   if (code === "conflict" || code === "request_mismatch") return t("errors.conflict");

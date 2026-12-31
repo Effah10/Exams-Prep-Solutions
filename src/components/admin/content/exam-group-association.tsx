@@ -13,6 +13,7 @@ import { confirmExamGroupAction, searchAssociationPapersAction } from "@/lib/con
 import {
   expectedComponentsFromConfirmed,
   profileForSubject,
+  customIdentity,
   selectableComponentsForConfirmedShape,
   suggestSittingComponents,
   validateExamAssociation,
@@ -167,7 +168,10 @@ export function ExamGroupAssociation({
     setSelectedPapers((current) => {
       const next = checked ? [...current.filter((row) => row.id !== paper.id), paper] : current.filter((row) => row.id !== paper.id);
       if (checked) {
-        setProfile(profileForSubject(paper.subjectName));
+        if (customIdentity(paper)) {
+          setProfile("custom");
+          setComponents(Object.fromEntries(next.map(p => [p.id, customIdentity(p)?.key ?? ""])));
+        } else if (!next.some(customIdentity)) setProfile(profileForSubject(paper.subjectName));
       }
       return next;
     });
@@ -311,7 +315,7 @@ export function ExamGroupAssociation({
                             value={components[paper.id] ?? ""}
                             allValue=""
                             onChange={(value) => { setPreview(false); setComponents((current) => ({ ...current, [paper.id]: value })); }}
-                            options={[{ value: "", label: t("associateChoose") }, ...shapeKeys.map((key) => ({ value: key, label: componentText(key) }))]}
+                            options={[{ value: "", label: t("associateChoose") }, ...(profile === "custom" && customIdentity(paper) ? [{ value: customIdentity(paper)!.key, label: customIdentity(paper)!.label }] : []), ...shapeKeys.map((key) => ({ value: key, label: componentText(key) }))]}
                           />
                         </>
                       ) : paper.linkedComponentKey ? componentText(paper.linkedComponentKey) : "—"}
@@ -365,7 +369,7 @@ export function ExamGroupAssociation({
                   const paper = chosen.find((row) => row.id === member.paperId);
                   return (
                     <li key={member.paperId}>
-                      {member.componentOrder}. {componentText(member.componentKey)}
+                      {member.componentOrder}. {member.componentLabel || componentText(member.componentKey)}
                       {paper?.paperType ? ` · ${t(`types.${paper.paperType as "objective"}`)}` : ""}
                       {` · ${paper?.questionCount == null ? t("associateCountUnavailable") : t("questionCount", { count: paper.questionCount })}`}
                       {paper?.answerCount ? ` · ${t("associateRequired", { count: paper.answerCount })}` : ""}

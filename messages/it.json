@@ -1380,6 +1380,7 @@
         "contentUnavailable": "Questo contenuto di pratica non è più disponibile.",
         "alreadyCompleted": "Questa attività è già completa.",
         "busy": "Il piano è occupato. Riprova tra un momento.",
+        "startLimit": "Hai iniziato molte sessioni in poco tempo. Aspetta qualche minuto, poi riprova.",
         "forbidden": "Non puoi modificare questo piano di ripasso.",
         "conflict": "Questa azione non è riuscita. Aggiorna e riprova.",
         "generic": "Qualcosa è andato storto. Aggiorna e riprova."
@@ -1614,6 +1615,14 @@
       "historyTheory": "Prova passata scritta",
       "awaitingAssessment": "In attesa di correzione",
       "subjectLearning": "{scored} valutate · {unanswered} senza risposta",
+      "trendTitle": "Andamento dei risultati",
+      "trendDays": "Ultimi {days} giorni",
+      "trendObjective": "Scelta multipla",
+      "trendTheory": "Teoria",
+      "trendAverage": "Punteggio medio",
+      "trendCompleted": "Prove completate",
+      "trendEmpty": "Nessun risultato pubblicato per questi filtri.",
+      "trendMethod": "Ogni prova ha lo stesso peso. Le barre mostrano le medie giornaliere.",
       "weakTitle": "Argomenti da migliorare",
       "weakHint": "Almeno {minimum} risposte valutate, sotto il {weak}%.",
       "weakRule": "Un argomento è debole solo se almeno {minimum} risposte valutate sono state salvate con quell’argomento nel tentativo e meno del {weak}% di esse è corretto. Meno risposte valutate non bastano. L’argomento è quello registrato all’inizio del tentativo, non un argomento assegnato dopo alla domanda. Le risposte controllate in Studio e nelle simulazioni a correzione immediata contano qui come evidenza di pratica, non come un punteggio di valutazione.",
@@ -1767,6 +1776,14 @@
       },
       "totalDuration": "{duration} minuti in totale",
       "componentDuration": "{duration} minuti",
+      "alphabet": "Ordina dalla A alla Z",
+      "reverseAlphabet": "Ordina dalla Z alla A",
+      "newestFirst": "Prima i più recenti",
+      "oldestFirst": "Prima i meno recenti",
+      "optionCount": "{available} disponibili · Rispondi a {required}",
+      "optionRange": "Domande {from}–{to}",
+      "compactQuestions": "{count} dom.",
+      "compactAnswer": "Risp. {count}",
       "sortAscending": "Ordina crescente",
       "sortDescending": "Ordina decrescente",
       "sortAscendingShort": "Cresc.",
@@ -1873,6 +1890,7 @@
         "pool": "Scegli un numero disponibile.",
         "insufficient": "Il gruppo ora contiene {count} domande. Scegli un numero inferiore o un’altra difficoltà.",
         "start": "Impossibile avviare. Aggiorna e riprova.",
+        "startLimit": "Hai iniziato molte sessioni in poco tempo. Aspetta qualche minuto, poi riprova.",
         "poolEmpty": "Questa materia non ha ancora domande idonee per il tipo selezionato."
       },
       "session": {
@@ -1891,6 +1909,7 @@
         "instantHint": "Attivare una risposta la invia e la blocca.",
         "saveError": "Impossibile salvare. Aggiorna prima di continuare.",
         "submitError": "Impossibile inviare la simulazione.",
+        "submitLimit": "La tua consegna è già stata ricevuta. Aspetta qualche minuto, poi aggiorna questa pagina.",
         "previous": "Precedente",
         "next": "Avanti",
         "checkedCounts": "{checked} di {total} verificate",
@@ -1989,22 +2008,22 @@
         "failed": "Il pagamento non è riuscito.",
         "backToPlans": "Torna ai piani",
         "promo": {
-          "invalid": "That discount code is not valid.",
-          "expired": "That discount code has expired.",
-          "exhausted": "That discount code has no uses left.",
-          "ineligible": "That discount code does not apply to this plan."
+          "invalid": "Questo codice sconto non è valido.",
+          "expired": "Questo codice sconto è scaduto.",
+          "exhausted": "Questo codice sconto non può più essere utilizzato.",
+          "ineligible": "Questo codice sconto non si applica a questo piano."
         }
       },
       "invalidTitle": "Quel piano non è disponibile",
       "invalidBody": "Il link del piano manca o non è riconosciuto. Scegli un piano dall’elenco.",
       "chooseAnother": "Scegli un piano",
-      "historyTitle": "Payment history",
+      "historyTitle": "Cronologia dei pagamenti",
       "renewPlan": "Rinnova {plan}",
       "remainingDays": "{days} giorni di accesso rimanenti",
-      "historyEmpty": "No payments yet.",
+      "historyEmpty": "Ancora nessun pagamento.",
       "viewReceipt": "Vedi ricevuta",
-      "checkStatus": "Check payment status",
-      "noRenewal": "No automatic renewal.",
+      "checkStatus": "Verifica lo stato del pagamento",
+      "noRenewal": "Nessun rinnovo automatico.",
       "extensionNote": "Il tempo di prova o pagato non usato viene mantenuto. Il periodo acquistato si aggiunge dopo la scadenza attuale. Se cambi piano, i vantaggi del nuovo piano valgono dalla conferma.",
       "receipt": {
         "subscriptionLabel": "Abbonamento",
@@ -2654,20 +2673,21 @@
       "subjectFallback": "Materia",
       "backToPapers": "Torna alle prove passate",
       "assessed": {
-        "title": "Assessed",
+        "title": "Corretto",
         "score": "{awarded} / {maximum} ({percentage}%)",
         "percentage": "{percentage}%",
-        "markedOn": "Marked {when}",
-        "questionMarks": "{awarded} / {maximum} marks",
-        "partMarks": "Marks: {awarded} / {maximum}",
-        "comment": "Marker's comment",
-        "noComment": "No feedback was saved for this answer.",
-        "practicePaperPercentage": "Practice paper percentage: {percentage}%",
-        "componentLine": "{label}: {earned} / {attainable} → {contribution}% (weight {weight}%)",
-        "rawMarks": "Raw marks: {awarded} / {maximum} ({percentage}%) — not the practice result when weights apply"
+        "markedOn": "Corretto il {when}",
+        "questionMarks": "{awarded} / {maximum} punti",
+        "partMarks": "Punti: {awarded} / {maximum}",
+        "comment": "Commento del correttore",
+        "noComment": "Nessun commento è stato salvato per questa risposta.",
+        "practicePaperPercentage": "Percentuale della prova di esercitazione: {percentage}%",
+        "componentLine": "{label}: {earned} / {attainable} → {contribution}% (peso {weight}%)",
+        "rawMarks": "Punti grezzi: {awarded} / {maximum} ({percentage}%) — non è il risultato della prova quando si applicano i pesi"
       },
       "errors": {
         "start": "Impossibile avviare questa prova. Riprova.",
+        "startLimit": "Hai iniziato molte sessioni in poco tempo. Aspetta qualche minuto, poi riprova.",
         "load": "Impossibile caricare questa prova passata.",
         "resultsLoad": "Impossibile caricare questi risultati.",
         "empty": "Questa prova non contiene domande.",
@@ -2675,6 +2695,7 @@
         "save": "Impossibile salvare la risposta. Riprova.",
         "flag": "Impossibile salvare il contrassegno.",
         "submit": "Impossibile consegnare la prova. Riprova.",
+        "submitLimit": "La tua consegna è già stata ricevuta. Aspetta qualche minuto, poi aggiorna questa pagina.",
         "selection": "Impossibile salvare la selezione. Riprova."
       },
       "instructionsLabel": "Istruzioni della prova"
@@ -2734,6 +2755,8 @@
       "subjectFallback": "Materia",
       "errors": {
         "start_failed": "Impossibile avviare la pratica. Riprova.",
+        "start_limit": "Hai iniziato molte sessioni in poco tempo. Aspetta qualche minuto, poi riprova.",
+        "submit_limit": "La tua consegna è già stata ricevuta. Aspetta qualche minuto, poi aggiorna questa pagina.",
         "save_failed": "Impossibile salvare la risposta. Riprova.",
         "submit_failed": "Impossibile inviare la pratica. Riprova.",
         "not_entitled": "Per iniziare a esercitarti serve una prova o un abbonamento attivo.",
@@ -2854,7 +2877,7 @@
         "modePractice": "Pratica rapida",
         "viewResults": "Vedi i miei risultati"
       },
-      "practicePaperPercentage": "Practice paper percentage: {percent}%"
+      "practicePaperPercentage": "Percentuale della prova di esercitazione: {percent}%"
     },
     "help": {
       "howCanWeHelp": "Come possiamo aiutarti?",
@@ -4716,6 +4739,8 @@
         "waitingHint": "Le risposte in coda attendono il processore di correzione.",
         "finishing": "Completamento risultati…",
         "finishingHint": "Le risposte sono corrette. Pubblicazione del risultato studente.",
+        "awaitingFinalise": "Tutte le risposte sono corrette. Il risultato non è ancora pubblicato.",
+        "awaitingFinaliseNext": "Questa prova contiene punteggi o commenti inseriti da un docente. Controllali, poi scegli Correggi manualmente e Finalizza punteggi.",
         "dailyCap": "Limite giornaliero di correzione raggiunto.",
         "dailyCapNext": "Le nuove risposte restano in coda fino a domani. Il cron riprenderà allora.",
         "dailyCapWhileMarking": "Limite raggiunto per le risposte ancora in coda. La correzione attiva continua.",
@@ -5121,11 +5146,11 @@
       "regional": "Regionale",
       "questionsTab": "Domande",
       "importPublicationBlockers": "{count, plural, one {# elemento importato blocca la pubblicazione} other {# elementi importati bloccano la pubblicazione}}",
-      "importPublicationItem": "{kind} ? Domanda {number}",
+      "importPublicationItem": "{kind} · Domanda {number}",
       "importPublicationReason": {
-        "pending": "Verifica e salva la domanda oppure indica il motivo dell?esclusione.",
+        "pending": "Verifica e salva la domanda oppure indica il motivo dell’esclusione.",
         "not_attached": "Aggiungi la domanda salvata a questa prova.",
-        "exclusion_reason": "Indica il motivo dell?esclusione."
+        "exclusion_reason": "Indica il motivo dell’esclusione."
       },
       "previewNavigator": "Navigazione domande",
       "previewMarks": "{count, plural, one {# punto} other {# punti}}",
@@ -5468,11 +5493,11 @@
         }
       },
       "memberFilters": {
-        "label": "Filter questions in this paper",
-        "all": "All",
-        "objective": "Objective",
-        "theory": "Theory",
-        "attention": "Needs attention"
+        "label": "Filtra le domande di questa prova",
+        "all": "Tutte",
+        "objective": "Oggettive",
+        "theory": "Teoriche",
+        "attention": "Da verificare"
       },
       "answersReview": {
         "title": "Review answers and marks",
@@ -5860,6 +5885,12 @@
       },
       "associateTitle": "Associa le componenti d’esame",
       "associateBody": "Seleziona le prove della stessa sessione verificata, visualizza l’anteprima e conferma l’identità di ogni componente. Le prove non vengono unite solo per materia e anno.",
+      "optionGroups": "Serie alternative di quesiti",
+      "optionGuide": "Conferma le alternative del testo, una riga per sezione secondo la posizione, ad esempio Prosa: 1-10 | 11-20. Una serie di pari lunghezza per sezione. Gli altri quesiti sono obbligatori. Svuota per rimuovere.",
+      "optionSave": "Conferma le regole",
+      "optionSaved": "Regole salvate.",
+      "optionError": "Verifica intervalli, sovrapposizioni e bozza.",
+      "customComponent": "Componente personalizzato",
       "associateComponent": "Identità della componente",
       "componentPlaceholder": "Seleziona una componente",
       "componentTheoryCombinedSitting": "Prova 2 teorica (sessione con prova 1 completa)",
@@ -6757,7 +6788,7 @@
       "scopeUnchanged": "Modifica il testo di lavoro o l'intestazione della risposta suggerita prima di salvare questa correzione.",
       "scopeCorrection": "Salva la correzione dell'ambito",
       "scopeConfirmAssociation": "Conferma l'associazione verificata",
-      "exclusionReason": "Motivo dell?esclusione",
+      "exclusionReason": "Motivo dell’esclusione",
       "skipUnsaved": "Questo elemento ha modifiche non salvate.",
       "skipDiscard": "Scarta e salta",
       "skipKeepEdits": "Conserva e salta",
@@ -7238,6 +7269,7 @@
       "setupRulesHeading": "Regole di risposta proposte",
       "setupPending": "In attesa di conferma",
       "setupSaving": "Salvataggio della conferma",
+      "setupTotals": "{sections} sezioni · {count} domande",
       "setupConfirmedStatus": "Istruzioni e regole confermate",
       "setupModified": "Le istruzioni sono cambiate. Conferma di nuovo.",
       "groupChecklistTitle": "Elenco di completamento dell’esame",

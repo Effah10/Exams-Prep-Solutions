@@ -1,16 +1,18 @@
 ﻿"use client";
 
+import { readTheoryDrafts, restoreTheoryDrafts, startSaveRetry, writeTheoryDrafts } from "@/lib/student/theory-drafts";
+
 import { ArrowLeft, ArrowRight, CheckCircle2, Flag, Info, List } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 
 import { RichContent } from "@/components/content/rich-content";
 import { TheoryPartTree, TheoryStem } from "@/components/content/theory-question-content";
 import { Dialog } from "@/components/ui/dialog";
 import { ExamSectionHeading, PassageSplit } from "@/components/student/exam/exam-layout";
-import { questionLayout, questionTextForLayout } from "@/lib/student/attempt-layout";
+import { separateQuestionContext, questionLayout, questionTextForLayout } from "@/lib/student/attempt-layout";
 import {
   AnswerSaveStatus,
   ObjectiveQuestionCard,
@@ -100,6 +102,7 @@ function TheoryNodes({
   if (!nodes.some((node) => node.parentKey === null)) {
     return (
       <textarea
+        maxLength={20000}
         id={`theory-${attemptQuestionId}-`}
         rows={4}
         disabled={disabled}
@@ -119,6 +122,7 @@ function TheoryNodes({
       renderAnswer={(node) =>
         node.answerable ? (
           <textarea
+        maxLength={20000}
             id={`theory-${attemptQuestionId}-${node.key}`}
             rows={4}
             disabled={disabled}
@@ -231,16 +235,18 @@ export function PastPaperSessionView({
     .map((visiblePos) => visibleIndices[visiblePos])
     .filter((value): value is number => typeof value === "number");
 
+  const [theoryRetry, setTheoryRetry] = useState(false);
   const theoryTimers = useRef(new Map<string, number>());
+  const theoryWrites = useRef(new Map<string, Promise<boolean>>());
   const theoryRevisions = useRef(new Map<string, number>());
   const theoryPending = useRef(
     new Map<string, { questionId: string; nodeKey: string; text: string; revision: number }>(),
   );
 
-  const updateQuestion = useCallback((id: string, patch: Partial<Question>) => {
+  const updateQuestion = useCallback((id: string, patch: Partial<Question> | ((question: Question) => Partial<Question>)) => {
     setSession((prev) => ({
       ...prev,
-      questions: prev.questions.map((q) => (q.attemptQuestionId === id ? { ...q, ...patch } : q)),
+      questions: prev.questions.map((q) => (q.attemptQuestionId === id ? { ...q, ...(typeof patch === 'function' ? patch(q) : patch) } : q)),
     }));
   }, []);
 
@@ -338,14 +344,6 @@ export function PastPaperSessionView({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only re-clamp when section size changes
   }, [visibleIndices.length]);
 
-  // The section payload intentionally contains no questions while the student is
-  // between sections. Treat an empty active section as an error, but allow the
-  // break screen below to render when Section A has been closed.
-  const isSectionBreak = sectioned && session.section.activeSection === "break";
-  if (session.questions.length === 0 && !isSectionBreak) {
-    return <p role="alert">{t("errors.empty")}</p>;
-  }
-
   const select = (question: Question, option: QuestionCardOption) => {
     if (expired) return;
     const revision = saves.queue.select(question.attemptQuestionId, option.id);
@@ -356,7 +354,7 @@ export function PastPaperSessionView({
     });
   };
 
-  const persistTheory = async (token: string) => {
+  const savePendingTheory = async (token: string) => {
     const item = theoryPending.current.get(token);
     if (!item) return true;
     try {
@@ -369,18 +367,85 @@ export function PastPaperSessionView({
       });
       if (result.status === "ok" && result.text === item.text) {
         theoryRevisions.current.set(token, Math.max(result.revision, theoryRevisions.current.get(token) ?? 0));
-        if (theoryPending.current.get(token) === item) theoryPending.current.delete(token);
+        if (theoryPending.current.get(token) === item) {
+          theoryPending.current.delete(token);
+          writeTheoryDrafts(session.attemptId, theoryPending.current.values());
+        }
+        if (!theoryPending.current.size) {
+          setTheoryRetry(false);
+          setSubmitError(previous => previous === t("theorySaveRetry") ? "" : previous);
+        }
         return true;
       }
       if (result.status === "ok" && theoryPending.current.get(token) === item) {
-        theoryPending.current.set(token, { ...item, revision: result.revision + 1 });
+        theoryRevisions.current.set(token, result.revision);
+        // Another tab saved a newer response. Refresh before overwriting it.
+        theoryPending.current.delete(token);
+        writeTheoryDrafts(session.attemptId, theoryPending.current.values());
+        updateQuestion(item.questionId, question => ({
+          responses: { ...question.responses, [item.nodeKey]: { text: result.text, revision: result.revision } },
+        }));
       }
+      setTheoryRetry(result.status !== "closed" && theoryPending.current.size > 0);
     } catch {
       // Keep the local draft queued for retry.
+      setTheoryRetry(true);
     }
     setSubmitError(t("theorySaveRetry"));
     return false;
   };
+
+  const persistTheory = (token: string) => {
+    const previous = theoryWrites.current.get(token);
+    const write = (previous ?? Promise.resolve(true))
+      .then(() => savePendingTheory(token))
+      .finally(() => {
+        if (theoryWrites.current.get(token) === write) theoryWrites.current.delete(token);
+      });
+    theoryWrites.current.set(token, write);
+    return write;
+  };
+
+  const resumeTheorySaves = useEffectEvent(() => {
+    for (const token of theoryPending.current.keys()) {
+      // A scheduled or running save already covers this answer.
+      if (theoryTimers.current.has(token) || theoryWrites.current.has(token)) continue;
+      void persistTheory(token);
+    }
+  });
+
+  useEffect(() => {
+    if (!theoryRetry) return;
+    return startSaveRetry(() => resumeTheorySaves());
+  }, [theoryRetry]);
+
+  useEffect(() => {
+    const drafts = readTheoryDrafts(initialSession.attemptId);
+    if (!drafts.length || initialSession.status !== "in_progress") return;
+    const restored = restoreTheoryDrafts(initialSession.questions, drafts,
+      (question, key) => question.theoryNodes?.some(node => node.key === key && node.answerable) === true);
+    theoryPending.current = restored.pending;
+    writeTheoryDrafts(initialSession.attemptId, restored.pending.values());
+    const timer = window.setTimeout(() => {
+      setSession(current => ({...current,questions:restored.questions}));
+      resumeTheorySaves();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [initialSession]);
+
+  useEffect(() => {
+    const reconnect = () => resumeTheorySaves();
+    window.addEventListener("online", reconnect);
+    return () => window.removeEventListener("online", reconnect);
+  }, []);
+
+  // The section payload intentionally contains no questions while the student is
+  // between sections. Treat an empty active section as an error, but allow the
+  // break screen below to render when Section A has been closed.
+  const isSectionBreak = sectioned && session.section.activeSection === "break";
+  if (session.questions.length === 0 && !isSectionBreak) {
+    return <p role="alert">{t("errors.empty")}</p>;
+  }
 
   const saveTheoryNode = (question: Question, nodeKey: string, text: string) => {
     if (expired) return;
@@ -391,9 +456,9 @@ export function PastPaperSessionView({
       theoryRevisions.current.get(token) ?? 0,
     );
     const nextRev = prevRev + 1;
-    updateQuestion(question.attemptQuestionId, {
-      responses: { ...(question.responses ?? {}), [nodeKey]: { text, revision: nextRev } },
-    });
+    updateQuestion(question.attemptQuestionId, latest => ({
+      responses: { ...latest.responses, [nodeKey]: { text, revision: nextRev } },
+    }));
     const existing = theoryTimers.current.get(token);
     if (existing) window.clearTimeout(existing);
     theoryPending.current.set(token, {
@@ -402,6 +467,7 @@ export function PastPaperSessionView({
       text,
       revision: nextRev,
     });
+    writeTheoryDrafts(session.attemptId, theoryPending.current.values());
     theoryTimers.current.set(
       token,
       window.setTimeout(() => {
@@ -528,7 +594,7 @@ export function PastPaperSessionView({
             selected: choices.filter((row) => row.section === incomplete.section && row.selected).length,
             target: incomplete.target,
           })
-        : t("submitFailedRetry"));
+        : t("code" in result && result.code === "submit_limit" ? "errors.submitLimit" : "submitFailedRetry"));
       }
     });
 
@@ -980,6 +1046,8 @@ export function PastPaperSessionView({
               question.question.sourceNumber ?? null,
               session.questions[abs - 1]?.attemptQuestionId,
             );
+            const nearby = session.questions[pairAbsolutes[pairOffset === 0 ? 1 : pairOffset - 1]]?.question.questionText;
+            const presented = separateQuestionContext(questionTextForLayout(question.question.questionText, layout), nearby, pairOffset > 0);
             const pageLayout = pairOffset === 0 || !layout.passageContinues
               ? layout
               : { ...layout, passage: null };
@@ -987,6 +1055,7 @@ export function PastPaperSessionView({
             return (
               <div key={question.attemptQuestionId}>
               {showHeading ? <ExamSectionHeading layout={layout} /> : null}
+              {presented.context && <aside style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",marginBlock:"1rem"}}><RichContent source={presented.context} /></aside>}
               <PassageSplit layout={pageLayout}>
               <ObjectiveQuestionCard
                 headingId={paging.headingId(visiblePos)}
@@ -1012,7 +1081,7 @@ export function PastPaperSessionView({
                     {question.flagged ? t("flagged") : t("flag")}
                   </button>
                 }
-            questionText={questionTextForLayout(question.question.questionText, layout)}
+            questionText={presented.text}
             groupLabel={t("questionLabel", { number: position })}
             options={question.question.options}
                 optionState={(optionId) =>

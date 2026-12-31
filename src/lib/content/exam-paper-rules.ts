@@ -21,6 +21,7 @@ export function parseExamPaperNotice(value?: string): ExamPaperNotice | null {
 }
 
 export type ExamPaperDraft = {
+  confirmedComponent?: string;
   id?: string;
   subjectId: string;
   title: string;
@@ -219,6 +220,8 @@ export type ExamPaperMember = {
 };
 
 export type ExamPaperRecord = ExamPaperListItem & {
+  objectiveOptions?: string;
+  confirmedComponent?: string;
   durationMinutes: number | null;
   sectionADurationMinutes: number | null;
   sectionBDurationMinutes: number | null;
@@ -639,6 +642,7 @@ export function draftFromExamPaper(record: ExamPaperRecord): ExamPaperDraft {
     examBody: record.examBody ?? "",
     examination: record.examination ?? "",
     year: record.year ? String(record.year) : "",
+    confirmedComponent: record.confirmedComponent,
     paperNumber: record.paperNumber ?? "",
     paperType: record.paperType ?? "",
     session: record.session ?? "",

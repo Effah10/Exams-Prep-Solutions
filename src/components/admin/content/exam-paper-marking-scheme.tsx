@@ -84,9 +84,11 @@ export function ExamPaperMarkingSchemePanel({
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  useEffect(() => {
+  const [savedAiTheoryMarking, setSavedAiTheoryMarking] = useState(initialAiTheoryMarking);
+  if (savedAiTheoryMarking !== initialAiTheoryMarking) {
+    setSavedAiTheoryMarking(initialAiTheoryMarking);
     setAiTheoryMarking(initialAiTheoryMarking);
-  }, [initialAiTheoryMarking]);
+  }
 
   const paperQuestionIds = members.map((m) => m.questionId);
   const isMixed = paperType === "mixed" || (members.some((m) => m.questionType === "objective") && members.some((m) => m.questionType === "theory"));

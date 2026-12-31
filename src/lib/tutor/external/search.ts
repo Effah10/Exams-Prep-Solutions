@@ -558,7 +558,7 @@ async function appendLinkedOfficialPdfs(input: {
 }): Promise<TutorExternalSearchHit[]> {
   const allowed = authorityHosts(input.scope.countryCode);
   const year = input.scope.examinationPeriod;
-  let hits = [...input.hits];
+  const hits = [...input.hits];
   if (hits.some((hit) => isPdfUrl(hit.url) && hit.content.trim().length >= TUTOR_EXTERNAL_MIN_CONTENT_CHARS)) {
     return hits;
   }

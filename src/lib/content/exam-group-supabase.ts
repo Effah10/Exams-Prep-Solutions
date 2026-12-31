@@ -78,14 +78,14 @@ export async function loadCompatibleGroupCandidates(paperId: string) {
   const supabase = await createSupabaseServerClient();
   const { data: paper } = await supabase
     .from("exam_papers")
-    .select("id, subject_id, year, session, country_code, exam_body, examination, source_classification, candidate_category, exam_version, paper_type, paper_number, status, title, structure, subjects(name)")
+    .select("id, subject_id, year, session, country_code, exam_body, examination, source_classification, candidate_category, exam_version, paper_type, paper_number, standalone_component, status, title, structure, subjects(name)")
     .eq("id", paperId)
     .maybeSingle();
   if (!paper || paper.year == null || !paper.session) return { paper: null, candidates: [], confirmed: null, suggestion: null };
   const subjectName = Array.isArray(paper.subjects) ? paper.subjects[0]?.name : (paper.subjects as { name?: string } | null)?.name;
   const { data: siblings } = await supabase
     .from("exam_papers")
-    .select("id, subject_id, year, session, country_code, exam_body, examination, source_classification, candidate_category, exam_version, paper_type, paper_number, status, title, structure")
+    .select("id, subject_id, year, session, country_code, exam_body, examination, source_classification, candidate_category, exam_version, paper_type, paper_number, standalone_component, status, title, structure")
     .eq("subject_id", paper.subject_id)
     .eq("year", paper.year)
     .eq("session", paper.session)
@@ -106,7 +106,7 @@ export async function loadCompatibleGroupCandidates(paperId: string) {
     )
     ?? null;
   const paperStructure = paper.structure && typeof paper.structure === "object" ? paper.structure as { profile?: string; label?: string } : null;
-  const suggestion = suggestComponentFromSource({
+  const detected = suggestComponentFromSource({
     subjectName: subjectName ? String(subjectName) : null,
     paperType: paper.paper_type ? String(paper.paper_type) : null,
     headingText: String(paper.title ?? ""),
@@ -114,15 +114,22 @@ export async function loadCompatibleGroupCandidates(paperId: string) {
     structureProfile: paperStructure?.profile ?? null,
     structureLabel: paperStructure?.label ?? null,
   });
+  const stored = paper.standalone_component;
+  const suggestion = stored
+    ? { componentKey: stored.startsWith("custom:") ? null : stored === "p2_complete_combined" ? "p2_complete" : stored,
+        componentLabel: stored.startsWith("custom:") ? stored.slice(7) : stored, confident: true, evidence: paper.title }
+    : detected;
   const profile = profileForSubject(subjectName ? String(subjectName) : null);
   return {
     paper: {
       id: String(paper.id),
       subjectName: subjectName ? String(subjectName) : "",
       profile,
+      persisted: stored ?? null,
       expected: expectedComponentsForProfile(profile),
     },
     candidates: (siblings ?? []).filter((row) =>
+      Boolean(paper.country_code) &&
       (row.country_code ?? null) === (paper.country_code ?? null)
       && (row.exam_body ?? null) === (paper.exam_body ?? null)
       && (row.examination ?? null) === (paper.examination ?? null)
@@ -198,7 +205,7 @@ export async function searchAssociationPapers(filters: AssociationSearchFilters)
   const page = Math.max(1, filters.page ?? 1);
   let query = supabase
     .from("exam_papers")
-    .select("id, subject_id, title, exam_body, examination, year, paper_number, paper_type, session, country_code, duration_minutes, expected_question_count, status, source_classification, candidate_category, exam_version, structure, subjects(name), exam_paper_questions(count)", { count: "exact" })
+    .select("id, subject_id, title, exam_body, examination, year, paper_number, standalone_component, paper_type, session, country_code, duration_minutes, expected_question_count, status, source_classification, candidate_category, exam_version, structure, subjects(name), exam_paper_questions(count)", { count: "exact" })
     .in("status", ["draft", "published"])
     .order("year", { ascending: false })
     .order("id", { ascending: true });
@@ -240,6 +247,7 @@ export async function searchAssociationPapers(filters: AssociationSearchFilters)
       sourceClassification: row.source_classification ? String(row.source_classification) : null,
       candidateCategory: row.candidate_category ? String(row.candidate_category) : null,
       examVersion: row.exam_version ? String(row.exam_version) : null,
+      standaloneComponent: row.standalone_component ?? null,
       paperType: row.paper_type ? String(row.paper_type) : null,
       paperNumber: row.paper_number ? String(row.paper_number) : null,
       status: String(row.status),

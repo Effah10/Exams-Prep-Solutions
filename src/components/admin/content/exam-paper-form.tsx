@@ -398,7 +398,7 @@ function ExamPaperFormFields({
             />
           )}
         </Field>
-        <ConfirmedExamComponentField subject={subjects.find((subject) => subject.id === subjectId)?.name} paperType={paperType} />
+        <ConfirmedExamComponentField key={subjectId + paperType} value={values?.confirmedComponent} subject={subjects.find((subject) => subject.id === subjectId)?.name} paperType={paperType} />
         <Field id="session" label={t("fields.session")} error={errors.session} hint={t("sessionHint")} requirement={sessionRequirement}>
           {({ invalid, describedBy }) => (
             <>
@@ -794,7 +794,6 @@ export function ExamPaperHeader({
 
   useEffect(() => {
     if (!orderOpen) return;
-    setOrderError(null);
     startOrder(async () => {
       const result = await previewExamPaperOrderRepairAction(paper.id);
       if ("error" in result) {
@@ -802,6 +801,7 @@ export function ExamPaperHeader({
         setOrderChanges([]);
         return;
       }
+      setOrderError(null);
       setOrderChanges(result.changes);
     });
   }, [orderOpen, paper.id, t]);
@@ -995,7 +995,7 @@ export function ExamPaperHeader({
                 <li key={check.key}>
                   <span>{check.message}</span>
                   {check.key === "display_order_gaps" && check.action ? (
-                    <button type="button" className={styles.linkButton} onClick={() => setOrderOpen(true)}>
+                    <button type="button" className={styles.linkButton} onClick={() => { setOrderError(null); setOrderOpen(true); }}>
                       {check.action}
                     </button>
                   ) : check.href ? (

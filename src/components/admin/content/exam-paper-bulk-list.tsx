@@ -107,13 +107,18 @@ export function ExamPaperBulkList({
   const visibleTotal = Math.max(0, total - hiddenIds.size);
   const archived = visibleRows.length > 0 && visibleRows.every((row) => row.status === "archived");
 
-  useEffect(() => {
+  const location = `${pathname}?${search}`;
+  const [shownLocation, setShownLocation] = useState(location);
+  if (shownLocation !== location) {
+    setShownLocation(location);
     setSelected(new Set());
     setResult(null);
     setPublishResult(null);
-    setSelecting(false);
     setConfirmMode(null);
-  }, [pathname, search, setSelecting]);
+  }
+  useEffect(() => {
+    setSelecting(false);
+  }, [location, setSelecting]);
 
   useEffect(() => {
     try {
@@ -125,23 +130,25 @@ export function ExamPaperBulkList({
         keepQuestions?: number;
       };
       if (parsed && typeof parsed.imports === "number") {
-        setDeleteFlash({
+        queueMicrotask(() => setDeleteFlash({
           ...parsed,
           questionsToDelete: parsed.questionsToDelete ?? parsed.deleteQuestions ?? 0,
           questionsToKeep: parsed.questionsToKeep ?? parsed.keepQuestions ?? 0,
-        });
+        }));
       }
     } catch {
       /* ignore */
     }
   }, []);
 
-  useEffect(() => {
+  const [wasSelecting, setWasSelecting] = useState(selecting);
+  if (wasSelecting !== selecting) {
+    setWasSelecting(selecting);
     if (!selecting) {
       setSelected(new Set());
       setConfirmMode(null);
     }
-  }, [selecting]);
+  }
 
   const chosen = useMemo(() => visibleRows.filter((row) => selected.has(row.id)), [visibleRows, selected]);
   const chosenDrafts = useMemo(() => chosen.filter((row) => row.status === "draft"), [chosen]);

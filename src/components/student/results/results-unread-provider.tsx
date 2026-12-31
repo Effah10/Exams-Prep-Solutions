@@ -57,17 +57,41 @@ export function StudentResultsUnreadProvider({ initialCount, children }: Provide
   const inFlight = useRef<Promise<number | null> | null>(null);
   const lastPath = useRef(pathname);
 
-  const load = useCallback(async () => {
+  const channel = useRef<BroadcastChannel | null>(null);
+  const revision = useRef(0);
+  const load = useCallback(async (invalidate = false) => {
+    if (invalidate) {
+      revision.current++;
+      inFlight.current = null;
+    }
+    const current = revision.current;
     if (!inFlight.current) {
       lastFetchAt.current = Date.now();
-      inFlight.current = fetchUnreadCount().finally(() => {
-        inFlight.current = null;
+      const request = fetchUnreadCount().finally(() => {
+        if (request === inFlight.current) inFlight.current = null;
       });
+      inFlight.current = request;
     }
     const next = await inFlight.current;
-    if (next !== null) setCount(next);
+    if (current === revision.current && next !== null) setCount(next);
     return next;
   }, []);
+
+  const refresh = useCallback(() => {
+    channel.current?.postMessage("viewed");
+    void load(true);
+  }, [load]);
+
+  useEffect(() => {
+    if (!("BroadcastChannel" in window)) return;
+    const updates = new BroadcastChannel("eps-results");
+    channel.current = updates;
+    updates.onmessage = () => {
+      if (document.visibilityState === "visible") void load(true);
+      else lastFetchAt.current = 0;
+    };
+    return () => { updates.close(); channel.current = null; };
+  }, [load]);
 
   const refreshIfStale = useEffectEvent(() => {
     if (Date.now() - lastFetchAt.current < AUTO_REFRESH_GAP_MS) return;
@@ -111,7 +135,7 @@ export function StudentResultsUnreadProvider({ initialCount, children }: Provide
   }, [load]);
 
   return (
-    <StudentResultsUnreadContext.Provider value={{ count, refresh: () => void load(), setCount }}>
+    <StudentResultsUnreadContext.Provider value={{ count, refresh, setCount }}>
       {children}
     </StudentResultsUnreadContext.Provider>
   );

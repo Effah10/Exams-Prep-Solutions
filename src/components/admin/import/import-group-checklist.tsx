@@ -45,11 +45,11 @@ export function ImportGroupChecklist({ paperId }: { paperId: string | null }) {
           </li>
         ))}
       </ul>
-      {!alreadyLinked && data.expectedKeys.length ? (
+      {!alreadyLinked && !data.persisted?.startsWith("custom:") && data.expectedKeys.length ? (
         <div>
           <label>
             {t("groupChecklistConfirmComponent")}
-            <select value={componentKey} onChange={(event) => setComponentKey(event.target.value)} data-testid="import-component-confirm">
+            <select disabled={Boolean(data.persisted)} value={componentKey} onChange={(event) => setComponentKey(event.target.value)} data-testid="import-component-confirm">
               <option value="">{t("groupChecklistChoose")}</option>
               {selectableComponentsForProfile(profile).map((key) => (
                 <option key={key} value={key}>{componentLabelForProfile(profile, key)}</option>

@@ -2,6 +2,8 @@ import { getLocale, getTranslations } from "next-intl/server";
 
 import { ProgressRankingControls } from "@/components/student/rankings/progress-ranking-controls";
 import { Button } from "@/components/ui/button";
+import { PerformanceTrend } from "./performance-trend";
+import { loadPerformanceTrend } from "@/lib/student/progress/queries";
 import { formatNumber } from "@/i18n/display";
 import { studentRoutes } from "@/lib/constants/routes";
 import { progressPracticeHref, type ProgressMode } from "@/lib/student/progress/links";
@@ -182,6 +184,8 @@ async function ProgressBody({
           })}
           </div>
         </section>
+
+        <PerformanceTrend rows={fixture ? [] : await loadPerformanceTrend()} subjects={summary.subjects.map(({ id, name }) => ({ id, name }))} />
 
         <section className={styles.panel}>
           <h2>{t("weakTitle")}</h2>

@@ -331,11 +331,15 @@ export function StudentTutorScreen({
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [chatsOpen, laptopChatsOpen]);
 
+  const chatToLoad = preview ? null : initialConversationId;
+  const [shownChatToLoad, setShownChatToLoad] = useState(chatToLoad);
+  if (shownChatToLoad !== chatToLoad) {
+    setShownChatToLoad(chatToLoad);
+    setChatLoadFailed(false);
+  }
+
   useEffect(() => {
-    if (preview || !initialConversationId) {
-      setChatLoadFailed(false);
-      return;
-    }
+    if (preview || !initialConversationId) return;
     if (readyIdRef.current === initialConversationId && entriesRef.current.length > 0 && chatLoadRetry === 0) {
       return;
     }
@@ -345,7 +349,6 @@ export function StudentTutorScreen({
     const switching = conversationIdRef.current !== targetId;
     if (switching) askGen.current += 1;
     viewId.current = targetId;
-    setChatLoadFailed(false);
     holdNavigationProgress(holdKey);
 
     function finishReady() {

@@ -67,7 +67,7 @@ export function EnglishExamIdentityForm({ subjectId, defaultYear }: { subjectId:
       <div className={styles.grid}>
         <label>
           <span>{t("fields.country")}</span>
-          <input className={common.input} name="countryCode" defaultValue="GH" maxLength={2} required pattern="[A-Za-z]{2}" />
+          <input className={common.input} name="countryCode" defaultValue="" maxLength={2} pattern="[A-Za-z]{2}" />
         </label>
         <label>
           <span>{t("fields.examBody")}</span>

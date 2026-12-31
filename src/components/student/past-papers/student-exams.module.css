@@ -1,5 +1,7 @@
 .page {
   display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   container-type: inline-size;
   container-name: exams;
@@ -141,7 +143,7 @@
   }
 }
 
-@container exams (min-width: 56rem) {
+@container exams (min-width: 63rem) {
   .grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -512,4 +514,38 @@
     flex: 1 1 calc(50% - 0.4rem);
     min-width: 0;
   }
+}
+
+.sortDirection { position: relative; cursor: pointer; }
+.sortDirection:is(:hover,:focus-visible)::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  z-index: 5;
+  inset-inline-end: 0;
+  bottom: calc(100% + .4rem);
+  background: var(--student-ink, #002b59);
+  color: var(--student-surface, white);
+  padding: .45rem .75rem;
+  border-radius: .5rem;
+  box-shadow: var(--student-shadow);
+  white-space: nowrap;
+  font-size: .85rem;
+  line-height: 1.4;
+  pointer-events: none;
+}
+.details abbr { text-decoration: none; cursor: help; }
+.details li { align-items: baseline; }
+.details li > span { overflow-wrap: anywhere; }
+.cardInfo { display: grid; align-content: start; gap: .5rem; min-width: 0; }
+@container exams (min-width: 34rem) {
+  .card { display: grid; grid-template-rows: subgrid; grid-row: span 2; }
+  .cardActions { align-self: start; margin-top: 0; }
+}
+
+.sortDirection:is(:hover,:focus-visible)::after { max-width: min(15rem, 70vw); white-space: normal; width: max-content; }
+@media (max-width: 359px) {
+  .filters { padding-inline: .65rem; }
+  .filterPrimary, .filters label, .searchField input { min-width: 0; }
+  .card { padding-inline: .7rem; }
+  .cardActions > * { min-width: 0; overflow-wrap: anywhere; }
 }
