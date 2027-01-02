@@ -19,33 +19,34 @@ export function parseProgressPage(value: string | undefined) {
   return Math.min(page, 10000);
 }
 
-export type ProgressQuery = { mode: ProgressMode; subject: string; page: number; hidden: boolean };
+export type ProgressHistoryView = "all" | "unread" | "hidden";
+export type ProgressQuery = { mode: ProgressMode; subject: string; page: number; view: ProgressHistoryView };
 
-export function parseProgressHidden(value: string | undefined) {
-  return value === "hidden";
+export function parseProgressView(value: string | undefined): ProgressHistoryView {
+  return value === "hidden" || value === "unread" ? value : "all";
 }
 
-export function progressSearch(query: { mode?: ProgressMode; subject?: string; page?: number; hidden?: boolean }) {
+export function progressSearch(query: { mode?: ProgressMode; subject?: string; page?: number; view?: ProgressHistoryView }) {
   const params = new URLSearchParams();
   if (query.mode && query.mode !== "all") params.set("mode", query.mode);
   if (query.subject) params.set("subject", query.subject);
   if (query.page && query.page > 1) params.set("page", String(query.page));
-  if (query.hidden) params.set("history", "hidden");
+  if (query.view && query.view !== "all") params.set("history", query.view);
   return params.toString();
 }
 
-export function progressHref(query: { mode?: ProgressMode; subject?: string; page?: number; hidden?: boolean }) {
+export function progressHref(query: { mode?: ProgressMode; subject?: string; page?: number; view?: ProgressHistoryView }) {
   const text = progressSearch(query);
   return text ? `${studentRoutes.progress}?${text}` : studentRoutes.progress;
 }
 
-/** A mode, subject or hidden-view change starts again at page 1. Page changes keep the filters. */
+/** A mode, subject or view change starts again at page 1. Page changes keep the filters. */
 export function progressQueryAfter(current: ProgressQuery, patch: Partial<ProgressQuery>, kind: "filter" | "page"): ProgressQuery {
   if (kind === "page") return { ...current, page: patch.page && patch.page > 0 ? patch.page : 1 };
   return {
     mode: patch.mode ?? current.mode,
     subject: patch.subject ?? current.subject,
-    hidden: patch.hidden ?? current.hidden,
+    view: patch.view ?? current.view,
     page: 1,
   };
 }

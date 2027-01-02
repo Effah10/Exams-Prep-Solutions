@@ -39,6 +39,9 @@ export type ExamPaperDraft = {
   sectionBDurationMinutes: string;
   /** Mixed papers only: staff chose separately timed sections, so both section times are required. */
   separateSections?: boolean;
+  candidateCategory?: string;
+  examVersion?: string;
+  sourceClassification?: string;
   instructions: string;
   expectedQuestionCount: string;
   questionSelectionRule: "" | "answer_all" | "answer_any" | "required_plus_any";
@@ -174,7 +177,9 @@ export type ImportPublicationBlocker = {
   itemId: string;
   number: number;
   kind: "objective" | "theory";
-  reason: "pending" | "not_attached" | "exclusion_reason";
+  filename?: string;
+  preview?: string;
+  reason: "pending" | "not_attached" | "exclusion_reason" | "wrong_component";
 };
 
 export type ExamPaperListItem = {
@@ -227,11 +232,9 @@ export type ExamPaperRecord = ExamPaperListItem & {
   sectionBDurationMinutes: number | null;
   instructions: string | null;
   questionSelectionRule: string | null;
-  questionSelectionConfig: { count?: number | null; requiredQuestionIds?: string[]; additionalCount?: number | null } | null;
+  questionSelectionConfig: { count?: number | null; requiredQuestionIds?: string[]; additionalCount?: number | null; groups?: { label: string; pick: number; questionIds: string[] }[] } | null;
   firstPublishedAt: string | null;
   lastPublishedAt: string | null;
-  /** Paper-level AI theory marking — publish without staff-authored guides when content is deliverable. */
-  aiTheoryMarking: boolean;
   members: ExamPaperMember[];
   publication: ExamPaperPublication;
 };
@@ -536,6 +539,9 @@ export function readExamPaperForm(formData: FormData): ExamPaperDraft {
     sectionADurationMinutes: sectionA,
     sectionBDurationMinutes: sectionB,
     separateSections,
+    candidateCategory: text(formData, "candidateCategory"),
+    examVersion: text(formData, "examVersion"),
+    sourceClassification: text(formData, "sourceClassification"),
     instructions: text(formData, "instructions"),
     expectedQuestionCount: text(formData, "expectedQuestionCount"),
     questionSelectionRule: selectionRule(text(formData, "questionSelectionRule")),
@@ -651,6 +657,9 @@ export function draftFromExamPaper(record: ExamPaperRecord): ExamPaperDraft {
     sectionADurationMinutes: record.sectionADurationMinutes ? String(record.sectionADurationMinutes) : "",
     sectionBDurationMinutes: record.sectionBDurationMinutes ? String(record.sectionBDurationMinutes) : "",
     separateSections: Boolean(record.sectionADurationMinutes || record.sectionBDurationMinutes),
+    candidateCategory: record.candidateCategory ?? "",
+    examVersion: record.examVersion ?? "",
+    sourceClassification: record.sourceClassification ?? "",
     instructions: record.instructions ?? "",
     expectedQuestionCount: record.expectedQuestionCount ? String(record.expectedQuestionCount) : "",
     questionSelectionRule: selectionRule(record.questionSelectionRule ?? ""),

@@ -1,6 +1,7 @@
 import { parsePracticeSession } from "../practice/rpc-parse.ts";
 import {
   isTheoryPastPaper,
+  parseTheoryChoiceGroups,
   type AnyPastPaperSession,
   type PastPaperSectionState,
   type PastPaperSession,
@@ -179,7 +180,7 @@ function parseTheoryReview(raw: unknown): PastPaperTheoryReviewItem[] | undefine
   });
 }
 
-function parseSelectionConfig(value: unknown): TheoryPastPaperSession["paper"]["questionSelectionConfig"] {
+export function parseSelectionConfig(value: unknown): TheoryPastPaperSession["paper"]["questionSelectionConfig"] {
   if (!value || typeof value !== "object") return null;
   const row = value as Record<string, unknown>;
   return {
@@ -187,6 +188,7 @@ function parseSelectionConfig(value: unknown): TheoryPastPaperSession["paper"]["
     additionalCount: numberOrNull(row.additionalCount),
     questionCount: numberOrNull(row.questionCount),
     requiredQuestionIds: Array.isArray(row.requiredQuestionIds) ? row.requiredQuestionIds.map(String) : [],
+    groups: parseTheoryChoiceGroups(row.groups),
   };
 }
 

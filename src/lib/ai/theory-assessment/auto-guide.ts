@@ -8,6 +8,10 @@ export type AutoCriterion = {
   alternatives: string[];
 };
 
+export type AutoReferenceSource = "approved_suggestion" | "model_answer" | "unconfirmed_answer" | "provisional";
+
+export type AutoRubricPoint = { partKey?: string; text: string; marks?: number; approved?: boolean };
+
 export type AutoMarkingMode = "criteria" | "reference";
 
 /** Versioned default partial-credit policy. Keep in sync with SQL theory_auto_default_policy_text_for(). */
@@ -30,7 +34,10 @@ export type AutoGuide = {
   roundingRule: string | null;
   markingMode: AutoMarkingMode;
   referenceAnswer: string | null;
-  referenceSource?: "approved_suggestion" | "model_answer" | "provisional";
+  referenceSource?: AutoReferenceSource;
+  /** False when no approved criteria exist and the marks alone are fixed. Undefined on older jobs. */
+  approvedGuide?: boolean;
+  rubric?: AutoRubricPoint[];
   policyId: string;
   policyVersion: number;
   effectivePartialCreditRules: string;
@@ -98,7 +105,7 @@ export function validateAutoGuide(input: {
       }
     }
     if (input.criteria.length < 1) problems.push("criteria_required");
-    if (Number.isFinite(input.maximum) && sum !== input.maximum) problems.push("allocation_mismatch");
+    if (Number.isFinite(input.maximum) && Math.abs(sum - input.maximum) > 0.001) problems.push("allocation_mismatch");
   }
 
   const units = input.units?.trim() || null;
@@ -127,6 +134,20 @@ export function validateAutoGuide(input: {
       effectivePartialCreditRules: effective,
     },
   };
+}
+
+const REFERENCE_SOURCES: readonly string[] = ["approved_suggestion", "model_answer", "unconfirmed_answer", "provisional"];
+
+function parseRubric(raw: unknown): AutoRubricPoint[] {
+  return (Array.isArray(raw) ? raw : []).slice(0, 60).flatMap((item) => {
+    if (!item || typeof item !== "object" || typeof item.text !== "string" || !item.text.trim()) return [];
+    return [{
+      ...(typeof item.partKey === "string" ? { partKey: item.partKey } : {}),
+      text: item.text.trim().slice(0, 1500),
+      ...(typeof item.marks === "number" && Number.isFinite(item.marks) ? { marks: item.marks } : {}),
+      approved: item.approved === true,
+    }];
+  });
 }
 
 /** Parse a frozen job snapshot guide (criteria or reference).
@@ -163,8 +184,9 @@ export function parseFrozenAutoGuide(raw: unknown): AutoGuide | null {
   if (!checked.ok) return null;
   return {
     ...checked.guide,
-    referenceSource: row.referenceSource === "provisional" || row.referenceSource === "model_answer" || row.referenceSource === "approved_suggestion"
-      ? row.referenceSource : undefined,
+    referenceSource: REFERENCE_SOURCES.includes(String(row.referenceSource)) ? row.referenceSource as AutoReferenceSource : undefined,
+    ...(typeof row.approvedGuide === "boolean" ? { approvedGuide: row.approvedGuide } : {}),
+    rubric: parseRubric(row.rubric),
     policyId,
     policyVersion,
     effectivePartialCreditRules: frozenEffective ?? checked.guide.effectivePartialCreditRules,

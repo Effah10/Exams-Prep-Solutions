@@ -171,6 +171,8 @@ export type TheoryPastPaperQuestion = {
   };
 };
 
+export type TheoryChoiceGroup = { label: string; pick: number; questionIds: string[] };
+
 export type TheoryPastPaperSession = {
   attemptId: string;
   subjectId: string;
@@ -190,6 +192,8 @@ export type TheoryPastPaperSession = {
       requiredQuestionIds?: string[];
       additionalCount?: number | null;
       questionCount?: number | null;
+      /** Separate choices, such as "one from Section B and three from Section C". */
+      groups?: TheoryChoiceGroup[];
     } | null;
     expectedQuestionCount: number | null;
   };
@@ -297,6 +301,25 @@ export function theoryQuestionAnswered(question: TheoryPastPaperQuestion) {
 
 export function theoryQuestionIncluded(question: TheoryPastPaperQuestion) {
   return question.included !== false;
+}
+
+export function parseTheoryChoiceGroups(value: unknown): TheoryChoiceGroup[] {
+  return (Array.isArray(value) ? value : []).flatMap((raw) => {
+    const row = raw as Record<string, unknown> | null;
+    return row && Array.isArray(row.questionIds) && Number(row.pick) > 0
+      ? [{ label: String(row.label ?? ""), pick: Number(row.pick), questionIds: row.questionIds.map(String) }]
+      : [];
+  });
+}
+
+/** The separate choice a question belongs to, with how many are already chosen in it. */
+export function theoryChoiceGroup(session: Pick<TheoryPastPaperSession, "paper" | "questions">, questionId: string) {
+  const group = session.paper.questionSelectionConfig?.groups?.find((item) => item.questionIds.includes(questionId));
+  if (!group) return null;
+  return {
+    ...group,
+    selected: session.questions.filter((question) => group.questionIds.includes(question.question.questionId) && theoryQuestionIncluded(question)).length,
+  };
 }
 
 export function theorySelectionTarget(paper: TheoryPastPaperSession["paper"], questionCount: number) {

@@ -2,6 +2,7 @@ import "server-only";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { parseAttemptLayout } from "@/lib/student/attempt-layout";
 import { applyScoreBreakdown, parsePastPaperSession, parseTheoryAssessmentResult } from "./parse";
+import { parseTheoryFeedback } from "./theory-feedback";
 import { isMixedPastPaperSession, isTheoryPastPaper, parsePaperSourceClassification, skippedSectionB, type AnyPastPaperSession, type StudentExamPaper, type StudentPaper } from "./types";
 export type SubjectPapersResult = {status:"ok"; entitled:boolean; papers:StudentPaper[]}|{status:"unavailable"|"error"};
 
@@ -223,5 +224,20 @@ export async function loadExamsCatalogue(): Promise<
   } catch {
     console.error("student_exams_catalogue unexpected failure");
     return { status: "error" };
+  }
+}
+
+/** Released marks, explanations and model answers for the signed-in owner; null until the result is released. */
+export async function loadTheoryFeedback(attemptId: string) {
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("student_theory_feedback", { p_attempt_id: attemptId });
+    if (error) {
+      console.error("student_theory_feedback failed", { code: error.code });
+      return null;
+    }
+    return parseTheoryFeedback(data);
+  } catch {
+    return null;
   }
 }

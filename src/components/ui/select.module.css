@@ -212,6 +212,29 @@
   color: #1f8a4c;
 }
 
+/* The signed-in areas have a dark theme; the colours come from their tokens. */
+:global([data-theme="dark"]) .trigger,
+:global([data-theme="dark"]) .trigger:disabled,
+:global([data-theme="dark"]) .menu,
+:global([data-theme="dark"]) .search {
+  border-color: var(--border);
+  background: var(--surface);
+  box-shadow: none;
+}
+
+:global([data-theme="dark"]) .chevronWrap,
+:global([data-theme="dark"]) .option:hover,
+:global([data-theme="dark"]) .optionActive,
+:global([data-theme="dark"]) .optionSelected {
+  background: var(--light-green);
+}
+
+:global([data-theme="dark"]) .chevronWrap,
+:global([data-theme="dark"]) .option,
+:global([data-theme="dark"]) .check {
+  color: var(--foreground);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .trigger,
   .chevron,

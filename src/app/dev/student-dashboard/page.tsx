@@ -13,6 +13,7 @@ import {
   FIXTURE_RANKING_SUMMARY,
   FIXTURE_SOCIAL_PAPER,
 } from "@/app/dev/student-rankings/fixture";
+import { FIXTURE_LEAGUE } from "@/app/dev/student-rankings/league-fixture";
 import { FIXTURE_MOTIVATION, FIXTURE_MOTIVATION_EMPTY } from "./motivation-fixture";
 
 /** Eligible objective questions per subject; Mathematics is pinned first but has none. */
@@ -28,7 +29,7 @@ export default async function StudentDashboardDevPreview({
   searchParams,
 }: {
   searchParams: Promise<{
-    theme?: string;
+    theme?: string; league?: string;
     activity?: string;
     tour?: string;
     unread?: string;
@@ -125,6 +126,7 @@ export default async function StudentDashboardDevPreview({
       unreadTicketCount={unreadTicketCount}
     >
       <StudentDashboardView
+        league={params.league === "off" ? null : FIXTURE_LEAGUE}
         profile={profile}
         studyAction={studyAction}
         unreadTicketCount={unreadTicketCount}

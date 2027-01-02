@@ -1,125 +1,109 @@
 "use client";
 
+import { Check, Circle, LoaderCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 
-import { THEORY_AUTO_POLL_LIMIT, THEORY_AUTO_POLL_MS, theoryAutoPoll } from "@/lib/ai/theory-assessment/auto-config";
+import { theoryAutoPollDelay } from "@/lib/ai/theory-assessment/auto-config";
 import { loadTheoryAutoState } from "@/lib/student/past-papers/auto-actions";
 import { theoryAutoInFlight, type TheoryAutoStudentState } from "@/lib/student/past-papers/auto-state";
-import styles from "@/components/student/practice/practice.module.css";
 
-export function TheoryAutoStatus({
-  attemptId,
-  initial,
-  onChange,
-}: {
-  attemptId: string;
-  initial: TheoryAutoStudentState;
-  onChange?: (state: TheoryAutoStudentState) => void;
-}) {
-  const t = useTranslations("student.pastPapers");
+import styles from "./theory-feedback.module.css";
+
+const SLOW_AFTER_MS = 120_000;
+
+/**
+ * Marking progress. It keeps itself up to date and opens the result when marking is
+ * complete, so there is nothing for the student to press.
+ */
+export function TheoryAutoStatus({ attemptId, initial }: { attemptId: string; initial: TheoryAutoStudentState }) {
+  const t = useTranslations("student.pastPapers.auto");
   const router = useRouter();
   const [state, setState] = useState(initial);
-  const [polls, setPolls] = useState(0);
-  const [checking, setChecking] = useState(false);
-  const stateRef = useRef(initial);
-  const pollsRef = useRef(0);
-  const refreshed = useRef(initial.phase === "complete");
-  const onChangeRef = useRef(onChange);
+  const [slow, setSlow] = useState(false);
+  const latest = useRef(initial);
 
   useEffect(() => {
-    onChangeRef.current = onChange;
-  }, [onChange]);
-
-  useEffect(() => {
-    let hidden = document.visibilityState === "hidden";
+    const started = Date.now();
     let timer = 0;
     let cancelled = false;
 
-    const apply = (next: TheoryAutoStudentState) => {
-      stateRef.current = next;
-      setState(next);
-      onChangeRef.current?.(next);
-      if (next.phase === "complete" && !refreshed.current) {
-        refreshed.current = true;
-        // Celebration is consumed on the results view after refresh (DB one-shot, not sessionStorage).
-        router.refresh();
+    const check = async () => {
+      if (cancelled || document.visibilityState === "hidden") return;
+      const next = await loadTheoryAutoState(attemptId).catch(() => null);
+      if (cancelled) return;
+      if (next) {
+        latest.current = next;
+        setState(next);
       }
+      setSlow(Date.now() - started > SLOW_AFTER_MS);
+      if (next?.phase === "complete") {
+        router.refresh();
+        return;
+      }
+      schedule();
     };
-
     const schedule = () => {
       window.clearTimeout(timer);
-      if (cancelled || hidden) return;
-      const current = stateRef.current;
-      if (!theoryAutoPoll({ phase: current.phase, inFlight: theoryAutoInFlight(current), hidden, polls: pollsRef.current })) return;
-      timer = window.setTimeout(async () => {
-        if (cancelled || document.visibilityState === "hidden") return;
-        const next = await loadTheoryAutoState(attemptId);
-        pollsRef.current += 1;
-        setPolls(pollsRef.current);
-        if (next) apply(next);
-        schedule();
-      }, THEORY_AUTO_POLL_MS);
+      const delay = theoryAutoPollDelay(Date.now() - started, theoryAutoInFlight(latest.current));
+      if (!cancelled && delay !== null) timer = window.setTimeout(() => void check(), delay);
+    };
+    const onVisible = () => {
+      window.clearTimeout(timer);
+      if (document.visibilityState === "visible") void check();
     };
 
-    schedule();
-    const onVisibility = () => {
-      hidden = document.visibilityState === "hidden";
-      if (hidden) window.clearTimeout(timer);
-      else schedule();
-    };
-    document.addEventListener("visibilitychange", onVisibility);
+    if (latest.current.phase === "complete") router.refresh();
+    else schedule();
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", onVisibility);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [attemptId, router]);
 
-  const inFlight = theoryAutoInFlight(state);
-  const stopped = inFlight && polls >= THEORY_AUTO_POLL_LIMIT;
-  const showCheckAgain = inFlight || state.phase === "partial" || state.phase === "review" || stopped;
-
-  async function checkAgain() {
-    setChecking(true);
-    try {
-      const next = await loadTheoryAutoState(attemptId);
-      pollsRef.current = 0;
-      setPolls(0);
-      if (next) {
-        stateRef.current = next;
-        setState(next);
-        onChangeRef.current?.(next);
-        if (next.phase === "complete" && !refreshed.current) {
-          refreshed.current = true;
-          router.refresh();
-        }
-      }
-    } finally {
-      setChecking(false);
-    }
-  }
+  const total = Math.max(state.submitted, state.questions.length);
+  const complete = state.phase === "complete";
+  const delayed = !complete && !theoryAutoInFlight(state) && state.review > 0;
+  const allMarked = complete || (total > 0 && state.completed >= total);
+  const steps = [
+    { key: "received", state: "done" },
+    { key: "marking", state: allMarked ? "done" : "current" },
+    { key: "feedback", state: complete ? "done" : allMarked ? "current" : "next" },
+  ] as const;
 
   return (
-    <section className={state.phase === "complete" ? styles.assessed : styles.awaiting} data-testid="theory-auto-status" data-phase={state.phase}>
-      <h2>{t(`auto.phase.${state.phase}`)}</h2>
-      <p>{t(`auto.body.${state.phase}`)}</p>
-      <p>{t("auto.progress", { completed: state.completed, submitted: state.submitted })}</p>
-      <ul className={styles.localStatus} data-testid="theory-auto-counts">
-        {state.queued > 0 ? <li>{t("auto.counts.queued", { count: state.queued })}</li> : null}
-        {state.marking > 0 ? <li>{t("auto.counts.marking", { count: state.marking })}</li> : null}
-        {state.completed > 0 ? <li>{t("auto.counts.completed", { count: state.completed })}</li> : null}
-        {state.review > 0 ? <li>{t("auto.counts.review", { count: state.review })}</li> : null}
-      </ul>
-      {stopped ? <p>{t("auto.stillWorking")}</p> : null}
-      {showCheckAgain ? (
-        <p className={styles.localStatus}>
-          <button type="button" className={styles.secondary} data-testid="theory-check-again" disabled={checking} onClick={() => void checkAgain()}>
-            {checking ? t("auto.checking") : t("auto.checkAgain")}
-          </button>
-        </p>
-      ) : null}
+    <section className={styles.progress} data-testid="theory-auto-status" data-phase={delayed ? "delayed" : state.phase} aria-labelledby="theory-progress-title">
+      <h2 id="theory-progress-title">{t(delayed ? "delayedTitle" : complete ? "readyTitle" : "title")}</h2>
+      <p>{t(delayed ? "delayedBody" : complete ? "readyBody" : "body")}</p>
+      {delayed ? null : (
+        <>
+          <div
+            className={styles.bar}
+            role="progressbar"
+            aria-label={t("title")}
+            aria-valuemin={0}
+            aria-valuemax={total}
+            aria-valuenow={Math.min(state.completed, total)}
+          >
+            <span style={{ width: `${total ? Math.max(6, Math.round((100 * state.completed) / total)) : 6}%` }} />
+          </div>
+          <ol className={styles.steps}>
+            {steps.map((step) => (
+              <li key={step.key} data-state={step.state} aria-current={step.state === "current" ? "step" : undefined}>
+                {step.state === "done" ? <Check size={18} aria-hidden="true" />
+                  : step.state === "current" ? <LoaderCircle size={18} className={styles.spin} aria-hidden="true" />
+                    : <Circle size={18} aria-hidden="true" />}
+                {t(`steps.${step.key}`)}
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+      <p role="status" data-testid="theory-auto-counts">{t("progress", { completed: state.completed, submitted: total })}</p>
+      {delayed ? null : <p>{t(slow ? "slow" : "leave")}</p>}
     </section>
   );
 }

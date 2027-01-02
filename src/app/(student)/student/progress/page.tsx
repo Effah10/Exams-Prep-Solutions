@@ -3,10 +3,10 @@ import { getTranslations } from "next-intl/server";
 
 import { StudentProgressView } from "@/components/student/progress/student-progress-view";
 import { requireStudent } from "@/lib/auth/require-student";
-import { parseProgressHidden, parseProgressMode, parseProgressPage } from "@/lib/student/progress/links";
+import { parseProgressMode, parseProgressPage, parseProgressView } from "@/lib/student/progress/links";
 import { loadRankingSummary } from "@/lib/student/rankings/queries";
 import { loadProgressHistory, loadProgressSummary } from "@/lib/student/progress/queries";
-import { loadProgressNewResults } from "@/lib/student/results/progress-notifications";
+import { getStudentUnreadResultCount } from "@/lib/student/results/unread-queries";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("meta");
@@ -23,9 +23,8 @@ export default async function StudentProgressPage({
   const ranking = await loadRankingSummary();
   const mode = parseProgressMode(query.mode);
   const page = parseProgressPage(query.page);
-  const hidden = parseProgressHidden(query.history);
-  const summary = await loadProgressSummary();
-  const newResults = summary.status === "ok" ? await loadProgressNewResults() : [];
+  const view = parseProgressView(query.history);
+  const [summary, unread] = await Promise.all([loadProgressSummary(), getStudentUnreadResultCount()]);
   const requested = query.subject?.trim() ?? "";
   const subject = summary.status === "ok" ? summary.data.subjects.find((item) => item.slug === requested) : undefined;
   const history = summary.status === "ok"
@@ -33,7 +32,7 @@ export default async function StudentProgressPage({
         mode,
         subjectId: requested ? subject?.id ?? "00000000-0000-0000-0000-000000000000" : null,
         page,
-        hidden,
+        view,
       })
     : summary;
 
@@ -46,9 +45,9 @@ export default async function StudentProgressPage({
       mode={mode}
       subject={subject?.slug ?? ""}
       page={page}
-      hidden={hidden}
+      view={view}
+      unread={unread}
       ranking={ranking.status === "ok" ? ranking.data : null}
-      newResults={newResults}
     />
   );
 }

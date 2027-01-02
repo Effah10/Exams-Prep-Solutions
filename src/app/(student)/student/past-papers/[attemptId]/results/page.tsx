@@ -3,13 +3,12 @@ import { getTranslations } from "next-intl/server";
 import { requireStudent } from "@/lib/auth/require-student";
 import { listPublicSubjects } from "@/lib/content/queries";
 import { loadTheoryAutoState } from "@/lib/student/past-papers/auto-actions";
-import { loadPastPaperSession } from "@/lib/student/past-papers/queries";
+import { loadPastPaperSession, loadTheoryFeedback } from "@/lib/student/past-papers/queries";
 import { loadExamSittingStatus } from "@/lib/student/past-papers/actions";
 import { StartPaperButton } from "@/components/student/past-papers/start-paper-button";
 import { pastPaperAttemptHref } from "@/lib/student/past-papers/links";
 import { MixedPastPaperResultsView } from "@/components/student/past-papers/mixed-past-paper-results-view";
 import { PracticeResultsView } from "@/components/student/practice/practice-results-view";
-import { TheoryAutoStatus } from "@/components/student/past-papers/theory-auto-status";
 import { TheoryResultsView } from "@/components/student/past-papers/theory-results-view";
 import { isMixedPastPaperSession, isTheoryPastPaper, skippedSectionB } from "@/lib/student/past-papers/types";
 import { questionLayout, questionTextForLayout } from "@/lib/student/attempt-layout";
@@ -49,7 +48,8 @@ export default async function PastPaperResultsPage({params}:{params:Promise<{att
     />
   ) : null;
   if(isTheoryPastPaper(result.data)) {
-    const autoMarking = await loadTheoryAutoState(attemptId);
+    const released = result.data.assessment?.status === "marked";
+    const [autoMarking, feedback] = await Promise.all([released ? null : loadTheoryAutoState(attemptId), released ? loadTheoryFeedback(attemptId) : null]);
     return (
       <>
       {continueControl}
@@ -59,23 +59,28 @@ export default async function PastPaperResultsPage({params}:{params:Promise<{att
         backHref={subjectHref}
         watermarkName={profile.fullName}
         autoMarking={autoMarking}
+        feedback={feedback}
       />
       </>
     );
   }
   if (skippedSectionB(result.data) || isMixedPastPaperSession(result.data) || (result.data.theoryReview?.length ?? 0) > 0) {
-    const autoMarking = skippedSectionB(result.data) ? null : await loadTheoryAutoState(attemptId);
+    const skipped = skippedSectionB(result.data);
+    const released = result.data.theoryAssessment?.status === "marked";
+    const [autoMarking, feedback] = await Promise.all([
+      skipped || released ? null : loadTheoryAutoState(attemptId),
+      released && !skipped ? loadTheoryFeedback(attemptId) : null,
+    ]);
     return (
       <>
       {continueControl}
-      {autoMarking && autoMarking.phase !== "complete" ? (
-        <TheoryAutoStatus attemptId={attemptId} initial={autoMarking} />
-      ) : null}
       <MixedPastPaperResultsView
         session={result.data}
         subjectName={subject?.name ?? t("subjectFallback")}
         subjectHref={subjectHref}
         watermarkName={profile.fullName}
+        autoMarking={autoMarking}
+        feedback={feedback}
       />
       </>
     );

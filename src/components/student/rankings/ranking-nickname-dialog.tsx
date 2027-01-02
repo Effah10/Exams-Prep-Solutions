@@ -74,10 +74,10 @@ export function RankingNicknameDialog({
         </p>
       ) : null}
       <div className={styles.actions}>
-        <Button variant="brand" className="!min-h-10" disabled={pending} onClick={save}>
+        <Button className="!min-h-10" disabled={pending} onClick={save}>
           {firstSetup ? t("saveNicknameJoin") : t("saveNickname")}
         </Button>
-        <Button variant="brandOutline" className="!min-h-10" disabled={pending} onClick={onClose}>
+        <Button variant="secondary" className="!min-h-10" disabled={pending} onClick={onClose}>
           {t("cancel")}
         </Button>
       </div>

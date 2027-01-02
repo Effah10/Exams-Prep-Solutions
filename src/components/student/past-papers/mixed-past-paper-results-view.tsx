@@ -1,15 +1,17 @@
 "use client";
 
-import { MinusCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { markResultViewedAction } from "@/lib/student/results/viewed-actions";
 import { useStudentResultsUnread } from "../results/results-unread-provider";
 import { useEffect, useMemo } from "react";
 
-import { TheoryPartTree, TheoryStem } from "@/components/content/theory-question-content";
+import { TheoryAutoStatus } from "@/components/student/past-papers/theory-auto-status";
+import { TheoryFeedbackQuestion, TheoryPracticeNotice } from "@/components/student/past-papers/theory-feedback-view";
 import { PracticeResultsView } from "@/components/student/practice/practice-results-view";
 import { buildResolveAssetUrl } from "@/lib/content/eps-assets";
-import type { PastPaperSession, TheoryAnswerNode, TheoryResponseMap } from "@/lib/student/past-papers/types";
+import type { TheoryAutoStudentState } from "@/lib/student/past-papers/auto-state";
+import type { TheoryFeedback } from "@/lib/student/past-papers/theory-feedback";
+import type { PastPaperSession, TheoryAnswerNode } from "@/lib/student/past-papers/types";
 import { mixedPaperSections, pastPaperQuestionAnswered, skippedSectionB } from "@/lib/student/past-papers/types";
 import styles from "@/components/student/practice/practice.module.css";
 
@@ -31,53 +33,13 @@ function reviewNodes(raw: unknown): TheoryAnswerNode[] {
   });
 }
 
-function TheoryReviewNodes({
-  nodes,
-  responses,
-  resolveAssetUrl,
-  yourAnswer,
-  noResponse,
-}: {
-  nodes: TheoryAnswerNode[];
-  responses: TheoryResponseMap;
-  resolveAssetUrl?: (src: string) => string | null;
-  yourAnswer: string;
-  noResponse: string;
-}) {
-  if (nodes.some((node) => node.parentKey === null)) {
-    return (
-      <TheoryPartTree
-        nodes={nodes}
-        classNames={{ part: styles.theoryReviewPart, label: styles.theoryLabel, prompt: styles.theoryPrompt }}
-        resolveAssetUrl={resolveAssetUrl}
-        renderAnswer={(node) =>
-          node.answerable ? (
-            <>
-              <p className={styles.hint}>{yourAnswer}</p>
-              <p>{responses[node.key]?.text.trim() || noResponse}</p>
-            </>
-          ) : null
-        }
-      />
-    );
-  }
-  return (
-    <>
-      {Object.entries(responses).map(([key, response]) => (
-        <div key={key || "root"} style={{ marginTop: "0.75rem" }}>
-          <p className={styles.hint}>{yourAnswer}</p>
-          <p>{response.text.trim() || noResponse}</p>
-        </div>
-      ))}
-    </>
-  );
-}
-
 type Props = {
   session: PastPaperSession;
   subjectName: string;
   subjectHref: string;
   watermarkName?: string;
+  autoMarking?: TheoryAutoStudentState | null;
+  feedback?: TheoryFeedback | null;
 };
 
 /**
@@ -89,6 +51,8 @@ export function MixedPastPaperResultsView({
   subjectName,
   subjectHref,
   watermarkName,
+  autoMarking = null,
+  feedback = null,
 }: Props) {
   const t = useTranslations("student.pastPapers");
   const sections = useMemo(() => mixedPaperSections(session.questions), [session.questions]);
@@ -122,12 +86,21 @@ export function MixedPastPaperResultsView({
     };
   }, [session]);
 
+  const total = marked && (marked.rawEarned ?? null) !== null && (marked.rawAttainable ?? null) !== null;
+
   return (
-    <div data-testid="mixed-past-paper-results">
+    <div className={styles.page} data-testid="mixed-past-paper-results">
+      {!skipped && !marked && autoMarking ? <TheoryAutoStatus attemptId={session.attemptId} initial={autoMarking} /> : null}
       <section className={styles.panel} aria-labelledby="section-breakdown-heading">
         <h2 id="section-breakdown-heading" className={styles.panelTitle}>
           {t("sectionBreakdownTitle")}
         </h2>
+        {total && marked ? (
+          <p className={styles.panelTitle} data-testid="mixed-total-result">
+            {t("feedback.fullPaperTotal", { awarded: marked.rawEarned ?? 0, maximum: marked.rawAttainable ?? 0, percentage: marked.percentage })}
+          </p>
+        ) : null}
+        {marked && feedback ? <TheoryPracticeNotice feedback={feedback} /> : null}
         <p className={styles.hint}>{t("objectiveScoreOnly")}</p>
         {session.percentage != null ? (
           <p className={styles.panelTitle}>
@@ -174,36 +147,30 @@ export function MixedPastPaperResultsView({
           session={objectiveSession}
           watermarkName={watermarkName}
         />
+      </details>
 
       {theoryReview.length > 0 ? (
         <section className={styles.panel} aria-labelledby="theory-review-heading">
           <h2 id="theory-review-heading" className={styles.panelTitle}>
             {t("sectionB")}
           </h2>
-          <ol className={styles.reviewList}>
+          <ol className={styles.responseList}>
             {theoryReview.map((item, index) => {
-              const question = item.question as {
-                questionText?: string;
-                sourceNumber?: number | null;
-                nodes?: unknown;
-              };
+              const question = item.question as { questionText?: string; sourceNumber?: number | null; nodes?: unknown };
+              const detail = marked ? feedback?.questions.find((entry) => entry.attemptQuestionId === item.attemptQuestionId) ?? null : null;
+              const awards = detail?.parts.map((part) => part.awarded) ?? [];
               return (
-                <li key={item.attemptQuestionId} className={styles.reviewItem}>
-                  <p className={styles.meta}>
-                    {t("questionLabel", { number: question.sourceNumber ?? index + 1 })}
-                    {!marked ? <>{" · "}<MinusCircle size={14} aria-hidden="true" />{t("theoryAwaitingMarking")}</> : null}
-                  </p>
-                  <TheoryStem
-                    stem={String(question.questionText ?? "")}
-                    nodes={reviewNodes(question.nodes)}
-                    resolveAssetUrl={resolveAssetUrl}
-                  />
-                  <TheoryReviewNodes
+                <li key={item.attemptQuestionId} className={styles.responseCard} data-testid="theory-result-card">
+                  <TheoryFeedbackQuestion
+                    number={question.sourceNumber ?? index + 1}
+                    questionText={String(question.questionText ?? "")}
                     nodes={reviewNodes(question.nodes)}
                     responses={item.responses}
+                    feedback={detail}
+                    awarded={awards.length && awards.every((value) => value !== null) ? awards.reduce<number>((sum, value) => sum + (value ?? 0), 0) : null}
+                    maximum={detail?.maximum ?? null}
+                    comment={null}
                     resolveAssetUrl={resolveAssetUrl}
-                    yourAnswer={t("yourAnswer")}
-                    noResponse={t("noResponse")}
                   />
                 </li>
               );
@@ -211,7 +178,6 @@ export function MixedPastPaperResultsView({
           </ol>
         </section>
       ) : null}
-      </details>
     </div>
   );
 }

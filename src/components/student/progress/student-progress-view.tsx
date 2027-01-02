@@ -2,16 +2,15 @@ import { getLocale, getTranslations } from "next-intl/server";
 
 import { ProgressRankingControls } from "@/components/student/rankings/progress-ranking-controls";
 import { Button } from "@/components/ui/button";
+import { CalendarDays } from "@/components/ui/server-icons";
 import { PerformanceTrend } from "./performance-trend";
 import { loadPerformanceTrend } from "@/lib/student/progress/queries";
 import { formatNumber } from "@/i18n/display";
 import { studentRoutes } from "@/lib/constants/routes";
-import { progressPracticeHref, type ProgressMode } from "@/lib/student/progress/links";
+import { progressPracticeHref, type ProgressHistoryView, type ProgressMode } from "@/lib/student/progress/links";
 import type { RankingSummary } from "@/lib/student/rankings/types";
 import type { ProgressHistory, ProgressSummary, ProgressTopic } from "@/lib/student/progress/parse";
-import type { ProgressNewResult } from "@/lib/student/results/progress-notifications";
 import { ProgressHistory as ProgressHistoryPanel } from "./progress-history";
-import { ProgressNewResults } from "./progress-new-results";
 import styles from "./student-progress.module.css";
 
 export function StudentProgressView({
@@ -20,22 +19,22 @@ export function StudentProgressView({
   mode,
   subject,
   page,
-  hidden = false,
+  view = "all",
+  unread = 0,
   status,
   fixture = false,
   ranking = null,
-  newResults = [],
 }: {
   summary: ProgressSummary | null;
   history: ProgressHistory | null;
   mode: ProgressMode;
   subject: string;
   page: number;
-  hidden?: boolean;
+  view?: ProgressHistoryView;
+  unread?: number;
   status: "ok" | "unavailable" | "error" | "forbidden";
   fixture?: boolean;
   ranking?: RankingSummary | null;
-  newResults?: ProgressNewResult[];
 }) {
   return (
     <ProgressBody
@@ -44,11 +43,11 @@ export function StudentProgressView({
       mode={mode}
       subject={subject}
       page={page}
-      hidden={hidden}
+      view={view}
+      unread={unread}
       status={status}
       fixture={fixture}
       ranking={ranking}
-      newResults={newResults}
     />
   );
 }
@@ -59,22 +58,22 @@ async function ProgressBody({
   mode,
   subject,
   page,
-  hidden,
+  view,
+  unread,
   status,
   fixture,
   ranking,
-  newResults,
 }: {
   summary: ProgressSummary | null;
   history: ProgressHistory | null;
   mode: ProgressMode;
   subject: string;
   page: number;
-  hidden: boolean;
+  view: ProgressHistoryView;
+  unread: number;
   status: "ok" | "unavailable" | "error" | "forbidden";
   fixture: boolean;
   ranking: RankingSummary | null;
-  newResults: ProgressNewResult[];
 }) {
   const t = await getTranslations("student.progress");
   const locale = await getLocale();
@@ -93,7 +92,6 @@ async function ProgressBody({
 
   const pastPaperTotal = summary.completed.pastPaper + summary.completed.theoryAssessed;
   const completedTotal = summary.completed.learn + pastPaperTotal + summary.completed.mockInstant + summary.completed.mockEnd;
-  const assessmentValue = summary.assessment.accuracy === null ? t("none") : t("percent", { value: formatNumber(summary.assessment.accuracy, locale) });
   const percent = (value: number | null) => (value === null ? t("none") : t("percent", { value: formatNumber(value, locale) }));
 
   return (
@@ -106,34 +104,36 @@ async function ProgressBody({
           </div>
           <div className={styles.headActions}>
             <ProgressRankingControls ranking={ranking} fixture={fixture} />
-            <Button href={studentRoutes.revisionPlan} className={`${styles.planLink} !min-h-10`}>
+            <Button href={studentRoutes.revisionPlan} className="!min-h-10">
+              <CalendarDays size={16} aria-hidden="true" />
               {t("openRevisionPlan")}
             </Button>
           </div>
         </div>
       </header>
 
-      {!fixture && newResults.length > 0 ? <ProgressNewResults results={newResults} locale={locale} /> : null}
-
       <section className={styles.stats} aria-label={t("totalsLabel")}>
         <article className={styles.stat}>
           <span>{t("completed")}</span>
           <strong>{formatNumber(completedTotal, locale)}</strong>
+          <p>{t("completedHelp")}</p>
         </article>
         <article className={styles.stat}>
-          <span id="progress-answered-label">{t("answered")}</span>
-          <strong aria-describedby="progress-answered-help">{formatNumber(summary.scoredAnswers, locale)}</strong>
-          <p id="progress-answered-help" className={styles.srOnly}>{t("answeredHelp")}</p>
+          <span>{t("answered")}</span>
+          <strong>{formatNumber(summary.scoredAnswers, locale)}</strong>
+          <p>{t("answeredHelp", { count: summary.unanswered })}</p>
         </article>
         <article className={styles.stat}>
-          <span id="progress-accuracy-label">{t("accuracy")}</span>
-          <strong aria-describedby="progress-accuracy-help">{summary.accuracy === null ? t("none") : t("percent", { value: formatNumber(summary.accuracy, locale) })}</strong>
-          <p id="progress-accuracy-help" className={styles.srOnly}>{t("accuracyHelp")}</p>
+          <span>{t("accuracy")}</span>
+          <strong>{percent(summary.accuracy)}</strong>
+          <p>{t("accuracyHelp")}</p>
         </article>
         <article className={styles.stat}>
-          <span>{t("unanswered")}</span>
-          <strong aria-describedby="progress-unanswered-help">{formatNumber(summary.unanswered, locale)}</strong>
-          <p id="progress-unanswered-help" className={styles.srOnly}>{t("unansweredHelp")}</p>
+          <span>{t("theoryAverage")}</span>
+          <strong>{percent(summary.theory.percentage)}</strong>
+          <p>{summary.theory.assessed > 0
+            ? t("theoryAverageHelp", { awarded: formatNumber(summary.theory.awarded, locale), maximum: formatNumber(summary.theory.maximum, locale), count: summary.theory.assessed })
+            : t("theoryAverageEmpty")}</p>
         </article>
       </section>
 
@@ -148,40 +148,22 @@ async function ProgressBody({
         <section className={styles.panel}>
           <h2>{t("subjectsTitle")}</h2>
           <p className={styles.note}>{t("subjectsNote")}</p>
-          <p className={styles.meta}>
-            {summary.assessment.scored === 0
-              ? t("assessmentEmpty")
-              : t("assessmentSummary", { correct: summary.assessment.correct, scored: summary.assessment.scored, value: assessmentValue })}
-          </p>
-          {summary.theory.assessed > 0 ? (
-            <p className={styles.meta}>
-              {t("theorySummary", { awarded: formatNumber(summary.theory.awarded, locale), maximum: formatNumber(summary.theory.maximum, locale), value: percent(summary.theory.percentage), count: summary.theory.assessed })}
-            </p>
-          ) : null}
           {summary.theory.awaiting > 0 ? <p className={styles.note}>{t("theoryAwaiting", { count: summary.theory.awaiting })}</p> : null}
           <div className={styles.panelBody} tabIndex={0} role="region" aria-label={t("subjectsTitle")}>
-          {summary.subjects.length === 0 ? <p className={styles.note}>{t("subjectsEmpty")}</p> : summary.subjects.map((item) => {
-            const assessed = item.assessmentScored > 0;
-            const value = item.assessmentAccuracy === null ? t("none") : t("percent", { value: formatNumber(item.assessmentAccuracy, locale) });
-            return (
+          {summary.subjects.length === 0 ? <p className={styles.note}>{t("subjectsEmpty")}</p> : summary.subjects.map((item) => (
               <div key={item.id} className={styles.barRow}>
                 <span>{item.name}</span>
-                {assessed ? (
-                  <div className={styles.barTrack} role="img" aria-label={t("subjectBar", { subject: item.name, value })}>
-                    <div className={styles.bar} style={{ width: `${Math.max(0, Math.min(100, item.assessmentAccuracy ?? 0))}%` }} />
-                  </div>
-                ) : null}
-                {assessed || item.theoryAssessed === 0 ? (
-                  <p className={styles.meta}>{assessed ? t("subjectMeta", { correct: item.assessmentCorrect, scored: item.assessmentScored, value }) : t("subjectNoAssessment")}</p>
+                {item.assessmentScored > 0 ? (
+                  <SubjectBar label={t("subjectObjective", { correct: item.assessmentCorrect, scored: item.assessmentScored })} value={percent(item.assessmentAccuracy)} width={item.assessmentAccuracy} />
                 ) : null}
                 {item.theoryAssessed > 0 ? (
-                  <p className={styles.meta}>{t("subjectTheory", { awarded: formatNumber(item.theoryAwarded, locale), maximum: formatNumber(item.theoryMaximum, locale), value: percent(item.theoryPercentage) })}</p>
+                  <SubjectBar theory label={t("subjectTheory", { awarded: formatNumber(item.theoryAwarded, locale), maximum: formatNumber(item.theoryMaximum, locale) })} value={percent(item.theoryPercentage)} width={item.theoryPercentage} />
                 ) : null}
+                {item.assessmentScored === 0 && item.theoryAssessed === 0 ? <p className={styles.meta}>{t("subjectNoAssessment")}</p> : null}
                 {item.theoryAwaiting > 0 ? <p className={styles.note}>{t("subjectTheoryAwaiting", { count: item.theoryAwaiting })}</p> : null}
                 <p className={styles.note}>{t("subjectLearning", { scored: item.scored, unanswered: item.unanswered })}</p>
               </div>
-            );
-          })}
+          ))}
           </div>
         </section>
 
@@ -209,15 +191,28 @@ async function ProgressBody({
       </div>
 
       <ProgressHistoryPanel
-        key={`${mode}:${subject}:${page}:${hidden}:${history.offset}`}
+        key={`${mode}:${subject}:${page}:${view}:${history.offset}`}
         history={history}
         mode={mode}
         subject={subject}
         page={page}
-        hidden={hidden}
+        view={view}
+        unread={unread}
         subjects={summary.subjects.map((item) => ({ id: item.id, name: item.name, slug: item.slug }))}
         fixture={fixture}
       />
+    </div>
+  );
+}
+
+/** The same words for everyone: the label says which kind of work the percentage belongs to. */
+function SubjectBar({ label, value, width, theory = false }: { label: string; value: string; width: number | null; theory?: boolean }) {
+  return (
+    <div className={styles.barLine}>
+      <p><span>{label}</span><strong>{value}</strong></p>
+      <div className={styles.barTrack} aria-hidden="true">
+        <div className={theory ? styles.barTheory : styles.bar} style={{ width: `${Math.max(0, Math.min(100, width ?? 0))}%` }} />
+      </div>
     </div>
   );
 }

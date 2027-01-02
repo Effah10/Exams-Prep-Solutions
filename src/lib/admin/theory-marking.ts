@@ -1,47 +1,12 @@
 /** Manual theory marking: filters, payload parsing and mark checks. Pure — safe for client and server. */
 
+import { parseSubmissionState, type SubmissionState } from "./theory-submissions.ts";
 import { parseNodes } from "../student/past-papers/parse.ts";
 import type { TheoryAnswerNode } from "../student/past-papers/types.ts";
 
 export const THEORY_MARKING_STATUSES = ["awaiting", "in_progress", "marked"] as const;
 export type TheoryMarkingStatus = (typeof THEORY_MARKING_STATUSES)[number];
-export const THEORY_MARKING_PAGE_SIZE = 20;
 export const THEORY_COMMENT_MAX = 1000;
-const MAX_PAGE = 5000;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export type TheoryMarkingFilters = {
-  subject: string;
-  paper: string;
-  status: TheoryMarkingStatus | "";
-  page: number;
-};
-
-export function parseTheoryMarkingFilters(params: Record<string, string | string[] | undefined>): TheoryMarkingFilters {
-  const one = (key: string) => {
-    const value = params[key];
-    return (Array.isArray(value) ? value[0] : value)?.trim() ?? "";
-  };
-  const status = one("status");
-  const page = /^\d{1,6}$/.test(one("page")) ? Number(one("page")) : 1;
-  return {
-    subject: UUID.test(one("subject")) ? one("subject").toLowerCase() : "",
-    paper: UUID.test(one("paper")) ? one("paper").toLowerCase() : "",
-    status: (THEORY_MARKING_STATUSES as readonly string[]).includes(status) ? (status as TheoryMarkingStatus) : "",
-    page: Math.min(Math.max(page, 1), MAX_PAGE),
-  };
-}
-
-/** Page 1 is omitted so filter links stay canonical. */
-export function theoryMarkingQuery(filters: TheoryMarkingFilters, page = filters.page) {
-  const params = new URLSearchParams();
-  if (filters.subject) params.set("subject", filters.subject);
-  if (filters.paper) params.set("paper", filters.paper);
-  if (filters.status) params.set("status", filters.status);
-  if (page > 1) params.set("page", String(page));
-  const query = params.toString();
-  return query ? `?${query}` : "";
-}
 
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
@@ -65,84 +30,13 @@ function status(value: unknown): TheoryMarkingStatus {
   return value === "marked" || value === "in_progress" ? value : "awaiting";
 }
 
-export type TheoryQueueItem = {
-  attemptId: string;
-  studentName: string;
-  subjectName: string;
-  paperTitle: string | null;
-  paperYear: number | null;
-  autoSubmitted: boolean;
-  submittedAt: string | null;
-  selected: number;
-  answered: number;
-  unanswered: number;
-  markingStatus: TheoryMarkingStatus;
-  awardedTotal: number | null;
-  maximumTotal: number | null;
-  percentage: number | null;
-};
-
-export type TheoryQueue = {
-  total: number;
-  page: number;
-  pageCount: number;
-  limit: number;
-  counts: Record<TheoryMarkingStatus, number>;
-  subjects: { id: string; name: string }[];
-  papers: { id: string; subjectId: string; title: string | null; year: number | null }[];
-  items: TheoryQueueItem[];
-};
-
-export function parseTheoryQueue(raw: unknown, page: number): TheoryQueue | null {
-  const row = record(raw);
-  if (!row || !Array.isArray(row.items)) return null;
-  const limit = count(row.limit) || THEORY_MARKING_PAGE_SIZE;
-  const total = count(row.total);
-  const counts = record(row.counts);
-  return {
-    total,
-    page,
-    limit,
-    pageCount: Math.max(1, Math.ceil(total / limit)),
-    counts: { awaiting: count(counts?.awaiting), in_progress: count(counts?.inProgress), marked: count(counts?.marked) },
-    subjects: (Array.isArray(row.subjects) ? row.subjects : []).flatMap((value) => {
-      const item = record(value);
-      return item && typeof item.id === "string" ? [{ id: item.id, name: text(item.name) ?? "—" }] : [];
-    }),
-    papers: (Array.isArray(row.papers) ? row.papers : []).flatMap((value) => {
-      const item = record(value);
-      return item && typeof item.id === "string"
-        ? [{ id: item.id, subjectId: typeof item.subjectId === "string" ? item.subjectId : "", title: text(item.title), year: num(item.year) }]
-        : [];
-    }),
-    items: row.items.flatMap((value) => {
-      const item = record(value);
-      if (!item || typeof item.attemptId !== "string") return [];
-      return [{
-        attemptId: item.attemptId,
-        studentName: text(item.studentName) ?? "—",
-        subjectName: text(item.subjectName) ?? "—",
-        paperTitle: text(item.paperTitle),
-        paperYear: num(item.paperYear),
-        autoSubmitted: item.attemptStatus === "auto_submitted",
-        submittedAt: text(item.submittedAt),
-        selected: count(item.selected),
-        answered: count(item.answered),
-        unanswered: count(item.unanswered),
-        markingStatus: status(item.markingStatus),
-        awardedTotal: num(item.awardedTotal),
-        maximumTotal: num(item.maximumTotal),
-        percentage: num(item.percentage),
-      }];
-    }),
-  };
-}
-
 export type MarkScheme = {
   mode: "parts" | "whole" | "unconfigured" | "conflict";
   maximum: number | null;
   questionMaximum: number | null;
   targets: { key: string; label: string | null; maximum: number }[];
+  /** Where the marks come from; "recorded" when the paper itself has them. */
+  source: string;
 };
 
 export type GuidePoint = { pointText: string; marks: number | null; partLabel: string | null };
@@ -158,6 +52,23 @@ export type MarkingQuestion = {
   comment: string;
   contentChanged: boolean;
   guide: GuidePoint[];
+  ai: AiQuestionAssessment | null;
+};
+
+export type AiPartNote = { key: string; feedback: string | null; mistakes: string | null; improvement: string | null; correctAnswer: string | null };
+
+/** What the AI worker stored for one answer. */
+export type AiQuestionAssessment = {
+  status: string;
+  reason: string | null;
+  flags: string[];
+  willRetry: boolean;
+  calls: number;
+  unanswered: boolean;
+  referenceSource: string | null;
+  approvedGuide: boolean;
+  summary: string | null;
+  parts: AiPartNote[];
 };
 
 export type AssessmentIssue = { code: string; attemptQuestionId: string | null };
@@ -195,6 +106,9 @@ export type TheoryAssessmentDetail = {
     updatedByName: string | null;
   };
   issues: AssessmentIssue[];
+  state: SubmissionState;
+  markedByAi: boolean;
+  holdReason: string | null;
   questions: MarkingQuestion[];
 };
 
@@ -208,7 +122,7 @@ export function parseScheme(raw: unknown): MarkScheme {
       ? [{ key: typeof item.key === "string" ? item.key : "", label: text(item.label), maximum }]
       : [];
   });
-  return { mode, maximum: num(row?.maximum), questionMaximum: num(row?.questionMaximum), targets: mode === "unconfigured" ? [] : targets };
+  return { mode, maximum: num(row?.maximum), questionMaximum: num(row?.questionMaximum), targets: mode === "unconfigured" ? [] : targets, source: text(row?.source) ?? "recorded" };
 }
 
 function parseMarks(raw: unknown): Record<string, number> {
@@ -218,6 +132,27 @@ function parseMarks(raw: unknown): Record<string, number> {
     const parsed = num(value);
     return parsed === null ? [] : [[key, parsed]];
   }));
+}
+
+function parseAi(raw: unknown): AiQuestionAssessment | null {
+  const row = record(raw);
+  if (!row || typeof row.status !== "string") return null;
+  const detail = record(row.detail);
+  return {
+    status: row.status,
+    reason: text(row.reason),
+    flags: Array.isArray(row.flags) ? row.flags.map(String) : [],
+    willRetry: row.willRetry === true,
+    calls: count(row.calls),
+    unanswered: row.unanswered === true,
+    referenceSource: text(row.referenceSource),
+    approvedGuide: row.approvedGuide === true,
+    summary: text(detail?.summary),
+    parts: (Array.isArray(detail?.parts) ? detail.parts : []).flatMap((value) => {
+      const part = record(value);
+      return part ? [{ key: String(part.key ?? ""), feedback: text(part.feedback), mistakes: text(part.mistakes), improvement: text(part.improvement), correctAnswer: text(part.correctAnswer) }] : [];
+    }),
+  };
 }
 
 export function parseTheoryAssessment(raw: unknown): TheoryAssessmentDetail | null {
@@ -259,6 +194,9 @@ export function parseTheoryAssessment(raw: unknown): TheoryAssessmentDetail | nu
       updatedByName: text(assessment?.updatedByName),
     },
     issues: parseIssues(row.issues),
+    state: parseSubmissionState(row.state),
+    markedByAi: row.markedByAi === true,
+    holdReason: text(row.holdReason),
     questions: row.questions.flatMap((value) => {
       const item = record(value);
       if (!item || typeof item.attemptQuestionId !== "string") return [];
@@ -274,6 +212,7 @@ export function parseTheoryAssessment(raw: unknown): TheoryAssessmentDetail | nu
         marks: parseMarks(item.marks),
         comment: typeof item.comment === "string" ? item.comment : "",
         contentChanged: item.contentChanged === true,
+        ai: parseAi(item.ai),
         guide: (Array.isArray(item.guide) ? item.guide : []).flatMap((point) => {
           const entry = record(point);
           return entry && text(entry.pointText) ? [{ pointText: String(entry.pointText), marks: num(entry.marks), partLabel: text(entry.partLabel) }] : [];

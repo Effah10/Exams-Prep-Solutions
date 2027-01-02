@@ -39,6 +39,8 @@ import { findUnresolvedAnswerShapedGroups } from "@/lib/content/theory-guide-rep
 import { isUuid } from "@/lib/content/question-rules";
 import { parsePaperSourceClassification } from "@/lib/content/paper-source";
 import { isImportHarnessActive, loadHarnessDb } from "@/lib/import/harness-loader";
+import { downloadImportSource } from "@/lib/import/import-storage";
+import { listPaperDocuments } from "@/lib/import/reconcile-supabase";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 function harness() {
@@ -196,11 +198,34 @@ async function saveExamPaper(previous: ExamPaperFormState, formData: FormData, d
     return { error: "invalid", fieldErrors: { session: "sessionRequired" }, attempt };
   }
   if (error || typeof data !== "string") return { error: paperError(error), attempt };
+  const identityError = await savePaperIdentity(supabase, data, formData, draft);
+  if (identityError) return { error: identityError, attempt };
   refresh(data);
   if (String(formData.get("intent") ?? "") === "import") {
     redirect(`${adminRoutes.questionImport}?paper=${encodeURIComponent(data)}`);
   }
   redirect(`${papersHome()}/${data}?${paperQuery(formData, draft.id ? "saved" : "created")}`);
+}
+
+/** Source, candidate category and version live beside the structure, so each has its own checked operation. */
+async function savePaperIdentity(supabase: Client, paperId: string, formData: FormData, draft: ExamPaperDraft) {
+  if (!draft.id || !formData.has("examVersion")) return null;
+  const { data: current, error } = await supabase.from("exam_papers").select("structure, candidate_category, exam_version, source_classification").eq("id", paperId).maybeSingle();
+  if (error || !current) return "saveFailed" as const;
+  if ((current.candidate_category ?? "") !== draft.candidateCategory || (current.exam_version ?? "") !== draft.examVersion) {
+    const saved = await supabase.rpc("admin_set_exam_paper_profile", {
+      p_paper_id: paperId,
+      p_structure: current.structure,
+      p_candidate_category: draft.candidateCategory || null,
+      p_exam_version: draft.examVersion || null,
+    });
+    if (saved.error) return paperError(saved.error) ?? ("saveFailed" as const);
+  }
+  if (draft.sourceClassification && draft.sourceClassification !== current.source_classification) {
+    const source = await setExamPaperSourceAction({ paperIds: [paperId], classification: draft.sourceClassification });
+    if (!source.ok) return source.error === "permission" ? ("permission" as const) : ("saveFailed" as const);
+  }
+  return null;
 }
 
 function paperQuery(formData: FormData, notice: string) {
@@ -795,12 +820,26 @@ export async function previewPaperStructureRecoveryAction(
 ): Promise<StructureRecoveryActionResult> {
   const paperId = formData.get("paperId");
   const file = formData.get("file");
-  if (!isUuid(paperId) || !(file instanceof File) || file.size === 0) return { error: "invalid" };
-  if (file.size > MAX_DOCX_BYTES) return { error: "fileTooLarge" };
+  const documentId = formData.get("documentId");
+  if (!isUuid(paperId)) return { error: "invalid" };
+  if (!documentId && (!(file instanceof File) || file.size === 0)) return { error: "invalid" };
+  if (file instanceof File && file.size > MAX_DOCX_BYTES) return { error: "fileTooLarge" };
   const supabase = await client("content.edit");
   if (!supabase) return { error: "permission" };
 
-  const bytes = new Uint8Array(await file.arrayBuffer());
+  let bytes: Uint8Array;
+  if (documentId) {
+    // Only a document that was imported for this paper, read through the administrator's own access.
+    if (!(await listPaperDocuments(supabase, String(paperId))).some((document) => document.id === documentId)) return { error: "invalid" };
+    const { data: batch } = await supabase.from("import_batches").select("storage_path").eq("id", String(documentId)).maybeSingle();
+    try {
+      bytes = await downloadImportSource(String(batch?.storage_path));
+    } catch {
+      return { error: "extractFailed" };
+    }
+  } else {
+    bytes = new Uint8Array(await (file as File).arrayBuffer());
+  }
   const { data: paperRow } = await supabase.from("exam_papers").select("paper_type").eq("id", paperId).maybeSingle();
   const extracted = extractPaperDocx(bytes, { declaredKind: paperRow?.paper_type === "theory" ? "theory" : undefined });
   if (extracted.status !== "ok") return { error: "extractFailed", detail: extracted.message };

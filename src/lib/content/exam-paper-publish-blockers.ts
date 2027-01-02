@@ -3,9 +3,17 @@ import {
   type ExamPaperPublishBlocker,
   type ExamPaperQuestionProblem,
   type ExamPaperQuestionReason,
+  type ImportPublicationBlocker,
 } from "./exam-paper-rules.ts";
 
 const DEFAULT_PAPERS_HOME = "/admin/exam-papers";
+
+const IMPORT_REASONS: Record<ImportPublicationBlocker["reason"], string> = {
+  pending: "Imported questions need a decision",
+  not_attached: "Imported questions were saved but are not on this paper",
+  exclusion_reason: "Skipped import questions need a reason",
+  wrong_component: "Imported questions belong to the other paper type",
+};
 
 export type PublishBlockerMemberMeta = {
   questionType?: "objective" | "theory" | string | null;
@@ -17,6 +25,7 @@ export type StructuredPublishBlocker = ExamPaperPublishBlocker & {
   questionType?: string | null;
   displayOrder?: number | null;
   sourceNumber?: number | null;
+  action?: "resolve_imports";
 };
 
 const THEORY_REVIEW_REASONS = new Set([
@@ -135,6 +144,7 @@ export function questionFixHref(
 }
 
 export function detailFixHref(paperId: string, field: string, papersHome: string = DEFAULT_PAPERS_HOME): string {
+  if (field === "questionSelectionRule") return `${papersHome}/${paperId}?tab=details#paper-sections`;
   return `${papersHome}/${paperId}?tab=details&edit=1#${field}`;
 }
 
@@ -152,7 +162,7 @@ export function groupProblemsByReason(problems: ExamPaperQuestionProblem[]): Map
 /** Build the same blocker list the publish UI and failed publish action share. */
 export function buildPublicationBlockers(input: {
   paperId: string;
-  publication: Pick<ExamPaperPublication, "missingDetails" | "paperIssues" | "problems" | "memberCount">;
+  publication: Pick<ExamPaperPublication, "missingDetails" | "paperIssues" | "problems" | "memberCount" | "importBlockers">;
   memberMetaById?: ReadonlyMap<string, PublishBlockerMemberMeta>;
   papersHome?: string;
   /** Extra theory structure findings that the SQL check may not yet report. */
@@ -191,6 +201,23 @@ export function buildPublicationBlockers(input: {
     });
   }
 
+  // One line per document and reason. The page lists the questions and what to do with each.
+  const imports = new Map<string, ImportPublicationBlocker[]>();
+  for (const item of input.publication.importBlockers ?? []) {
+    const key = `${item.batchId}:${item.reason}`;
+    imports.set(key, [...(imports.get(key) ?? []), item]);
+  }
+  for (const items of imports.values()) {
+    const numbers = items.map((item) => `Q${item.number}`);
+    blockers.push({
+      kind: "paper",
+      reasonCode: `import_${items[0].reason}`,
+      reason: `${IMPORT_REASONS[items[0].reason]}${items[0].filename ? ` (${items[0].filename})` : ""}: ${numbers.slice(0, 8).join(", ")}${numbers.length > 8 ? ` and ${numbers.length - 8} more` : ""}`,
+      href: `${papersHome}/${input.paperId}?tab=questions&memberFilter=attention#import-problems`,
+      action: "resolve_imports",
+    });
+  }
+
   const problems = input.publication.problems ?? [];
   if (problems.length) {
     const summary = `${problems.length} of ${input.publication.memberCount} questions need attention`;
@@ -224,10 +251,10 @@ export function buildPublicationBlockers(input: {
 }
 
 export function publicationHasBlockingIssues(
-  publication: Pick<ExamPaperPublication, "missingDetails" | "paperIssues" | "problems" | "publishable">,
+  publication: Pick<ExamPaperPublication, "missingDetails" | "paperIssues" | "problems" | "publishable" | "importBlockers">,
 ): boolean {
   if (publication.missingDetails.length) return true;
-  if (publication.problems.length) return true;
+  if (publication.problems.length || publication.importBlockers?.length) return true;
   return publication.paperIssues.some((issue) => issue !== "confirm_questions");
 }
 

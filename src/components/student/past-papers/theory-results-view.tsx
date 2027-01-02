@@ -2,15 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
+import { ArrowLeft } from "lucide-react";
 
-import { TheoryPartTree, TheoryStem } from "@/components/content/theory-question-content";
 import { StudentExamWatermark, studentExamWatermarkHost } from "@/components/student/exam/student-exam-watermark";
 import { TheoryAutoStatus } from "@/components/student/past-papers/theory-auto-status";
+import { TheoryFeedbackQuestion, TheoryMarkBadge, TheoryPracticeNotice } from "@/components/student/past-papers/theory-feedback-view";
 import { CompletionCelebration } from "@/components/student/results/completion-celebration";
 import { StudentBreadcrumb } from "@/components/student/student-breadcrumb";
+import { Button } from "@/components/ui/button";
 import { useStudentResultsUnread } from "@/components/student/results/results-unread-provider";
 import { buildResolveAssetUrl } from "@/lib/content/eps-assets";
 import type { TheoryAutoStudentState } from "@/lib/student/past-papers/auto-state";
+import type { TheoryFeedback } from "@/lib/student/past-papers/theory-feedback";
 import {
   theoryPastPaperCounts,
   theoryQuestionIncluded,
@@ -23,18 +26,11 @@ import { markResultViewedAction } from "@/lib/student/results/viewed-actions";
 import { cn } from "@/utils/cn";
 
 import styles from "@/components/student/practice/practice.module.css";
+import feedbackStyles from "./theory-feedback.module.css";
 
-function responseLines(question: TheoryPastPaperQuestion) {
-  return question.question.nodes
-    .filter((node) => node.answerable)
-    .map((node) => ({
-      key: node.key || question.attemptQuestionId,
-      label: node.label,
-      prompt: node.prompt,
-      text: question.responses[node.key]?.text.trim() ?? "",
-      awarded: question.result?.marks[node.key] ?? null,
-      maximum: node.marks,
-    }));
+/** A required question counts as omitted when any of its answer spaces is empty. */
+function hasEmptyAnswer(question: TheoryPastPaperQuestion) {
+  return question.question.nodes.some((node) => node.answerable && !question.responses[node.key]?.text.trim());
 }
 
 export function TheoryResultsView({
@@ -44,6 +40,7 @@ export function TheoryResultsView({
   backLabel,
   watermarkName,
   autoMarking = null,
+  feedback = null,
   titleOverride,
   breadcrumbItems,
   persistCelebrate = false,
@@ -55,6 +52,8 @@ export function TheoryResultsView({
   backLabel?: string;
   watermarkName?: string;
   autoMarking?: TheoryAutoStudentState | null;
+  /** Explanations and model answers; only present once the result is released. */
+  feedback?: TheoryFeedback | null;
   titleOverride?: string;
   breadcrumbItems?: { label: string; href?: string }[];
   persistCelebrate?: boolean;
@@ -74,20 +73,27 @@ export function TheoryResultsView({
   );
   const counts = theoryPastPaperCounts(session.questions);
   const { refresh: refreshUnread } = useStudentResultsUnread();
-  const [liveAuto, setLiveAuto] = useState(autoMarking);
   const [celebrateOpen, setCelebrateOpen] = useState(false);
   const [submittedOpen, setSubmittedOpen] = useState(false);
   const markedViewed = useRef(false);
-  const onAutoChange = useCallback((next: TheoryAutoStudentState) => setLiveAuto(next), []);
   const when = (value: string | null) => (value ? format.dateTime(new Date(value), { dateStyle: "medium", timeStyle: "short" }) : null);
   const submitted = when(session.submittedAt);
   const assessment = session.assessment?.status === "marked" ? session.assessment : null;
   const markedOn = assessment ? when(assessment.assessedAt) : null;
-  const auto = liveAuto ?? autoMarking;
-  const omittedRequired = submittedQuestions.filter((question) => {
-    const lines = responseLines(question);
-    return question.required && lines.some((line) => !line.text);
-  }).length;
+  const feedbackById = new Map(assessment ? feedback?.questions.map((item) => [item.attemptQuestionId, item]) : []);
+  const cards = submittedQuestions.map((question, index) => {
+    const detail = feedbackById.get(question.attemptQuestionId) ?? null;
+    const result = assessment ? question.result ?? null : null;
+    return {
+      question,
+      detail,
+      number: question.question.sourceNumber ?? index + 1,
+      awarded: result?.awarded ?? null,
+      maximum: result?.maximum ?? detail?.maximum ?? null,
+      comment: result?.comment ?? null,
+    };
+  });
+  const omittedRequired = submittedQuestions.filter((question) => question.required && hasEmptyAnswer(question)).length;
 
   const markViewedOnce = useCallback(() => {
     if (markedViewed.current || !assessment) return;
@@ -189,9 +195,20 @@ export function TheoryResultsView({
           {omittedRequired > 0 ? (
             <p>{t("submittedOmittedRequired", { count: omittedRequired })}</p>
           ) : null}
+          <ul className={feedbackStyles.overview} aria-label={t("feedback.overviewLabel")} data-testid="theory-marks-overview">
+            {cards.map((card) => card.awarded !== null && card.maximum !== null ? (
+              <li key={card.question.attemptQuestionId}>
+                <a href={`#theory-question-${card.number}`}>
+                  {t("questionLabel", { number: card.number })}
+                  <TheoryMarkBadge awarded={card.awarded} maximum={card.maximum} />
+                </a>
+              </li>
+            ) : null)}
+          </ul>
+          {feedback ? <TheoryPracticeNotice feedback={feedback} /> : null}
         </section>
-      ) : auto ? (
-        <TheoryAutoStatus key={session.attemptId} attemptId={session.attemptId} initial={auto} onChange={onAutoChange} />
+      ) : autoMarking ? (
+        <TheoryAutoStatus key={session.attemptId} attemptId={session.attemptId} initial={autoMarking} />
       ) : (
         <section className={styles.awaiting} data-testid="theory-awaiting">
           <h2>{session.status === "auto_submitted" ? t("autoSubmitted") : t("submittedState")}</h2>
@@ -204,79 +221,29 @@ export function TheoryResultsView({
       )}
 
       <ol className={styles.responseList}>
-        {submittedQuestions.map((question, index) => {
-          const autoQuestion = auto?.questions.find((item) => item.attemptQuestionId === question.attemptQuestionId) ?? null;
-          const result = assessment ? question.result ?? null : null;
-          const released = autoQuestion?.state === "released" ? autoQuestion : null;
-          const awarded = result?.awarded ?? released?.awarded ?? null;
-          const maximum = result?.maximum ?? released?.maximum ?? question.question.marks;
-          const feedback = result?.comment ?? released?.feedback ?? null;
-          const feedbackKnown = Boolean(result || released);
-          const lines = responseLines(question);
-          const sourceNumber = question.question.sourceNumber ?? index + 1;
-          return (
-            <li
-              key={question.attemptQuestionId}
-              className={cn(styles.responseCard, watermarkName && studentExamWatermarkHost)}
-              data-testid="theory-result-card"
-              data-source-number={sourceNumber}
-            >
-              {watermarkName ? <StudentExamWatermark name={watermarkName} /> : null}
-              <div className={styles.questionSurface}>
-                <div className={styles.responseHead}>
-                  <h2 className={styles.responseTitle}>{t("questionLabel", { number: sourceNumber })}</h2>
-                  {awarded !== null && maximum !== null ? (
-                    <span className={styles.resultMarks}>{t("assessed.questionMarks", { awarded: format.number(awarded), maximum: format.number(maximum) })}</span>
-                  ) : autoQuestion?.state === "review" ? (
-                    <span className={styles.resultMarks}>{t("auto.pendingReview")}</span>
-                  ) : autoQuestion?.state === "queued" || autoQuestion?.state === "marking" ? (
-                    <span className={styles.resultMarks}>{t("auto.phase.marking")}</span>
-                  ) : null}
-                </div>
-
-                {released?.provisional ? <p className={styles.theoryLabel}>{t("auto.provisionalMarks")}</p> : null}
-                <div className={styles.questionBlock}>
-                  <p className={styles.theoryLabel}>{t("questionPrompt")}</p>
-                  <TheoryStem stem={question.question.questionText} nodes={question.question.nodes} className={styles.questionPrompt} resolveAssetUrl={resolveAssetUrl} />
-                </div>
-
-                <TheoryPartTree
-                  nodes={question.question.nodes}
-                  classNames={{ part: styles.theoryReviewPart, label: styles.theoryLabel, prompt: styles.partPrompt }}
-                  resolveAssetUrl={resolveAssetUrl}
-                  renderAnswer={(node) => {
-                    if (!node.answerable) return null;
-                    const line = lines.find((item) => item.key === (node.key || question.attemptQuestionId));
-                    if (!line) return null;
-                    return (
-                      <div className={styles.answerBlock}>
-                        <p className={styles.theoryLabel}>{t("yourAnswer")}</p>
-                        <p className={styles.responseText}>{line.text || t("noResponse")}</p>
-                        {result && line.awarded !== null && line.maximum !== null ? (
-                          <p className={styles.partResult}>{t("assessed.partMarks", { awarded: format.number(line.awarded), maximum: format.number(line.maximum) })}</p>
-                        ) : null}
-                      </div>
-                    );
-                  }}
-                />
-
-                {feedback ? (
-                  <div className={styles.markerComment}>
-                    <p className={styles.theoryLabel}>{t("assessed.comment")}</p>
-                    <p className={styles.responseText}>{feedback}</p>
-                  </div>
-                ) : feedbackKnown && (result || released) ? (
-                  <div className={styles.markerComment}>
-                    <p className={styles.theoryLabel}>{t("assessed.comment")}</p>
-                    <p className={styles.responseText}>{t("assessed.noComment")}</p>
-                  </div>
-                ) : null}
-              </div>
-            </li>
-          );
-        })}
+        {cards.map(({ question, detail, number, awarded, maximum, comment }) => (
+          <li
+            key={question.attemptQuestionId}
+            className={cn(styles.responseCard, watermarkName && studentExamWatermarkHost)}
+            data-testid="theory-result-card"
+            data-source-number={number}
+          >
+            {watermarkName ? <StudentExamWatermark name={watermarkName} /> : null}
+            <TheoryFeedbackQuestion
+              number={number}
+              questionText={question.question.questionText}
+              nodes={question.question.nodes}
+              responses={question.responses}
+              feedback={detail}
+              awarded={awarded}
+              maximum={maximum}
+              comment={comment}
+              resolveAssetUrl={resolveAssetUrl}
+            />
+          </li>
+        ))}
       </ol>
-      <p><a href={backHref}>{backLabel ?? t("backToPapers")}</a></p>
+      <div className={styles.actions}><Button href={backHref} variant="secondary"><ArrowLeft size={16} aria-hidden="true" />{backLabel ?? t("backToPapers")}</Button></div>
 
       {assessment ? (
         <CompletionCelebration

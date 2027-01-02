@@ -23,6 +23,7 @@ import {
   theoryPastPaperCounts,
   theoryQuestionAnswered,
   theoryQuestionIncluded,
+  theoryChoiceGroup,
   theorySelectionTarget,
   type TheoryAnswerNode,
   type TheoryPastPaperQuestion,
@@ -175,7 +176,13 @@ function TheoryPastPaperSessionBody({
     .filter((question) => question.required)
     .map((question, position) => String(question.question.sourceNumber ?? position + 1));
   const requiredList = requiredNumbers.length ? new Intl.ListFormat(locale, { type: "conjunction" }).format(requiredNumbers) : "";
-  const ruleText = session.paper.questionSelectionRule === "answer_any"
+  const groups = session.paper.questionSelectionConfig?.groups ?? [];
+  const ruleText = groups.length
+    ? [
+        ...(requiredNumbers.length ? [t("selectionCompulsory", { count: requiredNumbers.length, numbers: requiredList })] : []),
+        ...groups.map((group) => t("selectionFromSection", { section: group.label, count: group.pick, total: group.questionIds.length })),
+      ].join(" ")
+    : session.paper.questionSelectionRule === "answer_any"
     ? t("selectionAnswerAny", { count: selectionTarget, total: session.questions.length })
     : session.paper.questionSelectionRule === "required_plus_any"
       ? t(requiredNumbers.length > 1 ? "selectionRequiredMany" : "selectionRequiredOne", {
@@ -186,6 +193,11 @@ function TheoryPastPaperSessionBody({
 
   function chooseQuestion(question: TheoryPastPaperQuestion, selected: boolean) {
     if (!choosesQuestions || question.required || finishing) return;
+    const group = theoryChoiceGroup(session, question.question.questionId);
+    if (selected && !theoryQuestionIncluded(question) && group && group.selected >= group.pick) {
+      setError(t("selectionSectionLimit", { count: group.pick, section: group.label }));
+      return;
+    }
     if (selected && !theoryQuestionIncluded(question) && counts.selected >= selectionTarget) {
       setError(t("selectionLimit", { count: selectionTarget }));
       return;
@@ -209,7 +221,7 @@ function TheoryPastPaperSessionBody({
           ...latest,
           questions: latest.questions.map((item) => item.attemptQuestionId === question.attemptQuestionId ? { ...item, included: !selected } : item),
         }));
-        setError(result.code === "selection_limit" ? t("selectionLimit", { count: selectionTarget }) : t("errors.selection"));
+        setError(result.code === "selection_limit" ? group ? t("selectionSectionLimit", { count: group.pick, section: group.label }) : t("selectionLimit", { count: selectionTarget }) : t("errors.selection"));
       }
     }).catch(() => {
       setSession(latest => ({

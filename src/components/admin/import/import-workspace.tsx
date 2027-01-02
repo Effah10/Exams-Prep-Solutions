@@ -2242,6 +2242,7 @@ function PublishSummary({ issues, entries, busy, readyCount, canSave, paperHref,
     const key: IssueGroupKey = code === "needs_review" && entry.status === "ready" ? "unsaved_ready" : code;
     groups.set(key, [...(groups.get(key) ?? []), entry.item.id]);
   }
+  const importIssues = issues.filter((issue) => issue.itemId && issue.batchId && issue.kind && issue.reason);
   const ordered = (["unsaved_ready", "needs_review", "unconfirmed", "explanation", "not_publishable"] as const).filter((key) => groups.has(key));
   const detailCount = ordered.reduce((sum, key) => sum + groups.get(key)!.length, 0);
   const paperText = (issue: PublishIssue) =>
@@ -2260,14 +2261,12 @@ function PublishSummary({ issues, entries, busy, readyCount, canSave, paperHref,
         </button>
       </div>
       <ul className={styles.summaryList}>
-        {issues.map((issue) => issue.itemId && issue.batchId && issue.kind && issue.reason ? (
-          <li key={issue.itemId}>
-            <Link href={`${adminRoutes.questionImport}/${issue.batchId}?item=${issue.itemId}`}>
-              {publicationT("importPublicationItem", { kind: publicationT(`types.${issue.kind}`), number: issue.number ?? 0 })}
-            </Link>{" "}
-            {publicationT(`importPublicationReason.${issue.reason}`)}
+        {importIssues.length ? (
+          <li data-testid="publish-import-problems">
+            <span>{publicationT("importProblemsCheck", { count: importIssues.length })}</span>
+            {paperHref ? <Link className={cn(paperStyles.btn, paperStyles.btnSecondary, styles.summaryAction)} href={`${paperHref}?tab=questions&memberFilter=attention#import-problems`}>{publicationT("resolveImports")}</Link> : null}
           </li>
-        ) : null)}
+        ) : null}
         {ordered.map((key) => {
           const count = groups.get(key)!.length;
           return (

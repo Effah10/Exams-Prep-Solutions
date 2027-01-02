@@ -70,6 +70,10 @@ export type ProgressHistoryItem = {
   percentage: number | null;
   theory: boolean;
   awaitingAssessment: boolean;
+  /** A full paper's theory part, beside its objective percentage. */
+  theoryPart?: { percentage: number | null } | null;
+  /** Removed from the normal list by the student. */
+  hidden?: boolean;
   /** Released past-paper result detail not yet opened. */
   resultUnread: boolean;
   /** Server sort key (release/submit). Prefer this over submittedAt for display order. */
@@ -203,6 +207,7 @@ export function parseProgressHistory(data: unknown): ProgressHistory | null {
   const items = row.items.flatMap((value) => {
     const item = record(value);
     if (!item || typeof item.id !== "string" || typeof item.learningMode !== "string") return [];
+    const part = record(item.theoryPart);
     const feedback: "instant" | "end" | null = item.feedbackMode === "instant" || item.feedbackMode === "end" ? item.feedbackMode : null;
     return [{
       id: item.id,
@@ -216,6 +221,8 @@ export function parseProgressHistory(data: unknown): ProgressHistory | null {
       percentage: accuracy(item.percentage),
       theory: item.questionType === "theory",
       awaitingAssessment: item.questionType === "theory" && item.assessmentStatus !== "marked",
+      theoryPart: part ? { percentage: part.status === "marked" ? accuracy(part.percentage) : null } : null,
+      hidden: item.hidden === true,
       resultUnread: item.resultUnread === true,
       href: progressResultsHref(item.learningMode, item.id),
     }];

@@ -1,5 +1,7 @@
 # Automatic theory marking
 
+> From migration 183, every theory paper is marked by AI without enabling it per question or paper. Where this document says otherwise, [theory-marking-stabilisation.md](theory-marking-stabilisation.md) applies. The environment and cron settings below are still correct.
+
 An admin enables automatic marking from the answer and marks already uploaded for a theory question. That action freezes authority into `theory_auto_guides` (criteria mode when typed marking points match the scheme; otherwise reference mode against approved suggestion text or `questions.model_answer`). A student submits. The submission is saved first. A database job then marks an eligible typed answer. A result that passes the structural checks is released without a per-answer Accept or Finalise click. Questions without an enabled guide, and answers that need a diagram, handwriting, or an attachment, stay on the marking screen.
 
 **Enable vs Hostinger switch:** Enable / Disable on admin screens only persist question guide settings. They do not change Hostinger env. `THEORY_AUTO_MARKING` remains the master switch for the worker. Ordinary admin UI shows processing as Active / Paused / Unavailable (same on both tabs), and shows question-guide readiness separately (“Questions need setup”). Env names, cron, and provider steps stay in this document.

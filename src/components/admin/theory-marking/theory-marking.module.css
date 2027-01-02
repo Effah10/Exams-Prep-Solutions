@@ -8,9 +8,14 @@
   color: var(--admin-navy-soft);
 }
 
+.subtle svg {
+  display: inline;
+  vertical-align: -0.15em;
+}
+
 .statusBadge[data-status="marked"] {
   background: var(--admin-green-soft);
-  color: var(--admin-green);
+  color: color-mix(in srgb, var(--admin-green) 65%, var(--admin-ink));
 }
 
 .subtle {
@@ -1195,4 +1200,260 @@
   color: var(--admin-ink);
   font-weight: 650;
   line-height: 1.4;
+}
+
+/* AI marking statuses */
+
+.countsFour {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.statusBadge[data-status="processing"] {
+  background: var(--admin-soft);
+  color: var(--admin-navy-soft);
+}
+
+.statusBadge[data-status="needs_attention"] {
+  background: var(--admin-amber-soft);
+  color: var(--admin-amber);
+}
+
+.statusBadge[data-status="failed"] {
+  background: var(--admin-danger-soft);
+  color: var(--admin-danger);
+}
+
+.countCard[data-status="processing"] {
+  border-left-color: var(--admin-navy-soft);
+}
+
+.countCard[data-status="needs_attention"] {
+  border-left-color: var(--admin-amber);
+}
+
+.countCard[data-status="failed"] {
+  border-left-color: var(--admin-danger);
+}
+
+.flag {
+  color: var(--admin-amber);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.9rem;
+}
+
+.rowButton {
+  min-height: 2.25rem;
+  padding: 0.3rem 0.75rem;
+  border: 1px solid var(--admin-border);
+  border-radius: 0.5rem;
+  background: var(--admin-surface);
+  color: var(--admin-ink);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rowButton:hover:not(:disabled) {
+  background: var(--admin-soft);
+}
+
+.rowButton:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.rowButton:focus-visible {
+  outline: 3px solid var(--admin-focus);
+  outline-offset: 2px;
+}
+
+.mobileItem {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.9rem 1rem;
+}
+
+.mobileName {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.aiPart {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 0.6rem;
+}
+
+.partScore {
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: 0.9rem;
+  font-weight: 750;
+}
+
+.aiNotes {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+}
+
+.aiNotes div {
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--admin-border);
+}
+
+.aiNotes dt {
+  color: var(--admin-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.aiNotes dd,
+.summary {
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.panelFacts {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.5rem 0 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--admin-border);
+}
+
+.panelFacts dt {
+  color: var(--admin-muted);
+  font-size: 0.78rem;
+}
+
+.panelFacts dd {
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: 0.9rem;
+}
+
+.draftQuestion {
+  display: grid;
+  gap: 0.7rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.9rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--admin-border);
+}
+
+.draftQuestion legend {
+  padding: 0;
+  color: var(--admin-ink);
+  font-weight: 750;
+}
+
+.lede {
+  max-width: 60rem;
+  margin: 0;
+  padding: 0.9rem 1rem;
+  color: var(--admin-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.allocationList {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.allocationList > li {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.9rem 0;
+  border-top: 1px solid var(--admin-border);
+}
+
+.allocationHead,
+.allocationFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+}
+
+.allocationFoot {
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--admin-border);
+}
+
+.allocationCheck {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.25rem;
+  max-width: 44rem;
+  color: var(--admin-ink);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.allocationCheck input {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.allocationText {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.allocationParts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.6rem 0.8rem;
+}
+
+.allocationParts label {
+  display: block;
+  margin-bottom: 0.2rem;
+  color: var(--admin-ink);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.allocationParts .markInput {
+  width: 4.5rem;
+}
+
+.allocationTotal {
+  margin: 0 0 0.6rem;
+  color: var(--admin-ink);
+  font-size: 0.875rem;
+  font-weight: 750;
+}
+
+@media (max-width: 720px) {
+  .countsFour {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

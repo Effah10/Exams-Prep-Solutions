@@ -12,6 +12,7 @@ import {
   loadRecentActivity,
   resolveStudentStudyAction,
 } from "@/lib/student/dashboard-data";
+import { loadPracticeLeague } from "@/lib/student/league/queries";
 import { rankingHref } from "@/lib/student/rankings/links";
 import { loadRankingPage, loadRankingSummary } from "@/lib/student/rankings/queries";
 import { loadMotivationSummary } from "@/lib/student/motivation/queries";
@@ -25,7 +26,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function StudentDashboardPage() {
   const { profile } = await requireStudent();
   const testing = paystackEnvironment() === "test" && await isApprovedBillingTester(profile.id);
-  const [summary, subjects, activity, unreadTicketCount, access, ranking, motivation] = await Promise.all([
+  const [summary, subjects, activity, unreadTicketCount, access, ranking, motivation, league] = await Promise.all([
     loadLearningSummary(profile.id),
     loadDashboardSubjects(profile.countryCode),
     loadRecentActivity(profile.id),
@@ -33,6 +34,7 @@ export default async function StudentDashboardPage() {
     loadStudentAccessSummary(profile.id, testing),
     loadRankingSummary(),
     loadMotivationSummary(),
+    loadPracticeLeague(),
   ]);
 
   const hasPins = subjects.status === "ok" && subjects.mode === "pinned";
@@ -48,7 +50,8 @@ export default async function StudentDashboardPage() {
     rankingData?.recent ??
     rankingData?.papers[0] ??
     null;
-  const boardResult = preferred
+  // The league takes the place of the paper leaderboard here, so its page is not read as well.
+  const boardResult = league ? null : preferred
     ? await loadRankingPage({
         subject: preferred.subjectSlug,
         paper: preferred.paperId,
@@ -57,7 +60,7 @@ export default async function StudentDashboardPage() {
         page: 1,
       })
     : await loadRankingPage({ subject: "", paper: "", cohort: "", period: "week", page: 1 });
-  const board = boardResult.status === "ok" ? boardResult.data.board : null;
+  const board = boardResult?.status === "ok" ? boardResult.data.board : null;
   const openHref = board
     ? rankingHref({
         subject: board.subjectSlug,
@@ -84,6 +87,7 @@ export default async function StudentDashboardPage() {
       ranking={rankingData}
       rankingBoard={board}
       rankingHref={openHref}
+      league={league}
       motivation={motivation.status === "ok" ? motivation.data : null}
     />
   );

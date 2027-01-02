@@ -50,8 +50,10 @@ function parseQuestionRangeSelection(
 export function ExamPaperStructureRecoveryPanel({
   paperId,
   members = [],
+  documents = [],
 }: {
   paperId: string;
+  documents?: { id: string; filename: string }[];
   members?: readonly RecoveryPanelMember[];
 }) {
   const t = useTranslations("admin.examPapers.structureRecovery");
@@ -74,7 +76,10 @@ export function ExamPaperStructureRecoveryPanel({
 
   const handlePreview = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const formData = new FormData(event.currentTarget);
+    startPreview(new FormData(event.currentTarget));
+  };
+
+  const startPreview = (formData: FormData) => {
     formData.set("paperId", paperId);
     setError(null);
     setAppliedCount(null);
@@ -193,12 +198,26 @@ export function ExamPaperStructureRecoveryPanel({
   };
 
   return (
-    <section className={styles.panel} data-testid="paper-structure-recovery">
+    <section id="recover-content" className={styles.panel} data-testid="paper-structure-recovery">
       <h2 className={styles.panelTitle}>{t("title")}</h2>
       <p className={styles.hint}>{t("description")}</p>
+      {documents.length ? (
+        <div className={styles.formFoot}>
+          {documents.slice(0, 3).map((document) => (
+            <button key={document.id} type="button" className={cn(styles.btn, styles.btnPrimary)} disabled={pending} onClick={() => {
+              const formData = new FormData();
+              formData.set("documentId", document.id);
+              startPreview(formData);
+            }}>
+              {t("useStored", { filename: document.filename })}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <form onSubmit={handlePreview} className={styles.formFoot}>
         <input
           type="file"
+          aria-label={t("chooseFile")}
           name="file"
           accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           required

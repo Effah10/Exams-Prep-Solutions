@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { PROGRESS_PAGE_SIZE, type ProgressMode } from "./links.ts";
+import { PROGRESS_PAGE_SIZE, type ProgressHistoryView, type ProgressMode } from "./links.ts";
 import { parseProgressHistory, parseProgressSummary, type ProgressHistory, type ProgressSummary } from "./parse.ts";
 
 export type ProgressLoad<T> = { status: "ok"; data: T } | { status: "unavailable" | "error" | "forbidden" };
@@ -28,34 +28,20 @@ export async function loadProgressHistory(input: {
   mode: ProgressMode;
   subjectId: string | null;
   page: number;
-  hidden?: boolean;
+  view?: ProgressHistoryView;
 }): Promise<ProgressLoad<ProgressHistory>> {
   try {
     const supabase = await createSupabaseServerClient();
-    const args = {
+    const { data, error } = await supabase.rpc("student_progress_history_view", {
       p_mode: input.mode,
       p_subject_id: input.subjectId,
       p_limit: PROGRESS_PAGE_SIZE,
       p_offset: (input.page - 1) * PROGRESS_PAGE_SIZE,
-      p_hidden: input.hidden === true,
-    };
-    const primary = await supabase.rpc("student_progress_history", args);
-    if (!primary.error) {
-      const parsed = parseProgressHistory(primary.data);
-      return parsed ? { status: "ok", data: parsed } : { status: "error" };
-    }
-    if ((primary.error.code === "PGRST202" || primary.error.code === "42883") && !input.hidden) {
-      const legacy = await supabase.rpc("student_progress_history", {
-        p_mode: args.p_mode,
-        p_subject_id: args.p_subject_id,
-        p_limit: args.p_limit,
-        p_offset: args.p_offset,
-      });
-      if (legacy.error) return { status: statusFrom(legacy.error) };
-      const parsed = parseProgressHistory(legacy.data);
-      return parsed ? { status: "ok", data: parsed } : { status: "error" };
-    }
-    return { status: statusFrom(primary.error) };
+      p_view: input.view ?? "all",
+    });
+    if (error) return { status: statusFrom(error) };
+    const parsed = parseProgressHistory(data);
+    return parsed ? { status: "ok", data: parsed } : { status: "error" };
   } catch {
     return { status: "error" };
   }

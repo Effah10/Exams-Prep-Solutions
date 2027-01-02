@@ -138,7 +138,6 @@ function fixturePaper(variant: string | undefined): ExamPaperRecord {
     status: "draft",
     firstPublishedAt: null,
     lastPublishedAt: null,
-    aiTheoryMarking: false,
     updatedAt: "2026-09-29T12:00:00Z",
     readiness: {
       ready: false,

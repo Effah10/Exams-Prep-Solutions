@@ -6,6 +6,7 @@ import { parseTheoryAutoConfig } from "@/lib/ai/theory-assessment/auto-config";
 import { runTheoryAutoWorker } from "@/lib/ai/theory-assessment/auto-server";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 180;
 
 function secretMatches(expected: string, provided: string) {
   const left = Buffer.from(expected);
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
   if (!config.rollout) return NextResponse.json({ claimed: 0, enabled: false });
   try {
     const result = await runTheoryAutoWorker("hostinger-cron");
-    return NextResponse.json({ claimed: result.claimed, enabled: result.enabled });
+    return NextResponse.json({ claimed: result.claimed, marked: result.marked, enabled: result.enabled });
   } catch {
     console.error("Theory marking worker could not complete a pass");
     return NextResponse.json({ error: "worker_unavailable" }, { status: 503 });

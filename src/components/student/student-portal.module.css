@@ -8,6 +8,9 @@
   --student-navy: #002b5b;
   --student-navy-deep: #001f42;
   --student-navy-soft: #123a66;
+  --student-action: #002b5b;
+  --student-action-hover: #123a66;
+  --student-link: #1d4f91;
   --student-ink: #12233f;
   --student-muted: #5b6b82;
   --student-border: #dde5f1;
@@ -55,6 +58,9 @@
   --student-navy: #0b1220;
   --student-navy-deep: #060b14;
   --student-navy-soft: #162033;
+  --student-action: #2f66ad;
+  --student-action-hover: #3b75c0;
+  --student-link: #9ec5f0;
   --student-ink: #e8eef8;
   --student-muted: #9aabc4;
   --student-border: #2a3548;
@@ -2159,7 +2165,7 @@
 
 .summaryTintBlue {
   background: #e8f1fb;
-  color: #1d4f91;
+  color: var(--student-link);
 }
 
 .summaryTintGreen {
@@ -2219,7 +2225,7 @@
 }
 
 .focusViewAll {
-  color: #1d4f91;
+  color: var(--student-link);
   font-size: 0.82rem;
   font-weight: 650;
   text-decoration: none;
@@ -2258,7 +2264,7 @@
   padding: 0.15rem 0.45rem;
   border-radius: 999px;
   background: #dbeafe;
-  color: #1d4f91;
+  color: var(--student-link);
   font-size: 0.68rem;
   letter-spacing: 0.04em;
 }
@@ -2270,7 +2276,7 @@
 
 .focusPanel .studyIcon {
   background: #dbeafe;
-  color: #1d4f91;
+  color: var(--student-link);
 }
 
 .dashLayout {
@@ -2337,7 +2343,7 @@
 }
 
 .activityViewAll {
-  color: #1d4f91;
+  color: var(--student-link);
   font-size: 0.82rem;
   font-weight: 650;
   text-decoration: none;
@@ -2383,7 +2389,7 @@
 }
 
 .dashLeaderboardLink {
-  color: #1d4f91;
+  color: var(--student-link);
   font-size: 0.82rem;
   font-weight: 650;
   text-decoration: none;

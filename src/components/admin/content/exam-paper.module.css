@@ -869,7 +869,7 @@ a.chip[data-active] {
 .statusBadge[data-status="published"] {
   border-color: color-mix(in srgb, var(--admin-green) 30%, var(--admin-border));
   background: var(--admin-green-soft);
-  color: var(--admin-green);
+  color: color-mix(in srgb, var(--admin-green) 65%, var(--admin-ink));
 }
 
 .statusBadge[data-status="archived"] {
@@ -1994,30 +1994,6 @@ a.chip[data-active] {
   color: var(--admin-muted);
 }
 
-.theoryCorrectionFields,
-.panel[data-testid="exam-theory-correction"] {
-  display: grid;
-  gap: 0.7rem;
-}
-
-.panel[data-testid="exam-theory-correction"] label {
-  display: grid;
-  gap: 0.25rem;
-  font-size: 0.86rem;
-  font-weight: 650;
-}
-
-.panel[data-testid="exam-theory-correction"] input[type="number"],
-.panel[data-testid="exam-theory-correction"] textarea {
-  min-height: 2.35rem;
-  border: 1px solid var(--admin-border);
-  border-radius: 0.55rem;
-  padding: 0.4rem 0.55rem;
-  background: var(--admin-surface);
-  color: inherit;
-  font: inherit;
-}
-
 .inlineCheck {
   display: flex;
   align-items: flex-start;
@@ -2028,7 +2004,60 @@ a.chip[data-active] {
 }
 
 .inlineCheck input {
-  margin-top: 0.15rem;
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin: 0.12rem 0 0;
+}
+
+.schemePanel > summary {
+  cursor: pointer;
+}
+
+.schemePanel > summary h2 {
+  display: inline;
+}
+
+.stickyFoot {
+  position: sticky;
+  bottom: -1.35rem;
+  z-index: 1;
+  margin: 0 -1.25rem -1.35rem;
+  padding: 0.85rem 1.25rem;
+  border-top: 1px solid var(--admin-border);
+  background: var(--admin-surface);
+}
+
+.removalFacts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.removalFacts dt {
+  color: var(--admin-muted);
+  font-size: 0.82rem;
+}
+
+.removalFacts dd {
+  margin: 0.1rem 0 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.removalDetails > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.removalDetails ul {
+  max-height: 14rem;
+  margin: 0.5rem 0 0;
+  padding-inline-start: 1.1rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: 0.88rem;
 }
 
 .requiredLegend {

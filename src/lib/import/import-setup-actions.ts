@@ -9,8 +9,10 @@ import {
   examStructureIssues,
   mathsPaper2Structure,
   type ExamStructure,
+  type SectionRow,
 } from "@/lib/content/exam-structure";
 import { proposeSelectionRules, recoverImportedInstructions, type SectionInstructionInput } from "@/lib/import/exam-instructions";
+import { isUuid } from "@/lib/content/question-rules";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export type RecoveredImportInstructions = {
@@ -20,7 +22,7 @@ export type RecoveredImportInstructions = {
   sections: SectionInstructionInput[];
 };
 
-async function readStoredInstructions(batchId: string): Promise<(RecoveredImportInstructions & { planSections: { ordinal: number; detected: unknown }[] }) | { error: "permission" | "notFound" | "invalid" }> {
+async function readStoredInstructions(batchId: string): Promise<(RecoveredImportInstructions & { planSections: { ordinal: number; detected: unknown }[]; questionNumbers: number[] }) | { error: "permission" | "notFound" | "invalid" }> {
   const gate = await requireAdminPermission("content.view");
   if (!gate.ok) return { error: "permission" };
   const supabase = await createSupabaseServerClient();
@@ -59,6 +61,7 @@ async function readStoredInstructions(batchId: string): Promise<(RecoveredImport
     durationMinutes: theory?.detected.durationMinutes ?? null,
     paperNumber: theory?.detected.paperNumber ?? null,
     sections,
+    questionNumbers: plan.theoryItems.map((item) => item.sourceNumber).filter((value): value is number => value != null),
     planSections: plan.sections.map((section) => ({ ordinal: section.ordinal, detected: section.detected })),
   };
 }
@@ -74,6 +77,33 @@ export async function previewImportInstructionRecoveryAction(batchId: string) {
     sections: recovered.sections,
   };
   return { ok: true as const, preview };
+}
+
+/** Instructions and sections read from the stored document. Nothing is saved: the administrator reviews them first. */
+export async function readPaperSectionsAction(batchId: string): Promise<{ ok: true; instructions: string; durationMinutes: number | null; rows: SectionRow[]; confident: boolean } | { ok: false }> {
+  if (!isUuid(batchId)) return { ok: false };
+  const recovered = await readStoredInstructions(batchId).catch(() => null);
+  if (!recovered || "error" in recovered) return { ok: false };
+  const lines = recovered.instructions.split(/\n+/).map((line) => line.trim()).filter(Boolean);
+  const sections = recovered.sections.length || !recovered.questionNumbers.length
+    ? recovered.sections
+    : [{ label: "A", title: null, prompts: lines, questionNumbers: recovered.questionNumbers }];
+  const proposal = proposeSelectionRules(lines, sections);
+  return {
+    ok: true,
+    instructions: recovered.instructions,
+    durationMinutes: recovered.durationMinutes,
+    confident: proposal.confident,
+    rows: proposal.sections.filter((section) => section.from > 0).map((section) => ({
+      key: "",
+      label: `Section ${section.label}`,
+      instructions: recovered.sections.length ? section.instruction ?? "" : "",
+      from: section.from,
+      to: section.to,
+      pick: section.mode === "choose" ? section.pick : null,
+      questionMarks: null,
+    })),
+  };
 }
 
 export async function applyImportInstructionRecoveryAction(batchId: string) {

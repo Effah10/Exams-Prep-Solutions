@@ -13,12 +13,13 @@ import {
   redactRankingNicknameAction,
   reinstateRankingEntryAction,
   restoreRankingNicknameAction,
-  setRankingDemoAction,
 } from "@/lib/admin/ranking-actions";
+import type { AdminPracticeLeague } from "@/lib/admin/practice-league";
 import type { RankingFilters, RankingModerationItem, RankingModerationQueue } from "@/lib/admin/ranking-moderation";
 import { adminRoutes } from "@/lib/constants/routes";
 import operations from "@/components/admin/operations.module.css";
 import styles from "./admin-rankings.module.css";
+import { PracticeLeaguePanel } from "./practice-league-panel";
 
 type ActionName = "exclude" | "reinstate" | "redact" | "restore";
 
@@ -27,13 +28,14 @@ export function AdminRankingsView({
   queue,
   filters,
   page,
-  demoEnabled = false,
+  league = null,
 }: {
   status: "ok" | "unavailable" | "error" | "forbidden";
   queue: RankingModerationQueue | null;
   filters: RankingFilters;
   page: number;
-  demoEnabled?: boolean;
+  /** Null until the league migration is applied. */
+  league?: AdminPracticeLeague | null;
 }) {
   const t = useTranslations("admin.rankings");
   const pagination = useTranslations("student.plans.receipt");
@@ -41,7 +43,6 @@ export function AdminRankingsView({
   const [target, setTarget] = useState<{ item: RankingModerationItem; action: ActionName } | null>(null);
   const [reason, setReason] = useState("");
   const [message, setMessage] = useState<string | null>(null);
-  const [demoSamples, setDemoSamples] = useState(demoEnabled);
   const [pending, start] = useTransition();
 
   if (status !== "ok" || !queue) {
@@ -77,32 +78,7 @@ export function AdminRankingsView({
         <h1 className={operations.heading}>{t("title")}</h1>
         <p>{t("description")}</p>
       </header>
-      <section className={styles.demoPanel} aria-labelledby="ranking-demo-settings">
-        <div>
-          <h2 id="ranking-demo-settings">{t("demoTitle")}</h2>
-          <p>{t("demoBody")}</p>
-        </div>
-        <Button
-          variant={demoSamples ? "danger" : "brand"}
-          className="!min-h-10"
-          disabled={pending}
-          onClick={() => {
-            const next = !demoSamples;
-            setMessage(null);
-            start(async () => {
-              const result = await setRankingDemoAction(next);
-              if (result.status === "error") {
-                setMessage(t(`errors.${result.code}` as "errors.generic"));
-                return;
-              }
-              setDemoSamples(result.enabled);
-              router.refresh();
-            });
-          }}
-        >
-          {demoSamples ? t("demoDisable") : t("demoEnable")}
-        </Button>
-      </section>
+      {league ? <PracticeLeaguePanel key={league.updatedAt} league={league} /> : null}
       <dl className={operations.summary}>
         <div className={operations.panel}><dt>{t("matching")}</dt><dd>{queue.total}</dd></div>
         <div className={operations.panel}><dt>{t("visibility.visible")}</dt><dd>{queue.visible}</dd></div>

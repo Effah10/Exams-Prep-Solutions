@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 
+import { Button } from "@/components/ui/button";
 import { rankingHref } from "@/lib/student/rankings/links";
 import type { RankingRecent } from "@/lib/student/rankings/types";
 import styles from "./rankings.module.css";
@@ -56,7 +56,7 @@ export async function PaperRankingSummary({
           ) : null}
         </dl>
       ) : null}
-      <p className={styles.meta}><Link href={href}>{t("openRankings")}</Link></p>
+      <Button href={href} variant="secondary" className="!min-h-10 justify-self-start">{t("openRankings")}</Button>
     </section>
   );
 }

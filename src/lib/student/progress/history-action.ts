@@ -2,7 +2,7 @@
 
 import { requireStudent } from "@/lib/auth/require-student";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { parseProgressMode, parseProgressPage } from "@/lib/student/progress/links";
+import { parseProgressMode, parseProgressPage, parseProgressView } from "@/lib/student/progress/links";
 import { loadProgressHistory } from "@/lib/student/progress/queries";
 
 /** One page of the signed-in student's history. The summary is not reloaded. */
@@ -10,14 +10,14 @@ export async function fetchProgressHistoryAction(input: {
   mode: string;
   subjectId: string | null;
   page: number;
-  hidden?: boolean;
+  view?: string;
 }) {
   await requireStudent();
   return loadProgressHistory({
     mode: parseProgressMode(input.mode),
     subjectId: input.subjectId,
     page: parseProgressPage(String(input.page)),
-    hidden: input.hidden === true,
+    view: parseProgressView(input.view),
   });
 }
 

@@ -23,7 +23,7 @@ type Named = { name: string } | { name: string }[] | null;
 const nameOf = (value: Named) => (Array.isArray(value) ? value[0]?.name : value?.name) ?? "";
 
 const PAPER_SELECT =
-  "id, objective_options, subject_id, title, exam_body, examination, year, paper_number, paper_type, session, country_code, duration_minutes, section_a_duration_minutes, section_b_duration_minutes, instructions, expected_question_count, question_selection_rule, question_selection_config, status, first_published_at, last_published_at, updated_at, ai_theory_marking, source_classification, candidate_category, exam_version, structure, subjects(name)";
+  "id, objective_options, subject_id, title, exam_body, examination, year, paper_number, paper_type, session, country_code, duration_minutes, section_a_duration_minutes, section_b_duration_minutes, instructions, expected_question_count, question_selection_rule, question_selection_config, status, first_published_at, last_published_at, updated_at, source_classification, candidate_category, exam_version, structure, subjects(name)";
 
 type PaperRow = {
   objective_options?: {groups: {label:string; options: [number,number][]}[]}|null;
@@ -43,7 +43,7 @@ type PaperRow = {
   instructions: string | null;
   expected_question_count: number | null;
   question_selection_rule: string | null;
-  question_selection_config: { count?: number | null; requiredQuestionIds?: string[]; additionalCount?: number | null } | null;
+  question_selection_config: { count?: number | null; requiredQuestionIds?: string[]; additionalCount?: number | null; groups?: { label: string; pick: number; questionIds: string[] }[] } | null;
   status: QuestionState;
   source_classification?: string | null;
   candidate_category?: string | null;
@@ -52,7 +52,6 @@ type PaperRow = {
   first_published_at: string | null;
   last_published_at: string | null;
   updated_at: string;
-  ai_theory_marking?: boolean | null;
   subjects: Named;
 };
 
@@ -366,7 +365,6 @@ export async function getExamPaper(id: string): Promise<{ ok: true; data: ExamPa
       questionSelectionConfig: row.question_selection_config,
       firstPublishedAt: row.first_published_at,
       lastPublishedAt: row.last_published_at,
-      aiTheoryMarking: row.ai_theory_marking === true,
       members: mapped,
       publication: withSessionRequirement(publication, classifiedSession),
     },

@@ -7,11 +7,9 @@ import { Banner, EmptyPanel, PageHead } from "@/components/admin/content/content
 import { QuestionBankCreateMenu } from "@/components/admin/content/question-bank-create-menu";
 import { QuestionBankPaperNav } from "@/components/admin/content/question-bank-paper-nav";
 import { QuestionBankFilters } from "@/components/admin/content/question-bank-filters";
-import { QuestionBankRowActions } from "@/components/admin/content/question-bank-row-actions";
 import { QuestionBatchWorkspace } from "@/components/admin/content/question-batch";
 import { QuestionEditor } from "@/components/admin/content/question-editor";
 import { nextPaperQueueQuestionId } from "@/lib/content/exam-paper-rules";
-import { TheoryAutoGuideForm } from "@/components/admin/theory-marking/theory-auto-guide-form";
 import { QuestionPreview } from "@/components/admin/content/question-preview";
 import { buildResolveAssetUrl, collectEpsAssetPaths, previewQuestionAssetTexts } from "@/lib/content/eps-assets";
 import { signEpsAssetPaths } from "@/lib/content/sign-eps-assets";
@@ -19,7 +17,6 @@ import { QuestionDeleteControl } from "@/components/admin/content/question-delet
 import { QuestionDeletedFlash } from "@/components/admin/content/question-deleted-flash";
 import { QuestionStatusControls } from "@/components/admin/content/question-status-controls";
 import { Button } from "@/components/ui/button";
-import type { TheoryAutoGuideView } from "@/lib/admin/theory-auto-guide";
 import { adminRoutes } from "@/lib/constants/routes";
 import {
   NO_TOPIC_FILTER,
@@ -102,7 +99,6 @@ export async function QuestionBankView({
   papers,
   summary,
   canEdit,
-  canMark = false,
   routes,
 }: {
   page: QuestionBankPage | null;
@@ -111,11 +107,9 @@ export async function QuestionBankView({
   papers: QuestionBankPaperTab[] | null;
   summary: QuestionBankSummary | null;
   canEdit: boolean;
-  canMark?: boolean;
   routes: QuestionRoutes;
 }) {
   const t = await getTranslations("admin.questionBank");
-  const setupCopy = await getTranslations("admin.theoryMarking.setup");
   const paperTypes = await getTranslations("admin.examPapers.types");
   const format = await getFormatter();
   const from = questionFilterQuery({ ...filters, page: page?.page ?? filters.page });
@@ -286,12 +280,9 @@ export async function QuestionBankView({
                         <StatusTag status={item.status} />
                       </td>
                       <td className={c.actionsCol}>
-                        <QuestionBankRowActions
-                          openHref={routes.question(item.id, from)}
-                          openLabel={t(canEdit ? "openEditNamed" : "openViewNamed", { name: item.preview.slice(0, 60) })}
-                          autoHref={canMark && item.questionType === "theory" ? `${routes.question(item.id, from)}#automatic-marking` : null}
-                          autoLabel={canMark && item.questionType === "theory" ? setupCopy("bankLink") : undefined}
-                        />
+                        <Link href={routes.question(item.id, from)} className={c.buttonQuiet} aria-label={t(canEdit ? "openEditNamed" : "openViewNamed", { name: item.preview.slice(0, 60) })}>
+                          {t("open")}
+                        </Link>
                       </td>
                     </tr>
                   ))}
@@ -315,11 +306,6 @@ export async function QuestionBankView({
                     <Link href={routes.question(item.id, from)} className={c.buttonQuiet}>
                       {t("open")}
                     </Link>
-                    {canMark && item.questionType === "theory" ? (
-                      <Link href={`${routes.question(item.id, from)}#automatic-marking`} className={c.buttonQuiet} data-testid="question-auto-setup-link">
-                        {setupCopy("bankLink")}
-                      </Link>
-                    ) : null}
                   </div>
                 </li>
               ))}
@@ -505,10 +491,6 @@ export async function QuestionDetailView({
   routes,
   saveAction,
   statusAction,
-  autoGuide = null,
-  autoGuideUnavailable = false,
-  autoProcessing = null,
-  autoSetupHref = null,
   canDelete = false,
 }: {
   record: QuestionEditorRecord;
@@ -522,15 +504,8 @@ export async function QuestionDetailView({
   routes: QuestionRoutes;
   saveAction: SaveAction;
   statusAction: StatusAction;
-  /** Present when this admin can mark and the guide could be read. */
-  autoGuide?: TheoryAutoGuideView | null;
-  autoGuideUnavailable?: boolean;
-  autoProcessing?: import("@/lib/admin/theory-auto-processing").TheoryAutoProcessingStatus | null;
-  autoSetupHref?: string | null;
 }) {
   const t = await getTranslations("admin.questionBank");
-  const autoCopy = await getTranslations("admin.theoryMarking.autoGuide");
-  const setupCopy = await getTranslations("admin.theoryMarking.setup");
   const format = await getFormatter();
   const can = questionCapabilities(record.status, permissions);
   const editing = can.canEditContent && choices !== null;
@@ -642,20 +617,6 @@ export async function QuestionDetailView({
           </section>
         </div>
       )}
-      {record.questionType === "theory" ? (
-        <section className={cn(dash.card, dash.panel, styles.sectionCard)} id="automatic-marking" aria-labelledby="automatic-marking-heading" data-testid="question-auto-marking">
-          <h2 id="automatic-marking-heading" className={dash.sectionTitle}>{autoCopy("sectionTitle")}</h2>
-          <p className={styles.previewNote}>{setupCopy("questionEditorLede")}</p>
-          {autoSetupHref ? (
-            <p className={styles.previewNote}>
-              <a href={autoSetupHref}>{setupCopy("fromQuestionList")}</a>
-            </p>
-          ) : null}
-          {autoGuide ? <TheoryAutoGuideForm initial={autoGuide} processing={autoProcessing} /> : null}
-          {autoGuideUnavailable ? <p className={styles.previewNote} role="status">{autoCopy("unavailable")}</p> : null}
-          {!autoGuide && !autoGuideUnavailable ? <p className={styles.previewNote} role="status">{setupCopy("markPermissionNeeded")}</p> : null}
-        </section>
-      ) : null}
     </div>
   );
 }
