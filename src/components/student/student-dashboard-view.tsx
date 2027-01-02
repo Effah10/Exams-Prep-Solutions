@@ -21,11 +21,13 @@ import {
 import type { StudentAccessSummaryResult } from "@/lib/student/access-summary";
 import { displayCountryName, formatDate, formatNumber } from "@/i18n/display";
 import type { AuthProfile } from "@/lib/auth/types";
+import type { PracticeLeague } from "@/lib/student/league/league";
 import type { RankingBoard, RankingSummary } from "@/lib/student/rankings/types";
 import type { MotivationSummary } from "@/lib/student/motivation/types";
 import { studentRoutes } from "@/lib/constants/routes";
 import type { GhanaWassceIconKind, PublicSubjectCard } from "@/lib/content/public-subject-display";
 import { studentFirstName } from "@/lib/student/profile-display";
+import { LeaguePreview } from "@/components/student/league/league-preview";
 import { DashboardLeaderboard } from "@/components/student/rankings/dashboard-leaderboard";
 import { AchievementsCard } from "@/components/student/motivation/achievements-card";
 import { MotivationStrip } from "@/components/student/motivation/motivation-strip";
@@ -76,6 +78,7 @@ type DashboardViewProps = {
   ranking?: RankingSummary | null;
   rankingBoard?: RankingBoard | null;
   rankingHref?: string;
+  league?: PracticeLeague | null;
   motivation?: MotivationSummary | null;
 };
 
@@ -90,6 +93,7 @@ export async function StudentDashboardView({
   ranking = null,
   rankingBoard = null,
   rankingHref,
+  league = null,
   motivation = null,
 }: DashboardViewProps) {
   const t = await getTranslations("student.dashboard");
@@ -211,7 +215,7 @@ export async function StudentDashboardView({
         </div>
 
         <div className={styles.dashSide}>
-          <DashboardLeaderboard summary={ranking} board={rankingBoard} openHref={rankingHref} />
+          {league ? <LeaguePreview league={league} rankingsHref={rankingHref} /> : <DashboardLeaderboard summary={ranking} board={rankingBoard} openHref={rankingHref} />}
           {motivation ? <AchievementsCard summary={motivation} /> : null}
           <ActivityBlock result={activity} compact />
         </div>

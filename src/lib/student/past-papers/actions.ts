@@ -10,6 +10,7 @@ import { reconcileRankingQuietly } from "@/lib/student/rankings/actions";
 import { pastPaperAttemptHref, pastPaperResultsHref } from "./links";
 import type { AnyPastPaperSession } from "./types";
 import { loadExamsCatalogue } from "./queries";
+import { startTheoryMarking } from "./schedule-theory-auto";
 
 type MixedTheoryChoice = { id: string; section: string; target: number; required: boolean; selected: boolean };
 
@@ -277,7 +278,7 @@ export async function submitPastPaperAction(
   /** Intended section for sectioned attempts ('A' | 'B'). Prevents a delayed A submit from closing B. */
   section?: "A" | "B" | null,
 ) {
-  const { profile } = await requireStudent();
+  await requireStudent();
   try {
     const s = await createSupabaseServerClient();
     const { data, error } = await s.rpc("student_learning_submit", {
@@ -304,16 +305,7 @@ export async function submitPastPaperAction(
     if (!sectionedBreak) {
       await reconcileRankingQuietly(attemptId);
     }
-    if (session.delivery === "theory" || (session.status !== "in_progress" && session.delivery === "objective")) {
-      try {
-        if (session.status !== "in_progress") {
-          const { scheduleTheoryAutoForStudentAttempt } = await import("./schedule-theory-auto");
-          await scheduleTheoryAutoForStudentAttempt(profile.id, attemptId);
-        }
-      } catch {
-        /* Cron will pick up queued jobs. */
-      }
-    }
+    if (session.status !== "in_progress") startTheoryMarking(attemptId);
     revalidatePath("/student/dashboard");
     revalidatePath(pastPaperAttemptHref(attemptId));
     if (sectionedBreak) {

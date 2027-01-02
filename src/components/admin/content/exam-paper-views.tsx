@@ -7,7 +7,7 @@ import { ExamPaperAnswersReview } from "@/components/admin/content/exam-paper-an
 import { ExamPaperMarkingSchemePanel } from "@/components/admin/content/exam-paper-marking-scheme";
 import { ObjectiveOptions } from "./objective-options";
 import { ExamPaperStructurePanel } from "@/components/admin/content/exam-paper-structure-panel";
-import { ExamPaperTheoryCorrection } from "@/components/admin/content/exam-paper-theory-correction";
+import { ImportProblemsPanel } from "@/components/admin/content/import-problems-panel";
 import { ExamPaperStructureRecoveryPanel } from "@/components/admin/content/exam-paper-structure-recovery-panel";
 import { ExamPaperMembers } from "@/components/admin/content/exam-paper-members";
 import { Banner, EmptyPanel, PageHead } from "@/components/admin/content/content-parts";
@@ -33,6 +33,7 @@ import {
   type ExamPaperStatusState,
 } from "@/lib/content/exam-paper-rules";
 import type { ExamPaperQuestionCandidate } from "@/lib/content/exam-paper-supabase";
+import { parsePaperSourceClassification } from "@/lib/content/paper-source";
 import type { AdminSubjectRow } from "@/lib/content/manage-rules";
 import dash from "@/components/admin/admin-dashboard.module.css";
 import styles from "@/components/admin/content/exam-paper.module.css";
@@ -259,25 +260,6 @@ function SummaryItem({ label, value, wide }: { label: string; value: string; wid
   return <div className={wide ? styles.wide : undefined}><dt>{label}</dt><dd>{value}</dd></div>;
 }
 
-function selectionSummary(paper: ExamPaperRecord, translate: (key: string, values?: Record<string, string | number>) => string, locale: string) {
-  const total = paper.members.length;
-  const config = paper.questionSelectionConfig;
-  const issues = paper.questionSelectionRule
-    ? paper.readiness.issues.some((issue) => issue.startsWith("selection_") || issue === "unsupported_selection_rule")
-    : false;
-  if (!paper.questionSelectionRule) return translate("selectionRules.unset");
-  if (issues) return translate("rulePreview.invalid");
-  if (paper.questionSelectionRule === "answer_all") return translate("rulePreview.all", { total });
-  if (paper.questionSelectionRule === "answer_any") return translate("rulePreview.any", { count: config?.count ?? 0, total });
-  const ids = config?.requiredQuestionIds ?? [];
-  const numbers = paper.members.filter((member) => ids.includes(member.questionId)).map((member) => String(member.sourceNumber ?? "?"));
-  const list = numbers.length ? new Intl.ListFormat(locale, { type: "conjunction" }).format(numbers) : "";
-  return translate(numbers.length > 1 ? "rulePreview.requiredMany" : "rulePreview.requiredOne", {
-    numbers: list,
-    additional: config?.additionalCount ?? 0,
-  });
-}
-
 export async function ExamPaperDetailView({
   paper,
   subjects,
@@ -304,6 +286,9 @@ export async function ExamPaperDetailView({
   memberFilter = "all",
   reviewQuestionId = null,
   answerReviewRows = null,
+  recovering = false,
+  documents = [],
+  reconciliation = null,
 }: {
   paper: ExamPaperRecord;
   subjects: AdminSubjectRow[];
@@ -329,6 +314,9 @@ export async function ExamPaperDetailView({
   adding?: boolean;
   memberFilter?: ExamPaperMemberFilter;
   reviewQuestionId?: string | null;
+  recovering?: boolean;
+  documents?: { id: string; filename: string }[];
+  reconciliation?: import("@/lib/import/reconcile-supabase").Reconciliation | null;
   answerReviewRows?: import("@/lib/content/paper-answers-review").PaperAnswerReviewRow[] | null;
 }) {
   const t = await getTranslations("admin.examPapers");
@@ -337,6 +325,9 @@ export async function ExamPaperDetailView({
   const canModify = canEdit && paper.status !== "archived" && (paper.status !== "published" || canPublish);
   const typeLabel = paper.paperType ? t(`types.${paper.paperType}`) : null;
   const name = paperName(paper, typeLabel);
+  const tb = await getTranslations("admin.englishBuilder");
+  const ts = await getTranslations("admin.examStructure");
+  const source = parsePaperSourceClassification(paper.sourceClassification);
   const country = paper.countryCode === "REGIONAL" ? t("regional") : paper.countryCode ? displayCountryName(paper.countryCode, locale) : "";
 
   return (
@@ -357,21 +348,6 @@ export async function ExamPaperDetailView({
       />
       {notice && notice !== "deleted" ? <Banner tone="success">{t(`notices.${notice}`)}</Banner> : null}
       {!canEdit ? <Banner tone="info">{t("readOnly")}</Banner> : null}
-      {paper.publication.importBlockers?.length ? (
-        <section className={styles.panel} aria-label={t("importPublicationBlockers", { count: paper.publication.importBlockers.length })}>
-          <h2>{t("importPublicationBlockers", { count: paper.publication.importBlockers.length })}</h2>
-          <ul>
-            {paper.publication.importBlockers.map((item) => (
-              <li key={item.itemId}>
-                <Link href={`${adminRoutes.questionImport}/${item.batchId}?item=${item.itemId}`}>
-                  {t("importPublicationItem", { kind: t(`types.${item.kind}`), number: item.number })}
-                </Link>{" "}
-                {t(`importPublicationReason.${item.reason}`)}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
       {canEdit && !canModify ? <Banner tone="info">{t(paper.status === "archived" ? "archivedReadOnly" : "publishedReadOnly")}</Banner> : null}
       {paper.paperType === "mixed" &&
         (paper.sectionADurationMinutes == null || paper.sectionBDurationMinutes == null) ? (
@@ -410,20 +386,18 @@ export async function ExamPaperDetailView({
                 <SummaryItem label={t("summaryDuration")} value={paper.durationMinutes ? t("timeMinutes", { count: paper.durationMinutes }) : t("unspecified")} />
                 <SummaryItem label={t("questionsInPaper")} value={t("questionCount", { count: paper.readiness.memberCount })} />
                 <SummaryItem label={t("fields.expectedQuestionCount")} value={paper.expectedQuestionCount ? String(paper.expectedQuestionCount) : t("unspecified")} />
-                {paper.paperType === "theory" ? (
-                  <SummaryItem
-                    label={t("fields.questionSelectionRule")}
-                    value={selectionSummary(paper, (key, values) => t(key as "selectionRules.unset", values as never), locale)}
-                  />
-                ) : null}
+                <SummaryItem label={t("fields.examBody")} value={[paper.examBody, paper.examination].filter(Boolean).join(" · ") || t("unspecified")} />
+                <SummaryItem label={tb("fields.source")} value={source ? tb(`sources.${source}`) : ts("sourceUnconfirmed")} />
+                {paper.candidateCategory === "school" || paper.candidateCategory === "private" ? <SummaryItem label={tb("fields.candidateCategory")} value={tb(`categories.${paper.candidateCategory}`)} /> : null}
+                {paper.examVersion ? <SummaryItem label={tb("fields.examVersion")} value={paper.examVersion} /> : null}
                 <SummaryItem label={t("fields.session")} value={paper.session ? t(`sessions.${paper.session}`) : t("sessionMissing")} />
                 {country ? <SummaryItem label={t("fields.country")} value={country} /> : null}
                 {paper.paperNumber ? <SummaryItem label={t("fields.paperNumber")} value={paper.paperNumber} /> : null}
-                {paper.instructions ? <SummaryItem label={t("fields.instructions")} value={paper.instructions} wide /> : null}
               </dl>
             </section>
           )}
-          <ExamPaperMarkingSchemePanel
+          <ExamPaperStructurePanel paper={paper} readOnly={!canModify} />
+          {paper.paperType === "objective" ? null : <ExamPaperMarkingSchemePanel
             paperId={paper.id}
             subjectId={paper.subjectId}
             paperType={paper.paperType ?? "mixed"}
@@ -437,17 +411,13 @@ export async function ExamPaperDetailView({
               questionType: member.questionType,
             }))}
             readOnly={!canModify}
-            aiTheoryMarking={paper.aiTheoryMarking}
-          />
+          />}
           {canModify && paper.status === "draft" && paper.paperType === "objective" && paper.members.length > 1 &&
             <ObjectiveOptions id={paper.id} count={paper.members.length} value={paper.objectiveOptions ?? ""} />}
-          <ExamPaperStructurePanel paperId={paper.id} canModify={canModify} canPublish={canPublish} />
-          {paper.paperType === "theory" && !paper.structureProfile && paper.subjectName.toLowerCase().includes("english") ? (
-            <ExamPaperTheoryCorrection paperId={paper.id} canPublish={canPublish} instructions={paper.instructions} />
-          ) : null}
-          {canModify && paper.members.length > 0 ? (
+          {recovering && canModify && paper.members.length > 0 ? (
             <ExamPaperStructureRecoveryPanel
               paperId={paper.id}
+              documents={documents}
               members={paper.members.map((member) => ({
                 questionId: member.questionId,
                 displayOrder: member.displayOrder,
@@ -460,6 +430,7 @@ export async function ExamPaperDetailView({
         </>
       ) : (
         <>
+          {reconciliation ? <ImportProblemsPanel paperId={paper.id} data={reconciliation} open={memberFilter === "attention"} readOnly={!canEdit || paper.status === "archived"} canPublish={canPublish} /> : null}
           <ExamPaperMembers
             paperId={paper.id}
             members={paper.members}
@@ -477,6 +448,7 @@ export async function ExamPaperDetailView({
             pageHref={currentHref}
             importHref={canModify ? `${adminRoutes.questionImport}?paper=${paper.id}` : undefined}
             startAdding={adding}
+            importProblems={paper.publication.importBlockers?.length ?? 0}
             paperType={paper.paperType ?? "mixed"}
           />
           {paper.paperType === "theory" || paper.paperType === "mixed" || paper.members.some((member) => member.questionType === "theory") ? (
@@ -485,7 +457,6 @@ export async function ExamPaperDetailView({
               readOnly={!canModify}
               focusQuestionId={reviewQuestionId}
               initialRows={answerReviewRows}
-              aiTheoryMarking={paper.aiTheoryMarking === true}
             />
           ) : null}
         </>

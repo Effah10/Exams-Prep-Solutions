@@ -340,6 +340,7 @@ export function ExamPaperMembers({
   pageHref,
   importHref,
   startAdding,
+  importProblems = 0,
   paperType = "mixed",
 }: {
   paperId: string;
@@ -358,6 +359,7 @@ export function ExamPaperMembers({
   pageHref: string;
   importHref?: string;
   startAdding?: boolean;
+  importProblems?: number;
   paperType?: ExamPaperType | null;
 }) {
   const t = useTranslations("admin.examPapers");
@@ -398,11 +400,13 @@ export function ExamPaperMembers({
   const shown = filterExamPaperMembers(members, memberFilter, problemsById);
   const paperReturn = buildPaperWorkspaceReturn(paperId, { tab: "questions", memberFilter, from: listReturnQuery });
   const paperQueue = shown.map((member) => member.questionId).join(",");
+  // The same problems the publication check reports, including imports without a decision.
+  const attention = filterExamPaperMembers(members, "attention", problemsById).length + importProblems;
   const filterChips: { key: ExamPaperMemberFilter; label: string }[] = [
     { key: "all", label: t("memberFilters.all") },
     ...(paperType !== "theory" ? [{ key: "objective" as const, label: t("memberFilters.objective") }] : []),
     ...(paperType !== "objective" ? [{ key: "theory" as const, label: t("memberFilters.theory") }] : []),
-    { key: "attention", label: t("memberFilters.attention") },
+    { key: "attention", label: attention ? t("attentionCount", { count: attention }) : t("memberFilters.attention") },
   ];
 
   const toggle = (id: string, checked: boolean) =>
@@ -496,6 +500,9 @@ export function ExamPaperMembers({
             </>
           ) : null}
         </div>
+      ) : null}
+      {members.length && !shown.length ? (
+        <p className={styles.hint} role="status">{memberFilter === "attention" ? t(importProblems ? "onlyImportProblems" : "nothingNeedsAttention") : t("noneInFilter")}</p>
       ) : null}
       {members.length ? (
         <ol className={styles.memberList}>

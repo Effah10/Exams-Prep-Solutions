@@ -75,7 +75,7 @@
 
 .tintBlue {
   background: #e8f1fb;
-  color: #1d4f91;
+  color: var(--student-link);
 }
 
 .label {
@@ -141,7 +141,7 @@
 }
 
 .viewAll {
-  color: #1d4f91;
+  color: var(--student-link);
   font-size: 0.82rem;
   font-weight: 650;
   background: none;
@@ -196,7 +196,7 @@
 
 .badgeProgress {
   background: #e8f1fb;
-  color: #1d4f91;
+  color: var(--student-link);
   border-color: #bfdbfe;
 }
 

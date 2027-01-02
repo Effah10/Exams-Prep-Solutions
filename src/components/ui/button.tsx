@@ -36,11 +36,12 @@ type ButtonProps = {
   pending?: boolean;
   pendingLabel?: string;
   onClick?: () => void;
+  "aria-label"?: string;
 };
 
 function Spinner() {
   return (
-    <svg className="mr-2 size-4 animate-spin" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className="size-4 animate-spin" viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="3" opacity="0.35" />
       <path d="M21 12a9 9 0 0 0-9-9" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
     </svg>
@@ -60,10 +61,11 @@ export function Button({
   pending,
   pendingLabel,
   onClick,
+  "aria-label": ariaLabel,
 }: ButtonProps) {
   const isDisabled = disabled || pending;
   const classes = cn(
-    "inline-flex min-h-11 items-center justify-center px-4 text-sm font-medium transition-[color,background-color,border-color,transform,box-shadow] duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60",
+    "inline-flex min-h-11 items-center justify-center gap-2 px-4 text-sm font-medium transition-[color,background-color,border-color,transform,box-shadow] duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60",
     shape === "pill" ? "rounded-full" : "rounded-lg",
     variants[variant],
     className,
@@ -71,7 +73,7 @@ export function Button({
 
   if (href && !isDisabled) {
     return (
-      <Link href={href} className={classes}>
+      <Link href={href} className={classes} data-variant={variant} aria-label={ariaLabel}>
         {children}
       </Link>
     );
@@ -85,6 +87,8 @@ export function Button({
       disabled={isDisabled}
       aria-busy={pending}
       onClick={onClick}
+      data-variant={variant}
+      aria-label={ariaLabel}
       className={classes}
     >
       {pending ? <Spinner /> : null}

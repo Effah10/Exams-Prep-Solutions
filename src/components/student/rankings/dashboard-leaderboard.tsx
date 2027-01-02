@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Button } from "@/components/ui/button";
 import { Trophy } from "@/components/ui/server-icons";
 import { getLocale, getTranslations } from "next-intl/server";
 
@@ -78,18 +78,13 @@ export async function DashboardLeaderboard({
           </span>
           <h2 id="dashboard-leaderboard">{t("leaderboardTitle")}</h2>
         </div>
-        <Link href={href} className={dash.dashLeaderboardLink}>
-          {t("viewFullRankings")}
-        </Link>
       </div>
       <p className={dash.dashLeaderboardPaper}>{title}</p>
 
       {!board && !recent ? (
         <div className={dash.dashLeaderboardEmpty}>
           <p>{t("summaryEmpty")}</p>
-          <Link href={studentRoutes.exams} className={dash.dashLeaderboardLink}>
-            {t("openExams")}
-          </Link>
+          <Button href={studentRoutes.exams} className="!min-h-10 justify-self-start">{t("openExams")}</Button>
         </div>
       ) : null}
 
@@ -172,6 +167,7 @@ export async function DashboardLeaderboard({
           })}
         </p>
       ) : null}
+      <Button href={href} variant="secondary" className="!min-h-10 justify-self-start">{t("viewFullRankings")}</Button>
     </section>
   );
 }

@@ -5,9 +5,11 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 
-import common from "@/components/admin/content/admin-content.module.css";
+import paperStyles from "@/components/admin/content/exam-paper.module.css";
 import { AdminDialog } from "@/components/admin/content/exam-paper-ui";
 import styles from "@/components/admin/import/import.module.css";
+import { paperUsageAction, type PaperUsage } from "@/lib/import/reconcile-actions";
+import { cn } from "@/utils/cn";
 import { parseExamPaperSession } from "@/lib/content/exam-paper-rules";
 import {
   confirmDraftResetAction,
@@ -62,6 +64,7 @@ export function DraftResetDialog({
   paperId,
   canChoosePaperReset = false,
   paperHref,
+  onReplace,
   onSuccess,
 }: {
   open: boolean;
@@ -71,6 +74,8 @@ export function DraftResetDialog({
   paperId?: string;
   canChoosePaperReset?: boolean;
   paperHref?: string;
+  /** Offered when the paper itself cannot be deleted. */
+  onReplace?: () => void;
   /** Called only after the dialog has closed following a successful delete. */
   onSuccess?: (result: DraftResetConfirmResult) => void;
 }) {
@@ -80,6 +85,7 @@ export function DraftResetDialog({
   const sessionsT = useTranslations("admin.examPapers.sessions");
   const [mode, setMode] = useState<DraftResetMode>(initialMode);
   const [preview, setPreview] = useState<DraftResetPreview | null>(null);
+  const [usage, setUsage] = useState<PaperUsage | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -113,6 +119,9 @@ export function DraftResetDialog({
           return;
         }
         setPreview(response.preview);
+        const target = response.preview.paper?.id;
+        const used = target ? await paperUsageAction(target).catch(() => null) : null;
+        setUsage(used?.ok ? used.usage : null);
       });
     },
     [batchId, mode, paperId, startTransition, t],
@@ -135,6 +144,8 @@ export function DraftResetDialog({
   }, [loadPreview, onSuccess, open, previewKey]);
 
   const blocked = Boolean(preview?.block);
+  const liveCount = preview?.live?.questions.length ?? 0;
+  const sharedCount = preview?.questionsToKeep.filter((row) => row.reason === "other_paper").length ?? 0;
   const paper = preview?.paper;
 
   const sessionKey = parseExamPaperSession(paper?.session);
@@ -223,105 +234,84 @@ export function DraftResetDialog({
             {preview.block === "not_found" ? <p className={styles.hint}>{t("notFound")}</p> : null}
 
             {paper ? (
-              <div className={styles.deleteSummary} data-testid="draft-reset-paper">
-                <p>
+              <p data-testid="draft-reset-paper">
+                <strong>
                   {t("paperLine", {
                     subject: paper.subjectName ?? "—",
                     year: paper.year ?? "—",
                     session: sessionLabel ?? t("sessionUnspecified"),
                     type: paper.paperType ? paperTypesT(paper.paperType as "objective") : "—",
                   })}
-                </p>
-                {paper.title ? <p className={styles.hint}>{paper.title}</p> : null}
-                <p className={styles.hint}>{t("paperId", { id: paper.id })}</p>
+                </strong>
+                {paper.title ? ` · ${paper.title}` : ""}
+              </p>
+            ) : null}
+
+            <dl className={paperStyles.removalFacts} data-testid="draft-reset-summary">
+              {mode === "paper" && !blocked ? <div><dt>{t("facts.papers")}</dt><dd>{paper ? 1 : 0}</dd></div> : null}
+              {!blocked ? <div><dt>{t("facts.delete")}</dt><dd>{preview.counts.questionsToDelete}</dd></div> : null}
+              <div><dt>{t("facts.keep")}</dt><dd>{preview.counts.questionsToKeep}</dd></div>
+              {sharedCount ? <div><dt>{t("facts.shared")}</dt><dd>{sharedCount}</dd></div> : null}
+              {liveCount ? <div><dt>{t("facts.published")}</dt><dd>{liveCount}</dd></div> : null}
+              {usage ? <div><dt>{t("facts.attempts")}</dt><dd>{usage.attempts}</dd></div> : null}
+              {!blocked ? <div><dt>{t("facts.imports")}</dt><dd>{preview.counts.imports}</dd></div> : null}
+              {!blocked ? <div><dt>{t("facts.files")}</dt><dd>{preview.counts.uploads}</dd></div> : null}
+            </dl>
+            <p className={styles.hint}>{t(mode === "paper" ? "bankNotePaper" : "bankNoteImport")}</p>
+
+            {preview.block === "withdraw_first" || preview.block === "referenced" || preview.block === "not_draft_paper" ? (
+              <div role="alert" className={styles.error} data-testid="draft-reset-blocked">
+                <p>{preview.block === "withdraw_first" ? t("withdrawFirst") : t(`errors.${preview.block}`)}</p>
+                {onReplace ? <p>{t("replaceInstead")}</p> : null}
+                {!onReplace && paperHref ? <p><Link href={paperHref}>{t("openPaper")}</Link></p> : null}
               </div>
             ) : null}
 
-            {preview.imports.length ? (
-              <ul className={styles.warnings}>
-                {preview.imports.map((entry) => (
-                  <li key={entry.id}>
-                    {t("importLine", {
-                      filename: entry.filename,
-                      count: entry.itemCount,
-                      id: entry.id,
-                      status: entry.status,
-                    })}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-
-            {preview.sharedImports.length ? (
-              <ul className={styles.warnings}>
-                {preview.sharedImports.map((entry) => (
-                  <li key={entry.id}>
-                    {t("sharedImport", { filename: entry.filename, reason: t("sharedImportReason") })}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-
-            <h3 className={styles.hint}>{t("countsHeading")}</h3>
-            <div className={styles.deleteSummary}>
-              <p>{t("countsLine", { ...preview.counts })}</p>
-            </div>
-
-            {preview.questionsToDelete.length ? (
-              <ul className={styles.warnings}>
-                {preview.questionsToDelete.slice(0, 12).map((row) => (
-                  <li key={`${row.itemId ?? row.questionId}-del`}>
-                    {t("questionDelete", { number: row.sourceNumber ?? "?", id: row.questionId })}
-                  </li>
-                ))}
-                {preview.questionsToDelete.length > 12 ? (
-                  <li>{t("moreQuestions", { count: preview.questionsToDelete.length - 12 })}</li>
+            {preview.questionsToDelete.length || preview.questionsToKeep.length || preview.imports.length || preview.sharedImports.length || liveCount ? (
+              <details className={paperStyles.removalDetails}>
+                <summary>{t("showDetails")}</summary>
+                {preview.questionsToDelete.length ? (
+                  <>
+                    <h3 className={styles.hint}>{t("facts.delete")}</h3>
+                    <ul>
+                      {preview.questionsToDelete.map((row) => <li key={`${row.itemId ?? row.questionId}-del`}>{t("questionNumber", { number: row.sourceNumber ?? "?" })}</li>)}
+                    </ul>
+                  </>
                 ) : null}
-              </ul>
-            ) : null}
-
-            {preview.questionsToKeep.length ? (
-              <ul className={styles.warnings}>
-                {preview.questionsToKeep.slice(0, 8).map((row) => (
-                  <li key={`${row.itemId ?? row.questionId}-keep`}>
-                    {t("questionKeep", {
-                      number: row.sourceNumber ?? "?",
-                      reason:
-                        row.reason && KEEP_REASONS.includes(row.reason as (typeof KEEP_REASONS)[number])
-                          ? keepT(row.reason as (typeof KEEP_REASONS)[number])
-                          : row.reason ?? keepT("missing"),
-                    })}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-
-            {preview.block === "withdraw_first" ? (
-              <>
-                <p className={styles.error} role="alert">
-                  {t("withdrawFirst")}
-                </p>
-                {(preview.live?.questions.length ?? 0) > 0 ? (
-                  <ul className={styles.warnings}>
-                    {preview.live?.questions.map((row) => (
-                      <li key={row.id}>
-                        {t("liveQuestion", { number: row.sourceNumber ?? "?", status: row.status })}
-                      </li>
-                    ))}
-                  </ul>
+                {preview.questionsToKeep.length ? (
+                  <>
+                    <h3 className={styles.hint}>{t("facts.keep")}</h3>
+                    <ul>
+                      {preview.questionsToKeep.map((row) => (
+                        <li key={`${row.itemId ?? row.questionId}-keep`}>
+                          {t("questionKeep", {
+                            number: row.sourceNumber ?? "?",
+                            reason:
+                              row.reason && KEEP_REASONS.includes(row.reason as (typeof KEEP_REASONS)[number])
+                                ? keepT(row.reason as (typeof KEEP_REASONS)[number])
+                                : row.reason ?? keepT("missing"),
+                          })}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
                 ) : null}
-                {paperHref ? (
-                  <p>
-                    <Link href={paperHref}>{t("openPaper")}</Link>
-                  </p>
+                {liveCount ? (
+                  <>
+                    <h3 className={styles.hint}>{t("facts.published")}</h3>
+                    <ul>{preview.live?.questions.map((row) => <li key={row.id}>{t("questionNumber", { number: row.sourceNumber ?? "?" })}</li>)}</ul>
+                  </>
                 ) : null}
-              </>
-            ) : null}
-
-            {preview.block && preview.block !== "withdraw_first" && preview.block !== "not_found" ? (
-              <p className={styles.error} role="alert">
-                {t(`errors.${preview.block}` as "errors.referenced")}
-              </p>
+                {preview.imports.length || preview.sharedImports.length ? (
+                  <>
+                    <h3 className={styles.hint}>{t("facts.imports")}</h3>
+                    <ul>
+                      {preview.imports.map((entry) => <li key={entry.id}>{t("importLine", { filename: entry.filename, count: entry.itemCount })}</li>)}
+                      {preview.sharedImports.map((entry) => <li key={entry.id}>{t("sharedImport", { filename: entry.filename, reason: t("sharedImportReason") })}</li>)}
+                    </ul>
+                  </>
+                ) : null}
+              </details>
             ) : null}
 
             {confirmError ? (
@@ -330,19 +320,23 @@ export function DraftResetDialog({
               </p>
             ) : null}
 
-            <div className={styles.dialogActions}>
-              <button type="button" className={common.buttonSecondary} disabled={pending} onClick={close}>
+            <div className={cn(paperStyles.dialogFoot, paperStyles.stickyFoot)}>
+              <button type="button" className={cn(paperStyles.btn, paperStyles.btnSecondary)} disabled={pending} onClick={close}>
                 {t("cancel")}
               </button>
-              <button
-                type="button"
-                className={common.button}
-                data-testid="draft-reset-confirm"
-                disabled={pending || blocked}
-                onClick={confirm}
-              >
-                {pending ? t("deleting") : t("confirm")}
-              </button>
+              {blocked && onReplace ? (
+                <button type="button" className={cn(paperStyles.btn, paperStyles.btnPrimary)} onClick={onReplace}>{t("replace")}</button>
+              ) : (
+                <button
+                  type="button"
+                  className={cn(paperStyles.btn, paperStyles.btnDanger)}
+                  data-testid="draft-reset-confirm"
+                  disabled={pending || blocked}
+                  onClick={confirm}
+                >
+                  {pending ? t("deleting") : t("confirm")}
+                </button>
+              )}
             </div>
           </>
         ) : null}

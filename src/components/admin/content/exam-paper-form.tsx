@@ -20,7 +20,6 @@ import {
 import {
   EXAM_PAPER_SESSIONS,
   paperTypeChoices,
-  selectionRuleIssues,
   splitDurationMinutes,
   type ExamPaperDeleteState,
   type ExamPaperDraft,
@@ -35,6 +34,8 @@ import {
   publicationHasBlockingIssues,
   questionProblemLabel,
 } from "@/lib/content/exam-paper-publish-blockers";
+import { PAPER_SOURCE_CLASSIFICATIONS } from "@/lib/content/paper-source";
+import { ReplacePaperDialog } from "@/components/admin/content/replace-paper-dialog";
 import { cn } from "@/utils/cn";
 import common from "@/components/admin/content/admin-content.module.css";
 import dash from "@/components/admin/admin-dashboard.module.css";
@@ -94,153 +95,6 @@ function Field({
       {hint ? <p id={hintId} className={styles.hint}>{hint}</p> : null}
       {error ? <p id={errorId} className={common.fieldError}>{t(`fieldErrors.${error}` as "fieldErrors.subjectRequired")}</p> : null}
     </div>
-  );
-}
-
-function SelectionRuleBuilder({
-  paper,
-  questions,
-  error,
-}: {
-  paper: ExamPaperDraft;
-  questions: { questionId: string; sourceNumber: number | null }[];
-  error?: string;
-}) {
-  const t = useTranslations("admin.examPapers");
-  const locale = useLocale();
-  const [rule, setRule] = useState(paper.questionSelectionRule);
-  const [count, setCount] = useState(paper.selectionCount);
-  const [additional, setAdditional] = useState(paper.selectionAdditional);
-  const [required, setRequired] = useState(paper.requiredQuestionIds);
-  const total = questions.length;
-  const remaining = Math.max(total - required.length, 0);
-  const numbers = questions.filter((question) => required.includes(question.questionId)).map((question) => String(question.sourceNumber ?? "?"));
-  const list = numbers.length ? new Intl.ListFormat(locale, { type: "conjunction" }).format(numbers) : "";
-  const issues = selectionRuleIssues({
-    questionSelectionRule: rule,
-    selectionCount: count,
-    selectionAdditional: additional,
-    requiredQuestionIds: required,
-    paperQuestionIds: questions.map((question) => question.questionId),
-  });
-  const preview = !total
-    ? t("rulePreview.empty")
-    : issues.length
-      ? t("rulePreview.invalid")
-      : rule === "answer_all"
-        ? t("rulePreview.all", { total })
-        : rule === "answer_any"
-          ? t("rulePreview.any", { count: Number(count) || 0, total })
-          : rule === "required_plus_any"
-            ? t(numbers.length > 1 ? "rulePreview.requiredMany" : "rulePreview.requiredOne", { numbers: list, additional: Number(additional) || 0, remaining })
-            : t("rulePreview.unset");
-
-  const errorId = error ? "questionSelectionRule-error" : undefined;
-
-  return (
-    <fieldset className={cn(styles.ruleBuilder, styles.wide)}>
-      <legend id="questionSelectionRule-label" className={common.label}>
-        {t("fields.questionSelectionRule")}
-        <RequirementMark requirement="publish" />
-      </legend>
-      <p id="questionSelectionRule-hint" className={styles.hint}>{t("selectionRuleHint")}</p>
-      <p className={styles.hint}>{t("selectionRuleStructureHint")}</p>
-      {questions.map((question) => <input key={question.questionId} type="hidden" name="paperQuestionId" value={question.questionId} />)}
-      <AdminSelect
-        id="questionSelectionRule"
-        labelId="questionSelectionRule-label"
-        name="questionSelectionRule"
-        value={rule}
-        invalid={Boolean(error)}
-        describedBy={errorId ?? "questionSelectionRule-hint"}
-        onChange={(value) => setRule(value as ExamPaperDraft["questionSelectionRule"])}
-        options={[
-          { value: "", label: t("selectionRules.unset") },
-          { value: "answer_all", label: t("selectionRules.answer_all") },
-          { value: "answer_any", label: t("selectionRules.answer_any") },
-          { value: "required_plus_any", label: t("selectionRules.required_plus_any") },
-        ]}
-      />
-      <p className={styles.hint} data-testid="theory-source-vs-answer-count">
-        {t("theoryCountDistinction", { source: total, answer: Number(count) || 0 })}
-      </p>
-      {rule === "answer_any" ? (
-        <p className={styles.ruleSentence}>
-          {t.rich("ruleFields.any", {
-            count: () => (
-              <CountBox name="selectionCount" value={count} max={total || 1} label={t("ruleFields.countLabel")} onChange={setCount} />
-            ),
-            total,
-          })}
-        </p>
-      ) : null}
-      {rule === "required_plus_any" ? (
-        <div className={styles.ruleChoices}>
-          <p className={styles.ruleLine}>{t("ruleFields.required")}</p>
-          <div className={styles.ruleChips}>
-            {required.filter((id) => !questions.some((question) => question.questionId === id)).map((id) => (
-              <label key={id} className={styles.ruleChip} data-selected="true">
-                <input type="checkbox" name="requiredQuestionId" value={id} checked onChange={() => setRequired((current) => current.filter((item) => item !== id))} />
-                {t("ruleFields.removed")}
-              </label>
-            ))}
-            {questions.map((question) => {
-              const selected = required.includes(question.questionId);
-              return (
-                <label key={question.questionId} className={styles.ruleChip} data-selected={selected || undefined}>
-                  <input
-                    type="checkbox"
-                    name="requiredQuestionId"
-                    value={question.questionId}
-                    checked={selected}
-                    onChange={() => setRequired((current) => selected ? current.filter((id) => id !== question.questionId) : [...current, question.questionId])}
-                  />
-                  {t("questionNumber", { number: question.sourceNumber ?? "?" })}
-                </label>
-              );
-            })}
-          </div>
-          <p className={styles.ruleSentence}>
-            {t.rich("ruleFields.additional", {
-              count: () => (
-                <CountBox name="selectionAdditional" value={additional} max={Math.max(remaining, 1)} label={t("ruleFields.additionalLabel")} onChange={setAdditional} />
-              ),
-              remaining,
-            })}
-          </p>
-        </div>
-      ) : null}
-      <p className={issues.length ? common.fieldError : styles.rulePreview}>{preview}</p>
-      {error ? <p id={errorId} className={common.fieldError}>{t("fieldErrors.selectionRuleInvalid")}</p> : null}
-    </fieldset>
-  );
-}
-
-function CountBox({
-  name,
-  value,
-  max,
-  label,
-  onChange,
-}: {
-  name: string;
-  value: string;
-  max: number;
-  label: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <input
-      name={name}
-      className={styles.ruleNumber}
-      type="number"
-      min={1}
-      max={max}
-      inputMode="numeric"
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      aria-label={label}
-    />
   );
 }
 
@@ -339,9 +193,12 @@ function ExamPaperFormFields({
 }) {
   const t = useTranslations("admin.examPapers");
   const locale = useLocale();
+  const tb = useTranslations("admin.englishBuilder");
+  const ts = useTranslations("admin.examStructure");
   const types = paperTypeChoices(paper?.paperType);
   const [paperType, setPaperType] = useState<ExamPaperDraft["paperType"]>(values?.paperType ?? "");
   const [subjectId, setSubjectId] = useState(values?.subjectId ?? "");
+  const [session, setSession] = useState<string>(values?.session ?? "");
   const [separateSections, setSeparateSections] = useState(Boolean(values?.separateSections));
   const countryOptions: { value: string; label: string }[] = COUNTRIES.map((country) => ({ value: country.code, label: displayCountryName(country.code, locale) }));
   if (values?.countryCode && values.countryCode !== "REGIONAL" && !countryOptions.some((option) => option.value === values.countryCode)) {
@@ -402,11 +259,12 @@ function ExamPaperFormFields({
         <Field id="session" label={t("fields.session")} error={errors.session} hint={t("sessionHint")} requirement={sessionRequirement}>
           {({ invalid, describedBy }) => (
             <>
-              <AdminSelectField
+              <AdminSelect
                 id="session"
                 labelId="session-label"
                 name="session"
-                defaultValue={values?.session ?? ""}
+                value={session}
+                onChange={setSession}
                 invalid={invalid}
                 describedBy={describedBy}
                 options={[
@@ -414,10 +272,10 @@ function ExamPaperFormFields({
                   ...EXAM_PAPER_SESSIONS.map((value) => ({ value, label: t(`sessions.${value}`) })),
                 ]}
               />
-              {published ? (
+              {published && session !== (paper?.session ?? "") ? (
                 <label className={styles.inlineCheck}>
-                  <input type="checkbox" name="confirmSessionChange" value="1" data-testid="exam-paper-session-confirm" />{" "}
-                  {t("sessionChangeConfirm")}
+                  <input type="checkbox" name="confirmSessionChange" value="1" data-testid="exam-paper-session-confirm" />
+                  <span>{t("sessionChangeConfirm")}</span>
                 </label>
               ) : null}
             </>
@@ -575,10 +433,7 @@ function ExamPaperFormFields({
             )}
           </Field>
         ) : null}
-        {paper?.paperType === "theory" ? (
-          <SelectionRuleBuilder paper={values ?? paper} questions={questions} error={errors.questionSelectionRule} />
-        ) : null}
-        <Field id="instructions" label={t("fields.instructions")} error={errors.instructions} wide requirement="optional">
+        {paper?.id ? <input type="hidden" name="instructions" value={paper.instructions} /> : <Field id="instructions" label={t("fields.instructions")} error={errors.instructions} wide requirement="optional">
           {({ invalid, describedBy }) => (
             <textarea
               id="instructions"
@@ -592,7 +447,7 @@ function ExamPaperFormFields({
               data-testid="exam-paper-instructions"
             />
           )}
-        </Field>
+        </Field>}
           <Field id="countryCode" label={t("fields.country")} error={errors.countryCode} requirement="optional">
             {({ invalid, describedBy }) => (
               <AdminSelectField
@@ -618,6 +473,27 @@ function ExamPaperFormFields({
               </>
             )}
           </Field>
+          {paper?.id ? (
+            <>
+              <Field id="sourceClassification" label={tb("fields.source")} hint={ts("sourceHint")} requirement="optional">
+                {({ describedBy }) => (
+                  <AdminSelectField id="sourceClassification" labelId="sourceClassification-label" name="sourceClassification" defaultValue={values?.sourceClassification ?? ""} describedBy={describedBy}
+                    options={[...(paper.sourceClassification ? [] : [{ value: "", label: ts("sourceUnconfirmed") }]), ...PAPER_SOURCE_CLASSIFICATIONS.map((value) => ({ value, label: tb(`sources.${value}`) }))]} />
+                )}
+              </Field>
+              <Field id="candidateCategory" label={tb("fields.candidateCategory")} requirement="optional">
+                {({ describedBy }) => (
+                  <AdminSelectField id="candidateCategory" labelId="candidateCategory-label" name="candidateCategory" defaultValue={values?.candidateCategory ?? ""} describedBy={describedBy}
+                    options={[{ value: "", label: tb("categories.none") }, { value: "school", label: tb("categories.school") }, { value: "private", label: tb("categories.private") }]} />
+                )}
+              </Field>
+              <Field id="examVersion" label={tb("fields.examVersion")} hint={ts("versionHint")}>
+                {({ describedBy }) => (
+                  <input id="examVersion" name="examVersion" className={common.input} maxLength={40} placeholder={tb("versionPlaceholder")} defaultValue={values?.examVersion ?? ""} aria-describedby={describedBy} />
+                )}
+              </Field>
+            </>
+          ) : null}
           {!showExpectedOutsideMore ? (
             <Field id="expectedQuestionCount" label={t("fields.expectedQuestionCount")} error={errors.expectedQuestionCount} hint={t("expectedQuestionCountHint")} requirement={expectedRequirement}>
               {({ invalid, describedBy }) => (
@@ -664,6 +540,10 @@ function detailHref(base: string, item: string) {
   const [path, query = ""] = base.split("?");
   const params = new URLSearchParams(query);
   params.set("tab", "details");
+  if (item.includes("selection")) {
+    params.delete("edit");
+    return `${path}?${params.toString()}#paper-sections`;
+  }
   params.set("edit", "1");
   params.delete("show");
   return `${path}?${params.toString()}#${DETAIL_FIELDS[item] ?? "subjectId"}`;
@@ -678,6 +558,14 @@ function questionsHref(base: string, memberFilter?: "attention", hash = "paper-q
   if (memberFilter) params.set("memberFilter", memberFilter);
   else params.delete("memberFilter");
   return `${path}?${params.toString()}#${hash}`;
+}
+
+function recoverHref(base: string) {
+  const [path, query = ""] = base.split("?");
+  const params = new URLSearchParams(query);
+  params.set("tab", "details");
+  params.set("recover", "1");
+  return `${path}?${params.toString()}#recover-content`;
 }
 
 function memberFixHref(
@@ -744,6 +632,7 @@ export function ExamPaperHeader({
   const [issuesOpen, setIssuesOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [replaceOpen, setReplaceOpen] = useState(false);
   const [orderOpen, setOrderOpen] = useState(false);
   const [orderChanges, setOrderChanges] = useState<OrderRepairChange[] | null>(null);
   const [orderError, setOrderError] = useState<string | null>(null);
@@ -852,6 +741,10 @@ export function ExamPaperHeader({
       }
     }
   }
+  const importCount = publication.importBlockers?.length ?? 0;
+  if (importCount) {
+    checks.push({ key: "imports", message: t("importProblemsCheck", { count: importCount }), href: questionsHref(pageHref, "attention", "import-problems"), action: t("resolveImports") });
+  }
   const draftCount = publication.draftQuestionIds.length;
   const needsConfirm =
     paper.paperType !== "theory" &&
@@ -872,6 +765,24 @@ export function ExamPaperHeader({
     : t("deleteMenuHint");
 
   const menuItems: ActionMenuItem[] = [];
+  if (canEdit && paper.status !== "archived" && paper.members.length > 0) {
+    menuItems.push({
+      key: "recover",
+      label: t("recoverMissing"),
+      hint: t("recoverMissingHint"),
+      icon: <RotateCcw aria-hidden="true" size={16} />,
+      onSelect: () => router.push(recoverHref(pageHref)),
+    });
+  }
+  if (canEdit && publishPermission && paper.status !== "archived") {
+    menuItems.push({
+      key: "replace",
+      label: t("replacePaper"),
+      hint: t("replacePaperHint"),
+      icon: <FileCheck2 aria-hidden="true" size={16} />,
+      onSelect: () => setReplaceOpen(true),
+    });
+  }
   if (canDeletePaper && paper.status !== "archived") {
     menuItems.push({
       key: "archive",
@@ -973,8 +884,11 @@ export function ExamPaperHeader({
           <div className={styles.noticeRow}>
             {checks.length ? <AlertCircle aria-hidden="true" size={16} /> : <FileCheck2 aria-hidden="true" size={16} />}
             <span role={statusState.error ? "alert" : undefined}>
-              {publication.problems.length
-                ? t("questionsNeedAttention", { count: publication.problems.length, total: publication.memberCount })
+              {publication.problems.length || importCount
+                ? [
+                    publication.problems.length ? t("questionsNeedAttention", { count: publication.problems.length, total: publication.memberCount }) : null,
+                    importCount ? t("importProblemsCheck", { count: importCount }) : null,
+                  ].filter(Boolean).join(" · ")
                 : checks.length
                   ? t("checksToComplete", { count: checks.length })
                   : t("draftsAwaitingPublication", { count: draftCount })}
@@ -1092,7 +1006,9 @@ export function ExamPaperHeader({
         }}
         mode="paper"
         paperId={paper.id}
+        onReplace={publishPermission && canEdit ? () => { setDeleteOpen(false); setReplaceOpen(true); } : undefined}
       />
+      <ReplacePaperDialog open={replaceOpen} onClose={() => setReplaceOpen(false)} paperId={paper.id} />
     </header>
   );
 }

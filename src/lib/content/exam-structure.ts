@@ -538,3 +538,118 @@ export function checkEnglishComponentUpload(input: {
   }
   return { ok: true, ...base };
 }
+
+// ---------------------------------------------------------------------------
+// One editor for the sections of any subject
+// ---------------------------------------------------------------------------
+
+export type SectionRow = {
+  /** Key of the stored section, or empty for a new one. */
+  key: string;
+  label: string;
+  instructions: string;
+  from: number;
+  to: number;
+  /** null: every question is answered. */
+  pick: number | null;
+  questionMarks: number | null;
+};
+
+type SelectionConfig = {
+  count?: number | null;
+  requiredQuestionIds?: string[];
+  additionalCount?: number | null;
+  groups?: { label?: string; pick: number; questionIds: string[] }[];
+} | null;
+
+/** Rows to edit: the stored sections, or the existing answer rule written as sections. */
+export function sectionRows(input: {
+  structure: ExamStructure | null;
+  rule: string | null;
+  config: SelectionConfig;
+  members: { questionId: string; number: number | null }[];
+  expectedCount: number | null;
+}): SectionRow[] {
+  if (input.structure) {
+    return input.structure.parts.flatMap((part) => part.sections.map((section) => ({
+      key: section.key,
+      label: section.label,
+      instructions: section.instructions ?? "",
+      from: section.from,
+      to: section.to,
+      pick: section.rule.mode === "choose" ? section.rule.pick : null,
+      questionMarks: section.questionMarks ?? null,
+    })));
+  }
+  const numbers = input.members.flatMap((member) => (member.number ? [{ id: member.questionId, number: member.number }] : [])).sort((a, b) => a.number - b.number);
+  const last = Math.max(input.expectedCount ?? 0, numbers.at(-1)?.number ?? 0);
+  if (!last) return [];
+  const row = (index: number, from: number, to: number, pick: number | null): SectionRow =>
+    ({ key: "", label: `Section ${String.fromCharCode(65 + index)}`, instructions: "", from, to, pick, questionMarks: null });
+  if (input.rule === "answer_any") return [row(0, 1, last, input.config?.count ?? null)];
+  if (input.rule === "required_plus_any") {
+    const required = new Set(input.config?.requiredQuestionIds ?? []);
+    const runs: { from: number; to: number; required: boolean }[] = [];
+    for (const { id, number } of numbers) {
+      const current = runs.at(-1);
+      if (current && current.required === required.has(id)) current.to = number;
+      else runs.push({ from: number, to: number, required: required.has(id) });
+    }
+    // The choice covers one run in every known paper. Anything else needs an administrator.
+    if (runs.filter((run) => !run.required).length === 1) {
+      return runs.map((run, index) => row(index, run.from, run.to, run.required ? null : input.config?.additionalCount ?? null));
+    }
+  }
+  return [row(0, 1, last, null)];
+}
+
+/** Keeps everything the editor does not show, such as parts, titles and components. */
+export function structureFromRows(rows: SectionRow[], existing: ExamStructure | null, kind: "objective" | "theory"): ExamStructure | null {
+  if (!rows.length) return null;
+  const used = new Set<string>();
+  const nextKey = () => {
+    for (let index = 1; ; index += 1) {
+      const key = `S${index}`;
+      if (!used.has(key) && !rows.some((row) => row.key === key)) {
+        used.add(key);
+        return key;
+      }
+    }
+  };
+  const stored = new Map((existing?.parts ?? []).flatMap((part) => part.sections.map((section) => [section.key, { part, section }] as const)));
+  const parts: StructurePart[] = (existing?.parts ?? [{ key: "P", label: kind === "theory" ? "Theory" : "Objective", sections: [] }]).map((part) => ({ ...part, sections: [] }));
+  let target = parts[0];
+  for (const row of rows) {
+    const from = stored.get(row.key);
+    if (from) target = parts.find((part) => part.key === from.part.key)!;
+    const { marks: oldTotal, ...base } = from?.section ?? { kind } as StructureSection;
+    target.sections.push({
+      ...base,
+      key: from ? row.key : nextKey(),
+      label: row.label.trim(),
+      instructions: row.instructions.trim() || undefined,
+      from: row.from,
+      to: row.to,
+      rule: row.pick ? { mode: "choose", pick: row.pick } : { mode: "all" },
+      questionMarks: row.questionMarks ?? undefined,
+      // A printed section total stays only while nothing it depends on has changed.
+      ...(oldTotal != null && from!.section.from === row.from && from!.section.to === row.to && (from!.section.questionMarks ?? null) === row.questionMarks &&
+        (from!.section.rule.mode === "choose" ? from!.section.rule.pick : null) === row.pick ? { marks: oldTotal } : {}),
+    });
+  }
+  const total = Math.max(...rows.map((row) => row.to));
+  const { totalMarks, ...rest } = existing ?? { version: 1 as const, profile: "custom", parts: [] };
+  const keepsMarks = existing && JSON.stringify(sectionRows({ structure: existing, rule: null, config: null, members: [], expectedCount: null }).map(({ from, to, pick, questionMarks }) => [from, to, pick, questionMarks]))
+    === JSON.stringify(rows.map(({ from, to, pick, questionMarks }) => [from, to, pick, questionMarks]));
+  return { ...rest, totalQuestions: total, ...(keepsMarks && totalMarks != null ? { totalMarks } : {}), parts: parts.filter((part) => part.sections.length) };
+}
+
+/** How many questions a student answers, and whether a question belongs to no section. */
+export function sectionTotals(rows: SectionRow[], numbers: number[]) {
+  const inside = (number: number) => rows.some((row) => number >= row.from && number <= row.to);
+  return {
+    answer: rows.reduce((sum, row) => sum + (row.pick ?? Math.max(0, row.to - row.from + 1)), 0),
+    total: rows.reduce((sum, row) => sum + Math.max(0, row.to - row.from + 1), 0),
+    outside: numbers.filter((number) => !inside(number)),
+  };
+}

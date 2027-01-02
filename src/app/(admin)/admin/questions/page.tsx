@@ -40,7 +40,6 @@ export default async function AdminQuestionsPage({
 
   const filters = parseQuestionFilters(await searchParams);
   const canEdit = hasContentDraftWrite(context.access);
-  const canMark = hasAdminPermission(context.access, "assessments.mark");
   const tAudit = await getTranslations("admin.theoryAudit");
 
   const [page, choices, papers, summary] = await Promise.all([
@@ -66,7 +65,6 @@ export default async function AdminQuestionsPage({
         summary={summary.ok ? summary.data : null}
         filters={filters}
         canEdit={canEdit}
-        canMark={canMark}
         routes={adminQuestionRoutes}
       />
     </>

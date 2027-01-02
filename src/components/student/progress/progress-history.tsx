@@ -1,29 +1,34 @@
 "use client";
 
-import { MoreHorizontal } from "lucide-react";
+import { ChevronLeft, ChevronRight, CheckCheck, EyeOff, History, MoreHorizontal } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
+import { useStudentResultsUnread } from "@/components/student/results/results-unread-provider";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { formatDate, formatNumber } from "@/i18n/display";
 import { fetchProgressHistoryAction, setProgressHistoryHiddenAction } from "@/lib/student/progress/history-action";
 import {
   PROGRESS_PAGE_SIZE,
-  parseProgressHidden,
   parseProgressMode,
   parseProgressPage,
+  parseProgressView,
   progressModeLabelKey,
   progressQueryAfter,
   progressSearch,
+  type ProgressHistoryView,
   type ProgressMode,
   type ProgressQuery,
 } from "@/lib/student/progress/links";
 import type { ProgressHistory, ProgressHistoryItem } from "@/lib/student/progress/parse";
+import { markAllResultsViewedAction } from "@/lib/student/results/viewed-actions";
 import styles from "./student-progress.module.css";
 
 const MODES: ProgressMode[] = ["all", "learn", "past_paper", "mock_instant", "mock_end"];
 const UNKNOWN_SUBJECT = "00000000-0000-0000-0000-000000000000";
+
+const EMPTY = { all: "historyEmpty", unread: "unreadEmpty", hidden: "hiddenEmpty" } as const;
 
 type SubjectOption = { id: string; name: string; slug: string };
 
@@ -32,7 +37,8 @@ export function ProgressHistory({
   mode,
   subject,
   page,
-  hidden,
+  view,
+  unread,
   subjects,
   fixture = false,
 }: {
@@ -40,14 +46,19 @@ export function ProgressHistory({
   mode: ProgressMode;
   subject: string;
   page: number;
-  hidden: boolean;
+  view: ProgressHistoryView;
+  /** Unread results when these rows were read. */
+  unread: number;
   subjects: SubjectOption[];
   /** Sample rows only. The signed-in page always asks the server for one page. */
   fixture?: boolean;
 }) {
   const t = useTranslations("student.progress");
   const locale = useLocale();
-  const initial = { mode, subject, page, hidden };
+  const initial = { mode, subject, page, view };
+  const { count: liveUnread, setCount } = useStudentResultsUnread();
+  const [sampleUnread, setSampleUnread] = useState(unread);
+  const unreadCount = fixture ? sampleUnread : liveUnread;
   const sample = useRef(history.items);
   const hiddenIds = useRef(new Set<string>());
   const [query, setQuery] = useState<ProgressQuery>(initial);
@@ -67,7 +78,7 @@ export function ProgressHistory({
       mode: next.mode,
       subjectId: next.subject ? match?.id ?? UNKNOWN_SUBJECT : null,
       page: next.page,
-      hidden: next.hidden,
+      view: next.view,
     });
     if (id !== request.current) return null;
     return result.status === "ok" ? result.data : false;
@@ -86,7 +97,7 @@ export function ProgressHistory({
     if (data) {
       setRows(data);
       shown.current = next;
-      setNotice(data.items.length === 0 ? (next.hidden ? t("hiddenEmpty") : t("historyEmpty")) : t("historyUpdated", { count: data.total }));
+      setNotice(data.items.length === 0 ? t(EMPTY[next.view]) : t("historyUpdated", { count: data.total }));
       return;
     }
     setQuery(shown.current);
@@ -126,8 +137,39 @@ export function ProgressHistory({
     setQuery(next);
     setRows(data);
     shown.current = next;
-    setNotice(data.items.length === 0 ? (next.hidden ? t("hiddenEmpty") : t("historyEmpty")) : t("historyUpdated", { count: data.total }));
+    setNotice(data.items.length === 0 ? t(EMPTY[next.view]) : t("historyUpdated", { count: data.total }));
   }, [fixture, load, query, t]);
+
+  // A result was opened, released or marked as read since these rows were read: read the same page again.
+  const seenUnread = useRef(unread);
+  useEffect(() => {
+    if (fixture || seenUnread.current === liveUnread) return;
+    seenUnread.current = liveUnread;
+    const id = ++request.current;
+    void load(shown.current, id).then((data) => {
+      if (data && id === request.current) setRows(data);
+    });
+  }, [fixture, liveUnread, load]);
+
+  const markAllRead = async () => {
+    setPending(true);
+    const result = fixture ? { ok: true as const, remaining: 0 } : await markAllResultsViewedAction();
+    setPending(false);
+    if (!result.ok) {
+      setNotice(t("markAllError"));
+      return;
+    }
+    if (fixture) {
+      sample.current = sample.current.map((item) => ({ ...item, resultUnread: false }));
+      setSampleUnread(0);
+    } else {
+      seenUnread.current = result.remaining;
+      setCount(result.remaining);
+    }
+    setRows((current) => ({ ...current, items: current.items.map((item) => ({ ...item, resultUnread: false })) }));
+    await apply({ ...query, page: query.view === "unread" ? 1 : query.page }, "replace");
+    setNotice(t("markAllDone"));
+  };
 
   useEffect(() => {
     const onPop = () => {
@@ -136,7 +178,7 @@ export function ProgressHistory({
         mode: parseProgressMode(params.get("mode") ?? undefined),
         subject: params.get("subject") ?? "",
         page: parseProgressPage(params.get("page") ?? undefined),
-        hidden: parseProgressHidden(params.get("history") ?? undefined),
+        view: parseProgressView(params.get("history") ?? undefined),
       }, "none");
     };
     window.addEventListener("popstate", onPop);
@@ -144,25 +186,49 @@ export function ProgressHistory({
   }, [apply]);
 
   const pages = Math.max(1, Math.ceil(rows.total / (rows.limit || PROGRESS_PAGE_SIZE)));
-  const filtered = query.mode !== "all" || query.subject !== "";
+  const filtered = query.mode !== "all" || query.subject !== "" || query.view === "unread";
   const from = rows.total === 0 ? 0 : rows.offset + 1;
   const to = rows.offset + rows.items.length;
+
+  const percent = (value: number | null) => (value === null ? t("none") : t("percent", { value: formatNumber(value, locale) }));
 
   return (
     <section className={styles.history} aria-busy={pending}>
       <div className={styles.historyHead}>
-        <h2>{query.hidden ? t("hiddenTitle") : t("historyTitle")}</h2>
-        <button
-          type="button"
-          className={styles.textLink}
-          onClick={() => void apply(progressQueryAfter(query, { hidden: !query.hidden }, "filter"), "push")}
-        >
-          {query.hidden ? t("showVisible") : t("showHidden")}
-        </button>
+        <h2>
+          {t(query.view === "hidden" ? "hiddenTitle" : "historyTitle")}
+          {unreadCount > 0 ? (
+            <span className={styles.unreadCount} data-testid="history-unread-count">{t("unreadCount", { count: unreadCount })}</span>
+          ) : null}
+        </h2>
+        <div className={styles.historyActions}>
+          {unreadCount > 0 ? (
+            <Button variant="secondary" className={`${styles.compact} !min-h-9`} disabled={pending} onClick={() => void markAllRead()}>
+              <CheckCheck size={16} aria-hidden="true" />
+              {t("markAllRead")}
+            </Button>
+          ) : null}
+          <Button
+            variant="secondary"
+            className={`${styles.compact} !min-h-9`}
+            onClick={() => void apply(progressQueryAfter(query, { view: query.view === "hidden" ? "all" : "hidden" }, "filter"), "push")}
+          >
+            {query.view === "hidden" ? <History size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />}
+            {t(query.view === "hidden" ? "showVisible" : "showHidden")}
+          </Button>
+        </div>
       </div>
-      <p className={styles.note}>{t("hiddenNote")}</p>
+      <p className={styles.note}>{t(query.view === "unread" ? "unreadNote" : "hiddenNote")}</p>
       <div className={styles.toolbar}>
         <div className={styles.chips} role="group" aria-label={t("modesLabel")}>
+          <button
+            type="button"
+            className={styles.chip}
+            aria-pressed={query.view === "unread"}
+            onClick={() => void apply(progressQueryAfter(query, { view: query.view === "unread" ? "all" : "unread" }, "filter"), "push")}
+          >
+            {t("filter_unread")}
+          </button>
           {MODES.map((item) => (
             <button
               key={item}
@@ -193,13 +259,13 @@ export function ProgressHistory({
           </Select>
         </label>
         {filtered ? (
-          <Button variant="ghost" className={`${styles.compact} !min-h-9`} onClick={() => void apply({ mode: "all", subject: "", page: 1, hidden: query.hidden }, "push")}>
+          <Button variant="ghost" className={`${styles.compact} !min-h-9`} onClick={() => void apply({ mode: "all", subject: "", page: 1, view: query.view === "hidden" ? "hidden" : "all" }, "push")}>
             {t("clear")}
           </Button>
         ) : null}
       </div>
       <p className={pending ? styles.status : styles.live} role="status">{pending ? t("updating") : notice}</p>
-      {rows.items.length === 0 ? <p className={styles.note}>{query.hidden ? t("hiddenEmpty") : t("historyEmpty")}</p> : (
+      {rows.items.length === 0 ? <p className={styles.note}>{t(EMPTY[query.view])}</p> : (
         <ul className={pending ? styles.listPending : styles.attemptList}>
           {rows.items.map((item) => (
             <li
@@ -208,26 +274,24 @@ export function ProgressHistory({
               data-new-result={item.resultUnread ? "true" : "false"}
             >
               <h3>
-                {item.resultUnread ? <span className={styles.newResultDot} aria-hidden="true" /> : null}
                 {item.subjectName}
                 {item.resultUnread ? (
                   <span className={styles.newResultLabel}>{t("historyNewResult")}</span>
                 ) : null}
               </h3>
-              <p className={styles.meta}>{item.theory ? t("historyTheory") : t(progressModeLabelKey(item.learningMode, item.feedbackMode))}</p>
+              <p className={styles.meta}>{item.theory ? t("historyTheory") : item.theoryPart ? t("historyFullPaper") : t(progressModeLabelKey(item.learningMode, item.feedbackMode))}</p>
               <p className={styles.meta}>{item.submittedAt ? formatDate(item.submittedAt, locale) : t("none")}</p>
-              <p className={styles.score}>
-                {item.awaitingAssessment
-                  ? t("awaitingAssessment")
-                  : item.percentage === null ? t("none") : t("percent", { value: formatNumber(item.percentage, locale) })}
-              </p>
+              <div className={styles.score}>
+                <Score label={t(item.theory ? "scoreTheory" : "scoreObjective")} value={item.awaitingAssessment ? t("awaitingAssessment") : percent(item.percentage)} />
+                {item.theoryPart ? <Score label={t("scoreTheory")} value={item.theoryPart.percentage === null ? t("awaitingAssessment") : percent(item.theoryPart.percentage)} /> : null}
+              </div>
               <div className={styles.rowActions}>
                 <Button href={item.href} variant="secondary" className={`${styles.compact} !min-h-9`}>{t("results")}</Button>
                 <RowMenu
                   label={t("rowActions", { subject: item.subjectName })}
-                  actionLabel={query.hidden ? t("restore") : t("hide")}
+                  actionLabel={item.hidden || query.view === "hidden" ? t("restore") : t("hide")}
                   disabled={pending}
-                  onSelect={() => void changeVisibility(item.id, !query.hidden)}
+                  onSelect={() => void changeVisibility(item.id, !(item.hidden || query.view === "hidden"))}
                 />
               </div>
             </li>
@@ -236,15 +300,19 @@ export function ProgressHistory({
       )}
       <div className={styles.pager}>
         {query.page > 1 ? (
-          <button type="button" className={styles.pageLink} onClick={() => void apply(progressQueryAfter(query, { page: query.page - 1 }, "page"), "push")}>{t("previous")}</button>
+          <Button variant="secondary" className={`${styles.compact} !min-h-9`} onClick={() => void apply(progressQueryAfter(query, { page: query.page - 1 }, "page"), "push")}><ChevronLeft size={16} aria-hidden="true" />{t("previous")}</Button>
         ) : <span />}
         <span>{t("page", { page: query.page, pages })} · {t("historyRange", { from, to, total: rows.total })}</span>
         {query.page < pages ? (
-          <button type="button" className={styles.pageLink} onClick={() => void apply(progressQueryAfter(query, { page: query.page + 1 }, "page"), "push")}>{t("next")}</button>
+          <Button variant="secondary" className={`${styles.compact} !min-h-9`} onClick={() => void apply(progressQueryAfter(query, { page: query.page + 1 }, "page"), "push")}>{t("next")}<ChevronRight size={16} aria-hidden="true" /></Button>
         ) : <span />}
       </div>
     </section>
   );
+}
+
+function Score({ label, value }: { label: string; value: string }) {
+  return <p>{value}<span>{label}</span></p>;
 }
 
 function RowMenu({
@@ -339,7 +407,7 @@ function locationHref(query: ProgressQuery) {
 function filterFixture(items: ProgressHistoryItem[], query: ProgressQuery, hiddenIds: Set<string>): ProgressHistory {
   const matched = items.filter((item) => {
     const hidden = hiddenIds.has(item.id);
-    if (query.hidden ? !hidden : hidden) return false;
+    if (query.view === "unread" ? !item.resultUnread : query.view === "hidden" ? !hidden : hidden) return false;
     if (query.subject && item.subjectSlug !== query.subject) return false;
     if (query.mode === "learn") return item.learningMode !== "mock" && item.learningMode !== "past_paper";
     if (query.mode === "past_paper") return item.learningMode === "past_paper";

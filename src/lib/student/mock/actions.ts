@@ -5,6 +5,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { mapRpcError } from "../practice/rpc-parse";
 import { parseAnyMockSession } from "./parse";
 import { mockAttemptHref, mockResultsHref } from "./links";
+import { startTheoryMarking } from "../past-papers/schedule-theory-auto";
 import type { MockDifficulty, MockFeedbackMode, MockQuestionType, MockTimingMode } from "./types";
 
 export async function startMockAction(input: {
@@ -62,20 +63,13 @@ export async function startMockAction(input: {
 }
 
 export async function submitMockAction(attemptId: string) {
-  const { profile } = await requireStudent();
+  await requireStudent();
   try {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.rpc("student_mock_submit", { p_attempt_id: attemptId });
     if (error) return { status: "error" as const, code: mapRpcError(error.message) };
     const session = parseAnyMockSession(data);
-    if (session.delivery === "theory") {
-      try {
-        const { scheduleTheoryAutoForStudentAttempt } = await import("../past-papers/schedule-theory-auto");
-        await scheduleTheoryAutoForStudentAttempt(profile.id, attemptId);
-      } catch {
-        /* Cron remains the fallback. */
-      }
-    }
+    startTheoryMarking(attemptId);
     revalidatePath("/student/dashboard");
     revalidatePath(mockAttemptHref(attemptId));
     return { status: "ok" as const, data: session, href: mockResultsHref(attemptId) };

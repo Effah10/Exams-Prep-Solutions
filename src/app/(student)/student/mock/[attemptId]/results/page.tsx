@@ -8,6 +8,7 @@ import { isTheoryMockSession } from "@/lib/student/mock/parse";
 import { PracticeResultsView } from "@/components/student/practice/practice-results-view";
 import { TheoryResultsView } from "@/components/student/past-papers/theory-results-view";
 import { loadTheoryAutoState } from "@/lib/student/past-papers/auto-actions";
+import { loadTheoryFeedback } from "@/lib/student/past-papers/queries";
 import { studentRoutes } from "@/lib/constants/routes";
 import { studentSubjectDetailHref } from "@/lib/student/subjects-links";
 
@@ -28,7 +29,8 @@ export default async function MockResultsPage({ params }: { params: Promise<{ at
   const subjectHref = subject ? studentSubjectDetailHref(subject.slug) : studentRoutes.subjects;
 
   if (isTheoryMockSession(result.data)) {
-    const autoMarking = await loadTheoryAutoState(attemptId);
+    const released = result.data.assessment?.status === "marked";
+    const [autoMarking, feedback] = await Promise.all([released ? null : loadTheoryAutoState(attemptId), released ? loadTheoryFeedback(attemptId) : null]);
     return (
       <TheoryResultsView
         session={result.data}
@@ -37,6 +39,7 @@ export default async function MockResultsPage({ params }: { params: Promise<{ at
         backLabel={t("backToSetup")}
         watermarkName={profile.fullName}
         autoMarking={autoMarking}
+        feedback={feedback}
         titleOverride={t("session.title", { subject: subjectName })}
         breadcrumbItems={[
           { label: tNav("mock"), href: studentRoutes.mock },

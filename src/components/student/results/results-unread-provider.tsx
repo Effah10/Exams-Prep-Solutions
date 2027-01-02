@@ -15,6 +15,7 @@ import { usePathname } from "next/navigation";
 type UnreadContextValue = {
   count: number;
   refresh: () => void;
+  /** A count the server has just confirmed. Replaces any request still on its way. */
   setCount: (count: number) => void;
 };
 
@@ -82,6 +83,14 @@ export function StudentResultsUnreadProvider({ initialCount, children }: Provide
     void load(true);
   }, [load]);
 
+  const confirmCount = useCallback((next: number) => {
+    revision.current++;
+    inFlight.current = null;
+    lastFetchAt.current = Date.now();
+    setCount(next);
+    channel.current?.postMessage("viewed");
+  }, []);
+
   useEffect(() => {
     if (!("BroadcastChannel" in window)) return;
     const updates = new BroadcastChannel("eps-results");
@@ -135,7 +144,7 @@ export function StudentResultsUnreadProvider({ initialCount, children }: Provide
   }, [load]);
 
   return (
-    <StudentResultsUnreadContext.Provider value={{ count, refresh, setCount }}>
+    <StudentResultsUnreadContext.Provider value={{ count, refresh, setCount: confirmCount }}>
       {children}
     </StudentResultsUnreadContext.Provider>
   );

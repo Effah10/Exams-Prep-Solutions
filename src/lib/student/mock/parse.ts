@@ -1,5 +1,6 @@
 import {
   parseNodes,
+  parseSelectionConfig,
   parseTheoryAssessmentResult,
 } from "../past-papers/parse.ts";
 import type { TheoryPastPaperQuestion, TheoryPastPaperSession, TheoryResponseMap } from "../past-papers/types.ts";
@@ -46,17 +47,6 @@ function parseQuestionResult(raw: unknown): TheoryPastPaperQuestion["result"] {
   const marks = parseMarkMap(row.marks);
   if (awarded === null && maximum === null && !comment && Object.keys(marks).length === 0) return null;
   return { awarded, maximum, marks, comment };
-}
-
-function parseSelectionConfig(value: unknown): TheoryPastPaperSession["paper"]["questionSelectionConfig"] {
-  if (!value || typeof value !== "object") return null;
-  const row = value as Record<string, unknown>;
-  return {
-    count: numberOrNull(row.count),
-    additionalCount: numberOrNull(row.additionalCount),
-    questionCount: numberOrNull(row.questionCount),
-    requiredQuestionIds: Array.isArray(row.requiredQuestionIds) ? row.requiredQuestionIds.map(String) : [],
-  };
 }
 
 function isTheoryPayload(row: Record<string, unknown>) {

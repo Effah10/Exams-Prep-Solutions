@@ -1,18 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { parseProgressMode, parseProgressPage, progressHref, progressModeLabelKey, progressPracticeHref, progressQueryAfter, progressResultsHref, progressSearch } from "./links.ts";
+import { parseProgressMode, parseProgressPage, parseProgressView, progressHref, progressModeLabelKey, progressPracticeHref, progressQueryAfter, progressResultsHref, progressSearch } from "./links.ts";
 import { parseProgressHistory, parseProgressSummary } from "./parse.ts";
 
 test("progress links keep filters and use the existing results routes", () => {
   assert.equal(progressHref({}), "/student/progress");
   assert.equal(progressHref({ mode: "mock_instant", subject: "mathematics", page: 2 }), "/student/progress?mode=mock_instant&subject=mathematics&page=2");
   assert.equal(progressHref({ mode: "all", page: 1 }), "/student/progress");
-  assert.equal(progressHref({ hidden: true }), "/student/progress?history=hidden");
+  assert.equal(progressHref({ view: "hidden" }), "/student/progress?history=hidden");
+  assert.equal(progressHref({ view: "unread", mode: "mock_end" }), "/student/progress?mode=mock_end&history=unread");
+  assert.deepEqual(["unread", "hidden", "other", undefined].map(parseProgressView), ["unread", "hidden", "all", "all"]);
   assert.equal(progressSearch({ mode: "learn", subject: "mathematics", page: 1 }), "mode=learn&subject=mathematics");
-  assert.deepEqual(progressQueryAfter({ mode: "mock_end", subject: "mathematics", page: 3, hidden: false }, { mode: "learn" }, "filter"), { mode: "learn", subject: "mathematics", page: 1, hidden: false });
-  assert.deepEqual(progressQueryAfter({ mode: "learn", subject: "", page: 1, hidden: true }, { page: 2 }, "page"), { mode: "learn", subject: "", page: 2, hidden: true });
-  assert.deepEqual(progressQueryAfter({ mode: "learn", subject: "", page: 4, hidden: false }, { hidden: true }, "filter"), { mode: "learn", subject: "", page: 1, hidden: true });
+  assert.deepEqual(progressQueryAfter({ mode: "mock_end", subject: "mathematics", page: 3, view: "all" }, { mode: "learn" }, "filter"), { mode: "learn", subject: "mathematics", page: 1, view: "all" });
+  assert.deepEqual(progressQueryAfter({ mode: "learn", subject: "", page: 1, view: "hidden" }, { page: 2 }, "page"), { mode: "learn", subject: "", page: 2, view: "hidden" });
+  assert.deepEqual(progressQueryAfter({ mode: "learn", subject: "", page: 4, view: "all" }, { view: "hidden" }, "filter"), { mode: "learn", subject: "", page: 1, view: "hidden" });
   assert.equal(progressModeLabelKey("mock", "instant"), "modeMockInstant");
   assert.equal(progressModeLabelKey("mock", "end"), "modeMockEnd");
   assert.equal(progressModeLabelKey("past_paper", null), "modePast");

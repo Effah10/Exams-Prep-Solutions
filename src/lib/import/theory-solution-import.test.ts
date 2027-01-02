@@ -9,7 +9,7 @@ import {
 } from "./theory-solution-import.ts";
 import { buildProposedTheoryMarkingGuide } from "../content/theory-ai-guide-draft.ts";
 import { createAutoFakeProvider } from "../ai/theory-assessment/auto-worker.ts";
-import { validateAutoOutput } from "../ai/theory-assessment/auto-result.ts";
+import { buildAutoPrompt, validateAutoOutput } from "../ai/theory-assessment/auto-prompt.ts";
 import type { AutoGuide } from "../ai/theory-assessment/auto-guide.ts";
 import type { Block } from "./docx/wordml.ts";
 
@@ -269,14 +269,15 @@ test("partial student attempts earn credit only for answered subparts and total 
     ],
   };
 
+  const engAnswers = { "e/i": { text: "tiptoed" } };
   const engRaw = await provider.assess({
     system: "mark",
-    user: JSON.stringify({ guide: englishGuide, answer: { "e/i": { text: "tiptoed" } } }),
+    user: buildAutoPrompt({ guide: englishGuide, responses: engAnswers, retry: false }).user,
     maxOutputTokens: 500,
     signal: new AbortController().signal,
   });
   assert.equal(engRaw.ok, true);
-  const engValidated = validateAutoOutput(englishGuide, JSON.parse(engRaw.content));
+  const engValidated = validateAutoOutput(englishGuide, JSON.parse(engRaw.content), engAnswers);
   assert.equal(engValidated.ok, true);
   if (engValidated.ok) {
     assert.equal(engValidated.result.awardedTotal, 1);
@@ -310,20 +311,18 @@ test("partial student attempts earn credit only for answered subparts and total 
     ],
   };
 
+  const sciAnswers = {
+    "a/i": { text: "Chromosomes are thread-like structures made of DNA and proteins." },
+    "b/i": { text: "Argon, Helium, Neon" },
+  };
   const sciRaw = await provider.assess({
     system: "mark",
-    user: JSON.stringify({
-      guide: scienceGuide,
-      answer: {
-        "a/i": { text: "Chromosomes are thread-like structures made of DNA and proteins." },
-        "b/i": { text: "Argon, Helium, Neon" },
-      },
-    }),
+    user: buildAutoPrompt({ guide: scienceGuide, responses: sciAnswers, retry: false }).user,
     maxOutputTokens: 500,
     signal: new AbortController().signal,
   });
   assert.equal(sciRaw.ok, true);
-  const sciValidated = validateAutoOutput(scienceGuide, JSON.parse(sciRaw.content));
+  const sciValidated = validateAutoOutput(scienceGuide, JSON.parse(sciRaw.content), sciAnswers);
   assert.equal(sciValidated.ok, true);
   if (sciValidated.ok) {
     assert.equal(sciValidated.result.awardedTotal, 5);

@@ -1,13 +1,15 @@
 "use client";
 
-import { Trophy } from "lucide-react";
+import { ChevronLeft, ChevronRight, LineChart, Settings2, Trophy } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
+import { PracticeLeague } from "@/components/student/league/practice-league";
 import { RankingNicknameDialog } from "@/components/student/rankings/ranking-nickname-dialog";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { studentRoutes } from "@/lib/constants/routes";
+import type { PracticeLeague as League } from "@/lib/student/league/league";
 import { loadRankingPageAction } from "@/lib/student/rankings/actions";
 import { buildLeaderboardDisplayRows, movementLabel } from "@/lib/student/rankings/display";
 import {
@@ -19,7 +21,7 @@ import {
   writePreviousStandings,
 } from "@/lib/student/rankings/movement";
 import { rankingPeriods } from "@/lib/student/rankings/period";
-import type { RankingBoard, RankingDemoEntry, RankingPage, RankingQuery } from "@/lib/student/rankings/types";
+import type { RankingBoard, RankingPage, RankingQuery } from "@/lib/student/rankings/types";
 import { groupPodium } from "@/lib/student/rankings/math";
 import styles from "./rankings.module.css";
 
@@ -52,21 +54,23 @@ export function StudentRankingsView({
   query,
   fixture = false,
   fixtureBoards,
-  demoEnabled = false,
-  demoEntries = [],
+  league = null,
+  view = "exams",
 }: {
   status: "ok" | "unavailable" | "error" | "forbidden";
   initial: RankingPage | null;
   query: RankingQuery;
   fixture?: boolean;
   fixtureBoards?: Record<string, RankingBoard>;
-  demoEnabled?: boolean;
-  demoEntries?: RankingDemoEntry[];
+  /** Null when the weekly league is switched off: the page is then the examination rankings alone. */
+  league?: League | null;
+  view?: "league" | "exams";
 }) {
   const t = useTranslations("student.rankings");
   const locale = useLocale();
   const [data, setData] = useState(initial);
   const [current, setCurrent] = useState(query);
+  const [tab, setTab] = useState(league ? view : "exams");
   const [nicknameOpen, setNicknameOpen] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -99,14 +103,9 @@ export function StudentRankingsView({
       board.rows,
       board.you ? { entryId: board.you.entryId, rank: board.you.rank } : null,
     );
-    if (demoEnabled) {
-      for (const entry of demoEntries) {
-        merged[`demo:${entry.id}`] = Math.max(1, entry.sortOrder);
-      }
-    }
     writePreviousStandings(standingsKey, merged);
     snapshotWritten.current = true;
-  }, [board, standingsKey, demoEnabled, demoEntries]);
+  }, [board, standingsKey]);
 
   const movementLabels = useMemo(
     () => ({
@@ -122,13 +121,10 @@ export function StudentRankingsView({
     if (!board) return [];
     return buildLeaderboardDisplayRows({
       realRows: board.rows,
-      demos: demoEntries,
-      period: current.period,
-      demoEnabled,
       previousRanks,
       nicknameFallback: t("participant"),
     });
-  }, [board, demoEntries, current.period, demoEnabled, previousRanks, t]);
+  }, [board, previousRanks, t]);
 
   const podiumPlaces = useMemo(() => {
     if (!board?.ready) return [];
@@ -177,6 +173,7 @@ export function StudentRankingsView({
     if (next.cohort) params.set("cohort", next.cohort);
     if (next.page > 1) params.set("page", String(next.page));
     if (next.period !== "all") params.set("period", next.period);
+    if (league) params.set("view", "exams");
     const search = params.toString();
     const path = fixture ? window.location.pathname : studentRoutes.rankings;
     window.history.pushState(null, "", search ? `${path}?${search}` : path);
@@ -210,6 +207,11 @@ export function StudentRankingsView({
     });
   };
 
+  const show = (next: "league" | "exams") => {
+    setTab(next);
+    window.history.replaceState(null, "", `${window.location.pathname}?view=${next}`);
+  };
+
   const paperTitle = board?.title || (board ? t("paperFallback", { year: board.year ?? "—" }) : "");
 
   return (
@@ -221,22 +223,36 @@ export function StudentRankingsView({
             <Trophy size={22} />
           </span>
         </div>
-        <p className={styles.lede}>{t("descriptionShort")}</p>
+        <p className={styles.lede}>{t(tab === "league" ? "leagueDescription" : "descriptionShort")}</p>
         <div className={styles.headActions}>
-          <Button
-            variant="brandOutline"
-            className={`!min-h-9 ${styles.settingsBtn}`}
-            onClick={() => setNicknameOpen(true)}
-          >
-            {t("rankingSettings")}
-          </Button>
-          {demoEnabled ? (
-            <span className={styles.demoBanner}>{t("demoSamplesActive")}</span>
+          {league ? (
+            <div className={styles.tabs} role="group" aria-label={t("viewLabel")}>
+              {(["league", "exams"] as const).map((item) => (
+                <button key={item} type="button" aria-pressed={tab === item} onClick={() => show(item)}>{t(`view.${item}`)}</button>
+              ))}
+            </div>
           ) : null}
+          <div className={styles.actions}>
+            <Button variant="secondary" className="!min-h-10" onClick={() => setNicknameOpen(true)}>
+              <Settings2 size={16} aria-hidden="true" />
+              {t("rankingSettings")}
+            </Button>
+            <Button href={fixture ? "/dev/student-progress" : studentRoutes.progress} variant="secondary" className="!min-h-10">
+              <LineChart size={16} aria-hidden="true" />
+              {t("backToProgress")}
+            </Button>
+          </div>
         </div>
       </header>
 
-      {showEmptyHero ? (
+      {league && tab === "league" ? (
+        <PracticeLeague
+          initial={league}
+          participation={data.participation}
+          onParticipation={(participation) => setData({ ...data, participation: { ...data.participation, ...participation } })}
+          fixture={fixture}
+        />
+      ) : showEmptyHero ? (
         <section className={styles.emptyHero} aria-labelledby="rankings-empty">
           <span className={styles.emptyArt} aria-hidden="true">
             <Trophy size={28} strokeWidth={1.75} />
@@ -437,7 +453,6 @@ export function StudentRankingsView({
                         key={entry.key}
                         className={styles.row}
                         data-you={entry.isYou ? "true" : "false"}
-                        data-demo={entry.isDemo ? "true" : "false"}
                       >
                         <span className={`${styles.rankBadge} ${entry.rank ? medalClass(entry.rank) : styles.medalPlain}`}>
                           {entry.rank ?? "—"}
@@ -448,9 +463,6 @@ export function StudentRankingsView({
                               ? t("youWithNickname", { nickname: entry.displayName })
                               : entry.displayName}
                           </span>
-                          {entry.isDemo ? (
-                            <span className={styles.demoTag}>{t("demoLabel")}</span>
-                          ) : null}
                           <span className={`${styles.movement} ${movementClass(entry.movement)}`}>
                             {movementLabel(entry.movement, movementLabels)}
                           </span>
@@ -467,20 +479,22 @@ export function StudentRankingsView({
                     </p>
                     <div className={styles.actions}>
                       <Button
-                        variant="brandOutline"
+                        variant="secondary"
                         className="!min-h-9"
                         disabled={board.page <= 1 || busy}
                         onClick={() => apply({ ...current, page: board.page - 1 })}
                       >
+                        <ChevronLeft size={16} aria-hidden="true" />
                         {t("previous")}
                       </Button>
                       <Button
-                        variant="brandOutline"
+                        variant="secondary"
                         className="!min-h-9"
                         disabled={board.page * board.pageSize >= board.total || busy}
                         onClick={() => apply({ ...current, page: board.page + 1 })}
                       >
                         {t("next")}
+                        <ChevronRight size={16} aria-hidden="true" />
                       </Button>
                     </div>
                   </div>

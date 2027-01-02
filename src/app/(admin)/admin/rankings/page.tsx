@@ -4,8 +4,8 @@ import { getTranslations } from "next-intl/server";
 import { AdminAccessState } from "@/components/admin/admin-access-state";
 import { AdminRankingsView } from "@/components/admin/rankings/admin-rankings-view";
 import { requireAdminPermission } from "@/lib/admin/access";
+import { loadAdminPracticeLeague } from "@/lib/admin/practice-league-queries";
 import { loadRankingModerationQueue } from "@/lib/admin/ranking-queries";
-import { loadRankingDemoEnabledOnly } from "@/lib/student/rankings/demo";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("meta");
@@ -23,9 +23,9 @@ export default async function AdminRankingsPage({
   const value = (key: string) => typeof params[key] === "string" ? params[key].trim().slice(0, 100) : "";
   const filters = { q: value("q"), subject: value("subject"), paper: value("paper"), visibility: value("visibility"), submission: value("submission") };
   const page = Math.max(1, Math.min(1000000, Number.parseInt(value("page"), 10) || 1));
-  const [queue, demoEnabled] = await Promise.all([
+  const [queue, league] = await Promise.all([
     loadRankingModerationQueue(filters, page),
-    loadRankingDemoEnabledOnly(),
+    loadAdminPracticeLeague(),
   ]);
   return (
     <AdminRankingsView
@@ -33,7 +33,7 @@ export default async function AdminRankingsPage({
       queue={queue.status === "ok" ? queue.data : null}
       filters={filters}
       page={page}
-      demoEnabled={demoEnabled}
+      league={league}
     />
   );
 }

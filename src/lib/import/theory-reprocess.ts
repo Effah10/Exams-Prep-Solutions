@@ -2,6 +2,7 @@ import type { ExtractedTheoryQuestion } from "@/lib/import/docx/theory";
 import type { ImportWorkingAsset } from "@/lib/import/batch-rules";
 import { assetMarker } from "@/lib/import/import-asset-recovery";
 import type { TheoryStageItem, TheoryWorkingTree } from "@/lib/import/theory-stage";
+import { withPrintedMarks } from "@/lib/import/printed-marks";
 import { theoryTreeFromQuestion } from "@/lib/import/theory-stage";
 
 export type TheoryReprocessPreview = {
@@ -33,7 +34,7 @@ export function theoryTreeWithAssets(
   question: ExtractedTheoryQuestion,
   assets: ImportWorkingAsset[],
 ): TheoryWorkingTree {
-  const tree = theoryTreeFromQuestion(question) as TheoryWorkingTree;
+  const tree = withPrintedMarks(theoryTreeFromQuestion(question), null) as TheoryWorkingTree;
   const placed = new Set<string>();
   const attach = (node: Pick<TheoryWorkingTree, "prompt" | "parts" | "suggestion">,
     source: Pick<ExtractedTheoryQuestion, "promptParagraphs" | "parts" | "suggestedAnswer">) => {

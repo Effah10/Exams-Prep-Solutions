@@ -60,19 +60,62 @@
   .search { grid-template-columns: 1fr; }
 }
 
-.demoPanel {
+.league {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.league h2 {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 750;
+}
+
+.leagueHead {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 0.75rem 1rem;
-  padding: 0.9rem;
-  border: 1px solid var(--admin-border, #dde5f1);
-  border-radius: 0.9rem;
-  background: var(--admin-surface, #fff);
+  gap: 0.6rem 1rem;
 }
 
-.demoPanel h2 {
-  margin: 0;
-  font-size: 1rem;
+.league summary {
+  width: fit-content;
+  min-height: 2.25rem;
+  align-content: center;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.leagueList {
+  display: grid;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.leagueList li {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) minmax(8rem, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--admin-border, #dde5f1);
+}
+
+.leagueName {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 650;
+}
+
+@media (max-width: 640px) {
+  .leagueList li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .leagueList li > :nth-child(2) {
+    grid-row: 2;
+  }
 }

@@ -13,11 +13,10 @@ import {
   englishPaper1Structure,
   englishPaper2Structure,
   examStructureIssues,
-  mathsPaper1Structure,
-  mathsPaper2Structure,
   parseExamStructure,
+  structureFromRows,
   structureComponents,
-  type ExamStructure,
+  type SectionRow,
 } from "@/lib/content/exam-structure";
 import { isUuid } from "@/lib/content/question-rules";
 import { parsePaperSourceClassification } from "@/lib/content/paper-source";
@@ -38,6 +37,7 @@ export type StructureActionError =
   | "selectionInvalid"
   | "scopeInvalid"
   | "notDraft"
+  | "conflict"
   | "passageChanged"
   | "passageShared"
   | "passageMismatch"
@@ -71,6 +71,7 @@ function rpcError(error: { code?: string; message?: string; details?: string } |
   if (message.includes("STRUCTURE_SELECTION_") || message.includes("THEORY_SELECTION_INVALID")) return "selectionInvalid";
   if (message.includes("EXAM_STRUCTURE_MISSING")) return "structureInvalid";
   if (message.includes("PUBLICATION_")) return "scopeInvalid";
+  if (message.includes("PAPER_CONFLICT")) return "conflict";
   if (message.includes("PAPER_NOT_DRAFT")) return "notDraft";
   if (message.includes("PASSAGE_QUESTION_CHANGED")) return "passageChanged";
   if (message.includes("PASSAGE_QUESTION_SHARED")) return "passageShared";
@@ -92,123 +93,35 @@ function parseExamVersion(value: unknown): string | null | undefined {
   return EXAM_VERSION.test(text) ? text : undefined;
 }
 
-function boundedInt(value: unknown, min: number, max: number, fallback: number): number | null {
-  const text = String(value ?? "").trim();
-  if (!text) return fallback;
-  const parsed = Number(text);
-  return Number.isInteger(parsed) && parsed >= min && parsed <= max ? parsed : null;
-}
-
-/** Builds a profile structure from form fields. Returns null when a parameter is out of range. */
-function structureFromForm(formData: FormData): ExamStructure | null {
-  const profile = String(formData.get("profile") ?? "");
-  switch (profile) {
-    case "english_language_paper1": {
-      const partATo = boundedInt(formData.get("partATo"), 10, 200, 50);
-      const partBTo = boundedInt(formData.get("partBTo"), 11, 300, 80);
-      if (partATo === null || partBTo === null || partBTo <= partATo) return null;
-      return englishPaper1Structure({ partATo, partBTo });
-    }
-    case "english_language_paper2": {
-      const essays = boundedInt(formData.get("essays"), 1, 10, 5);
-      const essayPick = boundedInt(formData.get("essayPick"), 1, 10, 1);
-      if (essays === null || essayPick === null || essayPick > essays) return null;
-      return englishPaper2Structure({ essays, essayPick });
-    }
-    case "core_mathematics_paper1": {
-      const count = boundedInt(formData.get("questions"), 1, 200, 50);
-      return count === null ? null : mathsPaper1Structure(count);
-    }
-    case "core_mathematics_paper2": {
-      const sectionA = boundedInt(formData.get("sectionA"), 1, 30, 5);
-      const sectionB = boundedInt(formData.get("sectionB"), 1, 30, 8);
-      const sectionBPick = boundedInt(formData.get("sectionBPick"), 1, 30, 5);
-      if (sectionA === null || sectionB === null || sectionBPick === null || sectionBPick > sectionB) return null;
-      return mathsPaper2Structure({ sectionA, sectionB, sectionBPick });
-    }
-    default:
-      return null;
-  }
-}
-
-/** Sets or clears the examination structure profile, candidate category and version of one paper. */
-export async function setExamPaperProfileAction(formData: FormData): Promise<StructureActionResult> {
-  const paperId = String(formData.get("paperId") ?? "");
-  if (!isUuid(paperId)) return { ok: false, error: "invalid" };
-  const candidateCategory = parseCandidateCategory(formData.get("candidateCategory"));
-  const examVersion = parseExamVersion(formData.get("examVersion"));
-  if (candidateCategory === undefined || examVersion === undefined) return { ok: false, error: "invalid" };
-  const clear = String(formData.get("profile") ?? "") === "none";
-  const structure = clear ? null : structureFromForm(formData);
-  if (!clear && !structure) return { ok: false, error: "invalid" };
-  if (structure && examStructureIssues(structure).length) return { ok: false, error: "structureInvalid" };
-  const supabase = await client("content.publish");
+/** Saves instructions, sections and the answer rule of any paper in one operation. */
+export async function saveExamSectionsAction(input: {
+  paperId: string;
+  updatedAt: string;
+  instructions: string;
+  rows: SectionRow[];
+}): Promise<StructureActionResult<{ ruleApplied: boolean }>> {
+  const text = (value: unknown, max: number) => typeof value === "string" && value.length <= max;
+  const count = (value: unknown, max: number) => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= max;
+  if (
+    !isUuid(input.paperId) || !text(input.instructions, 4000) || !Array.isArray(input.rows) || input.rows.length > 20 ||
+    input.rows.some((row) => !text(row.key, 20) || !text(row.label, 80) || !row.label.trim() || !text(row.instructions, 4000) || !count(row.from, 500) || !count(row.to, 500) ||
+      (row.pick !== null && !count(row.pick, 500)) || (row.questionMarks !== null && !(row.questionMarks > 0 && row.questionMarks <= 1000)))
+  ) return { ok: false, error: "invalid" };
+  const supabase = await client("content.edit");
   if (!supabase) return { ok: false, error: "permission" };
-  const { error } = await supabase.rpc("admin_set_exam_paper_profile", {
-    p_paper_id: paperId,
+  const { data: paper } = await supabase.from("exam_papers").select("structure, paper_type").eq("id", input.paperId).maybeSingle();
+  if (!paper) return { ok: false, error: "notFound" };
+  const structure = structureFromRows(input.rows, parseExamStructure(paper.structure), paper.paper_type === "theory" ? "theory" : "objective");
+  if (structure && examStructureIssues(structure).length) return { ok: false, error: "structureInvalid", detail: examStructureIssues(structure).join(",") };
+  const { data, error } = await supabase.rpc("admin_save_exam_sections", {
+    p_paper_id: input.paperId,
+    p_updated_at: input.updatedAt,
+    p_instructions: input.instructions,
     p_structure: structure,
-    p_candidate_category: candidateCategory,
-    p_exam_version: examVersion,
   });
   if (error) return { ok: false, error: rpcError(error), detail: error.details ?? undefined };
-  refresh(paperId);
-  return { ok: true };
-}
-
-/** Corrects a published theory paper after the administrator confirms the original examination document. */
-export async function correctPublishedTheoryInstructionsAction(input: {
-  paperId: string;
-  essays: number;
-  essayPick: number;
-  instructions: string;
-  confirmed: boolean;
-}): Promise<StructureActionResult> {
-  if (!isUuid(input.paperId) || !input.confirmed) return { ok: false, error: "invalid" };
-  if (!Number.isInteger(input.essays) || input.essays < 1 || input.essays > 10) return { ok: false, error: "invalid" };
-  if (!Number.isInteger(input.essayPick) || input.essayPick < 1 || input.essayPick > input.essays) return { ok: false, error: "invalid" };
-  const instructions = input.instructions.trim();
-  if (instructions.length < 8 || instructions.length > 4000) return { ok: false, error: "invalid" };
-  const supabase = await client("content.publish");
-  if (!supabase) return { ok: false, error: "permission" };
-  const { data: paper } = await supabase
-    .from("exam_papers")
-    .select("id, subject_id, title, exam_body, examination, year, paper_number, paper_type, session, country_code, duration_minutes, expected_question_count, candidate_category, exam_version, status")
-    .eq("id", input.paperId)
-    .maybeSingle();
-  if (!paper) return { ok: false, error: "notFound" };
-  if (paper.status === "archived") return { ok: false, error: "archived" };
-  if (paper.paper_type !== "theory") return { ok: false, error: "invalid" };
-  const structure = englishPaper2Structure({ essays: input.essays, essayPick: input.essayPick });
-  if (examStructureIssues(structure).length) return { ok: false, error: "structureInvalid" };
-  const { error: profileError } = await supabase.rpc("admin_set_exam_paper_profile", {
-    p_paper_id: input.paperId,
-    p_structure: structure,
-    p_candidate_category: paper.candidate_category,
-    p_exam_version: paper.exam_version,
-  });
-  if (profileError) return { ok: false, error: rpcError(profileError), detail: profileError.details ?? undefined };
-  const { error: saveError } = await supabase.rpc("admin_save_exam_paper", {
-    payload: {
-      id: paper.id,
-      subject_id: paper.subject_id,
-      title: paper.title,
-      exam_body: paper.exam_body,
-      examination: paper.examination,
-      year: paper.year,
-      paper_number: paper.paper_number,
-      paper_type: paper.paper_type,
-      session: paper.session,
-      country_code: paper.country_code,
-      duration_minutes: paper.duration_minutes,
-      expected_question_count: paper.expected_question_count,
-      instructions,
-    },
-  });
-  if (saveError) return { ok: false, error: rpcError(saveError), detail: saveError.message };
-  const { error: selectionError } = await supabase.rpc("admin_apply_exam_structure_selection", { p_paper_id: input.paperId });
-  if (selectionError) return { ok: false, error: rpcError(selectionError), detail: selectionError.details ?? undefined };
   refresh(input.paperId);
-  return { ok: true };
+  return { ok: true, ruleApplied: (data as { ruleApplied?: boolean })?.ruleApplied === true };
 }
 
 /** Derives the theory selection rule (essay choice, Section B choice) from the stored structure. */

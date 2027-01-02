@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { StudentProgressView } from "@/components/student/progress/student-progress-view";
-import { parseProgressHidden, parseProgressMode, parseProgressPage } from "@/lib/student/progress/links";
+import { parseProgressMode, parseProgressPage, parseProgressView } from "@/lib/student/progress/links";
 import { StudentShell } from "@/components/student/student-shell";
 import { emptyOnboardingRecord } from "@/lib/student/tours/dashboard-tour";
 import type { ProgressHistory, ProgressSummary } from "@/lib/student/progress/parse";
@@ -149,7 +149,7 @@ export default async function StudentProgressFixture({
     : SUMMARY;
   return (
     <StudentShell fullName="Ama Mensah" userId="fixture-student" theme={params.theme === "dark" ? "dark" : "light"} onboarding={{ ...emptyOnboardingRecord("fixture-student"), invitationSeenAt: "2026-01-01T00:00:00.000Z", tourDismissedAt: "2026-01-01T00:00:00.000Z" }} studyActionKind="explore">
-      <StudentProgressView status="ok" summary={summary} history={empty ? { total: 0, limit: 5, offset: 0, items: [] } : HISTORY} mode={parseProgressMode(params.mode)} subject={params.subject ?? ""} page={parseProgressPage(params.page)} hidden={parseProgressHidden(params.history)} ranking={params.empty === "1" ? { participation: FIXTURE_RANKING_SUMMARY.participation, recent: null, overview: null, papers: [] } : FIXTURE_RANKING_SUMMARY} fixture />
+      <StudentProgressView status="ok" summary={summary} history={empty ? { total: 0, limit: 5, offset: 0, items: [] } : HISTORY} mode={parseProgressMode(params.mode)} subject={params.subject ?? ""} page={parseProgressPage(params.page)} view={parseProgressView(params.history)} unread={empty ? 0 : 1} ranking={params.empty === "1" ? { participation: FIXTURE_RANKING_SUMMARY.participation, recent: null, overview: null, papers: [] } : FIXTURE_RANKING_SUMMARY} fixture />
     </StudentShell>
   );
 }

@@ -90,3 +90,24 @@ test("missing paper details route to Edit details only", () => {
   assert.equal(built.blockers[1]!.kind, "paper");
   assert.match(built.blockers[1]!.href ?? "", /tab=questions/);
 });
+
+test("unfinished imports block publication and link to the list that settles them", () => {
+  const item = (n: number, batchId: string, reason: "pending" | "not_attached") =>
+    ({ batchId, itemId: `${batchId}-${n}`, number: n, reason, filename: `${batchId}.docx` }) as never;
+  const publication = {
+    memberCount: 46,
+    missingDetails: [],
+    paperIssues: [],
+    problems: [],
+    publishable: false,
+    importBlockers: [item(1, "a", "pending"), item(2, "a", "pending"), item(3, "a", "not_attached"), item(1, "b", "pending")],
+  };
+  assert.equal(publicationHasBlockingIssues(publication), true);
+  const { blockers } = buildPublicationBlockers({ paperId: PAPER, publication: publication as never });
+  assert.deepEqual(blockers.map((blocker) => blocker.reasonCode), ["import_pending", "import_not_attached", "import_pending"]);
+  assert.match(blockers[0].reason, /\(a\.docx\): Q1, Q2$/);
+  for (const blocker of blockers) {
+    assert.equal(blocker.action, "resolve_imports");
+    assert.equal(blocker.href, `/admin/exam-papers/${PAPER}?tab=questions&memberFilter=attention#import-problems`);
+  }
+});

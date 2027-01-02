@@ -37,19 +37,23 @@
 
 .backLink {
   display: inline-flex;
-  min-height: 2rem;
+  min-height: 2.25rem;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.35rem;
   width: fit-content;
-  border-radius: 0.35rem;
-  color: var(--student-muted);
+  padding: 0.3rem 0.75rem;
+  border: 1px solid var(--student-border);
+  border-radius: 0.65rem;
+  background: var(--student-surface);
+  color: var(--student-ink);
   font-size: 0.8125rem;
   font-weight: 650;
   text-decoration: none;
 }
 
 .backLink:hover {
-  color: var(--practice-heading);
+  border-color: color-mix(in srgb, var(--student-ink) 30%, var(--student-border));
+  background: var(--student-soft);
 }
 
 .pageHead {
@@ -231,9 +235,14 @@
 }
 
 .primary {
-  border: 1px solid var(--practice-accent);
-  background: var(--practice-accent);
-  color: var(--practice-on-accent);
+  border: 1px solid var(--student-action);
+  background: var(--student-action);
+  color: #fff;
+}
+
+.primary:hover:not(:disabled) {
+  border-color: var(--student-action-hover);
+  background: var(--student-action-hover);
 }
 
 .secondary {
@@ -1353,7 +1362,7 @@
 
 .theoryLabel {
   margin: 0;
-  color: var(--student-navy);
+  color: var(--practice-heading);
   font-size: 0.95rem;
   font-weight: 700;
 }
@@ -1448,7 +1457,7 @@
 }
 
 .partPrompt {
-  color: var(--student-muted);
+  color: color-mix(in srgb, var(--student-muted) 75%, var(--student-ink));
   font-size: 0.92rem;
 }
 

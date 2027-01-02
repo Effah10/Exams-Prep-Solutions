@@ -82,8 +82,8 @@ function theoryRowHasStructuralProblem(row: PaperAnswerReviewRow): boolean {
   return false;
 }
 
-function theoryRowAiCovered(row: PaperAnswerReviewRow, aiTheoryMarking: boolean): boolean {
-  if (!aiTheoryMarking || theoryRowHasStructuralProblem(row)) return false;
+function theoryRowAiCovered(row: PaperAnswerReviewRow): boolean {
+  if (theoryRowHasStructuralProblem(row)) return false;
   if (row.staffApproved || row.suggestionApproval === "approved") return true;
   const points = meaningfulPoints(row.points);
   return Boolean(row.modelAnswer.trim() && points.length > 0);
@@ -97,7 +97,6 @@ function ReviewCard({
   selected,
   onToggleSelect,
   marksAreAiEstimate,
-  aiTheoryMarking,
   onApproved,
   onDraftSaved,
 }: {
@@ -108,7 +107,6 @@ function ReviewCard({
   selected: boolean;
   onToggleSelect: (questionId: string) => void;
   marksAreAiEstimate: boolean;
-  aiTheoryMarking: boolean;
   onApproved: (questionId: string) => void;
   onDraftSaved: (
     questionId: string,
@@ -354,7 +352,7 @@ function ReviewCard({
             <span>{t("answersReview.creditCap", { cap: row.creditCap })}</span>
           ) : null}
           {diagramFlag === "unreadable" ? <span>{t("answersReview.diagramUnreadable")}</span> : null}
-          {aiTheoryMarking && !row.modelAnswer.trim() && !staffApproved ? (
+          {!row.modelAnswer.trim() && !staffApproved ? (
             <span data-testid="ai-marking-enabled-for-question">{t("answersReview.aiMarkingEnabledForQuestion")}</span>
           ) : null}
           {staffApproved ? <span>{t("answersReview.approved")}</span> : <span>{t("answersReview.needsReview")}</span>}
@@ -692,15 +690,12 @@ export function ExamPaperAnswersReview({
   readOnly,
   focusQuestionId,
   initialRows,
-  aiTheoryMarking = false,
 }: {
   paperId: string;
   readOnly: boolean;
   focusQuestionId?: string | null;
   /** Dev/fixture seed rows — skips the network load when provided. */
   initialRows?: PaperAnswerReviewRow[] | null;
-  /** Paper-level Allow AI theory marking setting. */
-  aiTheoryMarking?: boolean;
 }) {
   const t = useTranslations("admin.examPapers");
   const router = useRouter();
@@ -825,48 +820,6 @@ export function ExamPaperAnswersReview({
     runAttachTheorySolutions(file, false);
   };
 
-  const handleUseAiBulk = () => {
-    const unapprovedRows = (rows ?? []).filter((r) => !r.staffApproved);
-    const targetIds =
-      selectedIds.size > 0
-        ? Array.from(selectedIds)
-        : unapprovedRows.map((r) => r.questionId);
-    if (targetIds.length === 0) return;
-    setError(null);
-    setPrepareNotice(t("answersReview.preparing"));
-    startTransition(async () => {
-      const result = await requestAiTheoryMarking({ paperId, questionIds: targetIds });
-      if ("error" in result) {
-        setPrepareNotice(null);
-        setError(t(`answersReview.errors.${result.error}` as "answersReview.errors.saveFailed"));
-        return;
-      }
-      const next: typeof draftOverrides = { ...draftOverrides };
-      for (const d of result.drafts) {
-        next[d.questionId] = {
-          modelAnswer: d.modelAnswer,
-          points: d.points,
-          parts: d.parts,
-          answerSource: d.answerSource,
-          marksAreAiEstimate: d.marksAreAiEstimate,
-        };
-      }
-      setDraftOverrides(next);
-      const anyEstimate = result.drafts.some((d) => d.marksAreAiEstimate);
-      setPrepareNotice(
-        t(anyEstimate ? "answersReview.aiBulkEstimateSummary" : "answersReview.aiBulkSourceSummary", {
-          prepared: result.prepared,
-          preserved: result.preservedApproved,
-          failed: result.failed,
-        }),
-      );
-      if (!initialRows) {
-        const refreshed = await listPaperAnswerReviewsAction(paperId);
-        if ("ok" in refreshed) setRows(refreshed.rows);
-      }
-    });
-  };
-
   const eligibleRows = useMemo(
     () => (rows ?? []).filter((row) => theoryRowNeedsAttention(row)),
     [rows],
@@ -876,8 +829,8 @@ export function ExamPaperAnswersReview({
     [eligibleRows],
   );
   const aiCoveredCount = useMemo(
-    () => (rows ?? []).filter((row) => theoryRowAiCovered(row, aiTheoryMarking)).length,
-    [rows, aiTheoryMarking],
+    () => (rows ?? []).filter((row) => theoryRowAiCovered(row)).length,
+    [rows],
   );
   const selectedEligible = useMemo(
     () => eligibleRows.filter((row) => selectedIds.has(row.questionId)),
@@ -896,10 +849,10 @@ export function ExamPaperAnswersReview({
     setPrepareNotice(t("answersReview.preparing"));
     startTransition(async () => {
       const notes: string[] = [];
-      if (aiTheoryMarking) {
-        const needing = theoryRows.filter(
-          (r) => targetIds.includes(r.questionId) && !r.staffApproved && !r.modelAnswer.trim(),
-        );
+      const needing = theoryRows.filter(
+        (r) => targetIds.includes(r.questionId) && !r.staffApproved && !r.modelAnswer.trim(),
+      );
+      {
         if (needing.length > 0) {
           const aiResult = await requestAiTheoryMarking({
             paperId,
@@ -1193,53 +1146,6 @@ export function ExamPaperAnswersReview({
     });
   };
 
-  const prepareMissing = () => {
-    setError(null);
-    setPrepareNotice(t("answersReview.preparing"));
-    startTransition(async () => {
-      const result = await prepareMissingPaperAnswersAction(paperId);
-      if ("error" in result) {
-        setPrepareNotice(null);
-        setError(t(`answersReview.errors.${result.error}`));
-        return;
-      }
-      const next: Record<
-        string,
-        { modelAnswer: string; points: PaperAnswerReviewPoint[]; answerSource: PaperAnswerReviewRow["answerSource"] }
-      > = {};
-      for (const draft of result.drafts) {
-        next[draft.questionId] = {
-          modelAnswer: draft.modelAnswer,
-          points: draft.points,
-          answerSource: draft.answerSource,
-        };
-      }
-      setDraftOverrides(next);
-      if (result.prepared === 0 && result.zeroReason) {
-        setPrepareNotice(t(`answersReview.prepareZero.${result.zeroReason}`, {
-          prepared: result.prepared,
-          complete: result.alreadyComplete,
-          blocked: result.blocked,
-          failed: result.failed,
-          flagged: result.flaggedUnreadable,
-        }));
-      } else {
-        setPrepareNotice(
-          t("answersReview.prepareResult", {
-            prepared: result.prepared,
-            complete: result.alreadyComplete,
-            blocked: result.blocked,
-            failed: result.failed,
-            flagged: result.flaggedUnreadable,
-          }),
-        );
-      }
-      if (!initialRows) {
-        const refreshed = await listPaperAnswerReviewsAction(paperId);
-        if ("ok" in refreshed) setRows(refreshed.rows);
-      }
-    });
-  };
 
   const reload = (preferFocus?: string | null) => {
     if (initialRows) {
@@ -1283,11 +1189,6 @@ export function ExamPaperAnswersReview({
         </div>
         {!readOnly ? (
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
-            {aiTheoryMarking ? (
-              <span className={styles.meta} data-testid="ai-theory-marking-enabled">
-                {t("answersReview.aiTheoryMarkingOn")}
-              </span>
-            ) : null}
             {eligibleRows.length > 0 ? (
               <label className={styles.bulkCheck} data-testid="select-all-eligible-theory">
                 <input
@@ -1704,6 +1605,7 @@ export function ExamPaperAnswersReview({
           <input
             type="file"
             name="file"
+            aria-label={t("structureRecovery.chooseFile")}
             accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
             required
             disabled={pending}
@@ -1977,7 +1879,6 @@ export function ExamPaperAnswersReview({
                 selected={selectedIds.has(row.questionId)}
                 onToggleSelect={toggleSelect}
                 marksAreAiEstimate={Boolean(override?.marksAreAiEstimate)}
-                aiTheoryMarking={aiTheoryMarking}
                 onDraftSaved={(questionId, draft) => {
                   setDraftOverrides((current) => ({ ...current, [questionId]: draft }));
                 }}

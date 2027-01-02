@@ -106,3 +106,34 @@ body {
   from { transform: translateX(-120%); }
   to { transform: translateX(320%); }
 }
+
+/* Student portal buttons: one primary, one secondary. No specificity, so a component's own class still wins. */
+:where([data-student-shell="true"]) :where([data-variant="primary"], [data-variant="brand"], [data-variant="secondary"], [data-variant="brandOutline"]) {
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 0.7rem;
+  font-weight: 650;
+  outline-color: var(--student-focus);
+}
+
+:where([data-student-shell="true"]) :where([data-variant="primary"], [data-variant="brand"]) {
+  border-color: var(--student-action);
+  background: var(--student-action);
+  color: #fff;
+}
+
+:where([data-student-shell="true"]) :where([data-variant="primary"], [data-variant="brand"]):where(:hover:not(:disabled)) {
+  border-color: var(--student-action-hover);
+  background: var(--student-action-hover);
+}
+
+:where([data-student-shell="true"]) :where([data-variant="secondary"], [data-variant="brandOutline"]) {
+  border-color: var(--student-border);
+  background: var(--student-surface);
+  color: var(--student-ink);
+}
+
+:where([data-student-shell="true"]) :where([data-variant="secondary"], [data-variant="brandOutline"]):where(:hover:not(:disabled)) {
+  border-color: color-mix(in srgb, var(--student-ink) 30%, var(--student-border));
+  background: var(--student-soft);
+}

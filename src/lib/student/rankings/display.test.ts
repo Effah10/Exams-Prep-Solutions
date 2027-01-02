@@ -11,47 +11,13 @@ test("movement compares against the previous saved rank", () => {
   assert.deepEqual(computeRankingMovement(3, 4), { kind: "down", delta: 1 });
 });
 
-test("demo rows keep real ranks unchanged", () => {
+test("examination rankings keep the server's ranks and hide a redacted nickname", () => {
+  const row = (entryId: string, rank: number, nickname: string, nicknameRedacted = false) => ({ entryId, nickname, nicknameRedacted, rank, score: 100 - rank, isYou: false });
   const rows = buildLeaderboardDisplayRows({
-    realRows: [{
-      entryId: "real-1",
-      nickname: "Ada",
-      nicknameRedacted: false,
-      rank: 4,
-      score: 70,
-      isYou: true,
-    }],
-    demos: [{ id: "demo-1", displayName: "Ama Mensah", score: 92, periodKey: "all", sortOrder: 1 }],
-    period: "all",
-    demoEnabled: true,
-    previousRanks: {},
+    realRows: [row("b", 4, "Ada"), row("a", 1, "Hidden", true)],
+    previousRanks: { b: 6 },
     nicknameFallback: "Participant",
   });
-  const real = rows.find((row) => !row.isDemo);
-  const demo = rows.find((row) => row.isDemo);
-  assert.ok(real);
-  assert.equal(real.rank, 4);
-  assert.ok(demo);
-  assert.equal(demo.rank, null);
-  assert.equal(demo.displayName, "Ama Mensah");
-});
-
-test("turning demo off removes sample rows", () => {
-  const rows = buildLeaderboardDisplayRows({
-    realRows: [{
-      entryId: "real-1",
-      nickname: "Ada",
-      nicknameRedacted: false,
-      rank: 1,
-      score: 80,
-      isYou: false,
-    }],
-    demos: [{ id: "demo-1", displayName: "Ama Mensah", score: 92, periodKey: "all", sortOrder: 1 }],
-    period: "all",
-    demoEnabled: false,
-    previousRanks: {},
-    nicknameFallback: "Participant",
-  });
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0]?.isDemo, false);
+  assert.deepEqual(rows.map((item) => [item.key, item.rank, item.displayName]), [["a", 1, "Participant"], ["b", 4, "Ada"]]);
+  assert.deepEqual(rows[1]?.movement, { kind: "up", delta: 2 });
 });

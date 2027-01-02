@@ -3,6 +3,7 @@ import { isImportWarningResolved } from "./warning-identity.ts";
 import type { PaperSuggestion } from "./docx/extract.ts";
 import type { PaperExtractionResult, PaperSection } from "./docx/paper.ts";
 import type { ExtractedTheoryQuestion, SuggestedAnswer, TheoryPart } from "./docx/theory.ts";
+import { marksForEachQuestion, withPrintedMarks } from "./printed-marks.ts";
 import { looksLikePassageInstruction, recoverImportedInstructions } from "./exam-instructions.ts";
 
 /** Content the staging RPC accepts. Approvals and rubric are never sent here. */
@@ -13,7 +14,7 @@ export type TheoryContentPart = {
   label: string;
   prompt: string;
   order: number;
-  /** Explicit part marks. Null means unknown. Never inferred. */
+  /** Printed or entered part marks. Null means unknown. Never estimated here. */
   marks: number | null;
   parts: TheoryContentPart[];
   suggestion?: TheorySuggestionContent;
@@ -166,12 +167,15 @@ export function buildPaperImportPlan(result: PaperExtractionResult): PaperImport
       }
       return;
     }
+    const instructions = section.extraction.paperSuggestions.flatMap((entry) => entry.field === "instructions" && entry.value ? [entry.value] : []);
     for (const question of section.extraction.questions) {
+      const own = section.extraction.sections.find((part) => question.section?.toUpperCase().includes(`SECTION ${part.label}`));
+      const each = marksForEachQuestion((own?.sharedPrompts ?? []).map((block) => block.text)) ?? marksForEachQuestion([...shared, ...instructions]);
       theoryItems.push({
         sequence,
         sourceNumber: question.sourceNumber,
         sectionOrdinal: ordinal,
-        extracted: theoryTreeFromQuestion(question),
+        extracted: withPrintedMarks(theoryTreeFromQuestion(question), each),
         warnings: [
           ...question.warnings.map((warning) => ({ code: warning.code, severity: warning.severity, message: warning.message })),
           ...missingPromptWarnings(question),

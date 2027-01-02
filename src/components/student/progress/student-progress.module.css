@@ -4,85 +4,6 @@
   min-width: 0;
 }
 
-.newResults {
-  display: grid;
-  gap: 0.7rem;
-  padding: 0.85rem 0.95rem;
-  border: 1px solid color-mix(in srgb, var(--brand) 22%, var(--border));
-  border-radius: 0.85rem;
-  background: color-mix(in srgb, var(--brand) 6%, var(--surface));
-}
-
-.newResultsHead h2 {
-  margin: 0;
-  font-size: 1.05rem;
-}
-
-.newResultsHead p {
-  margin: 0.25rem 0 0;
-  color: var(--muted);
-  font-size: 0.92rem;
-}
-
-.newResultsList {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 0.55rem;
-}
-
-.newResultsItem,
-.newResultsItemHighlight {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.65rem 0.85rem;
-  align-items: center;
-  padding: 0.7rem 0.8rem;
-  border-radius: 0.7rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-}
-
-.newResultsItemHighlight {
-  border-color: color-mix(in srgb, var(--brand) 35%, var(--border));
-  box-shadow: inset 3px 0 0 var(--brand);
-}
-
-.newResultsSubject {
-  margin: 0;
-  font-size: 0.78rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.newResultsItem h3,
-.newResultsItemHighlight h3 {
-  margin: 0.15rem 0 0;
-  font-size: 1rem;
-}
-
-.newResultsMeta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem 0.65rem;
-  margin: 0.35rem 0 0;
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
-.newResultsBadge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.1rem 0.45rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--brand) 12%, transparent);
-  color: var(--brand);
-  font-size: 0.78rem;
-  font-weight: 600;
-}
-
 .headRow {
   display: flex;
   flex-wrap: wrap;
@@ -94,72 +15,90 @@
 .headActions {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   gap: 0.45rem;
 }
 
-.planLink {
-  min-height: 2.5rem;
-  padding-inline: 0.9rem;
-  white-space: nowrap;
-}
-
-.rankingControls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.55rem 0.75rem;
-}
-
-.nicknameControl {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem 0.55rem;
-  padding: 0.35rem 0.55rem;
-  border: 1px solid var(--student-border);
-  border-radius: 0.75rem;
-  background: var(--student-surface);
-}
-
-.nicknameLabel {
+.nickname {
   margin: 0;
-  color: var(--student-muted);
-  font-size: 0.75rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  padding-inline-end: 0.25rem;
+  color: var(--student-ink);
+  font-size: 0.875rem;
+  font-weight: 650;
 }
 
-.nicknameValue {
+.head .nickname {
   margin: 0;
   color: var(--student-ink);
-  font-size: 0.9rem;
+  font-size: 0.875rem;
+}
+
+.nickname span {
+  color: var(--student-muted);
+  font-weight: 500;
+}
+
+.historyHead h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.historyActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.unreadCount {
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: var(--student-action);
+  color: #fff;
+  font-size: 0.75rem;
   font-weight: 700;
 }
 
-.rankingsLink {
-  color: #1d4f91;
-  font-size: 0.88rem;
-  font-weight: 650;
-  text-decoration: none;
-  white-space: nowrap;
+.stat p {
+  margin: 0.25rem 0 0;
+  color: var(--student-muted);
+  font-size: 0.75rem;
+  line-height: 1.35;
 }
 
-.rankingsLink:hover {
-  text-decoration: underline;
+.barLine p {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0 0 0.2rem;
+  color: var(--student-muted);
+  font-size: 0.82rem;
 }
 
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
+.barLine strong {
+  color: var(--student-ink);
+}
+
+.barTheory {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--student-icon-maths);
+}
+
+.score p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0.05rem 0.35rem;
+  margin: 0;
+}
+
+.score span {
+  color: var(--student-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
 }
 
 .head h1,
@@ -203,10 +142,8 @@
 }
 
 .chip,
-.pageLink,
 .compact,
-.menuButton,
-.textLink {
+.menuButton {
   min-height: 2.25rem;
 }
 
@@ -360,8 +297,7 @@
   gap: 0.4rem;
 }
 
-.chip,
-.pageLink {
+.chip {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -377,13 +313,13 @@
 }
 
 .chip[aria-pressed="true"] {
-  border-color: var(--student-ink);
-  background: var(--student-soft);
+  border-color: var(--student-action);
+  background: var(--student-action);
+  color: #fff;
   font-weight: 700;
 }
 
 .chip:focus-visible,
-.pageLink:focus-visible,
 .limited summary:focus-visible {
   outline: 2px solid var(--student-focus);
   outline-offset: 2px;
@@ -453,33 +389,23 @@
 
 .attempt,
 .attemptNew {
-  grid-template-columns: minmax(7rem, 1.4fr) minmax(6rem, 1fr) minmax(6rem, 0.8fr) minmax(5rem, auto) auto;
+  grid-template-columns: minmax(7rem, 1.4fr) minmax(6rem, 1fr) minmax(6rem, 0.8fr) 9rem auto;
 }
 
 .attemptNew {
-  background: color-mix(in srgb, var(--student-navy) 6%, transparent);
-  box-shadow: inset 0.2rem 0 0 color-mix(in srgb, var(--student-navy) 55%, transparent);
+  background: color-mix(in srgb, var(--student-link) 7%, transparent);
+  box-shadow: inset 0.2rem 0 0 color-mix(in srgb, var(--student-link) 60%, transparent);
   padding-inline: 0.55rem 0;
   border-radius: 0.2rem;
-}
-
-.newResultDot {
-  display: inline-block;
-  width: 0.45rem;
-  height: 0.45rem;
-  margin-right: 0.4rem;
-  border-radius: 999px;
-  background: var(--student-navy);
-  vertical-align: middle;
 }
 
 .newResultLabel {
   display: inline-flex;
   margin-left: 0.45rem;
-  padding: 0.1rem 0.4rem;
-  border-radius: 0.35rem;
-  background: color-mix(in srgb, var(--student-navy) 12%, var(--student-surface));
-  color: var(--student-navy);
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--student-link) 14%, var(--student-surface));
+  color: var(--student-link);
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -518,7 +444,6 @@
   justify-content: flex-end;
 }
 
-.textLink,
 .menuButton,
 .menuItem {
   border: 0;
@@ -527,11 +452,6 @@
   font: inherit;
   font-size: 0.82rem;
   cursor: pointer;
-}
-
-.textLink {
-  text-decoration: underline;
-  text-underline-offset: 0.15rem;
 }
 
 .menu {
@@ -572,8 +492,7 @@
 
 .menuItem:hover,
 .menuItem:focus-visible,
-.menuButton:focus-visible,
-.textLink:focus-visible {
+.menuButton:focus-visible {
   outline: 2px solid var(--student-focus);
   outline-offset: 2px;
 }
@@ -649,7 +568,7 @@
 .trendControls > * { border: 1px solid var(--student-border); padding: .45rem .6rem; border-radius: .7rem; font: inherit; font-size: .875rem; color: inherit; background: var(--student-surface); max-width: 100%; }
 .trendControls select { flex: 1 1 10rem; min-width: 0; }
 .trendControls button { cursor: pointer; }
-.trendControls [aria-pressed=true] { background: var(--student-navy); color: white; }
+.trendControls [aria-pressed=true] { border-color: var(--student-action); background: var(--student-action); color: white; }
 .trendStats { font-size: .87rem; margin-block: .75rem; }
 .trendStats strong { display: block; font-size: 1.25rem; }
 .plot { position: relative; display: grid; grid-template-columns: auto minmax(0,1fr); gap: .55rem; margin: 1rem 0 2rem; }
@@ -658,7 +577,7 @@
 .trendBars { display: flex; height: 11rem; gap: .6rem; overflow: auto; padding: 0 .4rem 2rem; box-sizing: content-box; background: repeating-linear-gradient(to bottom,var(--student-border) 0 1px,transparent 1px 2.75rem); }
 .trendBars button { flex: 1 0 3rem; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding: 0; background: transparent; border: 0; color: inherit; cursor: pointer; }
 .trendBars button:focus-visible { outline-offset: -2px; }
-.trendBars button > span:first-child { width: 80%; max-width: 4rem; background: var(--student-navy); border-radius: .5rem .5rem 0 0; min-height: 2px; }
+.trendBars button > span:first-child { width: 80%; max-width: 4rem; background: var(--student-icon-english); border-radius: .5rem .5rem 0 0; min-height: 2px; }
 .trendBars small { height: 0; transform: translateY(.25rem); }
 .trendBars [role=tooltip] { display: none; position: absolute; inset: auto 0 100%; background: var(--student-surface); padding: .45rem; border: 1px solid var(--student-border); border-radius: .45rem; font-size: .85rem; }
 .trendBars button:is(:focus,:hover) [role=tooltip] { display: block; }

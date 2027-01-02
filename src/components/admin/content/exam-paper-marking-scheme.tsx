@@ -10,7 +10,6 @@ import {
   readPaperMarkingSchemeAction,
   saveMarkingSchemeTemplateAction,
   savePaperMarkingSchemeAction,
-  setExamPaperAiTheoryMarkingAction,
   type MarkingSchemeTemplateRow,
 } from "@/lib/content/marking-scheme-actions";
 import {
@@ -18,12 +17,12 @@ import {
   emptyMarkingSchemeRules,
   ensureMixedWeightComponents,
   legacySchemeDraft,
+  rulesFromLegacySelection,
   seedMixedSectionSelection,
   summarizeMixedSelection,
   weightFieldIssues,
   type PaperMarkingScheme,
   type PaperMarkingSchemeRules,
-  type SchemeComponent,
   type SelectionMode,
 } from "@/lib/content/marking-scheme";
 import { cn } from "@/utils/cn";
@@ -48,7 +47,6 @@ export function ExamPaperMarkingSchemePanel({
   questionSelectionConfig,
   members,
   readOnly,
-  aiTheoryMarking: initialAiTheoryMarking = false,
 }: {
   paperId: string;
   subjectId: string;
@@ -62,7 +60,6 @@ export function ExamPaperMarkingSchemePanel({
   } | null;
   members: Member[];
   readOnly: boolean;
-  aiTheoryMarking?: boolean;
 }) {
   const t = useTranslations("admin.examPapers.markingScheme");
   const [scheme, setScheme] = useState<PaperMarkingScheme | null>(null);
@@ -79,16 +76,9 @@ export function ExamPaperMarkingSchemePanel({
   const [paperTotal, setPaperTotal] = useState<number | "">("");
   const [calcNotice, setCalcNotice] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
-  const [aiTheoryMarking, setAiTheoryMarking] = useState(initialAiTheoryMarking);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-
-  const [savedAiTheoryMarking, setSavedAiTheoryMarking] = useState(initialAiTheoryMarking);
-  if (savedAiTheoryMarking !== initialAiTheoryMarking) {
-    setSavedAiTheoryMarking(initialAiTheoryMarking);
-    setAiTheoryMarking(initialAiTheoryMarking);
-  }
 
   const paperQuestionIds = members.map((m) => m.questionId);
   const isMixed = paperType === "mixed" || (members.some((m) => m.questionType === "objective") && members.some((m) => m.questionType === "theory"));
@@ -203,8 +193,9 @@ export function ExamPaperMarkingSchemePanel({
     setError(null);
     setNotice(null);
     setCalcNotice(null);
-    const toSave =
-      isMixed && rules.weighting.mode === "components"
+    const toSave = !isMixed
+      ? { ...rules, selection: rulesFromLegacySelection({ questionSelectionRule, questionSelectionConfig }).selection }
+      : rules.weighting.mode === "components"
         ? { ...rules, weighting: { mode: "components" as const, components: ensureMixedWeightComponents(rules.weighting.components) } }
         : rules;
     const inline = toSave.weighting.mode === "components" ? weightFieldIssues(toSave.weighting.components) : {};
@@ -392,12 +383,9 @@ export function ExamPaperMarkingSchemePanel({
 
   return (
     <section className={styles.panel} aria-labelledby="marking-scheme-title" data-testid="paper-marking-scheme">
-      <div className={styles.panelHead}>
-        <div>
-          <h2 id="marking-scheme-title">{t("title")}</h2>
-          <p className={styles.meta}>{t("ledeShort")}</p>
-        </div>
-      </div>
+      <details className={styles.schemePanel} open={isMixed || undefined}>
+      <summary><h2 id="marking-scheme-title">{t("title")}</h2></summary>
+      <p className={styles.meta}>{t("ledeShort")}</p>
 
       {scheme ? (
         <p className={styles.memberMeta} data-testid="marking-scheme-status">
@@ -431,7 +419,7 @@ export function ExamPaperMarkingSchemePanel({
       ) : null}
 
       <div className={styles.schemeSections}>
-        <fieldset className={styles.schemeBlock}>
+        {isMixed ? <fieldset className={styles.schemeBlock}>
           <legend className={styles.schemeQuestion}>{t("questions.which")}</legend>
           {isMixed ? (
             <div className={styles.wide} data-testid="mixed-selection-sections">
@@ -575,7 +563,7 @@ export function ExamPaperMarkingSchemePanel({
               ) : null}
             </>
           )}
-        </fieldset>
+        </fieldset> : <p className={styles.hint}>{t("selectionElsewhere")}</p>}
 
         <fieldset className={styles.schemeBlock}>
           <legend className={styles.schemeQuestion}>{t("questions.marks")}</legend>
@@ -749,33 +737,6 @@ export function ExamPaperMarkingSchemePanel({
           ) : null}
         </fieldset>
 
-        <fieldset className={styles.schemeBlock}>
-          <legend className={styles.schemeQuestion}>{t("aiTheory.title")}</legend>
-          <label className={cn(common.label, styles.wide)}>
-            <input
-              type="checkbox"
-              checked={aiTheoryMarking}
-              disabled={readOnly || pending}
-              onChange={(e) => {
-                const enabled = e.target.checked;
-                setAiTheoryMarking(enabled);
-                startTransition(async () => {
-                  const result = await setExamPaperAiTheoryMarkingAction({ paperId, enabled });
-                  if ("error" in result) {
-                    setAiTheoryMarking(!enabled);
-                    setError(t(`errors.${result.error}`));
-                    return;
-                  }
-                  setNotice(enabled ? t("aiTheory.enabledNotice") : t("aiTheory.disabledNotice"));
-                });
-              }}
-              data-testid="ai-theory-marking-toggle"
-            />
-            <span>{t("aiTheory.enable")}</span>
-          </label>
-          <p className={styles.hint}>{t("aiTheory.hint")}</p>
-        </fieldset>
-
         <details className={styles.schemeOptional} open={showOptional} onToggle={(e) => setShowOptional((e.target as HTMLDetailsElement).open)}>
           <summary>{t("optionalTitle")}</summary>
           <div className={styles.formGrid}>
@@ -872,6 +833,7 @@ export function ExamPaperMarkingSchemePanel({
           </button>
         </div>
       ) : null}
+      </details>
     </section>
   );
 }

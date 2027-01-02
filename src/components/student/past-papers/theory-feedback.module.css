@@ -1,0 +1,357 @@
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.mark {
+  --tone: var(--student-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  width: fit-content;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tone) 10%, var(--student-surface));
+  color: var(--student-ink);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.mark svg {
+  color: var(--tone);
+}
+
+.mark[data-level="full"] {
+  --tone: var(--practice-right);
+}
+
+.mark[data-level="partial"] {
+  --tone: var(--student-gold);
+}
+
+.mark[data-level="none"] {
+  --tone: var(--practice-wrong);
+}
+
+.part {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+}
+
+.notes {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0;
+}
+
+.note {
+  --tone: var(--student-border);
+  min-width: 0;
+  padding: 0.55rem 0.8rem;
+  border-inline-start: 3px solid var(--tone);
+  border-radius: 0.35rem;
+  background: var(--student-soft);
+}
+
+.note[data-tone="good"],
+.note[data-tone="answer"] {
+  --tone: var(--practice-right);
+}
+
+.note[data-tone="wrong"] {
+  --tone: var(--practice-wrong);
+}
+
+.note[data-tone="next"] {
+  --tone: var(--student-gold);
+}
+
+.note dt {
+  color: var(--practice-heading);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.note dd {
+  margin: 0.15rem 0 0;
+  color: var(--student-ink);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.blank {
+  color: var(--student-muted);
+  font-style: italic;
+}
+
+.tableWrap {
+  margin-top: 0.9rem;
+  overflow-x: auto;
+}
+
+.aspects {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+
+.aspects caption {
+  padding-bottom: 0.35rem;
+  color: var(--practice-heading);
+  font-weight: 700;
+  text-align: start;
+}
+
+.aspects th,
+.aspects td {
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--student-border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.aspects td {
+  padding-inline-start: 0.75rem;
+  text-align: end;
+}
+
+.aspects th span {
+  display: block;
+  color: color-mix(in srgb, var(--student-muted) 80%, var(--student-ink));
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.lists {
+  display: grid;
+  gap: 0.75rem 1.5rem;
+  margin-top: 0.6rem;
+}
+
+@media (min-width: 720px) {
+  .lists {
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  }
+}
+
+.lists h3 {
+  margin: 0;
+  color: var(--practice-heading);
+  font-size: 0.875rem;
+}
+
+.lists ul {
+  margin: 0.25rem 0 0;
+  padding-inline-start: 1.1rem;
+  line-height: 1.5;
+}
+
+.model {
+  margin-top: 0.9rem;
+  padding: 0.2rem 0.9rem;
+  border: 1px solid var(--student-border);
+  border-radius: 0.7rem;
+  overflow-wrap: anywhere;
+}
+
+.model[open] {
+  padding-bottom: 0.9rem;
+}
+
+.model summary {
+  min-height: 2.75rem;
+  align-content: center;
+  color: var(--practice-heading);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.model summary:focus-visible {
+  outline: 2px solid var(--student-gold);
+  outline-offset: 2px;
+}
+
+.guidance {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.guidance p {
+  margin: 0;
+  max-width: 44rem;
+  line-height: 1.5;
+}
+
+.guidance .guidanceNote,
+.about p {
+  color: var(--student-muted);
+  font-size: 0.8125rem;
+}
+
+.about summary {
+  display: inline-flex;
+  min-height: 2.25rem;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 0.35rem;
+  color: var(--student-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.about summary::-webkit-details-marker {
+  display: none;
+}
+
+.about summary:hover {
+  color: var(--student-ink);
+}
+
+.about summary:focus-visible {
+  outline: 2px solid var(--student-gold);
+  outline-offset: 2px;
+}
+
+.about p + p {
+  margin-top: 0.35rem;
+}
+
+.overview {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.overview a {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--student-border);
+  border-radius: 0.6rem;
+  background: var(--student-surface);
+  color: var(--student-ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.overview a:hover {
+  border-color: color-mix(in srgb, var(--student-ink) 30%, var(--student-border));
+}
+
+.overview a:focus-visible {
+  outline: 2px solid var(--student-gold);
+  outline-offset: 2px;
+}
+
+@media (min-width: 720px) {
+  .overview {
+    grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  }
+}
+
+/* Marking progress */
+
+.progress {
+  display: grid;
+  gap: 0.9rem;
+  padding: 1.25rem;
+  border: 1px solid var(--student-border);
+  border-radius: var(--student-radius);
+  background: var(--student-surface);
+  box-shadow: var(--student-shadow);
+}
+
+.progress h2,
+.progress p {
+  margin: 0;
+}
+
+.progress h2 {
+  color: var(--practice-heading, var(--student-ink));
+  font-size: 1.15rem;
+}
+
+.progress p {
+  max-width: 44rem;
+  color: var(--student-muted);
+  line-height: 1.5;
+}
+
+.bar {
+  height: 0.6rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--student-soft);
+}
+
+.bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--student-green);
+  transition: width 0.5s ease;
+}
+
+.steps {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--student-muted);
+}
+
+.steps li[data-state="done"],
+.steps li[data-state="current"] {
+  color: var(--student-ink);
+}
+
+.steps li[data-state="current"] {
+  font-weight: 700;
+}
+
+.steps li[data-state="done"] svg {
+  color: var(--practice-right, var(--student-green));
+}
+
+.spin {
+  animation: spin 1.1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation-duration: 4s;
+  }
+
+  .bar span {
+    transition: none;
+  }
+}

@@ -8,35 +8,12 @@ import {
   parseIssues,
   parseMarkInput,
   parseTheoryAssessment,
-  parseTheoryMarkingFilters,
-  parseTheoryQueue,
   questionAwarded,
   questionReviewed,
-  theoryMarkingQuery,
   type MarkScheme,
 } from "./theory-marking.ts";
 
 const ID = "47000000-0000-4000-8000-000000000010";
-
-test("queue filters accept only known values and keep canonical links", () => {
-  const filters = parseTheoryMarkingFilters({ subject: ID, paper: "not-a-uuid", status: "in_progress", page: "3" });
-  assert.deepEqual(filters, { subject: ID, paper: "", status: "in_progress", page: 3 });
-  assert.equal(parseTheoryMarkingFilters({ status: "draft" }).status, "");
-  assert.equal(theoryMarkingQuery(filters), `?subject=${ID}&status=in_progress&page=3`);
-  assert.equal(theoryMarkingQuery({ subject: "", paper: "", status: "", page: 1 }), "");
-});
-
-test("queue parsing keeps statuses and counts", () => {
-  const queue = parseTheoryQueue({
-    total: 41, limit: 20, counts: { awaiting: 2, inProgress: 1, marked: 3 },
-    items: [{ attemptId: ID, studentName: "Ama", markingStatus: "in_progress", selected: 5, answered: 4, unanswered: 1, attemptStatus: "auto_submitted" }],
-  }, 1);
-  assert.equal(queue?.pageCount, 3);
-  assert.equal(queue?.counts.in_progress, 1);
-  assert.equal(queue?.items[0]?.markingStatus, "in_progress");
-  assert.equal(queue?.items[0]?.autoSubmitted, true);
-  assert.equal(parseTheoryQueue({ items: [{ attemptId: ID, markingStatus: "weird" }] }, 1)?.items[0]?.markingStatus, "awaiting");
-});
 
 test("mark input is never negative, never above the maximum and allows two decimals", () => {
   assert.deepEqual(parseMarkInput("", 10), { ok: true, value: null });
@@ -50,9 +27,9 @@ test("mark input is never negative, never above the maximum and allows two decim
 });
 
 test("review state and totals follow the frozen scheme", () => {
-  const parts: MarkScheme = { mode: "parts", maximum: 10, questionMaximum: 10, targets: [{ key: "a", label: "a", maximum: 4 }, { key: "b", label: "b", maximum: 6 }] };
-  const whole: MarkScheme = { mode: "whole", maximum: 10, questionMaximum: 10, targets: [{ key: "", label: null, maximum: 10 }] };
-  const missing: MarkScheme = { mode: "unconfigured", maximum: null, questionMaximum: null, targets: [] };
+  const parts: MarkScheme = { mode: "parts", maximum: 10, questionMaximum: 10, source: "recorded", targets: [{ key: "a", label: "a", maximum: 4 }, { key: "b", label: "b", maximum: 6 }] };
+  const whole: MarkScheme = { mode: "whole", maximum: 10, questionMaximum: 10, source: "recorded", targets: [{ key: "", label: null, maximum: 10 }] };
+  const missing: MarkScheme = { mode: "unconfigured", maximum: null, questionMaximum: null, source: "recorded", targets: [] };
   assert.equal(questionReviewed(parts, { a: 3 }), false);
   assert.equal(questionReviewed(parts, { a: 3, b: 0 }), true);
   assert.equal(questionReviewed(missing, {}), false);
@@ -68,7 +45,7 @@ test("required_plus_any paper totals prefer the structure maximum over selected 
   // 1 required + any 3 at 10 marks → structure maximum 40 even when only one answer is present.
   const selected = [{
     attemptQuestionId: "sel-0",
-    scheme: { mode: "whole" as const, maximum: 10, questionMaximum: 10, targets: [{ key: "", label: null, maximum: 10 }] },
+    scheme: { mode: "whole" as const, maximum: 10, questionMaximum: 10, source: "recorded", targets: [{ key: "", label: null, maximum: 10 }] },
   }];
   const incomplete = assessmentTotals(selected, { "sel-0": { "": 8 } }, 40);
   assert.equal(incomplete.maximum, 40);
@@ -77,7 +54,7 @@ test("required_plus_any paper totals prefer the structure maximum over selected 
 
   const four = Array.from({ length: 4 }, (_, index) => ({
     attemptQuestionId: `sel-${index}`,
-    scheme: { mode: "whole" as const, maximum: 10, questionMaximum: 10, targets: [{ key: "", label: null, maximum: 10 }] },
+    scheme: { mode: "whole" as const, maximum: 10, questionMaximum: 10, source: "recorded", targets: [{ key: "", label: null, maximum: 10 }] },
   }));
   const complete = assessmentTotals(four, {
     "sel-0": { "": 8 },
